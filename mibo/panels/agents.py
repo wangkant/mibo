@@ -1,4 +1,4 @@
-"""The agents panel: the agents of theirs in the sidebar (agentchats.py), each a kept helper with a chat of its own.
+"""The agents panel: the agents of theirs in the sidebar (engine/agentchats.py), each a kept helper with a chat of its own.
 
 `GET /api/agents` lists them with the lengths the form takes. `POST /api/agents` makes one, `POST /api/agents/edit` renames it,
 gives it other instructions or switches it to reading only, and `POST /api/agents/delete` deletes it with its chat:
@@ -11,7 +11,7 @@ import time
 
 from fastapi import Request
 
-from mibo import kepthelpers
+from mibo.engine import kepthelpers
 from mibo.ownpage import own_page
 from mibo.welcome import error_response
 

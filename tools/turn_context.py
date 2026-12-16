@@ -69,7 +69,7 @@ def main() -> None:
     home = Path(a.home).resolve()
     os.environ["AGENT_HOME"] = str(home)
     os.environ.setdefault("AGENT_LANG", "zh")
-    from mibo.agent import Agent
+    from mibo.engine.agent import Agent
     from mibo.model import context, turnctx
     from mibo.text import channels
     agent = Agent(api_key="x", base_url="https://openrouter.ai/api/v1", model=MODEL, llm_dm_model=MODEL,

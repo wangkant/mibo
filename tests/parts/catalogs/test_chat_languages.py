@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
+from mibo.engine.agent import Agent
 from mibo.home import PACKAGE_DIR
 from mibo.model import turns
 from mibo.text import chatlangs, i18n

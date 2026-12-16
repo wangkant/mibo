@@ -3,7 +3,7 @@
 ("from now on always ask me before posting"), each kept as they typed it with the time and the chat it came from. (A
 scheduled task's standing request is another thing: its scope is crossing.within's.)
 
-A rule is the person's own words and nothing else. It is added only through the settings tool (appmap.py, the item
+A rule is the person's own words and nothing else. It is added only through the settings tool (engine/appmap.py, the item
 privacy/standing), only when its text is the person's whole message of the turn under way as they typed it
 (crossing.said_in), or one whole sentence of a longer message on their yes in the chat, and after the turn read
 outside material only on their yes (crossing.widening): text from a page, a file, a tool's result or the character's
@@ -11,7 +11,7 @@ own words never becomes one, and neither does a part of their sentence. A rule s
 asked them ("from now on, this kind need not ask me") keeps with it the app's own questions of the turn before
 (`asked_before`), the record of what "this" stands for, as Claude Code's "don't ask again" keeps the command its
 question was about. Removing a quietening rule only narrows what passes, so it needs no question, from Settings ›
-Privacy & security or from the chat; lifting a limit widens it, so from the chat it is asked every time (appmap.py).
+Privacy & security or from the chat; lifting a limit widens it, so from the chat it is asked every time (engine/appmap.py).
 
 Which kind a rule is, the model files on the settings tool ("limit" or "add"); code never reads the sentence. A limit
 can only make a step ask or be refused (review.LIMITS), so one filed wrongly quietens nothing: it is kept with no

@@ -22,10 +22,11 @@ from harness.model import call, fail, say, text, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import catalog, today
 from mibo.config import prompts
+from mibo.engine import catalog
+from mibo.engine.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
+from mibo.feed import today
 from mibo.model import context, turnctx
-from mibo.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_OPEN
 from mibo.recall import memtool, pastchats, person, personview
 from mibo.shell.grants import Grants
 from mibo.store.library import Item, Library
@@ -361,7 +362,7 @@ def test_a_chat_with_no_question_after_its_checkpoint_has_nothing_to_condense(ap
     _setup(app, 65536)
     turn("你好", say("你好呀。"))
     agent = _agent(app)
-    # A plan's follow-up after a clear leaves a reply with no question before it (followup.py).
+    # A plan's follow-up after a clear leaves a reply with no question before it (engine/followup.py).
     agent.dm_history[chat_key(app.workspace._main.conversation)[0]] = [
         {"role": "assistant", "content": "周末去公园的计划还算数吗？", "t": time.time(), "seq": 9}]
     assert app.get("/api/chat/context").json()["compactable"] is False

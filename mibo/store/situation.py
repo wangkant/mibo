@@ -338,7 +338,7 @@ def gate(runtime: Path, key: str | None = None, host: str | None = None) -> bool
     if host is not None and not _up(_host(db.at(runtime), site_of(host))):
         return False
     if key is not None:
-        from mibo.sources import weights
+        from mibo.feed.sources import weights  # noqa: PLC0415 up
         return weights.open_to(weights.row(runtime, key), time.time(), retry_s(runtime))
     return True
 
@@ -552,8 +552,8 @@ def script_lang(text: str) -> str:
 
 def _opened_languages(runtime: Path) -> set[str]:
     """Languages of at least OPENS_FOR_LANG things the person opened or liked."""
-    from mibo.panels import feed
-    from mibo.sources import catalog
+    from mibo.feed import reactions as feed  # noqa: PLC0415 up
+    from mibo.feed.sources import catalog  # noqa: PLC0415 up
     wanted = {e[1] for e in feed.events(runtime) if e[2] in ("open", "like", "play")}
     if not wanted:
         return set()
@@ -643,7 +643,7 @@ def unreadable(runtime: Path) -> set[str]:
 
 def supplier(runtime: Path) -> Callable[[Any], float]:
     """`supply` for many sources at once: the table and the profile read once."""
-    from mibo import profile
+    from mibo.feed import profile  # noqa: PLC0415 up
     region, home = value(runtime, "region"), value(runtime, "home")
     lean = profile.load(runtime)["source_lean"]
     prefixes = tuple(p for key in value(runtime, "accounts") if key in PLATFORMS for p in PLATFORMS[key][0])

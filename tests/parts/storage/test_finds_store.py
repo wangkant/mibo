@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from mibo import taste
-from mibo.panels import feed
-from mibo.sources import catalog, weights
+from mibo.feed import reactions as feed
+from mibo.feed import taste
+from mibo.feed.sources import catalog, weights
 from mibo.store import db, situation
 from mibo.store.library import KEPT, Item, Library, item_id
 from mibo.web import browsed

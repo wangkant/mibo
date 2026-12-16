@@ -10,8 +10,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import tzlocal
 
+from mibo.engine.retrieval import Retrieval
 from mibo.recall import chatlog, person, personview
-from mibo.retrieval import Retrieval
 from mibo.text import clock
 
 # 00:30 on 18 May in Los Angeles (daylight time, UTC-7), and 23:30 on 3 December (standard time, UTC-8).

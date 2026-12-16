@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
-from mibo.loop import ChatLookups
+from mibo.engine.agent import Agent
+from mibo.engine.loop import ChatLookups
 from mibo.recall import memtool, person, personview
 
 DAY = 86400.0

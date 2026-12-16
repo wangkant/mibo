@@ -16,10 +16,10 @@ from pathlib import Path
 from harness.folders import Profile
 from harness.model import call, fail, say
 
-from mibo import dm
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
-from mibo.loop import ChatLookups
+from mibo.engine import dm
+from mibo.engine.agent import Agent
+from mibo.engine.loop import ChatLookups
 from mibo.recall import memtool, person
 
 CHAT = "c1"

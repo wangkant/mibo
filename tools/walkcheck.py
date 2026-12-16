@@ -44,11 +44,11 @@ def main() -> None:
 
 
 async def walks(home: Path, count: int, topics: list[str], out: Path | None) -> None:
-    from mibo import profile, roam
-    from mibo.agent import Agent
     from mibo.config.settings import AgentSettings
+    from mibo.engine.agent import Agent
+    from mibo.feed import profile, roam
+    from mibo.feed import reactions as feed
     from mibo.model import usage
-    from mibo.panels import feed
     from mibo.store.paths import runtime_dir
 
     calls: list[dict] = []

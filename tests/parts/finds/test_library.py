@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import time
 
-from mibo import taste
-from mibo.panels import feed
+from mibo.feed import reactions as feed
+from mibo.feed import taste
 from mibo.store import library as library_module
 from mibo.store.library import BROWSED, DISMISSED, KEPT, Item, Library, item_id
 

@@ -34,7 +34,7 @@ annotations and the secrets dictionary (mcp_floor.py). A cost either reads is
 asked in the chat every time.
 
 The page process runs the servers (mcp_hub.py); the reply model reaches them
-through it (mcp_offer.py).
+through it (engine/mcp_offer.py).
 """
 from __future__ import annotations
 

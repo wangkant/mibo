@@ -1,4 +1,4 @@
-"""The reply model's tools for doing something on this computer (search.py offers them): a PowerShell command,
+"""The reply model's tools for doing something on this computer (engine/search.py offers them): a PowerShell command,
 the file tools beside it, and a short plan for a task of many steps.
 
 The tool shapes are the ones coding agents converged on (Claude Code, Codex CLI, Gemini CLI, OpenCode): read a
@@ -124,7 +124,7 @@ PLAN_TOOL = {"type": "function", "function": {
             "required": ["step", "status"]}}},
         "required": ["steps"]}}}
 TOOLS = [*FILE_TOOLS, PRESENT_TOOL, TOOL, PLAN_TOOL]
-# File tool name -> the panel's op; open (surface.py) calls the panel's "open" by that name.
+# File tool name -> the panel's op; open (engine/surface.py) calls the panel's "open" by that name.
 OPS = {"read_file": "read", "list_files": "list", "search_files": "search", "write_file": "write",
        "edit_file": "edit", "move_files": "move", "delete_files": "delete"}
 NAMES = {NAME, PLAN_TOOL["function"]["name"], PRESENT_TOOL["function"]["name"], *OPS}
@@ -175,7 +175,7 @@ _STATUS = {
 def _elsewhere(op: str, out: str) -> str:
     """After a read, a listing or a search that found nothing: the person's MCP servers, which may be what holds
     it (mcp_offer.elsewhere)."""
-    from mibo import mcp_offer  # noqa: PLC0415 up
+    from mibo.engine import mcp_offer  # noqa: PLC0415 up
     from mibo.shell import files  # noqa: PLC0415 start
     if op not in ("read", "list", "search") or not files.nothing(out):
         return ""
@@ -245,7 +245,7 @@ async def _progress(home, lookups, ing: str) -> None:
 def _trace(lookups, what: str, said: str, cmd: str, shown: str, status: str, code: str = "",
            view: dict | None = None) -> None:
     """The step's record: `what` in the page's words (i18n.step_lang), `said` in the model's, which the next turns
-    read (dm.py) and which is kept as `told` where the page's differ. `view` is what the code view draws beside
+    read (engine/dm.py) and which is kept as `told` where the page's differ. `view` is what the code view draws beside
     them (codeview.js), each text with its marks shown as the rest is, and what a program printed or a file holds
     as a console would leave it (words.printed)."""
     from mibo.shell.words import printed, visible  # noqa: PLC0415 start

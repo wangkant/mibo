@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from harness.model import call, fail, say
 
-from mibo import catalog, findtool, loop, mcp_offer, search, surface
+from mibo.engine import catalog, findtool, loop, mcp_offer, search, surface
 from mibo.recall import memtool
 
 
@@ -55,7 +55,7 @@ def test_with_web_search_off_no_search_runs_up_front_by_use_tool_or_before_the_f
                 call(search.FIND_ON_SITE, site="weibo.com", query="hot"), say("没有查。"),  # copy: voice
                 choices=["search_off"])
     off = [done.result_of(c["id"]) for c in done.calls()]
-    assert off == [loop.OFF.format(name=name) for name in ("web_search", "web_search", search.FIND_ON_SITE)]
+    assert off == [findtool.OFF.format(name=name) for name in ("web_search", "web_search", search.FIND_ON_SITE)]
     assert searched == []
     # The list sent is the same as on any message: the choice does not change the cached head.
     assert "web_search" in [t["function"]["name"] for t in done.asked()[0]["tools"]]
@@ -107,7 +107,7 @@ def test_two_calls_sent_together_under_one_id_each_get_their_own_result(app, sit
 def test_with_web_search_off_a_wish_is_not_handed_to_a_walk(app, turn):
     done = turn("找个视频看看", call(findtool.NAME, later=True, wish="private words"), say("好。"),  # copy: voice
                 choices=["search_off"])
-    assert done.result_of(done.calls()[0]["id"]) == loop.OFF.format(name="bring_find later")
+    assert done.result_of(done.calls()[0]["id"]) == findtool.OFF.format(name="bring_find later")
 
 
 def test_an_action_the_schedule_route_does_not_have_is_refused_and_not_answered_as_done(app):

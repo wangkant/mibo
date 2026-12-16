@@ -178,7 +178,7 @@ def _judge(asks: str):
 
 @needs_browser
 def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path, monkeypatch):
-    from mibo.sources import catalog
+    from mibo.feed.sources import catalog
     covers = []
 
     async def cover(http, address, referer):
@@ -205,7 +205,7 @@ def test_a_douyin_feed_is_kept_as_videos_at_their_own_addresses(saved, tmp_path,
 
 @needs_browser
 def test_a_tiktok_feed_keeps_each_caption_without_the_sound_line(saved, tmp_path, monkeypatch):
-    from mibo.sources import catalog
+    from mibo.feed.sources import catalog
 
     async def cover(http, address, referer):
         return b""

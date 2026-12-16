@@ -209,7 +209,7 @@
     if (title) node.append(el("h3", "setup-card-title", title));
     return node;
   }
-  // An item of the character's catalogue of Settings (mibo/appmap.py, by the same key): Settings opened at
+  // An item of the character's catalogue of Settings (mibo/engine/appmap.py, by the same key): Settings opened at
   // "setup/<section>/<key>" brings it into view.
   function item(key, node) {
     node.dataset.item = key;

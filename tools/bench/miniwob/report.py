@@ -147,7 +147,7 @@ def main(out: Path, save: Path | None = None, seeds: int = 5, before: Path | Non
             "benchmark": "MiniWoB++ as BrowserGym defines it: 125 tasks, AgentLab's 5 seeds each",
             "scored": f"the first {seeds} of the 5 seeds a task: {n} of the protocol's {5 * len(TASKS)} episodes",
             "system": "Mibo's reply loop, one chat turn in a private chat beside the page in the app's browser (look and "
-                      "act, mibo/surface.py; Hands, pageops and gate.py), the browser a headless Edge stand-in pane",
+                      "act, mibo/engine/surface.py; Hands, pageops and gate.py), the browser a headless Edge stand-in pane",
             "runs": runs, "episodes": n, "tasks": len(names),
             "score": {k: {"success": int(v), "rate": round(v / n, 4), "wilson95": wilson(int(v), n)}
                       for k, v in total.items()},

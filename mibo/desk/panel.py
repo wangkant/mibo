@@ -200,7 +200,7 @@ class Desk:
         self.front = 0
         # The Hands of the task whose pictures the person allowed (the yes covers clicking by sight there).
         self.pictured = None
-        # Windows looked at with no task (mibo/surface.py's look), each with Hands that only look, by window handle.
+        # Windows looked at with no task (mibo/engine/surface.py's look), each with Hands that only look, by window handle.
         self.peeks: dict[int, object] = {}
         # The reviewer's tally for cost-only readings (`review`).
         self.readings = None
@@ -436,7 +436,7 @@ class Desk:
         raise ValueError("generic")
 
     async def place(self, op: str, payload: dict) -> dict:
-        """The character's places among other programs' windows (mibo/surface.py), with no task under way: a window
+        """The character's places among other programs' windows (mibo/engine/surface.py), with no task under way: a window
         found or opened, raised for the person when they want to see it, and a look at one that never raises,
         restores or presses anything. The never lists hold as for a task; only in a chat turn under way."""
         if not self.turn_on(str(payload.get("conversation") or "")):

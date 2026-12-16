@@ -274,7 +274,7 @@ if _ctl:
         for o in gc.get_objects():
             try:
                 c = type(o)
-                if agent is None and c.__name__ == "Agent" and c.__module__ == "mibo.agent":
+                if agent is None and c.__name__ == "Agent" and c.__module__ == "mibo.engine.agent":
                     agent = o
                 elif loop is None and isinstance(o, asyncio.AbstractEventLoop) and o.is_running():
                     loop = o

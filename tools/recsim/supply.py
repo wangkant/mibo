@@ -56,8 +56,8 @@ def draws(snaps: list[tuple[dict, dict]], rounds: int) -> None:
     import time
     from dataclasses import fields
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from mibo.panels import feed
-    from mibo.sources import base, catalog, weights
+    from mibo.feed import reactions as feed
+    from mibo.feed.sources import base, catalog, weights
     from mibo.store import situation
     from mibo.store.library import Item, Library
     items, labels = {}, {}

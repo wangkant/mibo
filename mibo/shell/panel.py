@@ -650,7 +650,7 @@ class Shell:
                 **words.each(lambda lang: words.folder_card(folder, lang, write, turn_on))}
 
     async def enable(self, folder: str, conversation: str) -> dict:
-        """turn_on for commands and files (turnon.py): one question turns them on and grants the folder their
+        """turn_on for commands and files (engine/turnon.py): one question turns them on and grants the folder their
         message names to read, as WorkBuddy and Cowork ask for the working folder at the start."""
         if not self.turn_on(conversation):
             return {"status": "unanswered"}

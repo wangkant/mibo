@@ -1,4 +1,4 @@
-"""open on a file or a folder, show left out (surface.py _open_file): the answer holds the place and the first
+"""open on a file or a folder, show left out (engine/surface.py _open_file): the answer holds the place and the first
 look of it, the file's lines or the folder's listing, read through the same gate as look and read_file, so no
 second call is needed to see what was opened; a folder the app was not let into is asked for once, and a no leaves
 the place and the refusal in one answer. The model is scripted."""

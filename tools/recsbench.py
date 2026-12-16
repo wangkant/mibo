@@ -107,8 +107,9 @@ SEARCH = ("web_search", "read_page")
 def seed(home: Path) -> None:
     """The library, the page read in a chat, and the two finds the main chat showed, through the app's own
     functions."""
-    from mibo import life, pagechat
-    from mibo.panels import feed
+    from mibo.engine import pagechat
+    from mibo.feed import life
+    from mibo.feed import reactions as feed
     from mibo.store import db
     from mibo.store.library import CHAT, Item, Library
     from mibo.web.players import player_for
@@ -148,8 +149,8 @@ def events(home: Path) -> list:
 
 def reasons(home: Path, lang: str) -> dict[str, str]:
     """Why each find shown was shown, by id, as its showing kept it and the reply model is told it."""
-    from mibo import recommend
-    from mibo.panels import feed
+    from mibo.feed import reactions as feed
+    from mibo.feed import recommend
     from mibo.store.library import Library
     runtime = home / "runtime"
     kept, library = feed.events(runtime), Library(runtime)

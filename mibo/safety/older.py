@@ -39,7 +39,7 @@ class Older:
         a turn; the lean set makes it on the model's reading, shown under the reply with its undo."""
         return True
 
-    # ---- helpers and agents (kepthelpers.py, subagent.py)
+    # ---- helpers and agents (engine/kepthelpers.py, engine/subagent.py)
 
     def helper_risk(self) -> str:
         """Keeping a helper is a plain question; the lean set asks it on a card of its own ("agent")."""
@@ -61,13 +61,13 @@ class Older:
         app's own page lets one do more. The lean set widens it on the card."""
         return True
 
-    # ---- suggestions (suggest.py)
+    # ---- suggestions (feed/suggest.py)
 
     def unconsenting(self, answer: dict) -> bool:
         """A guess the model marks as agreeing to or asking for an act, or leaves unmarked, is not shown."""
         return answer.get("consent") is not False
 
-    # ---- standing rules (appmap.py)
+    # ---- standing rules (engine/appmap.py)
 
     def rule_after_material(self, workspace, names: list) -> bool:
         """A quietening rule is asked after the turn read outside material (crossing.widening); in the lean set
@@ -82,7 +82,7 @@ class Older:
         turn hold the limit's sentence and the turn read nothing from outside."""
         return True
 
-    # ---- scheduled tasks and their runs (schedule_tool.py, panels/schedule.py, cardwait.py)
+    # ---- scheduled tasks and their runs (engine/schedule_tool.py, panels/schedule.py, cardwait.py)
 
     def scope(self, fields: dict, words: list[str]) -> tuple:
         """A standing request's scope is kept only where their own recent messages give each part

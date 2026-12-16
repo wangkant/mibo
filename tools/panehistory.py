@@ -43,7 +43,7 @@ class Site(BaseHTTPRequestHandler):
 
 def seed(home: Path, now: float) -> str:
     """Five history entries, the library item Gamma made and a read the recommender heard of; its id."""
-    from mibo.panels import feed
+    from mibo.feed import reactions as feed
     from mibo.store.library import BROWSED, Item, Library
     from mibo.web import browsed
     desktop, runtime = home / "runtime" / "desktop", home / "runtime"
@@ -145,7 +145,7 @@ def walk(d, results: dict, home: Path, ident: str) -> None:
         d.click("#ph-delete")
         time.sleep(2)
         deleted = True
-    from mibo.panels import feed
+    from mibo.feed import reactions as feed
     from mibo.store.library import Library
     events = feed.events(home / "runtime")
     results["delete_one"] = {"pressed": deleted, "listed_after": count(d),

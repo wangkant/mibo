@@ -7,8 +7,8 @@ import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import recommend
-from mibo.panels import feed
+from mibo.feed import reactions as feed
+from mibo.feed import recommend
 
 NOW = 1_800_000_000
 
@@ -36,7 +36,7 @@ def test_every_thing_brought_carries_a_reason(shelf):
 
 
 def test_a_picked_topic_is_named_only_when_the_thing_is_about_it(shelf):
-    # Filed as the model's labelling files them (labels.py).
+    # Filed as the model's labelling files them (feed/labels.py).
     shelf.add("Braised pork: a recipe for the slow cooker", site="kitchen.example",
               text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.",
               subjects=["food"])

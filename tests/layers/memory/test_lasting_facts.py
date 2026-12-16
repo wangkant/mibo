@@ -12,9 +12,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from mibo import dm
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
+from mibo.engine import dm
+from mibo.engine.agent import Agent
 from mibo.recall import consolidate, person, personview
 
 CHAT = "c1"

@@ -28,7 +28,7 @@ window.paActivity = (() => {
   };
   const kindOf = (step) => (ICONS[step?.tool] && step.tool !== "chevron" ? step.tool : "other");
   const OK = new Set(["", "done", "ok", "confirmed"]);
-  // A program step's program and task: its own fields (desk/tool.py, surface.py), else its "program: task" as 0.4.x
+  // A program step's program and task: its own fields (desk/tool.py, engine/surface.py), else its "program: task" as 0.4.x
   // kept it and the waiting row still says it. The window in front has no program: the page says it by its own words.
   const programOf = (step) => {
     if (Array.isArray(step.program)) return [paI18n.list(step.program), String(step.task || "")];

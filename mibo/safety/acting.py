@@ -3,7 +3,7 @@
 Settings › Privacy & security set the same mode, /api/shell) and read again at every action, so a change made while a
 task runs holds from its next step.
 
-    off    it does not act at all; an acting call asks in the chat to turn it on inside the call (turnon.py)
+    off    it does not act at all; an acting call asks in the chat to turn it on inside the call (engine/turnon.py)
     read   it looks, reads, scrolls and moves between pages; nothing it does sends, saves or changes anything
            (in a program: it only looks; by command: it only reads files in the granted folders)
     auto   automatic review, the default: code first lets through what plainly only reads or moves about, or can
@@ -145,7 +145,7 @@ def guardrails(workspace) -> dict:
     """The guardrail set the person's settings give, and why, for Settings and the turn's limits: {"set", "why": the
     `guards` locale key that says it, "model": the model that sentence names, "choice"}. By the model that acts
     (LLM_DM_MODEL, blank for LLM_MODEL) and the review model (LLM_MODEL); a round the backup model answers is placed
-    by its own name as it runs (loop.py)."""
+    by its own name as it runs (engine/loop.py)."""
     values = workspace.config()
     review = str(values.get("LLM_MODEL") or "")
     acts = str(values.get("LLM_DM_MODEL") or "") or review
@@ -163,7 +163,7 @@ def guardrails(workspace) -> dict:
 
 def choose_guardrails(workspace, choice: str) -> None:
     """The person's choice of guardrail set (guards.CHOICES), kept in the desktop folder's guardset.json, which each
-    round reads (loop.py)."""
+    round reads (engine/loop.py)."""
     desktop = workspace._runtime() / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     storage.atomic_write_text(desktop / guards.CHOICE_FILE, json.dumps({"choice": choice}))

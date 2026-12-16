@@ -48,10 +48,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
+import anyio
 import httpx
+from PIL import Image
 
 from mibo import __version__
-from mibo.store import secretstore
+from mibo.shell import confine
+from mibo.store import secretstore, settingsfile
 
 logger = logging.getLogger("agent.tools")
 
@@ -125,12 +128,10 @@ def program_env(own: dict | None = None) -> dict:
     """What a server program starts with: what a program needs to run and find
     its tools here, never this app's own settings or anything named like a
     secret, plus the server's own `env`."""
-    from mibo.store.settingsfile import FROM_SETTINGS
-
     out = {}
     for name, value in os.environ.items():
         upper = name.upper()
-        if name in FROM_SETTINGS or upper in FROM_SETTINGS or _SECRET_NAME.search(upper):
+        if name in settingsfile.FROM_SETTINGS or upper in settingsfile.FROM_SETTINGS or _SECRET_NAME.search(upper):
             continue
         if upper in _ENV_KEEP or upper.startswith(_ENV_KEEP_PREFIXES):
             out[name] = value
@@ -184,7 +185,6 @@ def batch_launch(program: str, args: list, env: dict) -> tuple[str, list, dict]:
 def picture(data: str) -> str:
     """A server's base64 picture as a JPEG or PNG data URL at most PICTURE_SIDE pixels on its long side, the size
     the app sends pictures to a model at; "" when it is not a picture."""
-    from PIL import Image
     try:
         raw = base64.b64decode(data, validate=True)
         if len(raw) > PICTURE_BYTES:
@@ -237,7 +237,6 @@ class _ReadWatch:
         self._stream, self._closed = stream, closed
 
     async def receive(self):
-        import anyio
         try:
             return await self._stream.receive()
         except (anyio.EndOfStream, anyio.ClosedResourceError, anyio.BrokenResourceError):
@@ -248,7 +247,6 @@ class _ReadWatch:
         return self
 
     async def __anext__(self):
-        import anyio
         try:
             return await self.receive()
         except (anyio.EndOfStream, anyio.ClosedResourceError):
@@ -299,11 +297,8 @@ async def held_client(line: str, cwd: str, env: dict, errlog):
     threads of this program's own: a read of a pipe cannot be cancelled, and a program that stops reading would
     hold one of the loop's shared threads for good. It ends as the SDK ends a server: no more traffic, its stdin
     closed, STOP_S to exit by itself, then its whole job. McpError "unconfined" when the limits cannot be set up."""
-    import anyio
     import mcp_types as types  # noqa: PLC0415 heavy
     from mcp.shared.message import SessionMessage  # noqa: PLC0415 heavy
-
-    from mibo.shell import confine
 
     loop = asyncio.get_running_loop()
     starting = loop.run_in_executor(None, functools.partial(confine.start, line, cwd, env, "change", server=True,

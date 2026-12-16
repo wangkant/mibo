@@ -15,7 +15,7 @@
 (() => {
   // As many programs as the server keeps.
   const IGNORE_MAX = 50;
-  // The search APIs a key can be brought for (search.py SEARCH_APIS), and where each hands out its keys.
+  // The search APIs a key can be brought for (engine/search.py SEARCH_APIS), and where each hands out its keys.
   const SEARCH_APIS = {
     brave: { name: "Brave Search", keys: "https://api-dashboard.search.brave.com/app/keys" },
     tavily: { name: "Tavily", keys: "https://app.tavily.com/home" },

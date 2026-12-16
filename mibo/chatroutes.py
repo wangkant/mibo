@@ -7,8 +7,8 @@ import asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from mibo.chatmedia import ATTACH_ROOM
-from mibo.pagechat import MAIN_CHAT
+from mibo.engine.chatmedia import ATTACH_ROOM
+from mibo.engine.pagechat import MAIN_CHAT
 from mibo.recall.memstore import MemoryFileDamaged
 from mibo.safety.cardwait import Card, asking
 from mibo.store.media import PICTURE_TYPES

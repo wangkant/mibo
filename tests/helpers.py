@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mibo.agent import Agent
+from mibo.engine.agent import Agent
 
 
 def check(name: str, cond, detail: str = "") -> None:

@@ -14,7 +14,8 @@ import pytest
 from harness.finds import Shelf
 from harness.model import call, fail, say
 
-from mibo import loop, profile, roam
+from mibo.engine import loop
+from mibo.feed import profile, roam
 from mibo.recall import memtool, person
 
 NEWS = "我不喜欢新闻网站"  # copy: voice

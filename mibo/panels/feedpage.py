@@ -1,5 +1,5 @@
 """The feed's routes: the finds kept for the person, the pet's card, the first run's topics,
-platforms and sample finds, the person's reactions and their undo, and the situation table's view (feed.py holds
+platforms and sample finds, the person's reactions and their undo, and the situation table's view (feed/reactions.py holds
 the events and the ranking)."""
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import asyncio
 
 from fastapi import Request
 
-from mibo import foryou, life, profile
-from mibo import taste as model
-from mibo.panels import feed
+from mibo.feed import foryou, life, profile
+from mibo.feed import reactions as feed
+from mibo.feed import taste as model
 from mibo.store import situation
 from mibo.system import activity
 from mibo.text import langs
@@ -33,7 +33,7 @@ class Feed:
         """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
         the fact it was kept on, the character's own sentence or None, whether that can still be asked for, its
         topic)."""
-        from mibo import recommend
+        from mibo.feed import recommend
         runtime, values = self.ws.runtime(), self.ws.config()
         name, _, lang = profile.character(self.ws.home, values)
         why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
@@ -51,7 +51,7 @@ class Feed:
         under the sentence that says the fact about them it was kept on, the character's own where one is
         written. A press is a look: the sentences still to be written are asked for meanwhile
         (recommend.Teller), for the finds after this one. Its showing on the card takes it off the list (react)."""
-        from mibo import recommend
+        from mibo.feed import recommend
         waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws.desktop) else []
         if not waiting:
             return {"item": None}
@@ -234,7 +234,7 @@ def mount(app, workspace, body) -> None:
     async def feed_lean(request: Request):
         return await panel.lean(await body(request))
 
-    # Finds kept for the person to look at when they choose (foryou.py): whether that is on and how many wait.
+    # Finds kept for the person to look at when they choose (feed/foryou.py): whether that is on and how many wait.
     # Turned on, a round goes through what is already found.
     @app.get("/api/foryou")
     async def foryou_view():

@@ -13,15 +13,15 @@ import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import profile, taste
-from mibo.panels import feed
+from mibo.feed import profile, taste
+from mibo.feed import reactions as feed
 
 NOW = 1_800_000_000
 SUMMARY = "A summary long enough to say what the story is about, and then some more of it."
 OTHERS = ["Football match recap", "New laptop review", "Stars and galaxies through a telescope", "Stock market falls",
           "A painting exhibition", "A jazz concert tonight", "A new novel by an author", "Election results",
           "A classic film restored", "A cat and a dog"]
-# What the model's labelling (labels.py) says each title is about.
+# What the model's labelling (feed/labels.py) says each title is about.
 LABELS = {"Football match recap": "sports", "New laptop review": "gadgets",
           "Stars and galaxies through a telescope": "space", "Stock market falls": "finance",
           "A painting exhibition": "art", "A jazz concert tonight": "music", "A new novel by an author": "books",

@@ -102,7 +102,7 @@
   // The main chat as the list says it, the plain chats newest first, and the newest main message seen here.
   let main = { id: MAIN, name: "", last: 0 };
   let chats = [];
-  // The agents of theirs, each with the id of its own chat once it was opened (agentchats.py).
+  // The agents of theirs, each with the id of its own chat once it was opened (engine/agentchats.py).
   let agents = [];
   let listed = false;
   let read = Number(stored("mibo-main-read")) || 0;

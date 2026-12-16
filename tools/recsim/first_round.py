@@ -8,7 +8,7 @@ against no round at all, on recsim's twenty-four people and a synthetic fresh li
 The library: the sources a fresh install's two first rounds read for the person (catalog.weighed and
 weights.pick, once on the language's defaults and once after the ticks), PER things each, whose true subjects
 come from what the catalogue says the source brings (a hot list or a front page brings a broad mix); NAMED of the
-things are filed under their true subjects as the model files them (labels.py), the rest wait to be, so the app
+things are filed under their true subjects as the model files them (feed/labels.py), the rest wait to be, so the app
 falls back on the source's guess.
 The person ticks what sim.py's arms tick, picks platforms from their form and interests in "plat", and answers
 each sample with a like at the chance of their `worth`, as sim.py draws a reaction. After the round the model is
@@ -42,9 +42,9 @@ sys.path.insert(0, str(HERE.parents[1]))
 from people import OFFERED, PEOPLE, Person, top  # noqa: E402
 from people2 import FRESH, Fresh  # noqa: E402
 
-from mibo import subjects, taste  # noqa: E402
-from mibo.panels import feed  # noqa: E402
-from mibo.sources import catalog, weights  # noqa: E402
+from mibo.feed import reactions as feed  # noqa: E402
+from mibo.feed import subjects, taste  # noqa: E402
+from mibo.feed.sources import catalog, weights  # noqa: E402
 from mibo.store import db, situation  # noqa: E402
 from mibo.store.library import Item, Library  # noqa: E402
 from mibo.web import platforms  # noqa: E402

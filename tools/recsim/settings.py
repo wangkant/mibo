@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sim
 from people import OFFERED, SUBJECTS
 
-from mibo import profile, taste
+from mibo.feed import profile, taste
 
 SCENARIOS = ("base", "less", "more", "quiet", "topic_more", "topic_less", "wish", "like", "remove")
 QUIET = {"from": "19:00", "to": "23:00"}

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from helpers import check, isolated_agent
 
-from mibo.agent import Agent
+from mibo.engine.agent import Agent
 from mibo.text import ranking
 
 # ---------------------------------------------------------------------------

@@ -163,7 +163,7 @@ def plant(runtime: Path, key: str, entries: dict) -> None:
 
 def steered(runtime: Path) -> dict[str, str]:
     """{host key: "avoid" | "favour"} for every host the person gave their word on in an earlier version; only
-    "avoid" is read (roam.py)."""
+    "avoid" is read (feed/roam.py)."""
     return {key: c["steer"] for key, c in load(runtime).items() if isinstance(c, dict) and c.get("steer")}
 
 

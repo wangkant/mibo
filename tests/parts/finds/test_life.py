@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from harness.clock import Clock
 
-from mibo import life
+from mibo.feed import life
 from mibo.store.library import KEPT, Item, Library
 
 NOW = 1_800_000_000

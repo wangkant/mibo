@@ -25,8 +25,8 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo import today
-from mibo.roam import LIMIT, WALKS_OFF, WEB
+from mibo.feed import today
+from mibo.feed.roam import LIMIT, WALKS_OFF, WEB
 from mibo.text import i18n, langs
 from mibo.web import browsed
 
@@ -197,7 +197,7 @@ def mount(app, workspace, body) -> None:
 
     async def tell(row: dict) -> None:
         """A lookup's walk is back: its line in the main chat, then what it brought as cards (no errands)."""
-        from mibo.panels import feed
+        from mibo.feed import reactions as feed
         library = workspace.library()
         items = [item for item in (library.get(ident) for ident in row["ids"])
                  if item is not None and not feed.errand(item.url)]
@@ -271,7 +271,7 @@ def mount(app, workspace, body) -> None:
         """Words to look up: queued for the walk the loop sends out at once. `held` is why that walk cannot leave
         now (roam's reason, "" when it can): right after the one out, with today's walks all taken the first walk
         of tomorrow (`later`), with walks off once they are turned on. `typed`: the page says the words are the
-        person's own typing (the chat's "+"), which a find kept for them may later be told by (foryou.py)."""
+        person's own typing (the chat's "+"), which a find kept for them may later be told by (feed/foryou.py)."""
         payload = await body(request)
         words = payload.get("words")
         walker = roam()

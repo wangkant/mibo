@@ -1,5 +1,5 @@
 """The guardrails of the reviewer, the questions, the loop, memory, agents and schedules, both sets side by side
-(safety/review.py, safety/reviewfloor.py, safety/cardwait.py, safety/crossing.py, loop.py and the rest of the mind). Each row is a Guard: its id
+(safety/review.py, safety/reviewfloor.py, safety/cardwait.py, safety/crossing.py, engine/loop.py and the rest of the mind). Each row is a Guard: its id
 "mind.<name>", its lean and full cells, the floor tests that hold it and why. The costly kinds are here too, one
 column a set: guards.costly(), guards.alone() and guards.costs() read them."""
 from __future__ import annotations
@@ -116,7 +116,7 @@ class Limits:
     passes_a_day: int | None
     refusals_stop: int | None
     fresh_s: float | None
-    # loop.py: rounds and seconds a turn, refusals in a turn, the repeats a reminder follows, a tool's faults.
+    # engine/loop.py: rounds and seconds a turn, refusals in a turn, the repeats a reminder follows, a tool's faults.
     rounds: int
     within_s: float | None
     refusals_turn: int | None
@@ -124,7 +124,7 @@ class Limits:
     faults: int | None
     # recall/memtool.py and recall/person.py: changes to what is kept a turn.
     memory_ops: int | None
-    # schedule.py: the shortest rhythm of a task in minutes, model runs a day over all tasks, runs a day past which
+    # engine/schedule.py: the shortest rhythm of a task in minutes, model runs a day over all tasks, runs a day past which
     # a task that only reads is asked about.
     task_floor_min: int
     day_runs: int | None
@@ -132,7 +132,7 @@ class Limits:
 
 
 # The full column is the behaviour of earlier versions, each number's source said where it was first written
-# (safety/review.py, loop.py, recall/person.py, schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
+# (safety/review.py, engine/loop.py, recall/person.py, engine/schedule.py). The lean column [own choice]: 300 rounds is a backstop against a
 # runaway loop alone, and a task's rhythm goes down to the scheduler's own step.
 LIMITS = {
     LEAN: Limits(passes_a_day=None, refusals_stop=None, fresh_s=None, rounds=300, within_s=None, refusals_turn=None,
@@ -153,7 +153,7 @@ _NAMED = frozenset({"order", "delete", "account", "grant", "bind"})
 COSTLY = {LEAN: _NAMED, FULL: _NAMED | {"setting", "system"}}
 # Asked each on their own, every time: the costly kinds, a change that widens the character's own permissions
 # (crossing.widening), a scheduled task that acts by itself each run ("standing", panels/schedule.py), an agent
-# started in a chat of its own ("agent", kepthelpers.py) and, in the full set, a delete of a critical place to the
+# started in a chat of its own ("agent", engine/kepthelpers.py) and, in the full set, a delete of a critical place to the
 # Recycle Bin ("critical", shell/panel.py `critical`): Claude Code asks for those every time, and no allow rule, hook
 # or bypass mode approves one (code.claude.com/docs/en/permission-modes).
 _STANDING = frozenset({"widen", "standing", "agent"})

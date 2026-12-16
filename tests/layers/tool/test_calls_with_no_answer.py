@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import appmap, loop, mcp_offer, places, schedule_tool, search, surface, turnon
 from mibo.desk import tool as desk_tool
+from mibo.engine import appmap, loop, mcp_offer, places, schedule_tool, search, surface, turnon
 from mibo.shell import tool as shell_tool
 from mibo.store import paths
 from mibo.web import browsed

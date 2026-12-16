@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import json
 
+from mibo.feed.sources import catalog
 from mibo.home import PACKAGE_DIR
-from mibo.sources import catalog
 from mibo.store import situation
 from mibo.web import platforms
 

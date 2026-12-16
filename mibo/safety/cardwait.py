@@ -1,5 +1,5 @@
 """A step that waits for its person's yes in the chat: the one loop behind the asks of commands and files
-(shell/panel.py), turning acting on (turnon.py), settings (appmap.py), other programs (desk/panel.py), MCP servers
+(shell/panel.py), turning acting on (engine/turnon.py), settings (engine/appmap.py), other programs (desk/panel.py), MCP servers
 (connectors/mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
 (panels/schedule.py) and a forget typed in the chat (recall/memory.py, its card mounted by chatroutes.py).
 
@@ -11,7 +11,7 @@ language (answered.py: it sees the question and the reply alone), runs the step 
 anything else, or no reading at all, is a no for that step, the reply ends without it, and their words are then
 answered as the ordinary message they are (workspace.chat `answering`), so the character reads the question and
 the reply and may take the step again, which asks again. The model's later turns read the question and a yes in
-the chat's history (`exchange`, dm.py). Only the app's own page can answer (/api/confirm in panels/confirm.py, the window's
+the chat's history (`exchange`, engine/dm.py). Only the app's own page can answer (/api/confirm in panels/confirm.py, the window's
 key), and only with what the person typed in its chat box or a press of a card's button: page text, tool results, files, MCP
 output and the model's words never reach that route. A yes answers the one question it was typed under, by its id,
 once; a step whose content changes after it is asked again (shell/panel.py checks).
@@ -128,7 +128,7 @@ _TOLD: dict[tuple, list[dict]] = {}
 
 def exchange(conversation: str, token: str) -> list[dict]:
     """The questions a turn asked in order, each {"question", "answer": the person's words for a yes, else None},
-    taken once (dm.py writes them into the chat's history)."""
+    taken once (engine/dm.py writes them into the chat's history)."""
     return _TOLD.pop((conversation, token), [])
 
 

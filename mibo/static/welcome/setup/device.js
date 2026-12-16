@@ -123,7 +123,7 @@
       links.choice.set(links.value);
     }
 
-    // ---- Suggest the next message once a reply has come (suggest.py): on unless turned off here, as it costs one
+    // ---- Suggest the next message once a reply has come (feed/suggest.py): on unless turned off here, as it costs one
     // short model call a reply.
     function buildSuggest() {
       const { row, box: on, about } = kit.switchRow("suggest", t.suggestTitle, t.suggestText, (node) => setSuggest(node.checked));

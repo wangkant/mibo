@@ -213,7 +213,7 @@ class Waiting:
 
 def mount(app, workspace, body) -> None:
     from mibo import signwatch
-    from mibo.panels.browser import switch_feed
+    from mibo.feed.reactions import switch_feed
     from mibo.panels.runtime import WINDOW_HEADER
     from mibo.safety import acting
     from mibo.web import browsed, gate, signin, sites
@@ -226,7 +226,7 @@ def mount(app, workspace, body) -> None:
         """A find opened in the pane (no run there): when the model judges its page a sign-in or a check, the
         recommender hears it (feed.walled) and the chat says so in one sentence. A page plainly with content is
         not judged."""
-        from mibo.panels import feed
+        from mibo.feed import reactions as feed
         from mibo.web import pagejudge
         ident = (pane._reading or {}).get("id")
         if not ident or pane.op is not None:
@@ -444,7 +444,7 @@ def mount(app, workspace, body) -> None:
     async def signins_general(request: Request):
         """Settings: a general switch on or off. Off needs no more than this computer; on, which widens what the
         character does on every site with no choice of its own, needs the app's own page (the character's settings
-        tool passes crossing.widening first, appmap.py)."""
+        tool passes crossing.widening first, engine/appmap.py)."""
         payload = await body(request)
         name, on = payload.get("name"), payload.get("on")
         if name not in signin.GENERAL or not isinstance(on, bool):

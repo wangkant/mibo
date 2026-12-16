@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from harness.clock import Clock
 
-from mibo import schedule as sd
+from mibo.engine import schedule as sd
 from mibo.panels.schedule import Board
 
 # Monday 7 December 2026, 10:00 on this computer's clock.

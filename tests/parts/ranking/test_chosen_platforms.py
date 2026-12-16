@@ -12,9 +12,9 @@ from harness.clock import Clock
 from harness.finds import Shelf
 
 from mibo import signedread
-from mibo.panels import browser, feed
-from mibo.sources import weights
-from mibo.sources.base import Source
+from mibo.feed import reactions as feed
+from mibo.feed.sources import weights
+from mibo.feed.sources.base import Source
 from mibo.store.library import Library
 from mibo.web import signin, sites
 
@@ -81,7 +81,7 @@ def reading(runtime) -> set[str]:
 def test_without_the_agreement_no_choice_reads_a_feed(tmp_path):
     runtime = tmp_path / "runtime"
     signed(runtime, "https://www.douyin.com/", "https://x.com/")
-    browser.switch_feed(runtime, "x.com", True, "https://x.com/")
+    feed.switch_feed(runtime, "x.com", True, "https://x.com/")
     feed.keep_platforms(runtime, ["douyin.com", "bilibili.com", "x.com", "weibo.com"])
     assert feed.load_platforms(runtime) == ["douyin.com", "bilibili.com", "x.com", "weibo.com"]
     signed(runtime, "https://weibo.com/")
@@ -107,7 +107,7 @@ def test_a_feed_the_person_turned_off_or_a_wall_stopped_stays_off_after_a_choice
     runtime = tmp_path / "runtime"
     feed.agree(runtime)
     signed(runtime, "https://www.douyin.com/", "https://www.xiaohongshu.com/")
-    browser.switch_feed(runtime, "douyin.com", False, "https://www.douyin.com/")
+    feed.switch_feed(runtime, "douyin.com", False, "https://www.douyin.com/")
     sites._change(runtime, "xiaohongshu.com", lambda card: card.update(feed={"on": False, "stopped": "verification"}))
     feed.keep_platforms(runtime, ["douyin.com", "xiaohongshu.com"])
     assert reading(runtime) == set()
@@ -121,11 +121,11 @@ def test_letting_a_platform_go_turns_off_only_the_feed_its_choice_turned_on(tmp_
     runtime = tmp_path / "runtime"
     feed.agree(runtime)
     signed(runtime, "https://www.douyin.com/", "https://x.com/", "https://www.kuaishou.com/")
-    browser.switch_feed(runtime, "x.com", True, "https://x.com/")
+    feed.switch_feed(runtime, "x.com", True, "https://x.com/")
     feed.keep_platforms(runtime, ["douyin.com", "x.com", "kuaishou.com"])
     assert reading(runtime) == {"douyin.com", "x.com", "kuaishou.com"}
     # The person's own switch takes a feed a choice turned on over.
-    browser.switch_feed(runtime, "kuaishou.com", True, "https://www.kuaishou.com/")
+    feed.switch_feed(runtime, "kuaishou.com", True, "https://www.kuaishou.com/")
     feed.keep_platforms(runtime, [])
     assert reading(runtime) == {"x.com", "kuaishou.com"}
     # Let go, it is nobody's choice: a new choice reads it again.

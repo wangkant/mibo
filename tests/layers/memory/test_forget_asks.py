@@ -15,10 +15,10 @@ from pathlib import Path
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import dm
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
-from mibo.loop import ChatLookups
+from mibo.engine import dm
+from mibo.engine.agent import Agent
+from mibo.engine.loop import ChatLookups
 from mibo.model.context import CHECKPOINT
 from mibo.recall import memtool
 from mibo.store import db
@@ -195,7 +195,7 @@ async def test_forgetting_everything_with_only_a_name_kept_still_asks_and_takes_
 # ---- what a forget takes out of the chats' checkpoints -----------------------------------------------------------
 
 def _page_chat(folder: Path, ident: str, conversation: str, mark: dict | None = None) -> None:
-    """A chat the page keeps, with `mark` as its summary row (the checkpoint dm.py keeps there)."""
+    """A chat the page keeps, with `mark` as its summary row (the checkpoint engine/dm.py keeps there)."""
     with db.at(folder).write() as conn:
         conn.execute("INSERT INTO page_chats VALUES (?,?,?,?,?)", (ident, conversation, "", "2026-11-21T08:00:00+00:00", 0))
         if mark is not None:

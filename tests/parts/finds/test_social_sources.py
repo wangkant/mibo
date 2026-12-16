@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mibo.sources import base, catalog, social
+from mibo.feed.sources import base, catalog, social
 from mibo.web import feeds
 
 SAMPLES = Path(__file__).resolve().parent / "samples" / "social"

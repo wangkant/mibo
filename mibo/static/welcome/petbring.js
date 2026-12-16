@@ -25,7 +25,7 @@ async function bringNews(path = `/api/feed/next?now=true&lang=${encodeURICompone
   play("present");
   return true;
 }
-// ---- finds kept for the person wait (foryou.py): the mark, shown while the figure stands at rest with nothing
+// ---- finds kept for the person wait (feed/foryou.py): the mark, shown while the figure stands at rest with nothing
 // else beside its head, and not while it is not to disturb. No sound, no motion, no card until it is pressed.
 let keptWaiting = 0;
 const keptMark = document.getElementById("kept");

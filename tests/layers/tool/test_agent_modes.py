@@ -8,8 +8,8 @@ from contextlib import contextmanager
 
 from harness.model import call, hang, say
 
-from mibo import catalog, kepthelpers
-from mibo.loop import ChatLookups
+from mibo.engine import catalog, kepthelpers
+from mibo.engine.loop import ChatLookups
 
 
 def test_a_specialist_is_reusable_only_in_the_turn_that_created_it(app, turn):

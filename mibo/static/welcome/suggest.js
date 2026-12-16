@@ -1,5 +1,5 @@
 "use strict";
-// The message the person would likely send next, guessed once a reply has come (suggest.py) and shown faded in the
+// The message the person would likely send next, guessed once a reply has come (feed/suggest.py) and shown faded in the
 // empty box in place of its placeholder, with a small Tab mark, as Claude Code's prompt suggestions show one. Tab or
 // Right Arrow puts it in the box, where they still send it themselves; Esc puts it away; typing what it begins with
 // keeps the rest showing, anything else hides it. It lasts until the next message. The faded words are drawn in a copy

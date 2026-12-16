@@ -1,4 +1,4 @@
-"""The page's side of the app map (appmap.py): the character's look-ups, openings and changes of the app's own
+"""The page's side of the app map (engine/appmap.py): the character's look-ups, openings and changes of the app's own
 settings, made through the page's own routes in this process."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from mibo import guards
-from mibo.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, selected, shown, value_words, where
+from mibo.engine.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, selected, shown, value_words, where
 from mibo.ownpage import WINDOW_HEADER
 from mibo.safety import crossing
 from mibo.safety.cardwait import Card

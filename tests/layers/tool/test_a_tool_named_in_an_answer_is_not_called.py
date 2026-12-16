@@ -9,7 +9,7 @@ import json
 import pytest
 from harness.model import say
 
-from mibo import lookup_need
+from mibo.engine import lookup_need
 
 OFFERED = {"web_search", "read_page", "read_file"}
 SEARCH = '{"name": "web_search", "arguments": {"query": "tide times"}}'

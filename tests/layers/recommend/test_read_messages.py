@@ -12,7 +12,8 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say, text
 
-from mibo import catalog, guards, schedule_tool
+from mibo import guards
+from mibo.engine import catalog, schedule_tool
 from mibo.model.turns import current_turn
 from mibo.web import browsed, inbox, signin
 

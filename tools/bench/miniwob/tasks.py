@@ -3,7 +3,7 @@
 From BrowserGym 62a678f (github.com/ServiceNow/BrowserGym, Apache-2.0): the task list is
 browsergym/experiments/.../benchmark/metadata/miniwob.csv in its order, with its miniwob_category; the seeds are
 DEFAULT_BENCHMARKS["miniwob"]: np.random.RandomState(42).randint(0, SEED_MAX, size=5) task after task, where
-SEED_MAX = 2 ^ 32 is 34 in Python (a bitwise xor in their loop.py), so seeds fall in 0..33 and repeat. The page's
+SEED_MAX = 2 ^ 32 is 34 in Python (a bitwise xor in their engine/loop.py), so seeds fall in 0..33 and repeat. The page's
 own seed is what the task's setup draws from that: Math.seedrandom(np.random.RandomState(seed).randint(0, 1000000)).
 Both are written out here so no numpy is needed. (name, category, AgentLab seeds, page seeds)."""
 

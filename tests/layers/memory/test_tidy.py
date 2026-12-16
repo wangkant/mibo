@@ -11,9 +11,9 @@ import asyncio
 import time
 from pathlib import Path
 
-from mibo import dm
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
+from mibo.engine import dm
+from mibo.engine.agent import Agent
 from mibo.recall import consolidate, memstate, person, personview
 
 DAY = 86400.0

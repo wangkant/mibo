@@ -379,7 +379,7 @@ window.paThread = (() => {
         line.append(open);
         node.append(text);
       }
-      // The first turn the model still reads whole was heard at "from" (dm.py), and the page keeps its messages'
+      // The first turn the model still reads whole was heard at "from" (engine/dm.py), and the page keeps its messages'
       // times to the second: after a checkpoint, the last of their messages sent by then; after a clear, the first
       // sent after it.
       const mine = [...messages.querySelectorAll(":scope > .me[data-at]")];

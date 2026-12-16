@@ -17,8 +17,9 @@ from harness.clock import Clock
 from harness.model import call, fail, say
 from harness.page import measured
 
-from mibo import life, mcp_offer
-from mibo import schedule as sd
+from mibo.engine import mcp_offer
+from mibo.engine import schedule as sd
+from mibo.feed import life
 from mibo.panels.schedule import Board
 from mibo.text import clock
 

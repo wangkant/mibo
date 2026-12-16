@@ -1,5 +1,5 @@
 """The person's tastes live in two files with two owners: person.json holds the facts (recall/person.py), profile.json the
-lines the finds are ranked by and the manner lines a prompt reads (profile.py), and a fact reaches its line through
+lines the finds are ranked by and the manner lines a prompt reads (feed/profile.py), and a fact reaches its line through
 profile.tell alone. A reply's block reads both, a manner line of either once, so a home in step, out of step either
 way, with one file or none reads as it always did."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import profile
+from mibo.feed import profile
 from mibo.recall import person, personview
 from mibo.text.clock import env_tz
 

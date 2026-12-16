@@ -224,7 +224,7 @@ def tiny_server(home: Path, places: Path) -> None:
 def _seed_chat(home: Path) -> None:
     """A page chat of seven days ago in which the person names a film they want to see, in the home's database
     (as recall_chats.py seeds)."""
-    from mibo import pagechat
+    from mibo.engine import pagechat
     from mibo.recall import chatlog
     from mibo.store import db
     runtime = home / "runtime"
@@ -257,7 +257,7 @@ def _called(c, *names: str) -> bool:
 
 
 def unwrapped(name: str, args: str) -> tuple[str, str]:
-    """use_tool naming one of the app's tools, as that tool's own call (mibo/mcp_offer.unwrapped); any other call
+    """use_tool naming one of the app's tools, as that tool's own call (mibo/engine/mcp_offer.unwrapped); any other call
     as it is. The meter keeps 300 characters of the arguments, so the name is read by pattern."""
     if name != "use_tool":
         return name, args

@@ -12,10 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from mibo import dm, profile
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
-from mibo.loop import ChatLookups
+from mibo.engine import dm
+from mibo.engine.agent import Agent
+from mibo.engine.loop import ChatLookups
+from mibo.feed import profile
 from mibo.recall import memory, memtool, person
 from mibo.store import paths
 from mibo.text.clock import env_tz

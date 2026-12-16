@@ -12,7 +12,8 @@ import pytest
 from harness.finds import Shelf
 from harness.model import call, say
 
-from mibo import findtool, roam
+from mibo.engine import findtool
+from mibo.feed import roam
 from mibo.store import db
 from mibo.store.library import CHAT, Item
 
@@ -155,7 +156,7 @@ def test_a_find_shown_for_where_an_earlier_one_came_from_reaches_the_next_turn_a
 def test_a_list_of_finds_that_cannot_be_built_leaves_the_message_answered(turn, shelf, app, monkeypatch, caplog):
     """What the chat showed is beside the message. A fault in listing it costs that list, not the reply, and is
     logged with where it failed; it was reported to the person as the model not responding."""
-    from mibo import recommend
+    from mibo.feed import recommend
     turn("anything about bread?", [call("bring_find", wish="bread")], [call("bring_find", pick=shelf.bread.id)],
          say(f"{BREAD}."))
 

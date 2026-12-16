@@ -9,6 +9,7 @@ on:
       - mibo/window/**
       - mibo/welcome.py
       - mibo/panels/**
+      - mibo/feed/reactions.py
       - mibo/static/**
       - tools/window_smoke.py
       - tools/package_smoke.py

@@ -228,7 +228,7 @@ def typed(url: str, words: list[str]) -> bool:
 def hosts() -> frozenset[str]:
     """The hosts the app knows for its sites, as `form` writes them: each platform's registrable host, and the hosts
     of the pages the sign-in hints and the places opened by name name."""
-    from mibo.resolve import PLACES  # noqa: PLC0415 up
+    from mibo.engine.resolve import PLACES  # noqa: PLC0415 up
     from mibo.web import signin  # noqa: PLC0415 up
     from mibo.web.platforms import PLATFORMS  # noqa: PLC0415 up
     pages = [row.get(key) for row in signin.hints() for key in ("home", "signin")]
@@ -408,7 +408,7 @@ async def opens(agent, url: str, lookups) -> str:
     when it carries a credential the person's own messages do not hold (`credentials`), steered or not. Else opened
     while the conversation is not steered (and kept as given then; in the lean set while the turn is not), or when
     the address is given, or in the lean set when the reviewer passes it (`composed`); the person is never asked."""
-    from mibo import today  # noqa: PLC0415 up
+    from mibo.feed import today  # noqa: PLC0415 up
     from mibo.web.browsed import _ask  # noqa: PLC0415 up
     store = lookups.given
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):

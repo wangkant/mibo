@@ -6,7 +6,7 @@ import json
 import time
 from pathlib import Path
 
-from mibo import recent
+from mibo.engine import recent
 
 
 def _chat(at: float) -> dict:

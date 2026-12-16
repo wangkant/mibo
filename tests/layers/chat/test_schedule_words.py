@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import life
-from mibo import schedule as sd
+from mibo.engine import schedule as sd
+from mibo.feed import life
 from mibo.panels.schedule import Board
 from mibo.safety import acting, crossing
 

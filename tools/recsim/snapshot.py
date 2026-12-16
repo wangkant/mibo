@@ -117,7 +117,7 @@ async def census(runtime: Path) -> None:
     (catalog._fetch, then kept as _keep keeps them), whatever the weights would draw: what the catalogue
     can bring at all.
     No model is called. One line per source: how many it brought, or its error."""
-    from mibo.sources import base, catalog
+    from mibo.feed.sources import base, catalog
     from mibo.store import situation
     from mibo.store.library import Library, item_id
     sources = [s for s in catalog.all_sources([]).values() if s.group != "own"]

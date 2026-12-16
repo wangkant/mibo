@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from operator import mul
 
+from mibo.text.textproc import focus_tokens
+
 BM25_K1 = 1.2
 BM25_B = 0.75
 
@@ -230,3 +232,21 @@ def day_label(t: float, tz=None) -> str:
     unless `tz` is given."""
     d = _local(t, tz)
     return f"{_WEEKDAYS[d.weekday()]} {d.day} {_MONTHS[d.month - 1]}"
+
+
+# A message of this many terms or fewer says too little to rank on alone.
+_FEW_TERMS = 3
+# How much the turn before counts beside the message: when it says little, and when it says more.
+_LEANS, _FOLLOWS = 0.8, 0.25
+
+
+def turn_before(turns: list, text: str, lang: str) -> tuple[str, float]:
+    """What the last exchange before `text` adds to its ranking, and its weight: much for a message that says little
+    by itself ("what about the second one", "why"), a little otherwise, as a retriever condenses a follow-up with the turn before it
+    (LangChain's history-aware retriever) [own choice: by how much the message says, not by which words]."""
+    said = [(str(m.get("role") or ""), str(m.get("content") or "")) for m in turns[-2:]
+            if isinstance(m, dict)]
+    if not any(t.strip() for _, t in said):
+        return "", 0.0
+    leans = len(plain_terms(focus_tokens(text, lang))) <= _FEW_TERMS
+    return "\n".join(t for _, t in said), _LEANS if leans else _FOLLOWS

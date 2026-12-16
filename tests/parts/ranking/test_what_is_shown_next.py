@@ -10,8 +10,8 @@ import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import profile
-from mibo.panels import feed
+from mibo.feed import profile
+from mibo.feed import reactions as feed
 from mibo.web import signin
 
 NOW = 1_800_000_000
@@ -25,7 +25,7 @@ def shelf(tmp_path, monkeypatch):
 
 def stock(shelf: Shelf, each: int = 6) -> dict[str, list]:
     """Things on three subjects from three sites each, found over the last few hours, labelled as the model's
-    labelling files them (labels.py)."""
+    labelling files them (feed/labels.py)."""
     made = {"food": [], "sports": [], "tech": []}
     for n in range(each):
         made["food"].append(shelf.add(f"Braised pork recipe {n}", site=f"kitchen{n % 3}.example",

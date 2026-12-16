@@ -11,7 +11,7 @@ from harness.clock import Clock
 from harness.page import measured
 from PIL import Image
 
-from mibo.panels import feed
+from mibo.feed import reactions as feed
 from mibo.store import situation
 from mibo.store.library import KEPT, Item, Library
 

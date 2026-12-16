@@ -27,9 +27,11 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from mibo.connectors import mcp_tools as mt
+from mibo.home import resource
+from mibo.skills.market import layout
 from mibo.store import secretstore
 from mibo.store.storage import atomic_write_text
-from mibo.web import reach
+from mibo.web import ingestion, reach
 
 # The registry's frozen API (v0.1), and where each answer says whether a version is active, deprecated or deleted.
 REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"
@@ -172,7 +174,6 @@ def entry(item, reviewed: bool = False) -> dict | None:
 
 
 def snapshot_path() -> Path:
-    from mibo.home import resource
     return resource("data", "market", "servers.json")
 
 
@@ -243,9 +244,8 @@ def _latest(home: Path) -> dict:
 
 
 async def _get(url: str, headers: dict | None = None, limit: int = MAX_BODY):
-    from mibo.web.ingestion import safe_fetch_url
-    return await safe_fetch_url(url, timeout=20, max_wire_bytes=limit, max_decoded_bytes=limit,
-                                headers={**_UA, **(headers or {})}, max_redirects=3)
+    return await ingestion.safe_fetch_url(url, timeout=20, max_wire_bytes=limit, max_decoded_bytes=limit,
+                                          headers={**_UA, **(headers or {})}, max_redirects=3)
 
 
 async def refresh_latest(home: Path, force: bool = False) -> None:
@@ -321,7 +321,6 @@ def _with_installed(one: dict, config: dict) -> dict:
 
 def view(home: Path) -> dict:
     """What the market shows: the shipped list, each entry with the server it is installed as."""
-    from mibo.skills.market import layout
     data, config = shipped(), mt.load_config(home)["mcpServers"]
     return {"built_at": data["built_at"], "categories": layout(),
             "servers": [_with_installed(one, config) for one in data["servers"]],

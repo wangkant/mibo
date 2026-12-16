@@ -92,7 +92,10 @@ from mibo.connectors.mcp_client import (
     revoke,
 )
 from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
+from mibo.safety import acting, cardwait, crossing, review, standing
 from mibo.safety.cardwait import RULE, UNREAD, Card, risk_of
+from mibo.safety.reviewfloor import carries_secret
+from mibo.shell import confine, guards, run
 from mibo.store import secretstore
 from mibo.store.storage import file_stamp
 from mibo.text import i18n
@@ -370,8 +373,7 @@ class Hub:
             self._set(runner, "failed", "missing_value", ", ".join(missing))
             return None
         if runner.local:
-            from mibo.shell.run import elevated
-            if elevated():
+            if run.elevated():
                 self._set(runner, "failed", "elevated")
                 return None
             # A mirror for npx's or uvx's downloads where the vendor's registry does not answer; the server's own
@@ -386,7 +388,6 @@ class Hub:
         (confine.lend): its own working folder to change, each runtime Mibo fetched (runtimes.folder) to read and
         run, and where runtimes.env keeps what they download in turn to change. McpError "unconfined" when any of it
         cannot be done, a guard on sign-ins or secrets too: the program is then not started."""
-        from mibo.shell import confine, guards
         folder = mt.server_folder(self.home, name)
         fetched = [runtimes.folder(self.home, runtime) for runtime in runtimes.RELEASES
                    if runtimes.ready(self.home, runtime)]
@@ -679,7 +680,6 @@ class Hub:
         if mode == mt.NEVER:
             self._log(server, tool_name, arguments, "never")
             return "", {"status": "never"}
-        from mibo.safety.reviewfloor import carries_secret
         if carries_secret(json.dumps(arguments, ensure_ascii=False)):
             # A password, code, key or card number is never typed by the character, whatever the tool.
             self._log(server, tool_name, arguments, "secret")
@@ -821,9 +821,6 @@ class Hub:
         words of the turn count for it however long the turn has run (what a call costs does not change with their
         age), and it is counted on a tally of its own, so that these readings do not use up the day's passes of the
         tools that write."""
-        from mibo.safety import acting, review, standing
-        from mibo.safety.cardwait import turn_of
-        from mibo.safety.crossing import turn_read
         if self.readings is None:
             self.readings = review.Tally()
         sent = json.dumps(arguments, ensure_ascii=False)
@@ -839,10 +836,10 @@ class Hub:
             "kind": "tool", "where": server, "target": [named], "effects": [], "text": "" if plain else sent,
             "request": request, "page_says": described},
             ask=acting.reviewer(self.workspace), attended=True,
-            lang=i18n.lang(self.workspace.config()), read=turn_read(self.workspace),
+            lang=i18n.lang(self.workspace.config()), read=crossing.turn_read(self.workspace),
             rules=await asyncio.to_thread(standing.rules, self.workspace),
             kept=await asyncio.to_thread(acting.kept, self.workspace),
-            turn=await asyncio.to_thread(turn_of, self.workspace),
+            turn=await asyncio.to_thread(cardwait.turn_of, self.workspace),
             tally=self.readings if plain else review.TALLY, now=latest)
 
     def _log(self, server: str, tool: str, arguments: dict, outcome: str, how: str = "", out: str = "") -> None:
@@ -961,7 +958,6 @@ class Hub:
     # ------------------------------------------------------------ settings --
 
     def view(self) -> dict:
-        from mibo.shell.run import elevated
         servers = []
         for name, runner in list(self.runners.items()):
             spec = runner.spec
@@ -1003,7 +999,7 @@ class Hub:
                 state = "fetching" if task and not task.done() else "failed" if name in self.fetch_failed \
                     else "ready" if runtimes.ready(self.home, name) else "missing"
                 fetch[name] = {**offer, "state": state, "error": self.fetch_failed.get(name, "")}
-        return {"servers": servers, "bad": self.bad, "elevated": elevated(), "runtimes": fetch}
+        return {"servers": servers, "bad": self.bad, "elevated": run.elevated(), "runtimes": fetch}
 
 
 # ---------------------------------------------------------------- helpers --

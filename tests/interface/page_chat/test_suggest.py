@@ -1,4 +1,4 @@
-"""The message the person would likely send next (suggest.py, POST /api/chat/suggest): the page asks once a reply has
+"""The message the person would likely send next (feed/suggest.py, POST /api/chat/suggest): the page asks once a reply has
 come, and one short call to the judge model guesses it from what the person and the character said. None while the
 switch in Settings › This computer is off, in an agent's own chat, or when the call fails, answers garbled or runs past
 its time; a temporary chat gets one and keeps nothing; a message sent in the chat, or the page's stop, cancels the call.
@@ -13,7 +13,7 @@ import time
 from harness.model import fail, guessed, hang, say, text
 from harness.turn import run_turn
 
-from mibo import suggest
+from mibo.feed import suggest
 
 CAFE = ("Find a quiet café near the office", "Café Lumen is two streets away. Want its opening hours?")
 

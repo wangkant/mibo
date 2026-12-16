@@ -312,7 +312,7 @@
     return item;
   }
 
-  // ---- the general switches, each an item of the character's catalogue of Settings (appmap.py)
+  // ---- the general switches, each an item of the character's catalogue of Settings (engine/appmap.py)
   function generalSwitches() {
     const items = {
       here: kit.item("sites-here", el("label", "sites-choice")),

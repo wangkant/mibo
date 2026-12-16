@@ -63,7 +63,7 @@ The app is one character talking with one person, so the conversation is put in 
   the reply loop in place of the model's answer: a turn of the feed makes no model call; only the app's memory calls
   (fold, compaction) go to the model. A session that ends on the person's line is answered "Talk soon!". A session
   speaker_b opens has that line put in the chat's turns as the app keeps a line the character says unasked
-  (`followup.py`'s commit). A shared photo is its BLIP caption after the words: "… [shared a photo: <caption>]", as
+  (`engine/followup.py`'s commit). A shared photo is its BLIP caption after the words: "… [shared a photo: <caption>]", as
   LoCoMo's own evaluation adds it.
 - **Time.** The app runs on a movable clock: `tools/memory_life.py`'s sitecustomize makes `time.time`,
   `datetime.now` and `date.today` in the app's process give the session's date (the app has no clock setting of its

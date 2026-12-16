@@ -283,7 +283,7 @@ _VENT_RULES = {
     ),
 }
 
-# The shipped move is in bring_find's own description (findtool.py), read where the tool is offered or found; a
+# The shipped move is in bring_find's own description (engine/findtool.py), read where the tool is offered or found; a
 # persona that asks for the other move has it said here.
 _RECS_RULES = {
     "offer": "",
@@ -419,7 +419,7 @@ def dm_style_guide(style: PersonaStyle, reply_style=None, cut: frozenset = froze
 _PROGRAM_WAY = " Doing something in a program's window: use_program." if sys.platform == "win32" else ""
 # The guide's sentence for a recommendation, and the same sentence where the turn's tool list leaves bring_find
 # behind find_tools (catalog.offered at a small window): it then says the way to it (prompt._dm_system). How to
-# recommend is bring_find's own description and results (findtool.py), read by the turns that recommend.
+# recommend is bring_find's own description and results (engine/findtool.py), read by the turns that recommend.
 RECOMMEND = "Recommend only through bring_find, which lists your finds to pick from."
 RECOMMEND_FOUND = ("Recommend only through bring_find, which lists your finds to pick from and which find_tools loads "
                    "when it is not in your list.")

@@ -200,7 +200,7 @@ jobs:
           import importlib.metadata as md
           import mibo
           from mibo import home
-          from mibo.agent import Agent
+          from mibo.engine.agent import Agent
           assert mibo.__version__ == md.version('mibo'), mibo.__version__
           assert not home.is_checkout(), home.CHECKOUT
           assert home.resource('data', 'persona.example.en.txt').is_file(), 'data/persona.example.en.txt'

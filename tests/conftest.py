@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from mibo import guards as _guards
-from mibo import today as _today
+from mibo.feed import today as _today
 from mibo.model import modelcatalog as _modelcatalog
 from mibo.model import transport as _transport
 from mibo.model.answer import exact_object
@@ -48,7 +48,7 @@ class NetworkBlocked(RuntimeError):
 def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
     """Each test gets a home of its own in the temporary folder: AGENT_HOME, paths.ROOT and the
     runtime folder point there, so nothing reaches the checkout's runtime/. A page a test starts takes
-    its home's settings into the environment (character.py); environment and roots are put back."""
+    its home's settings into the environment (engine/character.py); environment and roots are put back."""
     environment, from_file, root = dict(os.environ), set(_settingsfile.FROM_SETTINGS), _paths.ROOT
     own = tmp_path_factory.mktemp("home")
     os.environ["AGENT_HOME"] = str(own)

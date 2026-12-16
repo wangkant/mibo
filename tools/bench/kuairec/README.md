@@ -3,7 +3,7 @@
 KuaiRec's small matrix (Kuaishou, 2020) records the reaction of 1,411 people to almost every one of
 3,327 short videos, so whatever the feed would bring a person, their real reaction to it is known.
 These scripts play sampled people forward through the app's own ranking (`recommend.candidates`
-over `feed.ranked` and the taste model in `taste.py`), one card at a time, and compare it with
+over `feed.ranked` and the taste model in `feed/taste.py`), one card at a time, and compare it with
 picking at random, the most watched, a bandit over categories and the best possible.
 
 Dataset: KuaiRec 2.0, Gao et al., CIKM 2022, https://kuairec.com, zip from

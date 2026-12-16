@@ -99,7 +99,7 @@ class Memory:
         reader = channels.dm_user(conv)
         out = []
         for row in (self.dm_history.get(reader) or [] if reader else []):
-            # Nor a scheduled run's request (dm.py marks it `run`): the app's frame, not words they typed, so no
+            # Nor a scheduled run's request (engine/dm.py marks it `run`): the app's frame, not words they typed, so no
             # fold takes it as theirs.
             if row.get("role") == CHECKPOINT or row.get("paged") or row.get("run"):
                 continue
@@ -145,7 +145,7 @@ class Memory:
         """What one fold changed (the store's update `uid`, its rows from the chats `convs` in turn), told to the page
         as one “Memory updated” line under each chat they came from, a row for each add, change (from what to what) and end
         with its number for “Undo”, as ChatGPT says "Memory updated" (openai.com/index/memory-and-new-controls-for-
-        chatgpt/) and keeps prior versions to restore (help.openai.com, Memory FAQ). character.py sets
+        chatgpt/) and keeps prior versions to restore (help.openai.com, Memory FAQ). engine/character.py sets
         `saved_told(conversation, update)`."""
         told = self.saved_told
         if told is None:
@@ -235,7 +235,7 @@ class Memory:
         lines, wherever _purge_lines walks, and in the steps its replies keep; how many lines changed."""
         changed = self._purge_lines(conv, lambda text: secretwords.mask(text, values)[1],
                                     lambda text: secretwords.mask(text, values)[0])
-        # A step of the reply (dm.py keeps its words with it) may carry the number too.
+        # A step of the reply (engine/dm.py keeps its words with it) may carry the number too.
         for row in self.dm_history.get(channels.dm_user(conv), []):
             if row.get("steps"):
                 row["steps"] = [secretwords.mask(step, values)[0] for step in row["steps"]]
@@ -277,7 +277,7 @@ class Memory:
         return changed
 
     def _page_checkpoints(self, change: Callable[[str], str], conversation: str = "") -> int:
-        """The page's summary row of every chat (dm.py keeps a chat's checkpoint there), or of the chat
+        """The page's summary row of every chat (engine/dm.py keeps a chat's checkpoint there), or of the chat
         `conversation` alone, given change(its text) and written anew, so the page draws it again; one left empty
         becomes the mark of the clear before it, or goes; no older copy is left in the database. How many changed."""
         store = db.at(self.memory_file.parent)
@@ -365,7 +365,7 @@ class Memory:
     def _tell_profile(self, rows: list[dict], now: float) -> None:
         """What the person said they like, do not want (a kind of source among it), or how they want to be
         treated also goes to the profile the finds are ranked by."""
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         runtime = today_runtime(self)
         for row in rows:
             kind = row.get("kind")
@@ -384,7 +384,7 @@ class Memory:
 
     def _untell_profile(self, rows: list[dict]) -> None:
         """Preferences that are past leave the profile too: a replaced manner line no longer reaches a reply."""
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         try:
             profile.unsay(today_runtime(self), [row["text"] for row in rows])
         except (OSError, ValueError) as e:
@@ -475,7 +475,7 @@ class Memory:
     def _said_where(self, conv: str, hit: Callable[[str], bool]) -> tuple[int, int]:
         """(how many sentences a forget would take out of the chats, from how many chats), read and never written:
         each chat's record with what its turns hold that the record does not have yet, and its checkpoint, held in
-        its turns and in the page's summary row (dm.py), which `_purge_lines` cuts too."""
+        its turns and in the page's summary row (engine/dm.py), which `_purge_lines` cuts too."""
         said, chats = 0, 0
         history, held = self.dm_history, set()
         for room in self._page_convs() | {conv}:
@@ -533,7 +533,7 @@ class Memory:
             person.refresh_copies(store.path, lambda copy: copy.forget(hit, now, ids))
         except OSError as e:
             logger.warning("[Agent] person.json copies not refreshed: %s", e)
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         # The thing each named too, written first (its first clause), so the same thing said elsewhere with another
         # verb goes.
         tokens = list(words) + [t for r in gone for t in (person.topic_of(r["text"]), r["text"])]
@@ -662,7 +662,7 @@ class Memory:
         same pass each preference line of profile.json that no fact holds taken out once (design 5.3: the copies edits
         left before they untold the words they replaced); what it brought back or took out is kept as one update, told
         in the main chat when the page is there (`_tell_migrated`)."""
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         store = self.person_store
         if store.data["format"] >= person.FORMAT:
             return
@@ -737,7 +737,7 @@ class Memory:
     def _person_forget_all(self) -> int:
         """Everything the store knows of the person goes, and from the profile
         too; what they said in the chats stays until those are forgotten."""
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         store = self.person_store
         texts = [r["text"] for r in store.facts(active=False) + store.plans()]
         now = time.time()
@@ -760,5 +760,5 @@ class Memory:
     def _person_page(self) -> dict:
         """What GET /api/person answers (personview.page_view), with the character's notes about them
         (profile.owner)."""
-        from mibo import profile  # noqa: PLC0415 up
+        from mibo.feed import profile  # noqa: PLC0415 up
         return personview.page_view(self.person_store, profile.load(today_runtime(self), False)["owner"])

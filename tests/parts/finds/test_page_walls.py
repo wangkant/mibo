@@ -15,7 +15,8 @@ from typing import NamedTuple
 
 import pytest
 
-from mibo import search, signedread
+from mibo import signedread
+from mibo.engine import search
 from mibo.web import browsed, fetch, operate, pagejudge, pageops, signin, tabs
 from mibo.web import installed_browser as web
 from mibo.web import read as reading

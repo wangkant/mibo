@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from mibo.agent import Agent
 from mibo.config import setup_wizard as sw
 from mibo.config.prompts import _TEMPLATE_RULE_RE, render_persona_template
 from mibo.config.settings import AgentSettings
+from mibo.engine.agent import Agent
 from mibo.store import paths
 from mibo.text import i18n
 from mibo.text.textproc import ReplyStyle

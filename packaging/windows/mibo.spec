@@ -35,7 +35,7 @@ for folder, dirs, files in os.walk(package / "_bundled"):
     dirs[:] = [d for d in dirs if d != "__pycache__"]
     for name in files:
         datas.append((os.path.join(folder, name), str(Path("mibo") / Path(folder).relative_to(package))))
-# The time zone database zoneinfo reads on Windows, for scheduled tasks (schedule.py).
+# The time zone database zoneinfo reads on Windows, for scheduled tasks (engine/schedule.py).
 datas += collect_data_files("tzdata")
 # keyring finds the credential store through its own entry points (store/secretstore.py).
 datas += copy_metadata("keyring")

@@ -1,4 +1,4 @@
-"""Tool results kept whole (mibo/spill.py): each in a file of its own in the home's spill folder, named after its
+"""Tool results kept whole (mibo/engine/spill.py): each in a file of its own in the home's spill folder, named after its
 tool in characters a path takes, and one older than a week removed when the next is saved."""
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from mibo import spill
+from mibo.engine import spill
 
 
 def test_a_result_is_saved_whole_in_a_file_of_its_own(tmp_path):

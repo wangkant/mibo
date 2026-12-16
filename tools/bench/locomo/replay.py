@@ -14,7 +14,7 @@ The rule, stated with every result (README.md):
   after the turn, its compaction and the fold's own triggers. The character's answer to it is the next line of
   speaker_b, handed to the reply loop in place of the reply model's answer (the turn makes no model call); a session
   that ends on the person's line is answered "Talk soon!". A session that speaker_b opens has that line put in the
-  chat's turns the way the app keeps a line the character says unasked (followup.py's commit). A shared photo is its
+  chat's turns the way the app keeps a line the character says unasked (engine/followup.py's commit). A shared photo is its
   BLIP caption after the words, as LoCoMo's own evaluation puts it: "... [shared a photo: <caption>]".
 - Time: the app runs on a movable clock (tools/memory_life.py's sitecustomize: time.time, datetime.now and
   date.today in the app's process give the session's date). Each session starts at its date and time, a line a
@@ -95,7 +95,7 @@ agent.models.post = post
 return "scripted"
 '''
 
-# A line the character says unasked, kept in the chat's turns as followup.py keeps one.
+# A line the character says unasked, kept in the chat's turns as engine/followup.py keeps one.
 UNASKED = '''
 from mibo.store import db
 from mibo.text.channels import chat_key

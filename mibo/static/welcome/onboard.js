@@ -721,7 +721,7 @@
       line.append(reads);
     }
     // What it read from this computer, shown and not set here: the character keeps the languages from what they
-    // say and open (appmap.py, recs/readable).
+    // say and open (engine/appmap.py, recs/readable).
     const card = el("div", "onboard-where");
     card.append(line);
     whereBox.replaceChildren(hint, card);

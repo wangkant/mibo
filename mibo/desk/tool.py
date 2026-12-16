@@ -1,4 +1,4 @@
-"""The reply model's tool for doing something in another program's window (search.py offers it).
+"""The reply model's tool for doing something in another program's window (engine/search.py offers it).
 
 The model says the task and the program; the loop (operate.py) does the steps, each one on the app's side
 (panel.py), which puts anything with an effect outside to the app's review or the person's yes in the chat. The waiting row says what is being done, and the step log under the reply keeps each step in
@@ -206,7 +206,7 @@ async def use(agent, args: dict, lookups) -> str:
     logger.info("[Agent] use_program -> %s after %d model calls", status, outcome.get("calls", 0))
     why = (outcome.get("why") or {}).get("en", "")
     # The step log in the page's language, its reason in English where the app has none in that language; the model
-    # reads the step in English (`told`, dm.py) where the two differ. `program` and `task` are the page's to word.
+    # reads the step in English (`told`, engine/dm.py) where the two differ. `program` and `task` are the page's to word.
     whys = outcome.get("why") or {}
     out = "\n".join(said[page] for said in outcome.get("said") or []) or whys.get(page) or whys.get("en", "")
     if status in ("done", "unchanged") and outcome.get("result"):
@@ -215,7 +215,7 @@ async def use(agent, args: dict, lookups) -> str:
     lookups.trace.append({"tool": "desk", "what": what, **({"told": told} if told != what else {}),
                           "program": names, "task": task[:80], "out": out[:600], "status": status})
     if outcome.get("picture"):
-        # The window's picture goes with the tool results to the reply (search.py), fenced there as material.
+        # The window's picture goes with the tool results to the reply (engine/search.py), fenced there as material.
         lookups.pictures.append(outcome["picture"])
     return _report(outcome, status, _named(names, "en"), why, page)
 

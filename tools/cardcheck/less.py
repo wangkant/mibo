@@ -2,8 +2,8 @@
 
     python tools/cardcheck/less.py <home> --subject games [--about topic] [--cards 12] [--undo] [--out file.json]
 
-Brings finds the way the card does until one is on `--subject` (a key of mibo/subjects.py, as the model
-filed the find: labels.py), turns it down as the card's "Not interested" does with `--about`
+Brings finds the way the card does until one is on `--subject` (a key of mibo/feed/subjects.py, as the model
+filed the find: feed/labels.py), turns it down as the card's "Not interested" does with `--about`
 (thing: this one; topic: this kind of topic), then brings `--cards` more and counts how many are on that
 subject again. With `--undo` the no is taken back first (POST /api/feed/undo) and the same count is made.
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from mibo import subjects
+from mibo.feed import subjects
 from mibo.store.library import Library
 from tools.cardcheck.another import App, ask, react
 

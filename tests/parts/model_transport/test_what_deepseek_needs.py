@@ -17,7 +17,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import loop
+from mibo.engine import loop
 from mibo.model import abilities, context, dialects, drafting, llm, modelcatalog
 from mibo.model.endpoints import chat_completions_url
 from mibo.model.llm import purpose

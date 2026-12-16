@@ -1,4 +1,4 @@
-"""Settings › Privacy & security (shell/panel.py, desk/panel.py, appmap.py): one acting mode for every place the
+"""Settings › Privacy & security (shell/panel.py, desk/panel.py, engine/appmap.py): one acting mode for every place the
 character acts in, widened only from the app window's own page, off ending what runs; the settings tool asks before
 it raises the mode or turns pictures on and never grants, unblocks or loosens what only the person may; Windows'
 limits on by default; what is taken back stays taken back; what earlier versions stored still reads."""
@@ -12,8 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import appmap, turnon, welcome
+from mibo import welcome
 from mibo.config import setup_wizard as sw
+from mibo.engine import appmap, turnon
 from mibo.safety import acting, crossing, standing
 from mibo.shell import guards, netguard
 from mibo.web import gate

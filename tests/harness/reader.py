@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 
-from mibo import profile
+from mibo.feed import profile
 
 # A home whose model is set up, for a round run without the app.
 MODEL = {"LLM_API_KEY": "key", "LLM_BASE_URL": "https://model.example/v1", "LLM_MODEL": "stand-in"}

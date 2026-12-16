@@ -12,7 +12,7 @@ import asyncio
 
 from fastapi import Request
 
-from mibo import profile
+from mibo.feed import profile
 
 ERRORS: frozenset[str] = frozenset({"profile_invalid"})
 

@@ -27,7 +27,7 @@ PAGE_PLATFORM = "browser"
 PRIVATE_CHAT = "incognito-"
 
 
-#: How the conversation of an agent's own chat of the page starts, the agent's id after it (agentchats.py).
+#: How the conversation of an agent's own chat of the page starts, the agent's id after it (engine/agentchats.py).
 AGENT_CHAT = "agent-"
 
 

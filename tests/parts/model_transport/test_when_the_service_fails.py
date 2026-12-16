@@ -17,7 +17,7 @@ from harness.app import KEY, App, quiet_start
 from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, say
 from harness.turn import run_turn
 
-from mibo import lookups, loop
+from mibo.engine import lookups, loop
 from mibo.model import llm
 from mibo.shell import written
 

@@ -15,7 +15,7 @@ import pytest
 from harness.model import call, held, say
 from harness.page import measured
 
-from mibo import surface
+from mibo.engine import surface
 
 pytestmark = pytest.mark.browser
 

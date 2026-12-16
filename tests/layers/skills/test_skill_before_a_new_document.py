@@ -13,7 +13,7 @@ import pytest
 from harness.model import call, say
 from harness.page import measured
 
-from mibo import subagent
+from mibo.engine import subagent
 from mibo.model import context
 from mibo.safety import acting
 from mibo.shell import office

@@ -11,8 +11,8 @@ from harness.app import App, quiet_start
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import recommend, subjects
-from mibo.panels import feed
+from mibo.feed import reactions as feed
+from mibo.feed import recommend, subjects
 from mibo.text import i18n
 
 NOW = 1_800_000_000

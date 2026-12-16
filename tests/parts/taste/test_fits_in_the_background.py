@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from mibo import taste
+from mibo.feed import taste
 
 # Longer than any fit here takes to start or end, short enough for a test.
 SOON_S = 5

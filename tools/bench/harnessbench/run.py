@@ -54,7 +54,7 @@ _spec.loader.exec_module(base)
 import scratchhome  # noqa: E402  (mcpmark's run.py put the repo and tools/ on the path)
 from everyday import Meter  # noqa: E402
 
-from mibo import loop  # noqa: E402
+from mibo.engine import loop  # noqa: E402
 
 SUITE = "catalog/standard274.yaml"
 # What a task may name as needed: Python itself, parts of its standard library, and the packages the Python given

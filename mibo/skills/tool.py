@@ -1,11 +1,11 @@
-"""The reply model's use_skill tool (catalog.py offers it in every turn) and the skills it may load.
+"""The reply model's use_skill tool (engine/catalog.py offers it in every turn) and the skills it may load.
 
 Progressive disclosure, as the Agent Skills standard has it (agentskills.io/client-implementation): the turn's
 context lists the skills that are on, the app's own and those the person installed, each by name, description and
 the digest of its SKILL.md (`listing`, a turnctx provider, after dsh's tool-skill); use_skill loads one skill's
 instructions, then any file they name, a piece at a time. use_skill's own definition never changes, so installing or
 switching a skill leaves the tools the model is sent as they were; it goes up front at every window while a skill is
-on (catalog.py), since the list tells the model to call it. A message that starts with /name brings that skill in
+on (engine/catalog.py), since the list tells the model to call it. A message that starts with /name brings that skill in
 with the person's turn, with no call; a write_file of a new deck, document or workbook in a chat that has not loaded
 its skill brings that skill in as its answer (MADE_WITH).
 
@@ -104,7 +104,7 @@ def offered_to_model(home: Path) -> list:
 
 
 def any_on() -> bool:
-    """Whether the model may load any skill now: use_skill then goes up front (catalog.py)."""
+    """Whether the model may load any skill now: use_skill then goes up front (engine/catalog.py)."""
     return bool(offered_to_model(paths.ROOT))
 
 
@@ -196,7 +196,7 @@ _KINDS = (
 def _their_tools(body: str) -> str:
     """For a skill written for another agent: one line naming the tools it mentions and this app's tools that do the
     same, as offered this turn. A name counts only where it reads as a tool (`Read`, the Read tool, Read(...))."""
-    from mibo.catalog import definitions  # noqa: PLC0415 up
+    from mibo.engine.catalog import definitions  # noqa: PLC0415 up
     here = {t["function"]["name"] for t in definitions()}
     pairs = []
     for names, ours in _KINDS:
@@ -326,7 +326,7 @@ _BROUGHT = re.compile(r'<skill_content name="([a-z0-9-]+)"')
 
 
 def cut_out(convo: list, brought: dict, cut: set, lookups) -> None:
-    """Called once a turn's request is fitted (loop.py): a skill whose instructions an older result held, now cut by
+    """Called once a turn's request is fitted (engine/loop.py): a skill whose instructions an older result held, now cut by
     the fit (context.Fit), is no longer loaded, so a new file it makes is handed it whole again, as Claude Code asks
     for a skill to be invoked again once compaction kept only its start (code.claude.com/docs/en/skills, "Claude stops
     following a skill"). `brought` keeps, by id, each result and the skills it held, read while it is the newest; a

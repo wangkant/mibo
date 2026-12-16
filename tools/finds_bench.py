@@ -138,7 +138,8 @@ def run(fixture: Path, copy: Path) -> dict:
     out: dict = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version, "size_before_open": _size(runtime)}
     from fastapi.testclient import TestClient
 
-    from mibo import taste, welcome
+    from mibo import welcome
+    from mibo.feed import taste
     from mibo.store.library import Library
 
     # Nothing refits in the background while the clock runs: the fit is timed on its own below.

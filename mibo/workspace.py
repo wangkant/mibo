@@ -1,5 +1,5 @@
 """What the app page works on: the home's setup, the chats and what the character finds. The character lives in
-this process; the page reaches it through character.py."""
+this process; the page reaches it through engine/character.py."""
 from __future__ import annotations
 
 import asyncio
@@ -15,15 +15,17 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from mibo import __version__, agentchats, kepthelpers, life, recommend, suggest, taste, updates
-from mibo.character import PERSON_ACTIONS, Character, NotReady
-from mibo.chatfinds import ChatFinds
-from mibo.chatmedia import ChatMedia, read_attachments
+from mibo import __version__, updates
 from mibo.config import setup_wizard as sw
 from mibo.config import setupform
-from mibo.dm import OWN_FAULTS
+from mibo.engine import agentchats, kepthelpers
+from mibo.engine.character import PERSON_ACTIONS, Character, NotReady
+from mibo.engine.chatmedia import ChatMedia, read_attachments
+from mibo.engine.dm import OWN_FAULTS
+from mibo.engine.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from mibo.feed import life, recommend, suggest, taste
+from mibo.feed.chatfinds import ChatFinds
 from mibo.model import turns
-from mibo.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 from mibo.recall import tooltrace
 from mibo.safety import given
 from mibo.shell import checkpoint, library, scratch
@@ -127,7 +129,7 @@ def _seconds(value) -> float:
 
 def _trace(item: dict) -> list[dict]:
     """What the character looked up for a reply: each call's tool and what it was, with what the step log shows."""
-    # At most 32 steps of a long task (loop.py allows up to 50 rounds).
+    # At most 32 steps of a long task (engine/loop.py allows up to 50 rounds).
     steps = [t for t in item.get("trace") or [] if isinstance(t, dict)][:32]
     whole = _whole(steps)
     return [{k: str(t.get(k) or "")[:200] for k in ("tool", "what")}
@@ -136,9 +138,9 @@ def _trace(item: dict) -> list[dict]:
                if t.get("tool") in ("shell", "desk", "mcp") else {})
             # A command or a file step keeps what the code view draws (shell/tool.py `_trace`, codeview.js).
             | (_code_view(t, n in whole) if t.get("tool") == "shell" else {})
-            # Work in the page keeps its steps (search.py); a plan of a computer task keeps its list of steps,
+            # Work in the page keeps its steps (engine/search.py); a plan of a computer task keeps its list of steps,
             # each marked ✓ done, → under way or · to do; a search of past chats keeps the chats it found
-            # (recall/pastchats.py); a helper keeps how it ended (subagent.py).
+            # (recall/pastchats.py); a helper keeps how it ended (engine/subagent.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
                if t.get("tool") in ("operate", "plan", "chats", "helper") else {})
             # The turn that worked in the app's browser keeps its token, by which the chat's box shows and brings the
@@ -400,7 +402,7 @@ class Workspace(ChatFinds):
                 view["doing"] = {"tool": tool, "what": str(doing.get("what") or "")[:120],
                                  **({"after": True} if doing.get("after") else {})}
                 if doing.get("helper"):
-                    # Whose step it is, when a helper takes it (subagent.py): a name the model chose.
+                    # Whose step it is, when a helper takes it (engine/subagent.py): a name the model chose.
                     view["doing"]["helper"] = room.masked(str(doing["helper"]))[:80]
                 # The turn, by which the code view follows its running command (/api/shell/running), and its last
                 # commands and file steps as a reply keeps them (`_trace`), masked as a reply's are.
@@ -423,7 +425,7 @@ class Workspace(ChatFinds):
         return view
 
     async def suggest(self, chat: str) -> dict:
-        """{"text": the message the person would likely send next in chat `chat`} (suggest.py), asked by the page once
+        """{"text": the message the person would likely send next in chat `chat`} (feed/suggest.py), asked by the page once
         a reply has come; "" while suggestions are off, a reply is on its way there or a question there waits on the
         person, in an agent's own chat (the model writes its assignments), or when the guess gave none. A message sent
         there, a second ask or the page's stop (stop_suggesting) cancels the call."""
@@ -460,13 +462,13 @@ class Workspace(ChatFinds):
         return (chat or self._main).append(entries)
 
     def helpers_folder(self) -> Path:
-        """Where the kept helpers are, the agents of the sidebar (kepthelpers.py): beside the character's memory file,
+        """Where the kept helpers are, the agents of the sidebar (engine/kepthelpers.py): beside the character's memory file,
         in the runtime folder before the character is running."""
         agent = self.character.agent
         return agent.memory_file.parent if agent is not None else self.runtime()
 
     def chats(self) -> dict:
-        """The main chat, the plain chats, the latest first, and the agents with their own chats (agentchats.py)."""
+        """The main chat, the plain chats, the latest first, and the agents with their own chats (engine/agentchats.py)."""
         main = self._main
         agents = self.list_agents()
         own = {agent["chat"] for agent in agents}
@@ -558,7 +560,7 @@ class Workspace(ChatFinds):
             return chat.listed()
 
     async def agent_chat(self, ident: str) -> dict:
-        """The own chat of the agent `ident` (agentchats.py), made the first time it is opened."""
+        """The own chat of the agent `ident` (engine/agentchats.py), made the first time it is opened."""
         async with self._chat_lock:
             if not kepthelpers.by_id(self.helpers_folder(), ident):
                 raise ValueError("agent_gone")
@@ -610,7 +612,7 @@ class Workspace(ChatFinds):
         if kind == "text" and str(item.get("text") or "").strip():
             return self._text_entry(item)
         if kind == "memory" and updated(item.get("saved")):
-            # What a fold changed from this chat: one quiet “Memory updated” line, a row for each change with “Undo” (character.py).
+            # What a fold changed from this chat: one quiet “Memory updated” line, a row for each change with “Undo” (engine/character.py).
             return {"role": "memory", "update": str(item.get("update") or "")[:64], "saved": updated(item["saved"])}
         if kind == "image":
             name = self.media.keep_picture(item.get("b64"))
@@ -633,7 +635,7 @@ class Workspace(ChatFinds):
         thought = item.get("thinking") if isinstance(item.get("thinking"), dict) else {}
         thinking = {"s": int(thought["s"]) if isinstance(thought.get("s"), (int, float)) else 0,
                     "text": str(thought.get("text") or "")[:8000]} if thought.get("text") else None
-        # The memories the reply drew on (dm.py), listed under it.
+        # The memories the reply drew on (engine/dm.py), listed under it.
         used = memories((item.get("memory") or {}).get("used"))
         # One entry for each call the turn made (lookups.ChatLookups.note).
         activity = [{k: str(a.get(k) or "")[:200] for k in ("place", "mark", "line", "status", "thumb")}

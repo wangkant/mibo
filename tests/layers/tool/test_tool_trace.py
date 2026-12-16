@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say, think
 
-from mibo.loop import ChatLookups
-from mibo.pagechat import PageChat
+from mibo.engine.loop import ChatLookups
+from mibo.engine.pagechat import PageChat
 from mibo.panels import desk
 from mibo.recall import tooltrace
 from mibo.shell.grants import Grants

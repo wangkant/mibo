@@ -309,7 +309,7 @@ def test_a_question_whose_time_runs_out_stays_answerable_and_its_answer_is_kept(
             "skippable": True, "act": ("card", "outward", "127.0.0.1", "回复", REPLY, "阿杰")}
     assert asyncio.run(run.ask(card, 1)) == {"waiting": act_of(card, "zh")}
     assert len(pane.shown) == 1 and pane.told == []
-    # The person's next message beside the page answers it (loop.py hands it to the page, which reads it with
+    # The person's next message beside the page answers it (engine/loop.py hands it to the page, which reads it with
     # safety/answered.py).
     assert run.keep(True)
     assert run.kept == {card["act"]: {"yes": True}} and pane.kept == [True]

@@ -1,4 +1,4 @@
-"""open and look (surface.py, resolve.py, places.py): a name the person said comes to the place it means, a page
+"""open and look (engine/surface.py, engine/resolve.py, engine/places.py): a name the person said comes to the place it means, a page
 opened out of sight leaves the tab in front as it was, one opened for them to see waits until the app window's
 press on the turn's box brings it up (/api/browser/turn), a look reads a page or a window in one snapshot grammar
 (refs, one part by ref, the controls only, words found, what was left out and why, what the app noticed), the
@@ -21,7 +21,7 @@ import pytest
 from harness.model import call, say, text
 from harness.pane import Pane
 
-from mibo import catalog, resolve, turnon
+from mibo.engine import catalog, resolve, turnon
 from mibo.web import installed_browser, operate
 from mibo.web.pageops import Page
 from mibo.web.pageprint import FIND_MAX, view_of

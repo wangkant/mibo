@@ -1,4 +1,4 @@
-"""How well a word the person said names a text, 0 to 1: the score resolve.py and desk/names.py rank with."""
+"""How well a word the person said names a text, 0 to 1: the score engine/resolve.py and desk/names.py rank with."""
 from __future__ import annotations
 
 import difflib

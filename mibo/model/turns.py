@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from mibo.text import i18n
 
 if TYPE_CHECKING:
-    from mibo.lookups import ChatLookups
+    from mibo.engine.lookups import ChatLookups
 
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.
@@ -19,7 +19,7 @@ _TURN_BUDGET_CALLS = 1.5
 
 #: What the person may choose for one message in the chat: no web search this time,
 #: do it in the app's browser, do it in other programs or by commands. A message typed beside the page in the app's browser carries "page", or
-#: "page_on" when a card waits there, which its words may answer (loop.py, _beside_page).
+#: "page_on" when a card waits there, which its words may answer (engine/loop.py, _beside_page).
 TURN_CHOICES = ("search_off", "browser", "computer", "page", "page_on")
 
 
@@ -45,7 +45,7 @@ class Turn:
     def __init__(self, choices=(), run: dict | None = None) -> None:
         self.said: list[dict] = []
         self.choices = frozenset(c for c in choices if c in TURN_CHOICES)
-        # A scheduled task's run ({"id", "kind", "acts", "words"}, schedule_tool.py); None for a turn of the person's.
+        # A scheduled task's run ({"id", "kind", "acts", "words"}, engine/schedule_tool.py); None for a turn of the person's.
         self.run = run
         # The reply's reasoning where the model returned it (abilities.note_reasoning).
         self.thinking: dict | None = None
@@ -53,7 +53,7 @@ class Turn:
         # and when that call was sent and the model moved on from reasoning (monotonic; 0 while it has not).
         self._coming = ""
         self._sent = self._moved = 0.0
-        # Whether the app read ahead a link in their message (messages.py): its page is outside material for the
+        # Whether the app read ahead a link in their message (engine/messages.py): its page is outside material for the
         # addresses the model writes (safety/given.py).
         self.linked = False
 
@@ -90,12 +90,12 @@ class Turn:
 
 # Set for the length of one `Agent.answer` call; None outside a turn.
 current_turn: contextvars.ContextVar[Turn | None] = contextvars.ContextVar("current_turn", default=None)
-# The owner's turn on the page looks things up itself (loop.py); a
+# The owner's turn on the page looks things up itself (engine/loop.py); a
 # context, so no fake `_chat_dm` needs a new argument or return value. None: no tools.
 chat_lookups: contextvars.ContextVar[ChatLookups | None] = contextvars.ContextVar(
     "chat_lookups", default=None)
 # Whether the reasoning of the model calls made now is the reply's own, shown to the person: not in a helper's run
-# (subagent.py), whose steps the chat shows under its name, and several of which may run at once.
+# (engine/subagent.py), whose steps the chat shows under its name, and several of which may run at once.
 reasoning_shown: contextvars.ContextVar[bool] = contextvars.ContextVar("reasoning_shown", default=True)
 
 
@@ -113,7 +113,7 @@ def turn_choices() -> frozenset[str]:
 
 
 def spend(model: str, usage) -> None:
-    """A scheduled run's model use, kept on its run for the page's run record (llm.UsageTally, dm.py)."""
+    """A scheduled run's model use, kept on its run for the page's run record (llm.UsageTally, engine/dm.py)."""
     turn = current_turn.get()
     if turn is None or turn.run is None or not isinstance(usage, dict):
         return
@@ -137,7 +137,7 @@ async def within_turn_budget(model_work, timeout_s: float):
     """Await a turn's model work (`_chat_dm`) under its one time budget, in calls of `timeout_s` (LLM_TIMEOUT_S);
     past it the work is abandoned and OutOfTime raised."""
     answer = timeout_s * _TURN_BUDGET_CALLS
-    from mibo.lookups import within_s  # noqa: PLC0415 up
+    from mibo.engine.lookups import within_s  # noqa: PLC0415 up
     lookups = chat_lookups.get()
     loop = asyncio.get_running_loop()
     began = loop.time()
@@ -159,8 +159,8 @@ async def within_turn_budget(model_work, timeout_s: float):
 def budget_s(llm_timeout_s: float, which: str = "full") -> float:
     """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
     tool loop's (loop.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
-    done once those ran out (dm.py, `done`)."""
-    from mibo.lookups import within_s  # noqa: PLC0415 up
+    done once those ran out (engine/dm.py, `done`)."""
+    from mibo.engine.lookups import within_s  # noqa: PLC0415 up
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})
 
 

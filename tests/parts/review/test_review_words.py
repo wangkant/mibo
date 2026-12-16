@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo import guards, schedule_tool
+from mibo import guards
+from mibo.engine import schedule_tool
 from mibo.model import drafting
 from mibo.safety import cardwait, review
 from mibo.text import i18n, langs

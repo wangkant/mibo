@@ -187,7 +187,7 @@ def test_the_lines_of_a_real_command_reach_the_page_of_its_turn_while_it_runs(ap
             if now.get("tool") == "shell":
                 told = app.get("/api/shell/running", params={"turn": now["turn"]}).json()
             time.sleep(0.1)
-        # Once it has run, the turn's record of its steps for the waiting row (loop.py) holds it.
+        # Once it has run, the turn's record of its steps for the waiting row (engine/loop.py) holds it.
         while worker.is_alive() and time.monotonic() < waited and not steps:
             steps = doing().get("steps") or []
             time.sleep(0.1)

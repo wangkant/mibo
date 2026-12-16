@@ -14,7 +14,8 @@ import pytest
 from harness.model import call, fail, say, text
 from harness.turn import run_turn
 
-from mibo import loop, profile
+from mibo.engine import loop
+from mibo.feed import profile
 from mibo.recall import memtool, pastchats, person
 
 

@@ -13,9 +13,10 @@ import traceback
 
 import httpx
 
-from mibo import roam, welcome
+from mibo import welcome
+from mibo.feed import roam
+from mibo.feed.sources import catalog
 from mibo.panels import modelbar
-from mibo.sources import catalog
 from mibo.store import paths, settingsfile, situation
 from mibo.store.storage import atomic_write_text
 from mibo.web import installed_browser

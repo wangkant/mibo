@@ -67,7 +67,7 @@ dependencies = [
     "Pillow>=10.4,<14",
     # The no-key web search backend (DuckDuckGo).
     "ddgs>=9,<10",
-    # Direct, not transitive: search.py gives ddgs's primp client the system's DNS resolver (dns_resolver, primp 2).
+    # Direct, not transitive: engine/search.py gives ddgs's primp client the system's DNS resolver (dns_resolver, primp 2).
     "primp>=2,<3",
     # Reads robots.txt as Scrapy does, wildcards and a group for Mibo before the one for all (web/sites.py).
     "protego>=0.7,<1",
@@ -96,7 +96,7 @@ dependencies = [
     # Keeps the model keys and MCP servers' values and sign-in tokens in the system's credential store
     # (store/secretstore.py, store/settingsfile.py).
     "keyring>=25,<26",
-    # Scheduled tasks (schedule.py): dateutil's rrule finds the next time of a rhythm; tzlocal names this
+    # Scheduled tasks (engine/schedule.py): dateutil's rrule finds the next time of a rhythm; tzlocal names this
     # computer's zone; tzdata is the zone database Windows lacks, for zoneinfo and daylight saving.
     "python-dateutil>=2.9,<3",
     "tzlocal>=5.3,<6",

@@ -17,8 +17,8 @@ from harness.model import call, fail, held, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 
-from mibo import loop
-from mibo.prompt import _CHECKPOINT_OPEN
+from mibo.engine import loop
+from mibo.engine.prompt import _CHECKPOINT_OPEN
 from mibo.recall import chatlog, pastchats
 from mibo.store import db
 from mibo.text.channels import chat_key

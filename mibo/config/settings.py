@@ -132,7 +132,7 @@ class AgentSettings:
     #: that did is skipped as long as it asked); LiteLLM's same 5 s.
     llm_rate_limit_cooldown_s: int = 5
 
-    # ---- walks (roam.py) ----------------------------------------------------
+    # ---- walks (feed/roam.py) ----------------------------------------------------
     #: Going out on its own as a signed-out visitor; it also needs a browser
     #: and a model, and stays home without them.
     roam_enabled: bool = _env(

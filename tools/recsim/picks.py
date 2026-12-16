@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE))
 import report  # noqa: E402
 from llm import Model  # noqa: E402
 
-from mibo import recommend  # noqa: E402
+from mibo.feed import recommend  # noqa: E402
 from mibo.model.answer import first_object  # noqa: E402
 from mibo.text.textproc import strip_json_fences  # noqa: E402
 

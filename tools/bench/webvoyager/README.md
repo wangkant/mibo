@@ -1,7 +1,7 @@
 # WebVoyager subset for the browser hands
 
 > **Runner retired on 2026-11-21.** `run.py` and `report.py` measured `web/operate.run`, the browser errand loop, which
-> went with it: the chat now works pages itself with `act` (mibo/surface.py). The task data here stays. A new
+> went with it: the chat now works pages itself with `act` (mibo/engine/surface.py). The task data here stays. A new
 > runner sends each task through the chat as `tools/oploop.py` does (the app in process, a stand-in pane over
 > headless Chromium, every model call counted). The rest of this file describes the retired runner and its
 > numbers as they were.

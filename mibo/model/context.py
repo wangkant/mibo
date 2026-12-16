@@ -66,10 +66,10 @@ RESULT_TOKENS, SMALL_TOKENS, HEAD_SHARE = 12_500, 1250, 0.8
 TURN_LEAST = 600
 CUT_MARK = ("\n\n[... {n} characters of this result left out to fit the model's window; to read them, ask for a "
             "smaller part, such as a file's lines by offset and limit ...]\n\n")
-# The same cut of a result kept whole in a file (spill.py; dsh spill-policy's notice).
+# The same cut of a result kept whole in a file (engine/spill.py; dsh spill-policy's notice).
 SPILL_MARK = ("\n\n[... {n} characters of this result left out to fit the model's window. The whole result is in "
               "the file {path}: read the part you need with read_file, by offset and limit{helper} ...]\n\n")
-# [own choice: wording] Its end in a run that may start a helper (subagent.py): parts read one after another in this
+# [own choice: wording] Its end in a run that may start a helper (engine/subagent.py): parts read one after another in this
 # window push the earlier ones out, and a helper reads them all in a window of its own.
 SPILL_HELPER = ("; parts read here one after another push the earlier ones out of this window, so to go through all "
                 "of it, start a helper (subagent, reads_only) that reads it part by part in a window of its own and "

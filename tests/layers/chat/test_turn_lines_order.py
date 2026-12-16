@@ -13,14 +13,14 @@ from mibo import consoles
 
 ROOT = Path(consoles.__file__).parents[1]
 
-MODULES = ("mibo.mcp_offer", "mibo.places", "mibo.skills.tool", "mibo.web.inbox")
-ORDER = ["mibo.mcp_offer.turn_lines", "mibo.places.turn_lines", "mibo.skills.tool.turn_lines",
+MODULES = ("mibo.engine.mcp_offer", "mibo.engine.places", "mibo.skills.tool", "mibo.web.inbox")
+ORDER = ["mibo.engine.mcp_offer.turn_lines", "mibo.engine.places.turn_lines", "mibo.skills.tool.turn_lines",
          "mibo.web.inbox.turn_lines"]
 # A fresh interpreter: `first` imported before anything else, then the engine started.
 SCRIPT = """
 import importlib, sys
 importlib.import_module(sys.argv[1])
-from mibo import agent
+from mibo.engine import agent
 from mibo.model import turnctx
 names = lambda: [f"{p.__module__}.{p.__name__}" for p in turnctx._PROVIDERS]
 imported = names()

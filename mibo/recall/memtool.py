@@ -310,7 +310,7 @@ def _applied(agent, sources: str, now: float) -> str:
     """What the dislike of the kind of source `sources` this call kept, or found kept already, does to the
     recommendations (profile.class_applied), read from the rule the profile holds of it since `now`; "" when the
     profile holds none, so nothing is said of the recommendations that did not happen."""
-    from mibo import profile  # noqa: PLC0415 up
+    from mibo.feed import profile  # noqa: PLC0415 up
     rules = profile.load(runtime_of(agent), False)["rules"]
     held = any(r.get("kind") == "source_class" and r.get("key") == sources and r.get("at") == now for r in rules)
     return profile.class_applied(sources) if held else ""

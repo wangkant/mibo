@@ -1,4 +1,4 @@
-"""A helper the person keeps for a kind of task (kepthelpers.py): the model keeps one by calling keep_subagent when
+"""A helper the person keeps for a kind of task (engine/kepthelpers.py): the model keeps one by calling keep_subagent when
 they ask for it, and the app asks them in the chat; on a yes it is kept, listed in later turns and started by its name
 with its standing instructions, and on a no nothing is kept. A request they make again and again brings no note
 pushing the model to offer one. Nothing is kept in a turn that outside material steered, and nothing is asked there."""
@@ -8,10 +8,10 @@ import time
 
 from harness.model import call, say
 
-from mibo import kepthelpers, subagent
-from mibo.agent import Agent
 from mibo.config.settings import AgentSettings
-from mibo.loop import ChatLookups
+from mibo.engine import kepthelpers, subagent
+from mibo.engine.agent import Agent
+from mibo.engine.loop import ChatLookups
 from mibo.store import paths
 from mibo.text.textproc import fence_user_data
 

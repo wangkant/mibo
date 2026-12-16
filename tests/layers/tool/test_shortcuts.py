@@ -1,4 +1,4 @@
-"""open takes a shortcut the person keeps in their own folders (mibo/resolve.py, mibo/desk/names.py): by its name
+"""open takes a shortcut the person keeps in their own folders (mibo/engine/resolve.py, mibo/desk/names.py): by its name
 without the extension in the folder they named, or by its full path, the shortcut found there is the one opened,
 whether or not Start lists a program of that name. Their own folders are the known folders the file tools use,
 which a bench points at stand-ins; a shortcut elsewhere still opens only by what Start and the Desktop list.
@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from mibo import resolve
+from mibo.engine import resolve
 
 
 def unlisted(name: str) -> resolve.Program:

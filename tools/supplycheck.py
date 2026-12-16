@@ -45,8 +45,8 @@ def entropy(counts: Counter) -> float:
 
 
 def summary(items: list, lang: str, topics: list[str]) -> dict:
-    from mibo import subjects
-    from mibo.sources import catalog
+    from mibo.feed import subjects
+    from mibo.feed.sources import catalog
     filed = catalog.brings(Path(), catalog.all_sources([]))
     subj, sources = Counter(), Counter()
     ours = video = bearing = pictured = 0
@@ -71,8 +71,8 @@ def summary(items: list, lang: str, topics: list[str]) -> dict:
 
 
 async def rounds(runtime: Path, lang: str, topics: list[str]) -> dict:
-    from mibo.panels import feed
-    from mibo.sources import catalog
+    from mibo.feed import reactions as feed
+    from mibo.feed.sources import catalog
     from mibo.store import situation
     from mibo.store.library import Library
     runtime.mkdir(parents=True, exist_ok=True)
@@ -101,8 +101,8 @@ async def rounds(runtime: Path, lang: str, topics: list[str]) -> dict:
 
 
 def draws(lang: str, topics: list[str], count: int) -> dict:
-    from mibo.panels import feed
-    from mibo.sources import catalog, weights
+    from mibo.feed import reactions as feed
+    from mibo.feed.sources import catalog, weights
     with tempfile.TemporaryDirectory() as folder:
         runtime = Path(folder)
         feed.keep_topics(runtime, feed.clean_topics(topics))

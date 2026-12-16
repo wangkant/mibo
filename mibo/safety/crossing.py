@@ -41,7 +41,7 @@ MATERIAL = {
     "read_messages": OUTSIDE,
     # open gives a first look of what it opened out of sight, a page as often as a file.
     "bring_find": OUTSIDE, "open": OUTSIDE, "look": OUTSIDE, "act": OUTSIDE,
-    # A helper's report is its words over what it read, the web's among it (subagent.py).
+    # A helper's report is its words over what it read, the web's among it (engine/subagent.py).
     "subagent": OUTSIDE,
     "pages_they_read": LOCAL, "search_past_chats": LOCAL, "memory": LOCAL, "read_file": LOCAL, "list_files": LOCAL,
     "search_files": LOCAL, "use_computer": LOCAL, "use_program": LOCAL,
@@ -62,7 +62,7 @@ WEB_ZONES = ("3", "4")
 # computer that came from the web or a mail (`came_in`), and outside material read in an earlier turn of the chat.
 CAME_IN, EARLIER = "came_in", "earlier"
 # The turn record's mark of what reached the turn that the person did not type and the gates above do not ask for:
-# attachments, quoted cards and asides in their message (dm.py), a skill not built into the app (skills/tool.py), a
+# attachments, quoted cards and asides in their message (engine/dm.py), a skill not built into the app (skills/tool.py), a
 # command's output and another program's window (UNTYPED_TOOLS). Only a new scheduled task reads it, which waits on
 # its card after any (panels/schedule.py); for the other gates it would ask about an ordinary attachment's every next
 # step.
@@ -188,7 +188,7 @@ def _site_names(site: str) -> tuple[list[str], list[str]]:
     bilibili.com, Weibo for weibo.com, DeepL for deepl.com: web/signin_sites.json, web/seeds.json, web/places.json,
     web/platforms.py). Never a bare label of its address: "deepl" names deepl.com because the app knows that name for it,
     not deepl.xyz."""
-    from mibo.resolve import PLACES  # noqa: PLC0415 up
+    from mibo.engine.resolve import PLACES  # noqa: PLC0415 up
     from mibo.store.situation import site_of  # noqa: PLC0415 start
     from mibo.web import signin, sites  # noqa: PLC0415 up
     from mibo.web.platforms import PLATFORMS  # noqa: PLC0415 up

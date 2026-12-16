@@ -1,4 +1,4 @@
-"""The pointer and the page's drawn parts in act (surface.py's steps, web/operate.Hands, web/pageops.Page), as
+"""The pointer and the page's drawn parts in act (engine/surface.py's steps, web/operate.Hands, web/pageops.Page), as
 Playwright MCP, Playwright and Stagehand take them: a drag from a ref or a point to a ref or a point, through
 route points; a point from a ref's top left (Playwright's click position); text selected by what it says; keys
 by Playwright's names and the short ones; a clickable bar of short parts read as one control a part; a control

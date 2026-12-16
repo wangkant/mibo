@@ -13,8 +13,9 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import say, text
 
-from mibo import foryou, profile, welcome
-from mibo.sources import judge
+from mibo import welcome
+from mibo.feed import foryou, profile
+from mibo.feed.sources import judge
 
 FOOD = "Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it."
 

@@ -12,7 +12,7 @@ import pytest
 from harness.model import say
 from harness.page import measured
 
-from mibo import agentchats, kepthelpers
+from mibo.engine import agentchats, kepthelpers
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser

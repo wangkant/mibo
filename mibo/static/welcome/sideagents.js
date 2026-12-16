@@ -1,5 +1,5 @@
 "use strict";
-// The agents of theirs under the character's card (agentchats.py): a row each that opens its own chat, kept like the
+// The agents of theirs under the character's card (engine/agentchats.py): a row each that opens its own chat, kept like the
 // other chats; a menu on each row (rename, edit its instructions, delete after one question, as a chat is deleted);
 // and the row that makes one. Making, renaming and editing go through one small form on the page beside the
 // sidebar: saving it is the person's own act on the app's own page, so nothing more is asked. Claude Code's custom
@@ -265,7 +265,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   formBox.append(heading, nameField, taskField, reads, error, actions);
   document.body.append(formBox);
 
-  // The lengths the app keeps to (kepthelpers.py), read once: the fields take no more, and the app still refuses.
+  // The lengths the app keeps to (engine/kepthelpers.py), read once: the fields take no more, and the app still refuses.
   let limited = false;
   const form = { mode: "", id: "", from: null, opened: "" };
   const values = () => JSON.stringify([nameInput.value, taskInput.value, readsInput.checked]);

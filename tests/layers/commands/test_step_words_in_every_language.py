@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import loop
+from mibo.engine import loop
 from mibo.shell import grants, words
 from mibo.shell import tool as shell_tool
 from mibo.shell.acts import Act, Reading

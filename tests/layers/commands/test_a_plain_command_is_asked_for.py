@@ -8,7 +8,7 @@ import sys
 import pytest
 from harness.model import call, say
 
-from mibo import loop
+from mibo.engine import loop
 from mibo.shell.grants import Grants
 
 pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "

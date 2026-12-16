@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say
 
-from mibo import lookups
+from mibo.engine import lookups
 from mibo.shell import checkpoint, filejob, files, panel, scratch
 from mibo.shell.grants import Grants
 

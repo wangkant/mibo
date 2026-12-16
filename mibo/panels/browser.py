@@ -8,7 +8,7 @@ here too, and what the character's tools ask of the browser (a page read with
 the person's session, the pages read lately): from this computer alone, and
 nothing while the switch is off.
 
-And the character acting in the pane's tabs for the person (surface.py's act,
+And the character acting in the pane's tabs for the person (engine/surface.py's act,
 web/operate.py): the service's loop sends each act call to /api/browser/op,
 where `Operating` keeps a Hands for each tab acted in this turn, every step
 through the gate; an action with an effect outside is said in the chat in
@@ -35,6 +35,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
 
+from mibo.feed import reactions
 from mibo.safety.asked import act_of
 from mibo.text import i18n
 
@@ -81,25 +82,8 @@ def _scale(value) -> bool:
     return _number(value) and 0.25 <= value <= 8
 
 
-def switch_feed(runtime, key: str, on: bool, home: str, chosen: bool = False) -> None:
-    """A site's feed read in the background, on or off: the person's switch in Settings or their word to the
-    character, or with `chosen` turned on for a platform they chose (feed.read_chosen). Read at the address it has,
-    else where the site's hint says its feed reads as a list, else `home`. The platform's row keeps whether its
-    choice turned it on (feed_platforms.fed), so the person's own switch takes it over."""
-    from mibo.store import db
-    from mibo.web import signin, sites
-
-    def switch(card: dict) -> None:
-        feed = card.setdefault("feed", {})
-        feed.update(on=on, url=feed.get("url") or signin.hint(key).get("feed") or home)
-        feed.pop("stopped", None)
-    sites._change(runtime, key, switch)
-    with db.at(runtime).write() as conn:
-        conn.execute("UPDATE feed_platforms SET fed = ? WHERE key = ?", (chosen, key))
-
-
 class Operating:
-    """The character's acts in the pane's tabs (surface.py's act): one Hands a tab, kept for the turn so its refs,
+    """The character's acts in the pane's tabs (engine/surface.py's act): one Hands a tab, kept for the turn so its refs,
     its request watch and what it typed hold from one act call to the next, and closed when the turn ends; the
     card waiting for the person, if any. A tab worked on out of sight stays out of sight; the column beside the
     page shows a card, so the tab a card is about comes to the middle for it, and the work goes on there in view."""
@@ -190,7 +174,8 @@ class Operating:
         """The run's model for the page judge of a look (operate.wall_seen): the person's own model as the app's
         settings name it, as the sign-in wait asks it (panels/signins.py); None while none is set, so a look asks
         none, and in the lean set, where the main model reads the page (web/older.py)."""
-        from mibo import guards, profile
+        from mibo import guards
+        from mibo.feed import profile
         from mibo.safety import acting
         if not profile.configured(self.workspace.config()):
             return None
@@ -597,7 +582,7 @@ def mount(app, workspace, body) -> None:
         raise ValueError("browse_invalid")
 
     async def place_op(op: str, payload: dict, run: Operating) -> dict:
-        """The character's places in the pane (surface.py): its tabs, a page opened out of sight, the tab a turn
+        """The character's places in the pane (engine/surface.py): its tabs, a page opened out of sight, the tab a turn
         works in (for the turn's box in the chat), a look at one, an act in one. None of them brings the pane up.
         A tab that closed under a look or an act is {"status": "gone"}, a look the page did not answer
         {"status": "failed", "why"}: results the model reads, never a fault of the route."""
@@ -750,7 +735,7 @@ def mount(app, workspace, body) -> None:
             # Where the feed is read: the address of that site read last, else its home page.
             seen = next((row["url"] for row in browsed.recent(desktop, 200) if sites.key_of(row["url"]) == key), "")
             parts = urlsplit(seen)
-            switch_feed(runtime, key, on, f"{parts.scheme}://{parts.netloc}/" if seen else f"https://{key}/")
+            reactions.switch_feed(runtime, key, on, f"{parts.scheme}://{parts.netloc}/" if seen else f"https://{key}/")
         elif payload.get("forget") == "all":
             # What the person switched off or a wall stopped is not learned of the site: forgetting keeps it.
             feed = (sites.load(runtime).get(key) or {}).get("feed") or {}

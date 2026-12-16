@@ -189,7 +189,7 @@ def open_windows() -> list[Window]:
 def own_link(asked: str) -> App | None:
     """A shortcut (.lnk, .url) given by its full path on the person's Desktop (the known folder the file tools
     use): that shortcut, as the Desktop's own are listed. None for any other path or name."""
-    from mibo.resolve import on_desktop, profile_folders  # noqa: PLC0415 up
+    from mibo.engine.resolve import on_desktop, profile_folders  # noqa: PLC0415 up
     path = os.path.normpath(asked.strip().strip('"'))
     if not (os.path.isabs(path) and path.lower().endswith((".lnk", ".url")) and os.path.isfile(path)):
         return None

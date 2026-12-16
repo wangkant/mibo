@@ -22,7 +22,7 @@ And for both:
     python tools/bench/toolchoice/run.py request <case id> [--window 65536]
     python tools/bench/toolchoice/run.py check
 
-How a case becomes a turn. The app's own character (mibo.agent.Agent) is made on a throwaway home
+How a case becomes a turn. The app's own character (mibo.engine.agent.Agent) is made on a throwaway home
 (tools/scratchhome.py), with PERSONA as its persona and the model recorded as one that calls tools, as the app's
 check records it. A case's context goes into that home's own stores (what it knows of the person, its library, the
 chat's finds, the open places, the sites signed in), and the app builds the turn from them: `_dm_system`,
@@ -119,7 +119,7 @@ def start(url: str, key: str, model: str, thinking: str = ""):
     os.environ["AGENT_HOME"] = str(home)
     os.environ.update(scratchhome.make(home, key=key, LLM_BASE_URL=url, LLM_MODEL=model, AGENT_LANG="zh",
                                        PERSONA_TZ_OFFSET_HOURS="-8"))
-    from mibo.agent import Agent
+    from mibo.engine.agent import Agent
     from mibo.model import abilities
     from mibo.store import paths
     if home.resolve() != paths.ROOT:
@@ -135,7 +135,7 @@ def start(url: str, key: str, model: str, thinking: str = ""):
 
 
 def stop(agent, folder: Path) -> None:
-    from mibo import today
+    from mibo.feed import today
     from mibo.store import db
     db.close(today.runtime_of(agent))
     # Windows may hold a file a moment after it is closed.
@@ -158,10 +158,11 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     """The system prompt and the messages of the case's turn as the app builds them (dm._chat_dm), and the calls the
     app makes itself before the first round, each (id, name, arguments, result). The home's stores hold this case's
     context alone while the turn is built."""
-    from mibo import dm, life, loop, places, today
+    from mibo.engine import dm, loop, places
+    from mibo.engine.pagechat import PageChat
+    from mibo.feed import life, today
+    from mibo.feed import reactions as feed
     from mibo.model import turns
-    from mibo.pagechat import PageChat
-    from mibo.panels import feed
     from mibo.store import db
     from mibo.store.library import Item, Library
     from mibo.web import signin
@@ -225,7 +226,7 @@ def skill(args: dict) -> str:
 def held(offer, window: int) -> SimpleNamespace:
     """A conversation's tools as the app's loop keeps them for a turn (loop.ChatLookups): the offer's, with those
     find_tools finds joining them (mcp_offer.load)."""
-    from mibo import catalog
+    from mibo.engine import catalog
     return SimpleNamespace(tools=offer.tools, schemas=dict(offer.schemas), deferred=offer.deferred,
                            room=catalog.SHARE * window)
 
@@ -233,7 +234,7 @@ def held(offer, window: int) -> SimpleNamespace:
 async def answered(agent, case: dict, tools, called: str, arguments: str, count: Counter) -> tuple[dict, str]:
     """One call answered without being carried out: its line in the case's record, and the result the model
     reads. `tools` holds the conversation's tools (`held`)."""
-    from mibo import loop, mcp_offer
+    from mibo.engine import loop, mcp_offer
     name, arguments = mcp_offer.unwrapped(called, arguments, tools.schemas)
     if name not in tools.schemas:
         args, error = {}, f'Error: unknown tool "{name[:60]}"'
@@ -269,7 +270,7 @@ def record(case: dict, model: str, window: int, sent: str, before: list, played:
 
 async def play(agent, case: dict, built: tuple, window: int, rounds: int) -> dict:
     """The case's turn played for at most `rounds` rounds of calls: the case's record."""
-    from mibo import catalog, loop
+    from mibo.engine import catalog, loop
     from mibo.model import context
     from mibo.model.llm import purpose
     system, messages, before = built
@@ -397,7 +398,7 @@ async def write_packets(agent, cases: list[dict], folder: Path, window: int, rou
     """The shared file, the first round's packet of each batch, and the key kept apart from them (private/key.json:
     which case each conversation is, and its turn as built now). A packet names no case, group or expectation, and
     the cases are dealt into batches in a fixed shuffled order."""
-    from mibo import catalog, loop
+    from mibo.engine import catalog, loop
     from mibo.model import context
     cases = list(cases)
     random.Random(7).shuffle(cases)
@@ -439,7 +440,7 @@ async def replayed(agent, folder: Path) -> tuple[dict, dict]:
     """The key, and every conversation played as far as the saved answers go (batch-NN.round-K.answers.json):
     {conversation: (turn so far, rounds of calls, how it ended, reply)}, the ending "" while an answer is awaited.
     A call's result enters a turn only here, after the answer that made the call."""
-    from mibo import catalog, loop
+    from mibo.engine import catalog, loop
     from mibo.model import context
     key = json.loads((folder / KEY).read_text(encoding="utf-8"))
     offer = catalog.offered(context.budget(key["window"]))
@@ -738,7 +739,7 @@ async def check() -> int:
     stub = Stub()
     agent, folder = start(stub.url, "stub", "stub")
     # Only now: mibo binds its home at import, and `start` names the throwaway one.
-    from mibo import catalog
+    from mibo.engine import catalog
     from mibo.model import context
     cases = {case["id"]: case for case in load(CASES)}
     failed = []
@@ -895,7 +896,7 @@ async def offline(args) -> int:
     agent, folder = start("http://127.0.0.1:9/v1", "none", getattr(args, "model", "model"))
     try:
         if args.what == "request":
-            from mibo import catalog
+            from mibo.engine import catalog
             from mibo.model import context
             system, messages, before = await turn(agent, chosen(args.case, "")[0], args.window)
             print(json.dumps({"max_tokens": context.budget(args.window).answer, "tool_choice": "auto",

@@ -11,7 +11,7 @@ import json
 
 from fastapi import Request
 
-from mibo import search
+from mibo.engine import search
 from mibo.store import secretstore
 
 ERRORS: frozenset[str] = frozenset({"search_invalid", "search_key"})

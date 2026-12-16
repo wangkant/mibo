@@ -32,7 +32,7 @@ window.paBrowseChip = (() => {
   }
 
   // The page's line: its site's icon, its title, its site. A page with no title, or one that is only the site's name
-  // (opened and not yet read, resolve.py), is named by its site alone.
+  // (opened and not yet read, engine/resolve.py), is named by its site alone.
   function name(card, title, host, opts) {
     const site = host.replace(/^www\./, "");
     const own = title.replace(/^www\./, "") === site ? "" : title;

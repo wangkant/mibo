@@ -1,5 +1,5 @@
 """Whether the character goes out on its own and how often: walks/walks-on and walks/walks-count of the settings
-tool (appmap.py), which Mibo keeps with no page. The time of the day's first walk (ROAM_AT) is read from the home's
+tool (engine/appmap.py), which Mibo keeps with no page. The time of the day's first walk (ROAM_AT) is read from the home's
 settings only.
 
 GET /api/walks is both; POST /api/walks changes {on} or {walks}, written to the home's settings and applied to the

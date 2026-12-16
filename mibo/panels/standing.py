@@ -19,7 +19,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/standing")
     async def standing_change(request: Request):
         """{"remove": id} from Settings or the settings tool; {"add": text, "restricts": True for a limit} from the
-        settings tool alone, past its gate (appmap.py), kept with the chat of the turn under way. The text is checked
+        settings tool alone, past its gate (engine/appmap.py), kept with the chat of the turn under way. The text is checked
         here again to be the person's whole message of that turn or one whole sentence of it, so no caller of this route keeps a part of
         one or words of anyone else. -> {"rules"}."""
         payload = await body(request)

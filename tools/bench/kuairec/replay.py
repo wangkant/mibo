@@ -100,8 +100,8 @@ def _load_app():
     if _app:
         return _app
     sys.path.insert(0, str(ROOT))
-    from mibo import life, recommend, taste
-    from mibo.panels import feed
+    from mibo.feed import life, recommend, taste
+    from mibo.feed import reactions as feed
     from mibo.store import situation
     from mibo.store.library import Item, Library
     clock = [T0]

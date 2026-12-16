@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from mibo import signedread, signwatch
-from mibo.panels import feed
+from mibo.feed import reactions as feed
 from mibo.web import browsed, signin
 from mibo.web.tabs import TabError
 

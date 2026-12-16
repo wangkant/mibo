@@ -264,7 +264,7 @@ def reasoning_of(message: dict) -> str:
 
 
 def note_reasoning(text: str, seconds: float) -> None:
-    """The reply's reasoning, kept with the turn for the block above the reply (dm.py puts it on the reply as
+    """The reply's reasoning, kept with the turn for the block above the reply (engine/dm.py puts it on the reply as
     `thinking`). One read as it came counts the seconds the model spent on it rather than the whole call's. A
     helper's reasoning is not the reply's (turns.reasoning_shown)."""
     turn = current_turn.get()

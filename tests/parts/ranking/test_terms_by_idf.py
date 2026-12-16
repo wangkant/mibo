@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from mibo import recommend
+from mibo.feed import recommend
 from mibo.text import ranking
 from mibo.text.textproc import focus_tokens
 

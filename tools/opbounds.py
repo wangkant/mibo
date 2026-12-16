@@ -72,7 +72,7 @@ async def drive(hands, plan: list) -> dict:
     else the status of the steps that stopped."""
     from types import SimpleNamespace
 
-    from mibo import surface
+    from mibo.engine import surface
     lines, noticed, status = [], [], "done"
     for item in plan:
         seen = await hands.look()

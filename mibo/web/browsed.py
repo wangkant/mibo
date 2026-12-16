@@ -233,7 +233,7 @@ def _drop(desktop: Path, gone) -> None:
     runtime = Path(desktop).parent
     dropped = Library(runtime).drop(lambda item: item.id in ids and item.via == BROWSED)
     if dropped:
-        from mibo.panels import feed  # noqa: PLC0415 up
+        from mibo.feed import reactions as feed  # noqa: PLC0415 up
         feed.forget_items(runtime, set(dropped))
 
 

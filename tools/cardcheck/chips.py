@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from mibo import recommend
-from mibo.panels import feed
+from mibo.feed import reactions as feed
+from mibo.feed import recommend
 from mibo.store.library import Library
 
 

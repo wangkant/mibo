@@ -1,4 +1,4 @@
-"""Places in the real app window (surface.py's open and look): a page opened out of sight leaves the tab in front
+"""Places in the real app window (engine/surface.py's open and look): a page opened out of sight leaves the tab in front
 as it was, keeps running there (its timers are not slowed), is read with the list its script drew and seen in a
 picture, and comes to the middle when brought to the front. Windows only: the real app window, off screen, from an
 empty scratch home, with a practice site of its own and the window driver's stand-in model; no figure on the
@@ -62,7 +62,7 @@ def until(test, seconds: float = 20.0):
 
 
 def look(pane, tab: int, picture: bool = False) -> dict:
-    """surface.py's look at tab `tab`, as the browser op route makes it (panels/browser.py Operating.look_at)."""
+    """engine/surface.py's look at tab `tab`, as the browser op route makes it (panels/browser.py Operating.look_at)."""
     from mibo.web import operate
     from mibo.web.pageops import Page
     from mibo.web.tabs import PaneTab

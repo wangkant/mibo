@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mibo import taste
-from mibo.panels import feed
+from mibo.feed import reactions as feed
+from mibo.feed import taste
 from mibo.store import situation
 from mibo.store.library import Item, Library
 
@@ -30,7 +30,7 @@ class Shelf:
             length: int | None = None, hours_ago: float = 1.0, source: str = "", love: int = -1,
             subjects: tuple = ()) -> Item:
         """A find the walks or a source brought `hours_ago`, with its cover kept (so nothing fetches one); a
-        video carries a listed player. `subjects`: what the model's labelling said it is about (labels.py); a
+        video carries a listed player. `subjects`: what the model's labelling said it is about (feed/labels.py); a
         find without them is one the model has not read yet."""
         self._count += 1
         number = f"{self._count:011d}"

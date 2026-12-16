@@ -8,7 +8,7 @@ import pytest
 from harness.model import call, say
 from harness.page import measured
 
-from mibo import loop
+from mibo.engine import loop
 from mibo.shell import grants, library, scratch
 
 PATHS = {"type": "object", "properties": {"paths": {"type": "array", "items": {"type": "string"}},

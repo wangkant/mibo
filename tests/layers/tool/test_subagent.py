@@ -1,5 +1,5 @@
 """subagent: a helper the reply model starts does its task in a context of its own and its report is the call's result
-(subagent.py). It works under the turn's system prompt with only the task to read, is offered no helper of its own,
+(engine/subagent.py). It works under the turn's system prompt with only the task to read, is offered no helper of its own,
 and one that only reads is offered the reads alone and runs beside the round's other reads, while any other runs
 alone. It meets the turn's gates: its step that needs the person's yes is asked in this chat, and a no given to it
 holds for the rest of the turn."""
@@ -13,7 +13,7 @@ import pytest
 from harness.model import call, say, text
 from harness.page import measured
 
-from mibo import subagent
+from mibo.engine import subagent
 from mibo.model import context
 from mibo.shell import files as file_tools
 from mibo.shell.grants import Grants

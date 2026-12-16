@@ -25,7 +25,8 @@ from pathlib import Path, PureWindowsPath
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from mibo import __version__, autostart, schedule
+from mibo import __version__, autostart
+from mibo.engine import schedule
 from mibo.recall import tooltrace
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
@@ -171,8 +172,8 @@ def _folders(home: Path) -> list[Path]:
 def key_names(home: Path) -> list[str]:
     """Every name the credential store holds for `home`: the model keys, the search API's key, and the values
     and sign-ins of the connectors in mcp.json."""
-    from mibo import search
     from mibo.connectors import mcp_market, mcp_tools
+    from mibo.engine import search
 
     servers = mcp_tools.load_config(home)["mcpServers"]
     refs = {found.group(1) for found in mcp_tools.REF_RE.finditer(json.dumps(servers))

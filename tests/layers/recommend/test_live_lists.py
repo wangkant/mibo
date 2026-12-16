@@ -10,8 +10,9 @@ import httpx
 import pytest
 from harness.model import call, say
 
-from mibo import search, today
-from mibo.sources import live
+from mibo.engine import search
+from mibo.feed import today
+from mibo.feed.sources import live
 from mibo.store import situation
 from mibo.web import fetch
 

@@ -520,7 +520,7 @@ function makeCard(api) {
       : Promise.all([
           react(done, "end", { end, shown_s }),
           action === "open" ? react(done, action) : null,
-          // A no that says so counts as more than a plain skip (taste.py SAID_NO).
+          // A no that says so counts as more than a plain skip (feed/taste.py SAID_NO).
           nope ? react(done, "skip", { said: { about: "thing" } }) : null,
         ]);
     await window.pywebview.api.card(0, 0);

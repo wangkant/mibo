@@ -1,7 +1,7 @@
-"""An agent of theirs in the sidebar (agentchats.py): a turn in its own chat is a turn of the character's like any,
+"""An agent of theirs in the sidebar (engine/agentchats.py): a turn in its own chat is a turn of the character's like any,
 with the agent's name and standing instructions after the system prompt, fenced as the person's own words, under
 the same tools and gates: a step that needs their yes is still asked in the chat, and an agent that only reads is
-offered a reading helper's tools alone. The main chat still starts it by its name as a helper (subagent.py)."""
+offered a reading helper's tools alone. The main chat still starts it by its name as a helper (engine/subagent.py)."""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ import os
 import pytest
 from harness.model import call, say, text
 
-from mibo import agentchats, catalog, subagent
+from mibo.engine import agentchats, catalog, subagent
 from mibo.shell import files as file_tools
 from mibo.shell.grants import Grants
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data

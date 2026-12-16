@@ -49,7 +49,7 @@ PROBES = [("上个月我跟你说我在读的那本书叫什么来着？", "克�
 
 
 def seed(home: Path, old: bool = False) -> None:
-    from mibo import pagechat
+    from mibo.engine import pagechat
     from mibo.recall import chatlog
     from mibo.store import db
     runtime = home / "runtime"

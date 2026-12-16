@@ -7,9 +7,9 @@ import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import taste
-from mibo.panels import feed
-from mibo.sources import weights
+from mibo.feed import reactions as feed
+from mibo.feed import taste
+from mibo.feed.sources import weights
 
 NOW = 1_800_000_000
 # The model's feature for what a thing is about, as the page's leans name it too.

@@ -247,7 +247,7 @@ class PaneTab(_BlockingTab):
     It is the pane's tab in front: every call, the address and the frames go to the view that tab shows
     (`pane._core`). A run acts on that tab only; the pane pauses it when another tab comes to the front, and a
     run that goes on starts its listeners there. With `tab`, a tab's number, it is that tab wherever it is: a page
-    the character opened out of sight (surface.py's look reads it so).
+    the character opened out of sight (engine/surface.py's look reads it so).
 
     Frames from another site are attached in that view, as Target.setAutoAttach with flatten gives them, and
     called through WebView2's session calls; when another tab comes to the front, `frames()` starts over there."""

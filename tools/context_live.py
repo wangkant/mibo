@@ -41,8 +41,8 @@ def main() -> None:
     import httpx
 
     from mibo import welcome
+    from mibo.engine.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
     from mibo.model import context, turnctx
-    from mibo.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
     from mibo.store import paths
     from mibo.text.channels import chat_key
     from mibo.text.textproc import USER_DATA_OPEN

@@ -12,9 +12,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mibo import dm, loop, places, search, surface
 from mibo.desk import operate
 from mibo.desk import tool as desk_tool
+from mibo.engine import dm, loop, places, search, surface
 from mibo.shell import tool as shell_tool
 from mibo.shell.words import file_doing
 from mibo.store import paths, settingsfile

@@ -726,7 +726,7 @@ class Tally:
 TALLY = Tally()
 # The latest turns Tally keeps a row or an outage for. [own choice]
 TURNS_KEPT = 16
-# The verdicts of the turn under way, for its ceiling on refusals (loop.py); None outside a turn.
+# The verdicts of the turn under way, for its ceiling on refusals (engine/loop.py); None outside a turn.
 turn_verdicts: contextvars.ContextVar[list | None] = contextvars.ContextVar("turn_verdicts", default=None)
 
 

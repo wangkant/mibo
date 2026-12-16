@@ -36,8 +36,9 @@ from llm import env_values  # noqa: E402
 from people import DAY, OFFERED, PEOPLE, WORK, Person, activity, top  # noqa: E402
 from people2 import FRESH, Fresh  # noqa: E402
 
-from mibo import life, pacing, profile, recommend, taste  # noqa: E402
-from mibo.panels import feed  # noqa: E402
+from mibo import pacing  # noqa: E402
+from mibo.feed import life, profile, recommend, taste  # noqa: E402
+from mibo.feed import reactions as feed  # noqa: E402
 from mibo.recall import person as person_rows  # noqa: E402
 from mibo.store import settingsfile, situation  # noqa: E402
 from mibo.store.library import Item, Library  # noqa: E402

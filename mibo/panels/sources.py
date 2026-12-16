@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo.sources import base, catalog
+from mibo.feed.sources import base, catalog
 from mibo.store import situation
 from mibo.store.library import item_id
 from mibo.text import langs

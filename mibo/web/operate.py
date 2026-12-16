@@ -3,7 +3,7 @@
 Two halves, in two processes. `Hands` lives where the pane is (the app window's process): it looks at a tab's page
 (pageops), sorts every step through the gate (gate.py) and, for anything with an effect outside, shows the person a
 card built from the page itself and waits for their press. Nothing it is sent can get around that: the model's words
-never count as consent. There is no loop of its own here: the reply model calls act (surface.py) with a few steps on
+never count as consent. There is no loop of its own here: the reply model calls act (engine/surface.py) with a few steps on
 a place's tab, out of sight or in the middle, and decides itself from what comes back whether the task is done, as
 the mature page tools leave it to the host's model (Playwright MCP, Chrome DevTools MCP, Claude in Chrome). One act
 call is `Hands.steps`: each step's line, then what changed (the address, the title) and a Noticed line of what the
@@ -567,7 +567,7 @@ async def wall_seen(page: Page, judge: ASK | None, lang: str, before: str | None
 
 async def look_at(page: Page, most: int, *, ref: int | None = None, interactive: bool = False, find: str = "",
                   start: int = 0, picture: bool = False, judge: ASK | None = None, lang: str = "en") -> dict:
-    """A look at a page (surface.py's look): its print or a part of it, what was left out
+    """A look at a page (engine/surface.py's look): its print or a part of it, what was left out
     and why, what the app noticed on it (wall_seen's hints, with the page judge on the run's model `judge` for a page
     its structure cannot tell, never a verdict), and with `picture` the page as it stands. Nothing on the page is
     pressed and no request of it is held."""

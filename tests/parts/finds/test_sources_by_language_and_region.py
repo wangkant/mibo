@@ -7,8 +7,8 @@ import asyncio
 
 import httpx
 
-from mibo.sources import base, culture, weights, world
-from mibo.sources.base import Source
+from mibo.feed.sources import base, culture, weights, world
+from mibo.feed.sources.base import Source
 from mibo.store import situation
 from mibo.web import feeds, fetch
 

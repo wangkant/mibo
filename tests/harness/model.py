@@ -52,7 +52,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness.vendors import FAMILIES
-from mibo import foryou, labels, suggest
+from mibo.feed import foryou, labels, suggest
 from mibo.model import context
 from mibo.recall import consolidate
 from mibo.safety import answered, review
@@ -91,7 +91,7 @@ def reading(yes: bool) -> dict:
 
 
 def guessed(message: str, consent: bool = False) -> dict:
-    """The round of the guess of the person's next message (suggest.py): `message`, marked as agreeing to an act or
+    """The round of the guess of the person's next message (feed/suggest.py): `message`, marked as agreeing to an act or
     asking for a costly one when `consent`."""
     return text(json.dumps({"message": message, "consent": consent}, ensure_ascii=False))
 

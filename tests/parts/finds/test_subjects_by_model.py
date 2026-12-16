@@ -1,4 +1,4 @@
-"""What a find is about and what a person's own word stands for are the model's labels (labels.py): one call
+"""What a find is about and what a person's own word stands for are the model's labels (feed/labels.py): one call
 after a sources round files the finds not labelled yet and the person's words not read yet into the subjects; the
 answer is kept on the finds and beside the words, nothing is asked twice, an answer that is not the asked JSON
 files nothing and leaves it to be asked again, and no call is made while finds are not kept or no model is set
@@ -14,8 +14,9 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.reader import MODEL
 
-from mibo import labels, profile, subjects, welcome
-from mibo.panels import feed
+from mibo import welcome
+from mibo.feed import labels, profile, subjects
+from mibo.feed import reactions as feed
 
 NOW = 1_800_000_000
 PORK = "Braised pork: a recipe for the slow cooker"

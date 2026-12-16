@@ -1,5 +1,5 @@
 """One reader for a page's words: act's read step (web/operate.read_page), the chat's read_page and
-read_with_their_session (search.py).
+read_with_their_session (engine/search.py).
 
 It reads as the leaders do. What the document already holds is taken at once with no scrolling, as lines that
 keep its structure (browser-use's extract over the page's markdown, dsh's web_fetch through turndown, Claude in

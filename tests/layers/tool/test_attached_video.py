@@ -16,7 +16,7 @@ from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import chatmedia
+from mibo.engine import chatmedia
 
 
 def _frames(count: int) -> list[str]:

@@ -144,7 +144,7 @@ def keep_finds(runtime: Path, key: str, rows: list) -> int:
     neither (a profile, a tag) is left; a row whose link has a platform's player is a video with that player, so it
     plays on its card. A row's cover is fetched as a visitor would (the row's page as referer, no cookies) and kept
     with it."""
-    from mibo.sources import catalog
+    from mibo.feed.sources import catalog
     from mibo.store.library import Item, Library, item_id
     from mibo.web import feeds, signin, sites
     from mibo.web.pagefacts import site_name

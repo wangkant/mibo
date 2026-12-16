@@ -4,7 +4,7 @@
 // coming as it is printed; one line once done (the command, its exit code where it failed, the time it took) that
 // opens again to the whole. Colours come from highlight.js and ansi_up (vendor/, NOTICE), loaded the first time code
 // is drawn; until then, and where a language has no grammar here, the text stands as it is. Nothing is typed out for
-// show. A step's texts are the record's own, masked where the app masks them (shell/tool.py, pagechat.py).
+// show. A step's texts are the record's own, masked where the app masks them (shell/tool.py, engine/pagechat.py).
 window.paCode = (() => {
   const { el, svg, button, fill } = window.paKit;
   const VENDOR = "/assets/vendor";

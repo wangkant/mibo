@@ -6,7 +6,7 @@ app's home, which no command may read or change (`blocked` names the home as the
 keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
 (safety/acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
 Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, to reads,
-with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (spill.py)
+with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (engine/spill.py)
 and, to the file tools, the library's copies (shell/library.py), to reads, and each chat's scratch folder (scratch.py), to
 reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
 Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
@@ -355,7 +355,7 @@ class Places:
         # Skills' folders, the person's and the built-in ones: read and run from (asking, as outside any granted
         # folder), never written (skills/).
         self.skills = [norm(Path(home) / "skills"), norm(Path(self.package) / "skills" / "builtin")]
-        # Tool results kept whole for the model to read back (spill.py): its files are read, never written.
+        # Tool results kept whole for the model to read back (engine/spill.py): its files are read, never written.
         self.spill = norm(spill_folder(home))
         # Copies of the files given to the person (shell/library.py), read back in a later chat once scratch is pruned, as
         # ChatGPT's Library keeps "a presentation you made in an earlier chat": read by the file tools alone

@@ -27,7 +27,7 @@ import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from mibo.web import reach
+from mibo.web import ingestion, reach
 
 
 def _node(file: str, sha256: str, size: int) -> list[tuple[str, str, int]]:
@@ -119,8 +119,8 @@ def _machine() -> str:
     machine = platform.machine().lower()
     if machine or sys.platform != "win32":
         return machine
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
     kernel = ctypes.WinDLL("kernel32")
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
     kernel.IsWow64Process2.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_ushort),
@@ -266,13 +266,12 @@ def _unpack(data: bytes, url: str, into: Path) -> None:
 
 async def install(home: Path, name: str) -> None:
     """Fetches, checks and unpacks one runtime; ValueError with the page's code when it could not."""
-    from mibo.web.ingestion import safe_fetch_url
     where = {url: (sha256, size) for url, sha256, size in _build(name) or ()}
     got, wrong = None, False
     for url in await reach.order(reach.runtime_of(home), list(where)):
         sha256, size = where[url]
-        got = await safe_fetch_url(url, timeout=60, max_wire_bytes=size + 1024, max_decoded_bytes=size + 1024,
-                                   headers={"User-Agent": "Mibo", "Accept-Encoding": "identity"}, max_redirects=5)
+        got = await ingestion.safe_fetch_url(url, timeout=60, max_wire_bytes=size + 1024, max_decoded_bytes=size + 1024,
+                                             headers={"User-Agent": "Mibo", "Accept-Encoding": "identity"}, max_redirects=5)
         if got is not None and hashlib.sha256(got.content).hexdigest() == sha256:
             break
         wrong, got = wrong or got is not None, None

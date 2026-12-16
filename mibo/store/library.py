@@ -63,7 +63,7 @@ class Item:
     love: int = -1
     tags: list = field(default_factory=list)
     judged: bool = False
-    # What it is about, as the model filed it (labels.py): subject keys of subjects.py, the main one first, and
+    # What it is about, as the model filed it (feed/labels.py): subject keys of feed/subjects.py, the main one first, and
     # whether it was filed at all, so "not filed yet" and "filed under none" differ.
     subjects: list = field(default_factory=list)
     labelled: bool = False

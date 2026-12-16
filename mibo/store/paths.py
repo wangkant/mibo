@@ -75,7 +75,7 @@ def resolve_runtime_state_file(value: str | Path) -> Path:
 def use_home(home: Path) -> None:
     """Make `home` the root every path here is resolved from. ROOT is bound at
     import, from AGENT_HOME or the checkout; the app names its home when it
-    builds its character (character.py)."""
+    builds its character (engine/character.py)."""
     global ROOT
     ROOT = Path(home)
 
@@ -87,6 +87,6 @@ def runtime_of(agent) -> Path:
 
 
 def spill_folder(home) -> Path:
-    """Where a tool result too long for the model's window is kept whole (spill.py)."""
+    """Where a tool result too long for the model's window is kept whole (engine/spill.py)."""
     return Path(home) / "runtime" / "spill"
 

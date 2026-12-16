@@ -9,11 +9,12 @@ import re
 
 import pytest
 
-from mibo import roam as roam_mod
-from mibo import schedule_tool, subjects
 from mibo.config.settings import AgentSettings
+from mibo.engine import schedule_tool
+from mibo.feed import reactions as feed
+from mibo.feed import roam as roam_mod
+from mibo.feed import subjects
 from mibo.model.drafting import LANGUAGE_NAMES
-from mibo.panels import feed
 from mibo.safety import answered, cardwait
 from mibo.see import words as see
 from mibo.store import db

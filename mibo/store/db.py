@@ -1,7 +1,7 @@
 """The runtime database (runtime/mibo.db): one SQLite file, through Python's own sqlite3, for each chat's record
 (recall/chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (model/embeddings.py), the finds
-(store/library.py), the feed's events, topics and showings (panels/feed.py, taste.py), the pages read in the app's browser
-(web/browsed.py), the sources' state (sources/weights.py, sources/catalog.py) and the situation (situation.py).
+(store/library.py), the feed's events, topics and showings (feed/reactions.py, feed/taste.py), the pages read in the app's browser
+(web/browsed.py), the sources' state (feed/sources/weights.py, feed/sources/catalog.py) and the situation (situation.py).
 
 One connection per file in this process, shared by the page's threads under one lock; WAL, so a write never
 blocks for long and a second process (a restart overlapping the last) waits on the busy timeout; every write one
@@ -359,7 +359,7 @@ def _read_finds(runtime: Path, moving: dict[Path, Path]) -> tuple[dict[str, list
     not read as one."""
     from dataclasses import fields
 
-    from mibo.sources import weights  # noqa: PLC0415 up
+    from mibo.feed.sources import weights  # noqa: PLC0415 up
     from mibo.store import library  # noqa: PLC0415 cycle
 
     rows: dict[str, list[tuple]] = {}

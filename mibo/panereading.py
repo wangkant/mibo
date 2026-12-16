@@ -55,7 +55,7 @@ def facts_script() -> str:
 
 def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int = TEXT_MAX,
             pictures: bool = False) -> dict:
-    """What a read page gives: title, declared facts and readable text, as roam.py reads them, for a list its rows
+    """What a read page gives: title, declared facts and readable text, as feed/roam.py reads them, for a list its rows
     (title, link, author, time, counts, and with `pictures` the cover's address, for a feed read to keep), and the
     site's own navigation links ("nav", reader.js) for where to go next. The text is the `most` characters from
     `start`."""

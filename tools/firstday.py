@@ -61,8 +61,8 @@ def main() -> None:
     args = parser.parse_args()
     home = args.home.resolve()
     topics = [t for t in args.topics.split(",") if t]
-    from mibo import profile
-    from mibo.panels import feed
+    from mibo.feed import profile
+    from mibo.feed import reactions as feed
     from mibo.store.library import Library
 
     def bears(row: dict) -> bool:

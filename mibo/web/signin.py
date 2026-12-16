@@ -473,7 +473,7 @@ def became(desktop: Path, url: str, how: str, marks: list[str] | None = None, hi
     change(desktop, key(url), edit)
     forget_wall(desktop, url)
     if fresh:
-        from mibo.panels import feed  # noqa: PLC0415 up
+        from mibo.feed import reactions as feed  # noqa: PLC0415 up
         feed.read_chosen(Path(desktop).parent, bare(key(url)))
 
 

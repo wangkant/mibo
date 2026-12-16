@@ -20,12 +20,13 @@ from harness.app import App
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo import loop, schedule_tool, today
+from mibo.engine import loop, schedule_tool
+from mibo.engine.retrieval import Retrieval
+from mibo.feed import today
 from mibo.model import turnctx
 from mibo.panels.schedule import Board
 from mibo.recall import pastchats
 from mibo.recall.memory import Memory
-from mibo.retrieval import Retrieval
 from mibo.text import i18n
 
 # "tomorrow at 9am", as the model gives its rule.
@@ -198,7 +199,7 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
     from datetime import timezone
     from types import SimpleNamespace
 
-    from mibo import followup
+    from mibo.engine import followup
     asked: list[str] = []
     answers = [RuntimeError("down"), RuntimeError("down"), "How did the interview go?"]
 

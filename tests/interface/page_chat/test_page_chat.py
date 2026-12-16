@@ -8,7 +8,8 @@ import base64
 import pytest
 from harness.app import TOKEN
 
-from mibo import character, chatmedia, welcome
+from mibo import welcome
+from mibo.engine import character, chatmedia
 from mibo.store import settingsfile
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}

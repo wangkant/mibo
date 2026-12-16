@@ -77,10 +77,10 @@ class Run:
         # rounds or their judging, no sharing, remarks, walks or memory folds; every call counted is the turn's.
         situation.probe = idle
         modelbar.check_at_start = lambda workspace: None
-        from mibo import roam
+        from mibo.feed import roam
+        from mibo.feed.sources import catalog as sources
         from mibo.panels import remarks
         from mibo.recall import consolidate
-        from mibo.sources import catalog as sources
         sources.Rounds.loop = remarks.Remarks.loop = idle
         roam.Roam.loop = consolidate.Consolidation.loop_memory = idle
         no_windows()

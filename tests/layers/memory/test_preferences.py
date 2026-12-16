@@ -11,7 +11,7 @@ from pathlib import Path
 
 from harness.model import say, text
 
-from mibo import profile
+from mibo.feed import profile
 from mibo.recall import consolidate, memstate, person
 
 NOW = 1_764_000_000.0

@@ -1,4 +1,4 @@
-"""Which tool definitions go up front (mibo/catalog.py): each module in catalog order when its definitions and those
+"""Which tool definitions go up front (mibo/engine/catalog.py): each module in catalog order when its definitions and those
 up front before it stay within a tenth of the model's window, find_tools and use_tool on top, a module that does not
 fit and the always deferred named in find_tools, use_skill up front while a skill is on; a connected MCP server's tools
 after them under their own names while the servers' definitions together fit a tenth of the window too, and the tools
@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from mibo import catalog, mcp_offer
+from mibo.engine import catalog, mcp_offer
 from mibo.model import context
 from mibo.skills import store
 from mibo.store import paths

@@ -16,7 +16,7 @@ import pytest
 from harness.model import call, say, text
 from harness.page import measured
 
-from mibo import catalog, loop, mcp_offer
+from mibo.engine import catalog, loop, mcp_offer
 from mibo.model import context
 from mibo.model.turns import current_turn
 from mibo.safety import acting

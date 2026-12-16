@@ -20,7 +20,8 @@ from harness.model import MODEL, SYSTEM_OF, Unscripted, call, content_filter, er
 from harness.sites import Site
 from harness.turn import run_turn
 
-from mibo import life, roam, updates
+from mibo import updates
+from mibo.feed import life, roam
 from mibo.safety import review
 from mibo.safety.acting import Modes
 from mibo.shell import grants

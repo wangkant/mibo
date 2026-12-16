@@ -17,7 +17,7 @@ from datetime import datetime
 
 from fastapi import Request
 
-from mibo import life, profile, remarks
+from mibo.feed import life, profile, remarks
 from mibo.store.library import Library
 from mibo.system import activity, quiet
 

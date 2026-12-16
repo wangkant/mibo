@@ -244,7 +244,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         self.ui(lambda: self._open(address, here=True))
 
     def place_page(self, address: str) -> dict:
-        """A page the character opens (surface.py): in a tab of its own behind the others, the tab in front and what
+        """A page the character opens (engine/surface.py): in a tab of its own behind the others, the tab in front and what
         the person sees left as they are, until they press the turn's box in the chat (/api/browser/turn, `front`).
         Its tab's number and address."""
         made: list = []

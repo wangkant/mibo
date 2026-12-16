@@ -5,7 +5,7 @@ so a moved clock or a changed zone is seen soon) and runs what is due one at a t
 
 A reminder is said into the main chat as the character's line, without a model. A task or a watch is
 a turn of the character in the main chat (character.Character.reply), with `run` set so the turn knows
-it is a run (schedule_tool.py) and takes only what a run nobody watches may use. What it says goes into the main
+it is a run (engine/schedule_tool.py) and takes only what a run nobody watches may use. What it says goes into the main
 chat marked with the task; a watch that finds its condition does not hold says nothing and only its
 record grows.
 
@@ -19,7 +19,7 @@ reported in the chat. Model runs stop at the monthly spending limit (model/spend
 GET /api/schedule lists the tasks and POST /api/schedule makes one or runs one now, with no page of their own;
 POST /api/schedule/offer answers the card of a task kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
 /api/schedule/undo takes back what a reply did; POST /api/schedule/tool is the character's tools
-(schedule_tool.py), where a new task that waits for the person is asked about in the chat (safety/cardwait.py) and GET
+(engine/schedule_tool.py), where a new task that waits for the person is asked about in the chat (safety/cardwait.py) and GET
 /api/schedule/card is its question.
 """
 from __future__ import annotations
@@ -33,13 +33,14 @@ from datetime import datetime
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo import guards, life
-from mibo import schedule as sd
+from mibo import guards
+from mibo.engine import schedule as sd
+from mibo.engine.schedule_tool import recent, standing
+from mibo.feed import life
 from mibo.model import spend, usage
 from mibo.safety import acting, crossing
 from mibo.safety.cardwait import Card
 from mibo.safety.crossing import AREAS, scope_given
-from mibo.schedule_tool import recent, standing
 from mibo.text import clock, i18n
 from mibo.text.chatlangs import CODES
 from mibo.text.textproc import one_line
@@ -210,7 +211,7 @@ class Board:
         return guards.table("mind").LIMITS[guards.FULL if full else guards.LEAN]
 
     def _fits(self, task: dict, now: float, tz) -> None:
-        """The ceilings (schedule.py): tasks on at once, and in the full set model runs a day across them."""
+        """The ceilings (engine/schedule.py): tasks on at once, and in the full set model runs a day across them."""
         others = [t for t in self._store().tasks if t["active"] and t["id"] != task["id"]]
         if task["active"] and len(others) >= sd.ACTIVE_MAX:
             raise ValueError("schedule_too_many")

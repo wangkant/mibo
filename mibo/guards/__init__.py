@@ -71,7 +71,7 @@ FACTS = {
     "command_words": "the command holds words of the {what} list: {words}",
 }
 
-# The set of the agent's round under way (loop.py), from the model that answered it.
+# The set of the agent's round under way (engine/loop.py), from the model that answered it.
 ROUND: contextvars.ContextVar[str | None] = contextvars.ContextVar("guard_set", default=None)
 # The tool record's event of the call under way in the agent (loop.ToolLoop._call).
 EVENT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("guard_event", default=None)

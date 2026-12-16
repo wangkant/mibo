@@ -31,10 +31,11 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from mibo import __version__, autostart, foryou, guards, life, updates
+from mibo import __version__, autostart, guards, updates
 from mibo import home as homes
 from mibo import window as appwindow
 from mibo.config import setup_wizard as sw
+from mibo.feed import foryou, life
 from mibo.panels import desk, look, modelbar, vrm
 from mibo.see import when
 from mibo.store import settingsfile
@@ -138,11 +139,11 @@ def _lifespan(workspace: Workspace):
     async def lifespan(app):
         # The character, with its own loops: its memory, its walks, the follow-up of a plan.
         await workspace.character.start()
-        # The saved model measured once when nothing is kept for it, before the first reply (loop.py waits for it).
+        # The saved model measured once when nothing is kept for it, before the first reply (engine/loop.py waits for it).
         modelbar.check_at_start(workspace)
         settle_keeping(workspace.desktop)
         later = [asyncio.create_task(loop) for loop in (
-            # What the last run found is gone through once for what to keep for the person (foryou.py).
+            # What the last run found is gone through once for what to keep for the person (feed/foryou.py).
             workspace.keep(),
             # Games and fullscreen in front: the background loops wait and the pet hides (system/quiet.py).
             quiet.watch(workspace.runtime),
@@ -152,7 +153,7 @@ def _lifespan(workspace: Workspace):
             app.state.mcp.run(),
             # Scheduled tasks run when due, whether or not the window is open (panels/schedule.py).
             app.state.schedule.loop(),
-            # Now and then a line about what the person is doing (remarks.py).
+            # Now and then a line about what the person is doing (feed/remarks.py).
             app.state.remarks.loop())]
         try:
             yield
@@ -209,8 +210,9 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from mibo import chatroutes, mcp_offer, pagefiles, rulespage, turnon  # noqa: PLC0415 cycle
-    from mibo.panels import addressgiven, appsettings, confirm, standing  # noqa: PLC0415 cycle
+    from mibo import chatroutes, pagefiles, rulespage  # noqa: PLC0415 cycle
+    from mibo.engine import mcp_offer  # noqa: PLC0415 cycle
+    from mibo.panels import addressgiven, appsettings, confirm, standing, turnon  # noqa: PLC0415 cycle
     from mibo.shell import routes as shell_routes  # noqa: PLC0415 cycle
     from mibo.skills import panel as skills_panel  # noqa: PLC0415 cycle
     pagefiles.mount(app, workspace)
@@ -219,11 +221,11 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     _mount_controls(app)
     for panel in panels:
         panel.mount(app, workspace, _body)
-    # A turn's MCP tools come from the hub the tools panel made (mcp_offer.py).
+    # A turn's MCP tools come from the hub the tools panel made (engine/mcp_offer.py).
     mcp_offer.offer_source = app.state.mcp.offer
     # Commands on this computer: their questions, Settings' section and the log (shell/routes.py).
     shell_routes.mount(app, workspace, _body)
-    # The question that turns a switched-off ability on from the chat (turnon.py).
+    # The question that turns a switched-off ability on from the chat (panels/turnon.py).
     turnon.mount(app, workspace, _body)
     # Whether an address the character composed after reading outside material is given (panels/addressgiven.py).
     addressgiven.mount(app, workspace, _body)

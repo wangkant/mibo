@@ -59,7 +59,7 @@ from tasks import FORTY, TASKS  # noqa: E402
 
 # The product files this run was made with: a short hash of each.
 CODE = {f: hashlib.sha1((REPO / "mibo" / f).read_bytes()).hexdigest()[:10]
-        for f in ("loop.py", "surface.py", "panels/browser.py", "web/operate.py", "web/pageops.py", "web/gate.py")}
+        for f in ("engine/loop.py", "engine/surface.py", "panels/browser.py", "web/operate.py", "web/pageops.py", "web/gate.py")}
 # BrowserGym's AbstractMiniwobTask: viewport, episode time; AgentLab's DEFAULT_BENCHMARKS["miniwob"]: max_steps.
 VIEWPORT = {"width": 332, "height": 214}
 EPISODE_MS = 1_000_000
@@ -238,10 +238,10 @@ class App:
         # Nothing of the app's own beside the turn: no probe of public sites, no feed rounds or their judging, no
         # sharing, remarks, walks or memory folds. The model's own check at the start stays, unless `measure` is
         # False (a stand-in model whose record the caller writes).
-        from mibo import roam
+        from mibo.feed import roam
+        from mibo.feed.sources import catalog as sources
         from mibo.panels import modelbar, remarks
         from mibo.recall import consolidate
-        from mibo.sources import catalog as sources
         situation.probe = nothing
         sources.Rounds.loop = remarks.Remarks.loop = nothing
         roam.Roam.loop = consolidate.Consolidation.loop_memory = nothing

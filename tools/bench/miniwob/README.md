@@ -3,7 +3,7 @@
 MiniWoB++ as BrowserGym defines it: the 125 tasks of its benchmark list, AgentLab's five seeds each, scored by
 BrowserGym's own rule. The agent is Mibo as a person uses it on a page: the task's page open in the app's own
 browser, the goal typed once in a private chat beside the page, and the reply loop doing the rest with its own tools
-(`look` and `act`, `mibo/surface.py`; every step through `web/operate.Hands` and `gate.py`) in one chat turn. The app
+(`look` and `act`, `mibo/engine/surface.py`; every step through `web/operate.Hands` and `gate.py`) in one chat turn. The app
 is served in the bench's process; its browser is the stand-in pane of the tests (`tests/harness/pane.py`) over a
 headless Edge, so nothing shows on the screen.
 

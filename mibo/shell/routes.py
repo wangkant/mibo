@@ -151,7 +151,7 @@ def commands(app, shell, body) -> None:
 
     @app.post("/api/shell/enable")
     async def shell_enable(request: Request):
-        """turn_on for commands and files from the character's turn (turnon.py): the one question that turns them
+        """turn_on for commands and files from the character's turn (engine/turnon.py): the one question that turns them
         on and grants the folder named. Waits for the person's yes."""
         payload = await body(request)
         conversation = payload.get("conversation")

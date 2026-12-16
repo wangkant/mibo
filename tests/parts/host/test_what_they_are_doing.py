@@ -1,4 +1,4 @@
-"""What the character reads of what its person is doing (system/activity.py) and says of it (remarks.py): the kind
+"""What the character reads of what its person is doing (system/activity.py) and says of it (feed/remarks.py): the kind
 comes from which program is in front, never from what its window or page holds; every kind has a phrase the
 model is told; the line is always the model's, and without a model, or when its call fails, none is said."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ import asyncio
 import pytest
 from harness.model import fail, text
 
-from mibo import remarks
+from mibo.feed import remarks
 from mibo.system import activity
 
 NOW = 1_800_000_000

@@ -27,8 +27,8 @@ window.paChat = (() => {
   const TITLE_CLIP = 40;
   const IDEA_ICONS = { main: [I.file, I.calendar, I.compass], plain: [I.talk, I.calendar, I.help] };
   // Steps that may wait on the person's answer, the reply's own limit drawn out meanwhile: the browser (web/gate.py),
-  // a command (shell/panel.py), turning a switched-off ability on (turnon.py), a task in another program
-  // (desk/panel.py), one of their MCP servers (connectors/mcp_hub.py) and a setting (appmap.py).
+  // a command (shell/panel.py), turning a switched-off ability on (engine/turnon.py), a task in another program
+  // (desk/panel.py), one of their MCP servers (connectors/mcp_hub.py) and a setting (engine/appmap.py).
   const ASKING_TOOLS = new Set(["operate", "shell", "turn_on", "desk", "mcp", "settings"]);
 
   function create(id, ctx, hooks) {
@@ -795,7 +795,7 @@ window.paChat = (() => {
         poll();
         bar.refresh();
         sendQueued();
-        // The reply came and nothing goes next: the message they would likely send now (suggest.py).
+        // The reply came and nothing goes next: the message they would likely send now (feed/suggest.py).
         if (ended && !sending) suggestion.ask((signal) => {
           // An aborted fetch leaves the model call running on the server: the stop ends it.
           signal.addEventListener("abort", () => {

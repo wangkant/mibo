@@ -88,7 +88,7 @@ def on() -> None:
         _Day.day = date.fromisoformat(os.environ["BENCH_DAY"])
         textproc.datetime = _Day
     # The keyless search's HTTP client (primp) is not Python's sockets, so the guard below does not hold it.
-    from mibo import search
+    from mibo.engine import search
     search.WebSearch._web_search_ddg = _nothing
 
     def check(sock, address) -> None:

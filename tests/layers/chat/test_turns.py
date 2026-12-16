@@ -14,8 +14,9 @@ from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
 
-from mibo import decision, dm, lookups, prompt, schedule_tool, toolcounts
+from mibo import toolcounts
 from mibo.config.prompts import PersonaStyle, dm_style_guide
+from mibo.engine import decision, dm, lookups, prompt, schedule_tool
 from mibo.model import abilities, turnctx, turns
 from mibo.model.endpoints import chat_completions_url
 from mibo.recall import pastchats

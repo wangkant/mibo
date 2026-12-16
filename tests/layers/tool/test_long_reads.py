@@ -99,7 +99,7 @@ def test_a_result_cut_when_it_comes_in_is_read_back_from_the_file_its_cut_names(
     # The file holds the result as it came in: what the model saw is its head and its tail.
     head, tail = seen.split("\n\n[... ", 1)[0], seen.rsplit("...]\n\n", 1)[1]
     assert whole.startswith(head) and whole.endswith(tail) and len(whole) > 2 * len(seen)
-    # Or all of it by a helper, which reads it in a window of its own (subagent.py).
+    # Or all of it by a helper, which reads it in a window of its own (engine/subagent.py).
     assert context.SPILL_HELPER in seen
     # Any part of it is read with the file tool, with no question asked.
     lines = whole.splitlines()

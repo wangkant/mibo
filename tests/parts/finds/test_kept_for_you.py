@@ -1,4 +1,4 @@
-"""Finds kept for the person (foryou.py): a find is kept only with a fact that is true of this person, the fact
+"""Finds kept for the person (feed/foryou.py): a find is kept only with a fact that is true of this person, the fact
 is looked up again at every read and takes the find with it when it is gone, at most KEEP_MAX wait and no two
 share a source or a topic, the store holds none of their words, and the switch is settled once. Which entry on
 record a find is about is the model's reading; a stand-in answers for it here (harness.reader), and what is
@@ -13,7 +13,8 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.reader import MODEL, Reader
 
-from mibo import foryou, profile, today, welcome
+from mibo import welcome
+from mibo.feed import foryou, profile, today
 from mibo.recall import chatlog, person
 from mibo.store import situation
 from mibo.store.library import BROWSED, Item
@@ -68,7 +69,7 @@ def pairs(found: dict) -> dict:
 
 
 def test_a_ticked_topic_the_characters_own_liking_or_a_hot_list_keep_nothing(shelf, reader):
-    from mibo.panels import feed
+    from mibo.feed import reactions as feed
     feed.keep_topics(shelf.runtime, ["food"])
     hot = shelf.add(PORK, site="kitchen.example", text=FOOD, source="juejin-hot", love=3, subjects=["food"])
     shelf.library.change(hot.id, why="This one made me hungry.", fits=True)

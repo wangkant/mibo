@@ -132,13 +132,13 @@ Code taken from other projects, under the licences they were released with:
   pwsh-local and its way of running each command in a fresh `-NoProfile`
   PowerShell with capped output and the whole process tree ended on stop:
   MIT License, Copyright (c) 2026 DeepSeek.
-- `mibo/loop.py` follows dsh's agent loop: its ceilings on rounds and calls,
+- `mibo/engine/loop.py` follows dsh's agent loop: its ceilings on rounds and calls,
   read calls run side by side and every other call in order, the wording of
   the loop's own errors, the reminder on a repeated call, pruning the middle
   of older results, and the outcome-unknown result of a call stopped in
   flight. `tests/harness/model.py` answers from scripts as dsh's
   llm-mock-server does. MIT License, Copyright (c) 2026 DeepSeek.
-- `mibo/model/context.py` and the compaction in `mibo/dm.py` follow dsh's
+- `mibo/model/context.py` and the compaction in `mibo/engine/dm.py` follow dsh's
   compaction-basic (the window less the answer's reserve and a headroom, a
   tail of whole turns), token-meter (the last call's usage as the anchor),
   spill-policy and tool-result pruner, and the request of its summarizer:
@@ -213,7 +213,7 @@ Libraries Mibo installs keep their own licences, which pip installs beside them.
 The Windows installer and the macOS app carry those texts, with Python's own, in
 THIRD_PARTY_NOTICES.txt beside this notice (tools/notices.py), and the About
 page of Mibo's settings shows them.
-The feeds in `mibo/sources/` are read by feedparser (kurtmckee/feedparser): BSD
+The feeds in `mibo/feed/sources/` are read by feedparser (kurtmckee/feedparser): BSD
 2-Clause License, Copyright (C) 2010-2025 Kurt McKee, Copyright (C) 2002-2008
 Mark Pilgrim. It brings feedparser-sgmllib: Python Software Foundation License.
 A fetched page's main text is taken by trafilatura (adbar/trafilatura, by Adrien

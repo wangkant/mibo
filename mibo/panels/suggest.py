@@ -1,4 +1,4 @@
-"""The message the person would likely send next (mibo/suggest.py): `POST /api/chat/suggest` guesses it for a chat once
+"""The message the person would likely send next (mibo/feed/suggest.py): `POST /api/chat/suggest` guesses it for a chat once
 a reply has come and `POST /api/chat/suggest/stop` cancels that call, and `GET/POST /api/suggest/settings` is its
 switch in Settings › General."""
 from __future__ import annotations
@@ -7,8 +7,8 @@ import asyncio
 
 from fastapi import Request
 
-from mibo import suggest
-from mibo.pagechat import MAIN_CHAT
+from mibo.engine.pagechat import MAIN_CHAT
+from mibo.feed import suggest
 
 ERRORS: frozenset[str] = frozenset({"suggest_invalid"})
 

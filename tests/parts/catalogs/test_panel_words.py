@@ -11,12 +11,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from mibo import life, loop, turnon
-from mibo import schedule as sd
-from mibo.compaction import cut_without_summary
+from mibo.engine import loop, turnon
+from mibo.engine import schedule as sd
+from mibo.engine.compaction import cut_without_summary
+from mibo.feed import life
+from mibo.feed.roam import WEB
 from mibo.panels import compose
 from mibo.recall import pastchats
-from mibo.roam import WEB
 from mibo.text.chatlangs import CODES
 from mibo.web import browsed
 
