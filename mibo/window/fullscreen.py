@@ -22,8 +22,8 @@ EXIT_JS = "document.fullscreenElement && document.exitFullscreen()"
 
 def _libs():
     """user32 and dwmapi with the argument types full screen's calls need, and WINDOWPLACEMENT."""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
     class Placement(ctypes.Structure):
         _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("show", wintypes.UINT),
@@ -44,7 +44,7 @@ def _libs():
 
 def _corners(dwmapi, hwnd: int, preference: int) -> None:
     """DWMWA_WINDOW_CORNER_PREFERENCE: 1 square, as full screen is; 0 as the system chooses."""
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
     dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(preference)), 4)
 
 
@@ -63,7 +63,7 @@ class FullScreen:
         form.browser.webview.VisibleChanged += self._away_full
 
     def _leave_full(self, anyway: bool = False) -> None:
-        from System.Windows.Forms import FormWindowState
+        from System.Windows.Forms import FormWindowState  # noqa: PLC0415 platform
         form = self._window.native
         if self._full is None or (form.Visible and form.browser.webview.Visible
                                   and form.WindowState != FormWindowState.Minimized and not anyway):
@@ -85,9 +85,9 @@ class FullScreen:
             self._exit_full(hwnd)
 
     def _enter_full(self, core, hwnd: int) -> None:
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
 
-        from System.Windows.Forms import Screen
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         user32, dwmapi, Placement = _libs()
         if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
@@ -112,7 +112,7 @@ class FullScreen:
         quiet.own_full_screen(True)
 
     def _exit_full(self, hwnd: int) -> None:
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
 
         user32, dwmapi, _ = _libs()
         full, self._full = self._full, None
@@ -128,7 +128,7 @@ class FullScreen:
         user32.SetWindowPlacement(hwnd, ctypes.addressof(placement))
         if user32.IsIconic(hwnd):
             # WinForms brings a minimised window back at the size it kept itself: told it here.
-            from System.Drawing import Rectangle
+            from System.Drawing import Rectangle  # noqa: PLC0415 platform
             normal = placement.normal
             self._window.native.Bounds = Rectangle(normal.left, normal.top, normal.right - normal.left,
                                                    normal.bottom - normal.top)

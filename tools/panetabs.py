@@ -64,7 +64,7 @@ def views(d) -> list:
 
 def ask(d, core, script: str):
     """`script` run in the page of `core`; its JSON answer, None when it gave none."""
-    from mibo import webview2
+    from mibo.window import webview2
     asked: list = []
     d._ui(lambda: asked.append(webview2.run_script(core, script)))
     raw = webview2.script_answer(asked[0] if asked else None, 8)

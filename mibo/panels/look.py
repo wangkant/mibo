@@ -15,6 +15,7 @@ from mibo.config import setup_wizard as sw
 from mibo.panels import vrm
 from mibo.panels.modelbar import probe_error
 from mibo.store import settingsfile
+from mibo.store.appfiles import PERSONA_LIMIT, PET_FIGURES, app_settings, save_app_settings
 from mibo.store.storage import atomic_write_text
 from mibo.text import i18n, langs
 
@@ -65,8 +66,6 @@ def _theirs(own: dict, lang: str) -> bool:
 def own_character(workspace, values: dict, now: str) -> dict | None:
     """The person's own character: as the home is now when it is the one in use,
     else as kept when another was chosen; None before there is one."""
-    from mibo.store.appfiles import app_settings
-
     kept = app_settings(_desktop(workspace)).get("custom") or {}
     if now == CUSTOM:
         name = values.get("PERSONA_NAME", "").strip()
@@ -80,11 +79,21 @@ def own_character(workspace, values: dict, now: str) -> dict | None:
     return None
 
 
+def pet_figure(desktop: Path, config: dict) -> str:
+    """Which figure the pet is: the one chosen from its menu, else the character's own, else the first.
+    One's own character's 3D model while it is kept (panels/vrm.py), which the pet shows as Mibo where it cannot
+    be drawn (petmodel.js); without it, the first."""
+    settings = app_settings(desktop)
+    if settings.get("pet") in PET_FIGURES:
+        return settings["pet"]
+    if settings.get("pet") == vrm.KEY and vrm.present(desktop):
+        return vrm.KEY
+    avatar = config.get("PERSONA_AVATAR", "")
+    return avatar if avatar in PET_FIGURES else PET_FIGURES[0]
+
+
 def characters(workspace, lang: str = "") -> dict:
     """The five as the pickers show them, the one in use, its name and its figure."""
-    from mibo.store.appfiles import PERSONA_LIMIT
-    from mibo.welcome import pet_figure
-
     values = workspace.config()
     lang = langs.normalize(lang) or _lang(values)
     now = chosen(workspace, values)
@@ -114,8 +123,6 @@ def choose(workspace, payload: dict) -> dict:
     """Make the home one of the characters: persona.txt, its name, its picture and
     the pet's figure in one step. The person's own ("custom") takes the name and
     words given, else those it had, and is kept aside while another is in use."""
-    from mibo.store.appfiles import PERSONA_LIMIT, save_app_settings
-
     key = str(payload.get("key") or "")
     if key not in (*BUILT_IN, CUSTOM):
         raise ValueError("invalid_character")
@@ -182,9 +189,6 @@ def choose_figure(workspace, key: str) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.store.appfiles import PERSONA_LIMIT, app_settings, save_app_settings
-    from mibo.welcome import pet_figure
-
     desktop = workspace.home / "runtime" / "desktop"
 
     def look(lang: str) -> dict:

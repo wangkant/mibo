@@ -25,9 +25,11 @@ from mibo.engine.dm import OWN_FAULTS
 from mibo.engine.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
 from mibo.feed import life, recommend, suggest, taste
 from mibo.feed.chatfinds import ChatFinds
-from mibo.model import turns
-from mibo.recall import tooltrace
-from mibo.safety import given
+from mibo.model import abilities, turns
+from mibo.model.llm import ProviderError
+from mibo.model.turns import TURN_CHOICES
+from mibo.recall import person, tooltrace
+from mibo.safety import acting, given
 from mibo.shell import checkpoint, library, scratch
 from mibo.store import db, settingsfile
 from mibo.store.appfiles import read_json
@@ -83,8 +85,6 @@ def chat_failure(error: BaseException) -> str:
         return "timeout"
     # The model's service or its answer; a stop (no Exception) is told as before. Anything else failed in the app.
     import openai  # noqa: PLC0415 heavy
-
-    from mibo.model.llm import ProviderError
     return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError)) or not isinstance(
         error, Exception) else "app_failed"
 
@@ -790,7 +790,6 @@ class Workspace(ChatFinds):
         person chose under "+" for this message (turns.TURN_CHOICES), which the turn honours.
         `answering` names the person's message that was a no to a question (answer_said): its own
         words, where they stand in the chat, are the message answered now, once; `text` is not read."""
-        from mibo.model.turns import TURN_CHOICES
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not self.config().get("LLM_API_KEY"):
             raise ValueError("key_required")
@@ -954,8 +953,7 @@ class Workspace(ChatFinds):
     def turn_s(self) -> float:
         """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
         budget and a margin. The page's own timer starts from it (chat.js)."""
-        from mibo.config.settings import AgentSettings
-        from mibo.safety import acting
+        from mibo.config.settings import AgentSettings  # noqa: PLC0415 start
         agent = self.character.agent
         # The running character's own; before one is built (or with a home it cannot be built for), the settings'.
         timeout = agent.llm_timeout_s if agent is not None else AgentSettings.from_env().llm_timeout_s
@@ -995,7 +993,6 @@ class Workspace(ChatFinds):
         if any(item.get("reason") == "excuse" for item in items):
             # An account out of balance is named, with its console, and a window too small for the chat's
             # setup with its sentence (abilities.note_problem).
-            from mibo.model import abilities
             problem = abilities.problem_since(self.runtime(), asked_at)
             if problem in PROBLEM_CODES:
                 self._unanswered(said, PROBLEM_CODES[problem], room)
@@ -1026,7 +1023,6 @@ class Workspace(ChatFinds):
         in this one; a turn not to keep goes from this chat whole. The messages
         `keep` names stay. Every chat that changed is written in one transaction,
         and the database keeps no older copy of the words. How many changed."""
-        from mibo.recall import person
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])

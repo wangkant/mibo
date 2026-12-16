@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.store import settingsfile
 
 TOKEN = "test-local-capability"

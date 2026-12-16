@@ -5,7 +5,7 @@ import ctypes
 import sys
 from typing import TYPE_CHECKING
 
-from mibo import petshot
+from mibo.window import petshot
 
 if TYPE_CHECKING:
     from mibo.window import AppWindow
@@ -30,10 +30,10 @@ def _look_class():
     global _menu_class
     if _menu_class is not None:
         return _menu_class
-    import clr
-    from System.Drawing import Pen, Rectangle, SolidBrush
-    from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode
-    from System.Windows.Forms import (
+    import clr  # noqa: PLC0415 platform
+    from System.Drawing import Pen, Rectangle, SolidBrush  # noqa: PLC0415 platform
+    from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode  # noqa: PLC0415 platform
+    from System.Windows.Forms import (  # noqa: PLC0415 platform
         ToolStripArrowRenderEventArgs,
         ToolStripItemImageRenderEventArgs,
         ToolStripItemRenderEventArgs,
@@ -121,9 +121,9 @@ def _look_class():
 def _look(scale: float):
     """A renderer that draws the menu flat, with a rounded hover, thin rules between groups, and the
     system's light or dark theme; `scale` device px per px, the monitor's where the menu shows."""
-    import winreg
+    import winreg  # noqa: PLC0415 platform
 
-    from System.Drawing import ColorTranslator
+    from System.Drawing import ColorTranslator  # noqa: PLC0415 platform
 
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
@@ -143,8 +143,14 @@ def _look(scale: float):
 def show(owner: AppWindow) -> None:
     """The pet's menu at the cursor, in groups: the app and its settings; a find now, or none for
     an hour; the characters; hiding the pet; quitting."""
-    from System.Drawing import Font, FontStyle, Size, SystemFonts
-    from System.Windows.Forms import ContextMenuStrip, Cursor, Padding, ToolStripMenuItem, ToolStripSeparator
+    from System.Drawing import Font, FontStyle, Size, SystemFonts  # noqa: PLC0415 platform
+    from System.Windows.Forms import (  # noqa: PLC0415 platform
+        ContextMenuStrip,
+        Cursor,
+        Padding,
+        ToolStripMenuItem,
+        ToolStripSeparator,
+    )
 
     words = owner.words()
     figures, current = owner.figures(), owner.figure()

@@ -29,7 +29,7 @@ import urllib.request
 from asyncio import proactor_events
 from datetime import date, datetime
 
-START = ("import sys; sys.path.insert(0, 'tools'); import offline; offline.on(); from mibo import welcome; "
+START = ("import sys; sys.path.insert(0, 'tools'); import offline; offline.on(); from mibo.app import welcome; "
          "sys.exit(welcome.main(['--no-browser', '--port', '{port}']))")
 
 

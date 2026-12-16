@@ -3,7 +3,7 @@
 // line where the typing dots are. When done: one sentence above the reply saying what happened, with the time
 // taken, that opens to a timeline (a line a step: its icon, a plain title, the detail that matters, the raw
 // key presses and commands behind Details, activity.more); and under the reply one button for its sources, which
-// lists them in the panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, welcome.py `_entry`);
+// lists them in the panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, app/welcome.py `_entry`);
 // a kind not known here shows by its own words.
 window.paActivity = (() => {
   const { el, svg, button, anchor, hostOf, fill, pressHeaders } = window.paKit;

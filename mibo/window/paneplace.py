@@ -47,7 +47,7 @@ class PlacedPane:
     def _place(self, box: list, scale: float, cuts: list) -> None:
         """The page's pane moved or changed size, or part of the app page came over it (`cuts`: [x, y, wide, high]
         in CSS px inside it): the WebView follows, made the first time."""
-        from System.Drawing import Rectangle
+        from System.Drawing import Rectangle  # noqa: PLC0415 platform
         if self._tab is None:
             return
         # The app page fills the form; its CSS px times its device pixel ratio make form px.
@@ -71,7 +71,7 @@ class PlacedPane:
         """Under the chat laid over the page, or the bar's suggestions, the WebView is cut away, not made smaller:
         the site keeps its width and its layout, and the app page shows where it is cut. Whole again in full
         screen and with nothing over it."""
-        from System.Drawing import Rectangle, Region
+        from System.Drawing import Rectangle, Region  # noqa: PLC0415 platform
         if self._cuts and not self._full:
             region = Region(Rectangle(0, 0, self._box.Width, self._box.Height))
             for cut in self._cuts:
@@ -86,8 +86,8 @@ class PlacedPane:
         and never gets smaller; the size the person gave it while a site was in front (KEPT) is used instead of the
         page's. When the pane leaves the front the window takes back the size it had for the chat. Not while
         maximized or in full screen."""
-        from System.Drawing import Point, Rectangle, Size
-        from System.Windows.Forms import FormWindowState, Screen
+        from System.Drawing import Point, Rectangle, Size  # noqa: PLC0415 platform
+        from System.Windows.Forms import FormWindowState, Screen  # noqa: PLC0415 platform
         form, unit = self.form, self.form._scale
         if form.WindowState != FormWindowState.Normal or self._full:
             return
@@ -116,7 +116,7 @@ class PlacedPane:
 
     def _resize_end(self, sender, args) -> None:
         """The person let go of the window's edge with a site in front: that size is the one sites get from now on."""
-        from System.Windows.Forms import FormWindowState
+        from System.Windows.Forms import FormWindowState  # noqa: PLC0415 platform
         form, roomed = self.form, self._roomed
         if roomed is None or form.WindowState != FormWindowState.Normal:
             return

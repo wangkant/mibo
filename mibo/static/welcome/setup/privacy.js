@@ -3,7 +3,7 @@
 // read and keep.
 // - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, safety/acting.py) with pictures of
 //   windows (/api/programs {pictures}, Windows), the one table of permission rules for folders, programs, sites and
-//   connectors with the person's own sentences (/api/rules, rulespage.py; /api/shell/pick; a program's tier at
+//   connectors with the person's own sentences (/api/rules, panels/rules.py; /api/shell/pick; a program's tier at
 //   /api/programs {tier}), what is never done (the never lists), Windows' limits (/api/shell {limits}) and the
 //   record (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
 //   mibo/safety/acting.py), not the model; raising what it may do is taken only from the app window's own page.

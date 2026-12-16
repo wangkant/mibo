@@ -1,5 +1,5 @@
 "use strict";
-// The app page as the small chat beside the pet (petchat.py loads it at /compact): the main conversation
+// The app page as the small chat beside the pet (window/petchat.py loads it at /compact): the main conversation
 // alone, under a head of its own with the way to the whole window and a button to put it away. Everything
 // else is the chat itself (chat.js), so it changes as the chat does. In the whole window this only takes
 // up the place the small chat was at (arrive).
@@ -109,7 +109,7 @@ window.paCompact = (() => {
     document.getElementById("side-main").click();
   }).observe(document.getElementById("setup-view"), { attributes: true, attributeFilter: ["hidden"] });
 
-  // Brought out (petchat.py): the box takes the keyboard.
+  // Brought out (window/petchat.py): the box takes the keyboard.
   async function shown() {
     label();
     const root = await mainChat();

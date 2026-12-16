@@ -17,7 +17,7 @@ import pytest
 from harness.app import TOKEN
 from harness.model import MODEL
 from harness.skips import CANNOT_DRAW
-from mibo import pagefiles, welcome
+from mibo.app import pagefiles, welcome
 from mibo.model import abilities
 from mibo.model.endpoints import chat_completions_url
 from mibo.store.storage import atomic_write_text
@@ -192,7 +192,7 @@ class Browser:
     def open(self, app, path: str = "/", *, lang: str = "", bridge: bool = False, width: int = 1200,
              height: int = 820, settle: bool = True, before: str = "") -> Page:
         """`lang`: the page in that language whatever the home's, with /locale.js as the app serves it for one
-        (welcome.py), so pages in several languages can be open at once. `settle`: wait until the page has drawn
+        (app/welcome.py), so pages in several languages can be open at once. `settle`: wait until the page has drawn
         what it fetched; without it, only until its document has come. `before`: a script run before the page's
         own, as the machine it stands for would be."""
         context = self._browser.new_context(viewport={"width": width, "height": height}, service_workers="block")

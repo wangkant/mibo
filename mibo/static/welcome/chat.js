@@ -72,7 +72,7 @@ window.paChat = (() => {
       title = "",
       replying = null,
       dragDepth = 0,
-      // A temporary chat: it reads no memory and leaves none (welcome.py PageChat.private).
+      // A temporary chat: it reads no memory and leaves none (app/welcome.py PageChat.private).
       privateChat = false;
     // Pictures behind the page's token, fetched once per view.
     const blobs = new Map();

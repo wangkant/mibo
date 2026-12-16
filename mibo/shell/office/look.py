@@ -17,7 +17,6 @@ import os
 import time
 from pathlib import Path
 
-from mibo.shell.office import preview_deck, preview_doc
 from mibo.web import installed_browser
 
 logger = logging.getLogger("mibo.shell")
@@ -90,6 +89,7 @@ def preview(path: str) -> tuple[str, dict] | None:
     kind = KINDS.get(os.path.splitext(path)[1].lower())
     if not kind:
         return None
+    from mibo.shell.office import preview_deck, preview_doc  # noqa: PLC0415 start
     with open(path, "rb") as f:
         data = f.read()
     return kind, (preview_deck.deck(data) if kind == "deck" else preview_doc.document(data))

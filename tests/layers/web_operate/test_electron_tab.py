@@ -1,4 +1,4 @@
-"""The page tab over an Electron view (mibo.host.etab.ElectronTab): the contract between the operating code and
+"""The page tab over an Electron view (mibo.window.etab.ElectronTab): the contract between the operating code and
 Electron's in-process debugger. A stand-in link plays Electron's side; every command and event goes through it."""
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import threading
 
 import pytest
 
-from mibo.host.etab import ElectronTab
 from mibo.web.tabs import TabError
+from mibo.window.etab import ElectronTab
 
 
 class Link:

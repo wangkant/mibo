@@ -1,11 +1,11 @@
-"""Settings' “Show the desktop pet” (petoff.py): whether the figure is on the desktop."""
+"""Settings' “Show the desktop pet” (window/petoff.py): whether the figure is on the desktop."""
 from __future__ import annotations
 
 import asyncio
 
 from fastapi import Request
 
-from mibo import petoff
+from mibo.window import petoff
 
 ERRORS: frozenset[str] = frozenset({"pet_unavailable"})
 

@@ -2,7 +2,7 @@
 new home with its stand-in model and practice site: a page of tools/opsite opened and a request typed beside it done
 in the page (panedock.py), the one compact bar at four window widths (panebar.py), tabs, a sign-in popup and the
 private tab (panetabs.py), and the sign-in wait card with its “Go to sign in” and the character never typing a password
-(signincheck.py), and a profile above an endless feed read for its numbers in one call with nothing scrolled (panereading.py). Their
+(signincheck.py), and a profile above an endless feed read for its numbers in one call with nothing scrolled (window/panereading.py). Their
 pictures and results.json are kept under <out>/<script>.
 
     python tools/sandbox/pane.py --out <folder> [--ports 59400] [--only panetabs,panereading]

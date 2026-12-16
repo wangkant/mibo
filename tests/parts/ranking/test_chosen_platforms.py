@@ -11,12 +11,12 @@ import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo import signedread
 from mibo.feed import reactions as feed
 from mibo.feed.sources import weights
 from mibo.feed.sources.base import Source
 from mibo.store.library import Library
 from mibo.web import signin, sites
+from mibo.window import signedread
 
 NOW = 1_800_000_000
 

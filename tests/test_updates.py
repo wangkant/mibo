@@ -8,7 +8,8 @@ import time
 import httpx
 import pytest
 
-from mibo import __version__, updates, welcome
+from mibo import __version__, updates
+from mibo.app import welcome
 from mibo.store import settingsfile
 
 

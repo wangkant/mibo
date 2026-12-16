@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from harness.page import measured
 
-from mibo.skills import panel
+from mibo.panels import skills as panel
 
 pytestmark = pytest.mark.browser
 

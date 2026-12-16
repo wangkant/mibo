@@ -15,6 +15,9 @@ import time
 from ctypes import wintypes
 from urllib.parse import urlsplit, urlunsplit
 
+from mibo import window as w
+from mibo.window import winforms
+
 # Its size in CSS px, and the gap between it and the figure.
 SIZE = (380, 520)
 GAP = 6
@@ -76,9 +79,7 @@ class Compact:
             self.window.evaluate_js(script)
 
     def _make(self) -> None:
-        import webview
-
-        from mibo import window as w
+        import webview  # noqa: PLC0415 patched
 
         owner = self.owner
         address = urlsplit(owner.url)
@@ -120,9 +121,7 @@ class Compact:
         """On the pet's thread: beside the figure, on the side with room, its bottom on the figure's feet,
         all of it on the pet's monitor's work area, at that monitor's scale. Left, top, width, height,
         and which way it slid in from (1 from the left, -1 from the right)."""
-        from System.Windows.Forms import Screen
-
-        from mibo import window as w
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         owner = self.owner
         box, scale = wintypes.RECT(), owner._pet_scale
@@ -143,8 +142,6 @@ class Compact:
         return x, y, wide, high, side
 
     def show(self) -> None:
-        from mibo import window as w
-
         owner = self.owner
         if owner._pet is None or owner._attached or owner._hushed:
             return
@@ -226,7 +223,6 @@ class Compact:
 def _rest(form) -> None:
     """On the pet's thread: out of sight, its page rests (winforms.rest) and its window hides. Hidden, it still
     holds its scroll place and its draft, and wakes as it comes out (show)."""
-    from mibo.window import winforms
     winforms.rest(form.browser.webview)
     form.Hide()
 

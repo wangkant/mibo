@@ -25,15 +25,18 @@ from pathlib import Path, PureWindowsPath
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from mibo import __version__, autostart
-from mibo.engine import schedule
+from mibo import __version__
+from mibo.connectors import mcp_market, mcp_tools
+from mibo.engine import schedule, search
 from mibo.recall import tooltrace
+from mibo.shell import guards
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
 from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
 from mibo.store import db, secretstore, settingsfile
 from mibo.store.appfiles import read_json
 from mibo.store.storage import atomic_write_text
+from mibo.window import autostart
 
 ERRORS: frozenset[str] = frozenset({
     "desk_unsupported", "desk_shortcut_failed", "desk_invalid_place", "desk_missing",
@@ -172,9 +175,6 @@ def _folders(home: Path) -> list[Path]:
 def key_names(home: Path) -> list[str]:
     """Every name the credential store holds for `home`: the model keys, the search API's key, and the values
     and sign-ins of the connectors in mcp.json."""
-    from mibo.connectors import mcp_market, mcp_tools
-    from mibo.engine import search
-
     servers = mcp_tools.load_config(home)["mcpServers"]
     refs = {found.group(1) for found in mcp_tools.REF_RE.finditer(json.dumps(servers))
             if found.group(1).startswith(mcp_tools.SECRET_PREFIX)}
@@ -375,7 +375,6 @@ def _take(home: Path, path: Path) -> None:
 def _restore(home: Path, path: Path) -> str:
     """Put the archive back, checked whole before anything of the home changes and the present kept in backups/
     first; '' or what went wrong. A failure midway puts the present back whole and leaves its backup there."""
-    from mibo.connectors import mcp_tools
     try:
         try:
             plan, manifest, keys = _inspect(path)
@@ -452,7 +451,6 @@ def apply_pending(home: Path) -> None:
     if asked.get("reset"):
         if sys.platform == "win32":
             # The entries the app placed for its commands go first, with the record of them in the home.
-            from mibo.shell import guards
             guards.keeper(home).remove(everything=True)
         _reset(home)
     elif isinstance(asked.get("restore"), str):

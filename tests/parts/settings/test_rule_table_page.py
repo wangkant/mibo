@@ -1,4 +1,4 @@
-"""Settings' table of permission rules (rulespage.py): every row with the person's own folders as default rows, a
+"""Settings' table of permission rules (panels/rules.py): every row with the person's own folders as default rows, a
 folder, a site or a program added with Always allow, Ask every time or Never allow, a default row changed into a row
 of its own, a row deleted; a program is never always allowed by a word, and what is not a site is no site row. The
 Connectors page's mode for a server's write tools replaces their own rows at once, and counts as letting them do more
@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 from harness.folders import Profile
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 from mibo.connectors import mcp_tools
 from mibo.safety.rules import Rules, wider

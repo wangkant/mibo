@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import signwatch, welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 from mibo.feed import reactions as feed
 from mibo.panels import signin as callback
@@ -20,6 +20,7 @@ from mibo.panels import signins
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 from mibo.web import connect, pagejudge, platforms, signin
+from mibo.window import signwatch
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 PAGE = "https://www.zhihu.com/question/1"

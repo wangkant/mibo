@@ -10,8 +10,9 @@ import json
 import threading
 import time
 
-from mibo.web import browsed
-from mibo.webview2 import run_script, script_answer
+from mibo.web import browsed, pagefacts
+from mibo.web import read as reading
+from mibo.window.webview2 import run_script, script_answer
 
 # Reading: no input for this long and the time stops counting.
 IDLE_S = 60
@@ -31,7 +32,7 @@ PICTURE_ADDRESS_MAX = 2000
 def last_input_tick() -> int:
     """When Windows last saw a key or pointer input anywhere on this computer (GetLastInputInfo), in its own
     ticks."""
-    from ctypes import wintypes
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
     class LastInput(ctypes.Structure):
         _fields_ = [("size", wintypes.UINT), ("time", wintypes.DWORD)]
@@ -49,8 +50,7 @@ def _idle_s() -> float:
 
 def facts_script() -> str:
     """The generic reader (web/reader.js) over the page as it is: its rows, its content, its own facts."""
-    from mibo.web.read import reader
-    return f"({reader()})({{}})"
+    return f"({reading.reader()})({{}})"
 
 
 def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int = TEXT_MAX,
@@ -59,9 +59,8 @@ def page_of(url: str, data, rows: list | None = None, start: int = 0, most: int 
     (title, link, author, time, counts, and with `pictures` the cover's address, for a feed read to keep), and the
     site's own navigation links ("nav", reader.js) for where to go next. The text is the `most` characters from
     `start`."""
-    from mibo.web.pagefacts import facts_from
     data = data if isinstance(data, dict) else {}
-    facts = facts_from(data, url)
+    facts = pagefacts.facts_from(data, url)
     nav = [{"href": str(link["href"])[:2000], "text": str(link.get("text") or "")[:40]}
            for link in (data.get("discovery") or {}).get("nav") or [] if isinstance(link, dict) and link.get("href")]
     listed = [{k: str(row.get(k) or "")[:300] for k in ("title", "link", "author", "time") if row.get(k)}
@@ -111,7 +110,7 @@ class ReadingPane:
         threading.Thread(target=heard, name="mibo-browser", daemon=True).start()
 
     def _resized(self, sender, args) -> None:
-        from System.Windows.Forms import FormWindowState
+        from System.Windows.Forms import FormWindowState  # noqa: PLC0415 platform
         if self.form.WindowState == FormWindowState.Minimized:
             self._pause()
         else:
@@ -119,7 +118,7 @@ class ReadingPane:
 
     def _count(self) -> None:
         """Count from now, while the page shows in front."""
-        from System.Windows.Forms import Form, FormWindowState
+        from System.Windows.Forms import Form, FormWindowState  # noqa: PLC0415 platform
         reading, form = self._reading, self.form
         if (reading is None or not reading["begun"] or reading["since"] is not None or self._view is None
                 or self._quieted or self._hidden or not form.Visible

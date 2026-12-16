@@ -553,7 +553,7 @@ body.beside #chat-view {
   border-right: 1px solid var(--pa-line);
 }
 /* A window too narrow for both: the chat lies over the page's left side, under the bar (the WebView is cut
-   there, browser.py), and the bar's button puts it away. */
+   there, window/browser.py), and the bar's button puts it away. */
 body.beside-over #chat-view {
   border-right-color: var(--pa-line-strong);
 }

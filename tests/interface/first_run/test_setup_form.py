@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from harness.app import TOKEN
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}

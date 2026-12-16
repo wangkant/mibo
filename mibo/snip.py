@@ -15,6 +15,8 @@ import ctypes.wintypes as w
 import sys
 import threading
 
+from mibo.text import i18n
+
 # Moved less than this between press and release, it is a click: the window under it.
 CLICK_PX = 4
 DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_CLOAKED = 9, 14
@@ -24,7 +26,7 @@ WAIT_S = 120
 
 def windows() -> list[tuple[int, int, int, int]]:
     """The visible titled top-level windows, front first, as (left, top, right, bottom)."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     user32, dwm = win32.user32, win32.dwmapi
     boxes = []
     for hwnd in win32.top_windows():
@@ -44,7 +46,7 @@ def windows() -> list[tuple[int, int, int, int]]:
 
 def scale_at(px: int, py: int) -> float:
     """Device px per px of the monitor at the screen point (px, py): Tk sizes its fonts by the main one's."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     # MONITOR_DEFAULTTONEAREST; MDT_EFFECTIVE_DPI.
     monitor = win32.user32.MonitorFromPoint(w.POINT(px, py), 2)
     dpi = w.UINT()
@@ -53,13 +55,11 @@ def scale_at(px: int, py: int) -> float:
 
 
 def main(argv: list[str]) -> int:
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     win32.user32.SetProcessDpiAwarenessContext(win32.PER_MONITOR_V2)
-    import tkinter as tk
+    import tkinter as tk  # noqa: PLC0415 heavy
 
-    from PIL import ImageGrab, ImageTk
-
-    from mibo.text import i18n
+    from PIL import ImageGrab, ImageTk  # noqa: PLC0415 heavy
     # Python and Tk take seconds to start on some machines: done before the person picks it.
     root = tk.Tk()
     root.withdraw()

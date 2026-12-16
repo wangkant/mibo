@@ -14,7 +14,7 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.reader import MODEL
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.feed import labels, profile, subjects
 from mibo.feed import reactions as feed
 

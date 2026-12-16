@@ -1,6 +1,6 @@
 "use strict";
 // Beside the pet besides its finds, in the card's frame (card.js panel): what to do with something dropped
-// on it, and a line said for a moment. The compact chat beside it is a window of its own (petchat.py,
+// on it, and a line said for a moment. The compact chat beside it is a window of its own (window/petchat.py,
 // petclick.js); what to do with a drop goes there, as a message with it attached.
 //
 // petUx is what pet.js and the other pieces ask of these: whether the pet is to rest (tucked, petedge.js;
@@ -77,7 +77,7 @@ function sayOne(text, ms = SAID_ONE_MS) {
 // ---- something dropped on it: one file or several, a link, or words selected somewhere. As it comes
 // near with the button held (window.py says so through petCursor), the whole of its window takes the
 // drag, so it notices before the figure is reached; over it, it opens its arms. Let go, it offers what
-// it can do with that kind of thing; the choice goes to the compact chat (petchat.py) as a message with
+// it can do with that kind of thing; the choice goes to the compact chat (window/petchat.py) as a message with
 // it attached, as the chat's own drop attaches, sent at once or left for the person to write.
 CLIPS.reach = async (c, until) => {
   c.face("round");

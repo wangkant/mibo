@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 from harness.folders import Profile
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 from mibo.engine import appmap
 from mibo.safety import rules, standing

@@ -3,7 +3,7 @@
 // painted sheet or a drawing, or the picture of its own a character may have. app.js mounts it with what it reads
 // the figure from: the character's state and the figure the window names.
 window.paFaces = ({ picture, state, windowFigure }) => {
-  // As welcome.PET_FIGURES: the four characters', and the 3D model one's own character was given (panels/vrm.py);
+  // As store.appfiles.PET_FIGURES: the four characters', and the 3D model one's own character was given (panels/vrm.py);
   // without one, one's own is Mibo.
   const OWN = "custom";
   const FIGURES = ["mibo", "chatgpt", "deepseek", "claude", OWN];

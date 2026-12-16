@@ -11,9 +11,8 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit, urlunsplit
 
-from mibo import petchat, petoff, petshot
 from mibo.system import quiet
-from mibo.window import native, petmenu, winforms
+from mibo.window import native, petchat, petmenu, petoff, petshot, winforms
 from mibo.window.native import (
     GWL_EXSTYLE,
     GWLP_HWNDPARENT,
@@ -233,7 +232,7 @@ class PetWindow:
 
     def _make_pet(self, webview, title: str) -> None:
         """The pet's window, `title` its name, made beside the app window's before the toolkit starts."""
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
         screen = ctypes.windll.user32.GetSystemMetrics
         self._pet = webview.create_window(
             title, self.pet_url, width=PET_SIZE[0], height=PET_SIZE[1],
@@ -259,7 +258,7 @@ class PetWindow:
         # Hidden behind the pet from the start, the app window's page rests once it came up.
         self._away(True)
         self._pet.events.shown.wait(within)
-        from mibo.system import win32
+        from mibo.system import win32  # noqa: PLC0415 platform
         self._user32 = win32.user32
         self._place_pet()
         self._on_ui(self._watch_window)
@@ -282,11 +281,11 @@ class PetWindow:
     def _place_pet(self) -> None:
         """Cut the pet's window down to the figure and stand it on the taskbar,
         near the right edge."""
-        import ctypes
-        from ctypes import byref, wintypes
+        import ctypes  # noqa: PLC0415 platform
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
-        from System.Drawing import Color, Size
-        from System.Windows.Forms import Screen
+        from System.Drawing import Color, Size  # noqa: PLC0415 platform
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native
 
@@ -395,7 +394,7 @@ class PetWindow:
 
     def _rise(self) -> None:
         """The window comes up into its place from a little below, fading in."""
-        from System.Drawing import Point
+        from System.Drawing import Point  # noqa: PLC0415 platform
 
         form = self._window.native
         place = {}
@@ -445,7 +444,7 @@ class PetWindow:
         """Where the peeking pet's window goes: its bottom on the app window's
         top edge, towards the right. Where there is no room above (maximized,
         or at the top of the screen) it stays there and runs off the screen."""
-        from ctypes import byref, wintypes
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
         user32, main, form = self._user32, self._main_hwnd, self._window.native
         origin, page, outer = wintypes.POINT(0, 0), wintypes.RECT(), wintypes.RECT()
@@ -558,8 +557,8 @@ class PetWindow:
         pointer, only over the figure and the card; everywhere else a click
         goes through to whatever is behind. A window region does it: the
         system goes by it alone, whatever the page draws."""
-        import ctypes
-        from ctypes import byref, wintypes
+        import ctypes  # noqa: PLC0415 platform
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
         box = wintypes.RECT()
         self._user32.GetWindowRect(self._pet_hwnd, byref(box))
@@ -641,10 +640,10 @@ class PetWindow:
         """Tell the pet where the cursor is while it is near (its eyes follow
         it), and when the person is back after a while away. Two cheap reads
         a few times a second; the page is told only when something changed."""
-        import ctypes
-        from ctypes import byref, wintypes
+        import ctypes  # noqa: PLC0415 platform
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
-        from mibo.system import win32
+        from mibo.system import win32  # noqa: PLC0415 platform
 
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD
@@ -670,7 +669,7 @@ class PetWindow:
     def _cursor_near(self) -> tuple[int, int, bool] | None:
         """Where the cursor is in the standing pet's window, CSS px, and whether the button is held;
         None while it is not near or the pet is not standing still."""
-        from ctypes import byref, wintypes
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
         if self._pose != "standing" or self._dragging or self._tucked:
             return None

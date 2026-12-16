@@ -10,10 +10,13 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 
-from mibo.panereading import page_of
+from mibo.feed.sources import catalog
+from mibo.store import library as libraries
 from mibo.store.situation import site_of
-from mibo.web import browsed
-from mibo.webview2 import CDP_S, call_devtools, make_view, seal
+from mibo.web import browsed, feeds, pagefacts, players, signin, sites, tabs
+from mibo.web import read as reading
+from mibo.window.panereading import page_of
+from mibo.window.webview2 import CDP_S, call_devtools, make_view, seal
 
 # Reading out of sight: how long a page may take.
 READ_WITHIN_S = 25.0
@@ -50,8 +53,6 @@ class Reader:
         robots for a `background` read robots.txt refuses). A page too bare for its structure to tell what it
         asks comes with "suspect" (web/read.doubt: its address, title, words and hints), for a caller that holds
         a model to have it judged; this read calls none, and a `background` read's answer carries none."""
-        from mibo.web import read as reading
-        from mibo.web.tabs import HiddenTab
         with self.pace.slot(url):
             refused = self.pace.refuse(url)
             if refused:
@@ -62,7 +63,7 @@ class Reader:
                 if not hidden.made.wait(READ_WITHIN_S) or hidden.core is None:
                     page = reading.Page(url, wall="failed")
                 else:
-                    page = asyncio.run(reading.read(HiddenTab(hidden), url, screens=screens, runtime=runtime,
+                    page = asyncio.run(reading.read(tabs.HiddenTab(hidden), url, screens=screens, runtime=runtime,
                                                     background=background, mode="pane"))
             finally:
                 hidden.close()
@@ -102,7 +103,6 @@ class Feeds:
 
     def _read(self, key: str, feed: dict) -> None:
         """One site's feed, when it is due: read, noted on the site's card, and its rows kept as finds."""
-        from mibo.web import sites
         today = time.strftime("%Y-%m-%d")
         n = feed.get("n", 0) if feed.get("day") == today else 0
         if n >= FEED_DAY_MAX or time.time() - float(feed.get("at") or 0) < FEED_EVERY_S:
@@ -124,7 +124,6 @@ def feeds_on(runtime: Path) -> dict:
     """{site key: its feed} for the sites browsed in the background (signin.background): those whose own switch is
     on, and while the general switch is on the signed-in sites with none of their own, read where the site's hint
     says its feed reads as a list, else at its home."""
-    from mibo.web import signin, sites
     desktop = Path(runtime) / "desktop"
     feeds = {key: card["feed"] for key, card in sites.load(runtime).items()
              if isinstance(card, dict) and isinstance(card.get("feed"), dict)}
@@ -144,26 +143,22 @@ def keep_finds(runtime: Path, key: str, rows: list) -> int:
     neither (a profile, a tag) is left; a row whose link has a platform's player is a video with that player, so it
     plays on its card. A row's cover is fetched as a visitor would (the row's page as referer, no cookies) and kept
     with it."""
-    from mibo.feed.sources import catalog
-    from mibo.store.library import Item, Library, item_id
-    from mibo.web import feeds, signin, sites
-    from mibo.web.pagefacts import site_name
-    from mibo.web.players import ITEMS_ONLY, canonical, player_for
-    library, new, covered = Library(runtime), 0, []
+    library, new, covered = libraries.Library(runtime), 0, []
     # Where the words a site appends to a card's caption begin (TikTok's "created by … with …'s original sound").
     tail = signin.hint(key).get("caption_tail")
     for row in rows[:FEED_ROWS]:
         link = str(row.get("link") or "")
-        link = canonical(link) or ("" if key in ITEMS_ONLY else link)
+        link = players.canonical(link) or ("" if key in players.ITEMS_ONLY else link)
         title = str(row.get("title") or "")
         title = (title.split(tail)[0] if tail else title).strip() or str(row.get("author") or "")
         if not title or not browsed.web(link) or sites.key_of(link) != key or browsed.secret(link):
             continue
-        if library.get(item_id(link)) is None:
-            player = player_for(link)
-            item = library.add(Item(url=link, site=site_name(link), kind="video" if player else "post", embed=player,
-                                    title=title[:300], author=str(row.get("author") or "").lstrip("@")[:200],
-                                    source=f"feed {key}"))
+        if library.get(libraries.item_id(link)) is None:
+            player = players.player_for(link)
+            item = library.add(libraries.Item(url=link, site=pagefacts.site_name(link),
+                                              kind="video" if player else "post", embed=player, title=title[:300],
+                                              author=str(row.get("author") or "").lstrip("@")[:200],
+                                              source=f"feed {key}"))
             if str(row.get("picture") or "").startswith(("https://", "http://", "//")):
                 covered.append(feeds.Find(item, feeds.secure(row["picture"])))
             new += 1
@@ -187,7 +182,7 @@ class _Hidden:
         reader.ui(self._make)
 
     def _make(self) -> None:
-        from System.Drawing import Rectangle
+        from System.Drawing import Rectangle  # noqa: PLC0415 platform
         view = make_view(self.reader.folder)
         view.Visible = False
         view.Bounds = Rectangle(0, 0, 1280, 900)
@@ -204,7 +199,7 @@ class _Hidden:
         if not args.IsSuccess or self.view is None:
             self.made.set()
             return
-        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext  # noqa: PLC0415 platform
         core = self.view.CoreWebView2
         seal(core)
         settings = core.Settings
@@ -249,7 +244,7 @@ class _Hidden:
 
     def _deny(self, sender, args) -> None:
         # Refused for this read only: the person is asked when they visit the site themselves.
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState  # noqa: PLC0415 platform
         args.State = CoreWebView2PermissionState.Deny
         args.SavesInProfile = False
 
@@ -259,13 +254,12 @@ class _Hidden:
     def goto(self, url: str, timeout: float = READ_WITHIN_S) -> str:
         """Go to `url` of this site and wait for it; the address where it ended (the other site's when the
         read was sent away)."""
-        from mibo.web.tabs import TabError
         if site_of(url) != self.site:
-            raise TabError("another site than the one this read is for")
+            raise tabs.TabError("another site than the one this read is for")
         self.loaded.clear()
         self.reader.ui(lambda: self.core.Navigate(url))
         if not self.loaded.wait(timeout):
-            raise TabError("timeout")
+            raise tabs.TabError("timeout")
         return self.left or self.address()
 
     def address(self) -> str:

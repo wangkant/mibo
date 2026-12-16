@@ -13,7 +13,7 @@ from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import say
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.feed import life
 from mibo.text.textproc import USER_DATA_OPEN
 

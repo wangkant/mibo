@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 def on_thread(form, action: Callable[[], object]) -> None:
     """Run `action` on the form's own thread and wait for it; what it returns is dropped."""
-    from System import Func, Type
+    from System import Func, Type  # noqa: PLC0415 platform
 
     def run() -> None:
         action()
@@ -50,7 +50,7 @@ def rest(view) -> None:
     view.Visible = False
     # An older WebView2 runtime has neither.
     with contextlib.suppress(Exception):
-        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
+        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel  # noqa: PLC0415 platform
         view.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low
         view.CoreWebView2.TrySuspendAsync()
 
@@ -58,7 +58,7 @@ def rest(view) -> None:
 def wake(view) -> None:
     """On the form's thread: the WebView's memory as before and its page resumed, then shown."""
     with contextlib.suppress(Exception):
-        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
+        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel  # noqa: PLC0415 platform
         core = view.CoreWebView2
         core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal
         if core.IsSuspended:

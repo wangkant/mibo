@@ -10,7 +10,7 @@ from pathlib import Path
 from harness.model import say
 from harness.turn import run_turn
 
-from mibo import workspace
+from mibo.app import workspace
 from mibo.engine import pagechat
 from mibo.recall import chatlog, pastchats
 from mibo.store import db

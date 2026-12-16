@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import paneop
 from mibo.cues import layer, plan
 from mibo.cues.plan import Scene
+from mibo.window import paneop
 
 MIBO = Path(plan.__file__).resolve().parents[1]
 BOX = (200, 100, 120, 40, 20)

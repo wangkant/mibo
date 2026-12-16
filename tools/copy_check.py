@@ -24,12 +24,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "mibo"
 # Where interface text lives; prompts and persona files are the character's voice.
-PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "safety/review.py", "web/browsed.py", "browser.py",
-          "window", "model/endpoints.py", "model/abilities.py", "model/spend.py", "snip.py",
-          "safety/cmdwords.py", "safety/opcarry.py", "feed/reactions.py")
+PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "safety/review.py", "web/browsed.py", "window/browser.py",
+          "window/__init__.py", "window/fullscreen.py", "window/native.py", "window/pet.py", "window/petmenu.py",
+          "window/petmoves.py", "window/winforms.py", "model/endpoints.py", "model/abilities.py", "model/spend.py",
+          "snip.py", "safety/cmdwords.py", "safety/opcarry.py", "feed/reactions.py")
 # Not interface text: marks, and the modules whose Chinese is words for the model or patterns that match what a
 # person types. The built-in skills' titles are in the catalog; the sites' own names are in web/platforms.py.
-SKIP = ("providermarks.js", "desk/tool.py", "shell/tool.py", "skills/tool.py", "web/platforms.py")
+# panels/page.py and panels/rules.py were outside the scan before they joined panels/.
+SKIP = ("providermarks.js", "desk/tool.py", "shell/tool.py", "skills/tool.py", "web/platforms.py", "panels/page.py",
+        "panels/rules.py")
 SPOKEN = (
     # Particles, and verbs of speech rather than of writing.
     r"[吧啦呀哦嘛呗]", r"呢[。？！”\"]", r"一下", r"看看|试试|瞧瞧|问问", r"看一眼|看不出|看不懂|读不懂", r"做了什么|干了什么|干什么|干嘛",

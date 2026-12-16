@@ -691,7 +691,7 @@ class Memory:
             self._tell_saved(uid, [conv] * len(rows))
             self._save_person()
 
-    # ---- the store through GET/POST /api/person (chatroutes.py) --------------
+    # ---- the store through GET/POST /api/person (app/chatroutes.py) --------------
 
     def _person_forget(self, conv: str, item_id: str, chats: bool = False) -> dict | None:
         """Forget one fact or plan from the page's view, with no undo; with

@@ -30,7 +30,7 @@ def _home(folder: Path) -> Path:
 
 
 def _workspace(home: Path):
-    from mibo import welcome
+    from mibo.app import welcome
 
     workspace = welcome.Workspace(home)
 
@@ -71,10 +71,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log", type=int, default=5000)
     args = parser.parse_args(argv)
     home = _home(Path(args.folder))
-    from mibo import welcome
+    from mibo.app import welcome
+    from mibo.home import PACKAGE_DIR
 
     out: dict = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version,
-                 "package": str(Path(welcome.__file__).parent)}
+                 "package": str(PACKAGE_DIR)}
     runtime = home / "runtime"
 
     # A chat of `messages` messages, sent one turn at a time through the page's own path.

@@ -1,6 +1,6 @@
 """mibo — the application package.
 
-The app's page (welcome.py) holds the character and reaches it through
+The app's page (app/welcome.py) holds the character and reaches it through
 engine/character.py. The character is ``Agent``, configured by one settings record and
 composed from one mixin per concern:
 

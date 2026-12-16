@@ -11,11 +11,11 @@ import threading
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from mibo.signwatch import Profile
-from mibo.webview2 import CDP_S
+from mibo.window.signwatch import Profile
+from mibo.window.webview2 import CDP_S
 
 if TYPE_CHECKING:
-    from mibo.browser import _Tab
+    from mibo.window.browser import _Tab
 
 # The permissions the strip asks for, by WebView2's name. The rest (notifications, sensors, autoplay, kinds not
 # known) are refused without a word.
@@ -39,7 +39,7 @@ class AskingPane:
         character operates, and for the kinds never asked about; allowed at once where the person allowed it always,
         or this time on this page; else the strip asks, for the tab that asked (a deferral holds the site's request
         until the press). Nothing is saved in the profile here: the press decides that."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State  # noqa: PLC0415 platform
         tab, kind, origin = self._tab_of(sender), ASKED.get(str(args.PermissionKind), ""), origin_of(str(args.Uri))
         args.SavesInProfile = False
         if self.op is not None or not kind or tab is None:
@@ -82,7 +82,7 @@ class AskingPane:
     def _clear(self, tab: _Tab) -> None:
         """What `tab` asked goes unanswered, refused and not saved (its page left, it closed, a run began), and what
         was allowed this time ends with its page."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State  # noqa: PLC0415 platform
         for notice in tab.notices:
             for args, deferral in notice.get("asks", ()):
                 args.State = State.Deny
@@ -94,7 +94,7 @@ class AskingPane:
         """The person's press on the strip: "once" (“Allow”, “Open”), "always" (“Always allow”) or "no" (“Do not allow”, “Cancel”, ×). A
         refusal is saved in the profile, so the browser refuses by itself from then on; an allowance is kept here
         (always) or for this page (once). Nothing is allowed while the character operates."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State  # noqa: PLC0415 platform
         tab = next((t for t in self._tabs if any(n["id"] == ident for n in t.notices)), None)
         if tab is None or (self.op is not None and how != "no"):
             return
@@ -149,8 +149,8 @@ class AskingPane:
     def unpermit(self, origin: str, kind: str) -> None:
         """A site permission taken back in Settings: the site is asked about it again next time. From a thread other
         than the form's."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind as Kind
-        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind as Kind  # noqa: PLC0415 platform
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionState as State  # noqa: PLC0415 platform
 
         def drop() -> None:
             kinds = self._kept["permits"].get(origin, [])

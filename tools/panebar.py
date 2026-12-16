@@ -105,7 +105,7 @@ def walk(d, site: str, results: dict) -> None:
             time.sleep(1.8)
             results[f"{wide}-{'docked' if docked else 'alone'}"] = measure(d, f"{wide}-{'docked' if docked else 'alone'}")
     # Two more tabs, opened with + and an address typed in the bar; then a run under way with the chat out of
-    # sight, as browser.py tells one, at a wide and a narrow window.
+    # sight, as window/browser.py tells one, at a wide and a narrow window.
     for path in ("/two", "/three"):
         d.click(".browse-tab-new")
         time.sleep(1)

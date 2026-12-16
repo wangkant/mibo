@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 from mibo import guards
 from mibo.engine.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, selected, shown, value_words, where
-from mibo.ownpage import WINDOW_HEADER
+from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import crossing
 from mibo.safety.cardwait import Card
 from mibo.store.appfiles import TOKEN_HEADER

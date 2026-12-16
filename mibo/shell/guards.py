@@ -39,7 +39,7 @@ from pathlib import Path
 
 from mibo import home as home_mod
 from mibo.home import PACKAGE_DIR
-from mibo.shell import confine
+from mibo.shell import confine, grants
 from mibo.shell.acts import CODE_SIGNS
 from mibo.shell.confine import (
     COMMANDS_SID,
@@ -174,7 +174,6 @@ def _up_to(path: str, top: str) -> list[str]:
 
 def places(home: Path) -> list[Place]:
     """Every guard of this computer and this app, the home's first."""
-    from mibo.shell.grants import KNOWN, known_folder  # noqa: PLC0415 cycle
     home_path = os.path.realpath(home)
     found = [Place(home_path, "app", COMMANDS_SID, FILE_ALL, skip=os.path.join(home_path, confine.SKILLS))]
     given = _stand_in()
@@ -191,7 +190,7 @@ def places(home: Path) -> list[Place]:
         profile = os.environ.get("USERPROFILE") or str(Path.home())
         roaming = os.environ.get("APPDATA") or os.path.join(profile, "AppData", "Roaming")
         local = os.environ.get("LOCALAPPDATA") or os.path.join(profile, "AppData", "Local")
-        documents = known_folder(KNOWN[1][1]) or os.path.join(profile, "Documents")
+        documents = grants.known_folder(grants.KNOWN[1][1]) or os.path.join(profile, "Documents")
         package, python = str(PACKAGE_DIR), sys.prefix
     # The app's own code and Python: read and run, never changed (a frozen app's package is inside its Python).
     for path in dict.fromkeys(os.path.realpath(p) for p in (python, package)):

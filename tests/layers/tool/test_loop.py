@@ -19,7 +19,7 @@ from harness.page import measured
 from harness.turn import run_turn
 from PIL import Image
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.engine import character, lookups, loop, places, schedule_tool, surface
 from mibo.recall import pastchats
 from mibo.safety import acting

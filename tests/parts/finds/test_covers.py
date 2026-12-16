@@ -11,11 +11,11 @@ import httpx
 import pytest
 from PIL import Image, features
 
-from mibo import signedread
 from mibo.feed.sources import base, catalog
-from mibo.panereading import page_of
 from mibo.store.library import Library
 from mibo.web import feeds, pagefacts
+from mibo.window import signedread
+from mibo.window.panereading import page_of
 
 PAGE = "https://shore.example/story/1"
 

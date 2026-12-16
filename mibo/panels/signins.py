@@ -28,8 +28,13 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
+from mibo.feed import reactions
+from mibo.panels.page import WINDOW_HEADER
+from mibo.safety import acting
 from mibo.store import settingsfile
 from mibo.text import i18n
+from mibo.web import browsed, gate, pagejudge, signin, sites
+from mibo.window import signwatch
 
 ERRORS: frozenset[str] = frozenset({"signin_invalid", "signin_window", "signin_none"})
 # Settings' sign-in waits this long for the person before the column lets go.
@@ -69,7 +74,6 @@ class Waiting:
         """The column waits: its sentence (the judgment's, else the site's name in a plain one), and where its
         “Sign in” button goes: the page's own sign-in link, else the site's sign-in as the hints know it, else its
         front page; none on a page that is a sign-in itself or for a check."""
-        from mibo.web import signin
         url = pane.address()
         host = urlsplit(url).hostname or ""
         page = signin.page(pane.cdp)
@@ -88,7 +92,6 @@ class Waiting:
     def _asks(self, pane, url: str, found: dict) -> str:
         """What the page asks of the person now, "readable", "account", "check" or "box": the model's judgment of
         the page as it is, none asked on a page that plainly has content or within JUDGE_GAP_S of the last."""
-        from mibo.web import pagejudge, signin
         state, page = self.state, signin.page(pane.cdp)
         if not page:
             return state["judged"] or "account"
@@ -105,8 +108,6 @@ class Waiting:
     def poll(self, pane, within: float) -> dict:
         """Look at the page until it is past the wall or `within` seconds went: {"status": "ok"|"waiting"|
         "stopped"|"skipped"}, "ok" with "signed": False when a run's page went on without an account."""
-        from mibo import signwatch
-        from mibo.web import signin
         state, until = self.state, time.monotonic() + within
         while True:
             op = pane.op
@@ -169,7 +170,6 @@ class Waiting:
     def _filled(self, pane, url: str, button: dict) -> None:
         """The browser filled a saved password: the site's own button is pressed when the person allows it for
         the site (asked once on the card), never more than once on a page."""
-        from mibo.web import signin
         state, op = self.state, pane.op
         allowed = signin.auto(self.desktop, url)
         if allowed == "always" or state["once"]:
@@ -191,7 +191,6 @@ class Waiting:
     def answer(self, pane, ident: str, said: str) -> bool:
         """The person's press on the “Sign in automatically” card: "once", "always" or "no" ("always" and "no" kept for the
         site, changeable in Settings)."""
-        from mibo.web import signin
         state = self.state
         if state is None or pane.op is None or state["card"] != ident:
             return False
@@ -212,11 +211,6 @@ class Waiting:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo import signwatch
-    from mibo.feed.reactions import switch_feed
-    from mibo.panels.runtime import WINDOW_HEADER
-    from mibo.safety import acting
-    from mibo.web import browsed, gate, signin, sites
     desktop = workspace.home / "runtime" / "desktop"
     runtime = desktop.parent
     # The judgment on the person's own model, as the app's settings name it when it is asked.
@@ -224,10 +218,8 @@ def mount(app, workspace, body) -> None:
 
     def landed(pane, url: str, found: dict) -> None:
         """A find opened in the pane (no run there): when the model judges its page a sign-in or a check, the
-        recommender hears it (feed.walled) and the chat says so in one sentence. A page plainly with content is
+        recommender hears it (reactions.walled) and the chat says so in one sentence. A page plainly with content is
         not judged."""
-        from mibo.feed import reactions as feed
-        from mibo.web import pagejudge
         ident = (pane._reading or {}).get("id")
         if not ident or pane.op is not None:
             return
@@ -237,7 +229,7 @@ def mount(app, workspace, body) -> None:
         lang = ui_lang(workspace.home)
         verdict = asyncio.run(pagejudge.judge(page, {**found, "flow": signin.in_flow(url)}, waiting.ask, lang))
         item = workspace.library().get(ident)
-        if verdict.asks in ("account", "check") and item is not None and feed.walled(runtime, item):
+        if verdict.asks in ("account", "check") and item is not None and reactions.walled(runtime, item):
             key = "walledCheck" if verdict.asks == "check" else "walledAccount"
             asyncio.run(workspace.remark(col(key, lang, host=urlsplit(url).hostname)))
 
@@ -257,9 +249,8 @@ def mount(app, workspace, body) -> None:
 
     def names(window) -> dict | None:
         """{site: cookie names} the profile holds; None when it could not be opened."""
-        from mibo.signwatch import Profile
         try:
-            return Profile(window.pane).names() if window is not None else None
+            return signwatch.Profile(window.pane).names() if window is not None else None
         except RuntimeError:
             return None
 
@@ -300,14 +291,13 @@ def mount(app, workspace, body) -> None:
 
     def start_sign_in(window, name: str, home: str, url: str) -> dict:
         """Settings' “Sign in” or the chat's: a site already signed in just opens; else its sign-in waits in the pane."""
-        from mibo.signwatch import check
         site = signin.key(home)
         if state_of(window, site) == "in" and window.pane.op is None:
             # The cookies say signed in; the site's sign-in page says whether the site still agrees (it lets a
             # signed-in person through, or shows its form again: then the person signs in again here).
             window.pane.ready(url or home)
             time.sleep(CHECK_S)
-            found = check(window.pane.cdp, window.pane.address())
+            found = signwatch.check(window.pane.cdp, window.pane.address())
             if not (found.get("form") or found.get("kind") in signin.WAITED):
                 return {"status": "in", "site": site}
         if window.pane.op is not None:
@@ -393,7 +383,6 @@ def mount(app, workspace, body) -> None:
         """The sites signed in to (or that the app cannot tell of) and those signed out with a saved password, each
         with its choices as they hold now and which of them are its own; the general switches; the well-known sites
         to sign in to; and how many other sites the profile holds cookies for."""
-        from mibo.signwatch import icon_path
         lang = ui_lang(workspace.home)
         held = names(window)
         saved = signin.load(desktop)
@@ -416,7 +405,7 @@ def mount(app, workspace, body) -> None:
             feed = (cards.get(sites.key_of(home)) or {}).get("feed") or {}
             own = [n for n, mine in (("here", "here" in entry), ("task", "task" in entry),
                                      ("background", "on" in feed), ("auto", entry.get("auto") in signin.AUTO)) if mine]
-            icon = icon_path(desktop / "browser", key) if window is not None else None
+            icon = signwatch.icon_path(desktop / "browser", key) if window is not None else None
             out.append({"site": key, "name": name, "home": home, "state": state,
                         "at": entry.get("at", 0), "used": entry.get("used", 0), "saved": bool(entry.get("saved")),
                         "auto": signin.auto(desktop, key), "here": signin.chose(desktop, key, "here"),
@@ -460,7 +449,6 @@ def mount(app, workspace, body) -> None:
         """Settings: sign in to a site (a well-known one or any address), a choice of its own for one or back to
         the general switch, sign out of one, mark its first sign-in told, clear every session or every saved
         password."""
-        from mibo.signwatch import Profile
         window = own_window(request)
         payload = await body(request)
         op, site = payload.get("op"), payload.get("site")
@@ -483,7 +471,7 @@ def mount(app, workspace, body) -> None:
             return await asyncio.to_thread(start_sign_in, window, name, home, url)
         if op == "clear" and payload.get("what") in ("sessions", "passwords"):
             what = payload["what"]
-            await asyncio.to_thread(Profile(window.pane).clear, what)
+            await asyncio.to_thread(signwatch.Profile(window.pane).clear, what)
             for key in list(signin.load(desktop)):
                 if what == "sessions":
                     signin.signed_out(desktop, key)
@@ -500,7 +488,7 @@ def mount(app, workspace, body) -> None:
                 and isinstance(payload.get("on"), bool):
             name, on = payload["name"], payload["on"]
             if name == "background":
-                switch_feed(runtime, sites.key_of(row["home"]), on, row["home"])
+                reactions.switch_feed(runtime, sites.key_of(row["home"]), on, row["home"])
             else:
                 value = ("always" if on else "never") if name == "auto" else on
                 signin.change(desktop, site, lambda entry: entry.update({name: value}))
@@ -515,7 +503,7 @@ def mount(app, workspace, body) -> None:
             else:
                 signin.change(desktop, site, lambda entry: entry.pop(name, None))
         elif op == "signout":
-            await asyncio.to_thread(Profile(window.pane).sign_out, site)
+            await asyncio.to_thread(signwatch.Profile(window.pane).sign_out, site)
             signin.signed_out(desktop, site)
         else:
             raise ValueError("signin_invalid")

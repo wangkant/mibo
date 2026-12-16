@@ -186,7 +186,7 @@ def run(args) -> int:
     meter.serve(args.meter_port)
     info = home / "runtime" / "desktop" / "welcome.json"
     info.unlink(missing_ok=True)
-    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo import welcome; "
+    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo.app import welcome; "
                             f"sys.exit(welcome.main(['--no-browser', '--port', '{args.port}']))"],
                            cwd=str(tree), env={**os.environ, **made,
                                                "PYTHONPATH": os.pathsep.join([str(tree), made["PYTHONPATH"]])},

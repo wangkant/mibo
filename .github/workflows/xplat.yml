@@ -14,7 +14,8 @@ on:
       - tools/opframes.py
       - tools/optruth.py
       - mibo/electron/**
-      - mibo/host/**
+      - mibo/window/launch.py
+      - mibo/window/etab.py
       - mibo/connectors/**
       - mibo/shell/**
       - mibo/web/gate.py

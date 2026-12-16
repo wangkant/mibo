@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo.ownpage import WINDOW_HEADER
+from mibo.panels.page import WINDOW_HEADER
 from mibo.safety.cardwait import asking
 
 

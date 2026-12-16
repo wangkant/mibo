@@ -209,7 +209,7 @@ class App:
         import keyring
         from everyday import no_windows
 
-        from mibo import welcome
+        from mibo.app import welcome
         from mibo.store import paths, settingsfile, situation
         from mibo.store.storage import atomic_write_text
         self.home = home

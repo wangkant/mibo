@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from harness.app import TOKEN
 
-from mibo import consoles, paneplace, welcome
+from mibo import consoles
+from mibo.app import welcome
 from mibo.panels import runtime
-from mibo.window import SIZE, native
+from mibo.window import SIZE, native, paneplace
 
 ROOT = Path(consoles.__file__).parents[1]
 OWN = {welcome.TOKEN_HEADER: TOKEN, runtime.WINDOW_HEADER: "its-key"}

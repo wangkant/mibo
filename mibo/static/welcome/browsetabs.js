@@ -1,9 +1,9 @@
 "use strict";
-// The tabs, in the pane's one bar. browser.py keeps the tabs (one WebView each) and tells each state with them.
+// The tabs, in the pane's one bar. window/browser.py keeps the tabs (one WebView each) and tells each state with them.
 // The tab in front is the address field (browse.js); the others are their site's initial, or the struck eye of a
 // private tab, with a dot on one that plays. A press brings a tab to the front, a middle press or its cross
 // closes it, + opens a new one. Ctrl+T, Ctrl+W, Ctrl+Shift+T and Ctrl+Tab do the same from the bar and the pane;
-// inside the site browser.py hears them. browse.js mounts it and hands it what it is told.
+// inside the site window/browser.py hears them. browse.js mounts it and hands it what it is told.
 window.paBrowseTabs = ({ pane, bar, field, post }) => {
   const ICONS = {
     private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',

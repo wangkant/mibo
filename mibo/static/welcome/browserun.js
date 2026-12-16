@@ -1,5 +1,5 @@
 "use strict";
-// The run while the character operates the page for the person (web/operate.py), as browser.py last told it
+// The run while the character operates the page for the person (web/operate.py), as window/browser.py last told it
 // ({task, held, end, why, note, steps, card}): in the chat's box while it is under way or waits on the person (its
 // state, a sign-in it waits on, the steps, how it ended and what they may press), and in the bar while the chat is
 // out of sight. A step that waits on the person's yes is asked in the chat itself (safety/cardwait.py, chatthread.js);
@@ -86,7 +86,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     return "stopped";
   }
   // The steps as the list shows them: those taken for one purpose (the loop's note, kept with each step by
-  // browser.py) stand together under it; a step with no note stands by its own words.
+  // window/browser.py) stand together under it; a step with no note stands by its own words.
   function stepRows(steps) {
     const rows = [];
     for (const step of steps) {

@@ -17,8 +17,14 @@ from fastapi import Request
 from fastapi.responses import Response
 
 from mibo.model.answer import first_object
+from mibo.model.drafting import page_client
+from mibo.model.llm import purpose
+from mibo.panels import desk as desk_panel
+from mibo.panels.page import error_response
+from mibo.safety import acting
 from mibo.skills import market, store
-from mibo.welcome import error_response
+from mibo.text.textproc import strip_json_fences
+from mibo.web import ingestion
 
 logger = logging.getLogger("mibo.skills")
 
@@ -56,9 +62,6 @@ def _row(skill: store.Skill, sources: dict) -> dict:
 async def _title(home: Path, values: dict, names: list[str]) -> None:
     """A Chinese title and description for skills just added, one model call each; a skill without them is shown
     by its own name and description."""
-    from mibo.model.drafting import page_client
-    from mibo.model.llm import purpose
-    from mibo.text.textproc import strip_json_fences
     if not values.get("LLM_API_KEY") or not values.get("LLM_BASE_URL") or not values.get("LLM_MODEL"):
         return
     client = page_client(home, values)
@@ -80,8 +83,6 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.panels.desk import open_path
-    from mibo.safety import acting
     home = Path(workspace.home)
 
     def ask(system: str, messages: list[dict]):
@@ -132,7 +133,7 @@ def mount(app, workspace, body) -> None:
                 await asyncio.to_thread(store.remove, home, payload["remove"])
             elif payload.get("open") is True:
                 store.skills_dir(home).mkdir(parents=True, exist_ok=True)
-                await asyncio.to_thread(open_path, store.skills_dir(home))
+                await asyncio.to_thread(desk_panel.open_path, store.skills_dir(home))
             else:
                 raise ValueError("generic")
         except ValueError as e:
@@ -161,13 +162,12 @@ def mount(app, workspace, body) -> None:
     async def skills_fetch(request: Request):
         """A skill, or a repository of them, by its address on GitHub, GitLab, Codeberg or Gitee: the host's
         archive, through the guarded fetch (public addresses only, every redirect checked, the size capped)."""
-        from mibo.web.ingestion import safe_fetch_url
         address = str((await body(request)).get("address") or "").strip()
         try:
             url, inner, ref = store.archive_for(address)
         except ValueError as e:
             return error_response(str(e), 400)
-        result = await safe_fetch_url(url, timeout=60, max_wire_bytes=MAX_ARCHIVE, max_decoded_bytes=MAX_ARCHIVE,
+        result = await ingestion.safe_fetch_url(url, timeout=60, max_wire_bytes=MAX_ARCHIVE, max_decoded_bytes=MAX_ARCHIVE,
                                       headers={"User-Agent": "Mibo"}, max_redirects=5)
         if result is None or not result.content.startswith(b"PK"):
             logger.info("[Skills] archive not fetched for an address on %s", url.split("/")[2])

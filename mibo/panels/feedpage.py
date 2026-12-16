@@ -7,10 +7,11 @@ import asyncio
 
 from fastapi import Request
 
-from mibo.feed import foryou, life, profile
+from mibo.feed import foryou, life, profile, recommend
 from mibo.feed import reactions as feed
 from mibo.feed import taste as model
 from mibo.store import situation
+from mibo.store.appfiles import save_app_settings
 from mibo.system import activity
 from mibo.text import langs
 
@@ -33,7 +34,6 @@ class Feed:
         """The finds kept for the person that wait, oldest kept first, each (its row, what the catalog says of
         the fact it was kept on, the character's own sentence or None, whether that can still be asked for, its
         topic)."""
-        from mibo.feed import recommend
         runtime, values = self.ws.runtime(), self.ws.config()
         name, _, lang = profile.character(self.ws.home, values)
         why = recommend.Why(runtime, feed.load_topics(runtime), self._events(), life.clock(), lang)
@@ -51,7 +51,6 @@ class Feed:
         under the sentence that says the fact about them it was kept on, the character's own where one is
         written. A press is a look: the sentences still to be written are asked for meanwhile
         (recommend.Teller), for the finds after this one. Its showing on the card takes it off the list (react)."""
-        from mibo.feed import recommend
         waiting = await asyncio.to_thread(self._waiting) if foryou.on(self.ws.desktop) else []
         if not waiting:
             return {"item": None}
@@ -242,7 +241,6 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/foryou")
     async def foryou_choose(request: Request):
-        from mibo.store.appfiles import save_app_settings
         on = (await body(request)).get("on")
         if not isinstance(on, bool):
             raise ValueError("feed_format")

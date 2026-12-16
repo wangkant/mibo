@@ -14,7 +14,8 @@ from types import SimpleNamespace
 
 from harness.model import call, say
 
-from mibo.skills import panel, store
+from mibo.panels import skills as panel
+from mibo.skills import store
 from mibo.text import i18n, langs
 
 

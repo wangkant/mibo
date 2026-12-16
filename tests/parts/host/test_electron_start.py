@@ -1,4 +1,4 @@
-"""Electron for the app's window, fetched into the home and started from Python (mibo/host/launch.py with
+"""Electron for the app's window, fetched into the home and started from Python (mibo/window/launch.py with
 connectors/runtimes.py): what is kept, what is refused, and the contract on Electron's stdin and the local bridge. Downloads
 are stood in by archives made here, and Electron by a small Python program that speaks the bridge's first lines."""
 from __future__ import annotations
@@ -19,8 +19,8 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
 from mibo.connectors import runtimes
-from mibo.host import launch
 from mibo.web import ingestion, reach
+from mibo.window import launch
 
 SYSTEMS = [(system, machine) for system in ("windows", "darwin", "linux") for machine in ("x64", "arm64")]
 SHELL_PACKAGE = Path(launch.SHELL)

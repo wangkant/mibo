@@ -197,7 +197,7 @@ def run(args) -> int:
     info = home / "runtime" / "desktop" / "welcome.json"
     info.unlink(missing_ok=True)
     env = {**os.environ, **made, "PYTHONPATH": os.pathsep.join([str(tree), made["PYTHONPATH"]])}
-    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo import welcome; "
+    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo.app import welcome; "
                             "sys.exit(welcome.main(['--no-browser', '--port', sys.argv[1]]))", str(args.page_port)],
                            cwd=tree, env=env, creationflags=BELOW_NORMAL if os.name == "nt" else 0,
                            stdout=(out / "app.log").open("w"), stderr=subprocess.STDOUT)

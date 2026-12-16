@@ -31,18 +31,21 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from mibo import __version__, autostart, guards, updates
+from mibo import __version__, guards, updates
 from mibo import home as homes
 from mibo import window as appwindow
+from mibo.app.workspace import Workspace
 from mibo.config import setup_wizard as sw
+from mibo.engine import mcp_offer
 from mibo.feed import foryou, life
-from mibo.panels import desk, look, modelbar, vrm
+from mibo.panels import desk, look, modelbar
+from mibo.panels.look import pet_figure
+from mibo.panels.page import MAX_BODY, error_response
 from mibo.see import when
 from mibo.store import settingsfile
+from mibo.store.appfiles import ASSETS as ASSETS  # re-export: floors read welcome.ASSETS
 from mibo.store.appfiles import (
-    ASSETS,  # noqa: F401 - re-export: floors read welcome.ASSETS
     PERSONA_LIMIT,
-    PET_FIGURES,
     TOKEN_HEADER,
     app_settings,
     page_info,
@@ -55,7 +58,7 @@ from mibo.store.storage import FileLock, LockUnavailable, atomic_write_text
 from mibo.system import quiet
 from mibo.text import i18n, langs
 from mibo.text.clock import DESKTOP_ENV
-from mibo.workspace import Workspace
+from mibo.window import autostart
 
 # Parts of the page beyond its four first views. Each is a module in
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
@@ -68,8 +71,6 @@ PANELS = ("runtime", "desk", "tuning", "detect", "signin", "feedpage", "sources"
 # (CSP Level 3, hash-source), which allows that text and nothing else.
 IMPORT_MAP = '{"imports":{"three":"/assets/vendor/three/three.module.js"}}'
 IMPORT_MAP_HASH = "sha256-" + base64.b64encode(hashlib.sha256(IMPORT_MAP.encode("utf-8")).digest()).decode("ascii")
-# Bytes; a chat message may be 8000 characters, three bytes each in Chinese.
-MAX_BODY = 32_768
 # The error codes a refused request names to the page; any other is "generic". Each panel adds its ERRORS.
 ERRORS = frozenset({
     "busy", "invalid_provider", "key_required", "invalid_url", "https_required", "model_required",
@@ -91,11 +92,6 @@ RESTART_WAIT_S = 60
 STOP_S = 5
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("x-forwarded-host", "forwarded", "x-forwarded-for")
-
-
-def error_response(code: str, status: int) -> JSONResponse:
-    """An error answer other than the 400 a raised ValueError(code) gets (bad_value)."""
-    return JSONResponse({"error": code}, status_code=status)
 
 
 def _judge(request: Request, token: str) -> JSONResponse | None:
@@ -197,7 +193,7 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return response
 
-    panels = [importlib.import_module(f"{__package__}.panels.{name}") for name in PANELS]
+    panels = [importlib.import_module(f"mibo.panels.{name}") for name in PANELS]
     known = ERRORS.union(*(panel.ERRORS for panel in panels))
 
     @app.exception_handler(ValueError)
@@ -210,11 +206,11 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from mibo import chatroutes, pagefiles, rulespage  # noqa: PLC0415 cycle
-    from mibo.engine import mcp_offer  # noqa: PLC0415 cycle
-    from mibo.panels import addressgiven, appsettings, confirm, standing, turnon  # noqa: PLC0415 cycle
-    from mibo.shell import routes as shell_routes  # noqa: PLC0415 cycle
-    from mibo.skills import panel as skills_panel  # noqa: PLC0415 cycle
+    from mibo.app import chatroutes, pagefiles  # noqa: PLC0415 start
+    from mibo.panels import addressgiven, appsettings, confirm, standing, turnon  # noqa: PLC0415 start
+    from mibo.panels import rules as rulespage  # noqa: PLC0415 start
+    from mibo.panels import shell as shell_routes  # noqa: PLC0415 start
+    from mibo.panels import skills as skills_panel  # noqa: PLC0415 start
     pagefiles.mount(app, workspace)
     _mount_setup(app, workspace)
     chatroutes.mount(app, workspace, _body)
@@ -223,7 +219,7 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
         panel.mount(app, workspace, _body)
     # A turn's MCP tools come from the hub the tools panel made (engine/mcp_offer.py).
     mcp_offer.offer_source = app.state.mcp.offer
-    # Commands on this computer: their questions, Settings' section and the log (shell/routes.py).
+    # Commands on this computer: their questions, Settings' section and the log (panels/shell.py).
     shell_routes.mount(app, workspace, _body)
     # The question that turns a switched-off ability on from the chat (panels/turnon.py).
     turnon.mount(app, workspace, _body)
@@ -235,9 +231,9 @@ def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -
     appsettings.mount(app, workspace, _body, token)
     # The person's standing rules, read by the reviewer, listed and removed in Settings (safety/standing.py).
     standing.mount(app, workspace, _body)
-    # The one table of the person's permission rules, listed, changed and deleted in Settings (rulespage.py).
+    # The one table of the person's permission rules, listed, changed and deleted in Settings (panels/rules.py).
     rulespage.mount(app, workspace, _body)
-    # Skills: Settings' section, adding and removing them (skills/panel.py).
+    # Skills: Settings' section, adding and removing them (panels/skills.py).
     skills_panel.mount(app, workspace, _body)
     # Other programs' windows, on Windows: their questions, their part of Settings and the log (panels/programs.py).
     if os.name == "nt":
@@ -350,19 +346,6 @@ def settle_keeping(desktop: Path) -> None:
     settings = app_settings(desktop)
     if foryou.SWITCH not in settings:
         save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
-
-
-def pet_figure(desktop: Path, config: dict) -> str:
-    """Which figure the pet is: the one chosen from its menu, else the character's own, else the first.
-    One's own character's 3D model while it is kept (panels/vrm.py), which the pet shows as Mibo where it cannot
-    be drawn (petmodel.js); without it, the first."""
-    settings = app_settings(desktop)
-    if settings.get("pet") in PET_FIGURES:
-        return settings["pet"]
-    if settings.get("pet") == vrm.KEY and vrm.present(desktop):
-        return vrm.KEY
-    avatar = config.get("PERSONA_AVATAR", "")
-    return avatar if avatar in PET_FIGURES else PET_FIGURES[0]
 
 
 def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindow.AppWindow:

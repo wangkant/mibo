@@ -77,7 +77,7 @@ class Setup:
                 "module lines": context.text_tokens(self.lines)}
 
 
-# What a tool is doing in the page's chat, which the page process reads (welcome.py).
+# What a tool is doing in the page's chat, which the page process reads (app/welcome.py).
 CHAT_DOING_FILE = "chat-doing.json"
 
 
@@ -589,7 +589,7 @@ class DirectMessages:
             del self._page_turns[conversation]
 
     def _show_work(self, said: dict, lookups: ChatLookups) -> None:
-        """What the turn looked up and did, put on the reply's last message for the page (welcome.py)."""
+        """What the turn looked up and did, put on the reply's last message for the page (app/welcome.py)."""
         if lookups.trace:
             # Shown under the reply and kept with it; the trace is what it looked up.
             said["sources"], said["trace"] = lookups.sources, lookups.trace
@@ -734,7 +734,7 @@ class DirectMessages:
     def _cut_message(self, history: list[dict], plan: context.Budget, ratio: float) -> None:
         """The person's newest message, when it alone passes its share of the request (half of what the system
         prompt and tools leave), cut at ingestion to its head and tail, and the page told (it marks their message,
-        welcome.py)."""
+        app/welcome.py)."""
         last = history[-1] if history else {}
         words = str(last.get("content") or "")
         if last.get("role") != "user" or context.text_tokens(words) <= plan.message / ratio:

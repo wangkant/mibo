@@ -4,7 +4,7 @@
 // one line. The chat (chat.js) makes one of these per chat view.
 window.paAttach = (() => {
   const { I, el, svg, iconButton } = window.paKit;
-  // What a message can carry (welcome.py checks it again): at most `most` things. A picture of at
+  // What a message can carry (app/welcome.py checks it again): at most `most` things. A picture of at
   // most `picked` bytes, sent as picked when it is within `side` pixels and `picture` bytes, else
   // drawn smaller as WebP until it is; a text file of at most `file` bytes, by its extension. A video goes as
   // pictures the page's own player draws from it at even steps, since a chat model takes pictures and few take
@@ -104,7 +104,7 @@ window.paAttach = (() => {
       URL.revokeObjectURL(source);
     }
   }
-  // Whether a file's bytes read as text, as welcome.py reads them: UTF-8, UTF-16 with its mark, or GB18030.
+  // Whether a file's bytes read as text, as app/welcome.py reads them: UTF-8, UTF-16 with its mark, or GB18030.
   function readsAsText(buffer) {
     const bytes = new Uint8Array(buffer);
     if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return true;

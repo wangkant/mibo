@@ -14,7 +14,8 @@ import pytest
 from harness.app import TOKEN
 from harness.window import Server, fake_window
 
-from mibo import cli, welcome, window
+from mibo import cli, window
+from mibo.app import welcome
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 
@@ -178,7 +179,7 @@ def test_an_install_that_does_not_import_says_so_without_a_terminal(tmp_path, mo
     real = cli.importlib.import_module
 
     def missing(name, *args):
-        if name == "mibo.welcome":
+        if name == "mibo.app.welcome":
             raise ImportError("No module named 'fastapi'")
         return real(name, *args)
 

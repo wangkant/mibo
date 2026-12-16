@@ -1,7 +1,7 @@
 """A step that waits for its person's yes in the chat: the one loop behind the asks of commands and files
 (shell/panel.py), turning acting on (engine/turnon.py), settings (engine/appmap.py), other programs (desk/panel.py), MCP servers
 (connectors/mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
-(panels/schedule.py) and a forget typed in the chat (recall/memory.py, its card mounted by chatroutes.py).
+(panels/schedule.py) and a forget typed in the chat (recall/memory.py, its card mounted by app/chatroutes.py).
 
 The question and its answer are conversation. The app says in the chat what the step will do, in its own reading
 of the step (asked.py: what, where and how much, never the model's text), as the character's message of the reply

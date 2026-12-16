@@ -10,7 +10,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from mibo import __version__, notices, updates
 from mibo.model import usage
-from mibo.ownpage import WINDOW_HEADER
+from mibo.panels.look import pet_figure
+from mibo.panels.page import WINDOW_HEADER
+from mibo.store.appfiles import app_settings, save_app_settings
 from mibo.window import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
@@ -19,9 +21,6 @@ ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailabl
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.store.appfiles import app_settings, save_app_settings
-    from mibo.welcome import pet_figure
-
     desktop = workspace.home / "runtime" / "desktop"
 
     def summary() -> dict:

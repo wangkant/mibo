@@ -11,7 +11,6 @@ from typing import NamedTuple
 
 import pytest
 
-from mibo import signedread
 from mibo.safety import crossing
 from mibo.store.library import Library
 from mibo.web import gate, operate, pagejudge, platforms, players, signin, sites
@@ -21,6 +20,7 @@ from mibo.web.pagefacts import facts_from
 from mibo.web.pageops import Page
 from mibo.web.read import reader
 from mibo.web.tabs import PlaywrightTab
+from mibo.window import signedread
 
 SAMPLES = Path(__file__).parent / "samples" / "shortvideo"
 DY, TT = "7680171480428890495", "7681450201478892807"

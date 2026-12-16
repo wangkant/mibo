@@ -422,7 +422,7 @@ class Life:
         (self.home / "runtime/desktop/welcome.json").unlink(missing_ok=True)
         log = open(self.out / "app.log", "ab")  # noqa: SIM115 - the child keeps it
         self.proc = subprocess.Popen(
-            [sys.executable, "-c", "import sys; from mibo import welcome; "
+            [sys.executable, "-c", "import sys; from mibo.app import welcome; "
              f"sys.exit(welcome.main(['--no-browser','--port','{self.port}']))"],
             env=env, cwd=str(REPO), stdout=log, stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

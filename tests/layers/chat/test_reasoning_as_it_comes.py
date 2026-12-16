@@ -11,7 +11,7 @@ from harness.app import TOKEN
 from harness.model import call, fail, paused, say, think
 from harness.turn import run_turn
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.model import abilities, llmstream
 from mibo.model.endpoints import chat_completions_url
 

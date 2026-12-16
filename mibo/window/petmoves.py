@@ -25,7 +25,7 @@ class PetMoves:
         under the cursor, until the primary button is up or the page says it
         was let go. Read from the cursor itself, so the window keeps up however
         fast the hand moves."""
-        from ctypes import byref, wintypes
+        from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
         user32, pet = self._user32, self._pet_hwnd
         if self._pose != "standing":
@@ -64,7 +64,7 @@ class PetMoves:
         screen ends (the page is told, to face the other way). It stops when
         pressed or a card comes (rest), or when it leaves the ground or is
         hushed. One call from the page per walk."""
-        from System.Windows.Forms import Screen
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native
         walk = {"turned": False}
@@ -106,7 +106,7 @@ class PetMoves:
         is where the page saw it as this walk began. The walk goes on from where the window
         was then: the page's screen px are whole ones, and on a scaled monitor its origin in
         them is not its device px over the scale."""
-        from System.Windows.Forms import Screen
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native
 
@@ -125,8 +125,8 @@ class PetMoves:
         self._on_pet(move)
 
     def _pet_tuck(self) -> str:
-        from System.Drawing import Point
-        from System.Windows.Forms import Screen
+        from System.Drawing import Point  # noqa: PLC0415 platform
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form, side = self._pet.native, [""]
 
@@ -171,7 +171,7 @@ class PetMoves:
         for a card beside the figure, or with 0 shrink it back to the figure.
         The figure stays where it is on screen: the window grows away from it,
         up and to the left, or to the right where the screen ends on the left."""
-        from System.Windows.Forms import Screen
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native
         scale = form._scale

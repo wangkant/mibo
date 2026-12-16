@@ -11,9 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import signedread, signwatch, welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 from mibo.web import signin, sites
+from mibo.window import signedread, signwatch
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 NEWS = "https://news.example/"

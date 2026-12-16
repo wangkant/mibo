@@ -66,8 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     sent_to_browser: list[str] = []
     webbrowser.open = lambda url, *a, **k: sent_to_browser.append(str(url)) or True
 
-    from mibo import welcome
     from mibo import window as appwindow
+    from mibo.app import welcome
 
     if args.at:
         import webview

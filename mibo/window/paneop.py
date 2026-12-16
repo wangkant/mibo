@@ -13,10 +13,10 @@ import time
 from collections.abc import Callable
 from ctypes import wintypes
 
-from mibo.panereading import last_input_tick
 from mibo.store.situation import site_of
 from mibo.web import browsed
-from mibo.webview2 import CDP_S, call_devtools
+from mibo.window.panereading import last_input_tick
+from mibo.window.webview2 import CDP_S, call_devtools
 
 # While the character operates, how often the person's own input in the pane is looked for, and how long a page may
 # take to come up for it.
@@ -160,8 +160,8 @@ class OperatedPane:
         """A mark of the character's hand over the page of tab `tab` (web/pageops.Page.cue: a click's point and
         box, a field typed into, the page read), in the page's CSS px. Shown only while the run goes on in the tab
         in front; from a thread other than the form's, and nothing waits for it."""
-        from mibo.cues.layer import Layer
-        from mibo.cues.plan import within
+        from mibo.cues.layer import Layer  # noqa: PLC0415 start
+        from mibo.cues.plan import within  # noqa: PLC0415 start
         seen: list = []
 
         def read() -> None:
@@ -320,7 +320,7 @@ class OperatedPane:
             self._tell_op()
 
     def _watch_input(self) -> None:
-        from System.Windows.Forms import Timer
+        from System.Windows.Forms import Timer  # noqa: PLC0415 platform
         self._unwatch_input()
         timer = Timer()
         timer.Interval = WATCH_MS
@@ -341,7 +341,7 @@ class OperatedPane:
     def _input_tick(self) -> None:
         """The person's own click or key on the page in the pane (a pointer passing over it or its wheel does not
         count, nor a press on the chat or a card laid over it): Esc stops the run, anything else pauses it."""
-        from System.Windows.Forms import Cursor
+        from System.Windows.Forms import Cursor  # noqa: PLC0415 platform
         seen = last_input_tick()
         moved, self._op_seen = seen != self._op_seen, seen
         looked, self._op_looked = self._op_looked, ctypes.windll.kernel32.GetTickCount()

@@ -41,7 +41,7 @@ from mibo.web import browsed, platforms, signin, sites
 # "play" carries the seconds the app's own player ran, sent when it stops or the card closes; "read" the
 # seconds a find stayed in front in the app's own browser. "end" is how the pet's card went (ENDS), with
 # the seconds it was out.
-# "talk": the person answered the thing in the chat (welcome.py keeps it; the page does not send it).
+# "talk": the person answered the thing in the chat (app/welcome.py keeps it; the page does not send it).
 ACTIONS = ("seen", "open", "like", "unlike", "skip", "hide_source", "play", "read", "end", "talk")
 # Opened, liked, closed by the person (within QUICK_S it is "quick"), gone by itself, or put away with the
 # pet (a game came to the front). One gone by itself while the person was away is kept as "away".

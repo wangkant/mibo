@@ -1,4 +1,4 @@
-"""The Mibo shortcuts on the desktop, in the start menu and at sign-in (mibo/shortcut.py): they start this
+"""The Mibo shortcuts on the desktop, in the start menu and at sign-in (mibo/window/shortcut.py): they start this
 install on this home with the app's icon, are written and removed in folders no code page spells, and a
 removal that fails says so."""
 from __future__ import annotations
@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from mibo import shortcut, window
+from mibo import window
+from mibo.window import shortcut
 
 on_windows = pytest.mark.skipif(not shortcut.WINDOWS, reason="PowerShell writes and removes .lnk files")
 

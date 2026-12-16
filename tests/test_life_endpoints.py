@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from mibo import welcome
+from mibo.app import welcome
 
 
 @pytest.fixture

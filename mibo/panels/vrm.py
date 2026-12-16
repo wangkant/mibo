@@ -14,7 +14,7 @@ the page decodes are Pillow's and every offset is one the app wrote. What its me
 permissions) is kept as short plain strings beside it, shown as text and never fetched.
 
 Kept as <home>/runtime/desktop/model/{model.vrm, meta.json} and, once the page has drawn it, face.webp: names the
-app makes, served only behind the page's token (every answer carries nosniff: welcome.py).
+app makes, served only behind the page's token (every answer carries nosniff: app/welcome.py).
 """
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
+
+from mibo.store.appfiles import save_app_settings
 
 TOO_LARGE = "model_too_large"
 NOT_VRM = "model_not_vrm"
@@ -327,7 +329,7 @@ def _sparse(sparse, views: list, element: int, most: int) -> None:
 def read_picture(data: bytes, kind: str) -> tuple[bytes, int]:
     """A picture inside the file decoded as the type it says it is, at most KEEP_SIDE a side, and written again;
     with its pixels as kept."""
-    from PIL import Image
+    from PIL import Image  # noqa: PLC0415 heavy
     try:
         source = Image.open(io.BytesIO(data), formats=(kind,))
     except Exception:
@@ -471,7 +473,7 @@ def install(desktop: Path, data: bytes) -> None:
 def keep_face(desktop: Path, data: bytes, of: str = "") -> None:
     """The face the page drew of the kept model: a PNG of its frame, decoded and written again as WebP. `of`: the
     id of the model it was drawn of, when the page says; a face of a model replaced since is refused."""
-    from PIL import Image
+    from PIL import Image  # noqa: PLC0415 heavy
     if not present(desktop):
         raise ValueError(BAD_FACE)
     if of and json.loads((folder(desktop) / "meta.json").read_text(encoding="utf-8")).get("id") != of:
@@ -503,8 +505,7 @@ def remove(desktop: Path) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.panels import look
-    from mibo.store.appfiles import save_app_settings
+    from mibo.panels import look  # noqa: PLC0415 cycle
 
     desktop = workspace.home / "runtime" / "desktop"
 

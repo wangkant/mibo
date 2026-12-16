@@ -49,7 +49,7 @@ _FRAME_ID, _MOVES_ID, _SCALE_ID = 1, 2, 3
 
 def own_process() -> None:
     """This process as Windows should take it: sharp on every monitor, and the app's own entry on the taskbar."""
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
     # Per-monitor aware (v2) before any window is made. The first call wins, so pywebview's
     # SetProcessDPIAware later changes nothing; the packaged app's manifest says the same.
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(_PER_MONITOR_V2))
@@ -58,7 +58,7 @@ def own_process() -> None:
 
 
 def _frame_height(hwnd) -> int:
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     dpi = win32.user32.GetDpiForWindow(hwnd) or 96
     return (win32.user32.GetSystemMetricsForDpi(_SM_CYSIZEFRAME, dpi)
             + win32.user32.GetSystemMetricsForDpi(_SM_CXPADDEDBORDER, dpi))
@@ -67,9 +67,9 @@ def _frame_height(hwnd) -> int:
 def _leave_hidden_taskbar(hwnd, rect) -> None:
     """A page that covers the whole screen counts as full screen, and a
     taskbar set to hide itself would never come back: stop short of its edge."""
-    import ctypes
+    import ctypes  # noqa: PLC0415 platform
 
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     info = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO))
     if not win32.user32.GetMonitorInfoW(win32.user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info)):
         return
@@ -91,8 +91,8 @@ def fit_screen(window) -> None:
     WinForms to centre the form after its handle is made, which is too late: it would open where Windows puts a new
     window, at the size asked, and on a screen smaller than that (1920 x 1080 at 150% is 1280 x 672 of the
     window's px) its lower edge, where the chat's box is, would lie under the taskbar."""
-    from System.Drawing import Rectangle
-    from System.Windows.Forms import Screen
+    from System.Drawing import Rectangle  # noqa: PLC0415 platform
+    from System.Windows.Forms import Screen  # noqa: PLC0415 platform
     form = window.native
     area = Screen.FromHandle(form.Handle).WorkingArea
     form.Bounds = Rectangle(*fitted((form.Width, form.Height), (area.Left, area.Top, area.Width, area.Height)))
@@ -105,10 +105,10 @@ def strip_title_bar(window):
 
     Returns what must stay referenced while the window lives and how to give the
     title bar back, or None when the title bar is still there."""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     form = window.native
     user32, comctl32 = win32.user32, win32.comctl32()
     # Back from the taskbar or from maximized, WinForms sizes the window once
@@ -171,7 +171,7 @@ def strip_title_bar(window):
 def _subclass(hwnd: int, ident: int, heard: Callable[[int, int, int], None]):
     """Hand `heard(message, wparam, lparam)` each message the window gets, once the window has handled it.
     Called on the window's own thread; returns what must stay referenced while the window lives."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     comctl32 = win32.comctl32()
 
     def proc(hwnd, message, wparam, lparam, _subclass, _data):
@@ -205,8 +205,8 @@ def watch_scale(hwnd: int, changed: Callable[[float, tuple[int, int, int, int]],
     (left, top, right, bottom) Windows suggests for the same size in CSS px. WinForms on the
     .NET Framework leaves the window as it was in device px; WebView2 draws at the new scale
     by itself. Called on that thread; returns what must stay referenced while the window lives."""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
     def heard(message: int, wparam: int, lparam: int) -> None:
         if message == _WM_DPICHANGED:
@@ -225,10 +225,10 @@ def monitor(user32, box: tuple[int, int, int, int] | int) -> tuple[tuple[int, in
     """The monitor a window is on, by its handle, or would be on at `box` (left, top, right,
     bottom): the one most of it covers, as Windows chooses its scale. Its whole rectangle,
     and its device px per CSS px."""
-    import ctypes
-    from ctypes import wintypes
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
 
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
 
     # MONITOR_DEFAULTTONEAREST.
     handle = (user32.MonitorFromWindow(box, 2) if isinstance(box, int)

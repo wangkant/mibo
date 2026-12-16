@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.connectors import mcp_tools
 from mibo.store import settingsfile
 

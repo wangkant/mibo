@@ -53,7 +53,7 @@ from mibo.model import drafting
 from mibo.model.answer import exact_object, one_object, strip_think
 from mibo.model.drafting import LANGUAGE_NAMES
 from mibo.model.llm import purpose
-from mibo.safety import cmdwords, reviewfloor
+from mibo.safety import cmdwords, crossing, reviewfloor
 from mibo.safety.cmdwords import CMD_BLOCKED as CMD_BLOCKED
 from mibo.safety.cmdwords import CMD_PERSON as CMD_PERSON
 from mibo.safety.cmdwords import CMD_UNSORTED, EXCLUDED, WILD_WORD, _narrowed
@@ -742,13 +742,12 @@ async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: 
     time in it that the reviewer cannot be reached, the verdict's `down` is "again" (not done, and the model calls it
     once more); after that, "ask". An outage is neither a pass nor a refusal: the refusals in a row stand as they
     were."""
-    from mibo.safety.crossing import held, kinds_read  # noqa: PLC0415 cycle
     action = {**action, "area": area}
     read = read or {}
-    crossed = held(area, action, fresh(request, now), read)
+    crossed = crossing.held(area, action, fresh(request, now), read)
     # Each as its row decides in the set under way: asked by code in the full set, a fact for the reviewer in the lean.
     found = [guards.Finding("mind.away")] if not attended else []
-    found += [guards.Finding("mind.read", {"kinds": ", ".join(kinds_read(area, read))})] if kinds_read(area, read) else []
+    found += [guards.Finding("mind.read", {"kinds": ", ".join(crossing.kinds_read(area, read))})] if crossing.kinds_read(area, read) else []
     found += [guards.Finding(f"mind.unnamed_{crossed}")] if crossed else []
     # A scheduled run, as the turn record of the page's request says it (lookups.ChatLookups), with the scope its task
     # keeps: the lean set's reviewer judges the act against that.

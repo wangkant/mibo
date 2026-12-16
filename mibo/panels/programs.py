@@ -9,12 +9,11 @@ from fastapi import Request
 from mibo.desk import grants as g
 from mibo.desk.panel import PARTS, Desk
 from mibo.desk.tool import TASK_MAX
-from mibo.ownpage import own_page
+from mibo.panels.page import error_response, own_page
 from mibo.see import when
 from mibo.system import quiet
 from mibo.text import i18n
 from mibo.text.langs import normalize
-from mibo.welcome import error_response
 
 
 def mount(app, workspace, body) -> None:

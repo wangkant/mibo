@@ -163,7 +163,7 @@ def main() -> int:
     first = fixture(work)
     threading.Thread(target=stand_in, args=(model_port, work), daemon=True).start()
     with open(home.parent / "app.log", "w", encoding="utf-8") as log:
-        app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo import welcome; "
+        app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo.app import welcome; "
                                 f"sys.exit(welcome.main(['--no-browser','--port','{page_port}']))"],
                                env=env,
                                cwd=Path(__file__).resolve().parents[1],

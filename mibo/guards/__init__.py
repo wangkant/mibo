@@ -83,7 +83,7 @@ EVENT: contextvars.ContextVar[dict | None] = contextvars.ContextVar("guard_event
 _RACY_NS = 2_000_000_000
 # Each turn record read, by path: (its stamp, what it said).
 _RECORDS: dict[Path, tuple] = {}
-# A page request: the workspace whose turn record names the set, and the marks to send back (welcome.py).
+# A page request: the workspace whose turn record names the set, and the marks to send back (app/welcome.py).
 _PLACE: contextvars.ContextVar = contextvars.ContextVar("guard_place", default=None)
 _MARKS: contextvars.ContextVar[list | None] = contextvars.ContextVar("guard_marks", default=None)
 

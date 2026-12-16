@@ -8,29 +8,29 @@ from __future__ import annotations
 import json
 import threading
 
+from mibo.store import appfiles
+from mibo.window import petchat
+
 # How much of the hidden figure's cell stays on the screen at its right edge, CSS px, where nothing lies
 # beyond: enough to keep the window on that monitor, so its card opens to the left of it, near the corner.
 ON_SCREEN = 104
 
 
 def shown(owner) -> bool:
-    from mibo.store.appfiles import app_settings
     # Off until they turn it on: the app is its window first, the figure on the desktop a choice.
-    return app_settings(owner.storage.parent).get("pet_shown") is True
+    return appfiles.app_settings(owner.storage.parent).get("pet_shown") is True
 
 
 def turn(owner, on: bool) -> None:
     """Kept, and done now."""
-    from mibo.store.appfiles import save_app_settings
-    save_app_settings(owner.storage.parent, pet_shown=bool(on))
+    appfiles.save_app_settings(owner.storage.parent, pet_shown=bool(on))
     threading.Thread(target=apply, args=(owner, bool(on)), name="mibo-petoff", daemon=True).start()
 
 
 def apply(owner, on: bool) -> None:
-    from System.Windows.Forms import Screen
+    from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
-    from mibo import petchat
-    from mibo.window.pet import PET_MARGIN
+    from mibo.window.pet import PET_MARGIN  # noqa: PLC0415 cycle
 
     owner._pet_off = not on
     if not on:
@@ -39,7 +39,7 @@ def apply(owner, on: bool) -> None:
     form = owner._pet.native
 
     def move() -> None:
-        from System.Drawing import Point
+        from System.Drawing import Point  # noqa: PLC0415 platform
 
         if owner._attached:
             return

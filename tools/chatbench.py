@@ -132,7 +132,7 @@ def main(argv: list[str]) -> int:
     no_windows()
     (home / "runtime" / "desktop" / "welcome.json").unlink(missing_ok=True)
     threading.Thread(target=walk, args=(home, _turns(Path(args.turns)), meter, out), daemon=True).start()
-    from mibo import welcome
+    from mibo.app import welcome
     welcome.main(["--no-browser", "--port", str(args.port)])
     results = json.loads((out / "results.json").read_text(encoding="utf-8")) if (out / "results.json").exists() else []
     print(table(results, out, meter.spent))

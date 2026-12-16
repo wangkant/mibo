@@ -21,12 +21,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from io import BytesIO
 from pathlib import Path
 
 from fastapi import Request
 
-from mibo.feed import today
+from mibo.feed import reactions, today
 from mibo.feed.roam import LIMIT, WALKS_OFF, WEB
+from mibo.panels.feedpage import Feed
+from mibo.safety.acting import Modes
 from mibo.text import i18n, langs
 from mibo.web import browsed
 
@@ -46,13 +49,13 @@ WHY_SHOWN, PLACES_SHOWN = 3, 3
 
 def _own_windows() -> list[int]:
     """This process's visible top-level windows: the app window, the pet, the browser pane."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     return [hwnd for hwnd in win32.top_windows()
             if win32.pid_of(hwnd) == os.getpid() and win32.user32.IsWindowVisible(hwnd)]
 
 
 def _cloak(windows: list[int], on: bool) -> None:
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     flag = ctypes.c_int(1 if on else 0)
     for hwnd in windows:
         win32.dwmapi.DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ctypes.byref(flag), 4)
@@ -74,7 +77,7 @@ def warm() -> None:
 
 def snip(lang: str) -> bytes | None:
     """The person's screenshot as PNG, with the app's own windows out of the way meanwhile; None when cancelled."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     user32 = win32.user32
     old = user32.SetThreadDpiAwarenessContext(win32.PER_MONITOR_V2)
     box = [user32.GetSystemMetrics(n) for n in (76, 77, 78, 79)]
@@ -106,7 +109,7 @@ def snip(lang: str) -> bytes | None:
 
 def clipboard_kind() -> str:
     """"text", "picture" or "" for what the clipboard holds, without reading it."""
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     user32 = win32.user32
     if user32.IsClipboardFormatAvailable(13):
         return "text"
@@ -114,7 +117,7 @@ def clipboard_kind() -> str:
 
 
 def clipboard_text() -> str:
-    from mibo.system import win32
+    from mibo.system import win32  # noqa: PLC0415 platform
     user32, kernel32 = win32.user32, win32.kernel32
     if not user32.OpenClipboard(None):
         return ""
@@ -132,9 +135,7 @@ def clipboard_text() -> str:
 
 
 def clipboard_picture() -> bytes | None:
-    from io import BytesIO
-
-    from PIL import Image, ImageGrab
+    from PIL import Image, ImageGrab  # noqa: PLC0415 heavy
     picture = ImageGrab.grabclipboard()
     if not isinstance(picture, Image.Image):
         return None
@@ -197,10 +198,9 @@ def mount(app, workspace, body) -> None:
 
     async def tell(row: dict) -> None:
         """A lookup's walk is back: its line in the main chat, then what it brought as cards (no errands)."""
-        from mibo.feed import reactions as feed
         library = workspace.library()
         items = [item for item in (library.get(ident) for ident in row["ids"])
-                 if item is not None and not feed.errand(item.url)]
+                 if item is not None and not reactions.errand(item.url)]
         await workspace.tell_finds(lambda: report(row, i18n.lang(workspace.config())), items)
 
     def back(row: dict) -> None:
@@ -213,7 +213,6 @@ def mount(app, workspace, body) -> None:
         return getattr(app.state, "window", None)
 
     def computer() -> bool:
-        from mibo.safety.acting import Modes
         return Modes(desktop).mode() != "off"
 
     def facts(request: Request, walker) -> dict:
@@ -289,7 +288,6 @@ def mount(app, workspace, body) -> None:
         """One find into the main chat now, as the pet's menu brings one to its card: one kept for the person
         first, said with the sentence that says the fact about them it was kept on (the character's own where
         one passes its check, written now if it was not), else the ranking's first, said with its sentence."""
-        from mibo.panels.feedpage import Feed
         await body(request)
         async with workspace.chat_lock:
             await workspace.teller.lines()

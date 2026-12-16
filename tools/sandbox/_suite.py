@@ -243,8 +243,8 @@ class Window:
         webbrowser.open = lambda url, *a, **k: self.sent_to_browser.append(str(url)) or True
         import webview
 
-        from mibo import welcome
         from mibo import window as appwindow
+        from mibo.app import welcome
 
         if self.cdp_port:
             webview.settings["REMOTE_DEBUGGING_PORT"] = self.cdp_port

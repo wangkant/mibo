@@ -7,13 +7,13 @@ import asyncio
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from mibo.app.workspace import Workspace, chat_failure
 from mibo.engine.chatmedia import ATTACH_ROOM
 from mibo.engine.pagechat import MAIN_CHAT
+from mibo.panels.page import MAX_BODY
 from mibo.recall.memstore import MemoryFileDamaged
 from mibo.safety.cardwait import Card, asking
 from mibo.store.media import PICTURE_TYPES
-from mibo.welcome import MAX_BODY
-from mibo.workspace import Workspace, chat_failure
 
 LIBRARY_PICTURE_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 

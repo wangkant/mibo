@@ -76,7 +76,7 @@ def main() -> None:
                                             LLM_MODEL=args.model, AGENT_LANG="zh", PAGE_PORT=args.port),
            "PYTHONIOENCODING": "utf-8"}
     log = open(home / "firstday.app.log", "w", encoding="utf-8")  # noqa: SIM115 - the child keeps it
-    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo import welcome; "
+    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo.app import welcome; "
                             f"sys.exit(welcome.main(['--no-browser','--port','{args.port}']))"],
                            cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
     report: dict = {"topics": topics}

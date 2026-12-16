@@ -14,7 +14,7 @@ from mibo.store import paths, storage
 
 
 def test_a_second_running_copy_is_refused_by_the_home_lock(tmp_path: Path) -> None:
-    # As welcome.py holds one copy per home.
+    # As app/welcome.py holds one copy per home.
     lock = tmp_path / "welcome.lock"
     first, second = storage.FileLock(lock, timeout=0), storage.FileLock(lock, timeout=0)
     first.acquire()

@@ -77,7 +77,7 @@ def main() -> int:
     env = {**os.environ, **made, "USERPROFILE": str(user), "HOME": str(user),
            "APPDATA": str(user / "AppData" / "Roaming"), "LOCALAPPDATA": str(user / "AppData" / "Local"),
            "PATH": path}
-    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo import welcome; "
+    app = subprocess.Popen([sys.executable, "-c", "import sys; from mibo.app import welcome; "
                             f"sys.exit(welcome.main(['--no-browser', '--port', '{a.port}']))"],
                            env=env, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     report: dict = {}

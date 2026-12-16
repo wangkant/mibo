@@ -3,7 +3,7 @@ another program's window.
 
     python tools/chat_fixture.py --home <folder> [--variant named|bare|both] [--corner] [--record <file>]
 
-Fetches the pinned Electron into the home (mibo/host/launch.py) when it is not there, starts the fixture with each
+Fetches the pinned Electron into the home (mibo/window/launch.py) when it is not there, starts the fixture with each
 variant, reads its window once through the program layer (mibo/desk/view.View, which wakes a Chromium-drawn window
 first) and prints how many named controls it found, whether the avatar of the program's own agent was among them,
 and the look itself. The window is closed at once. With --corner it shows small in a corner and never takes the
@@ -38,8 +38,8 @@ def start(home: Path, variant: str, log: Path, corner: bool = True, chat: str = 
     """The fixture running with `variant` (and `chat` shown), and its window: (process, window handle). `popen`
     starts it (the sandbox starts it as its standard user); `title` names its window (tools/everyday.py calls it
     Lumen, the program its request names)."""
-    from mibo.host import launch
     from mibo.system import win32
+    from mibo.window import launch
     electron = asyncio.run(launch.fetch(home))
     profile = Path(home) / "chatfixture-profile"
     cmd = [str(electron), str(FIXTURE), f"--variant={variant}", f"--log={log}", f"--profile={profile}",

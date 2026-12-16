@@ -1,4 +1,4 @@
-"""What the person read in the app's own browser (browser.py), kept on this computer.
+"""What the person read in the app's own browser (window/browser.py), kept on this computer.
 
 Every page they view there leaves a row in the runtime database's `browsed` table
 (store/db.py): its address, title, host, when, and the seconds it was really in front.

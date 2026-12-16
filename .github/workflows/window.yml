@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths:
       - mibo/window/**
-      - mibo/welcome.py
+      - mibo/app/**
       - mibo/panels/**
       - mibo/feed/reactions.py
       - mibo/static/**

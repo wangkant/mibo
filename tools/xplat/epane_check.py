@@ -5,10 +5,10 @@ can move to Electron on Windows, macOS and Linux. It needs a screen (a runner's 
                                       [--google] [--electron <executable>]
 
 It starts tools/opsite twice (the page's site, and a second site for frames from another origin), and the shell
-through mibo.host.launch: the bridge on 127.0.0.1 with a token, and the pinned Electron, fetched into <out> as the
+through mibo.window.launch: the bridge on 127.0.0.1 with a token, and the pinned Electron, fetched into <out> as the
 app fetches it into a home (or --electron), handed the port and the token on stdin. Every check runs the committed
 operating code (web/operate.Hands, with optruth's scripted helper in place of a model) on a
-mibo.host.etab.ElectronTab. The checks:
+mibo.window.etab.ElectronTab. The checks:
 
     bridge      a connection with the wrong token, or from a page (an Origin header), is refused
     list        the whole-page look lists the rows a script drew into plain elements
@@ -63,8 +63,8 @@ from opfiles import alert, confirm, coupon, named  # noqa: E402
 from opframes import chat, see  # noqa: E402
 from optruth import Play, click, done, typed  # noqa: E402
 
-from mibo.host.launch import Bridge, command, fetch, places, start  # noqa: E402
 from mibo.web import gate, operate  # noqa: E402
+from mibo.window.launch import Bridge, command, fetch, places, start  # noqa: E402
 
 GOOGLE = "https://accounts.google.com/ServiceLogin?hl=en"
 

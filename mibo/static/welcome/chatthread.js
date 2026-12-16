@@ -40,7 +40,7 @@ window.paThread = (() => {
   function create(env) {
     const { messages, say, links } = env;
     // Where the thread was last drawn to: the day, and the character's open run of messages; and when the
-    // checkpoint or the cleared mark the thread shows was written (welcome.py PageChat.summary).
+    // checkpoint or the cleared mark the thread shows was written (app/welcome.py PageChat.summary).
     let lastDay = "",
       run = null,
       marked = 0;

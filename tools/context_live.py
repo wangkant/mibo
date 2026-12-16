@@ -40,7 +40,7 @@ def main() -> None:
     os.environ["AGENT_HOME"] = str(home)
     import httpx
 
-    from mibo import welcome
+    from mibo.app import welcome
     from mibo.engine.prompt import _CHECKPOINT_OPEN, _TURN_CONTEXT_OPEN
     from mibo.model import context, turnctx
     from mibo.store import paths

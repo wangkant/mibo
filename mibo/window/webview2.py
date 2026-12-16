@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from mibo.text import i18n
 from mibo.web.tabs import PageClosed
 
 # A DevTools call to the page: how long it may take, a page still being made waited for within it.
@@ -29,7 +30,6 @@ BROWSER_ARGS = ("--disable-background-timer-throttling --disable-renderer-backgr
 def language() -> str:
     """The language of the browser's own prompts (Save password?): the app's as the browser first starts, not the
     system's. Every WebView2 on the pane's folder asks for this same one, or the later ones fail to start."""
-    from mibo.text import i18n
     code = i18n.lang()
     return {"zh": "zh-CN"}.get(code, code)
 
@@ -37,7 +37,7 @@ def language() -> str:
 def make_view(folder: Path, private: bool = False):
     """A WebView2 control on the pane's folder, so in the same browser processes as the pane's tabs, not started
     yet; `private`: an InPrivate profile, so no sign-in of the person's reaches the page and nothing of it stays."""
-    from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2
+    from Microsoft.Web.WebView2.WinForms import CoreWebView2CreationProperties, WebView2  # noqa: PLC0415 platform
 
     view = WebView2()
     properties = CoreWebView2CreationProperties()
@@ -59,8 +59,8 @@ def seal(core) -> None:
 
 def run_script(core, script: str) -> tuple[threading.Event, list]:
     """Run `script` in a page, on the form's thread; its answer is heard there too (as pywebview does)."""
-    from System import Action, String
-    from System.Threading.Tasks import Task, TaskScheduler
+    from System import Action, String  # noqa: PLC0415 platform
+    from System.Threading.Tasks import Task, TaskScheduler  # noqa: PLC0415 platform
 
     done = threading.Event()
     heard: list = []
@@ -87,8 +87,8 @@ def _devtools(core, method: str, params: dict, box: dict, done: threading.Event,
     """One DevTools protocol call in the page, or with `session` in one of its frames from another site, in
     process (no debugging port); started on the form's thread, its answer heard on a pool thread, so a thread
     waiting for it never holds the form."""
-    from System import Action, String
-    from System.Threading.Tasks import Task
+    from System import Action, String  # noqa: PLC0415 platform
+    from System.Threading.Tasks import Task  # noqa: PLC0415 platform
 
     def finished(task) -> None:
         try:

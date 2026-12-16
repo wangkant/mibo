@@ -6,9 +6,9 @@ from __future__ import annotations
 import pytest
 from harness.page import measured
 
-from mibo import shortcut
 from mibo.engine import appmap
 from mibo.text import langs
+from mibo.window import shortcut
 
 pytestmark = pytest.mark.browser
 

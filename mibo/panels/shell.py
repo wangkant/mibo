@@ -1,5 +1,5 @@
 """The app's routes for commands and files (/api/shell...): Settings' section, the character's steps, a turn's changes
-and the files it gave. What they ask of is the gate in panel.py; here a request is checked and passed on."""
+and the files it gave. What they ask of is the gate in shell/panel.py; here a request is checked and passed on."""
 from __future__ import annotations
 
 import asyncio
@@ -15,8 +15,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 
 from mibo import guards as guardrails
-from mibo.ownpage import own_page
 from mibo.panels import desk as desk_panel
+from mibo.panels.page import error_response, own_page
 from mibo.recall import tooltrace
 from mibo.safety.acting import MODES, Modes
 from mibo.shell import library, made, scratch, words
@@ -24,7 +24,6 @@ from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.grants import norm
 from mibo.shell.panel import LIMITS, Shell, set_limits
-from mibo.welcome import error_response
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
 TURN = re.compile(r"[\w-]{1,64}")
@@ -83,7 +82,7 @@ def settings(app, shell, body) -> None:
         elif isinstance(payload.get("add"), str) and payload["add"].strip():
             # "read_only": true grants it, or sets one granted already, the person's own folders too, to read only.
             place, read_only = os.path.expandvars(payload["add"].strip().strip('"')), payload.get("read_only") is True
-            # A folder granted, or made sortable, is a rule that lets it do more: the app's own page alone (rulespage.py).
+            # A folder granted, or made sortable, is a rule that lets it do more: the app's own page alone (panels/rules.py).
             if await asyncio.to_thread(grants.decision, norm(place), not read_only) != "allow" and not own_page(request):
                 return error_response("local_only", 403)
             why = await asyncio.to_thread(grants.add, place, read_only)

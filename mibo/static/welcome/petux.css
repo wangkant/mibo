@@ -297,7 +297,7 @@
   visibility: hidden;
 }
 
-/* ---- While Save as a picture (petshot.save) takes its picture (petshot.py): the card's close button stays out of it */
+/* ---- While Save as a picture (petshot.save) takes its picture (window/petshot.py): the card's close button stays out of it */
 body[data-shot] .card-close {
   visibility: hidden;
 }

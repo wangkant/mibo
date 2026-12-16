@@ -496,7 +496,7 @@ class Grants:
         """The folder rows, and the person's own folders (own_folders) as Always allow rows where no row names that
         folder, as Windows grants these known folders read and write once the agent is allowed them. An allow row of a
         folder that can no longer be granted (Places.grantable) holds nothing. `rows`: the table's folder rows as a
-        change would leave them (rulespage.py)."""
+        change would leave them (panels/rules.py)."""
         rows = self.table.rows("folder") if rows is None else rows
         named = {norm(row["key"]) for row in rows}
         own = [{"kind": "folder", "key": place, "decision": "allow", "access": "change", "own": True}

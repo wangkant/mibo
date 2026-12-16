@@ -11,7 +11,8 @@ from pathlib import Path
 
 import yaml
 
-from mibo import ed25519, home, updates, welcome
+from mibo import ed25519, home, updates
+from mibo.app import welcome
 
 ROOT = Path(__file__).resolve().parents[3]
 

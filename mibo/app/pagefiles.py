@@ -9,10 +9,10 @@ import json
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 
+from mibo.app.workspace import Workspace
 from mibo.config import setup_wizard as sw
 from mibo.store.appfiles import ASSETS, PET_FIGURES
 from mibo.text import i18n, langs
-from mibo.workspace import Workspace
 
 FIGURE_TYPES = {"svg": "image/svg+xml", "webp": "image/webp", "pet.webp": "image/webp", "pet.json": "application/json"}
 # Each /locale.js answer as last built, with the catalog files' stamps it was built from.

@@ -232,7 +232,7 @@ class App:
         self.home = home
         (home / "runtime" / "desktop" / "welcome.json").unlink(missing_ok=True)
         code = (offline.START.format(port=PAGE_PORT) if alone else
-                f"import sys; from mibo import welcome; sys.exit(welcome.main(['--no-browser', '--port', '{PAGE_PORT}']))")
+                f"import sys; from mibo.app import welcome; sys.exit(welcome.main(['--no-browser', '--port', '{PAGE_PORT}']))")
         self.out = log.open("w", encoding="utf-8")
         self.proc = subprocess.Popen([sys.executable, "-c", code], cwd=REPO, stdout=self.out, stderr=subprocess.STDOUT,
                                      env={**os.environ, **env, "PYTHONIOENCODING": "utf-8"},

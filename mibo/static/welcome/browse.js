@@ -1,7 +1,7 @@
 "use strict";
 // The browser inside the app window: its one bar, in the window's title bar over the page (as compact browsers
 // lay it: the tabs, the tab in front being the address, and the buttons), and the space under it, where
-// window.py lays the site's own WebView (browser.py). The site never runs in this page and never sees its token.
+// window.py lays the site's own WebView (window/browser.py). The site never runs in this page and never sees its token.
 // The conversation stays beside the page: the chat on screen, as it is (chat.js), in a column at the page's
 // left, so the chat keeps the middle of the window and the page comes at its right, where the person watches
 // the character work in it. A window too narrow for both
@@ -43,10 +43,10 @@
   const chatView = document.getElementById("chat-view");
   if (!frameKey || !stage) return;
   // The widths the chat and the page share, CSS px. A site laid out for a desktop wants PAGE_WIDE, which the window
-  // grows to give it (paneplace.py). The chat beside it is BESIDE wide (browse.css) until the page has that, then
+  // grows to give it (window/paneplace.py). The chat beside it is BESIDE wide (browse.css) until the page has that, then
   // takes what is left up to BESIDE_MOST, where its lines are long enough, and the page has the rest. PAGE_LEAST is
   // the least a page keeps beside the chat before the chat lies over it instead: what a 1280 px window leaves
-  // beside the whole sidebar and the chat (the pane zooms a site out to fit, panemenus.py). BAR_LEAST is the least
+  // beside the whole sidebar and the chat (the pane zooms a site out to fit, window/panemenus.py). BAR_LEAST is the least
   // the page's bar keeps over the page alone: under it the bar lies over the chat too.
   const BESIDE = parseFloat(getComputedStyle(document.body).getPropertyValue("--pa-beside"));
   const BESIDE_MOST = 480;
@@ -338,7 +338,7 @@
     if ((needs(next) && !needs(before)) || (narrow && next?.end && before && !before.end)) wanted = true;
     layout();
   }
-  // Esc in the app page stops a run (in the page itself, browser.py hears it). Ctrl L goes to the address, as in
+  // Esc in the app page stops a run (in the page itself, window/browser.py hears it). Ctrl L goes to the address, as in
   // any browser.
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && run.running() && !pane.hidden) post("browser/do", { action: "op_stop" });
@@ -544,7 +544,7 @@
   new ResizeObserver(layout).observe(stage);
   new ResizeObserver(place).observe(area);
   // The window as wide as the site and the chat beside it want, and the least that keeps the two side by side,
-  // where the screen allows (paneplace.py grows it once, and keeps the size the person gives it after); 0 when the
+  // where the screen allows (window/paneplace.py grows it once, and keeps the size the person gives it after); 0 when the
   // page leaves the front. A person who put the chat away is asked for the site's width alone.
   function room(on) {
     // A window too narrow for the whole sidebar gets it back as it grows, unless the person folded it.
@@ -587,7 +587,7 @@
     if ("kept" in state && !holding) kept = state.kept;
     if ("sound" in state) sound = { playing: state.sound, muted: state.muted };
     if ("url" in state && document.activeElement !== address) address.value = state.url;
-    // Ctrl L in the site (browser.py): to the address.
+    // Ctrl L in the site (window/browser.py): to the address.
     if (state.focus === "address") address.focus();
     if ("back" in state) buttons.back.disabled = !state.back;
     if ("forward" in state) buttons.forward.disabled = !state.forward;

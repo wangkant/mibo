@@ -7,7 +7,7 @@ import threading
 import time
 import types
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.window import native, winforms
 
 

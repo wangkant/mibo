@@ -1,6 +1,6 @@
 """What the character found, in the main chat: a find the person asked for, one a reply brought or the person
 answered, and the cards that keep their choices. Nothing comes here unasked. A part of the page's Workspace
-(workspace.py), which gives it the main chat, the chat lock and the character."""
+(app/workspace.py), which gives it the main chat, the chat lock and the character."""
 from __future__ import annotations
 
 import asyncio

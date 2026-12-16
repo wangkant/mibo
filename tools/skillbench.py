@@ -258,7 +258,7 @@ def run(args) -> int:
             ev.app_api(home, "exit", {})
 
     threading.Thread(target=walk, daemon=True).start()
-    from mibo import welcome
+    from mibo.app import welcome
     welcome.main(["--no-browser", "--port", str(args.page_port)])
     replies = [r for r in meter.rows if reply_round(r)]
     done = [r for r in results if "right" in r]

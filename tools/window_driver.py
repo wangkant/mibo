@@ -261,8 +261,8 @@ def run(home: Path, steps, *, out: Path | None = None, offscreen: bool = True, l
 
     import webview
 
-    from mibo import welcome
     from mibo import window as appwindow
+    from mibo.app import welcome
 
     if offscreen:
         create = webview.create_window

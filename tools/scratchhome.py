@@ -94,7 +94,7 @@ def make(home, *, key: str = "", pc=None, **settings) -> dict:
             drive = f"{letter}:\\"
             if os.path.exists(drive) and not pc.drive.upper().startswith(letter):
                 table.put({"kind": "folder", "key": drive, "decision": "ask", "by": "settings"})
-    from mibo import shortcut
+    from mibo.window import shortcut
     for part in PROFILE.values():
         (pc / part).mkdir(parents=True, exist_ok=True)
     env = {"AGENT_HOME": str(home), **store(), **{name: str(pc / part) for name, part in PROFILE.items()},

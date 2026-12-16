@@ -18,11 +18,15 @@ import signal
 import socket
 import sys
 import threading
+import webbrowser
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo.web import browsed
+import httpx
+
+from mibo.store import appfiles
+from mibo.web import browsed, signin
 from mibo.window import native, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER
@@ -68,7 +72,7 @@ def icon() -> Path:
 def alert(text: str) -> None:
     """A sentence for someone who started mibo with no terminal."""
     if sys.platform == "win32":
-        import ctypes
+        import ctypes  # noqa: PLC0415 platform
         ctypes.windll.user32.MessageBoxW(None, text, TITLE, 0x30)
 
 
@@ -312,7 +316,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         system notification when the app window is not in front."""
         if not self.opened or self._tray is None or self._leaving:
             return
-        from System.Windows.Forms import Form
+        from System.Windows.Forms import Form  # noqa: PLC0415 platform
 
         def tell() -> None:
             if not self.hidden and Form.ActiveForm is not None and Form.ActiveForm == self._window.native:
@@ -323,19 +327,19 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def pick_folder(self) -> str:
         """The system's folder dialog over the app window (Settings › Privacy & security): the folder picked, or ""."""
-        import webview
+        import webview  # noqa: PLC0415 patched
         picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return picked[0] if picked else ""
 
     def pick_files(self, many: bool) -> list[str]:
         """The system's Open dialog over the app window (a page's upload card): the files picked, or none."""
-        import webview
+        import webview  # noqa: PLC0415 patched
         return list(self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many) or [])
 
     def pick_save(self, name: str) -> str:
         """The system's Save As dialog over the app window, `name` in it (a file the chat made, its “Save a copy”): the
         place chosen, or "" when cancelled. Windows asks there before a file is replaced."""
-        import webview
+        import webview  # noqa: PLC0415 patched
         picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
         return picked[0] if picked else ""
 
@@ -351,7 +355,6 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
                 self.show()
             self._browser.open(address)
         else:
-            import webbrowser
             threading.Thread(target=webbrowser.open, args=(address,), name="mibo-link", daemon=True).start()
 
     # The app's own browser pane (browser.Pane) and what it reads (signedread.Reader).
@@ -395,11 +398,11 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """The history from `since` on (all of it with 0): its rows and the library items they made (browsed.clear),
         what the pane keeps of it (Pane.forget), and the profile's own history, download history and cache of that
         time. Sign-ins and saved passwords stay: Settings › Connections has them."""
-        from mibo.signwatch import Profile
         if self._browser is not None:
+            from mibo.window import signwatch  # noqa: PLC0415 start
             # On the form's thread in this order, so the page open now is read as from now before the rows go.
             self._browser.forget(zoom=not since)
-            Profile(self._browser).clear("history", since)
+            signwatch.Profile(self._browser).clear("history", since)
         browsed.clear(self.storage.parent, since)
 
     def browse_permits(self) -> list[dict]:
@@ -414,7 +417,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def _make_pane(self) -> None:
         """The browser pane in the app window, the reader that reads with its session, and the feeds it reads.
         Without it, as without the tray, links go to the system browser."""
-        from mibo import browser, signedread
+        from mibo.window import browser, signedread  # noqa: PLC0415 start
         desktop = self.storage.parent
         self._browser = browser.Pane(
             desktop / "browser", self._window.native, ui=self._on_ui, find=self.find,
@@ -426,25 +429,20 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def _read(self, ident: str, seconds: float) -> None:
         """A find read in the app's browser, told to the recommender as the page tells it a reaction."""
-        import httpx
-
-        from mibo.store.appfiles import TOKEN_HEADER
-
         address = urlsplit(self.url)
         httpx.post(f"{address.scheme}://{address.netloc}/api/feed/react", timeout=5, trust_env=False,
                    json={"id": ident, "action": "read", "read_s": seconds, "surface": "browser"},
-                   headers={TOKEN_HEADER: address.fragment.partition("token=")[2]})
+                   headers={appfiles.TOKEN_HEADER: address.fragment.partition("token=")[2]})
 
     def _visit(self, row: dict) -> None:
         """A page read in the app's browser: its row kept; read long enough and shared, an Item of the
         person's reading; a find's or such an Item's time told to the recommender."""
         desktop = self.storage.parent
-        from mibo.panereading import READ_MIN_S
-        from mibo.web import signin
         # A signed-in site's pages are the person's own: kept only where they let it be browsed in the background.
         if signin.kept_out(desktop, row["url"]):
             return
-        if row["s"] < READ_MIN_S:
+        from mibo.window import panereading  # noqa: PLC0415 start
+        if row["s"] < panereading.READ_MIN_S:
             # A glance at a find: not a page they read, only told to the recommender as the look it was.
             if browsed.shared(desktop):
                 self._read(row["id"], max(row["s"], 0.1))
@@ -467,10 +465,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def _main_rescaled(self, scale: float, suggested: tuple[int, int, int, int]) -> None:
         """Where Windows suggests, no smaller than MIN_SIZE CSS px there, and the pane where the page keeps it."""
-        import ctypes
-        from ctypes import wintypes
+        import ctypes  # noqa: PLC0415 platform
+        from ctypes import wintypes  # noqa: PLC0415 platform
 
-        from System.Drawing import Size
+        from System.Drawing import Size  # noqa: PLC0415 platform
 
         form, old = self._window.native, self._main_scale
         self._main_scale = scale
@@ -509,8 +507,13 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """The app's icon in the notification area, there for as long as the app runs, with the window open,
         the pet out or neither: it opens the window, shows the pet and quits. Its handlers stay referenced here,
         or .NET would lose them."""
-        from System.Drawing import Icon
-        from System.Windows.Forms import ContextMenuStrip, NotifyIcon, ToolStripMenuItem, ToolTipIcon
+        from System.Drawing import Icon  # noqa: PLC0415 platform
+        from System.Windows.Forms import (  # noqa: PLC0415 platform
+            ContextMenuStrip,
+            NotifyIcon,
+            ToolStripMenuItem,
+            ToolTipIcon,
+        )
 
         words = {"open": "Open Mibo", "pet": "Show the pet", "quit": "Quit", **self.words()}
         self._tray_info = ToolTipIcon.Info
@@ -625,7 +628,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def run(self) -> bool:
         """Show the window and block until it closes. False when none opened."""
         try:
-            import webview
+            import webview  # noqa: PLC0415 patched
         except Exception as error:
             self.error = repr(error)
             return False

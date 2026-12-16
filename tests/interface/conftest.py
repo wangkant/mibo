@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.store import settingsfile
 
 # A setting, form field or variable that holds a key by its name.

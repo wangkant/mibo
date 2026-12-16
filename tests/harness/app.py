@@ -13,7 +13,7 @@ import traceback
 
 import httpx
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.feed import roam
 from mibo.feed.sources import catalog
 from mibo.panels import modelbar

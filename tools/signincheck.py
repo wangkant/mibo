@@ -353,8 +353,8 @@ def secret_case(w: Walk, case: str, url: str, words: str, selector: str, key: st
 
 
 def walk(w: Walk) -> None:
-    from mibo import signwatch
     from mibo.web import signin
+    from mibo.window import signwatch
     site = signin.key(SITE)
 
     # (a) A password form: the person signs in themselves; the session is noted on evidence.

@@ -2,7 +2,7 @@
 // What a site asks of the person, under the pane's bar at the page's top left, as browsers ask: the camera, the
 // microphone, the location and the rest (Allow / Always allow / Don't allow), a link that would start a program of this
 // computer (Open / Cancel), and a popup the page opened by itself, which was stopped (Open / Close). It has the look of
-// the run's sign-in cards (browse.css .browse-ask). browser.py keeps what each tab asked and tells the first of the
+// the run's sign-in cards (browse.css .browse-ask). window/browser.py keeps what each tab asked and tells the first of the
 // tab in front; nothing a site asks is granted but by a press here. browse.js mounts it and hands it what it is told.
 window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
   const ICONS = {
@@ -14,7 +14,7 @@ window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
     app: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     popup: '<rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" /><path d="M9.5 12.5l5 5M14.5 12.5l-5 5" />',
   };
-  // The buttons of each kind, as the page's data-act and what browser.py is told.
+  // The buttons of each kind, as the page's data-act and what window/browser.py is told.
   const BUTTONS = {
     permission: [["once", "pa-btn-primary", "allow_once"], ["always", "pa-btn-secondary", "allow_always"], ["no", "pa-btn-ghost", "refuse"]],
     app: [["open", "pa-btn-primary", "allow_once"], ["cancel", "pa-btn-secondary", "refuse"]],

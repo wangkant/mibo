@@ -20,10 +20,10 @@ from typing import ClassVar
 import pytest
 
 from mibo.panels.browser import Operating
-from mibo.paneop import on_page
 from mibo.safety import review
 from mibo.safety.asked import act_of
 from mibo.web import gate, operate, opheld
+from mibo.window.paneop import on_page
 
 PAGE = """<!doctype html><meta charset="utf-8"><title>创作者中心</title>
 <nav><span class="tab" id="mine" style="cursor:pointer">我的</span> <span class="tab" style="cursor:pointer">推荐</span></nav>

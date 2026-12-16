@@ -2,9 +2,9 @@
 sites goes on."""
 import asyncio
 
-from mibo import signedread
 from mibo.web import read
 from mibo.web.tabs import HiddenTab, Tab
+from mibo.window import signedread
 
 
 class _List(Tab):

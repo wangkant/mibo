@@ -7,7 +7,8 @@ import types
 
 from harness.app import TOKEN
 
-from mibo import updates, welcome
+from mibo import updates
+from mibo.app import welcome
 from mibo.model import usage
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}

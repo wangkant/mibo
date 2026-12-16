@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from harness.app import TOKEN
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.config import setup_wizard as sw
 from mibo.store import settingsfile
 

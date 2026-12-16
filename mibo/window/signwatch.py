@@ -30,8 +30,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.store.situation import site_of
-from mibo.web import browsed
-from mibo.webview2 import CDP_S, call_devtools, make_view
+from mibo.web import browsed, signin
+from mibo.window.webview2 import CDP_S, call_devtools, make_view
 
 # A page is looked at this long after it loads: soon (a person with a filled form signs in fast), then
 # again (a sign-in layer comes up late). A site's icon is kept at most this big.
@@ -81,7 +81,6 @@ def ready(pane, core, private: bool) -> None:
 def check(cdp: Callable[..., dict], url: str = "") -> dict:
     """CHECK_JS on the page `cdp` reaches, with the site's hints: {kind, evidence, password, filled, button, form,
     prompt, account}; {} when it did not answer."""
-    from mibo.web import signin
     marks = (signin.hint(signin.key(url)).get("marks") or {}) if url else {}
     with contextlib.suppress(RuntimeError):
         answer = cdp("Runtime.evaluate", {"expression": f"({signin.CHECK_JS})({json.dumps(marks)})",
@@ -106,7 +105,6 @@ def jar(cdp: Callable[..., dict], url: str) -> tuple[set, dict] | None:
 def observe(pane, url: str, found: dict, sent: bool = False) -> str:
     """What one look at a page of the site says of its account, kept: "in", "out" or "unsure" after it. `sent`:
     the site sent the page asked for to this one."""
-    from mibo.web import signin
     desktop = pane.folder.parent
     site, now = signin.key(url), time.time()
     held = jar(pane.cdp, url)
@@ -152,7 +150,6 @@ def observe(pane, url: str, found: dict, sent: bool = False) -> str:
 
 
 def _look(pane, core, at: float, state: dict) -> None:
-    from mibo.web import signin
     found: dict = {}
     for n, after in enumerate(LOOKS_S):
         time.sleep(max(0.0, at + after - time.monotonic()))
@@ -177,12 +174,10 @@ def _look(pane, core, at: float, state: dict) -> None:
 
 def _keep_icon(pane, core) -> None:
     """The site's icon as the browser has it, kept for Settings' list (nothing fetched for it)."""
-    from Microsoft.Web.WebView2.Core import CoreWebView2FaviconImageFormat
-    from System import Action
-    from System.IO import MemoryStream, Stream
-    from System.Threading.Tasks import Task, TaskScheduler
-
-    from mibo.web import signin
+    from Microsoft.Web.WebView2.Core import CoreWebView2FaviconImageFormat  # noqa: PLC0415 platform
+    from System import Action  # noqa: PLC0415 platform
+    from System.IO import MemoryStream, Stream  # noqa: PLC0415 platform
+    from System.Threading.Tasks import Task, TaskScheduler  # noqa: PLC0415 platform
     url = str(core.Source)
     if not browsed.web(url):
         return
@@ -266,7 +261,6 @@ class Profile:
 
     def names(self) -> dict[str, set]:
         """{site: the names of its cookies} for every site with any (values dropped at once)."""
-        from mibo.web import signin
         with self.page() as (cdp, _):
             cookies = cdp("Storage.getCookies", {}).get("cookies") or []
         held: dict[str, set] = {}
@@ -304,9 +298,9 @@ class Profile:
         """"sessions": every site's cookies and storage; "passwords": every saved password and autofill entry;
         "history": the browser's history, download history and cache, from `since` on (all with 0). Through
         WebView2's own ClearBrowsingDataAsync."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2BrowsingDataKinds as Kinds
-        from System import Action, DateTime
-        from System.Threading.Tasks import Task
+        from Microsoft.Web.WebView2.Core import CoreWebView2BrowsingDataKinds as Kinds  # noqa: PLC0415 platform
+        from System import Action, DateTime  # noqa: PLC0415 platform
+        from System.Threading.Tasks import Task  # noqa: PLC0415 platform
         kinds = {"sessions": Kinds.AllSite, "passwords": Kinds.PasswordAutosave | Kinds.GeneralAutofill,
                  "history": Kinds.BrowsingHistory | Kinds.DownloadHistory | Kinds.DiskCache}[what]
         done = threading.Event()

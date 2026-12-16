@@ -8,7 +8,7 @@ import base64
 import pytest
 from harness.app import TOKEN
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.engine import character, chatmedia
 from mibo.store import settingsfile
 

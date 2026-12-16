@@ -13,7 +13,7 @@ import time
 import pytest
 from harness.model import call, hang, say
 
-from mibo import workspace
+from mibo.app import workspace
 from mibo.shell import panel, tool, words
 from mibo.shell import run as running
 from mibo.shell.grants import Grants

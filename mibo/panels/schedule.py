@@ -38,6 +38,7 @@ from mibo.engine import schedule as sd
 from mibo.engine.schedule_tool import recent, standing
 from mibo.feed import life
 from mibo.model import spend, usage
+from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import acting, crossing
 from mibo.safety.cardwait import Card
 from mibo.safety.crossing import AREAS, scope_given
@@ -900,7 +901,6 @@ class Board:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.panels.runtime import WINDOW_HEADER
     board = Board(workspace)
     board.app = app
     app.state.schedule = board

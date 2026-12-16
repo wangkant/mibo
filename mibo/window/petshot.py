@@ -22,8 +22,8 @@ def save(owner) -> None:
 
 
 def _take(owner) -> None:
-    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat
-    from System.IO import MemoryStream
+    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat  # noqa: PLC0415 platform
+    from System.IO import MemoryStream  # noqa: PLC0415 platform
 
     time.sleep(0.25)
     stream, task = MemoryStream(), []
@@ -37,7 +37,7 @@ def _take(owner) -> None:
 
 
 def _keep(owner, png: bytes) -> None:
-    from PIL import Image
+    from PIL import Image  # noqa: PLC0415 heavy
 
     picture = Image.open(io.BytesIO(png)).convert("RGBA")
     box = picture.getchannel("A").getbbox()
@@ -59,15 +59,15 @@ def _keep(owner, png: bytes) -> None:
 
 
 def _pictures() -> str:
-    from System import Environment
+    from System import Environment  # noqa: PLC0415 platform
     return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
 
 
 def _copy(data: bytes) -> None:
     """As PNG, which keeps the see-through background where it is pasted, and as a plain picture."""
-    from System.Drawing import Bitmap
-    from System.IO import MemoryStream
-    from System.Windows.Forms import Clipboard, DataObject
+    from System.Drawing import Bitmap  # noqa: PLC0415 platform
+    from System.IO import MemoryStream  # noqa: PLC0415 platform
+    from System.Windows.Forms import Clipboard, DataObject  # noqa: PLC0415 platform
 
     both = DataObject()
     both.SetData("PNG", False, MemoryStream(data))

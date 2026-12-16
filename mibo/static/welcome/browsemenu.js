@@ -2,7 +2,7 @@
 // The pane's ··· menu, at the bar's end: the site's zoom (−, its percentage, +, and fit to width), find and print
 // (the browser's own find bar and print preview, as Ctrl+F and Ctrl+P open them), copy link, open in the system
 // browser, a new private tab, Minimize (also on the bar while it has room), and the last downloads with open and
-// show in folder. browser.py does the work and tells the zoom and the downloads; a download begun while the menu
+// show in folder. window/browser.py does the work and tells the zoom and the downloads; a download begun while the menu
 // is shut marks its button until it is opened.
 // It also takes Ask Mibo from the page's right-click menu: the selection goes into the chat beside the page as a
 // quote, for the person to send or not. browse.js mounts it and hands it what it is told.

@@ -9,7 +9,7 @@ against the sha256 written for it, so a mirror never changes what is unpacked. L
 folders first on PATH, and what the runtimes fetch in turn (npm packages, uv's cache and the Python it may fetch
 for uvx) is kept beside them, so nothing lands elsewhere on the computer and removing the home removes all of it.
 
-Electron for the app's window comes the same way (ELECTRON, started by host/launch.py): fetched on the window's first
+Electron for the app's window comes the same way (ELECTRON, started by window/launch.py): fetched on the window's first
 start from Electron's GitHub release, or npmmirror's copy of it, and checked against the release's SHASUMS256.txt. It
 is not one of the runtimes an MCP server is offered.
 """

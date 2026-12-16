@@ -9,10 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from mibo import signedread, signwatch
 from mibo.feed import reactions as feed
 from mibo.web import browsed, signin
 from mibo.web.tabs import TabError
+from mibo.window import signedread, signwatch
 
 
 def test_the_read_pace_keeps_each_owner_on_a_shared_host_apart(tmp_path):

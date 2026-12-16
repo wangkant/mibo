@@ -64,7 +64,7 @@ Code taken from other projects, under the licences they were released with:
   MIT License, Copyright (c) 2019-2026 pixiv Inc.; its LICENSE is
   `mibo/static/welcome/vendor/three-vrm/LICENSE`.
   The page finds these files by an import map that names `three`
-  (`mibo/welcome.py`, IMPORT_MAP), so none of them is edited.
+  (`mibo/app/welcome.py`, IMPORT_MAP), so none of them is edited.
 - `mibo/static/welcome/vendor/highlight/` is highlight.js 11.12.0
   (highlightjs/highlight.js), its ES module build taken unchanged from the npm
   tarball

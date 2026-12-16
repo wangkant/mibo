@@ -19,6 +19,7 @@ import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from mibo.text import i18n
 from mibo.web import browsed
 
 # The menu's items this part answers.
@@ -60,7 +61,7 @@ class MenuPane:
             self._find()
         elif action == "print":
             # The browser's own print preview, as Ctrl P opens it.
-            from Microsoft.Web.WebView2.Core import CoreWebView2PrintDialogKind
+            from Microsoft.Web.WebView2.Core import CoreWebView2PrintDialogKind  # noqa: PLC0415 platform
             self._view.Focus()
             self._core.ShowPrintUI(CoreWebView2PrintDialogKind.Browser)
         else:
@@ -71,7 +72,10 @@ class MenuPane:
         shown), where its progress and end follow it. One while the character operates waits (a deferral) in
         op["downloads"], the same record, for the person's answer on a card (operate.Hands): saved on yes,
         cancelled on no."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2DownloadInterruptReason, CoreWebView2DownloadState
+        from Microsoft.Web.WebView2.Core import (  # noqa: PLC0415 platform
+            CoreWebView2DownloadInterruptReason,
+            CoreWebView2DownloadState,
+        )
         args.Handled = True
         operation, tab = args.DownloadOperation, self._tab_of(sender)
         self._download_n += 1
@@ -140,9 +144,7 @@ class MenuPane:
     def _menu(self, sender, args) -> None:
         """The page's right-click menu: “Ask Mibo” first over a selection; on a link, “Open link in new tab” in place of the
         browser's new window, and “Open link in the system browser”. The rest is the browser's own."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2ContextMenuItemKind as Kind
-
-        from mibo.text import i18n
+        from Microsoft.Web.WebView2.Core import CoreWebView2ContextMenuItemKind as Kind  # noqa: PLC0415 platform
         target, items, lang = args.ContextMenuTarget, args.MenuItems, i18n.lang()
 
         def item(key: str, act: str = "", value: str = ""):
@@ -178,8 +180,8 @@ class MenuPane:
 
     def _find(self) -> None:
         """The menu's “Find”: the browser's own find bar, as Ctrl F opens it, with the page's selection in it."""
-        from System import Action, String
-        from System.Threading.Tasks import Task, TaskScheduler
+        from System import Action, String  # noqa: PLC0415 platform
+        from System.Threading.Tasks import Task, TaskScheduler  # noqa: PLC0415 platform
         core, view = self._core, self._view
 
         def start(task) -> None:

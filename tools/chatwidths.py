@@ -112,7 +112,7 @@ MENU = """(() => { const view = document.getElementById('chat-view').getBounding
   if (!menu) return 'not open';
   const r = menu.getBoundingClientRect();
   return r.left >= view.left - 1 && r.right <= view.right + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 ? 'fits' : 'cut off'; })()"""
-# A run of the character's in the page, waiting on a yes: what browser.py tells the page (browse.js).
+# A run of the character's in the page, waiting on a yes: what window/browser.py tells the page (browse.js).
 OPERATING = {"task": "给 Alice 发消息：明天见", "step": 3, "note": "", "held": "", "end": "", "why": "", "wait": None,
              "steps": [{"text": "打开 example.com", "state": "done"}, {"text": "点击「Alice」", "state": "done"},
                        {"text": "在输入框中输入“明天见”", "state": "done"},

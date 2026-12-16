@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 from harness.app import TOKEN
 
-from mibo import notices, welcome
+from mibo import notices
+from mibo.app import welcome
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.model import embeddings
 from mibo.recall import chatlog
 from mibo.store import db

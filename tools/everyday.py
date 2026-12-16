@@ -197,7 +197,7 @@ def prepare(home: Path, places: Path) -> None:
     import asyncio
 
     from mibo.config import setup_wizard
-    from mibo.host import launch
+    from mibo.window import launch
     # The pinned Electron under the places folder, where the app may see the fixture's window as this run's.
     asyncio.run(launch.fetch(places))
     _seed_chat(home)
@@ -863,7 +863,7 @@ def headless(home: Path, steps, out: Path) -> None:
             app_api(home, "exit", {})
 
     threading.Thread(target=walk, daemon=True).start()
-    from mibo import welcome
+    from mibo.app import welcome
     port = settingsfile.values(home, keys=False).get("PAGE_PORT")
     welcome.main(["--no-browser", *(["--port", port] if port else [])])
 
@@ -1289,9 +1289,9 @@ def stand_ins(places: Path, bench_box: dict, windows: bool = True) -> None:
     if not windows:
         no_windows()
         return
-    from mibo import browser
     from mibo.desk import names
     from mibo.system import win32
+    from mibo.window import browser
     downloading = browser.Pane._download
 
     def to_stand_in(self, sender, args):

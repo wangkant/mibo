@@ -3,7 +3,7 @@
 // its head, all as far from it, always in the same places, the name of the one pointed at or focused in a
 // pill above them: Chat, Recommend one, Do not disturb, Ask about a screenshot, Browse a subject, Open the browser,
 // Settings. Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat, Ask about a
-// screenshot and Browse a subject in the compact chat (petchat.py). The window takes the
+// screenshot and Browse a subject in the compact chat (window/petchat.py). The window takes the
 // pointer over the buttons while the dial is out.
 (() => {
   const W = paI18n.words("petdial");

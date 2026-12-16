@@ -138,7 +138,7 @@ def run(fixture: Path, copy: Path) -> dict:
     out: dict = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version, "size_before_open": _size(runtime)}
     from fastapi.testclient import TestClient
 
-    from mibo import welcome
+    from mibo.app import welcome
     from mibo.feed import taste
     from mibo.store.library import Library
 

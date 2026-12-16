@@ -1,5 +1,5 @@
 """Electron fetched and started from Python, from a fresh home: what a person's first window start does on this
-system, through the app's own code (mibo/host/launch.py and connectors/runtimes.py).
+system, through the app's own code (mibo/window/launch.py and connectors/runtimes.py).
 
     python tools/xplat/electron_check.py --home <fresh folder> [--out <folder>]
     python tools/xplat/electron_check.py --home <the same folder> --offline [--out <folder>]
@@ -43,8 +43,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from mibo.connectors import runtimes  # noqa: E402
-from mibo.host import launch  # noqa: E402
 from mibo.web import ingestion  # noqa: E402
+from mibo.window import launch  # noqa: E402
 
 
 def size_mb(folder: Path) -> float:

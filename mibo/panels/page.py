@@ -1,10 +1,18 @@
-"""Whether a request comes from the app window's own page."""
+"""Whether a request comes from the app window's own page, and the answers every area's routes share."""
 from __future__ import annotations
 
 from fastapi import Request
+from fastapi.responses import JSONResponse
 
 # The key the app window's own page sends to draw and use the window's bar.
 WINDOW_HEADER = "X-Mibo-Window"
+# Bytes; a chat message may be 8000 characters, three bytes each in Chinese.
+MAX_BODY = 32_768
+
+
+def error_response(code: str, status: int) -> JSONResponse:
+    """An error answer other than the 400 a raised ValueError(code) gets (bad_value)."""
+    return JSONResponse({"error": code}, status_code=status)
 
 
 def own_page(request: Request) -> bool:

@@ -23,8 +23,8 @@ import time
 from pathlib import Path
 
 from mibo.connectors import runtimes
-from mibo.host.etab import ElectronTab
 from mibo.web import reach
+from mibo.window.etab import ElectronTab
 
 SHELL = Path(__file__).resolve().parents[1] / "electron"
 # runtimes.install's codes, as the one sentence a failed fetch is told in.

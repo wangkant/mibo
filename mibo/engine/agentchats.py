@@ -7,7 +7,7 @@ listed by name. Here an agent is one record of helpers.json, the same one the re
 starts by its name as a helper (subagent.py); the person makes, renames, edits and deletes one only on the app's own
 page (panels/agents.py), and its standing instructions are only what they wrote there or said yes to in the chat.
 
-Its chat is a chat of the page like any (workspace.py), whose conversation names the agent (channels.AGENT_CHAT). A
+Its chat is a chat of the page like any (app/workspace.py), whose conversation names the agent (channels.AGENT_CHAT). A
 turn there is a turn of the character's like any other (dm.py), under the same tools, reviewer, questions and rules
 on outside material, with two things added: the agent's name and standing instructions after the system prompt, as a
 kept helper's follow it (subagent.KEPT), fenced as the person's own words; and, for an agent that only reads, a

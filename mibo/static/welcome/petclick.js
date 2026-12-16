@@ -1,6 +1,6 @@
 "use strict";
 // ---- a click, a stroke, a double-click. One click on the figure brings its compact chat out beside it
-// (petchat.py, the app's own chat in a small window) or puts it away; acted on a moment after the press, so
+// (window/petchat.py, the app's own chat in a small window) or puts it away; acted on a moment after the press, so
 // the second click of a double-click, which hands over the whole window (petpointer.js), can still take it back.
 // The pointer drawn across its head or its feet pats it, as a hand would (pethand.js pat).
 //
@@ -31,7 +31,7 @@
     clickTimer = setTimeout(async () => {
       if (pose !== "standing" || dragging || carry) return;
       hideQuick();
-      // Taken as done now, not when petchat.py says so: a click before then puts it away again.
+      // Taken as done now, not when window/petchat.py says so: a click before then puts it away again.
       out = !outAtPress;
       if (out && card.open && card.kind !== "said") await card.close("seen");
       window.pywebview.api.chat(out ? "show" : "away");
@@ -42,7 +42,7 @@
     if (out) window.pywebview.api.chat("away");
   };
 
-  // Out or put away (petchat.py says). Put away while a reply is on its way, the reply is said in a bubble.
+  // Out or put away (window/petchat.py says). Put away while a reply is on its way, the reply is said in a bubble.
   let after = null;
   window.petChat = async (on) => {
     out = on;

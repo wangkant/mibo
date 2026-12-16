@@ -16,8 +16,8 @@ from harness.app import TOKEN
 from harness.vrmfile import CORNERS, META_ONE, META_ZERO, ON_PICTURE, doc, glb, picture
 from PIL import Image
 
-from mibo import welcome
-from mibo.panels import vrm
+from mibo.app import welcome
+from mibo.panels import look, vrm
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 SENT = {**HEADERS, "content-type": "application/octet-stream"}
@@ -146,7 +146,7 @@ def test_a_packed_figure_an_earlier_build_imported_is_left_on_disk_and_the_chara
     listed = client.get("/api/characters", headers=HEADERS).json()
     assert listed["chosen"] == "custom" and listed["figure"] == "mibo" and listed["custom"]["figure"] == "mibo"
     assert client.get("/api/look", headers=HEADERS).json()["figure"] == "mibo"
-    assert welcome.pet_figure(_desktop(workspace), workspace.config()) == "mibo"
+    assert look.pet_figure(_desktop(workspace), workspace.config()) == "mibo"
     for name in before:
         assert client.get(f"/api/figure/{name}", headers=HEADERS).status_code == 404
     assert client.post("/api/figure", content=b"PK", headers=SENT).status_code in (404, 405)

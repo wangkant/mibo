@@ -39,15 +39,15 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from mibo import signwatch
-from mibo.paneasks import AskingPane
-from mibo.panemenus import MENU, MenuPane
-from mibo.paneop import OperatedPane
-from mibo.paneplace import PlacedPane
-from mibo.panereading import TICK_MS, ReadingPane
 from mibo.store.storage import atomic_write_text
 from mibo.web import browsed
-from mibo.webview2 import MAKING, make_view, seal
+from mibo.window import signwatch
+from mibo.window.paneasks import AskingPane
+from mibo.window.panemenus import MENU, MenuPane
+from mibo.window.paneop import OperatedPane
+from mibo.window.paneplace import PlacedPane
+from mibo.window.panereading import TICK_MS, ReadingPane
+from mibo.window.webview2 import MAKING, make_view, seal
 
 logger = logging.getLogger("mibo.browser")
 
@@ -80,7 +80,7 @@ REST_LOOK_MS = 60_000
 
 
 def _dark() -> bool:
-    import winreg
+    import winreg  # noqa: PLC0415 platform
     with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                         r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
         return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
@@ -322,7 +322,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
     # ---- on the form's thread
 
     def _watch_form(self) -> None:
-        from System.Windows.Forms import Timer
+        from System.Windows.Forms import Timer  # noqa: PLC0415 platform
         activated, deactivated, resized, tick, resize_end, look = self._handlers
         self.form.Activated += activated
         self.form.Deactivate += deactivated
@@ -369,7 +369,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
 
     def _aside(self, address: str) -> _Tab:
         """A tab out of sight at the end of the strip, its WebView made now behind the app's page and muted."""
-        from System.Drawing import Rectangle
+        from System.Drawing import Rectangle  # noqa: PLC0415 platform
         self._made += 1
         tab = _Tab(self._made, False)
         tab.aside, tab.url, tab.pending, tab.used = True, address, address, time.monotonic()
@@ -462,7 +462,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
     def _make(self, tab: _Tab, box=None) -> None:
         """The tab's WebView, on the pane's folder (so in the same browser processes as the other tabs); with `box`
         out of sight there, behind the app's page."""
-        from System.Drawing import ColorTranslator
+        from System.Drawing import ColorTranslator  # noqa: PLC0415 platform
         view = make_view(self.folder, tab.private)
         view.DefaultBackgroundColor = ColorTranslator.FromHtml(CANVAS[_dark()])
         view.Bounds = box or self._box
@@ -530,7 +530,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
     def _starting(self, sender, args) -> None:
         """Only web addresses load: file:, about:, data: and the browser's other schemes are refused; a program's
         scheme goes on to `_external`, which never lets it start. A new page drops what the last one asked."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2NavigationKind
+        from Microsoft.Web.WebView2.Core import CoreWebView2NavigationKind  # noqa: PLC0415 platform
         if not browsed.web(args.Uri):
             scheme = urlsplit(str(args.Uri)).scheme
             args.Cancel = not scheme or scheme in INSIDE
@@ -635,7 +635,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
 
     def _close_requested(self, sender, args) -> None:
         """The page closed its own window (a sign-in popup that is done): its tab goes, once the event is over."""
-        from System import Action
+        from System import Action  # noqa: PLC0415 platform
         tab = self._tab_of(sender)
         self.form.BeginInvoke(Action(lambda: self._close_tab(tab) if tab in self._tabs else None))
 
@@ -743,7 +743,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         """Ctrl L in the page: to the bar's address, as in any browser. Ctrl T, Ctrl W, Ctrl Shift T, Ctrl Tab and
         Ctrl Shift Tab: a new tab, this one closed, the last one closed back, the next and the one before. Ctrl 0
         (WebView2 may leave the zoom as it is): back to the fit for the site."""
-        from System.Windows.Forms import Keys
+        from System.Windows.Forms import Keys  # noqa: PLC0415 platform
         tabs = ((Keys.T, "tab_reopen" if args.Shift else "tab_new"), (Keys.W, "tab_close"),
                 (Keys.Tab, "tab_prev" if args.Shift else "tab_next"))
         action = next((name for key, name in tabs if args.KeyCode == key), "") if args.Control and not args.Alt else ""
@@ -830,7 +830,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         """Each tab's page as `rests` says: resting, out of sight with little memory and suspended; else shown if it is
         in front or opened out of sight, with its memory as before. A page at rest wakes when it shows (WebView2
         resumes it) or when code calls it (webview2.call_devtools)."""
-        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
+        from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel  # noqa: PLC0415 platform
         now, worked = time.monotonic(), self.op is not None
         for tab in self._tabs:
             still = rests(tab, tab is self._tab, worked, self._out, self._quieted, now)

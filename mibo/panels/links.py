@@ -19,6 +19,9 @@ from fastapi.responses import FileResponse
 
 from mibo.safety import given
 from mibo.store.storage import atomic_write_text
+from mibo.web import fetch, ingestion
+from mibo.web.pagefacts import site_name, small_picture
+from mibo.web.players import player_for
 
 ERRORS: frozenset[str] = frozenset()
 PAGE_BYTES = 1_500_000
@@ -77,13 +80,11 @@ class Links:
         return name
 
     async def _fetch(self, url: str, limit: int, types: tuple[str, ...]):
-        from mibo.web.ingestion import safe_fetch_url
         async with self.gate:
-            return await safe_fetch_url(url, timeout=FETCH_S, max_wire_bytes=limit, max_decoded_bytes=limit * 2,
+            return await ingestion.safe_fetch_url(url, timeout=FETCH_S, max_wire_bytes=limit, max_decoded_bytes=limit * 2,
                                         headers=HEADERS, allowed_content_types=types)
 
     async def _picture(self, url: str) -> str:
-        from mibo.web.pagefacts import small_picture
         got = await self._fetch(url, PICTURE_BYTES, ("image/",)) if url else None
         small = await asyncio.to_thread(small_picture, got.content) if got else b""
         return self._keep_file(small, "jpg") if small else ""
@@ -97,9 +98,6 @@ class Links:
         return ""
 
     async def _read(self, url: str) -> dict:
-        from mibo.web import fetch
-        from mibo.web.pagefacts import site_name
-        from mibo.web.players import player_for
         host = (urlsplit(url).hostname or "").lower()
         out = {"url": url, "site": site_name(url), "host": host.removeprefix("www."), "title": "",
                "description": "", "picture": "", "embed": player_for(url), "length": None, "kind": "page"}
@@ -163,7 +161,7 @@ class Links:
 def _as_png(data: bytes) -> bytes:
     """A site icon as a small PNG, or b"" for what is not a picture."""
     try:
-        from PIL import Image
+        from PIL import Image  # noqa: PLC0415 heavy
         with Image.open(io.BytesIO(data)) as icon:
             if icon.width * icon.height > 4096 * 4096:
                 return b""

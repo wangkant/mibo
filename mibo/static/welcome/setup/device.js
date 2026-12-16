@@ -193,7 +193,7 @@
       }
     }
 
-    // ---- Show the desktop pet (/api/pet, petoff.py): shown where the app window has the pet, on its own computer.
+    // ---- Show the desktop pet (/api/pet, window/petoff.py): shown where the app window has the pet, on its own computer.
     function buildPet() {
       const { row, box: on, about } = kit.switchRow("pet-shown", t.petTitle, t.petText, (node) => setPet(node.checked));
       row.hidden = true;

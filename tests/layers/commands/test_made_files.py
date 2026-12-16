@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from harness.model import call, say
 from pypdf import PdfWriter
 
-from mibo import welcome
+from mibo.app import welcome
 from mibo.shell import checkpoint, files, guards, library, made, office, paths, scratch
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
