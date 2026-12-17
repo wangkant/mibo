@@ -1,11 +1,14 @@
 """A home's finds and a person's reactions to them, recorded the way the pet's card, the chat and the app's
 browser record them: things in the library, and the feed's events through the feed's own `remember`. The
 taste model is fitted only when a test says (`learn`), at the harness clock's now: nothing refits in the
-background, so what a test reads is what its reactions taught."""
+background, so what a test reads is what its reactions taught. `noon_shelf` is the fixture most feed tests share."""
 from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from harness.clock import Clock
 from mibo.feed import reactions as feed
 from mibo.feed import taste
 from mibo.store import situation
@@ -13,6 +16,8 @@ from mibo.store.library import Item, Library
 
 # A listed player, so a video find is shown as a video.
 PLAYER = "https://www.youtube-nocookie.com/embed/"
+# The harness clock's now for `noon_shelf`: one fixed instant, so ages and days read the same on every run.
+NOW = 1_800_000_000
 
 
 class Shelf:
@@ -57,3 +62,9 @@ class Shelf:
         """What the feed would bring, in order: the unseen things first."""
         rows = feed.ranked(self.library, self.events(), self.clock.now, list(topics), seed=seed)
         return [item for shaped, item in rows if not shaped["seen"]]
+
+
+@pytest.fixture
+def noon_shelf(tmp_path, monkeypatch) -> Shelf:
+    """An empty Shelf in this test's folder, its clock standing at NOW."""
+    return Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)

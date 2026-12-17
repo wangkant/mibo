@@ -15,7 +15,7 @@ from harness.app import App, quiet_start
 from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import text
-from harness.reader import MODEL, Reader
+from harness.reader import MODEL, FindReader
 
 from mibo.feed import foryou, profile, recommend, today
 from mibo.feed import reactions as feed
@@ -43,24 +43,24 @@ def said(shelf: Shelf, *lines: str) -> None:
     store.save()
 
 
-def wonder(shelf: Shelf, reader: Reader) -> None:
+def wonder(shelf: Shelf, reader: FindReader) -> None:
     item = shelf.add(STARTER, site="bakery.example")
     today.wondered(shelf.runtime, "sourdough starter", [item.id], shelf.clock.now, asked=True, typed=True)
 
 
-def mentioned(shelf: Shelf, reader: Reader) -> None:
+def mentioned(shelf: Shelf, reader: FindReader) -> None:
     shelf.add(KEYS, site="keys.example")
     said(shelf, "I finally bought a mechanical keyboard yesterday")
     reader.reads[KEYS] = "mechanical keyboard"
 
 
-def like(shelf: Shelf, reader: Reader) -> None:
+def like(shelf: Shelf, reader: FindReader) -> None:
     shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
     profile.like(shelf.runtime, "food", shelf.clock.now)
     reader.reads[PORK] = "food"
 
 
-def memory(shelf: Shelf, reader: Reader) -> None:
+def memory(shelf: Shelf, reader: FindReader) -> None:
     shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
     store = person.Person(shelf.runtime / person.FILE)
     store.put_fact("like", "", "Enjoys cooking at home", shelf.clock.now, src="page")
@@ -68,14 +68,14 @@ def memory(shelf: Shelf, reader: Reader) -> None:
     reader.reads[PORK] = "cooking at home"
 
 
-def took(shelf: Shelf, reader: Reader) -> None:
+def took(shelf: Shelf, reader: FindReader) -> None:
     earlier = shelf.add(BREAD, site="bakery.example", text=FOOD, hours_ago=30, subjects=["food"])
     for action in ("seen", "open", "like"):
         shelf.react(earlier, action)
     shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
 
 
-def read(shelf: Shelf, reader: Reader) -> None:
+def read(shelf: Shelf, reader: FindReader) -> None:
     shelf.library.add(Item(url="https://bakery.example/starter", site="bakery.example", title=BREAD,
                            description=FOOD, seen_at=NOW - 7200, via=BROWSED, subjects=["food"], labelled=True))
     shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
@@ -99,7 +99,7 @@ def told(shelf: Shelf, lang: str) -> dict:
 ])
 def test_the_catalogs_sentence_and_chip_say_the_fact_a_find_was_kept_on(fact, reason, chip, key, tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
-    fact(shelf, Reader(monkeypatch))
+    fact(shelf, FindReader(monkeypatch))
     assert told(shelf, "en") == {"reason": reason, "why": {"text": chip, "key": key, "lean": None}}
 
 
@@ -110,7 +110,7 @@ def test_the_catalogs_sentence_and_chip_say_the_fact_a_find_was_kept_on(fact, re
 ])
 def test_the_same_in_chinese(fact, reason, chip, tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
-    fact(shelf, Reader(monkeypatch))
+    fact(shelf, FindReader(monkeypatch))
     got = told(shelf, "zh")
     assert (got["reason"], got["why"]["text"]) == (reason, chip)
 
@@ -125,7 +125,7 @@ def page(model, monkeypatch, request):
     name = getattr(request, "param", "scripted")
     served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MODEL=name).open()
     shelf = Shelf(served.home / "runtime", clock, monkeypatch)
-    reader = Reader(monkeypatch)
+    reader = FindReader(monkeypatch)
     # The walk is put on record here, not ended in this app: nothing is told to its chat.
     monkeypatch.setitem(today._told, "tell", None)
     wonder(shelf, reader)
@@ -230,7 +230,7 @@ def test_an_answer_that_cannot_be_read_leaves_the_catalogs_sentences(page):
 
 def test_a_find_kept_on_what_is_remembered_of_them_is_not_asked_about(tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
-    memory(shelf, Reader(monkeypatch))
+    memory(shelf, FindReader(monkeypatch))
     asyncio.run(foryou.look(shelf.runtime, shelf.runtime.parent, MODEL, shelf.clock.now, "en"))
     record = foryou.Record(shelf.runtime, shelf.clock.now, "en")
     waiting = foryou.waiting(shelf.runtime, shelf.clock.now, "en", record)

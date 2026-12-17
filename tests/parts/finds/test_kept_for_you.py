@@ -11,7 +11,7 @@ import json
 import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
-from harness.reader import MODEL, Reader
+from harness.reader import MODEL, FindReader
 
 from mibo.app import welcome
 from mibo.feed import foryou, profile, today
@@ -29,7 +29,7 @@ KEYS = "Mechanical keyboard switches compared"
 
 @pytest.fixture
 def reader(monkeypatch):
-    return Reader(monkeypatch)
+    return FindReader(monkeypatch)
 
 
 @pytest.fixture

@@ -1,7 +1,8 @@
 """The shared harness does what the suite relies on: a scripted turn runs through the real page and loop with
 every tool result passed back, inner calls reach their own scripts, an unscripted request fails the test, the
 failure rounds answer as a failing host does, the stand-in sites are the only internal addresses the app may
-reach, and the clock and the profile are where the app looks."""
+reach, and the clock and the profile are where the app looks. Each shared stand-in, waiter and factory does what
+its name says."""
 from __future__ import annotations
 
 import asyncio
@@ -9,22 +10,32 @@ import hashlib
 import json
 import os
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
-from harness import attacks
-from harness.app import KEY
+from harness import attacks, wait
+from harness.app import KEY, TOKEN
+from harness.character import agent_of, character
 from harness.clock import Clock
-from harness.folders import KEYS, Profile
+from harness.finds import NOW
+from harness.folders import KEYS, Profile, granted, recycle_in_place
 from harness.model import MODEL, SYSTEM_OF, Unscripted, call, content_filter, error_in_200, fail, hang, say, text, think
+from harness.page import Browser, NoBrowser, measured
 from harness.sites import Site
 from harness.turn import run_turn
+from harness.wait import until, until_async
 
 from mibo import updates
+from mibo.app.welcome import TOKEN_HEADER
+from mibo.config import setup_wizard as sw
+from mibo.engine.agent import Agent
 from mibo.feed import life, roam
+from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import review
 from mibo.safety.acting import Modes
-from mibo.shell import grants
+from mibo.shell import files, grants
+from mibo.shell import guards as shell_guards
 from mibo.web import ingestion
 
 # How a page's words open when they reach the model as external material.
@@ -183,3 +194,119 @@ def test_the_profile_is_where_the_app_looks_and_its_keys_are_ones_the_app_hides(
     assert [key for key in KEYS if places.blocked(grants.norm(profile.root / key), False) != "secrets"] == []
     assert places.blocked(grants.norm(profile.root / "Documents" / "简历.docx"), False) == ""
     assert os.path.getsize(profile.root / "Downloads" / "setup.bin") >= 1_500_000
+
+
+def test_key_accepted_has_every_key_taken_without_a_call(key_accepted):
+    assert sw.probe_key("https://model.example/v1", "sk-anything", "stand-in") == sw.Probe("http://127.0.0.1", 200, "")
+
+
+def test_own_window_lets_only_the_windows_own_page_press_what_needs_it(client, own_window):
+    sent = {"name": "", "task": ""}
+    refused = client.post("/api/agents", headers={TOKEN_HEADER: TOKEN, WINDOW_HEADER: "another"}, json=sent)
+    assert refused.status_code == 403 and refused.json() == {"error": "local_only"}
+    assert client.post("/api/agents", headers={TOKEN_HEADER: TOKEN, WINDOW_HEADER: "own"}, json=sent).status_code != 403
+
+
+def test_guards_on_nothing_reads_the_record_and_places_no_guard(guards_on_nothing, tmp_path):
+    keeper = shell_guards.Keeper(tmp_path)
+    record = {"on": False, "places": {str(tmp_path / "work"): {"made": "", "done": None}}}
+    keeper.write(record)
+    assert keeper.keep() == record and keeper.read() == record
+
+
+class _Ticks:
+    """Stands in for `time` in harness.wait: only a sleep moves it."""
+
+    def __init__(self):
+        self.now, self.slept = 0.0, []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+    async def rest(self, seconds: float) -> None:
+        self.sleep(seconds)
+
+
+def test_until_gives_the_first_truthy_answer_and_fails_past_its_time(monkeypatch):
+    answers = iter([0, "", "third", "fourth"])
+    assert until(lambda: next(answers), seconds=5, step=0) == "third"
+    ticks = _Ticks()
+    monkeypatch.setattr(wait, "time", ticks)
+    with pytest.raises(AssertionError, match=r"^the reply was not true within 2 s$"):
+        until(lambda: None, seconds=2, step=0.5, what="the reply")
+    assert ticks.slept == [0.5] * 4
+
+
+async def test_until_async_lets_the_loop_run_while_it_waits(monkeypatch):
+    done: list = []
+    asyncio.get_running_loop().call_later(0.05, done.append, "set")
+    assert await until_async(lambda: done, seconds=5) == ["set"]
+    ticks = _Ticks()
+    monkeypatch.setattr(wait, "time", ticks)
+    monkeypatch.setattr(wait, "asyncio", SimpleNamespace(sleep=ticks.rest))
+    with pytest.raises(AssertionError, match=r"<lambda> was not true within 2 s$"):
+        await until_async(lambda: None, seconds=2, step=0.5)
+    assert ticks.slept == [0.5] * 4
+
+
+def test_a_character_is_made_from_its_settings_with_its_memory_in_its_folder(tmp_path):
+    zh = character(tmp_path / "zh").settings
+    assert (zh.lang, zh.persona_name, zh.persona, zh.api_key) == ("zh", "小夏", "A friend.", "test-key")
+    assert zh.memory_file == str(tmp_path / "zh" / "memory.json")
+    en = character(tmp_path, "en", persona="Plain.", memory_calls_per_day=0).settings
+    assert (en.lang, en.persona_name, en.persona, en.memory_calls_per_day) == ("en", "Luna", "Plain.", 0)
+
+
+def test_agent_of_is_the_agent_the_apps_character_runs_on(app):
+    agent = agent_of(app)
+    assert isinstance(agent, Agent) and agent is app.workspace.character.agent
+
+
+def test_granted_grants_a_folder_to_change_in_or_only_to_view(app, tmp_path):
+    work, shown = tmp_path / "work", tmp_path / "shown"
+    work.mkdir()
+    shown.mkdir()
+    assert granted(app, work) == work and granted(app, shown, read_only=True) == shown
+    held = grants.Grants(app.home / "runtime" / "desktop", app.home)
+    assert grants.norm(work) in held.roots(write=True) and grants.norm(work) not in held.read_only()
+    assert grants.norm(shown) in held.read_only() and grants.norm(shown) not in held.roots(write=True)
+
+
+def test_recycle_in_place_deletes_each_path_and_says_all_went(monkeypatch, tmp_path):
+    recycle_in_place(monkeypatch)
+    paths = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    for path in paths:
+        path.write_text("x", encoding="utf-8")
+    assert files.recycle([str(path) for path in paths]) is True
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_noon_shelf_is_an_empty_shelf_in_the_tests_folder_at_one_set_time(noon_shelf, tmp_path):
+    assert noon_shelf.runtime == tmp_path / "runtime" and noon_shelf.ranked() == []
+    assert noon_shelf.clock.now == life.clock() == NOW == 1_800_000_000
+    item = noon_shelf.add("Harbour notes", hours_ago=2)
+    assert item.seen_at == NOW - 2 * 3600 and noon_shelf.ranked() == [item]
+
+
+@pytest.mark.browser
+def test_a_page_types_into_the_chat_box_and_sends(app, model):
+    try:
+        browser = Browser()
+    except (ImportError, NoBrowser) as missing:
+        pytest.skip(f"no headless browser: {missing}")
+    try:
+        app.post("/api/look/toured")
+        measured(app)
+        page = browser.open(app)
+        page.page.locator(".chat-empty .chat-input:visible").wait_for()
+        model.script(say("Tide pools fill at high water."))
+        page.type("What are tide pools?")
+        page.page.get_by_text("Tide pools fill at high water.").wait_for(timeout=15000)
+        assert "What are tide pools?" in json.dumps(model.asked()[0]["body"]["messages"][-1], ensure_ascii=False)
+        assert page.errors == []
+    finally:
+        browser.close()

@@ -1,5 +1,5 @@
-"""What the interface tests share: the page's app on this test's home, reached through TestClient with the
-token, and a check that no answer the page gives in any interface test carries a key."""
+"""What the interface tests share beyond the harness's `workspace` and `client` (harness/fixtures.py): a check
+that no answer the page gives in any interface test carries a key."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,6 @@ from pathlib import Path
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from harness.app import TOKEN
 
 from mibo.app import welcome
 from mibo.store import settingsfile
@@ -19,20 +18,6 @@ from mibo.store import settingsfile
 KEY_NAME = re.compile(r"(?i)(api_?key|token|secret|password)$")
 # Shorter values ("k", "old-key") are stand-ins too common to search for in a page.
 SHORTEST_KEY = 8
-
-
-@pytest.fixture
-def workspace():
-    """The page's workspace on this test's own home."""
-    value = welcome.Workspace(Path(os.environ["AGENT_HOME"]))
-    yield value
-    value.close()
-
-
-@pytest.fixture
-def client(workspace):
-    """The page's app without its lifespan: no character loops, no probe of public sites, no teardown wait."""
-    return TestClient(welcome.create_app(workspace.home, TOKEN, workspace=workspace), base_url="http://127.0.0.1")
 
 
 def _keys_in(value, name: str = "") -> set[str]:

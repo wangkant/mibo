@@ -251,6 +251,12 @@ class Page:
               return now - (window.__busy ?? 0) >= quiet;
             }""", arg=quiet_ms, polling=25, timeout=timeout_ms)
 
+    def type(self, text: str) -> None:
+        """`text` typed into the chat box in view and sent with Enter, as a person sends a message."""
+        box = self.page.locator(".chat-input:visible")
+        box.fill(text)
+        box.press("Enter")
+
     def calls(self) -> list[list]:
         """The calls the pet's page made on its window's bridge, in order: [name, *arguments]."""
         return self.page.evaluate("window.__bridge")

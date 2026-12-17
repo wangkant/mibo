@@ -4,19 +4,27 @@
     app     the app on this test's home, served on 127.0.0.1 with the model behind it
     turn    turn(message, *rounds, cards="yes") -> TurnResult, one whole turn through the page
     site    the stand-in site, one server a session, emptied for each test; the app may reach it
-    web     the stand-in public internet: names a test gives answer with public addresses that reach `site`"""
+    web     the stand-in public internet: names a test gives answer with public addresses that reach `site`
+    workspace, client   the page's workspace on this test's home, and its app reached through TestClient
+    key_accepted, own_window, guards_on_nothing, noon_shelf   stand-ins a test asks for by name"""
 from __future__ import annotations
 
 import functools
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
-from harness.app import App, quiet_start
+from harness.app import TOKEN, App, quiet_start
+from harness.finds import noon_shelf  # noqa: F401  registered here with the suite's other fixtures
 from harness.model import ScriptedModel
 from harness.sites import PublicWeb, Site, reachable
 from harness.turn import run_turn
+from mibo.app import welcome
+from mibo.config import setup_wizard as sw
+from mibo.shell import guards
 
 
 @pytest.fixture(scope="session")
@@ -71,3 +79,35 @@ def web(site, monkeypatch):
     public = PublicWeb(monkeypatch, site)
     yield public
     public.release()
+
+
+@pytest.fixture
+def workspace():
+    """The page's workspace on this test's own home."""
+    value = welcome.Workspace(Path(os.environ["AGENT_HOME"]))
+    yield value
+    value.close()
+
+
+@pytest.fixture
+def client(workspace):
+    """The page's app without its lifespan: no character loops, no probe of public sites, no teardown wait."""
+    return TestClient(welcome.create_app(workspace.home, TOKEN, workspace=workspace), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def key_accepted(monkeypatch):
+    """Every key the page checks is taken by its service."""
+    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
+
+
+@pytest.fixture
+def own_window(client):
+    """`client`'s page is the one its own window shows (the key "own"), with no browser pane beside it."""
+    client.app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)
+
+
+@pytest.fixture
+def guards_on_nothing(monkeypatch):
+    """The guards' pass only reads their record: no place on this computer gets a guard."""
+    monkeypatch.setattr(guards.Keeper, "keep", lambda self: self.read())

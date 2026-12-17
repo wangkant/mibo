@@ -1,13 +1,13 @@
 """A person's profile under tmp: Desktop, Documents, Downloads, Pictures, Music and Videos with the files a real
 one holds (CJK names, a large binary, a git folder) and the keys a command must never show (.env, id_rsa, a
 .pem). USERPROFILE and HOME point at it, and the app's own stand-in switch (MIBO_USER_DIRS) at its known
-folders."""
+folders. Also a folder granted to the app (`granted`) and a Recycle Bin that deletes in place."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-from mibo.shell import grants
+from mibo.shell import files, grants
 
 FOLDERS = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
 # Where a key lies, relative to the profile: each is one a command or a listing must hide.
@@ -42,3 +42,20 @@ class Profile:
         for name in ("USERPROFILE", "HOME"):
             monkeypatch.setenv(name, str(root))
         monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(str(root / name.title()) for name in grants.DIRS))
+
+
+def granted(app, place: Path, read_only: bool = False) -> Path:
+    """`place`, granted to the app as Settings grants a folder: to change in, or only to view."""
+    assert grants.Grants(app.workspace.desktop, app.home).add(str(place), read_only=read_only) == ""
+    return place
+
+
+def recycle_in_place(monkeypatch) -> None:
+    """The Recycle Bin is a stand-in that deletes each path where it is, and says every one went."""
+
+    def recycle(paths: list) -> bool:
+        for path in paths:
+            os.remove(path)
+        return True
+
+    monkeypatch.setattr(files, "recycle", recycle)

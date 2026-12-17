@@ -12,7 +12,7 @@ import pytest
 from harness.clock import Clock
 from harness.model import text
 from harness.page import measured
-from harness.reader import Reader
+from harness.reader import FindReader
 
 from mibo.feed import profile
 from mibo.feed import reactions as feed
@@ -127,7 +127,7 @@ def kept(awake, monkeypatch):
     store.data["fold"].setdefault("upto", {})["private:browser:main"] = 1
     store.save()
     profile.like(runtime, "咖啡", NOON - 1800)
-    Reader(monkeypatch).reads.update({GAME: "黑神话", COFFEE: "咖啡"})
+    FindReader(monkeypatch).reads.update({GAME: "黑神话", COFFEE: "咖啡"})
     assert awake.post("/api/foryou", {"on": True}).json() == {"on": True, "count": 2}
     return awake
 
