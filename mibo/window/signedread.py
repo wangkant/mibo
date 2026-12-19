@@ -125,13 +125,13 @@ def feeds_on(runtime: Path) -> dict:
     on, and while the general switch is on the signed-in sites with none of their own, read where the site's hint
     says its feed reads as a list, else at its home."""
     desktop = Path(runtime) / "desktop"
-    feeds = {key: card["feed"] for key, card in sites.load(runtime).items()
-             if isinstance(card, dict) and isinstance(card.get("feed"), dict)}
-    out = {key: feed for key, feed in feeds.items() if feed.get("on")}
+    site_feeds = {key: card["feed"] for key, card in sites.load(runtime).items()
+                  if isinstance(card, dict) and isinstance(card.get("feed"), dict)}
+    out = {key: feed for key, feed in site_feeds.items() if feed.get("on")}
     if signin.general(desktop)["background"]:
         for site, entry in signin.load(desktop).items():
             home = entry.get("home") or f"https://{signin.bare(site)}/"
-            feed = feeds.get(sites.key_of(home), {})
+            feed = site_feeds.get(sites.key_of(home), {})
             if "on" not in feed and signin.background(desktop, home):
                 out[sites.key_of(home)] = {**feed, "url": feed.get("url") or signin.hint(site).get("feed") or home}
     return {key: feed for key, feed in out.items() if browsed.web(feed.get("url", ""))}

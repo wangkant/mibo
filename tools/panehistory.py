@@ -207,8 +207,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     import window_driver
 
-    from mibo import window as appwindow
     from mibo.store.appfiles import save_app_settings
+    from mibo.window import app as appwindow
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, toured=True, pet_shown=False)

@@ -14,7 +14,8 @@ from harness.app import TOKEN
 from mibo import consoles
 from mibo.app import welcome
 from mibo.panels import runtime
-from mibo.window import SIZE, native, paneplace
+from mibo.window import native, paneplace
+from mibo.window.app import SIZE
 
 ROOT = Path(consoles.__file__).parents[1]
 OWN = {welcome.TOKEN_HEADER: TOKEN, runtime.WINDOW_HEADER: "its-key"}

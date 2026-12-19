@@ -165,7 +165,7 @@ class Looking:
 
     # --- looking
 
-    def look(self, max: int = STATE_MAX) -> str:
+    def look(self, limit: int = STATE_MAX) -> str:
         cache = uia.cache_request()
         previous = set(self.nodes)
         self.nodes, self.grid, self.interactive, self.words, self.shown = {}, {}, 0, {}, {}
@@ -198,9 +198,9 @@ class Looking:
             body.append(f"... stopped reading at {uia.NODES_MAX} elements")
         # Uncut, for a look at a part of it (pageprint.view_of).
         self.lines = list(body)
-        if _fit(body, max) < len(body):
-            head = _fit(body, max * 0.8)
-            tail = _fit(body[::-1], max * 0.2)
+        if _fit(body, limit) < len(body):
+            head = _fit(body, limit * 0.8)
+            tail = _fit(body[::-1], limit * 0.2)
             self.cut = [(head, len(body) - tail)]
             body = [*body[:head], f"... {len(body) - head - tail} lines cut here", *body[len(body) - tail:]]
         header = f"[state] {clip(win32.title_of(self.hwnd), 120)}"

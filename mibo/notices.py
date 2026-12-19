@@ -114,9 +114,9 @@ def _home(dist: metadata.Distribution) -> str:
     return meta.get("Home-page") or next(iter(urls), "") or f"https://pypi.org/project/{dist.metadata['Name']}/"
 
 
-def _section(title: str, home: str, licence: str, parts: list[tuple[str, str]]) -> str:
+def _section(title: str, homepage: str, licence: str, parts: list[tuple[str, str]]) -> str:
     body = "\n\n".join(f"--- {name} ---\n\n{text}" for name, text in parts)
-    return f"{RULE}\n{title} ({licence})\n{home}\n{RULE}\n\n{body}\n"
+    return f"{RULE}\n{title} ({licence})\n{homepage}\n{RULE}\n\n{body}\n"
 
 
 def python_licence() -> Path | None:

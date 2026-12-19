@@ -18,7 +18,7 @@ from mibo.text import i18n, langs
 
 # name -> (module, function, its one-line help in the catalog). The function takes (argv, prog).
 COMMANDS = {
-    "start": ("mibo.app.welcome", "main", "start.command"),
+    "start": ("mibo.app.running", "main", "start.command"),
     # Windows: the guards on other places (the uninstaller removes them), and the optional hardening's elevated helper.
     "guards": ("mibo.shell.guards", "main", "guards.command"),
     "netguard": ("mibo.shell.netguard", "main", "netguard.command"),
@@ -28,13 +28,13 @@ COMMANDS = {
 def _broken_without_a_terminal() -> int:
     """pythonw, as the shortcut starts it, has nowhere to print an install
     that does not import: it goes to the log, and a dialog names the log."""
-    from mibo import window  # noqa: PLC0415 start
+    from mibo.window import app  # noqa: PLC0415 start
 
     log = homes.find_home() / "runtime" / "desktop" / "app.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a", encoding="utf-8") as out:
         traceback.print_exc(file=out)
-    window.alert(i18n.t("cli.broken", i18n.lang(), log=log))
+    app.alert(i18n.t("cli.broken", i18n.lang(), log=log))
     return 1
 
 
@@ -129,10 +129,6 @@ def main(argv: list[str] | None = None) -> int:
         if sys.stderr is not None:
             raise
         return _broken_without_a_terminal()
-    if args.command == "start" and not {"-h", "--help", "--no-browser"} & set(rest):
-        # The app opening: start at sign-in is on by default, the first time.
-        from mibo.window import autostart  # noqa: PLC0415 start
-        autostart.first_run_soon(homes.find_home())
     try:
         result = func(rest, f"mibo {args.command}")
     except SystemExit as stop:

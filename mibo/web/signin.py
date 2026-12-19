@@ -582,9 +582,9 @@ def judge(wall: dict, layer: dict, before: str | None, clicked: bool) -> dict:
 def prompt_line(prompt: str, site: str) -> str:
     """What the model is told of a sign-in box it may close, and what the hints say of the site signed out."""
     row = hint(site)
-    known = (f" About this site signed out: works: {row['open']}; needs an account: {row['walls']}."
+    about = (f" About this site signed out: works: {row['open']}; needs an account: {row['walls']}."
              if row.get("open") else "")
     return (f"\n[A sign-in box is over the page (\"{prompt[:60]}\"). It is a prompt, not a wall: close it (its close "
             f"button, or press Escape) or work past it, and carry on signed out. Hand the page to the person only "
             f"when what was asked cannot be reached without an account: then say in one sentence what needs it, and "
-            f"offer to do what can be done without.{known}]")
+            f"offer to do what can be done without.{about}]")

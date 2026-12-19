@@ -15,7 +15,6 @@ import time
 from ctypes import wintypes
 from urllib.parse import urlsplit, urlunsplit
 
-from mibo import window as w
 from mibo.window import winforms
 
 # Its size in CSS px, and the gap between it and the figure.
@@ -81,11 +80,13 @@ class Compact:
     def _make(self) -> None:
         import webview  # noqa: PLC0415 heavy
 
+        from mibo.window.app import TITLE  # noqa: PLC0415 cycle
+
         owner = self.owner
         address = urlsplit(owner.url)
         api = _Api(self)
         # As the app window: an empty page first, as WebView2 takes its menu setting from the next load on.
-        win = webview.create_window(w.TITLE, html="<!doctype html><title></title>", width=SIZE[0], height=SIZE[1],
+        win = webview.create_window(TITLE, html="<!doctype html><title></title>", width=SIZE[0], height=SIZE[1],
                                     hidden=True, frameless=True, on_top=True, resizable=False, easy_drag=False,
                                     text_select=True, shadow=True)
         # Known at once, so that quitting closes it too (AppWindow.close); quit before that, it goes here.
@@ -95,8 +96,8 @@ class Compact:
             return
         win.expose(api.away, api.full)
         win.events.loaded.wait(LOAD_S)
-        w.winforms.text_menus(win)
-        w.winforms.own_pages(win, f"{address.scheme}://{address.netloc}", owner.open_link)
+        winforms.text_menus(win)
+        winforms.own_pages(win, f"{address.scheme}://{address.netloc}", owner.open_link)
         win.events.loaded.clear()
         win.load_url(urlunsplit((address.scheme, address.netloc, "/compact", "", address.fragment)))
         win.events.loaded.wait(LOAD_S)
@@ -123,12 +124,14 @@ class Compact:
         and which way it slid in from (1 from the left, -1 from the right)."""
         from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
+        from mibo.window.pet import PET_FIGURE, PET_SIZE  # noqa: PLC0415 cycle
+
         owner = self.owner
         box, scale = wintypes.RECT(), owner._pet_scale
         owner._user32.GetWindowRect(owner._pet_hwnd, ctypes.byref(box))
         x0, _, x1, y1 = (round(v * scale) for v in owner._outline)
-        fx = box.right - box.left - round(w.pet.PET_SIZE[0] * scale) if owner._card == "left" else 0
-        fy = box.bottom - box.top - round(w.pet.PET_FIGURE[1] * scale)
+        fx = box.right - box.left - round(PET_SIZE[0] * scale) if owner._card == "left" else 0
+        fy = box.bottom - box.top - round(PET_FIGURE[1] * scale)
         left, right, feet = box.left + fx + x0, box.left + fx + x1, box.top + fy + y1
         wide, high, gap = round(SIZE[0] * scale), round(SIZE[1] * scale), round(GAP * scale)
         area = Screen.FromHandle(owner._pet.native.Handle).WorkingArea
@@ -157,7 +160,7 @@ class Compact:
 
             def place() -> None:
                 # Its page rested while it was put away (away): it wakes before its window shows.
-                w.winforms.wake(form.browser.webview)
+                winforms.wake(form.browser.webview)
                 x, y, wide, high, side = self._spot()
                 slide = round(SLIDE * owner._pet_scale) * side if moving else 0
                 spot.update(x=x, y=y, slide=slide)

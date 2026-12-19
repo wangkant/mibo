@@ -1,6 +1,7 @@
 """Run without a console (pythonw, a packaged shell), the app starts console programs with no window of their own:
-every process start in the process passes through one place (consoles.hush), the app's and its libraries', and no
-start in mibo/ goes around it."""
+every start through subprocess or _winapi, the app's and its libraries', passes through one place (consoles.hush).
+The scan of mibo/ looks for starts that go around subprocess and _winapi (os.system, os.spawn*, os.exec*,
+Windows' CreateProcess* and WinExec called directly) and for the flag hush adds named again."""
 from __future__ import annotations
 
 import ast
@@ -73,17 +74,54 @@ def test_the_package_hushes_itself_when_it_is_imported_without_a_console(tmp_pat
     assert out.read_text() == f"[{NO_WINDOW}]"
 
 
-def test_no_start_in_the_package_goes_around_createprocess_or_sets_the_flag_itself() -> None:
+def _starts_around_hush(tree: ast.AST) -> list[tuple[int, str]]:
+    """Each start in `tree` that consoles.hush does not cover, or that names the flag hush already adds: (line, why)."""
     found = []
-    for path in sorted(PACKAGE.rglob("*.py")):
-        where = path.relative_to(PACKAGE.parent).as_posix()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call):
-                continue
-            name = ast.unparse(node.func)
-            if any(name == a or name.startswith(a) or name.endswith("." + a) for a in AROUND):
-                found.append(f"{where}:{node.lineno} {name}")
-            flags = next((k.value for k in node.keywords if k.arg == "creationflags"), None)
-            if flags is not None and ("CREATE_NO_WINDOW" in ast.unparse(flags) or str(NO_WINDOW) in ast.unparse(flags)):
-                found.append(f"{where}:{node.lineno} sets CREATE_NO_WINDOW itself")
-    assert found == [], "start processes with subprocess or asyncio, which consoles.hush covers"
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = ast.unparse(node.func)
+        if any(name == a or name.startswith(a) or name.endswith("." + a) for a in AROUND):
+            found.append((node.lineno, f"{name} goes around CreateProcess in _winapi"))
+        elif "CreateProcess" in name.rsplit(".", 1)[-1] and not name.endswith("_winapi.CreateProcess") and not any(
+                "CREATE_NO_WINDOW" in ast.unparse(a) for a in (*node.args, *(k.value for k in node.keywords))):
+            # Windows' own CreateProcess* is not hushed: a start through it asks for no window itself.
+            found.append((node.lineno, f"{name} starts a process without CREATE_NO_WINDOW"))
+        flags = next((k.value for k in node.keywords if k.arg == "creationflags"), None)
+        if flags is not None and ("NO_WINDOW" in ast.unparse(flags) or str(NO_WINDOW) in ast.unparse(flags)):
+            found.append((node.lineno, "sets the flag consoles.hush already adds"))
+    return found
+
+
+def test_no_start_in_the_package_goes_around_hush_or_sets_its_flag_again() -> None:
+    found = [f"{path.relative_to(PACKAGE.parent).as_posix()}:{line} {why}"
+             for path in sorted(PACKAGE.rglob("*.py"))
+             for line, why in _starts_around_hush(ast.parse(path.read_text(encoding="utf-8")))]
+    assert found == [], found
+
+
+def test_the_scan_finds_each_start_that_could_open_a_console_window_or_names_the_flag_twice() -> None:
+    caught = textwrap.dedent("""
+        subprocess.run(["ffmpeg"], creationflags=consoles.NO_WINDOW)
+        subprocess.Popen(["node"], creationflags=subprocess.CREATE_NO_WINDOW | 0x200)
+        os.system("dir")
+        k32.CreateProcessAsUserW(token, None, line, None, None, True, CREATE_SUSPENDED, None, None, s, i)
+        advapi.CreateProcessWithTokenW(token, 0, None, line, 0, None, None, s, i)
+        os.spawnl(os.P_NOWAIT, "cmd")
+        k32.WinExec(b"cmd", 1)
+    """)
+    passed = textwrap.dedent("""
+        subprocess.run(["ffmpeg"], capture_output=True)
+        subprocess.Popen(["node"], creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        k32.CreateProcessAsUserW(token, None, line, None, None, True, CREATE_SUSPENDED | CREATE_NO_WINDOW, None)
+        _winapi.CreateProcess(None, "cmd", None, None, False, 0, None, None, None)
+    """)
+    found = sorted(_starts_around_hush(ast.parse(caught)))
+    assert [line for line, _ in found] == [2, 3, 4, 5, 6, 7, 8]
+    # One case of each kind, for its own reason: by name, by prefix, by attribute, Windows' own, the flag again.
+    assert found[2][1] == "os.system goes around CreateProcess in _winapi"
+    assert found[5][1] == "os.spawnl goes around CreateProcess in _winapi"
+    assert found[6][1] == "k32.WinExec goes around CreateProcess in _winapi"
+    assert found[3][1] == "k32.CreateProcessAsUserW starts a process without CREATE_NO_WINDOW"
+    assert found[0][1] == "sets the flag consoles.hush already adds"
+    assert _starts_around_hush(ast.parse(passed)) == []

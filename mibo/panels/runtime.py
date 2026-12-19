@@ -13,7 +13,7 @@ from mibo.model import usage
 from mibo.panels.look import pet_figure
 from mibo.panels.page import WINDOW_HEADER
 from mibo.store.appfiles import app_settings, save_app_settings
-from mibo.window import ACTIONS
+from mibo.window.app import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
 ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailable", "update_unsupported",

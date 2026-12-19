@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from mibo import consoles, guards
+from mibo import guards
 from mibo.model import context
 from mibo.shell import office
 from mibo.shell.acts import Act
@@ -525,10 +525,10 @@ def picture(path: str) -> tuple[str, str] | None:
         return None
     kind, frames, flat = opened
     from mibo.see.frame import b64, fit  # noqa: PLC0415 start
-    stat = os.stat(path)
+    info = os.stat(path)
     shown, k = fit(flat, PICTURE_EDGE)
     what = (f"{os.path.basename(path)} is a picture: {kind}, {flat.size[0]} x {flat.size[1]} pixels, "
-            f"{size(stat.st_size)}, last changed {time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}"
+            f"{size(info.st_size)}, last changed {time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}"
             + (f", an animation of {frames} frames (the first is shown)" if frames > 1 else "")
             + (f", shown at {shown.size[0]} x {shown.size[1]}" if k < 1 else "") + ".")
     return what, b64(shown, "JPEG", quality=80)
@@ -557,10 +557,10 @@ def _shown_bytes(data: bytes) -> str | None:
 
 
 def _ffmpeg(program: str, *args: str) -> bytes | None:
-    """What ffmpeg or ffprobe printed for `args`, in no window; None when it failed or took too long."""
+    """What ffmpeg or ffprobe printed for `args`, in no window (consoles.hush); None when it failed or took too long."""
     try:
         done = subprocess.run([program, "-v", "error", *args], stdin=subprocess.DEVNULL,
-                              capture_output=True, timeout=_FFMPEG_S, creationflags=consoles.NO_WINDOW)
+                              capture_output=True, timeout=_FFMPEG_S)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -572,9 +572,9 @@ def video(path: str) -> tuple[str, list[str]] | None:
     for any other file."""
     if os.path.splitext(path)[1].lower() not in VIDEO_KINDS or not os.path.isfile(path):
         return None
-    stat = os.stat(path)
-    what = (f"{os.path.basename(path)} is a video: {kind_of(path)}, {size(stat.st_size)}, last changed "
-            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}")
+    info = os.stat(path)
+    what = (f"{os.path.basename(path)} is a video: {kind_of(path)}, {size(info.st_size)}, last changed "
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}")
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         return (f"{what}. Its pictures cannot be taken here: ffmpeg is not installed on this computer. Attached to "
@@ -634,11 +634,11 @@ _DOCS: dict[tuple[str, int, int], list[str]] = {}
 _DOCS_LOCK = threading.Lock()
 
 
-def _document_text(path: str, stat: os.stat_result) -> list[str] | str | None:
+def _document_text(path: str, info: os.stat_result) -> list[str] | str | None:
     """`pdf_lines` or `document_lines` of the file at `path`, kept until the file changes: a long document is read
     in parts ("read again with offset N"), and each part would extract the whole of it again. The lines kept are
     never changed by a reader, only sliced."""
-    key = (norm(path), stat.st_mtime_ns, stat.st_size)
+    key = (norm(path), info.st_mtime_ns, info.st_size)
     with _DOCS_LOCK:
         kept = _DOCS.get(key)
     if kept is not None:
@@ -658,9 +658,9 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
         return f"{path} is a folder, not a file: list it with list_files.", [], None
     if not os.path.isfile(path):
         return f"{MISSING}file {path}. List the folder with list_files to see what is there.", [], None
-    stat = os.stat(path)
+    info = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
-    lines = _document_text(path, stat)
+    lines = _document_text(path, info)
     if isinstance(lines, str):
         return lines, [], None
     how, held = "", {}
@@ -676,8 +676,8 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
             # UTF-16 is cut at TEXT_MAX as it was: its line end is two bytes, and the cut above falls between them.
             text = decode(data[:TEXT_MAX])
         if text is None:
-            return (f"{os.path.basename(path)} is not text: a {kind_of(path)} of {size(stat.st_size)}, last changed "
-                    f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}. open with show true opens it "
+            return (f"{os.path.basename(path)} is not text: a {kind_of(path)} of {size(info.st_size)}, last changed "
+                    f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}. open with show true opens it "
                     "in its own program."), [], None
         cells = notebook_lines(text[0]) if path.lower().endswith(".ipynb") and len(data) <= TEXT_MAX else None
         if cells:
@@ -691,10 +691,10 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     # As Claude Code's Read: "Reading an empty file returns a notice that the file exists but its contents are empty,
     # and an `offset` past the last line returns a notice giving the file's line count" (tools reference).
     if not total:
-        return (f"{path} exists, but {'it holds no text' if stat.st_size else 'its contents are empty'} "
-                f"({size(stat.st_size)}{how})."), [], (1, 0, 0)
+        return (f"{path} exists, but {'it holds no text' if info.st_size else 'its contents are empty'} "
+                f"({size(info.st_size)}{how})."), [], (1, 0, 0)
     if offset > total:
-        return (f"{path} has {total} line{'s' if total != 1 else ''} ({size(stat.st_size)}{how}), so offset {offset} "
+        return (f"{path} has {total} line{'s' if total != 1 else ''} ({size(info.st_size)}{how}), so offset {offset} "
                 f"is past its end: read it with an offset from 1 to {total}."), [], None
     start = max(1, offset)
     chosen = lines[start - 1:start - 1 + max(1, min(limit, READ_MAX))]
@@ -706,9 +706,9 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
             break
         body.append(row)
     end = start + len(body) - 1
-    head = f"{path} ({size(stat.st_size)}{how}; lines {start}-{end} of {total})"
+    head = f"{path} ({size(info.st_size)}{how}; lines {start}-{end} of {total})"
     more = f"\n[{total - end} more lines: read again with offset {end + 1}]" if end < total else ""
-    span = (start, end, total) if stat.st_size <= TEXT_MAX else None
+    span = (start, end, total) if info.st_size <= TEXT_MAX else None
     return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
 
@@ -756,9 +756,9 @@ def _named(name: str, pattern: str) -> bool:
         fnmatch.fnmatch(name, part.strip()) for part in re.split(r"[;,]", pattern) if part.strip())
 
 
-def _online_only(stat: os.stat_result) -> bool:
+def _online_only(info: os.stat_result) -> bool:
     """Whether a file is a cloud placeholder whose contents are not on this computer (_ONLINE_ONLY)."""
-    return bool(getattr(stat, "st_file_attributes", 0) & _ONLINE_ONLY)
+    return bool(getattr(info, "st_file_attributes", 0) & _ONLINE_ONLY)
 
 
 def _listed_file(path: str, places, keys: bool) -> str:
@@ -767,9 +767,9 @@ def _listed_file(path: str, places, keys: bool) -> str:
     name = os.path.basename(path)
     if places.blocked(norm(path), False, kept=True) and not (keys and key_name(name.lower())):
         return f"{path} is a file: read it with read_file."
-    stat = os.stat(path)
+    info = os.stat(path)
     return (f"{path} is a file, not a folder (read_file reads it). As {os.path.dirname(path)} lists it:\n"
-            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(stat.st_mtime))}  {size(stat.st_size):>9}  {name}")
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}  {size(info.st_size):>9}  {name}")
 
 
 def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name") -> str:
@@ -793,24 +793,24 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             continue
         if pattern and is_dir and recursive:
             continue
-        stat = entry.stat(follow_symlinks=False)
+        info = entry.stat(follow_symlinks=False)
         if link:
-            rows.append((entry.path, 0, stat.st_mtime, "link"))
+            rows.append((entry.path, 0, info.st_mtime, "link"))
         elif is_dir and recursive:
-            rows.append((entry.path, 0, stat.st_mtime, "folder"))
+            rows.append((entry.path, 0, info.st_mtime, "folder"))
         elif is_dir and time.monotonic() > until:
             # Reached after the time for totals: named with no size, which is not counted, rather than as empty.
             unsized += 1
-            rows.append((entry.path, None, stat.st_mtime, "folder, size not counted"))
+            rows.append((entry.path, None, info.st_mtime, "folder, size not counted"))
         elif is_dir:
             # Each folder's total, walked within what is left of one budget for the whole listing.
             count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until)
             budget -= count + 1
             partly += cut_here
-            rows.append((entry.path, total, stat.st_mtime,
+            rows.append((entry.path, total, info.st_mtime,
                          f"folder, {'at least ' if cut_here else ''}{count} files"))
         else:
-            rows.append((entry.path, stat.st_size, stat.st_mtime, ""))
+            rows.append((entry.path, info.st_size, info.st_mtime, ""))
     # By size, a folder whose size was not counted goes first: it is not known to be small.
     key = {"size": lambda r: (r[1] is not None, -(r[1] or 0)),
            "date": lambda r: -r[2]}.get(sort, lambda r: r[0].lower())
@@ -840,18 +840,18 @@ def nothing(out: str) -> bool:
     return out.startswith(MISSING) or out.endswith(("\n" + EMPTY, NO_HITS))
 
 
-def _one_file_lines(path: str, stat: os.stat_result) -> list[str] | str:
+def _one_file_lines(path: str, info: os.stat_result) -> list[str] | str:
     """The lines of the one file a search was given, as `read` takes them (a PDF's and a document's text, kept by
     `_document_text`); or why it has none to search, for the model. A file kept online only is never opened."""
-    if _online_only(stat):
+    if _online_only(info):
         return "it is kept online only, not on this computer, so only its name was looked at."
-    lines = _document_text(path, stat)
+    lines = _document_text(path, info)
     if isinstance(lines, str):
         return "its text could not be read. " + lines
     if lines is not None:
         return lines
-    if stat.st_size > TEXT_MAX:
-        return f"it is {size(stat.st_size)}, larger than the 10 MB searched as text; only its name was looked at."
+    if info.st_size > TEXT_MAX:
+        return f"it is {size(info.st_size)}, larger than the 10 MB searched as text; only its name was looked at."
     try:
         with open(path, "rb") as f:
             decoded = decode(f.read())
@@ -890,17 +890,17 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "") -> s
             hits.add(entry.path)
             if len(found) < SEARCH_ROWS:
                 found.append(f"{os.path.relpath(entry.path, path)}: (the name holds it)")
-        stat = entry.stat(follow_symlinks=False)
+        info = entry.stat(follow_symlinks=False)
         if only:
-            lines = _one_file_lines(entry.path, stat)
+            lines = _one_file_lines(entry.path, info)
             if isinstance(lines, str):
                 unsearched = lines
                 continue
             files += 1
-        elif _online_only(stat):
+        elif _online_only(info):
             away += 1
             continue
-        elif stat.st_size > TEXT_MAX:
+        elif info.st_size > TEXT_MAX:
             continue
         else:
             files += 1

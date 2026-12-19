@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from harness.window import stand_in_webview
 
-from mibo import window
+from mibo.window import app as window
 from mibo.window import native, winforms
 
 

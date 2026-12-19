@@ -191,9 +191,9 @@ def _page_words(page: dict, question: str, room: int, args: dict) -> str:
     if listed:
         return f"{page.get('title', '')}\n{page['url']}\n\n{listed}"
     body = "\n\n".join(t for t in (page.get("description"), page.get("text")) if t)
-    given, note = pagetext.give(body, question, room - pagetext.tokens(f"{page.get('title', '')}\n{page['url']}"),
+    fitted, note = pagetext.give(body, question, room - pagetext.tokens(f"{page.get('title', '')}\n{page['url']}"),
                                 *_part(args))
-    return f"{page.get('title', '')}\n{page['url']}\n\n{given}\n\n({note})"
+    return f"{page.get('title', '')}\n{page['url']}\n\n{fitted}\n\n({note})"
 
 
 # Items one find_on_site gives the model, the site's own list first, and fewer than which the find is thin.
@@ -376,9 +376,9 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
         lookups.took("\n".join(links))
         today.read_in_chat(agent, final, title, text, time.time())
         from mibo.web import pagetext  # noqa: PLC0415 start: off the window path
-        given, note = pagetext.give(text, lookups.said, page_room(agent) - pagetext.tokens(f"{title}\n{final}"),
+        fitted, note = pagetext.give(text, lookups.said, page_room(agent) - pagetext.tokens(f"{title}\n{final}"),
                                     *_part(args))
-        return fence_pages(f"{title}\n{final}\n\n{given}\n\n({note})")
+        return fence_pages(f"{title}\n{final}\n\n{fitted}\n\n({note})")
     # The rest reach the app's own browser: their time is not the turn's.
     lookups.away_since = time.monotonic()
     try:

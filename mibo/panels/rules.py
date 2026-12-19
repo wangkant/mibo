@@ -80,13 +80,13 @@ class Page:
         return any(_rank(self.grants.decision(norm(key), write, after)) > _rank(
             self.grants.decision(norm(key), write, before)) for write in (False, True))
 
-    def _put(self, row: dict, own_page: bool, before: str) -> str:
+    def _put(self, row: dict, mine: bool, before: str) -> str:
         """Keeps `row` in place of a row that said `before`; the error, or ""."""
         if row["decision"] not in DECISIONS:
             return "rules_invalid"
         kind = row["kind"]
         wider = self._opens(row["key"], row) if kind == "folder" else _rank(row["decision"]) > _rank(before)
-        if wider and not own_page:
+        if wider and not mine:
             return "local_only"
         if kind == "folder":
             why = self.grants.set_folder(row["key"], row["decision"], row.get("access") == "read")
@@ -100,7 +100,7 @@ class Page:
         self.table.put({k: v for k, v in row.items() if k not in ("id", "at", "own")} | {"by": "settings"})
         return ""
 
-    def add(self, payload: dict, own_page: bool) -> str:
+    def add(self, payload: dict, mine: bool) -> str:
         kind, key, decision = payload.get("kind"), payload.get("key"), payload.get("decision")
         if kind not in ADDED or not isinstance(key, str) or not key.strip() or len(key) > KEY_MAX:
             return "rules_invalid"
@@ -124,9 +124,9 @@ class Page:
         else:
             return "program_invalid"
         same = next((r for r in self.table.rows(kind) if _same(r, row)), None)
-        return self._put(row, own_page, same["decision"] if same else "")
+        return self._put(row, mine, same["decision"] if same else "")
 
-    def change(self, payload: dict, own_page: bool) -> str:
+    def change(self, payload: dict, mine: bool) -> str:
         """{id, decision[, access]} for a row, or {kind: "folder", key, decision[, access]} for an own folder's
         default row."""
         decision = payload.get("decision")
@@ -136,20 +136,20 @@ class Page:
                     fold(payload["key"]) not in self.own()):
                 return "rules_invalid"
             row = {"kind": "folder", "key": payload["key"], "decision": decision}
-            return self._put(row | ({"access": access} if access else {}), own_page, "allow")
+            return self._put(row | ({"access": access} if access else {}), mine, "allow")
         row = next((r for r in self.table.rows() if r["id"] == payload["id"]), None)
         if row is None:
             return "rules_gone"
         new = {k: v for k, v in row.items() if k != "access"} | {"decision": decision} | (
             {"access": access} if row["kind"] == "folder" and access else {})
-        return self._put(new, own_page, row["decision"])
+        return self._put(new, mine, row["decision"])
 
-    def remove(self, ident, own_page: bool) -> str:
+    def remove(self, ident, mine: bool) -> str:
         row = next((r for r in self.table.rows() if r["id"] == ident), None)
         if row is None:
             return "rules_gone"
         wider = self._opens(row["key"], None) if row["kind"] == "folder" else _rank("") > _rank(row["decision"])
-        if wider and not own_page:
+        if wider and not mine:
             return "local_only"
         self.table.drop(lambda r: r["id"] == ident)
         return ""

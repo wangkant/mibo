@@ -141,7 +141,7 @@ def mount(app, workspace, body) -> None:
         return state(workspace)
 
     @app.get("/api/usage")
-    async def usage(fresh: int = 0):
+    async def usage_view(fresh: int = 0):
         return await spend.view(workspace.home, workspace.config(), fresh=bool(fresh))
 
     @app.post("/api/usage/limit")

@@ -1,0 +1,139 @@
+"""`mibo start` up to the point where the app is needed: whether it already runs for this home, decided before the
+app loads. A second start brings the first one's window to the front and ends; a first start hands the home's lock
+it took to welcome.main, as a second lock on the same file in one process fails on Windows."""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import traceback
+import webbrowser
+from collections.abc import Callable
+from pathlib import Path
+from typing import TextIO
+from urllib.parse import urlsplit
+
+import httpx
+
+from mibo import home as homes
+from mibo.store.appfiles import TOKEN_HEADER, page_info, read_json
+from mibo.store.homeperms import secure_home
+from mibo.store.storage import FileLock, LockUnavailable
+from mibo.text import i18n
+
+# Seconds a start after a restore or a reset waits for the app before it to close.
+RESTART_WAIT_S = 60
+
+
+def parser(prog: str, lang: str) -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog=prog, description=i18n.t("start.about", lang))
+    p.add_argument("--browser", action="store_true", help=i18n.t("start.browser", lang))
+    p.add_argument("--no-browser", action="store_true", help=i18n.t("start.noBrowser", lang))
+    p.add_argument("--background", action="store_true", help=i18n.t("start.background", lang))
+    p.add_argument("--port", type=int, default=0, help=i18n.t("start.port", lang))
+    # Started by the app itself after a restore or a reset: it waits for the one before to close.
+    p.add_argument("--restart", action="store_true", help=argparse.SUPPRESS)
+    return p
+
+
+def take(home: Path, restart: bool) -> FileLock | None:
+    """The home's lock, held from here on; None when another start holds it."""
+    lock = FileLock(page_info(home).with_suffix(".lock"), timeout=RESTART_WAIT_S if restart else 0)
+    try:
+        lock.acquire()
+    except LockUnavailable:
+        return None
+    return lock
+
+
+def output(desktop: Path) -> tuple[TextIO | None, Callable[[str], int]]:
+    """This start's log and its refusal. Started by pythonw, as the shortcut does, there is no terminal: sentences go
+    to app.log and a refusal to a dialog too."""
+    log = None
+    if sys.stdout is None or sys.stderr is None:
+        desktop.mkdir(parents=True, exist_ok=True)
+        # Appended: a second start must not empty the log of the one running.
+        log = sys.stdout = sys.stderr = (desktop / "app.log").open("a", encoding="utf-8", buffering=1)
+        # What the app did, in its own lines (calls by name and outcome, never their content), beside the
+        # warnings: with no terminal this file is the only record of a turn (Python's logging to a stream).
+        logging.basicConfig(stream=log, format="%(asctime)s %(levelname)s %(message)s")
+        logging.getLogger("agent").setLevel(logging.INFO)
+
+    def refuse(text: str) -> int:
+        print(text, flush=True)
+        if log:
+            from mibo.window import app  # noqa: PLC0415 start
+            app.alert(text)
+        return 1
+
+    return log, refuse
+
+
+def broken(desktop: Path, lang: str) -> int:
+    """An error in a start with no terminal: its traceback in app.log, and a dialog that names the log."""
+    from mibo.window import app  # noqa: PLC0415 start
+
+    traceback.print_exc()
+    app.alert(i18n.t("cli.broken", lang, log=desktop / "app.log"))
+    return 1
+
+
+def show(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str) -> int:
+    """Another start holds the home: its window comes to the front, or its page opens in the browser."""
+    url = read_json(info).get("url", "")
+    if not url:
+        return refuse(i18n.t("start.starting", lang))
+    print(url, flush=True)
+    if not args.no_browser and (args.browser or not _raise_window(url)):
+        webbrowser.open(url)
+    return 0
+
+
+def _raise_window(url: str) -> bool:
+    """Ask the mibo already running to bring its window to the front."""
+    address = urlsplit(url)
+    if os.name == "nt":
+        import ctypes  # noqa: PLC0415 platform
+        # Windows lets a window take the foreground only when the process the
+        # person just started says it may.
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    try:
+        answer = httpx.post(f"{address.scheme}://{address.netloc}/api/show", json={}, timeout=5,
+                            trust_env=False,
+                            headers={TOKEN_HEADER: address.fragment.partition("token=")[2]})
+        return bool(answer.json().get("window"))
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
+    lang = i18n.lang()
+    args = parser(prog, lang).parse_args(argv)
+    home = homes.find_home()
+    # Before anything is written in it: app.log and welcome.json hold the page's token link.
+    secure_home(home)
+    desktop = home / "runtime" / "desktop"
+    # The words as given, as cli checked them before: an abbreviation of the flag does not count.
+    login = "--no-browser" not in (argv or [])
+    lock = None
+    try:
+        lock = take(home, args.restart)
+        if lock is not None:
+            from mibo.app import welcome  # noqa: PLC0415 start
+    except Exception:
+        if lock is not None:
+            lock.release()
+        # A lock that cannot be made or an install that does not import, which pythonw has nowhere to print.
+        if sys.stderr is not None:
+            raise
+        output(desktop)
+        return broken(desktop, lang)
+    if login:
+        # The app opening: start at sign-in is on by default, the first time. Only once the start is known to work.
+        from mibo.window import autostart  # noqa: PLC0415 start
+        autostart.first_run_soon(home)
+    if lock is None:
+        _log, refuse = output(desktop)
+        return show(args, page_info(home), refuse, lang)
+    return welcome.main(argv, prog, lock=lock)

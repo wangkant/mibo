@@ -616,7 +616,7 @@ class _Print:
     def control(self, tree: _Tree, n: dict, role: str, name: str, inside: str) -> None:
         """A control's line: `[id] kind [secret] "name" {hint} (form) = value states  options: …`, then what is
         under it, unless it is a list, a native field or a secret one."""
-        page, layout = self.page, tree.layout
+        page, tree_layout = self.page, tree.layout
         local, kids = n["backendDOMNodeId"], n.get("childIds") or []
         ident = tree.base + local
         near = self.context()
@@ -629,7 +629,7 @@ class _Print:
         states = _states(n)
         popup = next((c for c in map(tree.by_id.get, kids) if c and val(c.get("role")) == "MenuListPopup"), None)
         options = _options(tree, popup)
-        kind = layout["type"].get(local, "")
+        kind = tree_layout["type"].get(local, "")
         shown = ("select" if popup else "file" if role == "button" and value
                  else "textbox" if role == "generic" and prop(n, "editable")
                  else kind if kind not in ("", "range", "multiple") else role)
@@ -639,7 +639,7 @@ class _Print:
         page.last[ident] = (shown, name)
         page.near[ident] = near
         page.interactive += 1
-        hints = layout["hint"]
+        hints = tree_layout["hint"]
         hint = hints.get(local, "") if NAMELESS.match(name) and shown in ("button", "link", "generic") else ""
         if not hint and hints.get(local, "").endswith("· on") and shown in ("button", "link", "generic"):
             states = [*states, "on"]
@@ -648,7 +648,7 @@ class _Print:
             value = SECRET_MASK if value else ""
         elif tree.secret is None and not popup and value:
             value = SECRET_MASK
-        most = AREA_MAX if local in layout["area"] else VALUE_MAX
+        most = AREA_MAX if local in tree_layout["area"] else VALUE_MAX
         if not is_secret and tree.secret is not None and len(value) > most:
             page.values[ident] = value
         more = f" | … {len(options) - OPTIONS_MAX} more" if len(options) > OPTIONS_MAX else ""

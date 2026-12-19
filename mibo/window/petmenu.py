@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from mibo.window import petshot
 
 if TYPE_CHECKING:
-    from mibo.window import AppWindow
+    from mibo.window.app import AppWindow
 
 # The menu's colours in a light and a dark system theme (back, ink, hover, rule,
 # edge), and how round its hover and its corners are (px).

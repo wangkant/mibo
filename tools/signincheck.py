@@ -455,8 +455,8 @@ def main() -> int:
         home, key="stub", PAGE_PORT=base, AGENT_LANG="zh", PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME="Mibo",
         LLM_BASE_URL=f"http://127.0.0.1:{base + 4}/v1", LLM_MODEL="stub"))
 
-    from mibo import window as appwindow
     from mibo.store.appfiles import save_app_settings
+    from mibo.window import app as appwindow
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True, exist_ok=True)
     save_app_settings(desktop, toured=True, pet_shown=False)

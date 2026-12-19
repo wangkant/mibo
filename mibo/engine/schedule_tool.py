@@ -153,7 +153,7 @@ def offered(tools: list) -> list:
     if run is None:
         return tools
     allowed = _allowed(run)
-    return [t for t in tools if t["function"]["name"] in allowed] + [PROPOSE_TOOL]
+    return [tool for tool in tools if tool["function"]["name"] in allowed] + [PROPOSE_TOOL]
 
 
 async def standing(task: dict, action: dict, lang: str, ask, kept=()):

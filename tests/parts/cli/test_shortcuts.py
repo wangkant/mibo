@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mibo import window
+from mibo.window import app as window
 from mibo.window import shortcut
 
 on_windows = pytest.mark.skipif(not shortcut.WINDOWS, reason="PowerShell writes and removes .lnk files")

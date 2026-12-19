@@ -415,10 +415,10 @@ async def opens(agent, url: str, lookups) -> str:
         return ""
     run = run_of()
 
-    def asked(review: bool = False) -> dict:
-        return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 60 if review else 30,
+    def asked(for_review: bool = False) -> dict:
+        return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 60 if for_review else 30,
                     json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None,
-                          "review": review})
+                          "review": for_review})
     answer = None
     if credentials(url) != [] and not typed(url, [strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
         # Not in this turn's message (what a page or a file added to it aside): the chat's own record of what they

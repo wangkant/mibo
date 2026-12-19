@@ -201,21 +201,21 @@ PUSH_OVER = re.compile(r"^(?:-f|--force(?:-with-lease|-if-includes)?(?:=.*)?|-d|
 
 def _pushes_over(name: str) -> bool:
     """A git push, read as its act's name ("git push ..."), that forces, deletes or mirrors on the remote."""
-    words = name.split()
-    if not words or os.path.splitext(os.path.basename(words[0]))[0].lower() != "git" or "push" not in words:
+    tokens = name.split()
+    if not tokens or os.path.splitext(os.path.basename(tokens[0]))[0].lower() != "git" or "push" not in tokens:
         return False
-    return any(PUSH_OVER.match(w) for w in words[words.index("push") + 1:])
+    return any(PUSH_OVER.match(w) for w in tokens[tokens.index("push") + 1:])
 
 
 def _named_in(acts: list, parent: str, inside: list[str]) -> bool:
     """Every place `acts` name in `parent` lies in it itself, in none of the granted folders `inside` it, and is
     there or is made by them: no badly built path that meant one of those."""
-    places = [(p, a.write, a.wild or a.unresolved) for a in acts for p in a.paths]
-    places += [(a.dest, True, a.dest_unresolved) for a in acts if a.dest]
-    places = [(norm(p), made, vague) for p, made, vague in places if under(norm(p), norm(parent))]
-    return bool(places) and all(
+    named = [(p, a.write, a.wild or a.unresolved) for a in acts for p in a.paths]
+    named += [(a.dest, True, a.dest_unresolved) for a in acts if a.dest]
+    named = [(norm(p), made, vague) for p, made, vague in named if under(norm(p), norm(parent))]
+    return bool(named) and all(
         not vague and p != norm(parent) and not any(under(p, norm(f)) for f in inside) and (made or os.path.lexists(p))
-        for p, made, vague in places)
+        for p, made, vague in named)
 
 
 def _plain(path: str) -> str:
@@ -622,10 +622,10 @@ class Shell:
 
     def log(self, command: str, cwd: str, read_: reading.Reading | None, verdict: reading.Verdict | None,
             outcome: str, done: dict | None = None, said: dict | None = None, how: str = "",
-            review: dict | None = None) -> None:
+            reviewed: dict | None = None) -> None:
         self.grants.log({
             "command": command, "cwd": cwd, "outcome": outcome, **({"how": how} if how else {}),
-            **({"review": review} if review else {}),
+            **({"review": reviewed} if reviewed else {}),
             "kinds": sorted({a.kind for a in read_.acts}) if read_ else [],
             "action": verdict.action if verdict else "", "said": said or {},
             "why": [a.why for a in verdict.reasons][:6] if verdict else [],
@@ -939,14 +939,14 @@ class Shell:
                 context["how"] = "review"
             elif passed.decision == "refuse":
                 self.log(command, cwd, read_, verdict, "refused", said=asked_said, how="review",
-                         review=context["review"])
+                         reviewed=context["review"])
                 j.down[j.step] = {"status": "refused", "said": asked_said, "why": words.each(passed.line),
                                   "reasons": [passed.reason], "declined": passed.declined()}
                 return j.down[j.step], context
             elif passed.down == "again":
                 # The reviewer could not be reached, the first time this turn: not run and not a refusal; the model
                 # calls it once more (review.DOWN). A second outage this turn is asked below.
-                self.log(command, cwd, read_, verdict, "review_down", said=asked_said, review=context["review"])
+                self.log(command, cwd, read_, verdict, "review_down", said=asked_said, reviewed=context["review"])
                 return {"status": "review_down", "said": asked_said}, context
             elif passed.by == "review" and passed.decision == "ask" and job and job.get("op") == "delete":
                 # delete_files to the Recycle Bin that the review doubts is theirs to answer: left undone with no
@@ -962,7 +962,7 @@ class Shell:
                 # (safety/cardwait.py), and so is any step after a second outage of the reviewer this turn, and any the
                 # day's passes ran out for (review.PASSES_A_DAY: the card comes back).
                 self.log(command, cwd, read_, verdict, "not_passed", said=asked_said, how="review",
-                         review=context["review"])
+                         reviewed=context["review"])
                 return {"status": "not_passed", "said": asked_said, "reason": passed.reason,
                         "why": words.each(passed.line)}, context
         return None
@@ -982,7 +982,7 @@ class Shell:
                 if yes is False:
                     j.no.add(j.step)
                 status = "declined" if yes is False else "unanswered"
-                self.log(command, cwd, read_, verdict, status, said=asked_said, review=context.get("review"))
+                self.log(command, cwd, read_, verdict, status, said=asked_said, reviewed=context.get("review"))
                 return {"status": status, "said": asked_said, "asked": lines}, context
             # What was said in the chat must still be what runs: against the reader's first verdict's action, and this
             # step's deletes and overwrites.
@@ -1220,7 +1220,7 @@ class Shell:
             await asyncio.to_thread(self._moved_out, moves)
             changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"], (past or {}).get("destroyed"))
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran", done, said=context["said"],
-                     how=context["how"], review=context.get("review"))
+                     how=context["how"], reviewed=context.get("review"))
             return {"status": "done", "said": context["said"], "asked": context["how"] in PRESSED, "how": context["how"],
                     "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
                         _came_in, context["read"]), **done, **({"past_bin": past} if past else {}),
@@ -1412,7 +1412,7 @@ class Shell:
                 said = words.in_each("deleteOutcome", moved=moved, gone=gone, left=left)
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
                      {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
-                     said=said, how=context["how"], review=context.get("review"))
+                     said=said, how=context["how"], reviewed=context.get("review"))
             mark("done")
             if look_at and job["op"] in ("write", "edit") and os.path.splitext(job["path"])[1].lower() in look.KINDS:
                 # A deck or a document made or changed comes back with pictures of it, as the panel draws it, for the
@@ -1485,7 +1485,7 @@ class Shell:
         if sys.platform != "win32":
             return None
         kept = guards.keeper(self.home).view()
-        places = [row for row in kept["places"] if row["why"] != "app"]
+        kept_places = [row for row in kept["places"] if row["why"] != "app"]
         hardening = netguard.state(self.desktop)
         return {"level": limit_level(kept["on"], hardening["on"]), "guards": kept["on"],
-                "failed": [row["path"] for row in places if row["failed"]], "hardening": hardening}
+                "failed": [row["path"] for row in kept_places if row["failed"]], "hardening": hardening}

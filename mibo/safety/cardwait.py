@@ -112,13 +112,14 @@ def reviewed_risk(kind: str, verdict) -> str:
     return risk_of(kind)
 
 
-def reaches(answered: str, step: str) -> bool:
+def reaches(answered_risk: str, step: str) -> bool:
     """How far one yes reaches in the rest of its turn: a step of the risk that was answered, and every ordinary step;
     never a costly step, a widening or a scheduled task, which are asked each time, and nothing from a yes to a
     scheduled task. The one place that boundary is drawn, as in Claude in Chrome, which carries out an approved plan
     "but will still check with you before other sensitive actions"
     (support.claude.com/en/articles/12902446-claude-in-chrome-permissions-guide)."""
-    return step not in guards.alone() | PLAIN_ALONE and answered not in PLAIN_ALONE and step in (answered, "act")
+    return (step not in guards.alone() | PLAIN_ALONE and answered_risk not in PLAIN_ALONE
+            and step in (answered_risk, "act"))
 
 
 # What each turn asked and what a yes said, by (conversation, the turn's token), until the turn's record takes it
@@ -167,7 +168,7 @@ class Asking:
 
     def carried(self, turn: tuple, risk: str) -> bool:
         # A record with no turn token (written before the turn's first step) carries nothing.
-        return bool(turn[1]) and any(reaches(answered, risk) for answered in self.said.get(turn, ()))
+        return bool(turn[1]) and any(reaches(answered_risk, risk) for answered_risk in self.said.get(turn, ()))
 
     def yes_given(self, turn: tuple, risk: str) -> None:
         if risk in guards.alone() | PLAIN_ALONE:

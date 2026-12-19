@@ -88,25 +88,25 @@ class ReadingPane:
         self._send(self._finish())
         self._reading = {"url": address, "title": "", "id": "", "s": 0.0, "since": None, "begun": False,
                          "secret": self.private, "facts": None, "at": time.time()}
-        reading = self._reading
-        threading.Thread(target=self._look_up, args=(reading,), name="mibo-browser", daemon=True).start()
+        visit = self._reading
+        threading.Thread(target=self._look_up, args=(visit,), name="mibo-browser", daemon=True).start()
 
-    def _look_up(self, reading: dict) -> None:
-        ident = self.find(reading["url"])
+    def _look_up(self, visit: dict) -> None:
+        ident = self.find(visit["url"])
         if ident:
-            self.ui(lambda: self._found(reading, ident))
+            self.ui(lambda: self._found(visit, ident))
 
-    def _found(self, reading: dict, ident: str) -> None:
-        if reading is self._reading:
-            reading["id"] = ident
+    def _found(self, visit: dict, ident: str) -> None:
+        if visit is self._reading:
+            visit["id"] = ident
 
-    def _check_secret(self, reading: dict) -> None:
+    def _check_secret(self, visit: dict) -> None:
         """A password field on the page makes it a sign-in page: never kept. Asked again on each tick."""
         task = run_script(self._core, SECRET_SCRIPT)
 
         def heard() -> None:
             if script_answer(task, 10) == "true":
-                reading["secret"] = True
+                visit["secret"] = True
         threading.Thread(target=heard, name="mibo-browser", daemon=True).start()
 
     def _resized(self, sender, args) -> None:
@@ -119,41 +119,41 @@ class ReadingPane:
     def _count(self) -> None:
         """Count from now, while the page shows in front."""
         from System.Windows.Forms import Form, FormWindowState  # noqa: PLC0415 platform
-        reading, form = self._reading, self.form
-        if (reading is None or not reading["begun"] or reading["since"] is not None or self._view is None
+        visit, form = self._reading, self.form
+        if (visit is None or not visit["begun"] or visit["since"] is not None or self._view is None
                 or self._quieted or self._hidden or not form.Visible
                 or form.WindowState == FormWindowState.Minimized
                 or Form.ActiveForm is None or not Form.ActiveForm.Equals(form)):
             return
-        reading["since"] = time.monotonic()
+        visit["since"] = time.monotonic()
         self._timer.Start()
 
     def _count_read(self) -> None:
         """Add the time since the last look, not counting what went past a minute without input. Named apart
         from the pane's own _settle (its pages resting), which once shadowed it and no reading time was counted."""
-        reading = self._reading
-        if reading is None or reading["since"] is None:
+        visit = self._reading
+        if visit is None or visit["since"] is None:
             return
         now = time.monotonic()
         last_input = now - _idle_s()
-        reading["s"] += max(0.0, min(now, last_input + IDLE_S) - reading["since"])
-        reading["since"] = now
+        visit["s"] += max(0.0, min(now, last_input + IDLE_S) - visit["since"])
+        visit["since"] = now
 
     def _tick(self, sender, args) -> None:
         self._count_read()
-        reading = self._reading
-        if reading is None or self._core is None or not reading["begun"]:
+        visit = self._reading
+        if visit is None or self._core is None or not visit["begun"]:
             return
-        self._check_secret(reading)
-        if reading["facts"] is None and reading["s"] >= browsed.ITEM_S and not reading["secret"] and not self.private:
+        self._check_secret(visit)
+        if visit["facts"] is None and visit["s"] >= browsed.ITEM_S and not visit["secret"] and not self.private:
             # Read long enough to become an Item: what it is, read off the page once.
-            reading["facts"] = {}
+            visit["facts"] = {}
             task = run_script(self._core, facts_script())
 
             def heard() -> None:
                 raw = script_answer(task, 10)
                 with contextlib.suppress(ValueError, TypeError):
-                    reading["facts"] = page_of(reading["url"], json.loads(raw))
+                    visit["facts"] = page_of(visit["url"], json.loads(raw))
             threading.Thread(target=heard, name="mibo-browser", daemon=True).start()
 
     def _pause(self) -> None:
@@ -166,12 +166,12 @@ class ReadingPane:
         """The reading ends: the row to hand over, or None for a private or a sign-in page, or for a glance at
         anything but a find (a find's glance is handed over: the recommender learns from it)."""
         self._pause()
-        reading, self._reading = self._reading, None
-        if (reading is None or (reading["s"] < READ_MIN_S and not reading["id"]) or reading["secret"] or self.private
-                or not browsed.web(reading["url"]) or browsed.secret(reading["url"])):
+        visit, self._reading = self._reading, None
+        if (visit is None or (visit["s"] < READ_MIN_S and not visit["id"]) or visit["secret"] or self.private
+                or not browsed.web(visit["url"]) or browsed.secret(visit["url"])):
             return None
-        return {"url": reading["url"], "title": reading["title"], "s": round(reading["s"], 1),
-                "at": reading["at"], "id": reading["id"], "facts": reading["facts"] or {}}
+        return {"url": visit["url"], "title": visit["title"], "s": round(visit["s"], 1),
+                "at": visit["at"], "id": visit["id"], "facts": visit["facts"] or {}}
 
     def _send(self, sent: dict | None) -> None:
         if sent:

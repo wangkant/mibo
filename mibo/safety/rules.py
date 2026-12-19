@@ -52,8 +52,8 @@ def _lock(path: Path) -> threading.RLock:
         return _LOCKS.setdefault(os.path.normcase(str(path)), threading.RLock())
 
 
-def _stamp(stat: os.stat_result) -> tuple[int, int, int]:
-    return stat.st_ino, stat.st_mtime_ns, stat.st_size
+def _stamp(info: os.stat_result) -> tuple[int, int, int]:
+    return info.st_ino, info.st_mtime_ns, info.st_size
 
 
 def strongest(decisions: Iterable[str]) -> str:
@@ -135,8 +135,8 @@ class Rules:
     def _load(self) -> list[dict]:
         seen = _READ.get(self.path)
         try:
-            stat = os.stat(self.path)
-            if seen is not None and seen[0] == _stamp(stat):
+            info = os.stat(self.path)
+            if seen is not None and seen[0] == _stamp(info):
                 return [dict(row) for row in seen[1]]
             data = self._read()
         except FileNotFoundError:
@@ -153,7 +153,7 @@ class Rules:
         except (ValueError, KeyError, TypeError):
             return self._set_aside(data)
         rows = [row for row in map(valid, rows) if row]
-        _READ[self.path] = (_stamp(stat), rows)
+        _READ[self.path] = (_stamp(info), rows)
         return [dict(row) for row in rows]
 
     def _set_aside(self, data: bytes) -> list[dict]:

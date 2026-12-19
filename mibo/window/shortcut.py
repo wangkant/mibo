@@ -11,8 +11,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from mibo import window
-
 WINDOWS = os.name == "nt"
 LINK = "Mibo.lnk"
 # Where each kind of link lives; Startup is the one that runs at sign-in.
@@ -90,6 +88,8 @@ def script(home: Path, *, remove: bool = False, folders: list[Path] | None = Non
         return (f"foreach ($folder in {where}) {{ if (-not $folder) {{ continue }}; "
                 f"$path = Join-Path $folder {_quoted(LINK)}; "
                 f"if (Test-Path -LiteralPath $path) {{ Remove-Item -LiteralPath $path -Force -ErrorAction Stop }} }}")
+    from mibo.window import app  # noqa: PLC0415 start
+
     program, arguments = target(home)
     if kinds == LOGIN:
         arguments = _arguments(arguments, "startup")
@@ -101,7 +101,7 @@ def script(home: Path, *, remove: bool = False, folders: list[Path] | None = Non
         f"  $link.TargetPath = {_quoted(program)}",
         f"  $link.Arguments = {_quoted(arguments)}",
         f"  $link.WorkingDirectory = {_quoted(home)}",
-        f"  $link.IconLocation = {_quoted(window.icon())}",
+        f"  $link.IconLocation = {_quoted(app.icon())}",
         "  $link.Description = 'Mibo'",
         "  $link.Save()",
         "}",

@@ -27,7 +27,7 @@ from mibo.shell import checkpoint, files, guards, library, made, office, paths, 
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
 from mibo.shell.office import preview_deck
-from mibo.window import AppWindow
+from mibo.window.app import AppWindow
 
 TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}

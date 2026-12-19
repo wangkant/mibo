@@ -126,8 +126,8 @@ def window(home: Path, out: Path, site_port: int, model_port: int) -> tuple[int,
     import webview
     import window_driver
 
-    from mibo import window as appwindow
     from mibo.store.appfiles import save_app_settings
+    from mibo.window import app as appwindow
     save_app_settings(home / "runtime" / "desktop", toured=True, pet_shown=False)
     made = appwindow.AppWindow.__init__
 

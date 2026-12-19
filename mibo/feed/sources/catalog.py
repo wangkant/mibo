@@ -333,7 +333,7 @@ async def cover_shown(runtime: Path, item, within: float = SHOWN_COVER_S) -> str
     others = await asyncio.to_thread(library.items) if item.source else []
     other = next((i for i in others if i.source == item.source and i.id != item.id), None)
 
-    async def fetch(http: httpx.AsyncClient) -> bytes:
+    async def fetch_cover(http: httpx.AsyncClient) -> bytes:
         # Another page of the same source is read beside this one: what it declares too is the site's emblem,
         # not this thing's cover.
         theirs = asyncio.ensure_future(_page_picture(http, other.url)) if other else None
@@ -348,7 +348,7 @@ async def cover_shown(runtime: Path, item, within: float = SHOWN_COVER_S) -> str
 
     async with base.client(**situation.client_options(runtime)) as http:
         try:
-            cover = await asyncio.wait_for(fetch(http), within)
+            cover = await asyncio.wait_for(fetch_cover(http), within)
         except Exception:
             return ""
     if not cover:

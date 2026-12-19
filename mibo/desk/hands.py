@@ -110,9 +110,9 @@ def find(v, a: dict):
         raise uia.Refused(f"[failed] {quote(clip(name, 40))} is text the window shows, not a control: there is "
                           "nothing to press or fill there. It is what the window shows now: when it is what you "
                           "meant to open, that is open; go on with the task")
-    names = sorted({n.name for n in v.nodes.values() if n.name})
-    near = [n for n in names if name.lower() in n.lower() or n.lower() in name.lower()][:3] or \
-        difflib.get_close_matches(name, names, 3, 0.6)
+    control_names = sorted({n.name for n in v.nodes.values() if n.name})
+    near = [n for n in control_names if name.lower() in n.lower() or n.lower() in name.lower()][:3] or \
+        difflib.get_close_matches(name, control_names, 3, 0.6)
     raise uia.Refused(f"[failed] no control is named {quote(clip(name, 40))} in the latest look"
                       + (f" (nearest: {', '.join(quote(clip(n, 40)) for n in near)})" if near else "")
                       + "; nothing was done. Use a name exactly as the look prints it"

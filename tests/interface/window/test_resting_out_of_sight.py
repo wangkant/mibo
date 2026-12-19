@@ -11,8 +11,8 @@ import types
 
 import pytest
 
-from mibo import window
 from mibo.web.tabs import PageClosed
+from mibo.window import app as window
 from mibo.window import browser, petchat, webview2, winforms
 
 

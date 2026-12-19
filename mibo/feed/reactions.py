@@ -494,8 +494,8 @@ def first_round(library: Library, events: list, now: float, topics: list[str], c
         last = shown[-1]["site"] if shown else None
         untaken = [c for c in pool if c["shaped"]["id"] not in taken]
         left = [c for c in untaken if c["site"] != last]
-        sites = Counter(c["site"] for c in untaken)
-        busiest, most = sites.most_common(1)[0] if sites else (None, 0)
+        per_site = Counter(c["site"] for c in untaken)
+        busiest, most = per_site.most_common(1)[0] if per_site else (None, 0)
         rest = len(untaken) - most
         # A site with more left than all the others together, which they cannot fill the round without, goes
         # now, or the round runs out of other sites to put between its things (the standard greedy for a row

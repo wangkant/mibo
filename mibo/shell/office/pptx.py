@@ -1027,10 +1027,10 @@ def _redesigned(deck, old: str, new: str) -> bool:
     readable (deck_theme.designed), so a new palette or typeface is one call and every slide, note and picture
     stays as it is. False when `old` is not a line of the design."""
     part = deck.slide_masters[0].part.part_related_by(RT.THEME)
-    lines = designs.theme_lines(part.blob)
-    if not lines or not re.match(r"\s*[A-Za-z][\w-]*\s*[:：]", old) or "\n".join(lines).count(old) != 1:
+    theme_lines = designs.theme_lines(part.blob)
+    if not theme_lines or not re.match(r"\s*[A-Za-z][\w-]*\s*[:：]", old) or "\n".join(theme_lines).count(old) != 1:
         return False
-    front, _ = designs.front_matter("\n".join(lines).replace(old, new) + "\n")
+    front, _ = designs.front_matter("\n".join(theme_lines).replace(old, new) + "\n")
     chosen, told = designs.read(front)
     if told:
         raise ValueError(f"The design was not changed: {'; '.join(told)}.")

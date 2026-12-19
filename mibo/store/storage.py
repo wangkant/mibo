@@ -49,8 +49,8 @@ def file_stamp(path: str | Path) -> tuple[int, int, int] | None:
     """(size, mtime_ns, file id) of ``path``, the id telling a file put in its place from the one before; None when
     it cannot be stat'ed."""
     try:
-        stat = Path(path).stat()
-        return stat.st_size, stat.st_mtime_ns, stat.st_ino
+        info = Path(path).stat()
+        return info.st_size, info.st_mtime_ns, info.st_ino
     except OSError:
         return None
 

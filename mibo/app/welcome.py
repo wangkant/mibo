@@ -12,33 +12,33 @@ import functools
 import hashlib
 import importlib
 import json
-import logging
 import os
 import secrets
 import socket
 import subprocess
 import sys
 import threading
-import traceback
 import webbrowser
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from mibo import __version__, guards, updates
 from mibo import home as homes
-from mibo import window as appwindow
+from mibo.app import chatroutes, pagefiles, running
 from mibo.app.workspace import Workspace
 from mibo.config import setup_wizard as sw
 from mibo.engine import mcp_offer
 from mibo.feed import foryou, life
-from mibo.panels import desk, look, modelbar
+from mibo.panels import addressgiven, appsettings, confirm, desk, look, modelbar, standing, turnon
+from mibo.panels import rules as rulespage
+from mibo.panels import shell as shell_routes
+from mibo.panels import skills as skills_panel
 from mibo.panels.look import pet_figure
 from mibo.panels.page import MAX_BODY, error_response
 from mibo.see import when
@@ -49,15 +49,15 @@ from mibo.store.appfiles import (
     TOKEN_HEADER,
     app_settings,
     page_info,
-    read_json,
     save_app_settings,
 )
 from mibo.store.homeperms import secure_home
 from mibo.store.library import item_id
-from mibo.store.storage import FileLock, LockUnavailable, atomic_write_text
+from mibo.store.storage import FileLock, atomic_write_text
 from mibo.system import quiet
 from mibo.text import i18n, langs
 from mibo.text.clock import DESKTOP_ENV
+from mibo.window import app as appwindow
 from mibo.window import autostart
 
 # Parts of the page beyond its four first views. Each is a module in
@@ -83,8 +83,6 @@ ERRORS = frozenset({
 
 # The page listens here only: it is this computer's alone.
 PAGE_HOST = "127.0.0.1"
-# Seconds a start after a restore or a reset waits for the app before it to close.
-RESTART_WAIT_S = 60
 # Seconds a stop waits for the requests under way and for the connections to close (uvicorn's
 # timeout_graceful_shutdown, which waits without end when unset): what Windows gives an app to close
 # (WaitToKillAppTimeout, 5000 ms). On Windows the asyncio of Python 3.12 keeps counting a connection whose peer
@@ -206,11 +204,6 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
 
 
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
-    from mibo.app import chatroutes, pagefiles  # noqa: PLC0415 start
-    from mibo.panels import addressgiven, appsettings, confirm, standing, turnon  # noqa: PLC0415 start
-    from mibo.panels import rules as rulespage  # noqa: PLC0415 start
-    from mibo.panels import shell as shell_routes  # noqa: PLC0415 start
-    from mibo.panels import skills as skills_panel  # noqa: PLC0415 start
     pagefiles.mount(app, workspace)
     _mount_setup(app, workspace)
     chatroutes.mount(app, workspace, _body)
@@ -323,23 +316,6 @@ def _mount_controls(app: FastAPI) -> None:
         return {"ok": True}
 
 
-def _raise_window(url: str) -> bool:
-    """Ask the mibo already running to bring its window to the front."""
-    address = urlsplit(url)
-    if os.name == "nt":
-        import ctypes  # noqa: PLC0415 platform
-        # Windows lets a window take the foreground only when the process the
-        # person just started says it may.
-        ctypes.windll.user32.AllowSetForegroundWindow(-1)
-    try:
-        answer = httpx.post(f"{address.scheme}://{address.netloc}/api/show", json={}, timeout=5,
-                            trust_env=False,
-                            headers={TOKEN_HEADER: address.fragment.partition("token=")[2]})
-        return bool(answer.json().get("window"))
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return False
-
-
 def settle_keeping(desktop: Path) -> None:
     """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home whose first run was done
     before the switch existed, where finds came by themselves; off on a new install."""
@@ -426,62 +402,36 @@ def _serve_in_window(app: FastAPI, server, sockets: list, url: str, desktop: Pat
         serving.join()
 
 
-def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
+def main(argv: list[str] | None = None, prog: str = "mibo start", lock: FileLock | None = None) -> int:
+    """The app, started; `lock` is the home's lock when the start already holds it (running.main)."""
     lang = i18n.lang()
-    parser = argparse.ArgumentParser(prog=prog, description=i18n.t("start.about", lang))
-    parser.add_argument("--browser", action="store_true", help=i18n.t("start.browser", lang))
-    parser.add_argument("--no-browser", action="store_true", help=i18n.t("start.noBrowser", lang))
-    parser.add_argument("--background", action="store_true", help=i18n.t("start.background", lang))
-    parser.add_argument("--port", type=int, default=0, help=i18n.t("start.port", lang))
-    # Started by the app itself after a restore or a reset: it waits for the one before to close.
-    parser.add_argument("--restart", action="store_true", help=argparse.SUPPRESS)
-    args = parser.parse_args(argv)
+    args = running.parser(prog, lang).parse_args(argv)
     home = homes.find_home()
     # Before anything is written in it: app.log and welcome.json hold the page's token link.
     secure_home(home)
     desktop = home / "runtime" / "desktop"
-    # Started by pythonw, as the shortcut does: no terminal, so sentences go to
-    # a log and a refusal to a dialog.
-    quiet = sys.stdout is None or sys.stderr is None
-    log = None
-    if quiet:
-        desktop.mkdir(parents=True, exist_ok=True)
-        # Appended: a second start must not empty the log of the one running.
-        log = sys.stdout = sys.stderr = (desktop / "app.log").open("a", encoding="utf-8", buffering=1)
-        # What the app did, in its own lines (calls by name and outcome, never their content), beside the
-        # warnings: with no terminal this file is the only record of a turn (Python's logging to a stream).
-        logging.basicConfig(stream=log, format="%(asctime)s %(levelname)s %(message)s")
-        logging.getLogger("agent").setLevel(logging.INFO)
-
-    def refuse(text: str) -> int:
-        print(text, flush=True)
-        if quiet:
-            appwindow.alert(text)
-        return 1
-
+    log, refuse = running.output(desktop)
     try:
-        return _start(args, home, refuse, log)
+        return _start(args, home, refuse, log, lock)
     except Exception:
-        if not quiet:
+        if log is None:
             raise
-        traceback.print_exc()
-        appwindow.alert(i18n.t("cli.broken", lang, log=desktop / "app.log"))
-        return 1
+        return running.broken(desktop, lang)
 
 
-def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], log=None) -> int:
+def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], log=None,
+           lock: FileLock | None = None) -> int:
     # The desktop app keeps this computer's clock (clock.default_tz_offset).
     os.environ[DESKTOP_ENV] = "1"
     info = page_info(home)
     lang = i18n.lang()
-    lock = FileLock(info.with_suffix(".lock"), timeout=RESTART_WAIT_S if args.restart else 0)
-    try:
-        lock.acquire()
-        if log:
-            # This start is the one that runs: its log begins here.
-            log.truncate(0)
-    except LockUnavailable:
-        return _show_running(args, info, refuse, lang)
+    if lock is None:
+        lock = running.take(home, args.restart)
+    if lock is None:
+        return running.show(args, info, refuse, lang)
+    if log:
+        # This start is the one that runs: its log begins here.
+        log.truncate(0)
     sockets: list[socket.socket] = []
     try:
         port = args.port or _page_port(home)
@@ -500,17 +450,6 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
             sock.close()
         info.unlink(missing_ok=True)
         lock.release()
-
-
-def _show_running(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str) -> int:
-    """Another start holds the home: its window comes to the front, or its page opens in the browser."""
-    url = read_json(info).get("url", "")
-    if not url:
-        return refuse(i18n.t("start.starting", lang))
-    print(url, flush=True)
-    if not args.no_browser and (args.browser or not _raise_window(url)):
-        webbrowser.open(url)
-    return 0
 
 
 def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], info: Path, lang: str) -> int:
