@@ -144,7 +144,9 @@ class Browser:
                      "--no-first-run", "--no-default-browser-check", "--window-size=1280,900",
                      # A window nobody looks at must keep drawing, or a click waits for a frame that never comes.
                      "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
-                     "--disable-background-timer-throttling"]
+                     "--disable-background-timer-throttling",
+                     # Under a Windows compatibility layer Edge starts itself again and ends, and the pipe with it.
+                     "--edge-skip-compat-layer-relaunch"]
         arguments.append("--headless=new" if self.headless else "--start-minimized")
         try:
             starting = asyncio.ensure_future(async_playwright().start())
