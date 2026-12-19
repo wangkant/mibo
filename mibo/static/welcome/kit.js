@@ -1,0 +1,238 @@
+"use strict";
+// What the pages' scripts draw and ask with: elements, buttons, Lucide-style icons, a link opened the way every link
+// in the app opens, menus placed and walked by keys, a day's line, the presses and files of the app's own page, and
+// what a message can carry. Nothing here reads storage or the page's address until it is called.
+window.paKit = (() => {
+  const SVG = "http://www.w3.org/2000/svg";
+  // Lucide-style strokes.
+  const I = {
+    up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2.5"/>',
+    reply: '<path d="M9 17l-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+    heart:
+      '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/>',
+    open: '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    tv: '<rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/>',
+    video: '<rect x="2" y="4" width="20" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8M16 17H8M10 9H8"/>',
+    branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+    post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    shrink: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    skip: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+    less: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
+    raise: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
+    seen: '<path d="M20 6 9 17l-5-5"/>',
+    alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+    talk: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    // A ghost: the temporary chat.
+    ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    add: '<path d="M12 6v12M6 12h12" />',
+    desk: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
+    chevron: '<path d="m9 6 6 6-6 6"/>',
+    square: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
+    minimize: '<path d="M6 18h12" />',
+    search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
+    external: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
+    private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
+    cross: '<path d="M7 7l10 10M17 7 7 17" />',
+    ask: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.2v.3" />',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+  };
+
+  function el(tag, className = "", text = "") {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+  function button(className, text, run) {
+    const node = el("button", className, text);
+    node.type = "button";
+    node.addEventListener("click", run);
+    return node;
+  }
+  // An empty class leaves the svg without one.
+  function svg(paths, className = "i") {
+    const node = document.createElementNS(SVG, "svg");
+    node.setAttribute("viewBox", "0 0 24 24");
+    node.setAttribute("aria-hidden", "true");
+    if (className) node.setAttribute("class", className);
+    node.innerHTML = paths;
+    return node;
+  }
+  // An icon of bare path data: one string or a list of them.
+  function strokes(paths, cls) {
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    if (cls) svg.setAttribute("class", cls);
+    for (const d of [].concat(paths)) {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
+  }
+  // A button holding only an icon, named for screen readers and on hover.
+  function iconButton(className, paths, label, run) {
+    const node = button(className, "", run);
+    node.append(svg(paths));
+    node.setAttribute("aria-label", label);
+    node.title = label;
+    return node;
+  }
+  // A link opened the way every link in the app opens.
+  function anchor(url, className = "") {
+    const node = el("a", className);
+    node.href = url;
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+    return node;
+  }
+  // Upward from the button; where the chat leaves too little room above, beside it, sliding down until it fits.
+  function placeAbove(menu, button, wrap) {
+    const view = (wrap.closest(".chat") || document.body).getBoundingClientRect();
+    const at = button.getBoundingClientRect();
+    menu.style.maxHeight = menu.style.bottom = menu.style.left = "";
+    const tall = menu.scrollHeight;
+    if (tall <= at.top - view.top - 20) return;
+    const room = view.height - 24;
+    const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
+    menu.style.maxHeight = `${room}px`;
+    menu.style.bottom = `${wrap.getBoundingClientRect().bottom - bottom}px`;
+    menu.style.left = `${at.width + 8}px`;
+  }
+  // Under the button, its right edge on the button's; above it where the window ends too soon.
+  function placeBelow(box, from) {
+    const at = from.getBoundingClientRect();
+    const below = at.bottom + 4 + box.offsetHeight < innerHeight - 8;
+    box.style.left = `${Math.max(8, at.right - box.offsetWidth)}px`;
+    box.style.top = `${below ? at.bottom + 4 : at.top - 4 - box.offsetHeight}px`;
+  }
+  // The arrow keys walk `items()` round, as a menu's do.
+  function rove(box, items) {
+    box.addEventListener("keydown", (event) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const shown = items();
+      shown[(shown.indexOf(document.activeElement) + step + shown.length) % shown.length].focus();
+    });
+  }
+  function debounce(fn, ms) {
+    let timer = 0;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), ms);
+    };
+  }
+  const hostOf = (url) => {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
+  const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  // A press from the app's own page: its token and its window's key.
+  const pressHeaders = () => ({ "Content-Type": "application/json",
+    "X-Mibo-Setup-Token": sessionStorage.getItem("mibo-setup-token") || "",
+    "X-Mibo-Window": sessionStorage.getItem("mibo-frame") || "" });
+  const token = () => sessionStorage.getItem("mibo-setup-token") || "";
+  const frame = () => sessionStorage.getItem("mibo-frame") || "";
+
+  // `own`: a press only the window's own page may make carries its key. A Blob body (a picture) goes as it is;
+  // `keepalive` still sends while the page closes; `signal` ends the wait.
+  async function api(path, body, { own = false, keepalive = false, signal } = {}) {
+    const raw = body instanceof Blob;
+    const response = await fetch(`/api/${path}`, {
+      keepalive,
+      signal,
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        "Content-Type": raw ? "application/octet-stream" : "application/json",
+        "X-Mibo-Setup-Token": token(),
+        ...(own && frame() ? { "X-Mibo-Window": frame() } : {}),
+      },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      credentials: "same-origin",
+    });
+    const value = await response.json().catch(() => ({}));
+    if (!response.ok || value.error) throw new Error(value.error || value.detail || "generic");
+    return value;
+  }
+  // A file behind the API, which an <img> or a plain fetch cannot ask for without the token: `as` names the
+  // Response reader ("blob", "arrayBuffer", "text").
+  async function file(path, as) {
+    const response = await fetch(path, { headers: { "X-Mibo-Setup-Token": token() }, credentials: "same-origin" });
+    if (!response.ok) throw new Error("file_gone");
+    return response[as]();
+  }
+
+  // "Today · Fri, Nov 20": the date by the locale's CLDR pattern; `w` holds the section's today and yesterday.
+  function dayLabel(time, w) {
+    const date = new Date(time);
+    const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const back = Math.round((start(new Date()) - start(date)) / 86400000);
+    const year = date.getFullYear() !== new Date().getFullYear();
+    const day = date.toLocaleDateString(paI18n.locale, { weekday: "short", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+    const near = back === 0 ? w.today : back === 1 ? w.yesterday : "";
+    return near ? `${near} · ${day}` : day;
+  }
+
+  // What a message can carry (app/welcome.py checks it again): at most `most` things. A picture of at most `picked`
+  // bytes, sent as picked when it is within `side` pixels and `picture` bytes, else drawn smaller as WebP until it
+  // is; a text file of at most `file` bytes, by its extension. A video goes as one picture a second (the rate Gemini
+  // samples video at), at most `frames` (the pictures claude.ai takes in one message), each at most `frameSide` on
+  // its long edge (the frame Gemini reads).
+  const LIMITS = { most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, frames: 20, frameSide: 768 };
+  const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+  const TEXT_KINDS = new Set(
+    ("txt text md markdown rst csv tsv json jsonl yaml yml toml ini cfg conf log xml html htm " +
+      "css scss js mjs cjs ts tsx jsx vue py ipynb java kt kts scala go rs c h cc cpp hpp cs m mm " +
+      "swift rb php pl lua r sql sh bash zsh ps1 bat cmd tex bib srt vtt diff patch").split(" "),
+  );
+  const extOf = (name) => (/\.([^.]+)$/.exec(name)?.[1] || "").toLowerCase();
+  const base64Of = (blob) =>
+    new Promise((done, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => fail(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  // A picture as it is sent: as picked when small enough, else drawn smaller as WebP.
+  async function sendable(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      let scale = Math.min(1, LIMITS.side / Math.max(bitmap.width, bitmap.height));
+      if (scale === 1 && file.size <= LIMITS.picture) return file;
+      for (;;) {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((done) => canvas.toBlob(done, "image/webp", 0.85));
+        if (blob.size <= LIMITS.picture) return blob;
+        scale *= 0.75;
+      }
+    } finally {
+      bitmap.close();
+    }
+  }
+  const files = { LIMITS, PICTURES, TEXT_KINDS, extOf, base64Of, sendable };
+
+  return {
+    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, debounce, hostOf, fill, motion,
+    pressHeaders, token, frame, api, file, dayLabel, files,
+  };
+})();

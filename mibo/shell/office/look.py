@@ -49,21 +49,8 @@ html,body{margin:0;background:#e9e9ec}
 padding:0!important;background:none!important}
 .fv-slide-wrap{grid-template-columns:22px 1fr!important}
 </style></head><body><div id="out"></div>
+<script>%(kit)s</script>
 <script>
-window.paKit = {
-  el(tag, className = "", text = "") {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  },
-  button(className, text) {
-    const node = document.createElement("button");
-    node.className = className;
-    node.textContent = text;
-    return node;
-  },
-};
 window.paI18n = { words: () => ({}), t: () => "" };
 </script>
 <script>%(viewer)s</script>
@@ -76,12 +63,12 @@ else window.paFileView.pages(view, out, () => {});
 
 
 def page(kind: str, view: dict) -> str:
-    """The viewer's page for one file's preview, nothing in it fetched: the app's own styles and fileview.js inline,
-    the preview as JSON (every "<" escaped, so no text in it ends the script)."""
+    """The viewer's page for one file's preview, nothing in it fetched: the app's own styles, kit.js and fileview.js
+    inline, the preview as JSON (every "<" escaped, so no text in it ends the script)."""
     css = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in ("app.css", "fileview.css"))
-    viewer = (STATIC / "fileview.js").read_text(encoding="utf-8")
+    kit, viewer = ((STATIC / name).read_text(encoding="utf-8") for name in ("kit.js", "fileview.js"))
     data = json.dumps(view, ensure_ascii=False).replace("<", "\\u003c")
-    return _PAGE % {"css": css, "width": WIDTH, "viewer": viewer, "view": data, "kind": json.dumps(kind)}
+    return _PAGE % {"css": css, "width": WIDTH, "kit": kit, "viewer": viewer, "view": data, "kind": json.dumps(kind)}
 
 
 def preview(path: str) -> tuple[str, dict] | None:
