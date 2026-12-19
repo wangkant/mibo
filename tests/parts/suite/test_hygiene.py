@@ -7,24 +7,17 @@ import json
 import re
 from pathlib import Path
 
-SUITE = Path(__file__).resolve().parents[2]
-FOLDERS = ("layers", "floors", "parts", "interface", "window", "harness")
+from harness import floorfiles
 
-# Files from before the layout, each moved by its own job. A job that moves one strikes it here;
-# the list only shrinks, and nothing new joins it.
-WAITING = (
-    "helpers.py",
+SUITE = Path(__file__).resolve().parents[2]
+FOLDERS = ("layers", "floors", "parts", "interface", "harness")
+
+# The files that stay at the root for good: the floor files import the two stand-ins by their top-level names
+# (import mcp_standin, from roam_standin import ...), and test_mcp_tools.py is a floor file floors/manifest.json names.
+AT_THE_ROOT = (
     "mcp_standin.py",
     "roam_standin.py",
-    "test_engine.py",
-    "test_hybrid_retrieval.py",
-    "test_life_endpoints.py",
     "test_mcp_tools.py",
-    "test_memory_store.py",
-    "test_page_chat_media.py",
-    "test_panel_tools.py",
-    "test_updates.py",
-    "test_welcome.py",
 )
 
 # A name is about behaviour, not about when or why it was written: no round, fix, stage or date
@@ -32,6 +25,8 @@ WAITING = (
 FORBIDDEN = re.compile(r"round\d*|fix|fixes|fixed|retired|legacy|old|s\d{1,2}|\d{8}|(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])")
 PRIVATE = {"_call_llm", "_chat_dm", "_reply_with_tools"}
 SLOW_CAP = 30
+# How a wait on the page opens when it is a function: async or not, `function`, `(args) =>` or `arg =>`.
+FUNCTION = re.compile(r"\s*(async\s+)?(function\b|\([^()]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)")
 
 
 def _files() -> list[Path]:
@@ -39,8 +34,8 @@ def _files() -> list[Path]:
 
 
 def _laid_out() -> list[Path]:
-    """The suite's files under the layout: everything but the files still waiting to move."""
-    return [path for path in _files() if path.relative_to(SUITE).as_posix() not in WAITING]
+    """The suite's files under the layout: everything but the files that stay at the root."""
+    return [path for path in _files() if path.relative_to(SUITE).as_posix() not in AT_THE_ROOT]
 
 
 def _tree(path: Path) -> ast.Module:
@@ -60,8 +55,15 @@ def test_every_file_sits_in_the_folder_of_what_it_guards() -> None:
 
 
 def test_the_files_waiting_to_move_only_shrink() -> None:
-    gone = [name for name in WAITING if not (SUITE / name).is_file()]
-    assert gone == [], "strike these from WAITING: they have moved or gone"
+    gone = [name for name in AT_THE_ROOT if not (SUITE / name).is_file()]
+    assert gone == [], "strike these from AT_THE_ROOT: they have moved or gone"
+    imported = {name.split(".")[0] for path in floorfiles.FILES if path.suffix == ".py"
+                for node in ast.walk(_tree(path))
+                for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                             else [node.module] if isinstance(node, ast.ImportFrom) and node.module else [])}
+    loose = [name for name in AT_THE_ROOT
+             if not floorfiles.holds(SUITE / name) and name.removesuffix(".py") not in imported]
+    assert loose == [], "no floor file holds these at the root: put them in the layout"
 
 
 def test_names_say_the_behaviour_and_not_when_it_was_written() -> None:
@@ -148,3 +150,36 @@ def test_few_tests_are_marked_slow() -> None:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
                 slow += whole or any("mark.slow" in ast.unparse(d) for d in node.decorator_list)
     assert slow <= SLOW_CAP, f"{slow} tests are marked slow; make some quicker before marking more"
+
+
+def _takes_tmp(node: ast.AST) -> bool:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return (node.name.startswith("test_") or any("fixture" in ast.unparse(d) for d in node.decorator_list)) and (
+            "tmp" in [arg.arg for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)])
+    return (isinstance(node, ast.Call) and ast.unparse(node.func).endswith(("getfixturevalue", "usefixtures"))
+            and any(isinstance(arg, ast.Constant) and arg.value == "tmp" for arg in node.args))
+
+
+def test_only_the_floor_files_take_the_tmp_alias() -> None:
+    # The floor files stay byte-identical, so the alias stays for them; one name for the folder everywhere else.
+    taking = [f"{path.relative_to(SUITE).as_posix()}:{node.lineno}"
+              for path in _files() if not floorfiles.holds(path)
+              for node in ast.walk(_tree(path)) if _takes_tmp(node)]
+    assert taking == [], "take tmp_path here: the tmp alias is kept for the floor files alone"
+
+
+def test_a_wait_on_the_page_is_written_as_a_function() -> None:
+    # Playwright polls a bare expression through eval, which the page's content policy refuses after the first look:
+    # such a wait passes only while the page is quick.
+    bare = []
+    for path in _files():
+        for node in ast.walk(_tree(path)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "wait_for_function"):
+                continue
+            first = (node.args or [k.value for k in node.keywords if k.arg == "expression"])[0]
+            opening = first.values[0] if isinstance(first, ast.JoinedStr) else first
+            written = opening.value if isinstance(opening, ast.Constant) else None
+            if not (isinstance(written, str) and FUNCTION.match(written)):
+                bare.append(f"{path.relative_to(SUITE).as_posix()}:{node.lineno}")
+    assert bare == [], "write the wait as a literal () => ...: a bare expression fails once the page is slow"

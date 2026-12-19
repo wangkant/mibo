@@ -12,12 +12,12 @@ from pathlib import Path
 import openai
 import pytest
 from harness.app import KEY, App, quiet_start
+from harness.folders import granted
 from harness.model import MODEL, call, fail, say
 from harness.turn import run_turn
 
 from mibo.model import drafting, llm
 from mibo.model.endpoints import chat_completions_url
-from mibo.shell.grants import Grants
 
 # Longer than one piece of anything: the harness sends a call's arguments in two halves.
 LONG = "".join(f"Line {n} of the report.\n" for n in range(400))
@@ -40,7 +40,7 @@ def streams(done) -> list:
 def test_a_long_file_written_in_one_call_by_a_model_not_seen_to_think_comes_as_a_stream(app, turn, tmp_path):
     folder = tmp_path / "work"
     folder.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(folder)) == ""
+    granted(app, folder)
     done = turn("write the report", call("write_file", path="report.md", content=LONG, folder=str(folder)),
                 say("Written."))
     assert streams(done) == [True, True]

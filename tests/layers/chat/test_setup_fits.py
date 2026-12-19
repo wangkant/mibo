@@ -11,6 +11,7 @@ its line in the tool guide are Windows only)."""
 from __future__ import annotations
 
 import pytest
+from harness.character import agent_of
 from harness.model import call, fail, say
 from harness.page import measured
 from harness.turn import run_turn
@@ -26,10 +27,6 @@ def _window(app, window: int) -> None:
     app.model.window = window
     measured(app, context=window)
     app.model.script(fail(500), purpose="fold")
-
-
-def _agent(app):
-    return app.workspace.character.agent
 
 
 def _names(tools: list) -> list[str]:
@@ -58,14 +55,14 @@ def test_the_set_up_gives_up_its_steps_in_order_as_the_window_shrinks_and_never_
     taken = []
     for window in (131072, 32768, 16384, 12288, 10240, 8192, 7168):
         _window(app, window)
-        setup = _agent(app)._setup()
+        setup = agent_of(app)._setup()
         assert setup.share <= dm._REFUSE_SHARE and setup.cut == frozenset(prompt.SHRINK[:len(setup.cut)])
         assert setup.fits or setup.cut == frozenset(prompt.SHRINK), window
         assert all(kept in setup.system for kept in _KEPT), window
         taken.append(len(setup.cut))
     assert taken == sorted(taken) and taken[0] == 0 and taken[-1] == len(prompt.SHRINK)
     _window(app, 7000)
-    assert _agent(app)._setup().share > dm._REFUSE_SHARE
+    assert agent_of(app)._setup().share > dm._REFUSE_SHARE
 
 
 def _style(system: str) -> str:
@@ -74,7 +71,7 @@ def _style(system: str) -> str:
 
 def test_the_smallest_set_up_gives_up_only_the_markdown_line_of_the_style_guide(app):
     _window(app, 8192)
-    agent = _agent(app)
+    agent = agent_of(app)
     setup = agent._setup()
     assert setup.cut == frozenset(prompt.SHRINK)
     whole = _style(dm_style_guide(agent.persona_style, agent.reply_style) + "</style>")
@@ -150,6 +147,6 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 @pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 11200)])
 def test_the_set_up_of_a_request_stays_under_its_ceiling_at_each_window(app, window, whole):
     _window(app, window)
-    agent = _agent(app)
+    agent = agent_of(app)
     sizes = [sum(agent._setup_at(cut).parts().values()) for cut in (frozenset(), frozenset(prompt.SHRINK))]
     assert sizes[0] <= whole and sizes[1] <= 3700

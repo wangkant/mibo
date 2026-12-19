@@ -16,6 +16,7 @@ import pytest
 from harness.clock import Clock
 from harness.model import call, fail, say
 from harness.page import measured
+from harness.wait import until, until_async
 
 from mibo.engine import mcp_offer
 from mibo.engine import schedule as sd
@@ -95,7 +96,7 @@ async def test_a_reminder_the_app_closed_on_while_the_chat_was_busy_is_said_once
     # Their turn holds the chat when it comes due: the line waits for it, and the app closes meanwhile.
     async with first.ws._chat_lock:
         waiting = asyncio.ensure_future(first.run(first._due(clock.now), clock.now))
-        await asyncio.sleep(0.1)
+        await until_async(lambda: "running" in stored(tmp_path), step=0.01, what="the pending due time")
         pending = stored(tmp_path)
         assert pending["running"]["due"] == due and pending["runs"] == [] and saved == []
         waiting.cancel()
@@ -155,11 +156,9 @@ def test_a_runs_reply_in_the_chat_before_the_app_closed_is_neither_run_nor_said_
     monkeypatch.setattr(ours.store, "save", closing)
     app.model.script(say("High tide at 7."))
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
-    waited = time.monotonic() + 30
-    while not replied() and time.monotonic() < waited:
-        time.sleep(0.05)
+    until(replied, 30, 0.05, "the run's reply")
     time.sleep(0.2)
-    assert json.loads((app.home / "runtime" / "desktop" / sd.FILE).read_text(encoding="utf-8"))["tasks"][0]["running"]
+    assert json.loads((app.workspace.desktop / sd.FILE).read_text(encoding="utf-8"))["tasks"][0]["running"]
     # The next start reads the same store and chat.
     restarted = Board(app.workspace)
     assert restarted.recover(life.clock()) == [] and restarted._due(life.clock()) is None

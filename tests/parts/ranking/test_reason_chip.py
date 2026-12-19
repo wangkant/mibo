@@ -3,19 +3,10 @@ a picked topic when the thing is about it, a site when the person keeps opening 
 the find is new or where it is from. Its key is what a tap on the chip leans more or less of."""
 from __future__ import annotations
 
-import pytest
-from harness.clock import Clock
 from harness.finds import Shelf
 
 from mibo.feed import reactions as feed
 from mibo.feed import recommend
-
-NOW = 1_800_000_000
-
-
-@pytest.fixture
-def shelf(tmp_path, monkeypatch):
-    return Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
 
 
 def chips(shelf: Shelf, topics: list[str]) -> dict[str, dict]:
@@ -25,46 +16,46 @@ def chips(shelf: Shelf, topics: list[str]) -> dict[str, dict]:
             for shaped, item in feed.ranked(shelf.library, shelf.events(), shelf.clock.now, topics, seed=1)}
 
 
-def test_every_thing_brought_carries_a_reason(shelf):
+def test_every_thing_brought_carries_a_reason(noon_shelf):
     for n in range(3):
-        shelf.add(f"Braised pork recipe {n}", site="kitchen.example", text="Slow cooking at home.")
-        shelf.add(f"Harbour notes {n}", site="harbour.example", text="Boats came and went.", hours_ago=80)
-        shelf.add(f"A short clip {n}", site="clips.example", kind="video", length=90, hours_ago=5)
+        noon_shelf.add(f"Braised pork recipe {n}", site="kitchen.example", text="Slow cooking at home.")
+        noon_shelf.add(f"Harbour notes {n}", site="harbour.example", text="Boats came and went.", hours_ago=80)
+        noon_shelf.add(f"A short clip {n}", site="clips.example", kind="video", length=90, hours_ago=5)
     for topics in ([], ["food"], ["boats"]):
-        shown = chips(shelf, topics)
+        shown = chips(noon_shelf, topics)
         assert len(shown) == 9 and all(chip["text"] for chip in shown.values()), shown
 
 
-def test_a_picked_topic_is_named_only_when_the_thing_is_about_it(shelf):
+def test_a_picked_topic_is_named_only_when_the_thing_is_about_it(noon_shelf):
     # Filed as the model's labelling files them (feed/labels.py).
-    shelf.add("Braised pork: a recipe for the slow cooker", site="kitchen.example",
+    noon_shelf.add("Braised pork: a recipe for the slow cooker", site="kitchen.example",
               text="Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it.",
               subjects=["food"])
-    shelf.add("An evening with old friends", site="letters.example",
+    noon_shelf.add("An evening with old friends", site="letters.example",
               text="We talked for hours after the restaurant closed, about school and the years since.",
               subjects=["relationships"])
-    shown = chips(shelf, ["food"])
+    shown = chips(noon_shelf, ["food"])
     assert shown["Braised pork: a recipe for the slow cooker"]["key"] == "topic:food"
     assert shown["An evening with old friends"]["key"] != "topic:food", shown
     assert shown["An evening with old friends"]["text"]
 
 
-def test_a_site_they_keep_opening_becomes_the_reason(shelf):
+def test_a_site_they_keep_opening_becomes_the_reason(noon_shelf):
     for n in range(recommend.OFTEN):
-        item = shelf.add(f"Harbour notes {n}", site="harbour.example", text="Boats came and went.")
-        shelf.react(item, "seen")
-        shelf.react(item, "open")
-        shelf.react(item, "read", surface="browser", play_s=200)
-    shelf.learn()
-    shelf.add("Harbour notes, the winter", site="harbour.example", text="Boats came and went.")
-    chip = chips(shelf, [])["Harbour notes, the winter"]
+        item = noon_shelf.add(f"Harbour notes {n}", site="harbour.example", text="Boats came and went.")
+        noon_shelf.react(item, "seen")
+        noon_shelf.react(item, "open")
+        noon_shelf.react(item, "read", surface="browser", play_s=200)
+    noon_shelf.learn()
+    noon_shelf.add("Harbour notes, the winter", site="harbour.example", text="Boats came and went.")
+    chip = chips(noon_shelf, [])["Harbour notes, the winter"]
     assert chip["key"] == "origin:site:harbour.example" and "harbour.example" in chip["text"], chip
 
 
-def test_with_nothing_to_go_on_a_find_says_it_is_new_or_where_it_is_from(shelf):
-    shelf.add("Harbour notes", site="harbour.example", text="Boats came and went.", hours_ago=2)
-    shelf.add("Letters from the coast", site="letters.example", text="Boats came and went.", hours_ago=80)
-    shown = chips(shelf, [])
+def test_with_nothing_to_go_on_a_find_says_it_is_new_or_where_it_is_from(noon_shelf):
+    noon_shelf.add("Harbour notes", site="harbour.example", text="Boats came and went.", hours_ago=2)
+    noon_shelf.add("Letters from the coast", site="letters.example", text="Boats came and went.", hours_ago=80)
+    shown = chips(noon_shelf, [])
     assert shown["Harbour notes"]["key"] == ""
     assert shown["Letters from the coast"]["key"] == "origin:site:letters.example"
     assert "letters.example" in shown["Letters from the coast"]["text"]

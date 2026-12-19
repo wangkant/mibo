@@ -9,7 +9,10 @@ import json
 import time
 from pathlib import Path
 
+from harness.character import agent_of
+from harness.clock import Clock
 from harness.model import say, text
+from harness.wait import until
 
 from mibo.feed import profile
 from mibo.recall import consolidate, memstate, person
@@ -90,39 +93,25 @@ def _fold(facts: list[dict]) -> dict:
     return text(json.dumps({"facts": facts, "plans": [], "summary": "", "topics": []}, ensure_ascii=False))
 
 
-class _Ahead:
-    """The time the fold reads, a call gap past the wall clock's: the day's call budget lets a second fold go."""
-
-    @staticmethod
-    def time() -> float:
-        return time.time() + memstate.MIN_GAP_S
-
-
 def _talk(app, turn, monkeypatch, lines: list[str], answer: dict) -> list[dict]:
     """Each line said in the main chat and answered; the fold, due once all are in, answers `answer`. The facts
     the page's memory view shows after it."""
-    kept = app.home / "runtime" / "person.json"
-
-    def folded_at() -> float:
-        return json.loads(kept.read_text(encoding="utf-8"))["fold"].get("at", 0.0) if kept.exists() else 0.0
-    before = folded_at()
     monkeypatch.setattr(consolidate, "PERSON_FOLD_LINES", len(lines))
     app.model.script(answer, purpose="fold")
     for n, line in enumerate(lines):
         assert turn(line, say(f"ok {n}")).status == 200
-    for _ in range(500):
-        if not app.model.left("fold") and folded_at() != before:
-            break
-        time.sleep(0.02)
-    assert not app.model.left("fold"), "the fold did not ask for its scripted answer"
-    return app.get("/api/person").json()["facts"]
+    # The page's view once the fold that asked for its answer has ended; person.json is never read while the fold
+    # may be swapping it in, which Windows refuses.
+    return until(lambda: not app.model.left("fold") and consolidate.PERSON_KEY not in agent_of(app)._folding
+                 and app.get("/api/person").json(), what="the fold's end")["facts"]
 
 
 def test_an_update_sharpens_a_kept_preference_and_folds_another_into_it(app, turn, monkeypatch):
     _talk(app, turn, monkeypatch, ["I like music a lot.", "Britpop is my favourite."], _fold([
         {"op": "add", "kind": "like", "text": "Music", "quote": "I like music", "from": ["L1"]},
         {"op": "add", "kind": "like", "text": "Britpop", "quote": "Britpop is my favourite", "from": ["L3"]}]))
-    monkeypatch.setattr(consolidate, "time", _Ahead)
+    # A call gap on: the day's call budget lets a second fold go.
+    Clock(monkeypatch, time.time() + memstate.MIN_GAP_S)
     facts = _talk(app, turn, monkeypatch, ["Mostly 90s Britpop, Blur and Pulp, when I run."], _fold([
         {"op": "update", "id": "F1", "text": "Music: 90s Britpop, Blur and Pulp, when running",
          "quote": "Mostly 90s Britpop, Blur and Pulp, when I run", "from": ["L1"], "merges": ["F2"]}]))
@@ -137,7 +126,8 @@ def test_an_update_folds_in_only_a_preference_its_words_say_again_not_one_that_s
                  {"op": "add", "kind": "like", "text": "Britpop", "quote": "Britpop is my favourite", "from": ["L3"]},
                  {"op": "add", "kind": "like", "text": "Jazz piano for work", "quote": "Jazz piano helps me work",
                   "from": ["L5"]}]))
-    monkeypatch.setattr(consolidate, "time", _Ahead)
+    # A call gap on: the day's call budget lets a second fold go.
+    Clock(monkeypatch, time.time() + memstate.MIN_GAP_S)
     facts = _talk(app, turn, monkeypatch, ["Mostly 90s Britpop, Blur and Pulp, at work."], _fold([
         {"op": "update", "id": "F1", "text": "Music: 90s Britpop, Blur and Pulp, at work",
          "quote": "Mostly 90s Britpop, Blur and Pulp, at work", "from": ["L1"], "merges": ["F2", "F3"]}]))
@@ -162,7 +152,8 @@ def test_a_replaced_manner_line_no_longer_reaches_the_replies(app, turn, monkeyp
         {"op": "add", "kind": "manner", "text": "Prefers bullet-point answers",
          "quote": "I prefer bullet-point answers", "from": ["L1"]}]))
     assert profile.manner_lines(app.home / "runtime") == ["Prefers bullet-point answers"]
-    monkeypatch.setattr(consolidate, "time", _Ahead)
+    # A call gap on: the day's call budget lets a second fold go.
+    Clock(monkeypatch, time.time() + memstate.MIN_GAP_S)
     _talk(app, turn, monkeypatch, ["Plain paragraphs please, no bullet points."], _fold([
         {"op": "update", "id": "F1", "text": "Plain paragraphs, not bullet points",
          "quote": "Plain paragraphs please, no bullet points", "from": ["L1"]}]))

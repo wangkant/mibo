@@ -9,6 +9,7 @@ import os
 import time
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
 from mibo.shell import filejob, files
@@ -28,7 +29,7 @@ def folder(app, tmp_path):
     (place / "sub" / "b.txt").write_text("b\n", encoding="utf-8")
     (place / "sub" / "deeper" / "c.md").write_text("needle in c\n", encoding="utf-8")
     (place / "sub" / "notes.txt").write_text("a needle below\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 
@@ -38,7 +39,7 @@ def _results(done) -> list[str]:
 
 def _done(app, op: str, base, **args) -> tuple[dict, str]:
     # The job as the gate is given it, and what came of it.
-    grants = Grants(app.home / "runtime" / "desktop", app.home)
+    grants = Grants(app.workspace.desktop, app.home)
     job = filejob.prepare(op, args, str(base), grants)
     return job, filejob.perform(job, grants, app.home)
 
@@ -66,7 +67,7 @@ def test_list_files_on_a_file_gives_its_row_as_its_folder_lists_it_and_none_of_i
     [listed] = _results(done)
     lines = listed.split("\n")
     at = lines.index(f"{notes} is a file, not a folder (read_file reads it). As {folder} lists it:")
-    places = Grants(app.home / "runtime" / "desktop", app.home).places
+    places = Grants(app.workspace.desktop, app.home).places
     [in_folder] = [line for line in files.listing(str(folder), places).split("\n") if line.endswith("  notes.txt")]
     assert lines[at + 1] == in_folder and _names(listed) == {"notes.txt"}
     assert "needle" not in listed and "b.txt" not in listed
@@ -195,7 +196,7 @@ def test_a_pattern_with_a_full_path_lists_that_place_and_is_judged_as_it(app, fo
     assert job["path"] == str(folder / "sub") and _names(listed) == {"a.md"}
     # A folder above the one named is the path the gate is given, never one it was not shown.
     job = filejob.prepare("list", {"path": str(folder / "sub"), "pattern": "../*.txt"}, str(folder),
-                          Grants(app.home / "runtime" / "desktop", app.home))
+                          Grants(app.workspace.desktop, app.home))
     assert job["path"] == job["folder"] == str(folder)
     assert [act.paths for act in files.acts(job, str(folder))] == [[str(folder)]]
 

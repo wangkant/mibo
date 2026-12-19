@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
 from mibo.engine import appmap, turnon
 from mibo.safety import acting, crossing, standing
 from mibo.shell import guards, netguard
@@ -22,18 +21,11 @@ from mibo.web import gate
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 OWN = {**HEADERS, "X-Mibo-Window": "own"}
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows' limits and other programs' windows")
+pytestmark = pytest.mark.usefixtures("key_accepted", "guards_on_nothing", "own_window")
 
 
 @pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    value = welcome.Workspace(tmp_path / "home")
-    yield value
-    value.close()
-
-
-@pytest.fixture
-def client(workspace, monkeypatch):
+def client(client, monkeypatch):
     """The app with a window whose own page sends the key "own"; the administrator prompt answers as `prompt` says
     and the guards are placed on nothing."""
     prompt = {"answer": "", "asked": []}
@@ -46,12 +38,8 @@ def client(workspace, monkeypatch):
         return prompt["answer"]
 
     monkeypatch.setattr(netguard, "elevate", elevate)
-    monkeypatch.setattr(guards.Keeper, "keep", lambda self: self.read())
-    app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
-    app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)
-    value = TestClient(app, base_url="http://127.0.0.1")
-    value.prompt = prompt
-    return value
+    client.prompt = prompt
+    return client
 
 
 @pytest.fixture
@@ -68,10 +56,6 @@ def asked(monkeypatch):
     return seen
 
 
-def _desktop(workspace):
-    return workspace.home / "runtime" / "desktop"
-
-
 def _mode(client, mode, headers=HEADERS):
     return client.post("/api/shell", headers=headers, json={"mode": mode})
 
@@ -84,7 +68,7 @@ def _settings(client, item, value):
 def _grants(workspace, *rows):
     """Programs allowed always by an earlier version, each with its tier as kept."""
     from mibo.desk import grants as g
-    path = _desktop(workspace) / g.DESK_FILE
+    path = workspace.desktop / g.DESK_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"grants": list(rows), "block": ["bank"]}), encoding="utf-8")
 
@@ -95,7 +79,7 @@ PAINT = {"key": "c:\\windows\\mspaint.exe", "name": "Paint", "exe": "C:\\Windows
 
 # 1. One stored mode; every writer reads and writes acting.json.
 def test_one_mode_is_kept_and_every_place_reads_it(client, workspace):
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     assert _mode(client, "read").json()["mode"] == "read"
     assert json.loads((desktop / acting.FILE).read_text(encoding="utf-8")) == {"mode": "read"}
     assert client.get("/api/browser/acting", headers=HEADERS).json() == {"modes": {"browser": "read"}}
@@ -118,7 +102,7 @@ def test_the_mode_is_raised_only_from_the_windows_own_page(client, workspace):
     for mode in ("read", "auto"):
         refused = _mode(client, mode)
         assert (refused.status_code, refused.json()) == (403, {"error": "local_only"})
-    assert acting.Modes(_desktop(workspace)).mode() == "off"
+    assert acting.Modes(workspace.desktop).mode() == "off"
     assert _mode(client, "auto", OWN).json()["mode"] == "auto"
     assert _mode(client, "read").json()["mode"] == "read"
     assert _mode(client, "read").status_code == 200
@@ -167,7 +151,7 @@ def test_off_ends_a_program_task_under_way_and_stops_every_place(client, workspa
     assert ended == [("stopped", "turned off in Settings")]
     assert turnon.off(workspace.home) == list(turnon.FEATURES)
     assert client.get("/api/browser/acting", headers=HEADERS).json() == {"modes": {"browser": "off"}}
-    assert acting.decide(acting.Modes(_desktop(workspace)).mode(), "send") == "refuse"
+    assert acting.decide(acting.Modes(workspace.desktop).mode(), "send") == "refuse"
 
 
 # 4. Through the settings tool, raising the mode or turning pictures on asks in the chat unless the person's own
@@ -194,7 +178,7 @@ def test_the_settings_tool_asks_before_it_raises_the_mode_or_turns_pictures_on(
 def test_the_mode_the_settings_tool_reads_and_a_no_leaves_it(client, workspace, asked):
     _mode(client, "off")
     assert _settings(client, "privacy/mode", "read")["status"] == "declined"
-    assert acting.Modes(_desktop(workspace)).mode() == "off"
+    assert acting.Modes(workspace.desktop).mode() == "off"
 
 
 def test_words_that_name_the_setting_but_not_the_mode_it_is_raised_to_still_ask(client, workspace, asked, monkeypatch):
@@ -202,7 +186,7 @@ def test_words_that_name_the_setting_but_not_the_mode_it_is_raised_to_still_ask(
     monkeypatch.setattr(crossing, "widening_in", lambda workspace, change: crossing.widening(change, said, {}))
     _mode(client, "off")
     assert _settings(client, "privacy/mode", "auto")["status"] == "declined" and len(asked) == 1
-    assert acting.Modes(_desktop(workspace)).mode() == "off"
+    assert acting.Modes(workspace.desktop).mode() == "off"
     assert _settings(client, "privacy/mode", "read")["status"] == "changed" and len(asked) == 1
 
 
@@ -227,7 +211,7 @@ def test_the_settings_tool_never_grants_unblocks_or_loosens_what_only_the_person
             assert not sent & set(body), (item.id, text, body)
             assert item.route != "/api/shell" or set(body) == {"mode"}, (item.id, body)
             assert item.route != "/api/programs" or set(body) == {"pictures"}, (item.id, body)
-    assert gate.Allowed(_desktop(workspace)).all() == {}
+    assert gate.Allowed(workspace.desktop).all() == {}
 
 
 # 7. The guards are on by default; Windows' elevation stands between a change and the strong level.
@@ -265,7 +249,7 @@ def test_what_is_taken_back_stays_taken_back(client, workspace, tmp_path):
     standing.add(workspace, "以后整理下载文件夹不用问我", "main")  # copy: voice
     (kept,) = standing.rules(workspace)
     client.post("/api/standing", headers=HEADERS, json={"remove": kept["id"]})
-    gate.Allowed(_desktop(workspace)).set("weibo.com", True)
+    gate.Allowed(workspace.desktop).set("weibo.com", True)
     client.post("/api/browser/allowed", headers=HEADERS, json={"site": "weibo.com", "on": False})
     # Read again from what is kept, by a fresh app on the same home.
     again = TestClient(welcome.create_app(workspace.home, TOKEN, workspace=workspace), base_url="http://127.0.0.1")
@@ -280,7 +264,7 @@ def test_what_is_taken_back_stays_taken_back(client, workspace, tmp_path):
     ({"mode": "off"}, "off"), ({"mode": "read"}, "read"), ({"mode": "auto"}, "auto"), ({}, "auto"),
     ({"mode": "ask"}, "auto"), ([], "auto")])
 def test_the_mode_earlier_versions_kept_still_reads(client, workspace, kept, mode):
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     desktop.mkdir(parents=True, exist_ok=True)
     (desktop / acting.FILE).write_text(json.dumps(kept), encoding="utf-8")
     assert client.get("/api/shell", headers=HEADERS).json()["mode"] == mode
@@ -289,7 +273,7 @@ def test_the_mode_earlier_versions_kept_still_reads(client, workspace, kept, mod
 @windows
 def test_the_programs_guards_and_hardening_earlier_versions_kept_still_read(client, workspace):
     from mibo.see import when
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     _grants(workspace, WORD, {**PAINT, "tier": None})
     (desktop / when.SWITCH_FILE).write_text(json.dumps({"always": ""}), encoding="utf-8")
     desk = client.get("/api/programs", headers=HEADERS).json()

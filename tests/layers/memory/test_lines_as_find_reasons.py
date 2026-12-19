@@ -8,7 +8,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from mibo.config.settings import AgentSettings
+from harness.character import character
+
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
@@ -18,8 +19,7 @@ LINES = ["I finally bought a mechanical keyboard", "my insomnia keeps coming bac
 
 
 def _character(folder: Path, answer: dict | None = None) -> Agent:
-    agent = Agent(AgentSettings(api_key="test-key", persona_name="Mibo", lang="en", persona="A friend.",
-                                memory_file=str(folder / "memory.json")))
+    agent = character(folder, "en", persona_name="Mibo")
 
     async def ask(asked):
         return "{}", answer

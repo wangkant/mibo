@@ -6,11 +6,10 @@ granted folder could hold, is asked for at once: pointing it back cost a round a
 from __future__ import annotations
 
 import pytest
-from harness.folders import Profile
+from harness.folders import Profile, granted
 from harness.model import call, say
 
 from mibo.shell import posixplaces
-from mibo.shell.grants import Grants
 
 
 @pytest.fixture
@@ -29,7 +28,7 @@ def place(app, tmp_path, closed):
     folder = tmp_path / "work"
     (folder / "docs").mkdir(parents=True)
     # The folder above is open to no step without their yes; docs they granted.
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(folder / "docs")) == ""
+    granted(app, folder / "docs")
     return folder
 
 

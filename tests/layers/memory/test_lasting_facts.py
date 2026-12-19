@@ -12,18 +12,14 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from mibo.config.settings import AgentSettings
+from harness.character import character
+
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.recall import consolidate, person, personview
 
 CHAT = "c1"
 TZ = timezone(timedelta(hours=8))
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 def _log(agent: Agent, texts: list[str], at: float) -> str:
@@ -71,7 +67,7 @@ def _active(agent: Agent) -> list[str]:
 
 
 async def test_a_not_in_another_sentence_of_the_line_never_ends_a_lasting_fact(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     agent.person_store.put_fact("life", "habit.gym", "每周去健身房", now - 3 * 86400, conv="c0")
     _log(agent, ["今天没去健身房，因为感冒了"], now - 600)
@@ -82,7 +78,7 @@ async def test_a_not_in_another_sentence_of_the_line_never_ends_a_lasting_fact(t
 
 
 async def test_an_end_said_with_their_quote_still_ends_it(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     agent.person_store.put_fact("life", "habit.gym", "每周去健身房", now - 3 * 86400, conv="c0")
     _log(agent, ["健身房的卡退了，以后不去了"], now - 600)
@@ -121,7 +117,7 @@ def test_a_dated_health_detail_stays_among_the_lines_every_reply_keeps_to(tmp_pa
 
 
 async def test_a_forget_blocks_only_what_was_said_before_it(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     store = agent.person_store
     kept, _old = store.put_fact("life", "job", "在上海一家银行做柜员", now - 86400, src="page")
@@ -153,7 +149,7 @@ def test_nothing_is_deleted_by_count(tmp_path: Path) -> None:
 
 async def test_past_1000_front_facts_the_least_worth_keeping_moves_to_the_background_and_past_5000_it_leaves_memory(
         tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     # Each said a little later than the one before: f00000 is the one said longest ago.
     store.data["facts"] = [{"id": f"f{n:05d}", "kind": "other", "slot": "", "text": _words(n),
@@ -202,7 +198,7 @@ def test_at_1000_facts_a_correction_of_another_kind_takes_the_place_of_the_fact_
 
 async def test_the_fold_is_shown_every_fact_while_they_fit_and_past_that_the_ten_most_like_each_line(
         tmp_path: Path, monkeypatch) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     store = agent.person_store
     store.put_fact("life", "", "住在杭州", now - 5 * 86400)  # copy: voice

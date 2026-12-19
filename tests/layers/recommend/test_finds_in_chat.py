@@ -9,6 +9,8 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from harness.character import agent_of
+from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import call, say
 
@@ -24,7 +26,7 @@ BREAD = "Sourdough starter in seven days"
 def shelf(app, monkeypatch):
     """The app's home with five finds of the last two days, as many as a list by taste holds: one on bread among
     others on other things."""
-    shelf = Shelf(app.home / "runtime", SimpleNamespace(now=time.time()), monkeypatch)
+    shelf = Shelf(app.home / "runtime", Clock(monkeypatch, time.time()), monkeypatch)
     shelf.others = [shelf.add(title, site=site, text=text, hours_ago=n + 1) for n, (title, site, text) in enumerate((
         ("Harbour lights at dusk", "harbour.example", "Boats come in as the lamps go on along the pier."),
         ("A field guide to moss", "moss.example", "Mosses of walls and roofs, and how to tell them apart."),
@@ -111,7 +113,7 @@ def test_why_a_card_was_shown_reaches_the_next_turn(turn, shelf, app):
 
 
 def test_a_wish_kept_for_a_walk_says_walks_are_off_when_they_are(turn, shelf, app, monkeypatch):
-    agent = app.workspace.character.agent
+    agent = agent_of(app)
     monkeypatch.setattr(agent, "roam", SimpleNamespace(library=shelf.library, request=lambda: roam.WALKS_OFF),
                         raising=False)
     done = turn("yes, go and look for volcano videos later", [call("bring_find", wish="volcano", later=True)],

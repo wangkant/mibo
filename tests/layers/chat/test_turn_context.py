@@ -18,6 +18,9 @@ from types import SimpleNamespace
 
 import pytest
 from harness.app import App
+from harness.character import agent_of
+from harness.clock import Clock
+from harness.folders import granted
 from harness.model import call, fail, say, text, tokens
 from harness.page import measured
 from harness.turn import run_turn
@@ -28,7 +31,6 @@ from mibo.engine.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_
 from mibo.feed import today
 from mibo.model import context, turnctx
 from mibo.recall import memtool, pastchats, person, personview
-from mibo.shell.grants import Grants
 from mibo.store.library import Item, Library
 from mibo.text.channels import chat_key
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN
@@ -54,8 +56,10 @@ def _setup(app, window: int) -> None:
     app.model.script(*[SUMMARY] * 10, purpose="compact")
 
 
-def _agent(app):
-    return app.workspace.character.agent
+def _half_past(monkeypatch) -> Clock:
+    """The harness clock half a second past a whole second, so the page's times, kept to the second, fall before
+    a mark made at the same now."""
+    return Clock(monkeypatch, int(time.time()) + 0.5)
 
 
 def _pkey(app) -> str:
@@ -77,8 +81,8 @@ def _looked_up(n: int) -> list[dict]:
 def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app, turn, window, monkeypatch):
     _setup(app, window)
     # The room each turn's context was given and what the set-up had given up, as the turn itself counted them.
-    built, build = [], type(_agent(app))._build_dm_prompt
-    monkeypatch.setattr(type(_agent(app)), "_build_dm_prompt",
+    built, build = [], type(agent_of(app))._build_dm_prompt
+    monkeypatch.setattr(type(agent_of(app)), "_build_dm_prompt",
                         lambda self, history, **given: built.append(given) or build(self, history, **given))
     app.model.script(*[fail(500)] * len(FACTS), purpose="fold")
     for fact in FACTS:
@@ -113,10 +117,10 @@ def test_a_model_whose_window_cannot_hold_the_setup_is_refused_before_any_reques
 @pytest.mark.parametrize("earlier", [0, 3])
 def test_at_an_8k_window_the_turn_context_carries_what_they_asked_it_to_keep_to(app, turn, earlier):
     _setup(app, 8192)
-    store, now = _agent(app).person_store, time.time()
+    store, now = agent_of(app).person_store, time.time()
     store.put_fact("health", "", "对花生过敏，吃到会起疹子", now)  # copy: voice
     store.put_fact("like", "", "喜欢吃重庆小面", now)  # copy: voice
-    _agent(app)._save_person()
+    agent_of(app)._save_person()
     for said, answer in [("早", "早。"), ("在干嘛", "看书。"), ("什么书", "一本小说。")][:earlier]:  # copy: voice
         turn(said, say(answer))
     (body,) = turn("推荐个晚饭", say("小面吧。")).asked()
@@ -129,7 +133,7 @@ def test_at_an_8k_window_the_turn_context_carries_what_they_asked_it_to_keep_to(
 def test_the_turn_contexts_floor_leaves_the_budget_as_it_was_from_16k_up(app):
     for window in (16384, 32768, 131072):
         _setup(app, window)
-        agent = _agent(app)
+        agent = agent_of(app)
         plan = agent._history_plan((agent._dm_system(), agent._offered_tools()))[0]
         share = round(0.15 * plan.available)
         assert share > context.TURN_LEAST and plan.turn == min(share, 2000)
@@ -142,7 +146,7 @@ def test_the_gauge_is_the_last_requests_prompt_tokens_over_the_input_limit(app, 
     turn("你好", say("你好呀。"))
     (body,) = turn(f"讲讲{ZH}", say("好的。")).asked()
     gauge = app.get("/api/chat/context").json()
-    agent = _agent(app)
+    agent = agent_of(app)
     limit = agent._history_plan((agent._dm_system(), agent._offered_tools()))[0].limit
     assert gauge["tokens"] == tokens(body) and gauge["limit"] == limit and not gauge["estimated"]
     assert gauge["percent"] == round(100 * tokens(body) / limit)
@@ -168,7 +172,9 @@ def test_compact_now_makes_the_older_turns_one_checkpoint_that_the_next_request_
     assert "第一句话" not in sent and f"第0句：{ZH}" not in sent and f"第3句：{ZH}" in sent
 
 
-def test_clearing_the_context_leaves_the_model_no_earlier_turns_and_the_page_and_memory_keep_them(app, turn, model):
+def test_clearing_the_context_leaves_the_model_no_earlier_turns_and_the_page_and_memory_keep_them(app, turn, model,
+                                                                                                 monkeypatch):
+    clock = _half_past(monkeypatch)
     _setup(app, 65536)
     app.model.script(fail(500), purpose="fold")
     app.post("/api/person/add", {"text": "养了一只叫年糕的橘猫"})
@@ -178,7 +184,7 @@ def test_clearing_the_context_leaves_the_model_no_earlier_turns_and_the_page_and
     assert cleared["ok"] and cleared["summary"]["cleared"] and not cleared["summary"]["text"]
     assert app.get("/api/chat/context").json()["held"] is False
     # The page keeps its messages' times to the second: the next one comes a second after the mark.
-    time.sleep(1.1)
+    clock.move(1)
     (body,) = turn("我们刚才聊了什么", say("从这里开始。")).asked()
     sent = json.dumps(body["messages"][1:], ensure_ascii=False).partition(_TURN_CONTEXT_OPEN)[0]
     assert len(body["messages"]) == 2 and "第0句" not in sent and _CHECKPOINT_OPEN not in sent
@@ -210,11 +216,11 @@ HAN = "山水风云花草鸟鱼虫石竹梅兰菊松柏桃李杏枫雪霜雨雷�
 def test_a_kept_fact_outside_the_block_is_found_by_the_search_the_frame_sends_the_model_to(app, turn):
     _setup(app, 16384)
     turn("你好", say("你好呀。"))
-    store, now = _agent(app).person_store, time.time()
+    store, now = agent_of(app).person_store, time.time()
     # Three hundred kept facts; the one asked about is the oldest, so the block at this window leaves it out.
     store.data["facts"] = [{**_kept(0, now - 200 * 86400), "kind": "life", "text": "养了一只叫豆豆的柯基"},
                            *(_kept(n, now - n) for n in range(1, 300))]
-    _agent(app)._save_person()
+    agent_of(app)._save_person()
     done = turn("周末去哪儿玩", call(pastchats.NAME, query="豆豆 柯基"), say("带豆豆去公园吧。"))
     held = _turn_context(done.asked()[0])
     assert "豆豆" not in held and "more is kept" in held and "search_past_chats" in held
@@ -255,13 +261,13 @@ def test_a_search_with_no_words_lists_everything_kept_by_kind_with_its_day(app, 
 def test_the_block_counts_the_kept_facts_it_leaves_out_and_the_memory_tool_reads_them_with_their_ids(app, turn):
     _setup(app, 65536)
     turn("你好", say("你好呀。"))
-    store, now = _agent(app).person_store, time.time()
+    store, now = agent_of(app).person_store, time.time()
     # Three hundred kept facts, more than the turn's share holds; the one asked about is the oldest.
     store.data["facts"] = [{**_kept(0, now - 200 * 86400), "kind": "life", "text": "养了一只叫豆豆的柯基"},
                            *(_kept(n, now - n) for n in range(1, 300))]
     # Said again a month after it was kept.
     store.data["facts"][1].update(born=now - 40 * 86400, at=now - 5 * 86400)
-    _agent(app)._save_person()
+    agent_of(app)._save_person()
     done = turn("周末去哪儿玩", call(memtool.NAME, action="read", words="豆豆 柯基"),
                 call(memtool.NAME, action="read", id="f1"), call(memtool.NAME, action="read", id="f999"),
                 say("带豆豆去公园吧。"))
@@ -285,11 +291,11 @@ def test_the_block_counts_the_kept_facts_it_leaves_out_and_the_memory_tool_reads
 def test_a_read_by_words_hands_over_ten_facts_at_most_and_one_with_no_words_lists_them_by_kind(app, turn):
     _setup(app, 65536)
     turn("你好", say("你好呀。"))
-    store, now = _agent(app).person_store, time.time()
+    store, now = agent_of(app).person_store, time.time()
     store.data["facts"] = [{**_kept(n, now - n), "text": f"第{n}次去看了银杏"} for n in range(30)]
     store.data["facts"].append({**_kept(30, now - 90 * 86400), "text": "以前住在银杏路", "status": "past",
                                 "until": now - 30 * 86400})
-    _agent(app)._save_person()
+    agent_of(app)._save_person()
     done = turn("银杏", call(memtool.NAME, action="read", words="银杏"), call(memtool.NAME, action="read"),
                 say("嗯。"))
     by_words, listing = (done.result_of(c["id"]) for c in done.calls())
@@ -361,7 +367,7 @@ def _restart(app, model) -> App:
 def test_a_chat_with_no_question_after_its_checkpoint_has_nothing_to_condense(app, turn):
     _setup(app, 65536)
     turn("你好", say("你好呀。"))
-    agent = _agent(app)
+    agent = agent_of(app)
     # A plan's follow-up after a clear leaves a reply with no question before it (engine/followup.py).
     agent.dm_history[chat_key(app.workspace._main.conversation)[0]] = [
         {"role": "assistant", "content": "周末去公园的计划还算数吗？", "t": time.time(), "seq": 9}]
@@ -370,12 +376,13 @@ def test_a_chat_with_no_question_after_its_checkpoint_has_nothing_to_condense(ap
     assert (pressed.status_code, pressed.json()) == (200, {"compacted": False})
 
 
-def test_a_compaction_after_a_clear_keeps_the_turns_before_the_clear_out_after_a_restart(app, turn, model):
+def test_a_compaction_after_a_clear_keeps_the_turns_before_the_clear_out_after_a_restart(app, turn, model, monkeypatch):
+    clock = _half_past(monkeypatch)
     _setup(app, 65536)
     for n in range(3):
         turn(f"清空前{n}：{ZH}", say(f"回答{n}"))
     app.post("/api/chat/clear")
-    time.sleep(1.1)
+    clock.move(1)
     for n in range(2):
         turn(f"清空后{n}：{ZH}", say(f"后来{n}"))
     assert app.post("/api/chat/compact").json()["compacted"]
@@ -419,7 +426,7 @@ def test_a_step_that_was_not_done_is_read_back_by_later_turns_as_not_done(app, t
     place = tmp_path / "files"
     place.mkdir()
     (place / "notes.txt").write_text("mine\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     delete = call("delete_files", paths=[str(place)], folder=str(tmp_path))
     assert turn("Delete my files folder", delete, say("I left it."), cards="no").status == 200
     assert (place / "notes.txt").exists()

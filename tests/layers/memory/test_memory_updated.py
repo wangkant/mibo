@@ -14,9 +14,10 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from harness.character import character
 from harness.model import say, text
+from harness.wait import until
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.feed import profile
@@ -24,11 +25,6 @@ from mibo.recall import consolidate, person
 from mibo.store import paths
 
 CHAT = "c1"
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 def _log(agent: Agent, texts: list[str], at: float) -> str:
@@ -64,7 +60,7 @@ def _active(agent: Agent) -> list[str]:
 
 
 async def test_one_fold_tells_one_line_with_a_row_for_each_add_change_and_end_each_undone_alone(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     store = agent.person_store
     store.put_fact("life", "job", "在上海一家银行做柜员", now - 86400, conv="c0")
@@ -111,7 +107,7 @@ async def test_one_fold_tells_one_line_with_a_row_for_each_add_change_and_end_ea
 async def test_a_fold_past_what_memory_holds_keeps_what_they_said_and_tells_only_what_changed(tmp_path, monkeypatch):
     monkeypatch.setattr(person, "FRONT_MAX", 2)
     monkeypatch.setattr(person, "KEPT_MAX", 2)
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     store = agent.person_store
     store.put_fact("life", "job", "在上海一家银行做柜员", now - 2 * 86400, conv="c0")  # copy: voice
@@ -134,7 +130,7 @@ async def test_a_fold_past_what_memory_holds_keeps_what_they_said_and_tells_only
 
 
 async def test_an_added_fact_and_plan_go_with_their_undo(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     _log(agent, ["我对芒果过敏", "下周三面试"], now - 600)
     _judge(agent, lambda payload: {
@@ -170,7 +166,7 @@ async def _fold(agent: Agent, texts: list[str], at: float, answer) -> dict:
 
 
 async def test_an_undo_leaves_a_plan_the_person_rewrote_or_a_later_update_moved(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     added = await _fold(agent, ["下周三面试"], now, lambda payload: {  # copy: voice
         "plans": [{"op": "add", "text": "下周三面试", "due": _ahead(7), "quote": "下周三面试", "from": ["L1"]}]})  # copy: voice
@@ -229,7 +225,7 @@ def test_a_file_from_before_loads_and_is_changed_once_bringing_back_what_the_30_
     blob = _format_1_file(tmp_path)
     before = person.Person(tmp_path / person.FILE)
     assert before.load()["format"] == 1 and len(before.facts(active=False)) == 8
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     # Its copy is kept first, a daily one and a lasting one, and only the facts the rule alone made past are true again.
     assert (tmp_path / (person.FILE + ".bak")).read_bytes() == blob
@@ -250,7 +246,7 @@ def test_a_file_from_before_loads_and_is_changed_once_bringing_back_what_the_30_
     assert agent._person_undo(update["update"], 0)
     assert store.get("f1")["status"] == "past" and store.get("f1")["until"] == 1_760_000_000.0 + _MONTH + 0.4
     # Started again: nothing is changed or told twice, and the lasting copy is not written over.
-    again = _character(tmp_path)
+    again = character(tmp_path)
     told = _told(again)
     again._tell_migrated(main)
     assert told == [] and again.person_store.get("f1")["status"] == "past"
@@ -275,7 +271,7 @@ def test_the_change_of_format_takes_out_once_the_profile_lines_no_fact_holds_eac
                   {"topic": "F1", "words": "", "at": at}],
         "pinned": [{"field": "manner", "text": "叫我阿杰", "at": at}],  # copy: voice
         "rules": [{"kind": "topic", "topic": "足球", "by": "owner"}]}, ensure_ascii=False), encoding="utf-8")  # copy: voice
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     assert sorted(profile.liked(runtime)) == sorted(["猫", "F1"]) and profile.manner_lines(runtime) == []  # copy: voice
     assert profile.avoided(runtime) == ["足球"]  # copy: voice
     told = _told(agent)
@@ -303,7 +299,7 @@ def test_the_copy_from_before_the_change_keeps_its_own_content_less_what_is_forg
         fact("f1", "住在杭州", status="past", until=at + _MONTH, why="ended"),  # copy: voice
         fact("f2", "养了一只橘猫", kind="people"), fact("f3", "在学吉他", kind="other")]}  # copy: voice
     (tmp_path / person.FILE).write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     assert agent.person_store.get("f1")["status"] == "active"
     agent._person_forget(dm.chat_key(CHAT)[1], "f2")
     copy = json.loads(person.format_copy(tmp_path / person.FILE, 1).read_text(encoding="utf-8"))
@@ -321,7 +317,7 @@ def test_of_two_facts_the_30_day_rule_ended_in_one_slot_the_later_comes_back(tmp
          "status": "past", "until": when + _MONTH, "why": "ended", "conv": "c0", "refs": []}
         for f, text, when in (("f1", "在字节实习", at), ("f2", "在腾讯实习", at + 60 * 86400))]}  # copy: voice
     (tmp_path / person.FILE).write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    store = _character(tmp_path).person_store
+    store = character(tmp_path).person_store
     assert {f["id"]: f["status"] for f in store.data["facts"]} == {"f1": "past", "f2": "active"}
 
 
@@ -335,11 +331,8 @@ def test_the_line_is_in_the_chat_and_its_undo_is_kept_there(app, turn, monkeypat
         purpose="fold")
     assert turn("I have a corgi named Doudou.", say("Cute!")).status == 200
     line = None
-    for _ in range(500):
-        line = next((m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "memory"), None)
-        if line:
-            break
-        time.sleep(0.02)
+    line = until(lambda: next((m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "memory"),
+                              None), what="the memory line")
     assert line and [(r["op"], r["text"]) for r in line["saved"]] == [("add", "Has a corgi named Doudou")]
     undone = app.post("/api/person/undo", {"id": line["update"], "row": 0})
     assert undone.status_code == 200 and undone.json()["facts"] == []

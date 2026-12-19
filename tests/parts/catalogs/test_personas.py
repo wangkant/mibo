@@ -7,11 +7,10 @@ import re
 from pathlib import Path
 
 import pytest
+from harness import character as made
 
 from mibo.config import setup_wizard as sw
 from mibo.config.prompts import _TEMPLATE_RULE_RE, render_persona_template
-from mibo.config.settings import AgentSettings
-from mibo.engine.agent import Agent
 from mibo.store import paths
 from mibo.text import i18n
 from mibo.text.textproc import ReplyStyle
@@ -34,11 +33,6 @@ def portraits(monkeypatch, tmp_path_factory) -> Path:
         (folder / f"{key}.webp").write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
     monkeypatch.setattr(sw, "PORTRAITS", folder)
     return folder
-
-
-def _character(folder: Path, **settings) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="Luna", lang="en",
-                               memory_file=str(folder / "memory.json"), **settings))
 
 
 def test_every_character_ships_in_every_language_ready_to_use() -> None:
@@ -104,10 +98,10 @@ def test_a_persons_own_persona_is_cut_only_at_a_template_note() -> None:
 def test_a_persona_file_reaches_the_character_filled_and_a_note_alone_gives_the_first_character(tmp_path) -> None:
     persona = paths.ROOT / "persona.txt"
     persona.write_text(TEMPLATE, encoding="utf-8")
-    filled = _character(tmp_path / "a").persona
+    filled = made.character(tmp_path / "a", lang="en", persona=None).persona
     assert filled.startswith("You're Luna") and "{" not in filled and "persona.txt" not in filled
     persona.write_text("————\nThis is the persona template. Copy it to persona.txt.", encoding="utf-8")
-    first = _character(tmp_path / "b").persona
+    first = made.character(tmp_path / "b", lang="en", persona=None).persona
     shipped = sw.persona_text(sw.CHARACTERS[0].key, name="Luna", lang="en")
     assert first.splitlines()[0] == shipped.splitlines()[0] and "persona.txt" not in first
 
@@ -115,7 +109,7 @@ def test_a_persona_file_reaches_the_character_filled_and_a_note_alone_gives_the_
 def test_the_persona_card_gives_the_reply_style_or_the_default(tmp_path) -> None:
     (paths.ROOT / "persona.card.json").write_text(
         json.dumps({"name": "Kai", "reply_style": {"emoji": True, "max_chars": 320}}), encoding="utf-8")
-    style = _character(tmp_path, persona="A friend.").reply_style
+    style = made.character(tmp_path, lang="en").reply_style
     assert (style.allow_emoji, style.max_chars) == (True, 320)
     for unusable in ({}, {"reply_style": None}, {"reply_style": "yes"}, None):
         assert ReplyStyle.from_card(unusable) == ReplyStyle()

@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from harness.model import hang, say
 from harness.page import measured
+from harness.wait import until
 from playwright.sync_api import Error
 
 from mibo.text import secretwords
@@ -347,10 +348,8 @@ def _running(app, model, browser, **emulated):
     box.fill("Build it")
     box.press("Enter")
     page.page.locator(".chat-send.stopping").wait_for()
-    record = app.home / "runtime" / "desktop" / "chat-doing.json"
-    waited = time.monotonic() + 30
-    while not (model.asked() and record.exists()) and time.monotonic() < waited:
-        time.sleep(0.05)
+    record = app.workspace.desktop / "chat-doing.json"
+    until(lambda: model.asked() and record.exists(), seconds=30, step=0.05, what="the step record")
     return page, record, json.loads(record.read_text(encoding="utf-8"))
 
 

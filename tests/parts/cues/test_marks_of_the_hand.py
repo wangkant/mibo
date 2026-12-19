@@ -279,7 +279,7 @@ def test_no_picture_for_the_model_is_taken_from_the_screen() -> None:
     over them is in neither: nothing that looks or acts grabs the screen."""
     grabs = ("ImageGrab", "BitBlt", "StretchBlt", "CopyFromScreen", "desktopCapturer", "getDisplayMedia")
     found = [f"{path.relative_to(MIBO).as_posix()}: {name}"
-             for folder in ("see", "desk", "web", "cues", "host", "electron")
+             for folder in ("see", "desk", "web", "cues", "window", "electron")
              for path in sorted((MIBO / folder).rglob("*.*")) if path.suffix in (".py", ".js")
              for name in grabs if name in path.read_text(encoding="utf-8")]
     assert found == []

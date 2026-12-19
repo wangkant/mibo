@@ -61,7 +61,7 @@ def test_raising_the_mode_from_off_waits_for_the_persons_yes(app, browser):
     mode.select_option("auto")
     answer(page, i18n.t("setup_privacy.modeAsk", "en"), yes=False)
     expect(mode).to_have_value("off")
-    assert sent == [] and acting.Modes(app.home / "runtime" / "desktop").mode() == "off"
+    assert sent == [] and acting.Modes(app.workspace.desktop).mode() == "off"
     with page.page.expect_response(lambda r: r.url.endswith("/api/shell") and r.request.method == "POST"):
         mode.select_option("read")
         answer(page, i18n.t("setup_privacy.modeAsk", "en"), yes=True)

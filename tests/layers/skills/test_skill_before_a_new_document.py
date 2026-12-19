@@ -10,6 +10,7 @@ back; a write the app refuses is refused first, with no skill. The model is scri
 from __future__ import annotations
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 from harness.page import measured
 
@@ -17,7 +18,6 @@ from mibo.engine import subagent
 from mibo.model import context
 from mibo.safety import acting
 from mibo.shell import office
-from mibo.shell.grants import Grants
 from mibo.skills import store
 
 DECK = "# Spring launch\n- Three new shops\n\n# Next steps\n- Open in April\n"
@@ -32,7 +32,7 @@ def folder(app, tmp_path):
     """A folder granted to change in."""
     place = tmp_path / "work"
     place.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 
@@ -156,7 +156,7 @@ def test_a_write_the_app_refuses_is_refused_first_and_hands_no_skill(app, turn, 
     first, second = _results(done)
     assert first.replace("old.docx", "new.docx") == second and "Not written: a new" not in second
     assert _skill_steps(done) == [] and not (secret / "new.docx").exists()
-    acting.Modes(app.home / "runtime" / "desktop").set("read")
+    acting.Modes(app.workspace.desktop).set("read")
     done = turn("Write the report", call("write_file", path="report.docx", content=REPORT, folder=str(folder)),
                 say("I cannot."))
     assert _results(done)[0].startswith("write_file: Not done: they set acting on this computer to read only")

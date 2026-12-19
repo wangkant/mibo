@@ -48,10 +48,10 @@ SERVER = textwrap.dedent('''
 ''')
 
 
-async def _open(tmp: Path, **named) -> tuple[Connection, Path]:
-    script, log = tmp / "checks.py", tmp / "checks.log"
+async def _open(tmp_path: Path, **named) -> tuple[Connection, Path]:
+    script, log = tmp_path / "checks.py", tmp_path / "checks.log"
     script.write_text(SERVER, encoding="utf-8")
-    conn = Connection({"command": sys.executable, "args": [str(script), str(log)]}, folder=tmp / "server", **named)
+    conn = Connection({"command": sys.executable, "args": [str(script), str(log)]}, folder=tmp_path / "server", **named)
     await conn.open(30)
     return conn, log
 
@@ -73,8 +73,8 @@ async def _elicit(request: dict) -> dict:
     return {"action": "decline"}
 
 
-async def test_roots_and_sampling_are_never_declared(tmp: Path) -> None:
-    conn, log = await _open(tmp, elicit=_elicit)
+async def test_roots_and_sampling_are_never_declared(tmp_path: Path) -> None:
+    conn, log = await _open(tmp_path, elicit=_elicit)
     try:
         await conn.list_tools(10, 50)
         await conn.call_tool("good", {}, 10)
@@ -86,8 +86,8 @@ async def test_roots_and_sampling_are_never_declared(tmp: Path) -> None:
     assert not any("roots" in c or "sampling" in c for c in declared)
 
 
-async def test_a_result_that_fails_the_output_schema_is_held_back_and_named(tmp: Path) -> None:
-    conn, _ = await _open(tmp)
+async def test_a_result_that_fails_the_output_schema_is_held_back_and_named(tmp_path: Path) -> None:
+    conn, _ = await _open(tmp_path)
     try:
         await conn.list_tools(10, 50)
         good = await conn.call_tool("good", {}, 10)

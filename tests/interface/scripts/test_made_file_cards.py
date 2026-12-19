@@ -12,10 +12,9 @@ import base64
 import sys
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 from harness.page import measured
-
-from mibo.shell.grants import Grants
 
 pytestmark = pytest.mark.browser
 
@@ -37,8 +36,7 @@ def folder(app, tmp_path, monkeypatch):
     place.mkdir()
     (place / "dot-src.png").write_bytes(PNG)
     (place / "tool-src.exe").write_bytes(PROGRAM)
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
-    return place
+    return granted(app, place)
 
 
 def _replied(app, turn, browser, folder, **opened):

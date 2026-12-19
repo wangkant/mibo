@@ -12,6 +12,7 @@ import threading
 import time
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
 from mibo.shell import run as running
@@ -109,7 +110,7 @@ def test_the_next_powershell_starts_once_the_command_runs_and_a_command_before_t
 
 
 def test_the_model_is_told_nothing_ran_and_to_call_once_more(app, turn, slow, place, monkeypatch):
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     slow(30)
     monkeypatch.setattr(running, "START_TIMEOUT_S", 1)
     done = turn("看看 work 里有什么", call("use_computer", command="Get-ChildItem -Name", folder=str(place)),  # copy: voice
@@ -118,5 +119,5 @@ def test_the_model_is_told_nothing_ran_and_to_call_once_more(app, turn, slow, pl
     assert said.startswith("Command: Get-ChildItem -Name\nOutcome: Not run: PowerShell did not get ready in time"), said
     assert "Call it again once" in said and "Exit code" not in said and "timed out" not in said
     # Settings' record says it was not run, with no exit code or output of a command's.
-    row = Grants(app.home / "runtime" / "desktop", app.home).log_rows(1)[0]
+    row = Grants(app.workspace.desktop, app.home).log_rows(1)[0]
     assert row["outcome"] == "unready" and "code" not in row

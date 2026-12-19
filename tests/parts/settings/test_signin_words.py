@@ -13,7 +13,6 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
 from mibo.feed import reactions as feed
 from mibo.panels import signin as callback
 from mibo.panels import signins
@@ -53,15 +52,7 @@ class Pane:
 
 
 @pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    value = welcome.Workspace(tmp_path / "home")
-    yield value
-    value.close()
-
-
-@pytest.fixture
-def client(workspace, monkeypatch):
+def client(key_accepted, workspace, monkeypatch):
     held = {"bilibili.com": {"SESSDATA", "DedeUserID"}, "news.example": {"sid"}}
     monkeypatch.setattr(signwatch, "Profile", lambda pane: SimpleNamespace(names=lambda: held))
     app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
@@ -107,7 +98,7 @@ def test_a_skipped_site_tells_the_model_in_english_and_the_column_in_the_interfa
 def test_settings_suggests_one_request_for_every_site_in_the_interface_language(code: str, client, workspace,
                                                                                 monkeypatch) -> None:
     monkeypatch.setenv("UI_LANG", code)
-    desktop = workspace.home / "runtime" / "desktop"
+    desktop = workspace.desktop
     signin.became(desktop, "https://www.bilibili.com/", "signin")
     signin.became(desktop, "https://news.example/", "signin")
     listing = client.get("/api/signins", headers=HEADERS).json()

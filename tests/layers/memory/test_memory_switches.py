@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+from harness.character import agent_of
 from harness.model import call, fail, say, text
 from harness.turn import run_turn
 
@@ -75,7 +76,7 @@ def test_with_health_details_off_what_the_judge_files_as_health_is_kept_nowhere_
     assert added.status_code == 400 and added.json()["error"] == "memory_health_off"
     pasted = app.post("/api/person/import", {"lines": ["下周二去医院复查", "周六和朋友去爬山"]})  # copy: voice
     assert pasted.status_code == 200 and pasted.json()["imported"] == 1
-    store = app.workspace.character.agent.person_store
+    store = agent_of(app).person_store
     assert store.facts() == [] and [p["text"] for p in store.plans()] == ["周六和朋友去爬山"]  # copy: voice
 
 

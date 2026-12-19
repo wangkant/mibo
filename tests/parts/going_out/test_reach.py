@@ -8,6 +8,7 @@ import asyncio
 
 import httpcore
 import pytest
+from harness.wait import until_async
 
 from mibo.web import reach
 
@@ -54,8 +55,7 @@ async def test_a_mirror_is_used_only_while_the_vendor_does_not_answer(monkeypatc
 async def test_a_host_is_probed_once_however_many_ask_and_its_answer_is_kept(monkeypatch, runtime) -> None:
     hosts = Hosts(monkeypatch, answering={"registry-slow.example"}, waiting={"registry-slow.example"})
     asking = [asyncio.ensure_future(reach.answers(runtime, "registry-slow.example")) for _ in range(5)]
-    while not hosts.asked:
-        await asyncio.sleep(0)
+    await until_async(lambda: hosts.asked, step=0, what="the probe under way")
     hosts.go.set()
     assert await asyncio.gather(*asking) == [True] * 5
     assert await reach.answers(runtime, "registry-slow.example") is True

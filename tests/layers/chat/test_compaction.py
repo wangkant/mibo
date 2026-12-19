@@ -13,9 +13,11 @@ from pathlib import Path
 
 import pytest
 from harness.app import App
+from harness.character import agent_of
 from harness.model import call, fail, held, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.engine import loop
 from mibo.engine.prompt import _CHECKPOINT_OPEN
@@ -50,12 +52,10 @@ def _history(app) -> dict:
 
 def _kept(app, n: int = 1) -> dict:
     """The page's summary row once `n` checkpoint requests were made (compaction runs after the reply is said)."""
-    for _ in range(500):
+    def kept() -> dict | None:
         summary = _history(app).get("summary")
-        if summary and len(app.model.asked("compact")) >= n:
-            return summary
-        time.sleep(0.02)
-    raise AssertionError("no checkpoint was kept")
+        return summary if summary and len(app.model.asked("compact")) >= n else None
+    return until(kept, what="a kept checkpoint")
 
 
 def _checkpoints(body: dict) -> list[str]:
@@ -189,18 +189,6 @@ def test_a_request_still_past_the_window_after_its_history_is_compacted_is_answe
     assert tokens(last) + last["max_tokens"] <= WINDOW
 
 
-def _agent(app):
-    return app.workspace.character.agent
-
-
-def _until(done, what: str, wait: float = 15.0) -> None:
-    for _ in range(int(wait / 0.02)):
-        if done():
-            return
-        time.sleep(0.02)
-    raise AssertionError(what)
-
-
 def _again(model) -> App:
     return App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="0").open()
 
@@ -212,12 +200,12 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
     _setup(app)
     gate = threading.Event()
     app.model.script(held(gate, say(MANGO)), *[_summary(n) for n in range(5)], purpose="compact")
-    agent, (user_id, pkey) = _agent(app), chat_key(app.workspace._main.conversation)
+    agent, (user_id, pkey) = agent_of(app), chat_key(app.workspace._main.conversation)
     turn("我对芒果过敏，吃了会起疹子。" + _line(0, 12), say("记住了。" + _line(0, 12)))
     for n in range(1, 12):
         turn(_line(n, 12), say(_line(n, 12)))
         try:
-            _until(lambda: app.model.asked("compact"), "", 0.5)
+            until(lambda: app.model.asked("compact"), 0.5)
             break
         except AssertionError:
             continue
@@ -226,7 +214,7 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
     assert turn("忘掉芒果，聊天里的也删掉", call("memory", action="forget", words="芒果", chats=True),  # copy: voice
                 say("忘掉了。")).status == 200
     gate.set()
-    _until(lambda: not agent.locks[pkey].locked(), "the compaction did not end")
+    until(lambda: not agent.locks[pkey].locked(), seconds=15, what="the compaction's end")
     kept = _history(app).get("summary") or {}
     assert "芒果" not in kept.get("text", "")
     assert "芒果" not in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False)
@@ -248,12 +236,12 @@ def test_a_forget_from_settings_while_compact_now_waits_is_not_undone(app, turn)
     pressed = threading.Thread(target=lambda: answers.update(
         compact=app.post("/api/chat/compact", {"chat": chat}).json()), daemon=True)
     pressed.start()
-    _until(lambda: app.model.asked("compact"), "立即归纳 asked for no checkpoint")
-    agent = _agent(app)
+    until(lambda: app.model.asked("compact"), seconds=15, what="立即归纳's checkpoint request")
+    agent = agent_of(app)
     forgot = threading.Thread(target=lambda: answers.update(
         forget=app.post("/api/person/forget_chats", {"id": item}).status_code), daemon=True)
     forgot.start()
-    _until(lambda: agent.person_store.get(item) is None, "the forget did not run")
+    until(lambda: agent.person_store.get(item) is None, seconds=15, what="the forget")
     gate.set()
     pressed.join(30)
     forgot.join(30)
@@ -270,21 +258,21 @@ def test_a_forget_from_settings_while_a_reply_is_written_is_not_undone(app, turn
     app.model.script(fail(500), purpose="fold")
     item = app.post("/api/person/add", {"text": "我对芒果过敏"}).json()["facts"][0]["id"]
     turn("我对芒果过敏，吃了会起疹子。", say("记住了。"), conversation=chat)
-    agent = _agent(app)
+    agent = agent_of(app)
     user_id = chat_key(app.workspace._chats[chat].conversation)[0]
     gate = threading.Event()
     answers: dict = {}
     asked = threading.Thread(target=lambda: answers.update(
         turn=turn("周末去哪儿玩？", held(gate, say("去公园吧。")), conversation=chat).status), daemon=True)
     asked.start()
-    _until(lambda: len(app.model.asked("reply")) >= 2, "the second turn asked for no reply")
+    until(lambda: len(app.model.asked("reply")) >= 2, seconds=15, what="the second turn's reply request")
     # The reply waits for its answer; meanwhile the person has the fact forgotten in Settings.
     forgot = threading.Thread(target=lambda: answers.update(
         forget=app.post("/api/person/forget_chats", {"id": item}).status_code), daemon=True)
     forgot.start()
-    _until(lambda: agent.person_store.get(item) is None, "the forget did not run")
-    _until(lambda: "芒果" not in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False),
-           "the forget left the chat's turns as they were")
+    until(lambda: agent.person_store.get(item) is None, seconds=15, what="the forget")
+    until(lambda: "芒果" not in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False),
+          seconds=15, what="the forget of the chat's turns")
     gate.set()
     asked.join(30)
     forgot.join(30)
@@ -346,15 +334,15 @@ def test_an_overflow_refused_again_after_the_refit_at_a_small_window_makes_no_fu
         assert not second.get("tools")
 
 
-def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn_is_kept(app, turn):
+def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn_is_kept(app, turn, caplog):
     _setup(app)
     gate = threading.Event()
     app.model.script(held(gate, _summary(0)), *[_summary(n) for n in range(1, 5)], purpose="compact")
-    agent, (user_id, _) = _agent(app), chat_key(app.workspace._main.conversation)
+    agent, (user_id, _) = agent_of(app), chat_key(app.workspace._main.conversation)
     for n in range(12):
         turn(_line(n, 12), say(_line(n, 12)))
         try:
-            _until(lambda: app.model.asked("compact"), "", 0.5)
+            until(lambda: app.model.asked("compact"), 0.5)
             break
         except AssertionError:
             continue
@@ -363,7 +351,8 @@ def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn
     began = time.monotonic()
     assert turn("顺便问一下，周末去哪儿？", say("去海边。")).status == 200  # copy: voice
     assert time.monotonic() - began < 10 and not gate.is_set()
-    gate.set()
-    # The summary written from the chat as it was before that turn is not put over it.
-    time.sleep(0.5)
+    with caplog.at_level("INFO", logger="agent"):
+        gate.set()
+        # The summary written from the chat as it was before that turn is not put over it.
+        until(lambda: "it was not kept" in caplog.text, what="the checkpoint's end")
     assert "去海边。" in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False)

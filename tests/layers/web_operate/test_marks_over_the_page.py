@@ -11,6 +11,7 @@ import threading
 import urllib.parse
 
 import pytest
+from harness.wait import until_async
 
 from mibo.web import installed_browser
 from mibo.web.opsteps import Steps
@@ -62,10 +63,7 @@ def ref(page: Page, pattern: str) -> int:
 
 async def told(marks: list, count: int) -> list:
     """The marks, once the threads they were handed to have run."""
-    for _ in range(100):
-        if len(marks) >= count:
-            break
-        await asyncio.sleep(0.02)
+    await until_async(lambda: len(marks) >= count, 2, 0.02, f"{count} marks")
     return list(marks)
 
 

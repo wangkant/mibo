@@ -3,16 +3,15 @@ used is not carried over to a write, an edit, a move or a delete (tool.use_file)
 never lands in another."""
 from __future__ import annotations
 
+from harness.folders import granted
 from harness.model import call, say
-
-from mibo.shell.grants import Grants
 
 
 def test_a_change_with_a_relative_name_and_no_folder_is_sent_back_and_changes_nothing(app, turn, tmp_path):
     place = tmp_path / "work"
     (place / "repo").mkdir(parents=True)
     (place / "repo" / "a.txt").write_text("a\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     floating = {"write_file": {"path": "repo/b.txt", "content": "b\n"},
                 "edit_file": {"path": "a.txt", "old_string": "a", "new_string": "z"},
                 "move_files": {"moves": [{"from": "a.txt", "to": "c.txt"}]}, "delete_files": {"paths": ["a.txt"]}}

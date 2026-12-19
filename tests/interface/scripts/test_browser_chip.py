@@ -65,18 +65,12 @@ def _chat(app, browser, lang: str = ""):
     return page
 
 
-def _send(page, text: str) -> None:
-    box = page.page.locator(".chat-input:visible")
-    box.fill(text)
-    box.press("Enter")
-
-
 def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, browser, pane):
     gate = threading.Event()
     model.script(call("open", name=ADDRESS, show=True), held(gate, say("The tide table is ready.")))
     page = _chat(app, browser)
     p = page.page
-    _send(page, f"Show me {ADDRESS}")
+    page.type(f"Show me {ADDRESS}")
     live = p.locator(".line.typing .browse-card")
     live.wait_for()
     name = p.locator(".ai-name").last.inner_text()
@@ -115,7 +109,7 @@ def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, brows
     done.focus()
     with p.expect_response("**/api/browser/turn"):
         p.keyboard.press("Space")
-    p.wait_for_function("document.querySelector('.browse-card').getAttribute('aria-disabled') === 'true'")
+    p.wait_for_function("() => document.querySelector('.browse-card').getAttribute('aria-disabled') === 'true'")
     assert done.get_attribute("title") == "This page has been closed"
     assert not done.locator("img.browse-card-picture").is_visible()
     p.keyboard.press("Enter")
@@ -138,7 +132,7 @@ def test_a_page_known_only_by_its_sites_name_is_named_once(app, model, browser, 
     model.script(call("open", name=ADDRESS, show=True), say("The tide table is ready."))
     page = _chat(app, browser)
     page.seen = {"ok": True, "title": "tides.example", "url": ADDRESS, "picture": _picture()}
-    _send(page, f"Show me {ADDRESS}")
+    page.type(f"Show me {ADDRESS}")
     page.page.get_by_text("The tide table is ready.").wait_for()
     card = page.page.locator(".browse-card")
     card.locator("img.browse-card-picture").wait_for()
@@ -150,7 +144,7 @@ def test_a_page_known_only_by_its_sites_name_is_named_once(app, model, browser, 
 def test_the_card_speaks_the_pages_language(app, model, browser, pane):
     model.script(call("open", name=ADDRESS, show=True), say("潮汐表已经打开。"))  # copy: voice
     page = _chat(app, browser, lang="zh")
-    _send(page, f"打开 {ADDRESS} 给我看")  # copy: voice
+    page.type(f"打开 {ADDRESS} 给我看")  # copy: voice
     page.page.get_by_text("潮汐表已经打开。").wait_for()
     card = page.page.locator(".browse-card")
     name = page.page.locator(".ai-name").last.inner_text()

@@ -9,11 +9,11 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say, text
 
 from mibo.shell import words
 from mibo.shell.acts import Act, Reading
-from mibo.shell.grants import Grants
 from mibo.shell.panel import Shell
 from mibo.shell.read import Verdict
 from mibo.skills import store
@@ -63,7 +63,7 @@ def _reviewer(decision: str) -> dict:
                                               ("refuse", f"the app's review declined: {REASON}")])
 def test_the_reviewer_writes_in_the_page_language_and_the_person_reads_its_line_there(
         app, turn, tmp_path, decision, told):
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(tmp_path)) == ""
+    granted(app, tmp_path)
     settingsfile.write(app.home, {"AGENT_LANG": "zh", "UI_LANG": "zh"})
     app.model.script(_reviewer(decision), purpose="reviewer")
     done = turn("看看", call("use_computer", command='python -c "print(1)"', folder=str(tmp_path)), say("没有做。"),

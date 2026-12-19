@@ -18,12 +18,12 @@ from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 
 
-def _hub(tmp: Path, lang: str) -> mcp_hub.Hub:
-    return mcp_hub.Hub(SimpleNamespace(home=tmp, config=lambda: {"UI_LANG": lang}))
+def _hub(tmp_path: Path, lang: str) -> mcp_hub.Hub:
+    return mcp_hub.Hub(SimpleNamespace(home=tmp_path, config=lambda: {"UI_LANG": lang}))
 
 
-async def test_a_cards_notification_is_said_in_every_interface_language(tmp):
-    hub = _hub(tmp, "en")
+async def test_a_cards_notification_is_said_in_every_interface_language(tmp_path):
+    hub = _hub(tmp_path, "en")
     said: list = []
 
     async def ask(card, conversation, what, **kwargs):
@@ -38,9 +38,9 @@ async def test_a_cards_notification_is_said_in_every_interface_language(tmp):
 
 
 @pytest.mark.parametrize("lang", ["fr", "ko"])
-def test_the_start_question_says_the_program_runs_with_the_persons_own_permissions(tmp, lang):
+def test_the_start_question_says_the_program_runs_with_the_persons_own_permissions(tmp_path, lang):
     runner = mcp_hub.Runner("notes", {"command": "python", "args": ["notes_server.py"]})
-    card = _hub(tmp, lang)._start_card(runner)
+    card = _hub(tmp_path, lang)._start_card(runner)
     assert card["lines"] == [i18n.t("connectors.startReach", lang)]
 
 
@@ -70,8 +70,8 @@ def test_a_host_is_named_as_the_browser_will_reach_it(host, sent, displayed):
                      i18n.t("connectors.hostForms", "en", ascii=sent, unicode=displayed))
 
 
-async def test_an_address_a_browser_reads_another_way_than_this_app_is_declined_unseen(tmp):
-    hub = _hub(tmp, "en")
+async def test_an_address_a_browser_reads_another_way_than_this_app_is_declined_unseen(tmp_path):
+    hub = _hub(tmp_path, "en")
     runner = mcp_hub.Runner("notes", {"url": "https://notes.example/mcp"})
     runner.calling = {"conversation": "c1", "name": "sign_in", "tool": "sign_in"}
     asked: list = []

@@ -11,14 +11,15 @@ from __future__ import annotations
 
 import json
 import os
-import time
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 from harness.app import App
+from harness.character import agent_of
 from harness.model import call, fail, say
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.engine import loop, schedule_tool
 from mibo.engine.retrieval import Retrieval
@@ -115,12 +116,10 @@ def test_a_scheduled_run_that_fails_after_its_calls_is_left_to_its_own_retry(app
         "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
     app.model.script(call(pastchats.NAME, query="tides"), fail(500))
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
-    waited = time.monotonic() + 30
-    while not (row := app.get("/api/schedule").json()["tasks"][0])["runs"] and time.monotonic() < waited:
-        time.sleep(0.05)
+    row = until(lambda: (r := app.get("/api/schedule").json()["tasks"][0])["runs"] and r, 30, 0.05, "the run")
     app.model.check()
     assert app.model.left() == 0 and row["runs"][0]["state"] == "retry" and row["retry"]
-    held = app.workspace.character.agent.dm_history
+    held = agent_of(app).dm_history
     assert "could not be finished" not in json.dumps(held, ensure_ascii=False)
 
 
@@ -136,9 +135,7 @@ def test_a_scheduled_run_that_acted_and_failed_is_said_as_not_run_again(app, mon
         "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
     app.model.script(fail(500))
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
-    waited = time.monotonic() + 30
-    while not (row := app.get("/api/schedule").json()["tasks"][0])["runs"] and time.monotonic() < waited:
-        time.sleep(0.05)
+    row = until(lambda: (r := app.get("/api/schedule").json()["tasks"][0])["runs"] and r, 30, 0.05, "the run")
     assert row["runs"][0]["state"] == "failed" and not row.get("retry")
     said = app.workspace.history()["messages"][-1]["text"]
     assert said.startswith(i18n.t("panels.schedule.lines.acted", board.ui(), title="Tides")) and "example.com" in said

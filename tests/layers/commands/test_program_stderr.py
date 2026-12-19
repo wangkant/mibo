@@ -7,10 +7,10 @@ from __future__ import annotations
 import sys
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
 from mibo.shell import run as running
-from mibo.shell.grants import Grants
 
 pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="a command's PowerShell is Windows' own"),
               pytest.mark.usefixtures("kept_powershells")]
@@ -44,7 +44,7 @@ def test_a_programs_exit_code_is_kept_with_its_stderr(place):
 
 
 def test_the_model_reads_stderr_in_the_output_and_no_errors_block(app, turn, place):
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     # where.exe says on stderr that it found nothing, in Windows' display language.
     done = turn("Run it", call("use_computer", command="where.exe mibo-no-such-program", folder=str(place)),
                 say("Ran."), cards="yes")
@@ -55,7 +55,7 @@ def test_the_model_reads_stderr_in_the_output_and_no_errors_block(app, turn, pla
 
 
 def test_stderr_lost_where_long_output_is_cut_is_given_on_its_own(app, turn, place):
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     row = "x" * 60
     command = (f'1..300 | % {{ "early$_ {row}" }}; where.exe mibo-no-such-program; '
                f'1..300 | % {{ "late$_ {row}" }}')

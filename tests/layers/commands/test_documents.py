@@ -16,6 +16,7 @@ import re
 
 import pytest
 from docx import Document
+from harness.folders import granted, recycle_in_place
 from harness.model import call, say
 from harness.page import measured
 from PIL import Image
@@ -40,14 +41,8 @@ def folder(app, tmp_path, monkeypatch):
     """A folder granted to change in; the Recycle Bin is a stand-in that deletes in place."""
     place = tmp_path / "work"
     place.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
-
-    def recycle(paths: list) -> bool:
-        for path in paths:
-            os.remove(path)
-        return True
-
-    monkeypatch.setattr(file_tools, "recycle", recycle)
+    granted(app, place)
+    recycle_in_place(monkeypatch)
     return place
 
 

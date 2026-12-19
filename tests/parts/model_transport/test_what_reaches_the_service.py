@@ -15,6 +15,7 @@ import pytest
 from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, call, hang, say, think
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.model import transport
 from mibo.model.endpoints import chat_completions_url
@@ -38,10 +39,7 @@ def opened(model, monkeypatch):
 
 def ended(request: dict) -> bool:
     """Whether the asker closed the connection of a hung request, within five seconds."""
-    waited = time.monotonic() + 5
-    while not request.get("ended") and time.monotonic() < waited:
-        time.sleep(0.05)
-    return bool(request.get("ended"))
+    return until(lambda: request.get("ended"), seconds=5, step=0.05, what="the hung request closed")
 
 
 def test_only_the_persons_key_and_standard_headers_reach_the_service(opened, monkeypatch):
@@ -84,8 +82,7 @@ def test_a_stopped_turn_ends_its_request_to_the_service(opened):
     app.model.script(hang())
     posted = threading.Thread(target=app.post, args=("/api/chat", {"text": "hello", "chat": "main"}), daemon=True)
     posted.start()
-    while not app.model.asked("reply"):
-        time.sleep(0.05)
+    until(lambda: app.model.asked("reply"), step=0.05, what="the reply asked for")
     app.post("/api/chat/stop", {"chat": "main"})
     posted.join(10)
     assert ended(app.model.asked("reply")[0]) and not posted.is_alive()

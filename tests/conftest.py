@@ -234,7 +234,7 @@ def pytest_terminal_summary(terminalreporter) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test asks PyPI; tests/test_updates.py turns the check back on."""
+    """No test asks PyPI; tests/parts/packaging/test_update_notice.py turns the check back on."""
     monkeypatch.setenv("UPDATE_CHECK_ENABLED", "false")
 
 
@@ -314,7 +314,8 @@ def _same_on_every_machine(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def tmp(tmp_path: Path) -> Path:
-    """The per-test scratch directory the suites take as `tmp`."""
+    """The per-test scratch directory the floor files take as `tmp`; every other file takes `tmp_path`
+    (parts/suite/test_hygiene.py)."""
     return tmp_path
 
 

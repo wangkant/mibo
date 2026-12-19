@@ -20,7 +20,7 @@ def test_a_page_in_front_leaves_the_sidebar_as_the_person_has_it(app, browser):
     p.locator(".chat-empty .chat-input:visible").wait_for()
     assert p.evaluate(RAILED) is False
     p.evaluate("paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })")
-    p.wait_for_function("document.body.classList.contains('beside')")
+    p.wait_for_function("() => document.body.classList.contains('beside')")
     assert p.evaluate(RAILED) is False, "the page opens and the sidebar stays whole"
     side, chat = p.evaluate("""() => [document.getElementById('side').getBoundingClientRect().width,
                                       document.getElementById('chat-view').getBoundingClientRect().left]""")

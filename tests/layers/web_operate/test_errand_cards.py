@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from harness.wait import until_async
 
 from mibo.panels.browser import Operating
 from mibo.safety import review
@@ -149,7 +150,7 @@ def test_a_tab_pressed_on_a_signed_in_page_asks_nothing_while_the_page_posts_dev
     async def go():
         await errand.hands.look()
         done = await errand.hands.act({"do": "click", "text": "我的"})
-        await asyncio.sleep(0.3)
+        await until_async(lambda: len(posted("/api/monitor")) >= 2, 5, 0.05, "the page's device data")
         seen = await errand.hands.look()
         await errand.hands.close()
         return done, seen
@@ -168,6 +169,8 @@ def test_a_reply_typed_and_pressed_is_one_question_and_goes_on_yes(creator_page)
         await errand.hands.look()
         await errand.hands.act({"do": "click", "text": "我的"})
         pressed = await reply(errand.hands)
+        await until_async(lambda: posted("/api/reply"), 5, 0.05, "the reply at the site")
+        # A second send would follow the first at once: the count is read after it could have come.
         await asyncio.sleep(0.3)
         await errand.hands.close()
         return pressed
@@ -199,6 +202,8 @@ def test_an_unanswered_card_leaves_the_errand_waiting_and_its_later_answer_is_ke
     async def going_on():
         await again.hands.look()
         pressed = await again.hands.act({"do": "click", "id": ref(again.hands, "button", "回复")})  # copy: voice
+        await until_async(lambda: posted("/api/reply"), 5, 0.05, "the reply at the site")
+        # A second send would follow the first at once: the count is read after it could have come.
         await asyncio.sleep(0.3)
         await again.hands.close()
         return pressed
@@ -251,6 +256,8 @@ def test_with_the_reviewer_unreachable_nothing_is_sent_and_a_press_made_again_go
         await asyncio.sleep(0.3)
         sent = posted("/api/reply")
         again = await errand.hands.act({"do": "click", "id": ref(errand.hands, "button", "回复")})  # copy: voice
+        await until_async(lambda: posted("/api/reply"), 5, 0.05, "the reply at the site")
+        # A second send would follow the first at once: the count is read after it could have come.
         await asyncio.sleep(0.3)
         await errand.hands.close()
         return down, sent, again

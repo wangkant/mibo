@@ -10,13 +10,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from harness.folders import Profile
+from harness.folders import Profile, granted
 from harness.model import call, reading, say
 from harness.page import measured
 
 from mibo.safety.acting import Modes
 from mibo.shell import checkpoint
-from mibo.shell.grants import Grants
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
@@ -36,12 +35,6 @@ def _chat(browser, app):
     return page
 
 
-def _type(page, text: str) -> None:
-    box = page.page.locator(".chat-input:visible")
-    box.fill(text)
-    box.press("Enter")
-
-
 def _again(page) -> list:
     """The conversation as the page draws it after a reload, once its messages are there."""
     page.reload()
@@ -58,7 +51,7 @@ def _ended(page) -> None:
 def desktop(app, tmp_path, monkeypatch):
     """A profile whose desktop a turn lists while acting is off: turning it on is an ordinary question."""
     person = Profile(tmp_path / "profile", monkeypatch)
-    Modes(app.home / "runtime" / "desktop").set("off")
+    Modes(app.workspace.desktop).set("off")
     return person.root / "Desktop"
 
 
@@ -68,7 +61,7 @@ def notes(app, tmp_path, monkeypatch):
     place = tmp_path / "work"
     place.mkdir()
     (place / "notes.txt").write_text("old\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     monkeypatch.setattr(checkpoint, "KEEP_MAX", 1)
     return place / "notes.txt"
 
@@ -82,7 +75,7 @@ def test_a_typed_yes_is_the_persons_message_after_the_question_and_the_reply_fol
     model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
     model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
-    _type(page, "What is on my desktop?")
+    page.type("What is on my desktop?")
     question = page.page.locator(".chat-messages .line[data-ask]")
     question.wait_for()
     # An ordinary question is the character's plain words: no card and no button anywhere in the chat.
@@ -90,7 +83,7 @@ def test_a_typed_yes_is_the_persons_message_after_the_question_and_the_reply_fol
     assert page.page.locator(".chat-messages button").count() == 0
     asked = question.locator(".say").inner_text()
     assert asked.endswith("?")
-    _type(page, "确定")
+    page.type("确定")
     page.page.get_by_text("Here is what I found.").wait_for()
     _ended(page)
     assert page.page.evaluate(THREAD) == [["me", "What is on my desktop?"], ["ask", asked], ["me", "确定"],
@@ -111,7 +104,7 @@ def test_words_typed_while_a_question_waits_answer_it_and_are_not_queued(app, mo
     model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
     model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
-    _type(page, "What is on my desktop?")
+    page.type("What is on my desktop?")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
     box = page.page.locator(".chat-input:visible")
     box.fill("确定")
@@ -131,9 +124,9 @@ def test_anything_else_typed_shows_as_their_message_leaves_the_step_undone_and_i
     model.script(call("list_files", path=str(desktop)), say("I did not look."), say("好的，我先不看。"))
     model.script(reading(False), purpose="answer")
     page = _chat(browser, app)
-    _type(page, "What is on my desktop?")
+    page.type("What is on my desktop?")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
-    _type(page, "不用了，我自己看")
+    page.type("不用了，我自己看")
     # Their words show at once, before anything comes back.
     page.page.locator(".chat-messages .me").get_by_text("不用了，我自己看").wait_for()
     page.page.get_by_text("好的，我先不看。").wait_for()
@@ -156,7 +149,7 @@ def _read(notes):
 def test_a_very_important_step_is_one_card_whose_act_button_runs_it_and_stays_answered(app, model, browser, notes):
     model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
     page = _chat(browser, app)
-    _type(page, "Rewrite notes.txt")
+    page.type("Rewrite notes.txt")
     card = page.page.locator(".chat-messages .ask-card")
     card.locator(".pa-btn-primary").wait_for()
     assert card.count() == 1 and page.page.locator(".chat-messages .line[data-ask]").count() == 1
@@ -184,7 +177,7 @@ def test_declining_a_card_leaves_the_step_undone(app, model, browser, notes):
     model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)),
                  say("Left it."))
     page = _chat(browser, app)
-    _type(page, "Rewrite notes.txt")
+    page.type("Rewrite notes.txt")
     card = page.page.locator(".chat-messages .ask-card")
     card.locator(".pa-btn-secondary").click()
     page.page.get_by_text("Left it.").wait_for()
@@ -201,9 +194,9 @@ def test_a_typed_yes_answers_a_card_too(app, model, browser, notes):
     model.script(_read(notes), call("write_file", path="notes.txt", content="new\n", folder=str(notes.parent)), say("Rewritten."))
     model.script(reading(True), purpose="answer")
     page = _chat(browser, app)
-    _type(page, "Rewrite notes.txt")
+    page.type("Rewrite notes.txt")
     page.page.locator(".chat-messages .ask-card .pa-btn-primary").wait_for()
-    _type(page, "确定")
+    page.type("确定")
     page.page.get_by_text("Rewritten.").wait_for()
     _ended(page)
     assert notes.read_text(encoding="utf-8") == "new\n"

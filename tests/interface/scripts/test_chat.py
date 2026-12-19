@@ -15,6 +15,7 @@ import time
 import pytest
 from harness.model import call, fail, hang, held, paused, say, text, think
 from harness.page import measured
+from harness.wait import until
 
 pytestmark = pytest.mark.browser
 
@@ -54,9 +55,7 @@ def test_stop_ends_the_turn_and_gives_the_words_back_to_the_box(app, model, brow
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert box.input_value() == "Plan a week of dinners"
     # The request to the service is closed just after the page has its box back.
-    waited = time.monotonic() + 30
-    while app.get("/api/chat/doing").json()["busy"] and time.monotonic() < waited:
-        time.sleep(0.05)
+    until(lambda: not app.get("/api/chat/doing").json()["busy"], seconds=30, step=0.05, what="the turn over")
     assert app.get("/api/chat/doing").json()["busy"] is False
     (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
     assert last["text"] == "Plan a week of dinners" and last.get("failed") == "stopped"
@@ -71,7 +70,7 @@ def test_the_page_waits_for_a_reply_as_long_as_the_service_says_and_a_margin(app
       window.setTimeout = (run, ms, ...rest) => { window.waits.push(ms); return real(run, ms, ...rest); };
     }""")
     model.script(hang())
-    _type(page, "Plan a week of dinners")
+    page.type("Plan a week of dinners")
     stop = page.page.locator(".chat-send.stopping")
     stop.wait_for()
     waits = page.page.evaluate("window.waits")
@@ -99,7 +98,7 @@ def test_a_reply_whose_answer_was_lost_on_the_way_shows_and_the_message_is_not_m
     page = _chat(browser, app)
     page.page.evaluate(_LOST, "after")
     model.script(say("Tide pools fill at high water."))
-    _type(page, "What are tide pools?")
+    page.type("What are tide pools?")
     page.page.get_by_text("Tide pools fill at high water.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert page.page.locator(".unanswered").count() == 0
@@ -111,7 +110,7 @@ def test_a_message_still_being_answered_is_not_offered_again_until_it_is_settled
     model.script(held(gate, say("Low tide is at six.")))
     page = _chat(browser, app)
     page.page.evaluate(_LOST, "soon")
-    _type(page, "When is low tide?")
+    page.type("When is low tide?")
     # Past two of the page's looks at the chat, the request lost, the service still on it.
     page.page.wait_for_timeout(7000)
     assert page.page.locator(".unanswered").count() == 0 and page.page.locator(".line.typing").count() == 1
@@ -129,9 +128,7 @@ def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app
     measured(app)
     threading.Thread(target=lambda: app.post("/api/chat", {"text": "When is low tide?", "chat": "main",
                                                            "attachments": []}), daemon=True).start()
-    waited = time.monotonic() + 30
-    while not model.asked() and time.monotonic() < waited:
-        time.sleep(0.05)
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
     page = browser.open(app)
     page.page.locator(".line.typing").wait_for()
     gate.set()
@@ -144,16 +141,10 @@ def test_a_message_the_service_kept_unanswered_is_offered_again(app, model, brow
     page = _chat(browser, app)
     page.page.evaluate(_LOST, "after")
     model.script(fail(500))
-    _type(page, "What are tide pools?")
+    page.type("What are tide pools?")
     page.page.locator(".unanswered").wait_for()
     assert page.page.locator(".notice-actions button").count() >= 1
     assert page.errors == []
-
-
-def _type(page, text: str) -> None:
-    box = page.page.locator(".chat-input:visible")
-    box.fill(text)
-    box.press("Enter")
 
 
 def _sent(model) -> list[str]:
@@ -169,7 +160,7 @@ def test_a_message_typed_during_a_reply_waits_in_a_row_and_is_sent_when_the_repl
     gate = threading.Event()
     model.script(held(gate, say("Low tide is at six.")), say("Bring boots."))
     page = _chat(browser, app)
-    _type(page, "When is low tide?")
+    page.type("When is low tide?")
     page.page.locator(".chat-send.stopping").wait_for()
     box = page.page.locator(".chat-input:visible")
     box.fill("What should I bring?")
@@ -188,13 +179,13 @@ def test_two_queued_messages_are_sent_in_the_order_they_were_typed(app, model, b
     gate = threading.Event()
     model.script(held(gate, say("One.")), say("Two."), say("Three."))
     page = _chat(browser, app)
-    _type(page, "First question")
+    page.type("First question")
     page.page.locator(".chat-send.stopping").wait_for()
-    _type(page, "Second question")
+    page.type("Second question")
     page.page.locator(".chat-compose input[type=file]").set_input_files(
         files=[{"name": "notes.txt", "mimeType": "text/plain", "buffer": b"tide tables"}])
     page.page.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
-    _type(page, "Third question")
+    page.type("Third question")
     # What was attached goes with the queued message, its count in the row.
     assert _rows(page) == ["Second question", "Third question"]
     assert page.page.locator(".chat-queue-files").all_inner_texts() == ["Attachments: 1"]
@@ -211,10 +202,10 @@ def test_two_queued_messages_are_sent_in_the_order_they_were_typed(app, model, b
 def test_send_now_stops_the_reply_and_sends_that_message_with_the_rest_behind_it(app, model, browser):
     model.script(hang(), say("About the second."), say("About the first."))
     page = _chat(browser, app)
-    _type(page, "A long plan")
+    page.type("A long plan")
     page.page.locator(".chat-send.stopping").wait_for()
-    _type(page, "Queued first")
-    _type(page, "Queued second")
+    page.type("Queued first")
+    page.type("Queued second")
     page.page.locator(".chat-queue-row", has_text="Queued second").get_by_role("button", name="Send now").click()
     page.page.get_by_text("About the first.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
@@ -231,9 +222,9 @@ def test_removing_a_queued_message_puts_its_words_back_in_an_empty_box(app, mode
     gate = threading.Event()
     model.script(held(gate, say("Done.")))
     page = _chat(browser, app)
-    _type(page, "Start")
+    page.type("Start")
     page.page.locator(".chat-send.stopping").wait_for()
-    _type(page, "Maybe later")
+    page.type("Maybe later")
     page.page.locator(".chat-queue-row").get_by_role("button", name="Remove", exact=True).click()
     assert page.page.locator(".chat-input:visible").input_value() == "Maybe later"
     assert page.page.locator(".chat-queue").is_hidden()
@@ -248,9 +239,9 @@ def test_removing_a_queued_message_puts_its_words_back_in_an_empty_box(app, mode
 def test_a_stopped_reply_leaves_the_queue_until_the_person_sends_again(app, model, browser):
     model.script(hang(), say("Here is the plan."), say("Here is the list."))
     page = _chat(browser, app)
-    _type(page, "Plan a week of dinners")
+    page.type("Plan a week of dinners")
     page.page.locator(".chat-send.stopping").wait_for()
-    _type(page, "And a shopping list")
+    page.type("And a shopping list")
     page.page.locator(".chat-send.stopping").click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     page.settle()
@@ -346,10 +337,8 @@ def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_s
     box.press("Enter")
     page.page.locator(".chat-send.stopping").wait_for()
     # The step as shell/tool.py writes it while a command runs: what it does, how long it has run, its last line.
-    record = app.home / "runtime" / "desktop" / "chat-doing.json"
-    waited = time.monotonic() + 30
-    while not (model.asked() and record.exists()) and time.monotonic() < waited:
-        time.sleep(0.05)
+    record = app.workspace.desktop / "chat-doing.json"
+    until(lambda: model.asked() and record.exists(), seconds=30, step=0.05, what="the step record")
     turn = json.loads(record.read_text(encoding="utf-8"))
     record.write_text(json.dumps({"conversation": turn["conversation"], "turn": turn["turn"], "tool": "shell",
                                   "what": "Listing the files in Kim", "seconds": 24, "last": "notes.txt",
@@ -504,17 +493,15 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
     script.write_text(NOTES_SERVER, encoding="utf-8")
     assert app.post("/api/mcp", {"add": json.dumps({"notes": {"command": sys.executable, "args": [str(script)]}})}).status_code == 200
     assert app.post("/api/mcp", {"start": "notes", "answer": "always"}, own_page=True).status_code == 200
-    deadline = time.monotonic() + 30
-    while next(s["state"] for s in app.get("/api/mcp").json()["servers"] if s["name"] == "notes") != "connected":
-        assert time.monotonic() < deadline
-        time.sleep(0.1)
+    until(lambda: next(s["state"] for s in app.get("/api/mcp").json()["servers"] if s["name"] == "notes")
+          == "connected", seconds=30, step=0.1, what="the notes server connected")
     page = _chat(browser, app)
     # The reviewer reads the step whole, finds no cost and leaves it to the person: an ordinary question.
     model.script(text(json.dumps({"does": "write a file", "costly": "", "kind_asked": True, "target_named": False,
                                   "text_given": True, "nothing_added": True, "decision": "ask",
                                   "reason": "stand-in"})), purpose="reviewer")
     model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "a.txt"}), say("Saved a.txt."))
-    _type(page, "Save a.txt")
+    page.type("Save a.txt")
     reply = page.page.locator(".chat-messages .line[data-ask] .ask-replies button")
     reply.wait_for()
     label = reply.inner_text()
@@ -533,7 +520,7 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
                                   "text_given": True, "nothing_added": True, "decision": "go",
                                   "reason": "stand-in"})), purpose="reviewer")
     model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "b.txt"}), say("Saved b.txt."))
-    _type(page, "Save b.txt")
+    page.type("Save b.txt")
     page.page.get_by_text("Saved b.txt.").wait_for()
     assert page.page.locator(".chat-messages .line[data-ask]").count() == 1
     assert page.errors == [] and page.refused == []

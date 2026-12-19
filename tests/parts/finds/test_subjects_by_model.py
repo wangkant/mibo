@@ -10,15 +10,13 @@ import json
 import re
 
 import pytest
-from harness.clock import Clock
-from harness.finds import Shelf
+from harness.finds import NOW, Shelf
 from harness.reader import MODEL
 
 from mibo.app import welcome
 from mibo.feed import labels, profile, subjects
 from mibo.feed import reactions as feed
 
-NOW = 1_800_000_000
 PORK = "Braised pork: a recipe for the slow cooker"
 HARBOUR = "Harbour notes"
 
@@ -48,12 +46,11 @@ def model(monkeypatch):
 
 
 @pytest.fixture
-def shelf(tmp_path, monkeypatch, model):
+def shelf(model, noon_shelf, monkeypatch):
     """A home with finds kept for the person and a model set up."""
-    made = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
-    welcome.save_app_settings(made.runtime / "desktop", keep_finds=True)
+    welcome.save_app_settings(noon_shelf.runtime / "desktop", keep_finds=True)
     monkeypatch.setattr(profile, "values_of", lambda home: MODEL)
-    return made
+    return noon_shelf
 
 
 def label(shelf: Shelf, at: float = NOW) -> int:

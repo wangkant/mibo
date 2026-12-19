@@ -6,11 +6,11 @@ from __future__ import annotations
 import json
 import re
 import sys
-import time
-from pathlib import Path
 
+import mcp_standin
 import pytest
 from fastapi.testclient import TestClient
+from harness.wait import until
 
 from mibo.app import welcome
 from mibo.connectors import mcp_tools
@@ -18,7 +18,7 @@ from mibo.store import settingsfile
 
 TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
-STANDIN = str(Path(__file__).with_name("mcp_standin.py"))
+STANDIN = mcp_standin.__file__
 
 
 @pytest.fixture
@@ -41,13 +41,13 @@ def post(client, payload, path="mcp"):
     return client.post(f"/api/{path}", headers=HEADERS, json=payload)
 
 
-def _until(client, name, *states, seconds=30):
-    deadline = time.monotonic() + seconds
-    while True:
-        row = next(s for s in client.get("/api/mcp", headers=HEADERS).json()["servers"] if s["name"] == name)
-        if row["state"] in states or time.monotonic() > deadline:
-            return row
-        time.sleep(0.2)
+def _row(client, name):
+    return next(s for s in client.get("/api/mcp", headers=HEADERS).json()["servers"] if s["name"] == name)
+
+
+def _until(client, name, *states):
+    return until(lambda: (row := _row(client, name))["state"] in states and row, seconds=30, step=0.2,
+                 what=f"{name} {' or '.join(states)}")
 
 
 def test_a_pasted_block_or_command_adds_servers_and_secrets_stay_home(client, workspace):
@@ -77,12 +77,10 @@ def test_a_pasted_block_or_command_adds_servers_and_secrets_stay_home(client, wo
     assert _until(client, "stand", "waiting")["state"] == "waiting"
 
 
-def test_allowing_the_start_takes_the_apps_own_page(client, workspace):
+def test_allowing_the_start_takes_the_apps_own_page(client, workspace, own_window):
     post(client, {"add": f'"{sys.executable}" "{STANDIN}"', "name": "stand"})
     _until(client, "stand", "waiting")
     # Not from the character service's token alone when the app has a window that names its own page.
-    welcome_window = type("W", (), {"is_own_page": staticmethod(lambda key: key == "own")})()
-    client.app.state.window = welcome_window
     assert post(client, {"start": "stand", "answer": "once"}).json() == {"error": "local_only"}
     allowed = client.post("/api/mcp", headers={**HEADERS, "X-Mibo-Window": "own"},
                           json={"start": "stand", "answer": "once"})

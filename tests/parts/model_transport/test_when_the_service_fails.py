@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import email.utils
 import os
+import threading
 import time
 from pathlib import Path
 
 import pytest
 from harness.app import KEY, App, quiet_start
-from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, say
+from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, held, say
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.engine import lookups, loop
 from mibo.model import llm
@@ -54,6 +56,20 @@ def clock(monkeypatch) -> list[float]:
     shift = [0.0]
     monkeypatch.setattr(llm, "_now", lambda: time.time() + shift[0])
     return shift
+
+
+class Stopping(threading.Event):
+    """llm._now, moved forward by adding to `shift`; as a gate for held(), it stops the clock where it stands when
+    that answer is asked for, and lets the answer go at once."""
+
+    def __init__(self, monkeypatch) -> None:
+        super().__init__()
+        self.shift, self.stood = 0.0, None
+        monkeypatch.setattr(llm, "_now", lambda: (time.time() if self.stood is None else self.stood) + self.shift)
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.stood = time.time()
+        return True
 
 
 def stay(app, model: str = "scripted") -> float:
@@ -156,11 +172,13 @@ def test_after_a_hand_over_the_next_turn_tries_the_model_again_within_seconds(op
     assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
 
 
-def test_a_model_that_hung_is_kept_out_as_long_as_the_hang_and_its_backup_answers_in_the_turn(opened, clock):
+def test_a_model_that_hung_is_kept_out_as_long_as_the_hang_and_its_backup_answers_in_the_turn(opened, monkeypatch):
     # No retries: the one hang hands the turn over; a cooldown shorter than the hang.
     app = opened(LLM_MAX_RETRIES="0", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2", LLM_FALLBACK_DURATION_S="1")
+    clock = Stopping(monkeypatch)
     began = time.monotonic()
-    done = run_turn(app, "hello", hang(), say("From the backup."))
+    # The clock stops as the backup is asked, just after the stay was set: what is read below is the whole stay.
+    done = run_turn(app, "hello", hang(), held(clock, say("From the backup.")))
     assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
     # Inside the turn's answer budget, one and a half waits of two seconds, and the turn itself.
     assert time.monotonic() - began < 4.0
@@ -168,7 +186,7 @@ def test_a_model_that_hung_is_kept_out_as_long_as_the_hang_and_its_backup_answer
     assert kept >= 1.5
     # Before the stay runs out the backup is asked at once; after it, the model first again.
     assert replies(run_turn(app, "still?", say("Still the backup."))) == ["backup"]
-    clock[0] += kept + 0.1
+    clock.shift += kept + 0.1
     assert replies(run_turn(app, "and now?", say("Back."))) == ["scripted"]
 
 
@@ -296,9 +314,7 @@ def test_one_refused_request_leaves_the_model_in_and_a_throttled_one_sits_out_it
 
 def test_a_backup_on_a_service_of_its_own_is_checked_when_the_app_starts(opened, model):
     opened(LLM_FALLBACK_MODEL="backup", LLM_FALLBACK_BASE_URL=model.url, LLM_FALLBACK_API_KEY="sk-backup-key")
-    waited = time.monotonic() + 10
-    while len(model.asked("probe")) < 2 and time.monotonic() < waited:
-        time.sleep(0.05)
+    until(lambda: len(model.asked("probe")) >= 2, step=0.05, what="both models' probes")
     assert sorted((r["body"]["model"], r["key"]) for r in model.asked("probe")) == [
         ("backup", "sk-backup-key"), ("scripted", KEY)]
 

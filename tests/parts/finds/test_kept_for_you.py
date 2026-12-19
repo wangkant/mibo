@@ -9,8 +9,7 @@ import asyncio
 import json
 
 import pytest
-from harness.clock import Clock
-from harness.finds import Shelf
+from harness.finds import NOW, Shelf
 from harness.reader import MODEL, FindReader
 
 from mibo.app import welcome
@@ -19,7 +18,6 @@ from mibo.recall import chatlog, person
 from mibo.store import situation
 from mibo.store.library import BROWSED, Item
 
-NOW = 1_800_000_000
 CHAT = "private:browser:main"
 FOOD = "Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it."
 PORK = "Braised pork: a recipe for the slow cooker"
@@ -33,8 +31,8 @@ def reader(monkeypatch):
 
 
 @pytest.fixture
-def shelf(tmp_path, monkeypatch, reader):
-    return Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
+def shelf(reader, noon_shelf):
+    return noon_shelf
 
 
 def kept(shelf: Shelf, lang: str = "en", values: dict = MODEL) -> dict[str, dict]:

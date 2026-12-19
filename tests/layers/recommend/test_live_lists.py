@@ -8,6 +8,7 @@ import asyncio
 
 import httpx
 import pytest
+from harness.character import agent_of
 from harness.model import call, say
 
 from mibo.engine import search
@@ -97,7 +98,7 @@ def test_the_search_region_is_the_persons_country_and_the_chats_language(country
 
 
 def test_a_keyless_search_asks_in_the_region_the_app_holds_for_the_person(app, monkeypatch):
-    agent = app.workspace.character.agent
+    agent = agent_of(app)
     situation.set_value(today.runtime_of(agent), "region", "FR")
     monkeypatch.setattr(agent, "chat_lang", "fr")
     regions = []

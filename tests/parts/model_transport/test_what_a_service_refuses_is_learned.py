@@ -7,13 +7,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
 from harness.app import KEY, App, quiet_start
 from harness.model import MODEL, fail, say, text
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.model import abilities
 from mibo.safety import review
@@ -40,9 +40,7 @@ def test_the_startup_probe_learns_that_a_service_refuses_thinking_and_replies_go
     quiet_start(monkeypatch)
     served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="0").open()
     try:
-        waited = time.monotonic() + 10
-        while len(model.asked("probe")) < 2 and time.monotonic() < waited:
-            time.sleep(0.05)
+        until(lambda: len(model.asked("probe")) >= 2, step=0.05, what="the probe asked again")
         first, again = model.asked("probe")
         assert "thinking" in first["body"] and "thinking" not in again["body"]
         done = run_turn(served, "hello", say("Hello."))

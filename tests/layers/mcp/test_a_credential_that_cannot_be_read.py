@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 from types import SimpleNamespace
 
 import keyring
 import mcp_standin
 import pytest
+from harness.wait import until_async
 
 from mibo.connectors import mcp_hub, mcp_tools
 from mibo.connectors.mcp_client import KeptTokens
@@ -36,10 +36,7 @@ def stand_ins():
 
 
 async def _state(hub, name: str, *states: str, seconds: float = 30) -> mcp_hub.Runner:
-    deadline = time.monotonic() + seconds
-    while hub.runners[name].state not in states:
-        assert time.monotonic() < deadline, (hub.runners[name].state, hub.runners[name].error)
-        await asyncio.sleep(0.05)
+    await until_async(lambda: hub.runners[name].state in states, seconds, 0.05, f"{name} {states}")
     return hub.runners[name]
 
 

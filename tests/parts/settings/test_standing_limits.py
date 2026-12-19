@@ -12,10 +12,8 @@ from harness.app import TOKEN
 from harness.folders import Profile
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
 from mibo.engine import appmap
 from mibo.safety import rules, standing
-from mibo.shell import guards
 
 
 @pytest.fixture
@@ -54,10 +52,8 @@ def test_the_model_files_the_kind_by_its_word_and_only_a_quietening_rule_widens(
     assert appmap.shown({"add": sentence, "restricts": True}) == f"a new limit 「{sentence}」"
 
 
-def test_settings_table_lists_a_limit_with_its_decision(tmp_path, monkeypatch):
+def test_settings_table_lists_a_limit_with_its_decision(tmp_path, monkeypatch, key_accepted, guards_on_nothing):
     Profile(tmp_path / "profile", monkeypatch)
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    monkeypatch.setattr(guards.Keeper, "keep", lambda self: self.read())
     workspace = welcome.Workspace(tmp_path / "app")
     app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
     app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)

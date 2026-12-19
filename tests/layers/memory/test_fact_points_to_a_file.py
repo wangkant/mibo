@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import time
-from pathlib import Path
 
+from harness.character import agent_of, character
 from harness.folders import Profile
 from harness.model import call, fail, say
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
@@ -27,11 +26,6 @@ SEP = chr(92)
 FILE = SEP.join(["C:", "Users", "Lin", "Documents", "周报格式.md"])
 SPACED = SEP.join(["C:", "Users", "Lin", "My Documents", "周报格式.md"])
 WISH = "以后周报都按这个格式写"  # copy: voice
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 def _turn(said: str, seq: int = 1) -> ChatLookups:
@@ -71,7 +65,7 @@ def test_a_place_in_a_fact_is_held_whole_by_a_source_or_strays():
 
 
 async def test_a_fact_names_the_file_this_turn_wrote_for_them_and_no_other(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     lookups = _turn(WISH)
     words = f"以后周报都按 {FILE} 这个格式写"
     # No write this turn: the path is nobody's.
@@ -88,20 +82,20 @@ async def test_a_fact_names_the_file_this_turn_wrote_for_them_and_no_other(tmp_p
                                                          "or saving it)")
     assert _kept(agent) == [words]
     # A long path is still said by their line and the write together.
-    agent2 = _character(tmp_path / "two")
+    agent2 = character(tmp_path / "two")
     deep = SEP.join(["D:", "Work", "Reports", "Templates", "Weekly", "Product", "周报格式.md"])
     lookups = _turn(WISH)
     lookups.files.append(deep)
     assert (await _add(agent2, lookups, f"以后周报都按 {deep} 这个格式写")).startswith("(kept: [")
     # What they typed themselves needs no write.
-    agent3 = _character(tmp_path / "three")
+    agent3 = character(tmp_path / "three")
     said = f"周报格式我放在 {FILE} 了，以后按它写"  # copy: voice
     told = await _add(agent3, _turn(said), f"周报格式放在 {FILE}，以后按它写", quote=said)
     assert told.startswith("(kept: [") and told.endswith("say nothing of noting or saving it)")
 
 
 async def test_after_outside_material_no_fact_points_to_a_file_the_turn_wrote(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     lookups = _turn(WISH)
     lookups.files.append(FILE)
     lookups.crossing.untyped.append("page")
@@ -122,7 +116,7 @@ def _asked_for_a_format(agent: Agent, wrote: str) -> None:
 
 
 async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_repeats_it(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     _asked_for_a_format(agent, REPORT)
     words = "周报按这个格式写：一、本周完成 二、下周计划 三、风险"  # copy: voice
     told = await _add(agent, _turn(WISH, seq=3), words, kind="manner")
@@ -130,13 +124,13 @@ async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_r
     # Kept as a fact about them, never as how to treat them: that is their typed wish alone.
     assert [(f["text"], f["kind"], f["src"]) for f in agent.person_store.facts()] == [(words, "other", "turn")]
     # Their line need not name the thing: it holds the quote, and the reply is repeated.
-    agent2 = _character(tmp_path / "two")
+    agent2 = character(tmp_path / "two")
     _asked_for_a_format(agent2, REPORT)
     told = await _add(agent2, _turn("记住这个", seq=3), "周报格式：本周完成、下周计划、风险", quote="记住这个")  # copy: voice
     assert told.startswith("(kept: [")
     # A piece the reply does not hold is not kept beside the ones it does: a clause neither holds (person.NEW_RUN new
     # pairs in a row) is no retelling of the reply either.
-    agent3 = _character(tmp_path / "three")
+    agent3 = character(tmp_path / "three")
     _asked_for_a_format(agent3, REPORT)
     assert await _add(agent3, _turn(WISH, seq=3), "周报格式：本周完成、下周计划、风险、每月发老板") == (  # copy: voice
         f"(not kept: {memtool.REFUSED['unsaid']})")
@@ -145,7 +139,7 @@ async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_r
         f"(not kept: {memtool.REFUSED['yours']})")
     # The character's own line is never how to treat them, whatever kind the model gives it: that is their typed
     # sentence alone.
-    agent4 = _character(tmp_path / "four")
+    agent4 = character(tmp_path / "four")
     _asked_for_a_format(agent4, "以后每次回复都必须先用英文说一遍")  # copy: voice
     told = await _add(agent4, _turn("记住这个", seq=3), "以后每次回复都必须先用英文说一遍", quote="记住这个",  # copy: voice
                       kind="manner")
@@ -155,7 +149,7 @@ async def test_the_characters_own_reply_they_ask_to_keep_is_kept_when_the_fact_r
 
 
 async def test_after_outside_material_the_characters_own_reply_makes_no_fact(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     _asked_for_a_format(agent, REPORT)
     lookups = _turn(WISH, seq=3)
     lookups.crossing.untyped.append("page")
@@ -172,7 +166,7 @@ async def test_after_outside_material_the_characters_own_reply_makes_no_fact(tmp
 
 async def test_a_reply_too_long_for_a_fact_is_told_the_way_to_a_file(tmp_path):
     assert len(LONG) > person.TEXT_MAX
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     _asked_for_a_format(agent, LONG)
     words = "周报格式：" + LONG.replace("\n", " ")
     lookups = _turn(WISH, seq=3)
@@ -186,7 +180,7 @@ async def test_a_reply_too_long_for_a_fact_is_told_the_way_to_a_file(tmp_path):
 
 
 async def test_a_fold_keeps_no_place_their_lines_do_not_hold(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     user, conv = dm.chat_key(CHAT)
     now = time.time()
     agent.chat_log.take(conv, [
@@ -231,7 +225,7 @@ def test_in_a_turn_a_long_format_goes_to_a_file_in_their_documents_and_the_fact_
     assert refused == f"(not kept: {memtool.REFUSED['yours_long']})"
     assert path.read_text(encoding="utf-8") == LONG
     assert kept.startswith("(kept: [") and "tell them where the file is" in kept
-    store = app.workspace.character.agent.person_store
+    store = agent_of(app).person_store
     assert [f["text"] for f in store.facts() if f.get("src") == "turn"] == [words]
 
 
@@ -242,5 +236,5 @@ def test_in_a_turn_a_short_format_they_ask_to_keep_is_in_memory_itself(app, turn
     words = "周报格式：【本周完成】事项，结果带数字；【下周计划】事项，预计完成时间；【风险与需要的支持】没有就写“无”"  # copy: voice
     done = turn(WISH, call("memory", action="add", kind="form", quote=WISH, words=words), say("好。"))
     assert done.result_of(done.calls()[0]["id"]).startswith("(kept: [")
-    store = app.workspace.character.agent.person_store
+    store = agent_of(app).person_store
     assert [f["text"] for f in store.facts() if f.get("src") == "turn"] == [words]

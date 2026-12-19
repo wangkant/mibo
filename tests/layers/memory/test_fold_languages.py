@@ -10,13 +10,14 @@ from __future__ import annotations
 import functools
 import json
 import re
-import time
 from datetime import date, timedelta
 
 import pytest
 from harness.app import App
+from harness.character import agent_of
 from harness.model import say, text
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.recall import consolidate
 
@@ -30,14 +31,10 @@ def _talk(app, turn, monkeypatch, lines: list[str], *answers: dict) -> list[dict
     app.model.script(*answers, purpose="fold")
     for n, line in enumerate(lines):
         assert turn(line, say(f"ok {n}")).status == 200
-    kept = app.home / "runtime" / "person.json"
-    for _ in range(500):
-        # The fold has written its answer once person.json says when it last ran.
-        if not app.model.left("fold") and kept.exists() and json.loads(kept.read_text(encoding="utf-8"))["fold"].get("at"):
-            break
-        time.sleep(0.02)
-    assert not app.model.left("fold"), "the fold did not ask for every scripted answer"
-    return app.get("/api/person").json()["facts"]
+    # The page's view once the folds that asked for every answer have ended; person.json is never read while a fold
+    # may be swapping it in, which Windows refuses.
+    return until(lambda: not app.model.left("fold") and consolidate.PERSON_KEY not in agent_of(app)._folding
+                 and app.get("/api/person").json(), what="the fold's end")["facts"]
 
 
 def _fold(facts: list[dict], plans: list | None = None, summary: str = "", topics: list | None = None) -> dict:

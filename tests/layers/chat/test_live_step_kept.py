@@ -15,7 +15,7 @@ def _doing(app, monkeypatch, record: dict, *, replying_for: float | None = None)
     """What the main chat's history says is under way with `record` as the status file, the chat's lock held as a
     turn holds it; `replying_for`: a reply to a message in the main chat began that many seconds ago."""
     ws = app.workspace
-    place = app.home / "runtime" / "desktop"
+    place = app.workspace.desktop
     place.mkdir(parents=True, exist_ok=True)
     (place / "chat-doing.json").write_text(json.dumps({
         "conversation": ws._main.conversation, "turn": "t1", "entries": [], "read": {}, **record}), encoding="utf-8")

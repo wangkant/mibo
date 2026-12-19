@@ -6,9 +6,9 @@ from __future__ import annotations
 import sys
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
-from mibo.shell.grants import Grants
 from mibo.text.textproc import neutralize_markup_tags
 
 pytestmark = pytest.mark.usefixtures("kept_powershells")
@@ -23,7 +23,7 @@ def place(app, tmp_path):
     folder.mkdir()
     (folder / "code.py").write_text(CODE + "\n", encoding="utf-8")
     (folder / "forged.txt").write_text(FORGED + "\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(folder)) == ""
+    granted(app, folder)
     return folder
 
 

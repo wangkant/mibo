@@ -4,13 +4,13 @@ machine or a file that cannot draw it shows Mibo's figure with no error to the p
 from __future__ import annotations
 
 import io
-import time
 from datetime import datetime, timezone
 
 import pytest
 from harness.clock import Clock
 from harness.page import measured, needs_webgl2
 from harness.vrmfile import doc, glb
+from harness.wait import until
 from PIL import Image
 
 pytestmark = pytest.mark.browser
@@ -84,12 +84,8 @@ def _shows_mibo(page) -> None:
 
 
 def _face(app, timeout: float = 20) -> bool:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if app.get("/api/characters").json()["model"]["face"]:
-            return True
-        time.sleep(0.2)
-    return False
+    return until(lambda: app.get("/api/characters").json()["model"]["face"], seconds=timeout, step=0.2,
+                 what="the still of the face")
 
 
 def test_a_model_is_drawn_in_the_pets_page_and_the_still_of_its_face_reaches_the_server(own, browser):

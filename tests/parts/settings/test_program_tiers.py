@@ -5,17 +5,14 @@ from __future__ import annotations
 
 import json
 import sys
-from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
-from mibo.shell import guards
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only")
+pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="other programs' windows are worked on Windows only"),
+              pytest.mark.usefixtures("key_accepted", "guards_on_nothing", "own_window")]
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 OWN = {**HEADERS, "X-Mibo-Window": "own"}
@@ -25,20 +22,12 @@ PAINT = {"key": "c:\\windows\\mspaint.exe", "name": "Paint", "exe": "C:\\Windows
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    """The app with a window whose own page sends the key "own", the programs an earlier version kept already in its
-    home, and the guards placed on nothing."""
+def workspace(workspace):
+    """The programs an earlier version kept, already in the home before the app starts."""
     from mibo.desk import grants as g
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    monkeypatch.setattr(guards.Keeper, "keep", lambda self: self.read())
-    workspace = welcome.Workspace(tmp_path / "home")
-    desktop = workspace.home / "runtime" / "desktop"
-    desktop.mkdir(parents=True, exist_ok=True)
-    (desktop / g.DESK_FILE).write_text(json.dumps({"grants": [BROWSER, EDITOR, PAINT]}), encoding="utf-8")
-    app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
-    app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)
-    yield TestClient(app, base_url="http://127.0.0.1")
-    workspace.close()
+    workspace.desktop.mkdir(parents=True, exist_ok=True)
+    (workspace.desktop / g.DESK_FILE).write_text(json.dumps({"grants": [BROWSER, EDITOR, PAINT]}), encoding="utf-8")
+    return workspace
 
 
 def _tiers(client) -> dict:

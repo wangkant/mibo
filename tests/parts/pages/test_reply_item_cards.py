@@ -2,17 +2,6 @@
 policy are floors in tests/floors/boundary/."""
 from __future__ import annotations
 
-import pytest
-
-from mibo.app import welcome
-
-
-@pytest.fixture
-def workspace(tmp_path):
-    value = welcome.Workspace(tmp_path)
-    yield value
-    value.close()
-
 
 def test_a_reply_item_keeps_a_clean_card_and_loses_a_foreign_player(workspace):
     card = {"kind": "video", "title": "T", "url": "https://example.test/v", "embed": "https://evil.test/p"}

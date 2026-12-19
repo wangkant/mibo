@@ -7,7 +7,8 @@ import json
 import os
 from pathlib import Path
 
-from mibo.config.settings import AgentSettings
+from harness.character import character
+
 from mibo.engine.agent import Agent
 from mibo.store import paths
 
@@ -19,8 +20,7 @@ def _character(folder: Path, word: str) -> Agent:
     rules = paths.ROOT / "data" / "output_filter.en.json"
     rules.parent.mkdir()
     _rules(rules, word, STAMP)
-    return Agent(AgentSettings(api_key="test-key", persona_name="Luna", lang="en", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
+    return character(folder, lang="en")
 
 
 def _rules(path: Path, word: str, stamp: int) -> None:

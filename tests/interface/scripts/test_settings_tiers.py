@@ -21,7 +21,7 @@ KEPT = (("Google Chrome", "C:\\Browsers\\chrome.exe", "full"), ("Visual Studio C
 
 
 def test_the_tier_control_offers_no_tier_above_the_programs_category(app, browser):
-    table = Rules(app.home / "runtime" / "desktop")
+    table = Rules(app.workspace.desktop)
     for name, exe, tier in KEPT:
         table.put({"kind": "program", "match": "path", "key": exe.lower(), "decision": "allow", "exe": exe,
                    "shown": name, "by": "earlier", "tier": tier})

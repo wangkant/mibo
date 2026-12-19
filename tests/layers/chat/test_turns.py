@@ -13,6 +13,7 @@ import pytest
 from harness.app import App, quiet_start
 from harness.model import call, fail, say, think
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo import toolcounts
 from mibo.config.prompts import PersonaStyle, dm_style_guide
@@ -64,6 +65,7 @@ def test_a_hello_is_one_plain_request_and_its_answer_is_said(turn):
 
 def test_turns_go_as_role_and_content_and_a_pause_goes_in_the_turn_context(turn, monkeypatch):
     turn("see you tomorrow", say("bye"))
+    # Only the chat's stamps move: on the harness clock two days on, the memory fold would see a new day and run.
     monkeypatch.setattr(dm, "time", _Later(2 * DAY))
     done = turn("back again", say("welcome back"))
     messages = done.asked()[0]["messages"]
@@ -80,6 +82,7 @@ def test_a_short_pause_is_not_said(turn):
 
 def test_their_words_follow_the_end_of_its_last_reply_and_each_step_says_how_long_ago(turn, monkeypatch):
     turn("找找上次聊公园的记录", call(pastchats.NAME, query="公园"), say("找到了两条：银杏和小面。"))  # copy: voice
+    # The chat's stamps alone, as above: two hours on the harness clock cross midnight late in the day.
     monkeypatch.setattr(dm, "time", _Later(2 * 3600))
     back = turn("你好", say("你好。\n\n这么晚还醒着——刚才说的银杏那条看了吗？")).asked()[0]  # copy: voice
     short = turn("哪一个", say("银杏那条。")).asked()[0]  # copy: voice
@@ -188,10 +191,7 @@ def test_each_tools_calls_are_counted_on_this_computer_by_name_and_never_by_what
     turn("show my tasks twice", call("schedule_list"), call("schedule_list"), call("schedule_edit", id=7),
          call("no_such_tool"), say("Here they are."))
     path = app.home / "runtime" / toolcounts.FILE
-    for _ in range(50):
-        if path.is_file():
-            break
-        time.sleep(0.1)
+    until(path.is_file, 5, 0.1, "the counts")
     (day,) = json.loads(path.read_text(encoding="utf-8"))["days"].values()
     (tools,) = day.values()
     assert tools["schedule_list"]["calls"] == 2 and tools["schedule_list"]["repeated"] == 1

@@ -11,7 +11,8 @@ import asyncio
 import time
 from pathlib import Path
 
-from mibo.config.settings import AgentSettings
+from harness.character import character
+
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.recall import consolidate, memstate, person, personview
@@ -21,8 +22,7 @@ MAIN = "main"
 
 
 def _character(folder: Path) -> Agent:
-    agent = Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                                memory_file=str(folder / "memory.json")))
+    agent = character(folder)
     agent.main_conv = lambda: dm.chat_key(MAIN)[1]
     return agent
 

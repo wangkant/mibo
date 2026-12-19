@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 import time
-from types import SimpleNamespace
 
 import pytest
+from harness.character import agent_of
+from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import call, fail, say
 
@@ -28,7 +29,7 @@ def shelf(app, monkeypatch):
     """The app's home with finds from two news outlets of the catalogue, the freshest, and from three sources of
     other kinds; no fold runs behind the turns."""
     app.model.script(*[fail(500)] * 8, purpose="fold")
-    shelf = Shelf(app.home / "runtime", SimpleNamespace(now=time.time()), monkeypatch)
+    shelf = Shelf(app.home / "runtime", Clock(monkeypatch, time.time()), monkeypatch)
     shelf.news = [shelf.add(f"Election night, live {n}", site="bbc.example", source=key, hours_ago=0.2,
                             text="Results as they come in, seat by seat.")
                   for n, key in enumerate(("bbc-world", "guardian-world", "bbc-world"))]
@@ -56,7 +57,7 @@ def test_a_kind_of_source_named_in_the_call_is_kept_as_one_and_its_sources_go_la
     said = done.result_of(done.calls()[0]["id"])
     count = len(profile.in_class("news"))
     assert said.startswith("(kept: [") and f"Recommendations: applied now. The {count} sources" in said
-    store = app.workspace.character.agent.person_store
+    store = agent_of(app).person_store
     assert [(f["kind"], f.get("source_class"), f["text"]) for f in store.facts()] == [
         ("dislike", "news", "不喜欢新闻网站")]  # copy: voice
     # A rule of its own with their words: no topic made of the words, no source named one by one.
@@ -79,7 +80,7 @@ def test_the_same_wish_kept_as_a_topic_is_one_and_the_kind_named_later_marks_the
                             words="不喜欢新闻网站"), say("好。"))  # copy: voice
     said = again.result_of(again.calls()[0]["id"])
     assert said.startswith("(kept already: nothing changed) Recommendations: applied now.")
-    agent = app.workspace.character.agent
+    agent = agent_of(app)
     kept = json.loads(agent.memory_file.with_name(person.FILE).read_text(encoding="utf-8"))
     assert [f.get("source_class") for f in agent.person_store.facts()] == ["news"]
     assert [f.get("source_class") for f in kept["facts"] if f.get("status") == "active"] == ["news"]

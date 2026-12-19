@@ -9,10 +9,10 @@ from __future__ import annotations
 import json
 import sys
 import textwrap
-import time
 
 import mcp_standin
 from harness.model import call, fail, say, text
+from harness.wait import until
 
 from mibo.safety import review
 
@@ -73,13 +73,10 @@ def calls_of(log) -> list[str]:
 
 
 def connected(app, *names: str) -> None:
-    deadline = time.monotonic() + 30
-    while True:
+    def all_connected() -> bool:
         states = {row["name"]: row["state"] for row in app.get("/api/mcp").json()["servers"]}
-        if all(states.get(name) == "connected" for name in names):
-            return
-        assert time.monotonic() < deadline, states
-        time.sleep(0.1)
+        return all(states.get(name) == "connected" for name in names)
+    until(all_connected, 30, 0.1, f"{names} connected")
 
 
 def test_a_tool_marked_read_only_goes_ahead_on_the_reviewers_pass_with_no_card(app, turn, tmp_path):
@@ -167,10 +164,8 @@ def test_a_server_waiting_for_a_sign_in_reaches_the_model_as_an_error_naming_it(
     try:
         snippet = {"cloud": {"url": f"http://127.0.0.1:{server.server_address[1]}/mcp"}}
         assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
-        deadline = time.monotonic() + 30
-        while next(r["state"] for r in app.get("/api/mcp").json()["servers"]) != "signin":
-            assert time.monotonic() < deadline
-            time.sleep(0.1)
+        until(lambda: next(r["state"] for r in app.get("/api/mcp").json()["servers"]) == "signin", 30, 0.1,
+              "the wait for a sign-in")
         use = call("use_tool", server="cloud", tool="echo", arguments={"text": "hi"})
         done = turn("Echo hi with cloud", use, say("It needs a sign-in."), cards="no")  # copy: voice
     finally:

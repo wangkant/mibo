@@ -101,7 +101,7 @@ def test_a_check_and_a_thin_search_bring_one_sentence_and_an_offer_to_open_the_s
 
 def test_nothing_is_read_on_a_site_they_kept_from_the_character(turn, platforms, app):
     from mibo.web import signin
-    signin.change(app.home / "runtime" / "desktop", signin.key("https://www.douyin.com/"),
+    signin.change(app.workspace.desktop, signin.key("https://www.douyin.com/"),
                   lambda entry: entry.update(task=False))
     platforms.results["site:douyin.com 猫"] = [_row(url, title) for url, title in VIDEOS]
     done = turn("抖音上的猫", [call("find_on_site", site="douyin.com", words="猫")], say("找到了。"))

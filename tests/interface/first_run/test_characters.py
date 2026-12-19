@@ -14,12 +14,7 @@ FAN_MADE = ("chatgpt", "deepseek", "claude")
 SPRITE = b"RIFF\x04\x00\x00\x00WEBP"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 32
-
-
-@pytest.fixture(autouse=True)
-def accepted(monkeypatch):
-    """Every key the page checks is taken by its service."""
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
+pytestmark = pytest.mark.usefixtures("key_accepted")
 
 
 @pytest.fixture
@@ -137,7 +132,7 @@ def test_state_shows_the_portrait_of_an_unedited_shipped_character(client, works
 
 def test_colours_an_earlier_version_kept_are_ignored_and_mibo_is_drawn_in_its_own(client, workspace):
     # As 0.1.0 to 0.3.0 kept a colour choice in app.json, from the chooser this version no longer has.
-    desktop = workspace.home / "runtime" / "desktop"
+    desktop = workspace.desktop
     welcome.save_app_settings(desktop, colors={"accent": "#7f5ad6", "shell": "#e8e4f4"}, pet="mibo")
     drawn = client.get("/assets/figures/mibo.svg")
     assert drawn.status_code == 200 and drawn.content == (welcome.ASSETS / "figures" / "mibo.svg").read_bytes()

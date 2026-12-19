@@ -4,6 +4,7 @@ fold finds nothing unread, and past-chat search returns the line once. A message
 from __future__ import annotations
 
 from harness.app import App
+from harness.character import agent_of
 from harness.model import fail, say
 from harness.turn import run_turn
 
@@ -20,7 +21,7 @@ def _reopened(app, model) -> tuple[App, object, str, list]:
     app.model.script(fail(500), purpose="fold")
     for said, reply in TALK:
         assert run_turn(app, said, say(reply)).status == 200
-    agent, pkey = app.workspace.character.agent, chat_key(app.workspace._main.conversation)[1]
+    agent, pkey = agent_of(app), chat_key(app.workspace._main.conversation)[1]
     before = [(r["seq"], r["text"]) for r in agent.chat_log.read(pkey)]
     agent.person_store.data["fold"].setdefault("upto", {})[pkey] = agent.chat_log.last_seq(pkey)
     agent._save_person()
@@ -30,7 +31,7 @@ def _reopened(app, model) -> tuple[App, object, str, list]:
     again = App(app.home, model, LLM_MAX_RETRIES="0").open()
     again.model.script(fail(500), purpose="fold")
     assert again.get("/api/chat/context").json()["held"] is True
-    return again, again.workspace.character.agent, pkey, before
+    return again, agent_of(again), pkey, before
 
 
 def test_a_chat_read_back_from_the_page_leaves_its_record_as_it_was(app, model):

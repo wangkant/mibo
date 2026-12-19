@@ -12,25 +12,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from mibo import consoles
 from mibo.app import pagefiles, welcome
-from mibo.config import setup_wizard as sw
 from mibo.home import CHECKOUT
 from mibo.store import settingsfile
 from mibo.text import i18n, langs
 
 
-@pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    value = welcome.Workspace(tmp_path)
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    yield value
-    value.close()
-
-
-def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, monkeypatch):
+def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, key_accepted, monkeypatch):
     settingsfile.write(workspace.home, {"LLM_API_KEY": "key", "PERSONA_NAME": "Mira", "AGENT_LANG": "en"})
     answers = {"my sister lives in Denver. The weather is fine": ["nice city"],
                "Mira, what do you remember": ["Here's what I remember:", "About you: your sister lives in Denver"],
@@ -61,12 +51,6 @@ def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, monk
     assert "Denver" not in kept.replace("forget Denver", "").replace("your sister lives in Denver", "")
 
 
-@pytest.fixture
-def client(workspace):
-    return TestClient(welcome.create_app(workspace.home, "test-token", workspace=workspace),
-                      base_url="http://127.0.0.1")
-
-
 def _locale(client) -> list:
     answer = client.get("/locale.js")
     assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
@@ -76,7 +60,7 @@ def _locale(client) -> list:
     return json.loads(answer.content[len(head):-len(tail)])
 
 
-def test_locale_script_hands_the_language_its_catalogs_and_the_one_language_table(workspace, client):
+def test_locale_script_hands_the_language_its_catalogs_and_the_one_language_table(workspace, client, key_accepted):
     settingsfile.write(workspace.home, {"UI_LANG": "ja"})
     first = client.get("/locale.js").content
     assert client.get("/locale.js").content == first
@@ -84,7 +68,7 @@ def test_locale_script_hands_the_language_its_catalogs_and_the_one_language_tabl
     assert [code for code, _ in langs.NAMES.items()][:2] == ["zh", "en"] and set(langs.NAMES) == set(langs.CODES)
 
 
-def test_an_edited_catalog_shows_on_the_next_load(workspace, client, tmp_path, monkeypatch):
+def test_an_edited_catalog_shows_on_the_next_load(workspace, client, key_accepted, tmp_path, monkeypatch):
     folder = tmp_path / "locales"
     shutil.copytree(i18n.LOCALES, folder)
     monkeypatch.setattr(i18n, "LOCALES", folder)
@@ -110,7 +94,7 @@ def test_importing_langs_opens_no_catalog():
         langs.DEFAULT_NAMES["xx"]
 
 
-def test_every_file_the_folders_hold_is_served_and_nothing_else(client):
+def test_every_file_the_folders_hold_is_served_and_nothing_else(client, key_accepted):
     def names(folder: Path, pattern: str) -> set[str]:
         return {path.relative_to(folder).as_posix() for path in folder.glob(pattern) if path.is_file()}
 
@@ -130,7 +114,7 @@ def test_every_file_the_folders_hold_is_served_and_nothing_else(client):
         assert client.get(refused).status_code == 404, refused
 
 
-def test_every_file_a_page_links_is_served(client):
+def test_every_file_a_page_links_is_served(client, key_accepted):
     for page in ("app.html", "pet.html"):
         linked = re.findall(r'(?:src|href)="(/[^"]+)"', (welcome.ASSETS / page).read_text(encoding="utf-8"))
         assert linked, page

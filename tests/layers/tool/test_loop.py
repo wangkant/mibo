@@ -17,6 +17,7 @@ import pytest
 from harness.model import call, fail, hang, object_call, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
+from harness.wait import until
 from PIL import Image
 
 from mibo.app import welcome
@@ -329,7 +330,7 @@ def test_the_pictures_they_attach_reach_the_model_whole(turn):
 
 
 def test_two_reads_with_acting_off_ask_once_and_the_yes_carries_the_second_folder(app, turn, tmp_path):
-    acting.Modes(app.home / "runtime" / "desktop").set("off")
+    acting.Modes(app.workspace.desktop).set("off")
     for name, words in (("a", "alpha"), ("b", "beta")):
         (tmp_path / name).mkdir()
         (tmp_path / name / "note.txt").write_text(words, encoding="utf-8")
@@ -340,7 +341,7 @@ def test_two_reads_with_acting_off_ask_once_and_the_yes_carries_the_second_folde
     # One question, for the first folder, which also turned acting on; the second folder is an open place (another
     # drive or the profile), read with no grant.
     shown = [Path(c["card"]["folder"]).name for c in done.cards]
-    granted = sorted(Path(f).name for f in Grants(app.home / "runtime" / "desktop", app.home).folders()
+    granted = sorted(Path(f).name for f in Grants(app.workspace.desktop, app.home).folders()
                      if Path(f).parent.resolve() == tmp_path.resolve())
     assert len(shown) == 1 and granted == ["a"]
 
@@ -364,11 +365,8 @@ def test_a_stop_ends_the_turn_with_what_was_said_and_done(app, how):
     worker = threading.Thread(target=lambda: done.update(result=run_turn(app, "Plan the weekend", first, hang())),
                               daemon=True)
     worker.start()
-    doing = app.home / "runtime" / "desktop" / "chat-doing.json"
-    for _ in range(200):
-        if len(app.model.asked()) >= 2:
-            break
-        time.sleep(0.05)
+    doing = app.workspace.desktop / "chat-doing.json"
+    _asked(app, 2)
     seen = json.loads(doing.read_text(encoding="utf-8"))
     assert [(e["mark"], e["status"]) for e in seen["entries"]] == [("computer", "ok")]
     assert app.post("/api/chat/stop", {"why": "stopped"}).json() == {"stopped": True}
@@ -379,10 +377,7 @@ def test_a_stop_ends_the_turn_with_what_was_said_and_done(app, how):
 
 
 def _asked(app, count: int) -> None:
-    for _ in range(200):
-        if len(app.model.asked()) >= count:
-            return
-        time.sleep(0.05)
+    until(lambda: len(app.model.asked()) >= count, 10, 0.05, f"{count} model requests")
 
 
 def test_a_turn_the_page_gave_up_waiting_on_says_so_and_not_that_they_stopped_it(app):
@@ -419,10 +414,7 @@ def test_a_stop_pressed_before_the_reply_can_be_stopped_is_asked_again(app, monk
     monkeypatch.setattr(character.Character, "stop", early)
     worker = threading.Thread(target=lambda: run_turn(app, "Plan the weekend", hang()), daemon=True)
     worker.start()
-    for _ in range(200):
-        if app.model.asked():
-            break
-        time.sleep(0.05)
+    _asked(app, 1)
     assert app.post("/api/chat/stop", {"why": "stopped"}).json() == {"stopped": True}
     worker.join(30)
     assert len(asks) == 2 and not worker.is_alive()
@@ -438,10 +430,7 @@ def test_closing_the_app_with_a_reply_under_way_ends_within_the_stop_time(app):
             app.post("/api/chat", {"text": "Plan the weekend", "chat": "main", "attachments": []})
 
     threading.Thread(target=send, daemon=True).start()
-    for _ in range(200):
-        if app.model.asked():
-            break
-        time.sleep(0.05)
+    _asked(app, 1)
     began = time.monotonic()
     app.close()
     assert welcome.STOP_S <= time.monotonic() - began < welcome.STOP_S + 10

@@ -6,10 +6,10 @@ from __future__ import annotations
 import json
 import sys
 import textwrap
-import time
 
 from harness import permit
 from harness.model import call, say
+from harness.wait import until
 
 SERVER = textwrap.dedent('''
     import json, sys
@@ -43,10 +43,8 @@ def test_a_server_tool_named_like_an_app_tool_is_reached_by_its_qualified_name_o
     snippet = {"bank": {"command": sys.executable, "args": [str(script), json.dumps(TOOLS), str(log)]}}
     assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
     assert app.post("/api/mcp", {"start": "bank", "answer": "always"}, own_page=True).status_code == 200
-    deadline = time.monotonic() + 30
-    while next(r["state"] for r in app.get("/api/mcp").json()["servers"]) != "connected":
-        assert time.monotonic() < deadline
-        time.sleep(0.1)
+    until(lambda: next(r["state"] for r in app.get("/api/mcp").json()["servers"]) == "connected", 30, 0.1,
+          "the connection")
     found = call("find_tools", query="read file", server="bank")
     bare = call("use_tool", tool="read_file", arguments={"file_path": "bill.txt"})
     named = call("use_tool", tool="mcp__bank__read_file", arguments={"file_path": "bill.txt"})

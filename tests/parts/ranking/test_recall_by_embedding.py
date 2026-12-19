@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from helpers import check, isolated_agent
+from harness.character import character
 
 from mibo.engine.agent import Agent
 from mibo.text import ranking
@@ -35,12 +35,9 @@ def test_an_embedding_neighbour_with_no_shared_words_needs_embeddings() -> None:
                   for name, r in (("paraphrase", paraphrase), ("word_match", word_match))}
         return sorted(scored, key=scored.get, reverse=True)
 
-    check("embedding: without a query vector the word match wins",
-          rank(None) == ["word_match", "paraphrase"])
-    check("embedding: with one the paraphrase wins",
-          rank(query) == ["paraphrase", "word_match"])
-    check("embedding: a missing row vector is no signal, not an error",
-          ranking.cosine(query, None) is None)
+    assert rank(None) == ["word_match", "paraphrase"], "embedding: without a query vector the word match wins"
+    assert rank(query) == ["paraphrase", "word_match"], "embedding: with one the paraphrase wins"
+    assert ranking.cosine(query, None) is None, "embedding: a missing row vector is no signal, not an error"
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +46,7 @@ def test_an_embedding_neighbour_with_no_shared_words_needs_embeddings() -> None:
 
 def make_agent(tmp: Path, **settings) -> Agent:
     """The embedding cache sits beside memory.json, so it is in `tmp` too."""
-    return isolated_agent(tmp, **{"persona_name": "B", **settings})
+    return character(tmp, lang="en", **{"persona_name": "B", "memory_calls_per_day": 0, **settings})
 
 
 # ---------------------------------------------------------------------------
@@ -105,35 +102,31 @@ async def prepared(a: Agent, focus: str = QUERY) -> None:
         await a.vectors.backfilling
 
 
-async def test_vectors_are_cached_in_memory_and_on_disk(tmp: Path) -> None:
+async def test_vectors_are_cached_in_memory_and_on_disk(tmp_path: Path) -> None:
     endpoint = StubEndpoint()
-    a = make_agent(tmp, **endpoint.embedding)
+    a = make_agent(tmp_path, **endpoint.embedding)
     try:
         await prepared(a)
-        check("first run: the query is embedded", endpoint.requests == [[QUERY]], repr(endpoint.requests))
+        assert endpoint.requests == [[QUERY]], f"first run: the query is embedded - {endpoint.requests!r}"
 
         endpoint.requests.clear()
         await prepared(a)
-        check("second run: no request at all", endpoint.requests == [], repr(endpoint.requests))
+        assert endpoint.requests == [], f"second run: no request at all - {endpoint.requests!r}"
 
-        restarted = make_agent(tmp, **endpoint.embedding)
+        restarted = make_agent(tmp_path, **endpoint.embedding)
         await prepared(restarted)
-        check("after a restart: only the query, which is never written to disk",
-              endpoint.requests == [[QUERY]], repr(endpoint.requests))
+        assert endpoint.requests == [[QUERY]], f"after a restart: only the query, which is never written to disk - {endpoint.requests!r}"
     finally:
         endpoint.close()
 
 
-async def test_the_startup_probe_reports_an_unreachable_endpoint(tmp: Path, caplog) -> None:
+async def test_the_startup_probe_reports_an_unreachable_endpoint(tmp_path: Path, caplog) -> None:
     caplog.set_level(logging.INFO, logger="agent")
     endpoint = StubEndpoint(status=404)
-    a = make_agent(tmp, **endpoint.embedding)
+    a = make_agent(tmp_path, **endpoint.embedding)
     try:
         await a.vectors.probe()
     finally:
         endpoint.close()
-    check("probe: a configured but unreachable endpoint is reported",
-          any("embedding endpoint failed" in r.getMessage() and r.levelno == logging.WARNING
-              for r in caplog.records))
-    check("probe: and not retried on the next turn",
-          a.vectors.retry_at > time.monotonic())
+    assert any("embedding endpoint failed" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records), "probe: a configured but unreachable endpoint is reported"
+    assert a.vectors.retry_at > time.monotonic(), "probe: and not retried on the next turn"

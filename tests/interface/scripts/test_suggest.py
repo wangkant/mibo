@@ -6,11 +6,10 @@ or is taken while an input method composes; typing or leaving the chat cancels a
 Settings off none is asked for; in the pet's small chat Esc puts the suggestion away before the window."""
 from __future__ import annotations
 
-import time
-
 import pytest
 from harness.model import guessed, hang, say
 from harness.page import measured
+from harness.wait import until
 
 pytestmark = pytest.mark.browser
 
@@ -47,12 +46,8 @@ def _shown(page) -> str:
 
 
 def _ended(model, within: float = 10.0) -> bool:
-    until = time.monotonic() + within
-    while time.monotonic() < until:
-        if model.asked("suggest") and model.asked("suggest")[-1].get("ended"):
-            return True
-        time.sleep(0.05)
-    return False
+    return until(lambda: model.asked("suggest") and model.asked("suggest")[-1].get("ended"), seconds=within,
+                 step=0.05, what="the guess let go")
 
 
 def test_after_a_reply_the_guess_fills_the_empty_box_and_tab_puts_it_there(app, browser):
@@ -155,14 +150,12 @@ def test_typing_or_leaving_the_chat_cancels_a_guess_under_way(app, model, browse
     box.click()
     box.fill(CAFE[0])
     box.press("Enter")
-    while len(model.asked("suggest")) < 1:
-        time.sleep(0.05)
+    until(lambda: len(model.asked("suggest")) >= 1, step=0.05, what="the first guess asked")
     box.press_sequentially("B")
     assert _ended(model)
     box.fill("Book a table there")
     box.press("Enter")
-    while len(model.asked("suggest")) < 2:
-        time.sleep(0.05)
+    until(lambda: len(model.asked("suggest")) >= 2, step=0.05, what="the second guess asked")
     page.page.locator("#side-settings").click()
     assert _ended(model)
     assert page.page.locator(GHOST).count() == 0 and page.errors == []

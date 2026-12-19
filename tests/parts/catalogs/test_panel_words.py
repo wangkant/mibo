@@ -10,11 +10,11 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from harness.clock import Clock
 
 from mibo.engine import loop, turnon
 from mibo.engine import schedule as sd
 from mibo.engine.compaction import cut_without_summary
-from mibo.feed import life
 from mibo.feed.roam import WEB
 from mibo.panels import compose
 from mibo.recall import pastchats
@@ -48,7 +48,7 @@ RHYTHMS = [
 
 @pytest.fixture(autouse=True)
 def _monday(monkeypatch):
-    monkeypatch.setattr(life, "clock", lambda: NOW)
+    Clock(monkeypatch, NOW)
 
 
 @pytest.mark.parametrize(("rule", "english"), RHYTHMS)

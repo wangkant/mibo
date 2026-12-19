@@ -11,12 +11,12 @@ import threading
 import time
 
 import pytest
+from harness.folders import granted
 from harness.model import call, hang, say
 
 from mibo.app import workspace
 from mibo.shell import panel, tool, words
 from mibo.shell import run as running
-from mibo.shell.grants import Grants
 from mibo.text import secretwords
 
 SECRET = "password: hunter2-Zq9x"
@@ -26,7 +26,7 @@ SECRET = "password: hunter2-Zq9x"
 def folder(app, tmp_path):
     place = tmp_path / "work"
     place.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 
@@ -172,7 +172,7 @@ def test_the_lines_of_a_real_command_reach_the_page_of_its_turn_while_it_runs(ap
     worker = threading.Thread(target=turn, args=("Run it", call("use_computer", command=command, folder=str(folder)),
                                                  hang()))  # copy: voice
     worker.start()
-    record = app.home / "runtime" / "desktop" / "chat-doing.json"
+    record = app.workspace.desktop / "chat-doing.json"
 
     def doing() -> dict:
         try:

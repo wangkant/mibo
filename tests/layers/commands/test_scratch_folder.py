@@ -10,11 +10,11 @@ import sys
 import time
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
 from mibo.shell import scratch
 from mibo.shell.code import places
-from mibo.shell.grants import Grants
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the scratch folders hold Windows' own limits")
 
@@ -28,13 +28,13 @@ def test_a_step_that_names_no_folder_starts_in_the_scratch_folder_or_the_granted
                                                                                              kept_powershells):
     work = tmp_path / "work"
     work.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(work)) == ""
+    granted(app, work)
     done = turn("看看这几个文件夹", call("use_computer", command="Get-ChildItem ."),  # copy: voice
                 call("use_computer", command="Get-ChildItem .", folder=str(work)),
                 call("use_computer", command="Get-ChildItem ."), say("Done."))
-    first, granted, last = worked_in(done)
+    first, chosen, last = worked_in(done)
     assert os.path.dirname(first) == str(scratch.root(app.home)) and os.path.isdir(first)
-    assert granted == last == str(work)
+    assert chosen == last == str(work)
     # A file tool's change there names it as `scratch`, and is made with no question.
     done = turn("先起个草稿", call("write_file", path="draft.md", content="# Draft\n", folder="scratch"),  # copy: voice
                 say("Done."), cards="no")

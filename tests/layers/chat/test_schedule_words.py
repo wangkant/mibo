@@ -9,9 +9,10 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from harness.clock import Clock
+from harness.wait import until_async
 
 from mibo.engine import schedule as sd
-from mibo.feed import life
 from mibo.panels.schedule import Board
 from mibo.safety import acting, crossing
 
@@ -22,7 +23,7 @@ DRINK = {"title": "Water", "kind": "remind", "request": "Time for water", "rule"
 
 @pytest.fixture(autouse=True)
 def _monday(monkeypatch):
-    monkeypatch.setattr(life, "clock", lambda: NOW)
+    Clock(monkeypatch, NOW)
 
 
 def board(tmp_path, settings: dict) -> Board:
@@ -68,8 +69,7 @@ def test_a_question_left_unanswered_tells_the_model_the_continue_buttons_label_a
     async def unanswered() -> str:
         called = asyncio.ensure_future(made.tool({"tool": "schedule_create", "args": {**DRINK, "kind": "task"},
                                                   "conversation": "c1"}, NOW))
-        while made.card.card is None and not called.done():
-            await asyncio.sleep(0.01)
+        await until_async(lambda: made.card.card is not None or called.done(), step=0.01)
         made.card.drop()
         return (await called)["say"]
     told = asyncio.run(unanswered())

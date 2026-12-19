@@ -25,17 +25,11 @@ def _chat(browser, app, lang: str = ""):
     return page
 
 
-def _type(page, text: str) -> None:
-    box = page.page.locator(".chat-input:visible")
-    box.fill(text)
-    box.press("Enter")
-
-
 @pytest.fixture
 def desktop(app, tmp_path, monkeypatch):
     """A profile whose desktop a turn lists while acting is off: turning it on is an ordinary question."""
     person = Profile(tmp_path / "profile", monkeypatch)
-    Modes(app.home / "runtime" / "desktop").set("off")
+    Modes(app.workspace.desktop).set("off")
     return person.root / "Desktop"
 
 
@@ -45,7 +39,7 @@ def test_a_waiting_question_is_said_under_the_characters_name_and_the_box_takes_
     model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
     model.script(reading(True), purpose="answer")
     page = _chat(browser, app, lang)
-    _type(page, "What is on my desktop?")
+    page.type("What is on my desktop?")
     # Focus left the box, as after a press elsewhere on the page.
     page.page.evaluate("() => document.activeElement?.blur()")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
@@ -56,7 +50,7 @@ def test_a_waiting_question_is_said_under_the_characters_name_and_the_box_takes_
     assert page.page.evaluate(FOCUSED)
     # The question itself stays the character's plain words.
     assert page.page.locator(".chat-messages .ask-card").count() == 0
-    _type(page, "确定")
+    page.type("确定")
     page.page.get_by_text("Here is what I found.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     page.settle()
@@ -73,13 +67,13 @@ def test_a_waiting_question_leaves_the_keys_where_the_person_is_typing(app, mode
         const field = Object.assign(document.createElement("input"), { id: "elsewhere" });
         document.body.append(field);
     }""")
-    _type(page, "What is on my desktop?")
+    page.type("What is on my desktop?")
     page.page.locator("#elsewhere").focus()
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
     page.page.wait_for_function("(words) => document.getElementById('side-main-sub')?.textContent === words",
                                 arg=i18n.t("activity.status.asked", "en"))
     assert page.page.evaluate("() => document.activeElement?.id") == "elsewhere"
-    _type(page, "确定")
+    page.type("确定")
     page.page.get_by_text("Here is what I found.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert page.errors == [] and page.refused == []

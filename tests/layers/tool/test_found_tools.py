@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 import textwrap
 from types import SimpleNamespace
 
 import pytest
+from harness.folders import granted, recycle_in_place
 from harness.model import call, say, text
 from harness.page import measured
 
@@ -20,9 +20,7 @@ from mibo.engine import catalog, loop, mcp_offer
 from mibo.model import context
 from mibo.model.turns import current_turn
 from mibo.safety import acting
-from mibo.shell import files as file_tools
 from mibo.shell import tool as shell_tool
-from mibo.shell.grants import Grants
 
 # A window that leaves the file tools behind find_tools.
 SMALL = 16384
@@ -56,7 +54,7 @@ def _outcome(done) -> tuple:
 
 def test_with_acting_off_a_found_tool_asks_for_the_switch_by_name_as_through_use_tool(app, turn, tmp_path):
     _small(app)
-    acting.Modes(app.home / "runtime" / "desktop").set("off")
+    acting.Modes(app.workspace.desktop).set("off")
     (tmp_path / "a.txt").write_text("alpha", encoding="utf-8")
     seen = {}
     for how, made in _both("list_files", folder=str(tmp_path)).items():
@@ -66,21 +64,15 @@ def test_with_acting_off_a_found_tool_asks_for_the_switch_by_name_as_through_use
     assert seen["by_name"] == seen["use_tool"]
     questions, _, said = seen["by_name"]
     assert [kind for kind, _, _ in questions] == ["shell"] and said.startswith("Error:") and "a.txt" not in said
-    assert acting.Modes(app.home / "runtime" / "desktop").mode() == "off"
+    assert acting.Modes(app.workspace.desktop).mode() == "off"
 
 
 def test_a_found_delete_goes_to_the_review_by_name_as_through_use_tool(app, turn, tmp_path, monkeypatch):
     _small(app)
     place = tmp_path / "files"
     place.mkdir()
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
-
-    def recycle(paths: list) -> bool:
-        for path in paths:
-            os.remove(path)
-        return True
-
-    monkeypatch.setattr(file_tools, "recycle", recycle)
+    granted(app, place)
+    recycle_in_place(monkeypatch)
     seen = {}
     for how, made in _both("delete_files", paths=["notes.txt"], folder=str(place)).items():
         (place / "notes.txt").write_text("keep me\n", encoding="utf-8")

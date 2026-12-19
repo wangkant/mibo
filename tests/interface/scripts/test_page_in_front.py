@@ -231,7 +231,7 @@ def test_the_chat_set_beside_a_page_stays_on_its_newest_message(app, model, brow
       const scroll = document.querySelector('#chat-view .chat-scroll');
       scroll.scrollTop = scroll.scrollHeight;
     }""")
-    p.wait_for_function(f"{GAP} < 2")
+    p.wait_for_function(f"() => {GAP} < 2")
     # As browse.js lays the chat beside a page: the column narrows, its text wraps taller, and the layout is read
     # at once, so the browser's own scroll (anchoring) comes before the chat's resize is seen.
     p.evaluate("""() => {
@@ -329,7 +329,7 @@ def _playing(videos, browser):
     for card in cards.values():
         card.locator(".find-play, .play").first.click()
         card.locator(".player iframe").wait_for()
-    p.wait_for_function("document.querySelectorAll('article.find.is-playing').length === 2")
+    p.wait_for_function("() => document.querySelectorAll('article.find.is-playing').length === 2")
     return page, cards, heard
 
 
@@ -337,11 +337,11 @@ def test_a_video_stops_when_a_web_page_covers_it_or_the_window_is_put_away(video
     page, cards, heard = _playing(videos, browser)
     p = page.page
     # YouTube's player answers "listening" once its page has loaded: the frame is ready for commands by then.
-    p.wait_for_function("document.querySelector('article.find.is-playing iframe')?.contentWindow !== undefined")
+    p.wait_for_function("() => document.querySelector('article.find.is-playing iframe')?.contentWindow !== undefined")
     p.wait_for_timeout(600)
     heard.clear()
     p.evaluate("paPlayers.covered(true)")
-    p.wait_for_function("document.querySelectorAll('article.find .player').length === 1")
+    p.wait_for_function("() => document.querySelectorAll('article.find .player').length === 1")
     deadline = time.time() + 5
     while "pauseVideo" not in heard and time.time() < deadline:
         p.wait_for_timeout(50)

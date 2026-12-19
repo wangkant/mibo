@@ -8,8 +8,6 @@ from __future__ import annotations
 from itertools import pairwise
 
 import pytest
-from harness.clock import Clock
-from harness.finds import Shelf
 
 from mibo.feed import reactions as feed
 from mibo.feed.sources import weights
@@ -17,8 +15,6 @@ from mibo.feed.sources.base import Source
 from mibo.store.library import Library
 from mibo.web import signin, sites
 from mibo.window import signedread
-
-NOW = 1_800_000_000
 
 
 def source(key: str, platform: str = "", lang: str = "zh") -> Source:
@@ -42,25 +38,20 @@ def test_a_chosen_platform_is_shared_only_among_the_lists_in_languages_the_perso
     assert prior == {"apple-zh": 1 + weights.PLATFORM, "apple-de": weights.OTHER_LANG, "apple-fr": weights.OTHER_LANG}
 
 
-@pytest.fixture
-def shelf(tmp_path, monkeypatch):
-    return Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
-
-
-def test_the_first_run_keeps_a_place_for_each_chosen_platform_with_a_find(shelf):
+def test_the_first_run_keeps_a_place_for_each_chosen_platform_with_a_find(noon_shelf):
     for n in range(4):
         for site in ("kitchen", "pitch", "gadget", "harbour", "garden", "studio", "market", "orchard"):
-            shelf.add(f"A story from the {site} number {n}", site=f"{site}.example", hours_ago=0.5,
+            noon_shelf.add(f"A story from the {site} number {n}", site=f"{site}.example", hours_ago=0.5,
                       text="A summary long enough to say what the story is about, and then some more of it.")
     # Older than all of the above, and a live room says little more than its title: a video platform's need not.
-    live = shelf.add("今晚的围棋直播", site="www.douyu.com", kind="video", text="直播", hours_ago=30)
-    show = shelf.add("A drama, episode one", site="v.qq.com", kind="video", hours_ago=30,
+    live = noon_shelf.add("今晚的围棋直播", site="www.douyu.com", kind="video", text="直播", hours_ago=30)
+    show = noon_shelf.add("A drama, episode one", site="v.qq.com", kind="video", hours_ago=30,
                      text="A summary long enough to say what the story is about, and then some more of it.")
     # A WeRead book is on qq.com too, but not Tencent Video: no platform of the catalogue's own, none by its address.
-    book = shelf.add("A novel on the rise", site="weread.qq.com", kind="video", text="", hours_ago=30,
+    book = noon_shelf.add("A novel on the rise", site="weread.qq.com", kind="video", text="", hours_ago=30,
                      source="weread-rising")
     for chosen in (["douyu.com", "qq.com", "tiktok.com"], []):
-        shown = feed.first_round(shelf.library, [], shelf.clock.now, ["food"], chosen)
+        shown = feed.first_round(noon_shelf.library, [], noon_shelf.clock.now, ["food"], chosen)
         sites_ = [row["site"] for row in shown]
         assert len(shown) == feed.FIRST_MAX and max(sites_.count(site) for site in sites_) <= feed.FIRST_PER_SOURCE
         assert all(a != b for a, b in pairwise(sites_)), sites_

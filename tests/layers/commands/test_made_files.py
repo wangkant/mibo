@@ -432,7 +432,7 @@ def test_the_kept_copies_are_read_by_the_file_tools_and_never_changed(workspace,
     work = tmp_path / "work"
     work.mkdir()
     (work / "b.txt").write_text("x", encoding="utf-8")
-    grants = Grants(workspace.home / "runtime" / "desktop", workspace.home)
+    grants = Grants(workspace.desktop, workspace.home)
     assert grants.add(str(work)) == ""
     folder, cwd = os.path.dirname(kept), str(work)
     assert library.kept(workspace.home, "t1") == {"deck.txt": kept}
@@ -478,7 +478,7 @@ def test_no_command_reads_a_kept_copy_by_any_spelling_and_no_file_tool_reaches_t
     kept = library.keep(workspace.home, "c1", "t1", os.path.join(here, "deck.txt"), True)["path"]
     work = tmp_path / "work"
     work.mkdir()
-    grants = Grants(workspace.home / "runtime" / "desktop", workspace.home)
+    grants = Grants(workspace.desktop, workspace.home)
     assert grants.add(str(work)) == ""
     folder, cwd, records = os.path.dirname(kept), str(work), library.root(workspace.home)
     # A junction from a granted folder into the library, a pattern, the path past Win32's parsing, and its 8.3

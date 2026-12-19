@@ -4,14 +4,11 @@ the same tools and gates: a step that needs their yes is still asked in the chat
 offered a reading helper's tools alone. The main chat still starts it by its name as a helper (engine/subagent.py)."""
 from __future__ import annotations
 
-import os
-
 import pytest
+from harness.folders import granted, recycle_in_place
 from harness.model import call, say, text
 
 from mibo.engine import agentchats, catalog, subagent
-from mibo.shell import files as file_tools
-from mibo.shell.grants import Grants
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
@@ -25,14 +22,8 @@ def folder(app, tmp_path, monkeypatch):
     place = tmp_path / "work"
     place.mkdir()
     (place / "old.txt").write_text("old\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
-
-    def recycle(paths: list) -> bool:
-        for path in paths:
-            os.remove(path)
-        return True
-
-    monkeypatch.setattr(file_tools, "recycle", recycle)
+    granted(app, place)
+    recycle_in_place(monkeypatch)
     return place
 
 

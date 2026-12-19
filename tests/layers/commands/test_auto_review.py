@@ -42,14 +42,14 @@ def desktop(app, tmp_path):
     outside.mkdir(parents=True)
     (outside / "save.dat").write_text("x", encoding="utf-8")
     _winapi.CreateJunction(str(outside), str(place / "Game"))
-    grants = Grants(app.home / "runtime" / "desktop", app.home)
+    grants = Grants(app.workspace.desktop, app.home)
     assert grants.add(str(place)) == ""
     grants.remove(str(tmp_path / "elsewhere"))
     return place
 
 
 def logged(app) -> list[dict]:
-    return [json.loads(line) for line in (app.home / "runtime" / "desktop" / LOG_FILE).read_text(
+    return [json.loads(line) for line in (app.workspace.desktop / LOG_FILE).read_text(
         encoding="utf-8").splitlines() if "command" in line]
 
 

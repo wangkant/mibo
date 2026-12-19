@@ -9,13 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import time
-from pathlib import Path
 
 import pytest
+from harness.character import agent_of, character
 from harness.model import call, fail, say
 from harness.turn import run_turn
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
@@ -24,11 +23,6 @@ from mibo.recall import memtool, person
 from mibo.safety import crossing
 
 CHAT = "c1"
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 def _turn(said: str, seq: int = 1, at: float | None = None) -> ChatLookups:
@@ -67,7 +61,7 @@ async def _fold(agent: Agent, answer) -> None:
 # ---- what a write stands on ------------------------------------------------------------------------------------
 
 async def test_a_fact_they_said_is_kept_in_the_turn_changed_and_ended_on_their_later_lines(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     first = _turn("我在上海一家银行做柜员，最近感冒了")  # copy: voice
     said = await _use(agent, first, action="add", words="在上海一家银行做柜员", kind="life",
@@ -119,14 +113,14 @@ async def test_a_fact_they_said_is_kept_in_the_turn_changed_and_ended_on_their_l
      "rule"),
 ])
 async def test_a_write_their_own_short_message_does_not_carry_is_refused_with_the_reason(tmp_path, message, args, why):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     lookups = _turn(message)
     assert await _use(agent, lookups, action="add", **args) == f"(not kept: {memtool.REFUSED[why]})"
     assert agent.person_store.facts() == [] and lookups.kept == []
 
 
 async def test_the_characters_line_and_what_came_with_a_message_carry_no_write(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     user, conv = dm.chat_key(CHAT)
     now = time.time()
     # The character's own line in the chat's record, and a file's text that came with their message.
@@ -145,7 +139,7 @@ async def test_the_characters_line_and_what_came_with_a_message_carry_no_write(t
 
 
 async def test_three_writes_a_turn_and_none_in_a_scheduled_run_or_past_what_they_keep(tmp_path, monkeypatch):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     lookups = _turn("我对芒果过敏，对花生过敏，对虾过敏，对牛奶也过敏")  # copy: voice
     for food in ("芒果", "花生", "虾"):  # copy: voice
@@ -176,7 +170,7 @@ async def test_three_writes_a_turn_and_none_in_a_scheduled_run_or_past_what_they
 
 
 async def test_a_preference_they_wrote_themselves_is_theirs_to_change(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     own, _ = store.put_fact("like", "", "喜欢喝美式", time.time() - 86400, src="page")  # copy: voice
     lookups = _turn("我现在不喝美式了，喜欢喝拿铁")  # copy: voice
@@ -189,7 +183,7 @@ async def test_a_preference_they_wrote_themselves_is_theirs_to_change(tmp_path):
 # ---- after outside material ------------------------------------------------------------------------------------
 
 async def test_after_outside_material_a_kept_fact_changes_or_ends_only_on_a_line_of_theirs_that_names_it(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     now = time.time()
     home, _ = store.put_fact("life", "", "住在杭州", now - 86400)  # copy: voice
@@ -227,7 +221,7 @@ async def test_after_outside_material_a_kept_fact_changes_or_ends_only_on_a_line
 # ---- told under the reply, undone, and not kept again ------------------------------------------------------------
 
 async def test_an_undo_takes_back_what_the_turn_kept_and_the_fold_does_not_keep_it_again_from_the_same_line(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     user, conv = dm.chat_key(CHAT)
     now = time.time()
@@ -258,7 +252,7 @@ async def test_an_undo_takes_back_what_the_turn_kept_and_the_fold_does_not_keep_
 
 
 async def test_a_fold_under_way_drops_its_answer_when_the_turn_keeps_something(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     before = agent._memory_gen("")
     await _use(agent, _turn("我对芒果过敏"), action="add", words="对芒果过敏", kind="health", quote="我对芒果过敏")  # copy: voice
     assert agent._memory_gen("") == before + 1
@@ -281,7 +275,7 @@ def _asking(agent: Agent, answer) -> list[dict]:
 
 
 async def test_a_change_or_an_end_on_no_words_of_theirs_is_asked_in_the_chat_and_made_on_their_yes(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     now = time.time()
     job, _ = store.put_fact("life", "", "在一家银行做柜员", now - 86400)  # copy: voice
@@ -322,7 +316,7 @@ async def test_a_change_or_an_end_on_no_words_of_theirs_is_asked_in_the_chat_and
 
 
 async def test_nothing_is_asked_after_outside_material_about_a_fact_they_wrote_or_for_a_new_fact(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     now = time.time()
     job, _ = store.put_fact("life", "", "在一家银行做柜员", now - 86400)  # copy: voice
@@ -357,7 +351,7 @@ async def test_nothing_is_asked_after_outside_material_about_a_fact_they_wrote_o
 
 
 async def test_what_they_point_at_in_the_characters_own_line_is_not_made_a_fact(tmp_path):
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     user, conv = dm.chat_key(CHAT)
     now = time.time()
     report = "一、本周完成：登录页改版上线\n二、下周计划：结算页改版\n三、风险：支付接口不稳定"  # copy: voice
@@ -399,7 +393,7 @@ def test_a_name_given_with_only_their_words_for_it_is_kept_in_those_words(app):
                      call(memtool.NAME, action="add", kind="who", slot="call_me", name="小晓",  # copy: voice
                           quote="叫我小晓就行")], say("好的，小晓。"))  # copy: voice
     assert [done.result_of(c["id"])[:6] for c in done.calls()] == ["(kept:", "(kept:"]
-    store = app.workspace.character.agent.person_store
+    store = agent_of(app).person_store
     assert store.data["name"] == {"name": "林晓", "call_me": "小晓"}  # copy: voice
     assert [f["kind"] for f in store.facts()] == ["who", "who"]
 

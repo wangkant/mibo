@@ -11,6 +11,7 @@ import time
 import pytest
 from harness.model import call, hang, say
 from harness.page import measured
+from harness.wait import until
 
 from mibo.text import i18n
 
@@ -33,10 +34,8 @@ def _under_way(page, app, model, step: dict) -> None:
     box.fill("What is in my folder?")
     box.press("Enter")
     page.page.locator(".chat-send.stopping").wait_for()
-    record = app.home / "runtime" / "desktop" / "chat-doing.json"
-    waited = time.monotonic() + 30
-    while not (model.asked() and record.exists()) and time.monotonic() < waited:
-        time.sleep(0.05)
+    record = app.workspace.desktop / "chat-doing.json"
+    until(lambda: model.asked() and record.exists(), seconds=30, step=0.05, what="the step record")
     turn = json.loads(record.read_text(encoding="utf-8"))
     record.write_text(json.dumps({"conversation": turn["conversation"], "turn": turn["turn"], "at": time.time(),
                                   "entries": [], "read": {}, **step}, ensure_ascii=False), encoding="utf-8")

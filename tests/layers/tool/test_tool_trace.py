@@ -10,13 +10,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say, think
 
 from mibo.engine.loop import ChatLookups
 from mibo.engine.pagechat import PageChat
 from mibo.panels import desk
 from mibo.recall import tooltrace
-from mibo.shell.grants import Grants
 from mibo.store import db
 
 TOOL = Path(__file__).resolve().parents[3] / "tools" / "tool_trace.py"
@@ -29,7 +29,7 @@ def folder(app, tmp_path):
     place = tmp_path / "work"
     place.mkdir()
     (place / "old.txt").write_text("old\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 

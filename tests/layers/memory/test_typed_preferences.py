@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from harness.character import character
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
@@ -29,8 +29,7 @@ FORM = "短视频就好，五分钟以内"  # copy: voice
 
 def _character(folder: Path, answer: dict | None = None) -> Agent:
     """The character with the judge's model saying `answer`."""
-    agent = Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                                memory_file=str(folder / "memory.json")))
+    agent = character(folder)
 
     async def ask(asked):
         return "{}", answer

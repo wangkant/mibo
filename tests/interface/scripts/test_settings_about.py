@@ -40,7 +40,7 @@ def stage(app, monkeypatch, name: str) -> None:
     monkeypatch.setattr(updates, "way", lambda: how)
     monkeypatch.setattr(updates, "job", lambda home: job and {"version": NEW, "done": 0, "total": 0, "error": "",
                                                              **job})
-    cache = app.home / "runtime" / "desktop" / "update.json"
+    cache = app.workspace.desktop / "update.json"
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"checked": 1, "latest": latest, "failed": False}))
     record = app.home / "runtime" / "updates" / "state.json"

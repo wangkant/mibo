@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
 from contextlib import contextmanager
 
 from harness.model import call, hang, say
+from harness.wait import until
 
 from mibo.engine import catalog, kepthelpers
 from mibo.engine.loop import ChatLookups
@@ -75,10 +75,7 @@ def test_a_pending_assignment_is_not_asked_for_twice_or_given_more_access(app, t
         (agent,) = app.get("/api/agents").json()["agents"]
         assert agent["readsOnly"] and agent["runState"] == "queued"
         app.model.script(say("Independent report."))
-    for _ in range(100):
-        if "finished" in states:
-            break
-        time.sleep(0.05)
+    until(lambda: "finished" in states, 5, 0.05, "the finished run")
     assert list(dict.fromkeys(states)) == ["queued", "running", "finished"]
     (agent,) = app.get("/api/agents").json()["agents"]
     history = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
@@ -103,15 +100,9 @@ def test_stopping_an_assignment_targets_only_the_job_that_was_on_screen(app, tur
         second = listed()
         assert first["runId"] != second["runId"] and not stop(first)
         app.model.script(hang())
-    for _ in range(200):
-        if listed()["runState"] == "running" and not app.model.left():
-            break
-        time.sleep(0.05)
+    until(lambda: listed()["runState"] == "running" and not app.model.left(), 10, 0.05, "the running job")
     assert listed()["runState"] == "running" and stop(second)
-    for _ in range(100):
-        if listed()["runState"] == "stopped":
-            break
-        time.sleep(0.05)
+    until(lambda: listed()["runState"] == "stopped", 5, 0.05, "the stopped job")
     assert listed()["runState"] == "stopped" and not stop(second)
     history = app.get("/api/chat/history?chat=" + listed()["chat"]).json()["messages"]
     assert len(history) == 1 and history[0]["failed"] == "stopped"
@@ -124,11 +115,8 @@ def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app
         assert done.reply == "Queued."
         assert "Review item A." in done.cards[0]["card"]["en"]["lines"]
         app.model.script(say("Independent report."))
-    for _ in range(100):
-        agent = app.get("/api/agents").json()["agents"][0]
-        if agent.get("runState") in ("finished", "failed"):
-            break
-        time.sleep(0.05)
+    agent = until(lambda: (a := app.get("/api/agents").json()["agents"][0]).get("runState") in ("finished", "failed")
+                  and a, 5, 0.05, "the run's end")
     assert agent["runState"] == "finished" and agent["readsOnly"]
     messages = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
     assert [m["text"] for m in messages] == ["Review item A.", "Independent report."]
@@ -142,11 +130,8 @@ def test_using_the_agent_by_name_after_its_launch_leaves_the_approved_run_in_pla
         turn("Start a separate review.", _launch(), call("subagent", name="Reviewer", task="Glance at item A."),
              say("Item A is short."), say("Queued."), cards="yes")
         app.model.script(say("Independent report."))
-    for _ in range(100):
-        agent = app.get("/api/agents").json()["agents"][0]
-        if agent.get("runState") in ("finished", "failed"):
-            break
-        time.sleep(0.05)
+    agent = until(lambda: (a := app.get("/api/agents").json()["agents"][0]).get("runState") in ("finished", "failed")
+                  and a, 5, 0.05, "the run's end")
     assert agent["runState"] == "finished"
     app.model.check()
 

@@ -4,11 +4,11 @@ arrives and when the chat is opened again."""
 from __future__ import annotations
 
 import json
-import time
 
 import pytest
 from harness.model import say, text
 from harness.page import measured
+from harness.wait import until
 
 from mibo.recall import consolidate
 
@@ -37,9 +37,7 @@ def told(app, model, browser, monkeypatch):
     box.fill("I have a corgi named Doudou.")
     box.press("Enter")
     page.page.get_by_text("Cute!", exact=True).wait_for()
-    waited = time.monotonic() + 30
-    while _line(app) is None and time.monotonic() < waited:
-        time.sleep(0.05)
+    until(lambda: _line(app) is not None, seconds=30, step=0.05, what="the kept line")
     assert _line(app) is not None
     page.reload()
     page.page.get_by_text("Cute!", exact=True).wait_for()

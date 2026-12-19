@@ -61,10 +61,6 @@ def _refused(client, data: bytes) -> str:
     return answer.json()["error"]
 
 
-def _desktop(workspace):
-    return workspace.home / "runtime" / "desktop"
-
-
 @pytest.mark.parametrize("spec", ["1.0", "0.x"])
 def test_a_vrm_is_kept_written_anew_and_comes_back_a_glb_the_page_can_load(client, workspace, spec):
     pictures = [("image/png", picture((32, 24))), ("image/jpeg", picture(kind="JPEG"))]
@@ -104,8 +100,8 @@ def test_a_second_import_takes_the_place_of_the_first_and_its_face_goes_with_it(
     assert client.get("/api/characters", headers=HEADERS).json()["model"]["face"] is True
     answer = _send(client, glb(*doc("0.x", meta={**META_ZERO, "title": "Second"}))).json()
     assert answer["model"]["meta"]["title"] == "Second" and answer["model"]["face"] is False
-    assert sorted(path.name for path in vrm.folder(_desktop(workspace)).iterdir()) == ["meta.json", "model.vrm"]
-    assert sorted(path.name for path in _desktop(workspace).iterdir() if path.name.startswith("model")) == ["model"]
+    assert sorted(path.name for path in vrm.folder(workspace.desktop).iterdir()) == ["meta.json", "model.vrm"]
+    assert sorted(path.name for path in workspace.desktop.iterdir() if path.name.startswith("model")) == ["model"]
     assert "VRM" in _read(client.get("/api/vrm/model.vrm", headers=HEADERS).content)[0]["extensions"]
 
 
@@ -127,7 +123,7 @@ def test_removing_the_model_leaves_mibos_drawing_and_its_face_goes_with_it(clien
     assert client.post("/api/vrm/face", content=picture((320, 380)), headers=SENT).status_code == 200
     gone = client.post("/api/vrm/remove", json={}, headers=HEADERS).json()
     assert gone["model"] == {"kept": False, "face": False, "meta": None}
-    assert not vrm.folder(_desktop(workspace)).exists()
+    assert not vrm.folder(workspace.desktop).exists()
     for name in ("model.vrm", "meta.json", "face.webp"):
         assert client.get(f"/api/vrm/{name}", headers=HEADERS).status_code == 404
     assert client.get("/assets/figures/mibo.svg").content == (shipped / "mibo.svg").read_bytes()
@@ -137,16 +133,16 @@ def test_a_packed_figure_an_earlier_build_imported_is_left_on_disk_and_the_chara
     # As a build of main from before this one kept a figure the person imported, and chose it for the pet.
     client.post("/api/character", json={"key": "custom", "name": "Mira", "about": "A sleepy cat."}, headers=HEADERS)
     shipped = welcome.ASSETS / "figures"
-    earlier = _desktop(workspace) / "figure"
+    earlier = workspace.desktop / "figure"
     earlier.mkdir(parents=True)
     for name, source in (("pet.webp", "claude.pet.webp"), ("pet.json", "claude.pet.json"), ("face.webp", "claude.webp")):
         (earlier / name).write_bytes((shipped / source).read_bytes())
     before = {path.name: path.read_bytes() for path in earlier.iterdir()}
-    welcome.save_app_settings(_desktop(workspace), pet="custom")
+    welcome.save_app_settings(workspace.desktop, pet="custom")
     listed = client.get("/api/characters", headers=HEADERS).json()
     assert listed["chosen"] == "custom" and listed["figure"] == "mibo" and listed["custom"]["figure"] == "mibo"
     assert client.get("/api/look", headers=HEADERS).json()["figure"] == "mibo"
-    assert look.pet_figure(_desktop(workspace), workspace.config()) == "mibo"
+    assert look.pet_figure(workspace.desktop, workspace.config()) == "mibo"
     for name in before:
         assert client.get(f"/api/figure/{name}", headers=HEADERS).status_code == 404
     assert client.post("/api/figure", content=b"PK", headers=SENT).status_code in (404, 405)
@@ -155,7 +151,7 @@ def test_a_packed_figure_an_earlier_build_imported_is_left_on_disk_and_the_chara
 
 def test_a_write_that_fails_halfway_leaves_the_earlier_model_whole(client, workspace, monkeypatch):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Earlier"}))).status_code == 200
-    kept = vrm.folder(_desktop(workspace))
+    kept = vrm.folder(workspace.desktop)
     before = {path.name: path.read_bytes() for path in kept.iterdir()}
     written = []
     real = type(kept).write_bytes
@@ -168,7 +164,7 @@ def test_a_write_that_fails_halfway_leaves_the_earlier_model_whole(client, works
 
     monkeypatch.setattr(type(kept), "write_bytes", write_bytes)
     with pytest.raises(OSError):
-        vrm.install(_desktop(workspace), glb(*doc(meta={**META_ONE, "name": "Later"})))
+        vrm.install(workspace.desktop, glb(*doc(meta={**META_ONE, "name": "Later"})))
     monkeypatch.undo()
     assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
     assert client.get("/api/characters", headers=HEADERS).json()["model"]["meta"]["title"] == "Earlier"
@@ -176,7 +172,7 @@ def test_a_write_that_fails_halfway_leaves_the_earlier_model_whole(client, works
 
 def test_a_swap_that_fails_puts_the_earlier_model_back(client, workspace, monkeypatch):
     assert _send(client, glb()).status_code == 200
-    kept = vrm.folder(_desktop(workspace))
+    kept = vrm.folder(workspace.desktop)
     before = {path.name: path.read_bytes() for path in kept.iterdir()}
     real = vrm.os.replace
 
@@ -187,7 +183,7 @@ def test_a_swap_that_fails_puts_the_earlier_model_back(client, workspace, monkey
 
     monkeypatch.setattr(vrm.os, "replace", replace)
     with pytest.raises(OSError):
-        vrm.install(_desktop(workspace), glb(*doc("0.x")))
+        vrm.install(workspace.desktop, glb(*doc("0.x")))
     monkeypatch.undo()
     assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
 
@@ -259,7 +255,7 @@ REFUSALS = [
 @pytest.mark.parametrize(("data", "error"), REFUSALS)
 def test_a_file_outside_glb_gltf_and_vrm_is_refused_and_leaves_the_model_there(client, workspace, data, error):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Kept"}))).status_code == 200
-    kept = vrm.folder(_desktop(workspace))
+    kept = vrm.folder(workspace.desktop)
     before = {path.name: path.read_bytes() for path in kept.iterdir()}
     assert _refused(client, data) == error
     assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
@@ -286,7 +282,7 @@ def _over_the_same_bytes(views: int) -> tuple[dict, bytes]:
 
 def test_many_views_over_the_same_bytes_are_refused_at_once_with_little_memory_and_leave_the_model(client, workspace):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Kept"}))).status_code == 200
-    kept = vrm.folder(_desktop(workspace))
+    kept = vrm.folder(workspace.desktop)
     before = {path.name: path.read_bytes() for path in kept.iterdir()}
     # Laid out one after another, they would come to 200 GB.
     data = glb(*_over_the_same_bytes(50000))
@@ -298,7 +294,7 @@ def test_many_views_over_the_same_bytes_are_refused_at_once_with_little_memory_a
         tracemalloc.stop()
     assert peak < vrm.MAX_FILE, peak
     assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
-    assert sorted(path.name for path in _desktop(workspace).iterdir() if path.name.startswith(vrm.FOLDER)) == ["model"]
+    assert sorted(path.name for path in workspace.desktop.iterdir() if path.name.startswith(vrm.FOLDER)) == ["model"]
 
 
 def test_the_layout_stops_past_the_file_cap_whatever_got_past_the_check():
@@ -456,7 +452,7 @@ def test_a_face_drawn_of_a_model_replaced_since_is_refused_and_a_swap_cut_short_
     late = client.post("/api/vrm/face", content=picture((320, 380)), headers={**SENT, vrm.MODEL_HEADER: first})
     assert late.json()["error"] == "model_bad_face"
     # Stopped between the two renames: the model is only in the folder set aside, and the next import fails to write.
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     vrm.folder(desktop).rename(desktop / "model.aside")
 
     def write_bytes(path, data):

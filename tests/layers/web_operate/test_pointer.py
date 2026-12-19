@@ -23,6 +23,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from harness.wait import until
 
 from mibo.safety import review
 from mibo.web import gate, installed_browser, operate, pageinput, pageprint
@@ -328,10 +329,7 @@ def test_a_double_or_right_click_at_a_point_of_a_ref_is_that_click(on, site):
     p.steps({"do": "click", "ref": count, "x": 5, "y": 5, "double": True})
     p.steps({"do": "click", "ref": count, "x": 5, "y": 5, "right": True})
     # What each press sends is held for the reviewer and let go on its pass: it reaches the site a moment later.
-    began = time.monotonic()
-    while hits(site) != ["double", "menu"] and time.monotonic() - began < 3:
-        time.sleep(0.1)
-    assert hits(site) == ["double", "menu"]
+    until(lambda: hits(site) == ["double", "menu"], 3, 0.1, "both presses at the site")
 
 
 @pytest.mark.browser
@@ -525,8 +523,11 @@ def test_a_hover_by_ref_alone_waits_for_its_target_to_show(on, site):
     p.look()
     p.page("item.style.display = 'none'; setTimeout(() => { item.style.display = ''; }, 500)")
     got = p.steps({"do": "hover", "ref": p.ref(r'button "More"')})
+    assert got["status"] == "ok", got["lines"]
+    until(lambda: hits(site) == ["over"], 3, 0.05, "the hover at the site")
+    # One hover and no more: a second would follow at once.
     time.sleep(0.3)
-    assert got["status"] == "ok" and hits(site) == ["over"], got["lines"]
+    assert hits(site) == ["over"]
 
 
 def test_keys_are_taken_by_playwright_names_and_by_the_short_ones():

@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from harness.wait import until_async
 
 from mibo.connectors import mcp_hub, mcp_tools
 from mibo.connectors.mcp_client import McpError
@@ -17,19 +18,12 @@ from mibo.connectors.mcp_client import McpError
 REMOTE = {"url": "https://notes.example/mcp"}
 
 
-async def _until(check, seconds: float = 10) -> None:
-    deadline = time.monotonic() + seconds
-    while not check():
-        assert time.monotonic() < deadline
-        await asyncio.sleep(0.01)
-
-
-async def _kept(tmp: Path, monkeypatch, ends: list) -> tuple:
+async def _kept(tmp_path: Path, monkeypatch, ends: list) -> tuple:
     """The hub keeping one remote server whose sessions end as `ends` says, (code, detail, seconds connected or None)
     each, the last again after them; (the hub, the sessions run, the pauses before each try again) once the server waits
     for the person."""
-    mcp_tools.write_servers(tmp, {"notes": REMOTE}, lambda values: None)
-    hub = mcp_hub.Hub(SimpleNamespace(home=tmp))
+    mcp_tools.write_servers(tmp_path, {"notes": REMOTE}, lambda values: None)
+    hub = mcp_hub.Hub(SimpleNamespace(home=tmp_path))
     sessions, pauses = [], []
 
     async def session(runner, spec):
@@ -44,7 +38,8 @@ async def _kept(tmp: Path, monkeypatch, ends: list) -> tuple:
     monkeypatch.setattr(mcp_hub.logger, "warning", warning)
     hub.reconcile()
     runner = hub.runners["notes"]
-    await _until(lambda: len(sessions) == len(ends) and runner.state in ("failed", "signin") and not runner.retry_at)
+    await until_async(lambda: len(sessions) == len(ends) and runner.state in ("failed", "signin") and not runner.retry_at,
+                      step=0.01)
     return hub, sessions, pauses
 
 
@@ -52,9 +47,9 @@ async def _stop(hub) -> None:
     await asyncio.gather(*(hub._stop(r) for r in hub.runners.values()))
 
 
-async def test_a_remote_server_that_drops_is_reached_again_five_times_doubling_then_waits(tmp, monkeypatch):
+async def test_a_remote_server_that_drops_is_reached_again_five_times_doubling_then_waits(tmp_path, monkeypatch):
     ends = [("exited", "", mcp_hub.HEALTHY_S)] + [("refused", "", None)] * 5
-    hub, sessions, pauses = await _kept(tmp, monkeypatch, ends)
+    hub, sessions, pauses = await _kept(tmp_path, monkeypatch, ends)
     try:
         assert len(sessions) == 6 and pauses == [0.001, 0.002, 0.004, 0.008, 0.016]
         await asyncio.sleep(0.1)
@@ -66,16 +61,17 @@ async def test_a_remote_server_that_drops_is_reached_again_five_times_doubling_t
 @pytest.mark.parametrize(("end", "tries"), [(("refused", "", None), 4), (("timeout", "", None), 4),
                                             (("http", "503", None), 4), (("http", "404", None), 1),
                                             (("protocol", "", None), 1), (("oauth", "", None), 1)])
-async def test_a_first_connection_is_tried_again_three_times_only_after_a_transient_failure(tmp, monkeypatch, end,
+async def test_a_first_connection_is_tried_again_three_times_only_after_a_transient_failure(tmp_path, monkeypatch, end,
                                                                                             tries):
-    hub, sessions, _ = await _kept(tmp, monkeypatch, [end] * tries)
+    hub, sessions, _ = await _kept(tmp_path, monkeypatch, [end] * tries)
     try:
         await asyncio.sleep(0.1)
         runner = hub.runners["notes"]
         assert len(sessions) == tries and runner.state == ("signin" if end[0] == "oauth" else "failed")
         # The person's Retry starts it over, its tries again; a count between could pass unseen on a fine clock.
         hub.poke("notes")
-        await _until(lambda: len(sessions) == 2 * tries and runner.state in ("failed", "signin") and not runner.retry_at)
+        await until_async(lambda: len(sessions) == 2 * tries and runner.state in ("failed", "signin")
+                          and not runner.retry_at, step=0.01)
     finally:
         await _stop(hub)
 
@@ -95,26 +91,26 @@ class _Listing:
         return [{"name": "add_note", "inputSchema": {"type": "object"}}]
 
 
-async def test_a_tool_list_that_cannot_be_read_again_keeps_the_tools_read_before(tmp, monkeypatch):
+async def test_a_tool_list_that_cannot_be_read_again_keeps_the_tools_read_before(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_hub, "RELIST_S", 0)
-    hub = mcp_hub.Hub(SimpleNamespace(home=tmp))
+    hub = mcp_hub.Hub(SimpleNamespace(home=tmp_path))
     runner = mcp_hub.Runner("notes", REMOTE)
     runner.conn, runner.tools = _Listing(), mcp_tools.clean_tools([{"name": "list_notes"}])
     following = asyncio.ensure_future(hub._follow(runner))
     try:
         runner.conn.changed.set()
-        await _until(lambda: runner.conn.lists == 1)
+        await until_async(lambda: runner.conn.lists == 1, step=0.01)
         await asyncio.sleep(0.05)
         assert [t["name"] for t in runner.tools] == ["list_notes"] and not following.done()
         # The next change reads again.
         runner.conn.changed.set()
-        await _until(lambda: [t["name"] for t in runner.tools] == ["add_note"])
+        await until_async(lambda: [t["name"] for t in runner.tools] == ["add_note"], step=0.01)
     finally:
         runner.conn.closed.set()
         await asyncio.wait_for(following, 5)
 
 
-async def test_a_remote_server_that_drops_within_one_tick_of_the_clock_is_reached_again(tmp, monkeypatch):
+async def test_a_remote_server_that_drops_within_one_tick_of_the_clock_is_reached_again(tmp_path, monkeypatch):
     opened: list = []
 
     class Brief:
@@ -137,13 +133,13 @@ async def test_a_remote_server_that_drops_within_one_tick_of_the_clock_is_reache
     # A coarse clock (Windows' monotonic one moves in 15.6 ms steps) reads such a session as 0 s connected.
     monkeypatch.setattr(mcp_hub, "time", SimpleNamespace(monotonic=lambda: 100.0, time=time.time))
     monkeypatch.setattr(mcp_hub, "BACKOFF_S", 0.001)
-    mcp_tools.write_servers(tmp, {"notes": REMOTE}, lambda values: None)
-    hub = mcp_hub.Hub(SimpleNamespace(home=tmp))
+    mcp_tools.write_servers(tmp_path, {"notes": REMOTE}, lambda values: None)
+    hub = mcp_hub.Hub(SimpleNamespace(home=tmp_path))
     hub.reconcile()
     runner = hub.runners["notes"]
     try:
-        await _until(lambda: len(opened) == 1 + mcp_hub.RECONNECTS and runner.state == "failed"
-                     and not runner.retry_at)
+        await until_async(lambda: len(opened) == 1 + mcp_hub.RECONNECTS and runner.state == "failed"
+                          and not runner.retry_at, step=0.01)
         await asyncio.sleep(0.1)
         assert len(opened) == 1 + mcp_hub.RECONNECTS
     finally:

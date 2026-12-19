@@ -9,6 +9,7 @@ import time
 import pytest
 from harness.model import hang, say
 from harness.page import measured
+from harness.wait import until
 from playwright.sync_api import Error
 
 pytestmark = pytest.mark.browser
@@ -81,10 +82,8 @@ def test_a_running_command_with_no_words_in_the_page_language_is_said_by_the_pag
     box.fill("Was liegt in meinem Ordner?")
     box.press("Enter")
     page.page.locator(".chat-send.stopping").wait_for()
-    record = app.home / "runtime" / "desktop" / "chat-doing.json"
-    waited = time.monotonic() + 30
-    while not (model.asked() and record.exists()) and time.monotonic() < waited:
-        time.sleep(0.05)
+    record = app.workspace.desktop / "chat-doing.json"
+    until(lambda: model.asked() and record.exists(), seconds=30, step=0.05, what="the step record")
     turn = json.loads(record.read_text(encoding="utf-8"))
     # The step as shell/tool.py writes it for a page whose language the app has no words for a command in.
     record.write_text(json.dumps({"conversation": turn["conversation"], "turn": turn["turn"], "tool": "shell",

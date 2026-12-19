@@ -10,6 +10,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 from harness.clock import Clock
+from harness.wait import until_async
 
 from mibo.engine import schedule as sd
 from mibo.panels.schedule import Board
@@ -49,7 +50,7 @@ async def test_a_reminder_due_while_the_chat_is_held_is_notified_then_and_said_o
     clock.move(90 * 60)
     async with made.ws._chat_lock:
         waiting = asyncio.ensure_future(made.run(made._due(clock.now), clock.now))
-        await asyncio.sleep(0.1)
+        await until_async(lambda: told == ["pet", DRINK["request"]], step=0.01, what="the reminder told")
         assert told == ["pet", DRINK["request"]] and made.app.state.remarks.pending["text"] == DRINK["request"]
         # The line itself waits for the chat, its due time still pending.
         assert saved == [] and not waiting.done()
@@ -84,7 +85,7 @@ async def test_a_reminder_told_before_the_app_closed_on_its_waiting_line_is_said
     clock.move(90 * 60)
     async with made.ws._chat_lock:
         waiting = asyncio.ensure_future(made.run(made._due(clock.now), clock.now))
-        await asyncio.sleep(0.1)
+        await until_async(lambda: told == ["pet", DRINK["request"]], step=0.01, what="the reminder told")
         assert told == ["pet", DRINK["request"]] and saved == []
         # The app closes here, the line never in the chat.
         waiting.cancel()

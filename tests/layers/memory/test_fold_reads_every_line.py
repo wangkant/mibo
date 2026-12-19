@@ -12,18 +12,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from harness.character import character
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.recall import chatlog, consolidate, memstate
 
 CHAT = "c1"
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 def _log(agent: Agent, texts: list[str], at: float, theirs_only: bool = False) -> str:
@@ -71,7 +66,7 @@ async def _fold(agent: Agent, now: float) -> str | None:
 
 
 async def test_95_new_lines_are_read_in_three_folds_and_the_cursor_ends_on_the_last(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     texts = ["我在杭州一家医院当护士"] + [f"第{n}句" for n in range(2, 96)]
     conv = _log(agent, texts, now - 600)
@@ -88,7 +83,7 @@ async def test_95_new_lines_are_read_in_three_folds_and_the_cursor_ends_on_the_l
 
 
 async def test_a_long_line_goes_whole_and_a_chunk_holds_8000_characters(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     long = "今天随便聊聊。" * 214 + "我家的猫叫年糕"
     assert len(long) == 1505
@@ -101,7 +96,7 @@ async def test_a_long_line_goes_whole_and_a_chunk_holds_8000_characters(tmp_path
 
 
 async def test_one_line_and_five_quiet_minutes_keep_a_plan(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     # With the day's fold done, a line said just before midnight is not read as an earlier day's.
     agent.person_store.data["fold"]["day"] = memstate._day(now)
@@ -117,7 +112,7 @@ async def test_one_line_and_five_quiet_minutes_keep_a_plan(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("change", ["edit", "add"])
 async def test_a_change_of_theirs_while_a_fold_is_out_stays_and_the_lines_are_read_again(tmp_path: Path, change) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     kept, _old = agent.person_store.put_fact("life", "home", "住在徐汇", now - 3600, src="page")
     agent._save_person()
@@ -147,7 +142,7 @@ async def test_a_change_of_theirs_while_a_fold_is_out_stays_and_the_lines_are_re
 
 
 async def test_whether_a_fold_is_due_is_counted_without_reading_the_record(tmp_path: Path, monkeypatch) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     now = time.time()
     user, conv = dm.chat_key(CHAT)
     agent.chat_log.take(conv, [{"seq": n, "t": now - 100_000 + n, "user_id": user, "name": "", "text": f"第{n}句话"}

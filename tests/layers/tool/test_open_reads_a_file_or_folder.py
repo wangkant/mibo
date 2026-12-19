@@ -8,11 +8,10 @@ import re
 from pathlib import Path
 
 import pytest
-from harness.folders import Profile
+from harness.folders import Profile, granted
 from harness.model import call, say
 
 from mibo.shell import posixplaces
-from mibo.shell.grants import Grants
 
 
 @pytest.fixture
@@ -22,7 +21,7 @@ def folder(app, tmp_path):
     place.mkdir()
     (place / "notes.txt").write_text("buy oat milk\ncall the plumber\n", encoding="utf-8")
     (place / "list.txt").write_text("one\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 

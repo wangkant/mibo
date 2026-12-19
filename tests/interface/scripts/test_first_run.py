@@ -7,7 +7,6 @@ import re
 import pytest
 from harness.page import measured
 
-from mibo.config import setup_wizard as sw
 from mibo.panels import feedpage
 from mibo.store import settingsfile
 from mibo.text import i18n
@@ -189,8 +188,7 @@ def _to_last_step(p) -> None:
     p.locator(".onboard-dot-now .onboard-dot-name").filter(has_text="关于你").wait_for()
 
 
-def test_the_model_steps_main_button_connects_the_key_typed(app, browser, monkeypatch):
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
+def test_the_model_steps_main_button_connects_the_key_typed(app, browser, key_accepted):
     _unconfigured(app)
     page = browser.open(app)
     p = page.page

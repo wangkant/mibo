@@ -104,12 +104,12 @@ class _Consent:
         return self.code
 
 
-async def test_the_client_id_is_the_document_where_the_server_takes_it(tmp: Path, authorization_server) -> None:
+async def test_the_client_id_is_the_document_where_the_server_takes_it(tmp_path: Path, authorization_server) -> None:
     base, documents = authorization_server
     registered, consented = mcp_oauth_server.STATS["registered"], mcp_oauth_server.STATS["consented"]
     callback = f"http://localhost:{_free_port()}/signin/mcp"
-    store, consent = KeptTokens(tmp / "home", "cloud", callback), _Consent(base)
-    conn = Connection({"url": f"{base}/mcp"}, folder=tmp / "cloud",
+    store, consent = KeptTokens(tmp_path / "home", "cloud", callback), _Consent(base)
+    conn = Connection({"url": f"{base}/mcp"}, folder=tmp_path / "cloud",
                       auth=oauth_client(f"{base}/mcp", store, consent.open, consent.returned))
     await conn.open(60)
     try:
@@ -129,8 +129,8 @@ async def test_the_client_id_is_the_document_where_the_server_takes_it(tmp: Path
         assert mcp_oauth_server.STATS["registered"] == registered + 1
     # A later start, with no sign-in under way, goes on with what was kept: its callback, client and tokens.
     assert client["redirect_uris"] == [callback]
-    again = Connection({"url": f"{base}/mcp"}, folder=tmp / "cloud",
-                       auth=oauth_client(f"{base}/mcp", KeptTokens(tmp / "home", "cloud")))
+    again = Connection({"url": f"{base}/mcp"}, folder=tmp_path / "cloud",
+                       auth=oauth_client(f"{base}/mcp", KeptTokens(tmp_path / "home", "cloud")))
     await again.open(60)
     try:
         assert (await again.call_tool("whoami", {}, 10)).text == "signed in to oauth-check"

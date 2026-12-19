@@ -12,6 +12,7 @@ import time
 
 from harness.model import fail, guessed, hang, say, text
 from harness.turn import run_turn
+from harness.wait import until
 
 from mibo.feed import suggest
 
@@ -24,12 +25,8 @@ def _suggested(app, chat: str = "main") -> str:
 
 def _ended(model, within: float = 10.0) -> bool:
     """Whether the guess's hung request was let go by the app within `within` seconds."""
-    until = time.monotonic() + within
-    while time.monotonic() < until:
-        if model.asked("suggest") and model.asked("suggest")[-1].get("ended"):
-            return True
-        time.sleep(0.05)
-    return False
+    return until(lambda: model.asked("suggest") and model.asked("suggest")[-1].get("ended"), seconds=within,
+                 step=0.05, what="the guess let go")
 
 
 def test_after_a_reply_one_short_call_guesses_the_next_message_from_the_chat(app, model):
@@ -114,8 +111,7 @@ def test_a_message_sent_in_the_chat_cancels_the_guess_under_way(app, model):
     answer: dict = {}
     asking = threading.Thread(target=lambda: answer.update(text=_suggested(app)), daemon=True)
     asking.start()
-    while not model.asked("suggest"):
-        time.sleep(0.02)
+    until(lambda: model.asked("suggest"), what="the guess asked")
     run_turn(app, "Book a table there for eight", say("Booked for eight."))
     asking.join(10)
     assert answer == {"text": ""} and _ended(model)
@@ -128,8 +124,7 @@ def test_the_pages_stop_cancels_the_guess_under_way(app, model):
     answer: dict = {}
     asking = threading.Thread(target=lambda: answer.update(text=_suggested(app)), daemon=True)
     asking.start()
-    while not model.asked("suggest"):
-        time.sleep(0.02)
+    until(lambda: model.asked("suggest"), what="the guess asked")
     assert app.post("/api/chat/suggest/stop", {"chat": "elsewhere"}).json() == {"ok": True}
     assert app.post("/api/chat/suggest/stop", {"chat": "main"}).json() == {"ok": True}
     asking.join(10)

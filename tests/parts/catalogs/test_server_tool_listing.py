@@ -59,23 +59,23 @@ async def test_a_found_tool_of_a_server_whose_name_spells_like_anothers_is_calle
     assert called == [("my.notes", "list")]
 
 
-def _hub(tmp: Path, tools: list) -> mcp_hub.Hub:
-    hub = mcp_hub.Hub(SimpleNamespace(home=tmp))
+def _hub(tmp_path: Path, tools: list) -> mcp_hub.Hub:
+    hub = mcp_hub.Hub(SimpleNamespace(home=tmp_path))
     runner = hub.runners["notes"] = mcp_hub.Runner("notes", {"url": "https://notes.example/mcp"})
     runner.state, runner.tools = "connected", mcp_tools.clean_tools(tools)
     return hub
 
 
-def test_a_tool_a_search_loads_is_described_whole_and_the_list_up_front_stays_short(tmp):
+def test_a_tool_a_search_loads_is_described_whole_and_the_list_up_front_stays_short(tmp_path):
     long = "Finds notes by their words. " + "x" * 2000
-    hub = _hub(tmp, [{"name": "find_notes", "description": long, "inputSchema": OBJECT}])
+    hub = _hub(tmp_path, [{"name": "find_notes", "description": long, "inputSchema": OBJECT}])
     [shown] = hub.offer()["servers"][0]["shown"]
     assert len(shown["description"]) == mcp_schema.OFFER_DESCRIPTION_CHARS
     [found] = hub.find("find notes")["tools"]
     assert found["description"] == long[:mcp_tools.DESCRIPTION_CHARS]
 
 
-def test_a_mark_that_a_tool_needs_the_person_is_part_of_it_and_is_never_always_allowed(tmp):
+def test_a_mark_that_a_tool_needs_the_person_is_part_of_it_and_is_never_always_allowed(tmp_path):
     plain = {"name": "list_notes", "description": "List the notes.", "annotations": {"readOnlyHint": True},
              "inputSchema": OBJECT}
     marked = mcp_tools.clean_tool({**plain, "_meta": {mcp_tools.PERSON_META: True}})
@@ -84,10 +84,10 @@ def test_a_mark_that_a_tool_needs_the_person_is_part_of_it_and_is_never_always_a
     assert mcp_tools.clean_tool({**plain, "_meta": {mcp_tools.PERSON_META: "true"}})["fp"] == unmarked["fp"]
     assert marked["fp"] != unmarked["fp"] and mcp_tools.needs_person(marked) and not mcp_tools.needs_person(unmarked)
     assert mcp_floor.asks_each_time(marked) and not mcp_floor.asks_each_time(unmarked)
-    grants = mcp_tools.Grants(tmp)
+    grants = mcp_tools.Grants(tmp_path)
     grants.set_mode("notes", marked, mcp_tools.ALWAYS)
     assert grants.mode("notes", marked) == (mcp_tools.AUTO, False)
-    hub = _hub(tmp, [{**plain, "_meta": {mcp_tools.PERSON_META: True}}])
+    hub = _hub(tmp_path, [{**plain, "_meta": {mcp_tools.PERSON_META: True}}])
     [row] = hub.view()["servers"][0]["tools"]
     assert (row["requires_interaction"], row["destructive"]) == (True, True)
 

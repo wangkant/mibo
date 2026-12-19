@@ -5,32 +5,26 @@ Connectors page's mode for a server's write tools replaces their own rows at onc
 when one of those rows was tighter."""
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
-from fastapi.testclient import TestClient
 from harness.app import TOKEN
 from harness.folders import Profile
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
 from mibo.connectors import mcp_tools
 from mibo.safety.rules import Rules, wider
-from mibo.shell import guards
 
 OWN = {welcome.TOKEN_HEADER: TOKEN, "X-Mibo-Window": "own"}
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    Profile(tmp_path / "profile", monkeypatch)
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    monkeypatch.setattr(guards.Keeper, "keep", lambda self: self.read())
-    workspace = welcome.Workspace(tmp_path / "app")
-    app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
-    app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)
-    yield TestClient(app, base_url="http://127.0.0.1")
-    workspace.close()
+def profile(tmp_path, monkeypatch):
+    return Profile(tmp_path / "profile", monkeypatch)
+
+
+@pytest.fixture
+def client(profile, key_accepted, guards_on_nothing, own_window, client):
+    # The profile is laid out before the harness's workspace is made, as it was before the app started.
+    return client
 
 
 def rules(client, **change) -> list[dict]:

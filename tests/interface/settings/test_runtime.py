@@ -29,7 +29,7 @@ def test_background_can_be_chosen_only_where_a_window_can_hide(client, workspace
     client.app.state.window = types.SimpleNamespace(can_hide=True)
     on = client.post("/api/runtime/background", json={"on": True}, headers=HEADERS).json()
     assert on["background"] is True and on["canHide"] is True
-    assert welcome.app_settings(workspace.home / "runtime" / "desktop") == {"background": True}
+    assert welcome.app_settings(workspace.desktop) == {"background": True}
     off = client.post("/api/runtime/background", json={"on": False}, headers=HEADERS).json()
     assert off["background"] is False, "turning it off never needs the icon"
 

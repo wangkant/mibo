@@ -7,6 +7,7 @@ import time
 
 import httpx
 import pytest
+from harness.wait import until
 
 from mibo import __version__, updates
 from mibo.app import welcome
@@ -43,9 +44,7 @@ def _remember(home, latest: str, checked: float | None = None, failed: bool = Fa
 
 
 def _wait_idle() -> None:
-    deadline = time.time() + 5
-    while updates._running and time.time() < deadline:
-        time.sleep(0.01)
+    until(lambda: not updates._running, seconds=5, step=0.01, what="the update check to end")
 
 
 def test_only_a_higher_plain_release_counts():

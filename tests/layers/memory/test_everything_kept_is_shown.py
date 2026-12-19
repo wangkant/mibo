@@ -9,18 +9,14 @@ import json
 import time
 from pathlib import Path
 
-from mibo.config.settings import AgentSettings
+from harness.character import character
+
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.feed import profile
 from mibo.recall import memory
 
 CHAT = "c1"
-
-
-def _character(folder: Path) -> Agent:
-    return Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                               memory_file=str(folder / "memory.json")))
 
 
 async def _fold(agent: Agent, lines: list[tuple[bool, str]], answer: dict, now: float) -> None:
@@ -39,7 +35,7 @@ async def _fold(agent: Agent, lines: list[tuple[bool, str]], answer: dict, now: 
 
 
 async def test_the_summary_keeps_only_sentences_said_in_their_own_lines(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     await _fold(agent, [(False, "这周一直在准备期末考试，复习线性代数"), (True, "我刚看到一篇说咖啡因能提高记忆力的文章")],  # copy: voice
                 {"facts": [], "plans": [], "topics": ["期末考试"],  # copy: voice
                  "summary": "在准备期末考试，复习线性代数。咖啡因能提高记忆力。"}, time.time())  # copy: voice
@@ -49,7 +45,7 @@ async def test_the_summary_keeps_only_sentences_said_in_their_own_lines(tmp_path
 
 
 async def test_forget_all_takes_the_summary_the_topics_the_hints_and_the_notes(tmp_path: Path) -> None:
-    agent = _character(tmp_path)
+    agent = character(tmp_path)
     store = agent.person_store
     now = time.time()
     store.data["talk"].update(summary="在准备期末考试。", topics=[{"day": "2026-12-01", "words": "期末考试"}])  # copy: voice

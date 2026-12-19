@@ -32,7 +32,7 @@ def pages(monkeypatch):
 
 
 def sign_in(app, url: str) -> None:
-    signin.change(app.home / "runtime" / "desktop", signin.key(url), lambda entry: entry.update(state="in"))
+    signin.change(app.workspace.desktop, signin.key(url), lambda entry: entry.update(state="in"))
 
 
 def summed(*sites) -> dict:
@@ -63,7 +63,7 @@ def test_what_is_new_is_summed_up_with_no_tools_and_the_marker_keeps_no_words(ap
     asked = app.model.asked("inbox")
     assert len(asked) == 1 and not asked[0]["body"].get("tools")
     assert "周六的聚会你来吗" in json.dumps(asked[0]["body"]["messages"], ensure_ascii=False)
-    marker = (app.home / "runtime" / "desktop" / browsed.SEEN_FILE).read_text(encoding="utf-8")
+    marker = (app.workspace.desktop / browsed.SEEN_FILE).read_text(encoding="utf-8")
     assert "小李" not in marker and "聚会" not in marker and "weibo.com" in marker
 
     # Read again within five minutes: not read again.
@@ -119,7 +119,7 @@ def test_a_failed_second_summing_up_leaves_only_its_site_untold_and_unmarked(app
     app.model.script(text("no report"), purpose="inbox")
     _, got = read(turn, "看下我各个平台的新消息")  # copy: voice
     assert "小李 · 问周六的聚会是否参加" in got and "could not be summed up now" in got
-    marker = json.loads((app.home / "runtime" / "desktop" / browsed.SEEN_FILE).read_text(encoding="utf-8"))
+    marker = json.loads((app.workspace.desktop / browsed.SEEN_FILE).read_text(encoding="utf-8"))
     assert list(marker) == ["weibo.com"]
 
 

@@ -13,11 +13,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from harness.folders import granted
 from harness.model import call, say
 
 from mibo.engine import lookups
 from mibo.shell import checkpoint, filejob, files, panel, scratch
-from mibo.shell.grants import Grants
 
 UNREAD = "Not done: " + panel.UNREAD
 
@@ -28,7 +28,7 @@ def folder(app, tmp_path):
     place = tmp_path / "work"
     place.mkdir()
     (place / "notes.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
-    assert Grants(app.home / "runtime" / "desktop", app.home).add(str(place)) == ""
+    granted(app, place)
     return place
 
 

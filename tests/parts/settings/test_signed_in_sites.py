@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo.app import welcome
-from mibo.config import setup_wizard as sw
 from mibo.web import signin, sites
 from mibo.window import signedread, signwatch
 
@@ -25,15 +24,7 @@ PLATFORM = "https://medium.com/"
 
 
 @pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("http://127.0.0.1", 200, ""))
-    value = welcome.Workspace(tmp_path / "home")
-    yield value
-    value.close()
-
-
-@pytest.fixture
-def client(workspace, monkeypatch):
+def client(key_accepted, workspace, monkeypatch):
     """The app with a window whose page is the app's own and a profile holding the cookies of `held`."""
     held = {"news.example": {"sid"}, "cookies.example": {"sid"}}
     monkeypatch.setattr(signwatch, "Profile", lambda pane: SimpleNamespace(names=lambda: held))
@@ -42,16 +33,12 @@ def client(workspace, monkeypatch):
     return TestClient(app, base_url="http://127.0.0.1")
 
 
-def _desktop(workspace):
-    return workspace.home / "runtime" / "desktop"
-
-
 def _row(client, site: str) -> dict:
     return next(row for row in client.get("/api/signins", headers=HEADERS).json()["sites"] if row["site"] == site)
 
 
 def test_a_home_with_no_general_switches_keeps_what_every_site_did(workspace):
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     signin.became(desktop, NEWS, "signin")
     assert signin.general(desktop) == {"here": True, "task": True, "background": False, "auto": False}
     assert signin.chose(desktop, NEWS, "here") and signin.chose(desktop, NEWS, "task")
@@ -60,7 +47,7 @@ def test_a_home_with_no_general_switches_keeps_what_every_site_did(workspace):
 
 
 def test_a_site_signed_in_for_the_first_time_takes_the_general_switches(client, workspace):
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     for name in ("background", "auto"):
         client.post("/api/signins/general", headers=HEADERS, json={"name": name, "on": True})
     client.post("/api/signins/general", headers=HEADERS, json={"name": "task", "on": False})
@@ -76,7 +63,7 @@ def test_a_site_signed_in_for_the_first_time_takes_the_general_switches(client, 
 
 
 def test_a_sites_own_choice_wins_over_the_general_switch_until_it_follows_again(client, workspace):
-    desktop, runtime = _desktop(workspace), workspace.home / "runtime"
+    desktop, runtime = workspace.desktop, workspace.home / "runtime"
     signin.became(desktop, PLATFORM, "signin")
     client.post("/api/signins/general", headers=HEADERS, json={"name": "background", "on": True})
     for name in ("here", "background", "auto"):
@@ -101,7 +88,7 @@ def test_a_sites_own_choice_wins_over_the_general_switch_until_it_follows_again(
 
 
 def test_one_list_shows_signed_in_sites_and_saved_passwords_and_counts_the_other_cookies(client, workspace):
-    desktop = _desktop(workspace)
+    desktop = workspace.desktop
     signin.became(desktop, NEWS, "signin")
     signin.change(desktop, "news.example", lambda entry: entry.update(saved=True))
     signin.change(desktop, "shop.example", lambda entry: entry.update(saved=True, home=SHOP))

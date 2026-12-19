@@ -12,10 +12,10 @@ import json
 import time
 from pathlib import Path
 
+from harness.character import character
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
@@ -29,8 +29,7 @@ KEPT = "今天下午去看了牙医"  # copy: voice
 
 
 def _character(folder: Path) -> Agent:
-    agent = Agent(AgentSettings(api_key="test-key", persona_name="小夏", lang="zh", persona="A friend.",
-                                memory_file=str(folder / "memory.json")))
+    agent = character(folder)
     agent._save_person()
     return agent
 
