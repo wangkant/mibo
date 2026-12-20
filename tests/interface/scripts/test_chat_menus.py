@@ -10,9 +10,9 @@ pytestmark = pytest.mark.browser
 
 # A page short enough that the composer's menus cannot open above their button (kit.js placeAbove).
 SHORT = 400
-# Each of what placeAbove set on the button's menu beside what it should be, worked out from the button's, the chat's
-# and the menu's own geometry as they stand; and the room above the button against the menu's height.
-BESIDE = """(button) => {
+# What placeAbove set on the button's menu (left, max-height, bottom), whether the menu is too tall for the room above
+# its button, and what the button's, the chat's and the menu's own geometry as they stand ask for beside it.
+PLACED = """(button) => {
   const wrap = button.parentElement;
   const menu = wrap.querySelector(".side-menu");
   const view = (wrap.closest(".chat") || document.body).getBoundingClientRect();
@@ -21,10 +21,9 @@ BESIDE = """(button) => {
   const room = view.height - 24;
   const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
   return {
-    above: [at.top - view.top - 20, tall],
-    left: [menu.style.left, at.width + 8],
-    maxHeight: [menu.style.maxHeight, room],
-    bottom: [menu.style.bottom, wrap.getBoundingClientRect().bottom - bottom],
+    beside: tall > at.top - view.top - 20,
+    shown: [menu.style.left, menu.style.maxHeight, menu.style.bottom],
+    want: [at.width + 8, room, wrap.getBoundingClientRect().bottom - bottom],
   };
 }"""
 # The focused element's place among the visible matches of a selector; -1 when it is none of them.
@@ -40,14 +39,17 @@ def _chat(app, browser, height=820):
     return page
 
 
-def _beside(button) -> None:
-    """The menu stands beside its button as placeAbove places it where the room above is too little. The browser
-    writes a style's length to a few decimals, so each is compared to within a hundredth of a pixel."""
-    found = button.evaluate(BESIDE)
-    room, tall = found.pop("above")
-    assert tall > room, f"the menu ({tall}px) fits in the room above its button ({room}px)"
-    for name, (shown, want) in found.items():
-        assert shown.endswith("px") and float(shown[:-2]) == pytest.approx(want, abs=0.01), (name, shown, want)
+def _placed(button) -> bool:
+    """The menu stands where placeAbove puts it for the geometry as it stands: above its button with nothing set
+    where it fits there, beside it otherwise; True when beside. The browser writes a style's length to a few
+    decimals, so each is compared to within a hundredth of a pixel."""
+    found = button.evaluate(PLACED)
+    if not found["beside"]:
+        assert found["shown"] == ["", "", ""], found
+        return False
+    for shown, want in zip(found["shown"], found["want"], strict=True):
+        assert shown.endswith("px") and float(shown[:-2]) == pytest.approx(want, abs=0.01), found
+    return True
 
 
 def test_the_plus_menu_wraps_reaches_its_ends_and_gives_the_focus_back(app, browser):
@@ -89,7 +91,7 @@ def test_the_plus_menu_stands_beside_its_button_where_the_chat_leaves_too_little
     p = page.page
     p.locator(".chat-attach:visible").click()
     p.locator(".plus-menu:visible .plus-item").first.wait_for()
-    _beside(p.locator(".chat-attach:visible"))
+    assert _placed(p.locator(".chat-attach:visible")), "the menu fits above its button"
     assert page.errors == []
 
 
@@ -152,15 +154,16 @@ def test_the_model_menu_stands_beside_its_button_where_the_chat_leaves_too_littl
     pill.click()
     more = p.locator(".mb-menu:visible .mb-item.more.mb-plain")
     more.wait_for()
-    _beside(pill)
+    _placed(pill)
     # The models view places again as it is drawn, and again as the search narrows its list (paintList).
     more.click()
     p.locator(".mb-menu:visible .mb-search-input").wait_for()
-    _beside(pill)
+    assert _placed(pill), "the list of models fits above its button"
     before = p.locator(".mb-menu:visible").evaluate("(menu) => menu.style.bottom")
     p.locator(".mb-menu:visible .mb-search-input").fill("reef")
     p.wait_for_function("() => document.querySelectorAll('.mb-menu .mb-list .mb-item').length === 3")
-    _beside(pill)
+    # The short list fits above its button on a machine whose empty chat scrolled further to show the search field.
+    _placed(pill)
     assert p.locator(".mb-menu:visible").evaluate("(menu) => menu.style.bottom") != before
     assert page.errors == []
 
