@@ -40,7 +40,7 @@ PET_MARGIN = 80
 # How tall the strip of the figure that peeks over the app window is, from
 # above its head to just under its eyes, until the page has measured the figure (CSS px).
 PEEK_HEAD = 110
-# How round the corners of the card beside it are: card.css's border-radius (CSS px).
+# How round the corners of the card beside it are: --pa-card-radius in tokens.css (CSS px).
 CARD_RADIUS = 14
 # How far left of the app window's right edge it peeks: clear of the corner,
 # and of the window's buttons when it has to peek from inside (CSS px).

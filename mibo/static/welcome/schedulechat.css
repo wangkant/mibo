@@ -1,5 +1,5 @@
 /* Scheduled tasks' marks in the chat (schedulechat.js): a task's message, its notes and what waits for a press,
-   in app.css's tokens, light and dark alike. Grey throughout; the accent only on the clock of a task's message
+   in tokens.css's tokens, light and dark alike. Grey throughout; the accent only on the clock of a task's message
    and on what waits for a press. */
 
 .task-mark-wrap {

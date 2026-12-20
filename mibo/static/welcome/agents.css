@@ -98,7 +98,7 @@
 /* A new agent, its name or its instructions: a small form on the page beside the sidebar, over everything. */
 .agent-form {
   position: fixed;
-  z-index: 40;
+  z-index: var(--pa-z40);
   width: min(340px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;

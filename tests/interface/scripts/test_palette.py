@@ -1,4 +1,4 @@
-"""The palette as one system (app.css): a primary action and a switch that is on are drawn the same whichever
+"""The palette as one system (tokens.css): a primary action and a switch that is on are drawn the same whichever
 character is chosen, while the character's own colour still changes with it; and no stylesheet writes a colour
 past the tokens."""
 from __future__ import annotations
@@ -55,8 +55,8 @@ def test_a_primary_action_and_a_switch_are_drawn_the_same_for_every_character(ap
 
 
 def test_no_stylesheet_writes_a_colour_outside_the_token_blocks():
-    """A colour is named once, as a custom property (app.css's tokens, or a page's own block where it does not load
-    app.css: the pet, its card); every other declaration takes it by name."""
+    """A colour is named once, as a custom property (tokens.css, or a page's own block: the pet's dial, its card's
+    own greys, the sign-in page); every other declaration takes it by name."""
     written = []
     for path in sorted(STATIC.rglob("*.css")):
         text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)

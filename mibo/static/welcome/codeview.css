@@ -21,11 +21,6 @@
     --cv-cyan: #7fc4cf;
   }
 }
-:root[data-theme="dark"] {
-  --cv-quiet: #9a9aa0;
-  --cv-magenta: #c9a0de;
-  --cv-cyan: #7fc4cf;
-}
 
 /* ---- Shut: one line that fits its content, as the step log's own fold (.act-head). */
 .cv {

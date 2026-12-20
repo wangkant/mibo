@@ -1,5 +1,5 @@
 /* Settings: a sidebar of sections and one section beside it, the app's neutral
-   cards on the canvas, drawn with app.css's tokens in light and dark. setup.js
+   cards on the canvas, drawn with tokens.css's tokens in light and dark. setup.js
    draws the frame; each section's script under setup/ uses the classes here. */
 #setup-view {
   /* The sidebar folds to a row of tabs when the page itself is narrow. */
@@ -7,9 +7,9 @@
   scrollbar-gutter: stable;
 }
 .setup-page {
-  --setup-ok: var(--pa-green600);
   --setup-ok-soft: color-mix(in srgb, var(--pa-green600) 11%, var(--pa-surface));
-  --setup-ring-error: 0 0 0 3px color-mix(in srgb, var(--pa-error) 17%, transparent);
+  /* Set on this page alone: its fields also draw in the first run's model chooser, where both stay unset. */
+  --setup-ring-error: var(--pa-ring-error);
   /* A mark on a solid green, red or accent: white in light, dark in dark. */
   --setup-on-solid: var(--pa-on-accent);
   display: grid;
@@ -416,7 +416,7 @@
   background: var(--pa-surface);
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  box-shadow: inset 0 1px 1px rgba(20, 20, 24, 0.02);
+  box-shadow: var(--pa-shadow-inset);
   transition:
     border-color var(--pa-t-fast),
     box-shadow var(--pa-t-fast),
@@ -665,7 +665,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--pa-white);
-  box-shadow: 0 1px 2px rgba(20, 20, 24, 0.2);
+  box-shadow: var(--pa-shadow-knob);
   transition: transform var(--pa-t) var(--pa-ease);
 }
 .setup-switch:hover:not(:disabled) {
@@ -864,7 +864,7 @@
 }
 .setup-pill-up {
   background: var(--setup-ok-soft);
-  color: var(--setup-ok);
+  color: var(--pa-green600);
 }
 .setup-pill-down {
   background: var(--pa-error-soft);
@@ -872,9 +872,6 @@
 }
 
 /* ---- The model (setup/model.js): what is in use, and the chooser the first run shares. */
-.mp {
-  --mp-ok: var(--pa-green600);
-}
 .mp [hidden] {
   display: none !important;
 }
@@ -975,7 +972,7 @@
   background: currentColor;
 }
 .mp-state-ok {
-  color: var(--mp-ok);
+  color: var(--pa-green600);
 }
 .mp-state-testing {
   color: var(--pa-muted);
@@ -1067,7 +1064,7 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 20;
+  z-index: var(--pa-z20);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1148,8 +1145,8 @@
   flex: none;
   padding: 0 7px;
   border-radius: var(--pa-r-pill);
-  background: color-mix(in srgb, var(--mp-ok) 12%, transparent);
-  color: var(--mp-ok);
+  background: color-mix(in srgb, var(--pa-green600) 12%, transparent);
+  color: var(--pa-green600);
   font-size: var(--pa-fs-xs);
   font-weight: 500;
   line-height: 18px;
@@ -1335,7 +1332,7 @@
   letter-spacing: 0.08em;
 }
 .mp-saved-word {
-  color: var(--mp-ok);
+  color: var(--pa-green600);
   font-size: var(--pa-fs-xs);
   font-weight: var(--pa-fw-label);
 }
@@ -1425,7 +1422,7 @@
   }
   .setup-nav {
     top: 0;
-    z-index: 1;
+    z-index: var(--pa-z1);
     margin: 0 calc(var(--pa-s4) * -1) var(--pa-s4);
     padding: var(--pa-s3) var(--pa-s4);
     background: var(--pa-canvas);

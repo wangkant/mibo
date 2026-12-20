@@ -20,7 +20,7 @@ body.compact .chat-col {
 }
 .compact-head {
   position: fixed;
-  z-index: 20;
+  z-index: var(--pa-z20);
   top: 0;
   left: 0;
   right: 0;

@@ -231,7 +231,7 @@
 }
 .fv-grid th {
   position: sticky;
-  z-index: 1;
+  z-index: var(--pa-z1);
   background: var(--pa-chrome);
   color: var(--pa-faint);
   font-weight: 400;
@@ -246,7 +246,7 @@
 }
 .fv-grid .fv-corner {
   left: 0;
-  z-index: 2;
+  z-index: var(--pa-z2);
 }
 .fv-grid td {
   max-width: 320px;

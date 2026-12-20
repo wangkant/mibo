@@ -25,12 +25,12 @@
 }
 .lk:hover {
   position: relative;
-  z-index: 1;
+  z-index: var(--pa-z1);
   border-color: var(--pa-line-strong);
 }
 .lk:focus-visible {
   position: relative;
-  z-index: 2;
+  z-index: var(--pa-z2);
   outline: var(--pa-focus);
   outline-offset: 1px;
 }

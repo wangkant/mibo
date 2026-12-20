@@ -1,5 +1,5 @@
 /* The character picker (characters.js): five cards, and the small form of one's own.
-   Drawn with app.css's tokens, so it is light or dark with the app. */
+   Drawn with tokens.css's tokens, so it is light or dark with the app. */
 .pac {
   display: flex;
   flex-direction: column;

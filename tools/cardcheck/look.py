@@ -4,8 +4,8 @@
     python tools/cardcheck/look.py chat <out dir> --home <home>
     python tools/cardcheck/look.py pet <out dir> --home <home>
 
-`card` draws the card with the page's own files (static/welcome/kit.js, card.js, card.css, petux.css) in headless
-Edge, the pet's window stood in for by a plain frame: no app runs, every request the card makes is
+`card` draws the card with the page's own files (static/welcome/kit.js, card.js, tokens.css, card.css, petux.css)
+in headless Edge, the pet's window stood in for by a plain frame: no app runs, every request the card makes is
 answered here and listed. It walks the card through its states (out, the reason pressed, "Not
 interested" pressed, a reason chosen, undone, "Another") and saves a picture of each with the labels
 of the buttons a person can see. `--item` is a find as GET /api/feed/next gives it (default: a made-up
@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright
 
 ASSETS = Path(__file__).resolve().parents[2] / "mibo" / "static" / "welcome"
 PAGE = """<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="/assets/card.css"><link rel="stylesheet" href="/assets/petux.css">
+<link rel="stylesheet" href="/assets/tokens.css"><link rel="stylesheet" href="/assets/card.css"><link rel="stylesheet" href="/assets/petux.css">
 <style>html,body{margin:0;height:100%;background:#e9eaee}body.dark{background:#17171a}
 .stage{position:absolute;right:40px;bottom:40px;width:560px;height:520px}
 .figure{position:absolute;right:20px;bottom:20px;width:160px;height:190px;border-radius:80px 80px 60px 60px;background:#c9cbd3}

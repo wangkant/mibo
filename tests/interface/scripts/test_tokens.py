@@ -1,0 +1,67 @@
+"""The design tokens as one sheet (tokens.css): custom properties alone, linked before any other sheet wherever the
+app's sheets are, and the window's own copies of its canvas and the card's corner equal to it."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import mibo
+from mibo.panels import signin
+from mibo.shell.office import look
+from mibo.window import browser as pane
+from mibo.window import pet
+
+STATIC = Path(mibo.__file__).parent / "static" / "welcome"
+TOKENS = (STATIC / "tokens.css").read_text(encoding="utf-8")
+DARK = "@media (prefers-color-scheme: dark)"
+SHEET = re.compile(r'<link rel="stylesheet" href="/assets/([\w./-]+\.css)"')
+
+
+def _rules(text: str, media: str = "") -> list[tuple[str, str, dict]]:
+    """(the @media it sits in, selector, {property: value}) of each rule, comments left out."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    out = []
+    while text.strip():
+        head, _, rest = text.partition("{")
+        if head.strip().startswith("@"):
+            depth, end = 1, 0
+            while depth:
+                depth += {"{": 1, "}": -1}.get(rest[end], 0)
+                end += 1
+            out += _rules(rest[:end - 1], head.strip())
+            text = rest[end:]
+            continue
+        body, _, text = rest.partition("}")
+        pairs = (part.split(":", 1) for part in body.split(";") if part.strip())
+        out.append((media, head.strip(), {name.strip(): " ".join(value.split()) for name, value in pairs}))
+    return out
+
+
+def _token(name: str, dark: bool) -> str:
+    """A token's value on the page's root in light or dark, its var() references followed."""
+    values = {}
+    for media, selector, found in _rules(TOKENS):
+        if (selector == ":root" and not media) or (dark and media == DARK):
+            values.update(found)
+    return re.sub(r"var\((--[\w-]+)\)", lambda m: _token(m.group(1), dark), values[name])
+
+
+def test_the_sheet_declares_custom_properties_alone():
+    # A root declaration here would reach the pet's window, transparent over the desktop.
+    written = [f"{selector} {name}" for _, selector, found in _rules(TOKENS) for name in found
+               if not name.startswith("--")]
+    assert written == []
+
+
+def test_every_page_links_the_tokens_before_its_other_sheets():
+    pages = {name: (STATIC / name).read_text(encoding="utf-8") for name in ("app.html", "pet.html")}
+    pages["sign-in result"] = signin.result_page("en", "Signed in", "<p>Done</p>", False)
+    assert {name: SHEET.findall(text)[0] for name, text in pages.items()} == dict.fromkeys(pages, "tokens.css")
+    preview = look.page("deck", {"slides": []})
+    assert TOKENS in preview and preview.index(TOKENS) < preview.index((STATIC / "app.css").read_text(encoding="utf-8"))
+
+
+def test_the_window_draws_the_canvas_and_the_card_corner_of_the_tokens():
+    assert (_token("--pa-canvas", dark=False), _token("--pa-canvas", dark=True)) == pane.CANVAS
+    assert _token("--pa-card-radius", dark=False) == _token("--pa-card-radius", dark=True) == f"{pet.CARD_RADIUS}px"
+

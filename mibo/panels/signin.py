@@ -165,7 +165,7 @@ def result_page(code: str, title: str, body: str, failed: bool) -> str:
             f'<html lang="{tag}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{title} - Mibo</title>"
-            '<link rel="stylesheet" href="/assets/signin.css"></head>'
+            '<link rel="stylesheet" href="/assets/tokens.css"><link rel="stylesheet" href="/assets/signin.css"></head>'
             f'<body class="signin-page"><main class="signin-result"><span class="{mark}" aria-hidden="true"></span>'
             f"<h1>{title}</h1>{body}</main></body></html>")
 

@@ -7,7 +7,7 @@ body {
 .browse {
   position: absolute;
   inset: var(--pa-bar) 0 0 0;
-  z-index: 5;
+  z-index: var(--pa-z5);
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--pa-line);
@@ -174,7 +174,7 @@ body.frameless .browse-run-pill {
 /* What typing offers, under the field and over the page (the WebView is cut away under it). */
 .browse-suggest {
   position: absolute;
-  z-index: 8;
+  z-index: var(--pa-z8);
   padding: 6px;
   border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-lg);
@@ -260,7 +260,7 @@ body.frameless .browse-run-pill {
   position: absolute;
   top: calc(var(--pa-bar) + 10px);
   right: var(--pa-s4);
-  z-index: 6;
+  z-index: var(--pa-z6);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -545,7 +545,7 @@ body.beside:not(.beside-over) .browse {
 }
 body.beside #chat-view {
   position: absolute;
-  z-index: 6;
+  z-index: var(--pa-z6);
   top: var(--pa-bar);
   left: 0;
   bottom: 0;
@@ -960,7 +960,7 @@ body.beside-over #chat-view {
 }
 .browse-menu {
   position: absolute;
-  z-index: 8;
+  z-index: var(--pa-z8);
   width: 304px;
   max-width: calc(100% - 16px);
   max-height: calc(100% - var(--pa-bar) - 64px);
@@ -1116,7 +1116,7 @@ body.beside-over #chat-view {
 /* What a site asks (browsestrip.js): at the page's top left under the bar. */
 .browse-prompt {
   position: absolute;
-  z-index: 7;
+  z-index: var(--pa-z7);
   width: 400px;
   margin: 0;
 }

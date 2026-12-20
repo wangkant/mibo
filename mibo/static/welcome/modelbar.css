@@ -49,7 +49,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: -2px;
-  z-index: 30;
+  z-index: var(--pa-z30);
   width: 272px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -268,7 +268,7 @@
 }
 .mb-ctx-tip {
   position: fixed;
-  z-index: 40;
+  z-index: var(--pa-z40);
   width: 216px;
   padding: 8px 12px;
   border: 1px solid var(--pa-line);

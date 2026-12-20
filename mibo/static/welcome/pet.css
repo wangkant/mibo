@@ -1,6 +1,6 @@
 /* The pet: the character alone in a small window with nothing behind it.
    The page is drawn over the desktop as it is, and the window takes the
-   pointer only round the figure and its card (window.py).
+   pointer only round the figure and its card (window/pet.py).
 
    A figure is one of the files under figures/, put in by pet.js, which moves
    it (its motion engine): nothing here runs by itself, so a pet at rest draws
@@ -18,23 +18,8 @@ body {
   background: transparent;
   user-select: none;
 }
-/* Type as the app sets it (app.css, which this page does not load): Latin in Segoe UI Variable, then the font
-   Windows gives the language's own interface. */
-:root {
-  --pet-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC";
-  --pet-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", var(--pet-cjk), system-ui, sans-serif;
-}
-:root:lang(zh-TW) {
-  --pet-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC";
-}
-:root:lang(ja) {
-  --pet-cjk: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans";
-}
-:root:lang(ko) {
-  --pet-cjk: "Malgun Gothic", "Apple SD Gothic Neo";
-}
 /* The figure keeps the window's bottom corner: a card beside it grows the
-   window away from it (window.py), on the left unless the screen ends there. */
+   window away from it (window/pet.py), on the left unless the screen ends there. */
 .pet {
   position: absolute;
   right: 0;
@@ -303,8 +288,8 @@ body.card-right .pet {
 /* ---- its small actions: three round buttons in an arc by its head, in the
    card's plain look, faded in while the pointer stays on it */
 .quick {
-  --quick-bg: #ffffff;
-  --quick-line: #d8d8dc;
+  --quick-bg: var(--pa-float-bg);
+  --quick-line: var(--pa-float-line);
   --quick-ink: #48484b;
   --quick-hover: #f2f2f4;
   position: absolute;
@@ -315,8 +300,6 @@ body.card-right .pet {
 }
 @media (prefers-color-scheme: dark) {
   .quick {
-    --quick-bg: #242426;
-    --quick-line: #414145;
     --quick-ink: #e4e4e7;
     --quick-hover: #313134;
   }
@@ -327,8 +310,8 @@ body.card-right .pet {
 }
 /* Finds kept for the person wait: a small still mark beside the head, in the dial's own colours. */
 .kept-mark {
-  --quick-bg: #ffffff;
-  --quick-line: #d8d8dc;
+  --quick-bg: var(--pa-float-bg);
+  --quick-line: var(--pa-float-line);
   --quick-ink: #48484b;
   position: absolute;
   left: 140px;
@@ -352,8 +335,6 @@ body.card-right .pet {
 }
 @media (prefers-color-scheme: dark) {
   .kept-mark {
-    --quick-bg: #242426;
-    --quick-line: #414145;
     --quick-ink: #e4e4e7;
   }
 }

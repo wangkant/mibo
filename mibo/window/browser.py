@@ -51,7 +51,7 @@ from mibo.window.webview2 import MAKING, make_view, seal
 
 logger = logging.getLogger("mibo.browser")
 
-# The page's own canvas (app.css), shown before the site draws: light, dark.
+# The page's own canvas (--pa-canvas in tokens.css), shown before the site draws: light, dark.
 CANVAS = ("#fcfcfd", "#202022")
 ACTIONS = ("back", "forward", "reload", "stop", "system", "close", "private", "hide", "return", "mute", "loaded",
            "op_stop", "op_take", "fit", "tab_new", "tab_close", "tab_select", "tab_reopen", "tab_next", "tab_prev",

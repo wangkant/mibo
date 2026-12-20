@@ -6,21 +6,16 @@
   --pet-accent: #2f8fc4;
   /* The figure's own mark: its thinking dots. */
   --pet-dots: #5b7f9e;
-  --ux-bg: #ffffff;
-  --ux-line: #d8d8dc;
-  --ux-ink: #1a1a1c;
-  --ux-text: #68686f;
+  --ux-bg: var(--pa-float-bg);
+  --ux-line: var(--pa-float-line);
+  --ux-ink: var(--pa-float-ink);
+  --ux-text: var(--pa-float-text);
   --ux-faint: #a1a1a8;
-  --ux-wash: rgba(20, 20, 24, 0.06);
+  --ux-wash: var(--pa-float-wash);
 }
 @media (prefers-color-scheme: dark) {
   .pet {
-    --ux-bg: #242426;
-    --ux-line: #414145;
-    --ux-ink: #f2f2f4;
-    --ux-text: #b9b9bf;
     --ux-faint: #86868d;
-    --ux-wash: rgba(255, 255, 255, 0.08);
   }
 }
 
@@ -49,7 +44,7 @@
   border-radius: 10px;
   background: var(--quick-bg);
   color: var(--quick-ink);
-  font: 12px/16px var(--pet-font);
+  font: 12px/16px var(--pa-font);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
@@ -74,7 +69,7 @@
   background: var(--ux-bg);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   color: var(--ux-text);
-  font: 12px/16px var(--pet-font);
+  font: 12px/16px var(--pa-font);
   cursor: pointer;
   opacity: 0;
   transform: translate(-50%, 4px);
@@ -222,7 +217,7 @@
   border-radius: 7px;
   background: none;
   color: var(--card-ink);
-  font: 13px/1.4 var(--pet-font);
+  font: 13px/1.4 var(--pa-font);
   text-align: left;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -243,7 +238,7 @@
   border-radius: 14px;
   background: var(--card-bg);
   color: var(--card-ink);
-  font: 13px var(--pet-font);
+  font: 13px var(--pa-font);
   cursor: pointer;
 }
 .box-act:hover {

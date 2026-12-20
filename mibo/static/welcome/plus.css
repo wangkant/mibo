@@ -12,7 +12,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: -2px;
-  z-index: 30;
+  z-index: var(--pa-z30);
   width: 264px;
   overflow-y: auto;
   overscroll-behavior: contain;
