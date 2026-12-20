@@ -107,8 +107,8 @@ def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app,
 
 
 def test_a_model_whose_window_cannot_hold_the_setup_is_refused_before_any_request(app, turn):
-    # Below about 7,040 tokens even the smallest set-up passes its share for refusal (test_setup_fits.py).
-    _setup(app, 7000)
+    # At 6K even the smallest set-up passes its share for refusal on every system (test_setup_fits.py).
+    _setup(app, 6144)
     done = run_turn(app, "你好")
     assert done.status == 400 and done.asked() == []
     (said,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]

@@ -61,7 +61,7 @@ def test_the_set_up_gives_up_its_steps_in_order_as_the_window_shrinks_and_never_
         assert all(kept in setup.system for kept in _KEPT), window
         taken.append(len(setup.cut))
     assert taken == sorted(taken) and taken[0] == 0 and taken[-1] == len(prompt.SHRINK)
-    _window(app, 7000)
+    _window(app, 6144)
     assert agent_of(app)._setup().share > dm._REFUSE_SHARE
 
 
