@@ -14,7 +14,7 @@
 const CARD_GAP = -8;
 // How far its tail reaches past its side, for the window to take the pointer there too.
 const CARD_TAIL = 8;
-// The pet's own window, the room over the figure's head included (window.py PET_SIZE).
+// The pet's own window, the room over the figure's head included (window/pet.py PET_SIZE).
 const CARD_FIGURE = [200, 278];
 const CARD_LIFT = 80;
 const CARD_MS = 45000;
@@ -33,12 +33,11 @@ const YOUTUBE = ["www.youtube-nocookie.com", "www.youtube.com", "youtube.com", "
 const LAID = { "open.douyin.com": 768 };
 // Lucide-style strokes.
 const CARD_ICONS = {
-  heart:
-    '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/>',
-  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  heart: paKit.I.heart,
+  x: paKit.I.x,
   next: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
   nope: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
-  down: '<path d="m6 9 6 6 6-6"/>',
+  down: paKit.I.down,
 };
 
 // `api(path, body)` fetches from the page with its token: GET without a body.
@@ -66,19 +65,8 @@ function makeCard(api) {
   // "Not interested" was pressed and its reasons are out: put away now, it is a no to this one.
   let asked = false;
 
-  const el = (tag, cls, text) => {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text) node.textContent = text;
-    return node;
-  };
-  const icon = (name) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("viewBox", "0 0 24 24");
-    node.setAttribute("aria-hidden", "true");
-    node.innerHTML = CARD_ICONS[name];
-    return node;
-  };
+  const el = paKit.el;
+  const icon = (name) => paKit.svg(CARD_ICONS[name], "");
   const button = (cls, text, label, handler) => {
     const node = el("button", cls, text);
     node.type = "button";
@@ -335,7 +323,7 @@ function makeCard(api) {
   // Grows the window for what is drawn in the box, `ms` before it goes by
   // itself (0: not by itself); true when it is out. `room`: the height kept
   // above the window's bottom for what comes next in the same frame, so the
-  // window need not grow again for it (window.py grows it only for a new size).
+  // window need not grow again for it (window/petmoves.py grows it only for a new size).
   // Tells the window how much room what is in the box needs; the side the card is on, "" when the
   // pet is off the ground.
   function size(room = 0) {

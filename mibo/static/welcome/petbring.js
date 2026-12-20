@@ -117,7 +117,7 @@ async function bringRemark() {
 function lookOut() {
   return bringRemark();
 }
-// Called by window.py when a line is waiting. What the pet cannot bring now is asked for at its next look.
+// Called by window/pet.py when a line is waiting. What the pet cannot bring now is asked for at its next look.
 function petLook() {
   if (timers) lookOut();
 }

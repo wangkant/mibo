@@ -1,6 +1,6 @@
 // The pointer near the pet and over it (pet.js), its small actions, what is shown on it, and its start.
 
-// ---- the pointer. Near it (window.py says where, petCursor), its eyes follow
+// ---- the pointer. Near it (window/pet.py says where, petCursor), its eyes follow
 // it; over it, it notices; a quick rub back and forth tickles it; and left
 // there a while, its small actions come up beside its head and it does
 // something for the person. All of it only as the pointer moves: nothing at rest.
@@ -117,8 +117,8 @@ function labelQuick() {
 }
 
 // ---- what is true round it, shown on it. The person back after a while
-// away (window.py): a wave. Do not disturb: headphones on. Busy in a chat
-// (window.py, as the chat says): thinking, searching or reading until the turn is over.
+// away (window/pet.py): a wave. Do not disturb: headphones on. Busy in a chat
+// (window/pet.py, as the chat says): thinking, searching or reading until the turn is over.
 function petBack() {
   if (pose !== "standing" || hushed || scene || carry || !timers) return;
   play("wave");

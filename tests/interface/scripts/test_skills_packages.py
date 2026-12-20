@@ -34,6 +34,11 @@ TILES = """
 """
 GRID = ".skm-pane:not([hidden]) .skm-grid:not([hidden]) > .skm-card"
 MEMBERS = ".skm-pane:not([hidden]) .skm-package-skills .skm-grid > .skm-card"
+TYPED = """(text) => {
+  const search = document.querySelector(".setup-section-skills .skm-search-input");
+  search.value = text;
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+}"""
 
 
 def _files(name: str) -> dict[str, bytes]:
@@ -165,3 +170,34 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     assert tile.locator(".skm-installed").inner_text() == "已全部安装"
     assert page.missing_words("zh") == []
     assert page.errors == [] and page.refused == []
+
+
+def test_a_market_search_waits_until_the_typing_stops(app, browser, monkeypatch):
+    _catalog(app.home)
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    for name in ("refresh", "preview", "changed", "mark"):
+        monkeypatch.setattr(market, name, nothing)
+    monkeypatch.setattr(market, "_answered", {})
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, lang="zh", width=1400, settle=False)
+    p = page.page
+    p.locator("#side-settings").click()
+    p.locator(".setup-nav-item[data-part=abilities]").click()
+    p.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".skm-card-package").wait_for()
+    page.settle()
+    # Stopped before typing: an installed clock otherwise moves on with real time.
+    p.clock.install()
+    p.clock.pause_at(p.evaluate("() => Date.now()") + 1000)
+    tiles = f"() => document.querySelectorAll('{GRID}').length"
+    p.evaluate(TYPED, "sort")
+    p.clock.run_for(100)
+    p.evaluate(TYPED, "sort-mail")
+    p.clock.run_for(119)
+    assert p.evaluate(tiles) == 2
+    p.clock.run_for(1)
+    assert p.evaluate(tiles) == 1

@@ -15,15 +15,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   // Its first letter, as a contact without a picture shows one.
   const initial = (name) => segments.segment(name)[Symbol.iterator]().next().value.segment.toLocaleUpperCase();
-  const svg = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
-  const MORE =
-    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>';
-  const el = (tag, className = "", text = "") => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  };
+  const { I, el, button, svg, placeBelow, rove } = window.paKit;
 
   // ---- The section: first in the list under the character's card, before the chats by day.
   const box = el("section", "side-group side-agents");
@@ -32,14 +24,14 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   const list = el("ul");
   list.setAttribute("aria-labelledby", label.id);
   const adding = el("li", "side-chat");
-  const add = el("button", "side-chat-open side-agent-new");
-  add.type = "button";
-  add.id = "side-agent-new";
-  add.innerHTML = `<span class="side-agent-mark">${svg('<path d="M12 5v14M5 12h14"/>')}</span><span class="side-chat-title"></span>`;
-  add.addEventListener("click", () => {
+  const add = button("side-chat-open side-agent-new", "", () => {
     if (form.mode === "new") closeForm();
     else openForm("new", "", add);
   });
+  add.id = "side-agent-new";
+  const addMark = el("span", "side-agent-mark");
+  addMark.append(svg(I.plus, ""));
+  add.append(addMark, el("span", "side-chat-title"));
   adding.append(add);
   box.append(label, list);
 
@@ -70,30 +62,26 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   function agentRow(id) {
     const row = el("li", "side-chat side-agent");
     row.dataset.id = id;
-    const button = el("button", "side-chat-open");
-    button.type = "button";
+    const opener = button("side-chat-open", "", () => openAgent(id));
     const words = el("span", "side-agent-words");
     const state = el("span", "side-agent-state");
     state.setAttribute("aria-live", "polite");
     words.append(el("span", "side-chat-title"), state);
-    button.append(el("span", "side-agent-mark"), words);
-    button.addEventListener("click", () => openAgent(id));
-    const more = el("button", "side-chat-more");
-    more.type = "button";
-    more.setAttribute("aria-haspopup", "menu");
-    more.setAttribute("aria-expanded", "false");
-    more.innerHTML = MORE;
-    more.addEventListener("click", (event) => {
+    opener.append(el("span", "side-agent-mark"), words);
+    const more = button("side-chat-more", "", (event) => {
       event.stopPropagation();
       if (menu.id === id) closeMenu();
       else openMenu(id, more);
     });
-    row.append(button, more);
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.append(svg(I.more));
+    row.append(opener, more);
     return row;
   }
 
   function paintRow(row, agent, on) {
-    const button = row.querySelector(".side-chat-open");
+    const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
     const state = row.querySelector(".side-agent-state");
     const status = agent.runState === "stopped" ? paI18n.t("chat.stopped") : agent.runState ? say(agent.runState) : "";
@@ -102,10 +90,10 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     if (state.textContent !== status) state.textContent = status;
     if (status) row.dataset.run = agent.runState;
     else delete row.dataset.run;
-    button.title = status ? agent.name + " · " + status : agent.name;
+    opener.title = status ? agent.name + " · " + status : agent.name;
     row.classList.toggle("active", on);
-    if (on) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
+    if (on) opener.setAttribute("aria-current", "page");
+    else opener.removeAttribute("aria-current");
     row.querySelector(".side-chat-more").setAttribute("aria-label", paI18n.t("app.more", { title: agent.name }));
   }
 
@@ -136,16 +124,14 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     ["agent-edit", "edit", '<path d="M4 6h16M4 12h16M4 18h10"/>', () => openForm("edit", menu.id, menu.from)],
     ["agent-delete", "delete", '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>', remove],
   ].map(([id, key, path, run]) => {
-    const item = el("button", `side-menu-item${key === "delete" ? " side-menu-danger" : ""}`);
-    item.type = "button";
-    item.id = id;
-    item.dataset.key = key;
-    item.setAttribute("role", "menuitem");
-    item.innerHTML = `${svg(path)}<span></span>`;
-    item.addEventListener("click", (event) => {
+    const item = button(`side-menu-item${key === "delete" ? " side-menu-danger" : ""}`, "", (event) => {
       event.stopPropagation();
       run();
     });
+    item.id = id;
+    item.dataset.key = key;
+    item.setAttribute("role", "menuitem");
+    item.append(svg(path, ""), el("span"));
     menuBox.append(item);
     return item;
   });
@@ -167,11 +153,8 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
       item.querySelector("span").textContent = stop ? paI18n.t("chat.stop") : say(item.dataset.key);
     }
     menuBox.hidden = false;
-    // Under the button, its right edge on the button's, so it stays over the sidebar.
-    const at = from.getBoundingClientRect();
-    const below = at.bottom + 4 + menuBox.offsetHeight < innerHeight - 8;
-    menuBox.style.left = `${Math.max(8, at.right - menuBox.offsetWidth)}px`;
-    menuBox.style.top = `${below ? at.bottom + 4 : at.top - 4 - menuBox.offsetHeight}px`;
+    // Under the button, so it stays over the sidebar.
+    placeBelow(menuBox, from);
     visibleItems()[0].focus();
   }
   function closeMenu(focusBack = false) {
@@ -185,17 +168,12 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     menu.from = null;
   }
   menuBox.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      return closeMenu(true);
-    }
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step) return;
+    if (event.key !== "Escape") return;
     event.preventDefault();
-    const shown = visibleItems();
-    shown[(shown.indexOf(document.activeElement) + step + shown.length) % shown.length].focus();
+    event.stopPropagation();
+    closeMenu(true);
   });
+  rove(menuBox, visibleItems);
 
   async function stopAssignment() {
     const { id, runId } = menu;
@@ -257,8 +235,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   error.setAttribute("role", "alert");
   error.hidden = true;
   const actions = el("div", "agent-actions");
-  const cancel = el("button", "pa-btn pa-btn-secondary pa-btn-sm");
-  cancel.type = "button";
+  const cancel = button("pa-btn pa-btn-secondary pa-btn-sm", "", () => closeForm(true));
   const saveButton = el("button", "pa-btn pa-btn-primary pa-btn-sm");
   saveButton.type = "submit";
   actions.append(cancel, saveButton);
@@ -363,7 +340,6 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
       saveButton.disabled = false;
     }
   });
-  cancel.addEventListener("click", () => closeForm(true));
   formBox.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     event.preventDefault();

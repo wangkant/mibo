@@ -7,7 +7,7 @@
 // did not do because nobody was watching, each with a button that asks for it now in the chat, where the usual
 // questions apply.
 window.paScheduleChat = (() => {
-  const { el, svg, fill, pressHeaders } = window.paKit;
+  const { el, button, svg, fill, pressHeaders, file } = window.paKit;
   const CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
   const clock = (className = "i") => svg(CLOCK, className);
   // A press from the app's own page: an offer's answer is taken from it alone.
@@ -25,9 +25,7 @@ window.paScheduleChat = (() => {
   let kept = null;
   function tasks() {
     if (!kept) {
-      kept = fetch("/api/schedule", { credentials: "same-origin",
-        headers: { "X-Mibo-Setup-Token": sessionStorage.getItem("mibo-setup-token") || "" } })
-        .then((r) => r.json()).then((v) => v.tasks || []).catch(() => []);
+      kept = file("/api/schedule", "json").then((v) => v.tasks || []).catch(() => []);
       setTimeout(() => (kept = null), 3000);
     }
     return kept;
@@ -63,9 +61,7 @@ window.paScheduleChat = (() => {
     const words = [fill(t.states[note.state] || "{title}", note), note.rhythm, note.next && fill(t.next, note)]
       .filter(Boolean).join(" · ");
     line.append(clock("i task-note-icon"), el("span", "task-note-text", words));
-    const undo = el("button", "pa-btn pa-btn-link pa-btn-sm task-note-undo", t.undo);
-    undo.type = "button";
-    undo.addEventListener("click", async () => {
+    const undo = button("pa-btn pa-btn-link pa-btn-sm task-note-undo", t.undo, async () => {
       undo.disabled = true;
       try {
         await post("schedule/undo", { id: note.id });
@@ -114,10 +110,7 @@ window.paScheduleChat = (() => {
       }
     };
     for (const [cls, text, yes] of [["pa-btn-primary", t.yes, true], ["pa-btn-secondary", t.no, false]]) {
-      const b = el("button", `pa-btn ${cls} pa-btn-sm`, text);
-      b.type = "button";
-      b.addEventListener("click", () => answer(yes));
-      buttons.append(b);
+      buttons.append(button(`pa-btn ${cls} pa-btn-sm`, text, () => answer(yes)));
     }
     node.append(buttons);
     // Answered before (another window, a reload): said as it stands.
@@ -136,9 +129,7 @@ window.paScheduleChat = (() => {
     node.append(el("p", "task-proposals-head", t.proposals));
     for (const what of list) {
       const row = el("div", "task-proposal");
-      const b = el("button", "pa-btn pa-btn-secondary pa-btn-sm", t.doIt);
-      b.type = "button";
-      b.addEventListener("click", () => {
+      const b = button("pa-btn pa-btn-secondary pa-btn-sm", t.doIt, () => {
         if (ask(fill(t.askText, { what })) === false) return;
         b.replaceWith(el("span", "task-note-done", t.asked));
       });

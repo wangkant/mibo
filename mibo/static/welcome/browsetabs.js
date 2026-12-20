@@ -5,23 +5,13 @@
 // closes it, + opens a new one. Ctrl+T, Ctrl+W, Ctrl+Shift+T and Ctrl+Tab do the same from the bar and the pane;
 // inside the site window/browser.py hears them. browse.js mounts it and hands it what it is told.
 window.paBrowseTabs = ({ pane, bar, field, post }) => {
-  const ICONS = {
-    private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
-    close: '<path d="M7 7l10 10M17 7 7 17" />',
-    plus: '<path d="M12 6v12M6 12h12" />',
-  };
+  const { I, el, svg, hostOf, button: press } = window.paKit;
+  const ICONS = { private: I.private, close: I.cross, plus: I.add };
   const say = (key) => paI18n.words("browse")[key];
-  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  function el(tag, className) {
-    const node = document.createElement(tag);
-    node.className = className;
-    return node;
-  }
+  const glyph = (name) => svg(ICONS[name], "");
   function button(className, name, run) {
-    const node = el("button", className);
-    node.type = "button";
-    node.innerHTML = svg(name);
-    node.addEventListener("click", run);
+    const node = press(className, "", run);
+    node.append(glyph(name));
     return node;
   }
   function label(node, text) {
@@ -45,13 +35,6 @@ window.paBrowseTabs = ({ pane, bar, field, post }) => {
   let tabs = [];
   let front = 0;
 
-  const hostOf = (url) => {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  };
   function tabNode(tab) {
     const node = el("div", "browse-tab");
     node.classList.toggle("private", tab.private);
@@ -66,7 +49,7 @@ window.paBrowseTabs = ({ pane, bar, field, post }) => {
     go.setAttribute("aria-label", name);
     go.title = [tab.private ? say("privateTag") : "", name, tab.url].filter(Boolean).join("\n");
     // The site's initial, as browsers show a site with no icon of its own.
-    if (tab.private) go.innerHTML = svg("private");
+    if (tab.private) go.append(glyph("private"));
     else go.textContent = (host || name).slice(0, 1).toUpperCase();
     go.addEventListener("click", () => post("browser/do", { action: "tab_select", tab: tab.id }));
     // A middle press closes a tab, as in browsers.

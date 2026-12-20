@@ -9,7 +9,6 @@
 (() => {
   "use strict";
 
-  const SVG = "http://www.w3.org/2000/svg";
   const CROSS = ["M7 7l10 10", "M17 7L7 17"];
   const PLUS = ["M12 5v14", "M5 12h14"];
   const GLOBE = ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"];
@@ -25,13 +24,11 @@
   let polling = null;
   // The site whose first sign-in the line above the list tells of.
   let told = null;
-  const token = () => sessionStorage.getItem("mibo-setup-token") || "";
-  const frame = () => sessionStorage.getItem("mibo-frame") || "";
 
   async function call(path, body) {
     const response = await fetch(`/api/${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: { "Content-Type": "application/json", "X-Mibo-Setup-Token": token(), "X-Mibo-Window": frame() },
+      headers: paKit.pressHeaders(),
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
     });
@@ -40,24 +37,8 @@
     return value;
   }
 
-  function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-  function icon(paths, cls = "places-icon") {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("class", cls);
-    for (const d of paths) {
-      const path = document.createElementNS(SVG, "path");
-      path.setAttribute("d", d);
-      svg.append(path);
-    }
-    return svg;
-  }
+  const { el } = paKit;
+  const icon = (paths, cls = "places-icon") => paKit.strokes(paths, cls);
   // An empty list: a quiet panel with its icon and one line.
   function empty(cls, paths, text) {
     const node = el("p", `places-empty ${cls}`);

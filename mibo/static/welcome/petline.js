@@ -1,5 +1,5 @@
 "use strict";
-// ---- the line over its head while the character works in a chat. window.py says when a reply starts and
+// ---- the line over its head while the character works in a chat. window/pet.py says when a reply starts and
 // ends (petActivity); meanwhile the main chat's step is asked for (GET /api/chat/doing) and, when it is a
 // search, a read, the browser, a program or a command, shown in the chat's own words (activity.js) with
 // its icon. A press on the line opens the compact chat, at its end where the reply is; its Stop ends the
@@ -10,11 +10,11 @@
   const STEP_MS = 1200;
   const W = paI18n.words("petline");
   const QUIET = new Set(["write", "recall"]);
-  const line = uxEl("div", "pet-line");
-  const open = uxEl("button", "line-open");
+  const line = paKit.el("div", "pet-line");
+  const open = paKit.el("button", "line-open");
   open.type = "button";
-  open.append(uxEl("span", "doing"));
-  const stop = uxEl("button", "line-stop");
+  open.append(paKit.el("span", "doing"));
+  const stop = paKit.el("button", "line-stop");
   stop.type = "button";
   stop.title = W.stop;
   stop.setAttribute("aria-label", W.stop);
@@ -70,7 +70,7 @@
       // The service is not answering: asked again.
     }
     if (!on) return;
-    // The turn is over, though window.py's word of it did not come.
+    // The turn is over, though window/pet.py's word of it did not come.
     if (value && !value.busy) return end();
     const doing = value?.doing || null;
     const asked = Boolean(value?.asked);
@@ -82,7 +82,7 @@
     if (asked) {
       if (!was) {
         open.querySelector(".act-live-icon")?.remove();
-        open.querySelector(".doing").replaceChildren(uxEl("span", "act-live-head", W.asked));
+        open.querySelector(".doing").replaceChildren(paKit.el("span", "act-live-head", W.asked));
         drawn = "";
       }
       words = W.asked;

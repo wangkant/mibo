@@ -73,8 +73,7 @@ def test_each_file_is_a_card_across_the_reply_that_opens_it_beside_a_wide_chat(a
     for width, line, height in cards.evaluate_all(
             "(nodes) => nodes.map((n) => [n.offsetWidth, n.closest('.line').clientWidth, n.offsetHeight])"):
         assert abs(width - line) <= 1 and height >= CARD_HEIGHT
-    # A button focused in the page's first 400 ms lets the focus go (app.js); a person's keys come later.
-    page.page.wait_for_timeout(400)
+    page.in_front()
     cards.nth(0).focus()
     page.page.keyboard.press("Enter")
     panel = page.page.get_by_role("complementary", name="File")

@@ -54,8 +54,7 @@ def test_one_button_lists_each_page_with_its_site_and_title_in_the_panel(app, mo
     assert sources.locator(".act-src-marks .act-fav").count() == 2 and sources.locator("a").count() == 0
     assert every.get_attribute("aria-expanded") == "false"
     assert page.page.evaluate("paI18n.t('activity.sources', { count: 1 })") == "1 source"
-    # A button focused in the page's first 400 ms lets the focus go (app.js); a person's keys come later.
-    page.page.wait_for_timeout(400)
+    page.in_front()
     every.focus()
     page.page.keyboard.press("Enter")
     panel = page.page.get_by_role("complementary", name="3 sources")

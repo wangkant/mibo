@@ -263,6 +263,38 @@ def test_dont_save_finishes_without_sending_the_words(app, browser):
     assert page.errors == []
 
 
+# The class, frame and strokes of the first icon under a node.
+ICON = """(node) => {
+  const icon = node.querySelector("svg");
+  return [icon.getAttribute("class"), icon.getAttribute("viewBox"), icon.getAttribute("aria-hidden"),
+    [...icon.children].map((path) => path.getAttribute("d"))];
+}"""
+TICK = "M5 12.5l4.2 4.2L19 7"
+
+
+def test_words_told_show_under_a_tick_as_kept_and_edit_gives_them_back_to_the_box(app, browser):
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    _to_last_step(p)
+    p.route("**/api/profile/answer", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                         body='{"rewritten": false}'))
+    p.locator(".onboard-tell-field").fill("最近在学做饭")
+    p.locator(".onboard-tell-button").click()
+    box = p.locator(".onboard-told")
+    box.wait_for()
+    words = p.evaluate("paI18n.words('onboard')")
+    mark = box.locator(".onboard-connected-mark")
+    assert mark.inner_text() == words["told"]
+    assert mark.evaluate(ICON) == ["onboard-icon", "0 0 24 24", "true", [TICK]]
+    assert box.locator(".onboard-told-text").inner_text() == "最近在学做饭"
+    # Not rewritten: kept for the next memory consolidation, which the box says.
+    assert box.locator(".onboard-row-about").inner_text() == words["toldLater"]
+    box.locator(".onboard-back").get_by_text(words["tellAgain"]).click()
+    assert p.locator(".onboard-tell-field").input_value() == "最近在学做饭" and box.count() == 0
+    assert page.errors == []
+
+
 def test_a_first_run_that_could_not_be_kept_stays_says_so_and_tries_again(app, browser):
     measured(app)
     page = browser.open(app)

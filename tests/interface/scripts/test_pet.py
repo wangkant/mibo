@@ -192,6 +192,85 @@ def test_a_find_asked_for_from_the_dial_is_one_kept_for_them_first(kept, model, 
     assert page.errors == [] and page.refused == []
 
 
+def _standing(browser, app):
+    """The pet's page with the figure drawn and at rest."""
+    page = browser.open(app, "/pet", bridge=True, width=560, height=420)
+    page.page.wait_for_function("""() => document.getElementById('figure').dataset.figure
+        && document.getAnimations().every((motion) => motion.playState !== 'running')""")
+    return page
+
+
+# Something dropped on the pet, as the drop event hands it over: files by name, contents and type. The contents are
+# text, {base64} for bytes, or {size} for that many zero bytes.
+DROP = """(files) => {
+  const data = new DataTransfer();
+  const bytes = (body) => typeof body === "string" ? body
+    : body.base64 ? Uint8Array.from(atob(body.base64), (c) => c.charCodeAt(0)) : new Uint8Array(body.size);
+  for (const [name, body, type] of files) data.items.add(new File([bytes(body)], name, { type }));
+  return take(data);
+}"""
+
+
+def test_a_file_dropped_on_the_pet_is_offered_and_goes_to_the_chat_with_its_bytes(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    words = p.evaluate("paI18n.words('petbox')")
+    p.evaluate(DROP, [["notes.md", "# Tide\n", "text/markdown"]])
+    box = p.locator("#card .box")
+    box.locator(".box-what").get_by_text("notes.md").wait_for()
+    shut = box.locator(".box-shut")
+    assert shut.get_attribute("aria-label") == shut.get_attribute("title") == words["shut"]
+    assert p.evaluate("() => { const s = document.querySelector('#card .box-shut svg'); "
+                      "return [s.getAttribute('class'), [...s.children].map((c) => c.getAttribute('d'))]; }") == [
+        None, ["M18 6 6 18M6 6l12 12"]]
+    box.locator(".box-act").first.click()
+    (take,) = [call for call in page.calls() if call[:2] == ["chat", "take"]]
+    assert take[2]["files"] == [{"kind": "file", "name": "notes.md", "type": "text/markdown",
+                                 "data": base64.b64encode(b"# Tide\n").decode()}]
+    # A kind the chat cannot carry is said so, and nothing goes.
+    p.evaluate(DROP, [["setup.exe", "MZ", "application/octet-stream"]])
+    p.locator("#card .box-text").get_by_text(words["cannot"]).wait_for()
+    assert len([call for call in page.calls() if call[:2] == ["chat", "take"]]) == 1
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_picture_dropped_on_the_pet_goes_with_its_bytes_and_one_past_the_limit_is_said_too_big(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    words = p.evaluate("paI18n.words('petbox')")
+    p.evaluate(DROP, [["tide.png", {"base64": base64.b64encode(COVER).decode()}, "image/png"]])
+    box = p.locator("#card .box")
+    box.locator(".box-what").get_by_text(p.evaluate("paI18n.t('petbox.pictures', { count: 1 })")).wait_for()
+    box.locator(".box-act").first.click()
+    (take,) = [call for call in page.calls() if call[:2] == ["chat", "take"]]
+    # Small enough to go as picked.
+    assert take[2]["files"] == [{"kind": "picture", "name": "tide.png", "type": "image/png",
+                                 "data": base64.b64encode(COVER).decode()}]
+    over = p.evaluate("paKit.files.LIMITS.picked") + 1
+    p.evaluate(DROP, [["huge.png", {"size": over}, "image/png"]])
+    p.locator("#card .box-text").get_by_text(words["tooBig"]).wait_for()
+    assert len([call for call in page.calls() if call[:2] == ["chat", "take"]]) == 1
+    assert page.errors == [] and page.refused == []
+
+
+def test_the_line_over_its_head_says_a_question_waits_and_its_stop_ends_the_turn(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    p.route("**/api/chat/doing", lambda route: route.fulfill(json={"busy": True, "asked": True}))
+    stopped = []
+    p.on("request", lambda request: stopped.append(request.post_data_json) if "/api/chat/stop" in request.url else None)
+    p.evaluate("() => petActivity('thinking')")
+    line = p.locator(".pet-line.on")
+    line.wait_for()
+    asked = p.evaluate("paI18n.words('petline').asked")
+    assert line.locator(".doing .act-live-head").inner_text() == asked
+    line.locator(".line-stop").click()
+    p.wait_for_function("() => !document.querySelector('.pet-line').classList.contains('on')")
+    page.settle()
+    assert stopped == [{"why": "stopped"}]
+    assert page.errors == [] and page.refused == []
+
+
 # The page's own clock for the walk, stepped by the test: performance.now and requestAnimationFrame answer to
 # `__tick(ms)`, and the window is where the page last placed it.
 CLOCK = """

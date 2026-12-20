@@ -4,59 +4,21 @@
 // one line. The chat (chat.js) makes one of these per chat view.
 window.paAttach = (() => {
   const { I, el, svg, iconButton } = window.paKit;
-  // What a message can carry (app/welcome.py checks it again): at most `most` things. A picture of at
-  // most `picked` bytes, sent as picked when it is within `side` pixels and `picture` bytes, else
-  // drawn smaller as WebP until it is; a text file of at most `file` bytes, by its extension. A video goes as
-  // pictures the page's own player draws from it at even steps, since a chat model takes pictures and few take
-  // video: one a second (the rate Gemini samples video at), at most `frames` (the pictures claude.ai takes in one
-  // message), each at most `frameSide` on its long edge (the frame Gemini reads). Its sound does not go.
-  const ATTACH = { most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, frames: 20, frameSide: 768 };
-  const PICTURE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-  const TEXT_KINDS = new Set(
-    ("txt text md markdown rst csv tsv json jsonl yaml yml toml ini cfg conf log xml html htm " +
-      "css scss js mjs cjs ts tsx jsx vue py ipynb java kt kts scala go rs c h cc cpp hpp cs m mm " +
-      "swift rb php pl lua r sql sh bash zsh ps1 bat cmd tex bib srt vtt diff patch").split(" "),
-  );
+  const { LIMITS, PICTURES, TEXT_KINDS, extOf, base64Of, sendable } = window.paKit.files;
   // What the file picker offers.
-  const ACCEPT = [...PICTURE_TYPES, "video/*", ...[...TEXT_KINDS].map((kind) => `.${kind}`)].join(",");
+  const ACCEPT = [...PICTURES, "video/*", ...[...TEXT_KINDS].map((kind) => `.${kind}`)].join(",");
 
-  const extOf = (name) => (/\.([^.]+)$/.exec(name)?.[1] || "").toLowerCase();
   function sizeOf(bytes) {
     if (bytes < 1024) return `${bytes} B`;
     return bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
-  }
-  const base64Of = (blob) =>
-    new Promise((done, fail) => {
-      const reader = new FileReader();
-      reader.onload = () => done(String(reader.result).split(",")[1] || "");
-      reader.onerror = () => fail(reader.error);
-      reader.readAsDataURL(blob);
-    });
-  // A picture as it is sent: as picked when small enough, else drawn smaller as WebP.
-  async function sendable(file) {
-    const bitmap = await createImageBitmap(file);
-    try {
-      let scale = Math.min(1, ATTACH.side / Math.max(bitmap.width, bitmap.height));
-      if (scale === 1 && file.size <= ATTACH.picture) return file;
-      for (;;) {
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise((done) => canvas.toBlob(done, "image/webp", 0.85));
-        if (blob.size <= ATTACH.picture) return blob;
-        scale *= 0.75;
-      }
-    } finally {
-      bitmap.close();
-    }
   }
   // A video's length as a chip and a sent message show it.
   function lengthOf(seconds) {
     return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
   }
   // A video as it is sent: its length and pictures of it at even steps, each from the middle of its stretch. A
-  // file the player cannot play, or one with no length (a recording never closed), throws.
+  // file the player cannot play, or one with no length (a recording never closed), throws. Pictures, since a chat
+  // model takes pictures and few take video; its sound does not go.
   async function framesOf(file) {
     const video = document.createElement("video");
     const source = URL.createObjectURL(file);
@@ -72,8 +34,8 @@ window.paAttach = (() => {
       await step("loadeddata", () => (video.src = source));
       const seconds = video.duration;
       if (!Number.isFinite(seconds) || !seconds || !video.videoWidth) throw new Error("unreadable");
-      const count = Math.min(ATTACH.frames, Math.max(1, Math.round(seconds)));
-      const scale = Math.min(1, ATTACH.frameSide / Math.max(video.videoWidth, video.videoHeight));
+      const count = Math.min(LIMITS.frames, Math.max(1, Math.round(seconds)));
+      const scale = Math.min(1, LIMITS.frameSide / Math.max(video.videoWidth, video.videoHeight));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -145,20 +107,20 @@ window.paAttach = (() => {
       if (!env.configured() || !files.length) return;
       refuse("");
       for (const file of files) {
-        if (items.length >= ATTACH.most) {
+        if (items.length >= LIMITS.most) {
           refuse(say("refusedMany"));
           break;
         }
-        const kind = PICTURE_TYPES.has(file.type) ? "picture" : file.type.startsWith("video/") ? "video" : "file";
+        const kind = PICTURES.has(file.type) ? "picture" : file.type.startsWith("video/") ? "video" : "file";
         const item = { key: ++lastKey, kind, file: file.name || "image.png", size: file.size, url: "", data: "" };
         const why =
           kind === "picture"
-            ? file.size > ATTACH.picked && "refusedPictureSize"
+            ? file.size > LIMITS.picked && "refusedPictureSize"
             : kind === "video"
               ? items.some((other) => other.kind === "video") && "refusedVideoMany"
               : !TEXT_KINDS.has(extOf(item.file))
                 ? "refusedType"
-                : file.size > ATTACH.file && "refusedFileSize";
+                : file.size > LIMITS.file && "refusedFileSize";
         if (why) {
           refuse(say(why).replace("{file}", item.file));
           continue;
@@ -202,7 +164,7 @@ window.paAttach = (() => {
     // Something "+" adds that is no file: a page from the app's browser ({ kind: "page", url, title }).
     function addItem(item) {
       refuse("");
-      if (items.length >= ATTACH.most) return refuse(say("refusedMany"));
+      if (items.length >= LIMITS.most) return refuse(say("refusedMany"));
       items.push({ ...item, key: ++lastKey, file: item.title || item.url, data: item.kind });
       paint();
       env.input.focus();

@@ -1,5 +1,5 @@
 "use strict";
-// ---- tucked at a side of the screen. Let go near one (window.py tuck puts its window flush there), the
+// ---- tucked at a side of the screen. Let go near one (window/petmoves.py tuck puts its window flush there), the
 // figure turns on its side into the edge until only the strip it peeks over a window with shows: its
 // head down to under the eyes, holding the edge (a painted figure in its peek pose, Mibo with its hands
 // over it). Tucked it is not to be disturbed: it walks nowhere and brings nothing (pet.js resting), and

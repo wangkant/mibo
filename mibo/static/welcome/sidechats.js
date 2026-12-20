@@ -4,6 +4,7 @@
 // it with the list it keeps and draws it with the rest of the sidebar.
 window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   const $ = (id) => document.getElementById(id);
+  const { I, el, button, svg, placeBelow, rove } = window.paKit;
   const say = (key) => paI18n.t(`app.${key}`);
   const TITLE_MAX = 60;
   const DAY_MS = 86400000;
@@ -26,12 +27,10 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   const groups = new Map();
   function groupNode(key) {
     if (!groups.has(key)) {
-      const box = document.createElement("section");
-      box.className = "side-group";
-      const label = document.createElement("h2");
-      label.className = "side-group-label";
+      const box = el("section", "side-group");
+      const label = el("h2", "side-group-label");
       label.id = `side-group-${key}`;
-      const list = document.createElement("ul");
+      const list = el("ul");
       list.setAttribute("aria-labelledby", label.id);
       box.append(label, list);
       groups.set(key, box);
@@ -68,44 +67,35 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   }
 
   function chatRow(id) {
-    const row = document.createElement("li");
-    row.className = "side-chat";
+    const row = el("li", "side-chat");
     row.dataset.id = id;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "side-chat-open";
-    button.append(document.createElement("span"));
-    button.firstChild.className = "side-chat-title";
-    button.addEventListener("click", () => open(id));
-    const more = document.createElement("button");
-    more.type = "button";
-    more.className = "side-chat-more";
-    more.setAttribute("aria-haspopup", "menu");
-    more.setAttribute("aria-expanded", "false");
-    more.innerHTML =
-      '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>';
-    more.addEventListener("click", (event) => {
+    const opener = button("side-chat-open", "", () => open(id));
+    opener.append(el("span", "side-chat-title"));
+    const more = button("side-chat-more", "", (event) => {
       event.stopPropagation();
       if (menu.id === id) closeMenu();
       else openMenu(id, more);
     });
-    row.append(button, more);
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.append(svg(I.more));
+    row.append(opener, more);
     return row;
   }
 
   function paintRow(row, chat, on) {
     if (row.classList.contains("renaming")) return;
     const title = titleOf(chat);
-    const button = row.querySelector(".side-chat-open");
+    const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-chat-title").textContent = title;
-    button.title = title;
+    opener.title = title;
     row.classList.toggle("active", on);
     row.classList.toggle("untitled", !chat.title);
     // A temporary chat wears its mark in the list too (app.css).
     row.classList.toggle("private", Boolean(chat.private));
-    if (chat.private) button.title = `${title} · ${say("privateChat")}`;
-    if (on) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
+    if (chat.private) opener.title = `${title} · ${say("privateChat")}`;
+    if (on) opener.setAttribute("aria-current", "page");
+    else opener.removeAttribute("aria-current");
     row.querySelector(".side-chat-more").setAttribute("aria-label", say("more").replace("{title}", title));
   }
 
@@ -118,14 +108,9 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     from.setAttribute("aria-expanded", "true");
     from.closest(".side-chat").classList.add("menu-open");
     $("side-delete").querySelector("span").textContent = say("delete");
-    const box = $("side-menu");
-    box.hidden = false;
-    // Under the button, its right edge on the button's, so it stays over the sidebar.
-    const at = from.getBoundingClientRect();
-    const left = at.right - box.offsetWidth;
-    const below = at.bottom + 4 + box.offsetHeight < innerHeight - 8;
-    box.style.left = `${Math.max(8, left)}px`;
-    box.style.top = `${below ? at.bottom + 4 : at.top - 4 - box.offsetHeight}px`;
+    $("side-menu").hidden = false;
+    // Under the button, so it stays over the sidebar.
+    placeBelow($("side-menu"), from);
     $("side-rename").focus();
   }
   function closeMenu(focusBack = false) {
@@ -158,8 +143,7 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     const row = rows.get(id);
     const chat = find(id);
     if (!chat || !row) return;
-    const field = document.createElement("input");
-    field.className = where === "bar" ? "titlebar-input" : "side-chat-input";
+    const field = el("input", where === "bar" ? "titlebar-input" : "side-chat-input");
     field.maxLength = TITLE_MAX;
     field.value = chat.title;
     field.placeholder = titleOf(chat);
@@ -207,13 +191,7 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
 
   $("side-rename").addEventListener("click", () => rename());
   $("side-delete").addEventListener("click", deleteChat);
-  $("side-menu").addEventListener("keydown", (event) => {
-    const items = [$("side-rename"), $("side-delete")];
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
-  });
+  rove($("side-menu"), () => [$("side-rename"), $("side-delete")]);
   document.addEventListener("click", (event) => {
     if (menu.id && !event.target.closest("#side-menu")) closeMenu();
   });

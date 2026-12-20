@@ -78,7 +78,7 @@ function ground() {
 // Going, if it is: a press, a card or the screen's edge ends it with a last step.
 let going = null;
 // Its window to `x` CSS px on the screen, moved by the page as it walks
-// (window.py place): only when that is another device pixel, and in the
+// (window/petmoves.py place): only when that is another device pixel, and in the
 // frame its feet are drawn for it. Told where the walk began too: on a scaled
 // monitor screenX is in whole CSS px, so the window goes on from where it was.
 function placeWindow(s, x) {
@@ -401,7 +401,7 @@ async function jump(c, height = 22, armsUp = 40, ms = 860) {
 }
 
 // ---- walking (travel): Mibo moves its window as it steps; a drawing with no
-// joints is walked by the window (window.py). A press or a card stops it; at
+// joints is walked by the window (window/petmoves.py). A press or a card stops it; at
 // the screen's edge Mibo stops, and a drawing turns round (petTurn).
 // Pleased (a find liked), Mibo hops a short way.
 async function walk(fast = false, pleased = false) {

@@ -4,7 +4,7 @@
     python tools/cardcheck/look.py chat <out dir> --home <home>
     python tools/cardcheck/look.py pet <out dir> --home <home>
 
-`card` draws the card with the page's own files (static/welcome/card.js, card.css, petux.css) in headless
+`card` draws the card with the page's own files (static/welcome/kit.js, card.js, card.css, petux.css) in headless
 Edge, the pet's window stood in for by a plain frame: no app runs, every request the card makes is
 answered here and listed. It walks the card through its states (out, the reason pressed, "Not
 interested" pressed, a reason chosen, undone, "Another") and saves a picture of each with the labels
@@ -33,7 +33,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
 .stage{position:absolute;right:40px;bottom:40px;width:560px;height:520px}
 .figure{position:absolute;right:20px;bottom:20px;width:160px;height:190px;border-radius:80px 80px 60px 60px;background:#c9cbd3}
 #card{right:192px!important;left:auto!important}</style>
-<script src="/assets/card.js"></script></head>
+<script src="/assets/kit.js"></script><script src="/assets/card.js"></script></head>
 <body><div class="stage"><div class="figure"></div><div id="card" class="card" role="button" tabindex="-1" hidden></div></div>
 <script>
 window.calls = [];

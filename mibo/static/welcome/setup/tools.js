@@ -107,9 +107,7 @@
       const response = await fetch("/api/mcp", {
         method: "POST",
         credentials: "same-origin",
-        headers: { "Content-Type": "application/json",
-          "X-Mibo-Setup-Token": sessionStorage.getItem("mibo-setup-token") || "",
-          "X-Mibo-Window": sessionStorage.getItem("mibo-frame") || "" },
+        headers: paKit.pressHeaders(),
         body: JSON.stringify(body),
       });
       const value = await response.json().catch(() => ({}));
@@ -466,13 +464,12 @@
     detail.hidden = true;
     marketPane.append(controls, marketError, grid, registry, detail);
 
-    let typing = null;
+    // The registry is asked once the typing stops.
+    const askRegistry = paKit.debounce(searchRegistry, 450);
     search.addEventListener("input", () => {
-      clearTimeout(typing);
       query.text = search.value.trim();
       renderGrid();
-      // The registry is asked once the typing stops.
-      typing = setTimeout(searchRegistry, 450);
+      askRegistry();
     });
 
     async function loadMarket() {

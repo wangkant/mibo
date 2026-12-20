@@ -10,12 +10,12 @@ window.paModelBar = (() => {
   const POLL_MS = 2500;
   // The usage is read again after a reply at most this often.
   const USAGE_EVERY_MS = 60000;
-  const SVG = "http://www.w3.org/2000/svg";
+  const { el, svg, fill, placeAbove } = window.paKit;
   const I = {
-    down: '<path d="m6 9 6 6 6-6"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    right: '<path d="m9 18 6-6-6-6"/>',
-    left: '<path d="m15 18-6-6 6-6"/>',
+    down: window.paKit.I.down,
+    check: window.paKit.I.seen,
+    right: window.paKit.I.right,
+    left: window.paKit.I.left,
     chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/>',
     gauge: '<path d="M4 19a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/>',
     gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
@@ -25,22 +25,6 @@ window.paModelBar = (() => {
   };
   // The parts of a request the gauge names, in the order a request carries them (dm.chat_context).
   const PARTS = ["system", "tools", "memory", "summary", "recent"];
-
-  function el(tag, className = "", text = "") {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  }
-  function svg(paths) {
-    const node = document.createElementNS(SVG, "svg");
-    node.setAttribute("viewBox", "0 0 24 24");
-    node.setAttribute("aria-hidden", "true");
-    node.setAttribute("class", "i");
-    node.innerHTML = paths;
-    return node;
-  }
-  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
 
   // ---- Numbers as people read them
   const tokens = (n) => paI18n.compact(n);
@@ -360,19 +344,8 @@ window.paModelBar = (() => {
       menu.classList.toggle("mb-wide", view !== "main");
       place();
     }
-    // Upward from the button, as the "+" menu opens; where the chat leaves too little room above, beside it.
-    function place() {
-      const room = (wrap.closest(".chat") || document.body).getBoundingClientRect();
-      const at = button.getBoundingClientRect();
-      menu.style.maxHeight = menu.style.bottom = menu.style.left = "";
-      const tall = menu.scrollHeight;
-      if (tall <= at.top - room.top - 20) return;
-      const height = room.height - 24;
-      const bottom = Math.min(room.bottom - 12, room.top + 12 + Math.min(tall, height));
-      menu.style.maxHeight = `${height}px`;
-      menu.style.bottom = `${wrap.getBoundingClientRect().bottom - bottom}px`;
-      menu.style.left = `${at.width + 8}px`;
-    }
+    // Upward from the button, as the "+" menu opens.
+    const place = () => placeAbove(menu, button, wrap);
     const items = () => [...menu.querySelectorAll(".mb-item:not(:disabled), .mb-search-input")];
     const focusFirst = () => items()[view === "main" ? 0 : 1]?.focus();
 

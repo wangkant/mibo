@@ -79,45 +79,10 @@ NOT_METHODS = frozenset({"if", "for", "while", "switch", "catch", "function", "r
 # an idiom stay, such as fileview's drawn shapes and petpointer's hover timers.
 COPIES: dict[str, dict[str, list[str]]] = {
     "app.js": {
-        "icon": ["<<svg>"],
-        "net": ["<X-Mibo-Setup-Token>", "<X-Mibo-Window>", "<mibo-frame>", "<mibo-frame>", "<mibo-setup-token>", "<mibo-setup-token>", "authHeaders"],
-    },
-    "attach.js": {
-        "files": ["<kinds>", "<readAsDataURL>", "base64Of", "extOf", "sendable"],
+        "net": ["<mibo-frame>", "<mibo-setup-token>"],
     },
     "browse.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>", "svg"],
-        "net": ["<X-Mibo-Setup-Token>", "<X-Mibo-Window>", "<mibo-frame>", "<mibo-setup-token>"],
         "rove": ["<ternary>"],
-        "text": ["<inline hostOf>"],
-    },
-    "browsemenu.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>", "svg"],
-        "rove": ["<ternary>"],
-    },
-    "browserun.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>", "<<svg>", "svg"],
-    },
-    "browsestrip.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>"],
-    },
-    "browsetabs.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>", "svg"],
-        "text": ["hostOf"],
-    },
-    "card.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>"],
-    },
-    "characters.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>", "<createElementNS>"],
-        "link": ["<_blank>"],
     },
     "chattext.js": {
         "link": ["<_blank>"],
@@ -132,28 +97,14 @@ COPIES: dict[str, dict[str, list[str]]] = {
         "icon": ["<createElementNS>", "<createElementNS>", "<createElementNS>"],
     },
     "modelbar.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>", "svg"],
         "link": ["<_blank>", "link"],
-        "menu": ["<above>"],
         "rove": ["<step>"],
-        "text": ["fill"],
-    },
-    "onboard.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>", "<createElementNS>"],
     },
     "pet.js": {
         "net": ["<X-Mibo-Setup-Token>"],
     },
     "petbox.js": {
-        "el": ["<createElement(name)>", "uxEl"],
-        "files": ["<kinds>", "<readAsDataURL>", "base64Of", "extOf", "sendable"],
-        "icon": ["<<svg>"],
         "text": ["hostOf"],
-    },
-    "petdial.js": {
-        "icon": ["<<svg>"],
     },
     "petline.js": {
         "icon": ["<<svg>"],
@@ -164,49 +115,17 @@ COPIES: dict[str, dict[str, list[str]]] = {
     "petpointer.js": {
         "debounce": ["<timer handler>", "<timer handler>"],
     },
-    "plus.js": {
-        "menu": ["<above>"],
-        "rove": ["<step>"],
-    },
-    "schedulechat.js": {
-        "net": ["<X-Mibo-Setup-Token>", "<mibo-setup-token>"],
-    },
     "setup/model.js": {
         "rove": ["<ternary>"],
     },
     "setup/privacy.js": {
-        "debounce": ["<timer handler>"],
         "link": ["<_blank>"],
-        "text": ["dayLabel", "fill"],
-    },
-    "setup/skills.js": {
-        "debounce": ["<timer handler>"],
-    },
-    "setup/tools.js": {
-        "debounce": ["<timer handler>"],
-        "net": ["<X-Mibo-Setup-Token>", "<X-Mibo-Window>", "<mibo-frame>", "<mibo-setup-token>"],
-    },
-    "setup.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>", "<createElementNS>"],
-        "link": ["<_blank>", "link"],
         "text": ["fill"],
     },
-    "sideagents.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<<svg>", "<<svg>", "svg"],
-        "menu": ["<below>"],
-        "rove": ["<step>"],
-    },
-    "sidechats.js": {
-        "icon": ["<<svg>"],
-        "menu": ["<below>"],
-        "rove": ["<step>"],
+    "setup.js": {
+        "link": ["link"],
     },
     "sites.js": {
-        "el": ["<createElement(name)>", "el"],
-        "icon": ["<createElementNS>", "<createElementNS>"],
-        "net": ["<X-Mibo-Setup-Token>", "<X-Mibo-Window>", "<mibo-frame>", "<mibo-setup-token>"],
         "text": ["<inline hostOf>"],
     },
 }

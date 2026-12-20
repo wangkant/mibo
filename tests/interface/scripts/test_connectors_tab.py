@@ -4,8 +4,12 @@ pick and cut words the language's way (Intl, CLDR, UAX #29); and a search finds 
 typed in any script, every word first, any word when no entry holds them all."""
 from __future__ import annotations
 
+import json
+import sys
+
 import pytest
 from harness.page import measured
+from harness.wait import until
 
 from mibo.connectors import mcp_market
 from mibo.skills import market
@@ -14,6 +18,22 @@ from mibo.text import langs
 pytestmark = pytest.mark.browser
 
 TOOLS = ".setup-section-tools"
+# The registry's part of the market: empty until it is asked, then its heading and the line that it is being asked.
+REGISTRY = f"{TOOLS} .skm-grid + section.skm-pane"
+TYPED = """([selector, text]) => {
+  const search = document.querySelector(selector);
+  search.value = text;
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+}"""
+# The headers of every press on /api/mcp, as the page hands them to fetch.
+PRESSES = """
+window.__presses = [];
+const fetched = window.fetch;
+window.fetch = (url, init = {}, ...rest) => {
+  if (String(url) === "/api/mcp" && init.method === "POST") window.__presses.push(JSON.stringify(init.headers));
+  return fetched(url, init, ...rest);
+};
+"""
 
 
 @pytest.fixture(autouse=True)
@@ -103,3 +123,47 @@ def test_a_search_finds_every_word_first_and_any_word_when_no_entry_holds_them_a
     held = [one["title"]["zh"] for one in mcp_market.shipped()["servers"]
             if all(word in " ".join([*one["title"].values(), *one["about"].values(), *one["tags"]]) for word in ("查询", "地图"))]
     assert held and sorted(shown) == sorted(held)
+
+
+def test_the_registry_is_asked_once_the_typing_stops(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, lang="en", settle=False)
+    _connectors(page)
+    _market(page)
+    p = page.page
+    p.route("**/api/mcp/market/search*", lambda route: route.fulfill(json={"servers": []}))
+    # Stopped before typing: an installed clock otherwise moves on with real time.
+    p.clock.install()
+    p.clock.pause_at(p.evaluate("() => Date.now()") + 1000)
+    registry = "(selector) => document.querySelector(selector).childElementCount"
+    search = f"{TOOLS} .skm-search-input"
+    p.evaluate(TYPED, [search, "map"])
+    p.clock.run_for(300)
+    p.evaluate(TYPED, [search, "maps"])
+    p.clock.run_for(449)
+    assert p.evaluate(registry, REGISTRY) == 0
+    p.clock.run_for(1)
+    assert p.evaluate(registry, REGISTRY) == 2
+    assert page.errors == []
+
+
+def test_allowing_a_start_carries_the_window_key_even_when_the_window_has_none(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    # A local program waits for the person's leave; nothing runs before it.
+    app.post("/api/mcp", {"add": json.dumps({"stand": {"command": sys.executable, "args": ["-c", "pass"]}})})
+    until(lambda: any(row["name"] == "stand" and row["state"] == "waiting" for row in app.get("/api/mcp").json()["servers"]),
+          seconds=30, step=0.2, what="stand waiting")
+    page = browser.open(app, lang="en", settle=False, before=PRESSES)
+    p = page.page
+    # The press is answered here, so the program is never started.
+    p.route("**/api/mcp", lambda route: route.fulfill(status=403, json={"error": "local_only"})
+            if route.request.method == "POST" else route.fallback())
+    _connectors(page)
+    p.locator(f"{TOOLS} [data-server=stand] .setup-button-primary").click()
+    p.wait_for_function("() => window.__presses.length > 0")
+    token = p.evaluate("() => sessionStorage.getItem('mibo-setup-token')")
+    assert token and p.evaluate("() => sessionStorage.getItem('mibo-frame')") is None
+    assert p.evaluate("() => window.__presses") == [
+        f'{{"Content-Type":"application/json","X-Mibo-Setup-Token":"{token}","X-Mibo-Window":""}}']

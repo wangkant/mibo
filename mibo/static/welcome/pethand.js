@@ -6,7 +6,7 @@ const DRAG_PX = 4;
 const PATS_MS = 2500;
 
 // ---- what a person does to it. Only round the figure: elsewhere the
-// pointer goes through its window (window.py). Where it is pressed says what
+// pointer goes through its window (window/pet.py). Where it is pressed says what
 // it does: patted on the head, booped on the face, poked in the middle, its
 // feet pressed; poked too often it shakes its head, then huffs. Never the same twice running.
 let pats = [];
@@ -258,7 +258,7 @@ async function drag() {
   dragging = true;
   pet.classList.add("held");
   grab(press.at);
-  // The window follows the cursor until the button is let go (window.py),
+  // The window follows the cursor until the button is let go (window/petmoves.py),
   // holding the figure where it was pressed.
   await window.pywebview.api.drag(press.at[0], press.at[1]);
   dragging = false;

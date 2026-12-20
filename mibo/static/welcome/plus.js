@@ -10,9 +10,9 @@ window.paPlus = (() => {
   const QUOTE_MAX = 600;
   // Facts asked when the menu opens: drawn from the last ones if the answer is slower than this.
   const FACTS_WAIT_MS = 300;
-  const { el, svg, hostOf } = window.paKit;
+  const { el, svg, iconButton, hostOf, placeAbove, rove } = window.paKit;
   const I = {
-    plus: '<path d="M12 5v14M5 12h14"/>',
+    plus: window.paKit.I.plus,
     clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
     page: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M6 6.5h.01M9 6.5h.01"/>',
@@ -22,13 +22,12 @@ window.paPlus = (() => {
     pointer: '<path d="M14 4.1 12 6M5.1 8l-2.9-.8M6 12l-1.9 2M7.2 2.2 8 5.1"/><path d="M9.04 9.69a.5.5 0 0 1 .65-.65l11 4.5a.5.5 0 0 1-.07.95l-4.35 1.04a1 1 0 0 0-.74.74l-1.04 4.35a.5.5 0 0 1-.95.07z"/>',
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     spark: '<path d="M9.94 15.5a2 2 0 0 0-1.44-1.44l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/>',
-    compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    right: '<path d="m9 18 6-6-6-6"/>',
-    left: '<path d="m15 18-6-6 6-6"/>',
-    x: '<path d="M18 6 6 18M6 6l12 12"/>',
-    // A ghost: the temporary chat.
-    ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+    compass: window.paKit.I.compass,
+    check: window.paKit.I.seen,
+    right: window.paKit.I.right,
+    left: window.paKit.I.left,
+    x: window.paKit.I.x,
+    ghost: window.paKit.I.ghost,
   };
   // What each choice for a message is called on its chip, and its icon.
   const CHOICES = { search_off: ["searchOff", "globe"], browser: ["browser", "pointer"], computer: ["computer", "monitor"],
@@ -165,18 +164,7 @@ window.paPlus = (() => {
     // Upward from the "+", its left edge on the button's. Where the chat leaves too little room above
     // (the empty start, the box in the middle) it stands beside the button and slides down until it
     // fits, the way a context menu does; only a window shorter than the menu makes it scroll.
-    function place() {
-      const view = (wrap.closest(".chat") || document.body).getBoundingClientRect();
-      const at = button.getBoundingClientRect();
-      menu.style.maxHeight = menu.style.bottom = menu.style.left = "";
-      const tall = menu.scrollHeight;
-      if (tall <= at.top - view.top - 20) return;
-      const room = view.height - 24;
-      const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
-      menu.style.maxHeight = `${room}px`;
-      menu.style.bottom = `${wrap.getBoundingClientRect().bottom - bottom}px`;
-      menu.style.left = `${at.width + 8}px`;
-    }
+    const place = () => placeAbove(menu, button, wrap);
     const items = () => [...menu.querySelectorAll(".plus-item")];
 
     async function show(fromKeys = false) {
@@ -224,14 +212,10 @@ window.paPlus = (() => {
         show(true);
       }
     });
+    rove(menu, items);
     menu.addEventListener("keydown", (event) => {
       const list = items();
-      const at = list.indexOf(document.activeElement);
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-      if (step) {
-        event.preventDefault();
-        list[(at + step + list.length) % list.length]?.focus();
-      } else if (event.key === "Home" || event.key === "End") {
+      if (event.key === "Home" || event.key === "End") {
         event.preventDefault();
         list[event.key === "Home" ? 0 : list.length - 1]?.focus();
       } else if (event.key === "Tab") close();
@@ -298,17 +282,11 @@ window.paPlus = (() => {
     function chip(icon, label, remove) {
       const node = el("span", "plus-chip");
       node.append(svg(icon), el("span", "plus-chip-text", label));
-      const x = el("button", "plus-chip-x");
-      x.type = "button";
-      x.append(svg(I.x));
-      x.setAttribute("aria-label", say("remove").replace("{what}", label));
-      x.title = x.getAttribute("aria-label");
-      x.addEventListener("click", () => {
+      node.append(iconButton("plus-chip-x", I.x, say("remove").replace("{what}", label), () => {
         remove();
         paint();
         env.input.focus();
-      });
-      node.append(x);
+      }));
       return node;
     }
     function paint() {

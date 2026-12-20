@@ -4,11 +4,14 @@ says how many went and that the sound did not, a second video is refused, and so
 name."""
 from __future__ import annotations
 
+import base64
+import io
 from pathlib import Path
 
 import pytest
 from harness.model import say
 from harness.page import measured
+from PIL import Image
 
 pytestmark = pytest.mark.browser
 
@@ -80,6 +83,29 @@ def test_a_video_goes_as_a_picture_for_each_second_and_the_message_says_what_wen
     again = page.page.locator(".me-att .att-sent-video")
     again.locator(".pic img").wait_for()
     assert again.locator("figcaption").inner_text() == "0:04 · 4 frames sent, without sound"
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_video_takes_as_many_pictures_and_at_most_as_large_as_the_kits_limits_say(app, model, browser):
+    page = _chat(browser, app)
+    model.script(say("Two pictures of a test pattern."))
+    # Lowered below the clip's four seconds and 160 px, so each limit shows in what is sent.
+    page.page.evaluate("() => Object.assign(paKit.files.LIMITS, { frames: 2, frameSide: 80 })")
+    _pick(page, "clip.webm", "video/webm", CLIP.read_bytes())
+    page.page.locator(".chat-tray .att-video:not(.pa-shimmer)").wait_for()
+    box = page.page.locator(".chat-input:visible")
+    box.fill("What is in this clip?")
+    box.press("Enter")
+    page.page.get_by_text("Two pictures of a test pattern.").wait_for()
+    (asked,) = model.asked()
+    parts = asked["body"]["messages"][-1]["content"]
+    assert "[video: clip.webm, 0:04 long; 2 pictures taken from it at even steps follow in order" in parts[0]["text"]
+    shown = [p["image_url"]["url"] for p in parts if p["type"] == "image_url"]
+    sizes = []
+    for url in shown:
+        with Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))) as picture:
+            sizes.append(picture.size)
+    assert sizes == [(80, 45), (80, 45)]
     assert page.errors == [] and page.refused == []
 
 

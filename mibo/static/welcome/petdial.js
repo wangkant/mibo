@@ -11,19 +11,22 @@
   const ICONS = {
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
     wonder: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
-    browser: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
+    browser: paKit.I.desk,
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
   const ORDER = ["chat", "find", "quiet", "shot", "wonder", "browser", "settings"];
   const ACCENTS = { mibo: "#2f8fc4", chatgpt: "#10a37f", claude: "#c96442", deepseek: "#4d6bfe" };
   for (const name of ORDER.slice(3)) {
-    const node = uxEl("button", `quick-${name}`);
+    const node = paKit.el("button", `quick-${name}`);
     node.type = "button";
-    node.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">${ICONS[name]}</svg>`;
+    const mark = paKit.svg(ICONS[name], "");
+    mark.setAttribute("width", "14");
+    mark.setAttribute("height", "14");
+    node.append(mark);
     quick.append(node);
   }
   const buttons = ORDER.map((name) => quick.querySelector(`.quick-${name}`));
-  const pill = uxEl("div", "dial-name");
+  const pill = paKit.el("div", "dial-name");
   pill.setAttribute("aria-hidden", "true");
   quick.append(pill);
   const nameOf = (button) => button.getAttribute("aria-label") || "";

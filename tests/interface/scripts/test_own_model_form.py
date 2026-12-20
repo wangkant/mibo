@@ -68,6 +68,8 @@ def test_a_licence_at_a_web_address_is_a_link_that_opens_outside(app, browser):
     link = _edit(page).locator(".pac-model a")
     assert link.get_attribute("href") == META_ONE["licenseUrl"]
     assert link.get_attribute("target") == "_blank" and link.get_attribute("rel") == "noopener noreferrer"
+    # The licence named on the link, which the page's style knows by its class.
+    assert link.inner_text() == META_ONE["licenseUrl"] and link.get_attribute("class") == "pac-link"
     assert page.errors == [] and page.refused == []
 
 

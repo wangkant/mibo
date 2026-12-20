@@ -19,7 +19,6 @@
     skills: "abilities",
     tools: "abilities",
   };
-  const SVG = "http://www.w3.org/2000/svg";
   const ICONS = {
     check: "M5 12.5l4.2 4.2L19 7",
     eye: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z",
@@ -70,25 +69,8 @@
 
   // ------------------------------------------------------------- helpers --
 
-  function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-  function icon(name, cls = "setup-icon") {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("class", cls);
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", ICONS[name]);
-    svg.append(path);
-    return svg;
-  }
-  function fill(text, values = {}) {
-    return text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
-  }
+  const { el, fill } = paKit;
+  const icon = (name, cls = "setup-icon") => paKit.strokes(ICONS[name], cls);
   // A section's words in the page's language (its namespace in the catalog), its errors over the shared ones.
   function words(ns) {
     const own = paI18n.words(ns);
@@ -297,10 +279,7 @@
   }
   // A link that opens in the browser; `out` marks it so.
   function link(text, href, out = false) {
-    const a = el("a", "setup-link");
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    const a = paKit.anchor(href, "setup-link");
     if (out) a.append(el("span", "", text), icon("out", "setup-icon setup-icon-sm"));
     else a.textContent = text;
     return a;
@@ -363,8 +342,6 @@
     get catalog() {
       return catalog;
     },
-    // Another section, as the sidebar opens it.
-    open: (key) => open(key, false),
   };
 
   // ============================================================== frame ==

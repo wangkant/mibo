@@ -25,7 +25,6 @@
   const LINE_PLATFORMS = [["bilibili.com", "bilibili"], ["youtube.com", "youtube"]];
   // The platforms shown before "more": the list comes in the order a reader would look for them.
   const PLATFORMS_SHOWN = 10;
-  const SVG = "http://www.w3.org/2000/svg";
 
   let ctx, t, done;
   let root, bubble, bar, body, backButton, nextButton, needLine, skipButton;
@@ -80,23 +79,7 @@
   let told = null;
   let tellError = "";
 
-  function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function icon(d, cls) {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("class", cls);
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", d);
-    svg.append(path);
-    return svg;
-  }
+  const { el, strokes } = paKit;
   const TICK = "M5 12.5l4.2 4.2L19 7";
   const PLUS = "M12 5v14M5 12h14";
   const LOCK = "M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6 11h12v9H6z";
@@ -312,7 +295,7 @@
       button.type = "button";
       button.lang = code;
       button.setAttribute("aria-pressed", String(code === speaks));
-      button.append(icon(TICK, "onboard-lang-tick"), el("span", "", name));
+      button.append(strokes(TICK, "onboard-lang-tick"), el("span", "", name));
       button.addEventListener("click", async () => {
         speaks = code;
         await ctx.setLang(code);
@@ -368,7 +351,7 @@
         el("span", "onboard-row-about", model.model),
       );
       const mark = el("span", "onboard-connected-mark");
-      mark.append(icon(TICK, "onboard-icon"), document.createTextNode(t.connected));
+      mark.append(strokes(TICK, "onboard-icon"), document.createTextNode(t.connected));
       const change = el("button", "onboard-back", t.change);
       change.type = "button";
       change.addEventListener("click", () => {
@@ -441,7 +424,7 @@
     field.setAttribute("aria-label", t.addTopic);
     const add = el("button", "onboard-add-button");
     add.type = "submit";
-    add.append(icon(PLUS, "onboard-icon"), document.createTextNode(t.add));
+    add.append(strokes(PLUS, "onboard-icon"), document.createTextNode(t.add));
     form.append(field, add);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -497,10 +480,10 @@
     node.type = "button";
     node.dataset.key = one.key;
     node.setAttribute("aria-pressed", String(platformsPicked.includes(one.key)));
-    node.append(icon(TICK, "onboard-chip-tick"), el("span", "", one.name));
+    node.append(strokes(TICK, "onboard-chip-tick"), el("span", "", one.name));
     if (one.reach === "signin" && !one.connected) {
       node.title = t.platformLocked;
-      node.append(icon(LOCK, "onboard-chip-lock"));
+      node.append(strokes(LOCK, "onboard-chip-lock"));
     }
     node.addEventListener("click", () => {
       const adding = !platformsPicked.includes(one.key);
@@ -646,7 +629,7 @@
     const node = el("button", "onboard-chip");
     node.type = "button";
     node.dataset.name = name;
-    node.append(icon(TICK, "onboard-chip-tick"), el("span", "", name));
+    node.append(strokes(TICK, "onboard-chip-tick"), el("span", "", name));
     const paint = () => node.setAttribute("aria-pressed", String(picked.includes(name)));
     paint();
     node.addEventListener("click", () => {
@@ -710,7 +693,7 @@
       const bit = el("span", `onboard-where-site onboard-where-${state}`);
       if (line.childElementCount) bit.append(sep());
       bit.append(el("span", "", paI18n.t(`onboard.platforms.${name}`)),
-        icon(state === "up" ? TICK : state === "down" ? CROSS : ASK, "onboard-icon"));
+        strokes(state === "up" ? TICK : state === "down" ? CROSS : ASK, "onboard-icon"));
       bit.title = t.platform[state];
       bit.append(el("span", "onboard-sr", t.platform[state]));
       line.append(bit);
@@ -799,7 +782,7 @@
   function toldBox() {
     const box = el("div", "onboard-connected onboard-told");
     const mark = el("span", "onboard-connected-mark");
-    mark.append(icon(TICK, "onboard-icon"), document.createTextNode(t.told));
+    mark.append(strokes(TICK, "onboard-icon"), document.createTextNode(t.told));
     const words = el("span", "onboard-row-words");
     words.append(el("span", "onboard-told-text", sent));
     if (!told.rewritten) words.append(el("span", "onboard-row-about", t.toldLater));

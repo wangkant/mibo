@@ -678,11 +678,7 @@
       search.maxLength = 200;
       search.placeholder = t.historySearch;
       search.setAttribute("aria-label", t.historySearch);
-      let timer = 0;
-      search.addEventListener("input", () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => loadHistory(true), 250);
-      });
+      search.addEventListener("input", paKit.debounce(() => loadHistory(true), 250));
       const list = el("div", "setup-history-list");
       const more = kit.button("setup-button-secondary setup-button-sm setup-history-more", t.historyMore, () => loadHistory(false));
       more.hidden = true;
@@ -725,7 +721,8 @@
       const nodes = [];
       if (page.day !== history.day) {
         history.day = page.day;
-        nodes.push(el("p", "setup-history-day", dayLabel(page.at)));
+        const near = { today: paI18n.t("chat.today"), yesterday: paI18n.t("chat.yesterday") };
+        nodes.push(el("p", "setup-history-day", paKit.dayLabel(page.at * 1000, near)));
       }
       const row = el("div", "setup-history-row");
       const time = new Date(page.at * 1000).toLocaleTimeString(paI18n.locale, { hour: "2-digit", minute: "2-digit" });
@@ -758,17 +755,6 @@
         before.remove();
       }
       if (!history.list.querySelector(".setup-history-row")) loadHistory(true);
-    }
-
-    // Today · Fri, Nov 20, as the chat's day lines read.
-    function dayLabel(at) {
-      const date = new Date(at * 1000);
-      const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-      const back = Math.round((start(new Date()) - start(date)) / 86400000);
-      const year = date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {};
-      const day = date.toLocaleDateString(paI18n.locale, { weekday: "short", month: "short", day: "numeric", ...year });
-      const near = back === 0 ? paI18n.t("chat.today") : back === 1 ? paI18n.t("chat.yesterday") : "";
-      return near ? `${near} · ${day}` : day;
     }
 
     async function loadBrowsing() {

@@ -2,7 +2,7 @@
 // its figure, hops when patted, and now and then brings a card with something
 // it found, or says a line of its own in a bubble. Double-clicked, it hands
 // over the app window and peeks over that window's top edge until the window
-// goes; window.py says when, through petPose.
+// goes; window/pet.py says when, through petPose.
 //
 // It moves by its motion engine below: named actions, each a short clip of
 // Web Animations that starts and ends in the rest pose, played when something
@@ -26,7 +26,7 @@ const actor = pet.querySelector(".actor");
 const figureBox = document.getElementById("figure");
 const cardBox = document.getElementById("card");
 const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
-// How fast it walks, and trots: CSS px every 30 ms (window.py).
+// How fast it walks, and trots: CSS px every 30 ms (window/petmoves.py).
 const STEP_PX = 1.1;
 const TROT_PX = 2.2;
 // The figure's box.
@@ -35,7 +35,7 @@ const BOX = [160, 190];
 // nothing it does (a hop, arms up, a lean while carried, what it holds) is
 // cut at the window's edge; the window takes the pointer there only while it
 // moves (room). The figure's 200 by 214 is at the window's bottom; 64 more above it hold
-// its dial and the line of what it is doing (PET_SIZE in window.py, petdial.js, petline.js).
+// its dial and the line of what it is doing (PET_SIZE in window/pet.py, petdial.js, petline.js).
 const PAD = [20, 24];
 
 const between = (low, high) => low + Math.random() * (high - low);

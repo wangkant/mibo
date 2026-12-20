@@ -1,7 +1,7 @@
 "use strict";
 // The browser inside the app window: its one bar, in the window's title bar over the page (as compact browsers
 // lay it: the tabs, the tab in front being the address, and the buttons), and the space under it, where
-// window.py lays the site's own WebView (window/browser.py). The site never runs in this page and never sees its token.
+// window/browser.py lays the site's own WebView. The site never runs in this page and never sees its token.
 // The conversation stays beside the page: the chat on screen, as it is (chat.js), in a column at the page's
 // left, so the chat keeps the middle of the window and the page comes at its right, where the person watches
 // the character work in it. A window too narrow for both
@@ -15,33 +15,32 @@
 // step as it happens, a sign-in it waits on, and how it ended (browserun.js), while a step that needs their yes is
 // asked in the chat itself; a border round the page says whose it is.
 (() => {
+  const { I, el, button: press, svg, hostOf, pressHeaders, debounce } = window.paKit;
   const ICONS = {
     back: '<path d="M15 18l-6-6 6-6" />',
     forward: '<path d="M9 18l6-6-6-6" />',
     reload: '<path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" /><path d="M20 3.5v5h-5" />',
-    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
+    stop: I.square,
     close: '<path d="M6 6l12 12M18 6 6 18" />',
-    minimize: '<path d="M6 18h12" />',
+    minimize: I.minimize,
     // The chat beside the page: a window with its left column marked.
     beside: '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9.5 4v16" /><path d="M5.5 9H7M5.5 12H7" />',
     // The page behind the chip, and its sound: playing, or muted.
     page: '<rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" />',
     sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />',
     muted: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" />',
-    plus: '<path d="M12 6v12M6 12h12" />',
+    plus: I.add,
     // The address field: a search, a site, a site reached without encryption.
-    search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
-    globe: window.paKit.I.globe,
+    search: I.search,
+    globe: I.globe,
     warn: '<path d="M12 4 21 19.5H3z" /><path d="M12 10v4.5M12 17.2v.3" />',
   };
   const say = (key) => paI18n.words("browse")[key];
-  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  // app.js has kept these from the fragment by now.
-  const token = sessionStorage.getItem("mibo-setup-token") || "";
-  const frameKey = sessionStorage.getItem("mibo-frame") || "";
+  const glyph = (name) => svg(ICONS[name], "");
   const stage = document.querySelector(".stage");
   const chatView = document.getElementById("chat-view");
-  if (!frameKey || !stage) return;
+  // app.js has kept the window's key from the fragment by now.
+  if (!window.paKit.frame() || !stage) return;
   // The widths the chat and the page share, CSS px. A site laid out for a desktop wants PAGE_WIDE, which the window
   // grows to give it (window/paneplace.py). The chat beside it is BESIDE wide (browse.css) until the page has that, then
   // takes what is left up to BESIDE_MOST, where its lines are long enough, and the page has the rest. PAGE_LEAST is
@@ -55,21 +54,14 @@
   const BAR_LEAST = 480;
   const besideIn = (space) => Math.min(Math.max(space - PAGE_WIDE, BESIDE), BESIDE_MOST);
 
-  const HEADERS = { "Content-Type": "application/json", "X-Mibo-Setup-Token": token,
-    "X-Mibo-Window": frameKey };
+  // Every press carries the window's key, and comes back as the Response (browserun.js reads a card's answer).
   function post(path, body) {
     return fetch(`/api/${path}`, {
       method: "POST",
-      headers: HEADERS,
+      headers: pressHeaders(),
       body: JSON.stringify(body),
       credentials: "same-origin",
     }).catch(() => {});
-  }
-  function el(tag, className = "", text = "") {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
   }
 
   const pane = el("section", "browse");
@@ -152,7 +144,7 @@
     // Enter before the answer comes opens what is typed.
     active = 0;
     if (!text) return close();
-    const answer = await fetch(`/api/browser/suggest?q=${encodeURIComponent(text)}`, { headers: HEADERS, credentials: "same-origin" })
+    const answer = await fetch(`/api/browser/suggest?q=${encodeURIComponent(text)}`, { headers: pressHeaders(), credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null)).catch(() => null);
     if (mine !== asked || !answer || document.activeElement !== address) return;
     // In private mode nothing read before is shown.
@@ -165,7 +157,7 @@
     const node = el("div", "browse-option");
     node.id = `browse-option-${n}`;
     node.setAttribute("role", "option");
-    node.innerHTML = svg(row.go ? (row.search ? "search" : "globe") : "page");
+    node.append(glyph(row.go ? (row.search ? "search" : "globe") : "page"));
     const words = el("span", "browse-option-words");
     const main = row.go ? (row.search ? row.text : bare(row.url)) : row.title || bare(row.url);
     words.append(el("span", "browse-option-main", main),
@@ -222,20 +214,17 @@
     } catch {
       // No page yet: the field shows its hint.
     }
-    const host = url ? url.hostname.replace(/^www\./, "") : "";
+    const host = hostOf(page.url);
     whereHost.textContent = host;
     whereTitle.textContent = page.title && page.title !== host ? page.title : "";
     field.title = page.title ? `${page.title}\n${page.url}` : page.url;
     mark.hidden = !(url?.protocol === "http:" && !LOCAL.test(url.hostname));
-    mark.innerHTML = svg("warn");
-    mark.append(el("span", "", say("notSecure")));
+    mark.replaceChildren(glyph("warn"), el("span", "", say("notSecure")));
     mark.title = say("notSecureTitle");
   }
   const buttons = {};
   function button(name) {
-    const node = el("button", `browse-btn browse-${name}`);
-    node.type = "button";
-    node.addEventListener("click", () => {
+    const node = press(`browse-btn browse-${name}`, "", () => {
       const action = name === "reload" && pane.classList.contains("loading") ? "stop" : name;
       if (action === "minimize") return hide();
       if (action === "beside") return toggleBeside();
@@ -246,7 +235,7 @@
     return node;
   }
   function icon(node, name) {
-    node.innerHTML = svg(name);
+    node.replaceChildren(glyph(name));
     node.title = say(name);
     node.setAttribute("aria-label", say(name));
   }
@@ -260,7 +249,7 @@
   const zoomTag = el("span", "browse-zoom");
   zoomTag.hidden = true;
   field.append(zoomTag);
-  let zoomTimer = null;
+  const hideZoom = debounce(() => (zoomTag.hidden = true), 1500);
   // One row: back, forward, reload, the tabs (the one in front is the field), the run, the sound, the chat, ···,
   // Minimize and close. It lies in the window's title bar, which shows nothing else over the page.
   bar.hidden = true;
@@ -284,7 +273,7 @@
   const modeSelect = el("select", "pa-select browse-mode");
   for (const value of ["off", "read", "auto"]) modeSelect.append(new Option("", value));
   modeSelect.addEventListener("change", () => post("browser/acting", { area: "browser", mode: modeSelect.value }));
-  fetch("/api/browser/acting", { headers: HEADERS, credentials: "same-origin" })
+  fetch("/api/browser/acting", { headers: pressHeaders(), credentials: "same-origin" })
     .then((response) => response.json())
     .then((data) => {
       modeSelect.value = data.modes.browser;
@@ -307,10 +296,8 @@
   // The chat on screen, when one is (Settings has the stage otherwise).
   const chatNow = () => (chatView.hidden ? null : chatView.querySelector(":scope > .chat:not([hidden])"));
   function textButton(className, text, click, title = "") {
-    const node = el("button", className, text);
-    node.type = "button";
+    const node = press(className, text, click);
     if (title) node.title = title;
-    node.addEventListener("click", click);
     return node;
   }
   // Continue: sent as the person's own message in the chat beside the page (what they typed there, else the
@@ -362,18 +349,18 @@
         context = true;
         drawContext();
       }, say("contextAddTitle"));
-      add.insertAdjacentHTML("afterbegin", svg("plus"));
+      add.prepend(glyph("plus"));
       return contextRow.replaceChildren(add, modeSelect);
     }
     const chip = el("span", "browse-context-chip");
     chip.title = `${say("context")}\n${page.url}`;
-    chip.innerHTML = svg("page");
+    chip.append(glyph("page"));
     chip.append(el("span", "", page.title || (page.url ? new URL(page.url).hostname : "")));
     const out = textButton("browse-context-x", "", () => {
       context = false;
       drawContext();
     }, say("contextOff"));
-    out.innerHTML = svg("close");
+    out.append(glyph("close"));
     out.setAttribute("aria-label", say("contextOff"));
     chip.append(out);
     contextRow.replaceChildren(chip, modeSelect);
@@ -435,15 +422,9 @@
   // open, it offers the page open last.
   const chip = el("div", "browse-return");
   chip.hidden = true;
-  const chipMute = el("button", "browse-btn browse-sound");
-  chipMute.type = "button";
-  chipMute.addEventListener("click", () => post("browser/do", { action: "mute" }));
-  const chipGo = el("button", "browse-return-go");
-  chipGo.type = "button";
-  chipGo.addEventListener("click", () => (kept ? post("browser/go", { text: kept.url }) : show()));
-  const chipClose = el("button", "browse-btn browse-return-close");
-  chipClose.type = "button";
-  chipClose.addEventListener("click", () => {
+  const chipMute = press("browse-btn browse-sound", "", () => post("browser/do", { action: "mute" }));
+  const chipGo = press("browse-return-go", "", () => (kept ? post("browser/go", { text: kept.url }) : show()));
+  const chipClose = press("browse-btn browse-return-close", "", () => {
     shut();
     post("browser/do", { action: "close" });
   });
@@ -458,8 +439,7 @@
     chip.hidden = !(kept || (holding && pane.hidden));
     const shown = kept || page;
     const name = shown.title || (shown.url ? new URL(shown.url).hostname : "");
-    chipGo.innerHTML = svg("page");
-    chipGo.append(el("span", "", kept ? say("reopen").replace("{title}", name) : name));
+    chipGo.replaceChildren(glyph("page"), el("span", "", kept ? say("reopen").replace("{title}", name) : name));
     chipGo.title = `${say(kept ? "reopenTitle" : "return")}\n${shown.url}`;
     chipMute.hidden = Boolean(kept) || !(sound.playing || sound.muted);
     icon(chipClose, "close");
@@ -467,7 +447,7 @@
   // The speaker, in the bar and on the chip, while the page plays sound or is muted.
   function drawSound() {
     for (const node of [buttons.mute, chipMute]) {
-      node.innerHTML = svg(sound.muted ? "muted" : "sound");
+      node.replaceChildren(glyph(sound.muted ? "muted" : "sound"));
       node.title = say(sound.muted ? "unmute" : "mute");
       node.setAttribute("aria-label", node.title);
       node.setAttribute("aria-pressed", String(sound.muted));
@@ -505,7 +485,7 @@
 
   function words() {
     for (const name of ["back", "forward", "minimize", "close"]) icon(buttons[name], name);
-    buttons.beside.innerHTML = svg("beside");
+    buttons.beside.replaceChildren(glyph("beside"));
     drawPrivate(pane.classList.contains("private"));
     icon(buttons.reload, pane.classList.contains("loading") ? "stop" : "reload");
     address.setAttribute("aria-label", say("address"));
@@ -565,7 +545,7 @@
     drawChip();
   }
 
-  // window.py: what the bar shows, and whether the pane is open.
+  // window/browser.py: what the bar shows, and whether the pane is open.
   window.paBrowse = (state) => {
     if (state.open === false) return shut();
     if ("url" in state) page = { url: state.url, title: state.title || "" };
@@ -596,8 +576,7 @@
       zoomTag.textContent = `${state.zoom}%`;
       if (state.zoom_show) {
         zoomTag.hidden = false;
-        clearTimeout(zoomTimer);
-        zoomTimer = setTimeout(() => (zoomTag.hidden = true), 1500);
+        hideZoom();
       }
     }
     if ("operating" in state) showOp(state.operating);
@@ -614,7 +593,7 @@
     wanted = true;
     setTimeout(layout);
   }, true);
-  // A player full screen (window.py makes it the whole monitor) whose card is hidden, another chat
+  // A player full screen (window/fullscreen.py makes it the whole monitor) whose card is hidden, another chat
   // or page shown, gives full screen up: the window comes back and nothing is left over the page.
   document.addEventListener("fullscreenchange", () => {
     const full = document.fullscreenElement;

@@ -19,60 +19,34 @@
   // Below this width the sidebar is a rail of icons; opened, it lies over the page.
   const NARROW = matchMedia("(max-width: 999.98px)");
 
-  // The token and the window's key come once in the fragment.
+  // The token and the window's key come once in the fragment; the kit reads them from this tab's storage.
   const fragment = new URLSearchParams(location.hash.slice(1));
-  const token = fragment.get("token") || sessionStorage.getItem("mibo-setup-token") || "";
-  const frameKey = fragment.get("frame") || sessionStorage.getItem("mibo-frame") || "";
-  if (fragment.has("frame")) sessionStorage.setItem("mibo-frame", frameKey);
-  if (fragment.has("token")) sessionStorage.setItem("mibo-setup-token", token);
+  if (fragment.get("frame")) sessionStorage.setItem("mibo-frame", fragment.get("frame"));
+  if (fragment.get("token")) sessionStorage.setItem("mibo-setup-token", fragment.get("token"));
   if (fragment.has("token") || fragment.has("frame")) history.replaceState(null, "", location.pathname);
-  // A cross-site request cannot add this header.
-  const authHeaders = () => ({ "X-Mibo-Setup-Token": token });
+  const { el, button, svg, file } = window.paKit;
+  const frameKey = window.paKit.frame();
 
-  // `keepalive`: the request still goes out while the page closes.
-  // A Blob body (a picture) goes as it is.
+  // Settings › Privacy & security widens what the character may do, About starts an update, and an agent's
+  // instructions are written, only from this window's own page.
+  const OWN = new Set(["window", "shell", "programs", "runtime/update", "agents"]);
+  // `keepalive`: the request still goes out while the page closes. A Blob body (a picture) goes as it is.
   // `signal`: an AbortSignal that ends the wait (a chat reply's stop button).
-  async function api(path, body, { keepalive = false, signal } = {}) {
-    const raw = body instanceof Blob;
-    const response = await fetch(`/api/${path}`, {
-      keepalive,
-      signal,
-      method: body === undefined ? "GET" : "POST",
-      headers: {
-        "Content-Type": raw ? "application/octet-stream" : "application/json",
-        ...authHeaders(),
-        // Settings › Privacy & security widens what the character may do, About starts an update, and an agent's
-        // instructions are written, only from this window's own page.
-        ...(frameKey && (path === "window" || path === "shell" || path === "programs" || path === "runtime/update"
-          || path === "agents" || path.startsWith("agents/"))
-          ? { "X-Mibo-Window": frameKey } : {}),
-      },
-      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-      credentials: "same-origin",
-    });
-    const value = await response.json().catch(() => ({}));
-    if (!response.ok || value.error) throw new Error(value.error || value.detail || "generic");
-    return value;
-  }
+  const api = (path, body, options = {}) =>
+    window.paKit.api(path, body, { ...options, own: OWN.has(path) || path.startsWith("agents/") });
 
   // A picture behind the API needs the page's token, which an <img> cannot send: it comes as a blob.
-  async function picture(path) {
-    const response = await fetch(path, { headers: authHeaders(), credentials: "same-origin" });
-    if (!response.ok) throw new Error("picture_gone");
-    return URL.createObjectURL(await response.blob());
-  }
+  const picture = (path) =>
+    file(path, "blob").then(
+      (blob) => URL.createObjectURL(blob),
+      (error) => {
+        throw error.message === "file_gone" ? new Error("picture_gone") : error;
+      },
+    );
   // A file behind the API as its bytes: a 3D model, drawn once for its face (characters.js).
-  async function bytes(path) {
-    const response = await fetch(path, { headers: authHeaders(), credentials: "same-origin" });
-    if (!response.ok) throw new Error("file_gone");
-    return response.arrayBuffer();
-  }
+  const bytes = (path) => file(path, "arrayBuffer");
   // A text file attached to a message, the same way.
-  async function attachedText(path) {
-    const response = await fetch(path, { headers: authHeaders(), credentials: "same-origin" });
-    if (!response.ok) throw new Error("file_gone");
-    return response.text();
-  }
+  const attachedText = (path) => file(path, "text");
 
   // Remembered in this browser only: a lost value costs a dot or an open sidebar, nothing more.
   function stored(key) {
@@ -396,7 +370,7 @@
   // The bar names a plain chat on the column's left edge, renamed by a click; the main chat
   // is named by the sidebar's card, Settings by its own page, so the bar stays empty for them.
   const PENCIL =
-    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></svg>';
+    '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>';
   function renderTitle() {
     const bar = $("page-title");
     if (bar.querySelector("input")) return;
@@ -406,15 +380,12 @@
     if (!chat && !agent) return bar.replaceChildren();
     let name = bar.querySelector(".titlebar-title");
     if (!name) {
-      name = document.createElement("button");
-      name.type = "button";
-      name.className = "titlebar-title";
-      name.innerHTML = `<span></span>${PENCIL}`;
-      name.addEventListener("click", () => {
+      name = button("titlebar-title", "", () => {
         const own = agentOf(current.chat);
         if (own) sideAgents.rename(own.id, name);
         else sideChats.rename(current.chat, "bar");
       });
+      name.append(el("span"), svg(PENCIL));
       bar.replaceChildren(name);
     }
     const shown = agent ? agent.name : sideChats.titleOf(chat);
@@ -427,28 +398,15 @@
   // One question in the middle of the window before something that cannot be undone: true on its yes. With
   // `also`, a tick for a further step, unticked: its yes is { also } with the tick's state.
   function confirmBox({ title, text = "", ok, also = "" }) {
-    const box = document.createElement("dialog");
-    box.className = "confirm";
-    const words = document.createElement("h2");
-    words.className = "confirm-title";
-    words.textContent = title;
-    const note = document.createElement("p");
-    note.className = "confirm-text";
-    note.textContent = text;
+    const box = el("dialog", "confirm");
+    const words = el("h2", "confirm-title", title);
+    const note = el("p", "confirm-text", text);
     note.hidden = !text;
-    const actions = document.createElement("div");
-    actions.className = "confirm-actions";
-    for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], ["confirm-btn confirm-ok", ok, "ok"]]) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = cls;
-      button.textContent = label;
-      button.addEventListener("click", () => box.close(answer));
-      actions.append(button);
-    }
-    const tick = document.createElement("label");
-    tick.className = "confirm-also";
-    const check = document.createElement("input");
+    const actions = el("div", "confirm-actions");
+    for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], ["confirm-btn confirm-ok", ok, "ok"]])
+      actions.append(button(cls, label, () => box.close(answer)));
+    const tick = el("label", "confirm-also");
+    const check = el("input");
     check.type = "checkbox";
     tick.append(check, also);
     tick.hidden = !also;

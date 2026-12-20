@@ -6,33 +6,26 @@
 // here the run only says it waits. browse.js mounts it, sets `op` as it is told and draws it with the rest of the
 // pane.
 window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
+  const { I, el, svg, button: press } = window.paKit;
   const ICONS = {
-    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
+    stop: I.square,
     // A step's mark: done, failed, stopped or cancelled.
     done: '<path d="M5 12.5l4.5 4.5L19 7.5" />',
-    failed: '<path d="M7 7l10 10M17 7 7 17" />',
+    failed: I.cross,
     stopped: '<path d="M7 12h10" />',
   };
   // A sign-in's look (browse.css .browse-ask): an icon, what the site asks, one faint line, its buttons.
   const CARD_ICONS = {
-    ask: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.2v.3" />',
+    ask: I.ask,
     key: '<circle cx="8" cy="15" r="4" /><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2" />',
   };
   // The ends after which the page is the person's until they say to go on (paneop.THEIRS).
   const THEIRS = ["handover", "asked", "paused", "cap", "waiting"];
   const col = () => paI18n.words("browse").col;
-  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  function el(tag, className = "", text = "") {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  }
+  const glyph = (name) => svg(ICONS[name], "");
   function button(className, text, run, title = "") {
-    const node = el("button", className, text);
-    node.type = "button";
+    const node = press(className, text, run);
     if (title) node.title = title;
-    node.addEventListener("click", run);
     return node;
   }
 
@@ -45,7 +38,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
   const pillStep = el("span", "browse-run-step");
   pillOpen.append(el("span", "browse-run-dot"), pillMode, pillStep);
   const pillStop = button("browse-btn browse-run-stop", "", () => post("browser/do", { action: "op_stop" }));
-  pillStop.innerHTML = svg("stop");
+  pillStop.append(glyph("stop"));
   pill.append(pillOpen, pillStop);
 
   // In the chat's box: its state, a sign-in waiting on the person, the steps, how it ended.
@@ -103,8 +96,8 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     const state = acts.at(-1).state;
     const node = el("li", `browse-step is-${state}`);
     const mark = el("span", "browse-step-mark");
-    if (ICONS[state]) mark.innerHTML = svg(state);
-    if (state === "cancelled") mark.innerHTML = svg("stopped");
+    if (ICONS[state]) mark.replaceChildren(glyph(state));
+    if (state === "cancelled") mark.replaceChildren(glyph("stopped"));
     const words = el("div", "browse-step-words");
     if (row.acts) words.append(el("span", "", row.note));
     for (const act of acts) {
@@ -117,7 +110,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
   function cardHead(icon, title, meta) {
     const head = el("div", "browse-ask-head");
     const tile = el("span", "browse-ask-icon");
-    tile.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${CARD_ICONS[icon]}</svg>`;
+    tile.append(svg(CARD_ICONS[icon]));
     const text = el("div", "browse-ask-words");
     text.append(el("p", "browse-ask-title", title));
     if (meta) text.append(el("p", "browse-ask-meta", meta));

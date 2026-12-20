@@ -444,14 +444,10 @@
     flashLine.setAttribute("role", "status");
     marketPane.append(controls, marketError, retry, grid, detail, flashLine);
 
-    let typing = null;
-    search.addEventListener("input", () => {
-      clearTimeout(typing);
-      typing = setTimeout(() => {
-        query.text = search.value.trim();
-        renderGrid();
-      }, 120);
-    });
+    search.addEventListener("input", paKit.debounce(() => {
+      query.text = search.value.trim();
+      renderGrid();
+    }, 120));
     sort.addEventListener("change", () => {
       query.sort = sort.value;
       renderGrid();

@@ -14,29 +14,13 @@
 // It needs characters.css and app.js's ctx (api, bodyOf, picture, bytes, setFigure, refreshFigure, changed).
 window.paCharacters = (() => {
   const CUSTOM = "custom";
-  const SVG = "http://www.w3.org/2000/svg";
   const TICK = "M5 12.5l4.2 4.2L19 7";
   const PLUS = "M12 5v14M5 12h14";
   const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z";
   // VRMC_vrm-1.0 meta.md: the terms a model's file leaves out are these.
   const VRM_ONE = { commercialUsage: "personalNonProfit", modification: "prohibited", creditNotation: "required" };
 
-  function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-  function icon(d, cls) {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("class", cls);
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", d);
-    svg.append(path);
-    return svg;
-  }
+  const { el, strokes } = paKit;
 
   function mount(node, ctx, options = {}) {
     const t = paI18n.words("characters");
@@ -115,9 +99,9 @@ window.paCharacters = (() => {
       const stage = el("span", "pac-stage");
       if (figureKey) stage.append(ctx.bodyOf(figureKey, "pac-figure"));
       else if (extra) stage.append(extra);
-      else stage.append(icon(PLUS, "pac-plus"));
+      else stage.append(strokes(PLUS, "pac-plus"));
       button.append(stage, el("span", "pac-name", name), el("span", "pac-line", busy === key ? t.choosing : line));
-      button.append(icon(TICK, "pac-tick"));
+      button.append(strokes(TICK, "pac-tick"));
       return button;
     }
 
@@ -157,7 +141,7 @@ window.paCharacters = (() => {
         pencil.title = t.edit;
         pencil.setAttribute("aria-label", t.edit);
         pencil.disabled = Boolean(busy);
-        pencil.append(icon(PENCIL, "pac-edit-icon"));
+        pencil.append(strokes(PENCIL, "pac-edit-icon"));
         pencil.addEventListener("click", open);
         wrap.append(pencil);
       }
@@ -203,10 +187,8 @@ window.paCharacters = (() => {
       if (meta.license) {
         const licence = el("span", "pac-help", `${t.modelLicence} `);
         if (meta.licenseLink) {
-          const link = el("a", "pac-link", meta.license);
-          link.href = meta.licenseLink;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
+          const link = paKit.anchor(meta.licenseLink, "pac-link");
+          link.textContent = meta.license;
           licence.append(link);
         } else licence.append(meta.license);
         about.append(licence);

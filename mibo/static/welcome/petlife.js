@@ -2,7 +2,7 @@
 // figure it is (pet.js).
 
 // How often it asks what the character is doing, which figure it is, and
-// whether there is a line to say: window.py tells it at once of a line to
+// whether there is a line to say: window/pet.py tells it at once of a line to
 // say, and of a new figure (petLook, petFigure).
 const LOOK_MS = 60000;
 // Coming back into sight (pet.css).
@@ -77,9 +77,9 @@ function liveOff() {
   still();
 }
 
-// ---- where it is, as window.py says: it ducks out of sight below its
+// ---- where it is, as window/pet.py says: it ducks out of sight below its
 // window's bottom, which is the taskbar's edge on the ground and the app
-// window's top edge while it peeks, and comes back up. Called by window.py,
+// window's top edge while it peeks, and comes back up. Called by window/pet.py,
 // which waits for nothing here.
 async function rise() {
   pet.classList.remove("rise");
@@ -103,7 +103,7 @@ function petPose(name) {
 }
 
 // ---- out of sight while a game or something full screen is in front:
-// window.py ducks it and hides its window (petQuiet), and brings it back up
+// window/pet.py ducks it and hides its window (petQuiet), and brings it back up
 // after. While hushed, or while its page is hidden, nothing runs: no timers,
 // nothing asked of the service, nothing moving.
 let hushed = false;
@@ -194,7 +194,7 @@ async function drawing(key) {
   return { node, shape };
 }
 
-// Called by window.py when the figure may have changed, and when it wakes.
+// Called by window/pet.py when the figure may have changed, and when it wakes.
 function petFigure() {
   figure = "";
   return showFigure();

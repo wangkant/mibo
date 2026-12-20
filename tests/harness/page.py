@@ -117,6 +117,9 @@ _BUDGET = {name: int(re.search(rf"^const {name} = (\d+);", (welcome.ASSETS / "vr
 # [own choice] Half the budget: the probe draws less than a model does, so a machine whose frames come near the
 # budget is skipped rather than left to fall back in some runs and not others.
 FRAMES_MOST_MS = _BUDGET["SLOW_MS"] / 2
+# How long after coming to the front the window lets a focused button go (app.js).
+GUARD_MS = int(re.search(r"performance\.now\(\) - arrived < (\d+)",
+                         (welcome.ASSETS / "app.js").read_text(encoding="utf-8")).group(1))
 # Whether this machine's headless browser gives a WebGL 2 context, and the median gap between its frames timed as the
 # renderer times them, on a canvas of the renderer's size (BOX) drawn each frame and let go after. Marked `probe`, so
 # a test counting the page's contexts can leave it out.
@@ -256,6 +259,14 @@ class Page:
         box = self.page.locator(".chat-input:visible")
         box.fill(text)
         box.press("Enter")
+
+    def in_front(self) -> None:
+        """The window has come to the front and held it past GUARD_MS, so a button keeps the focus it is given."""
+        self.page.locator(".chat-input:visible").first.click()
+        since = self.page.evaluate("performance.now()")
+        # The margin covers the window's focus event landing a moment after the click returns.
+        self.page.wait_for_function("({ since, wait }) => performance.now() - since > wait",
+                                    arg={"since": since, "wait": GUARD_MS + 50})
 
     def calls(self) -> list[list]:
         """The calls the pet's page made on its window's bridge, in order: [name, *arguments]."""

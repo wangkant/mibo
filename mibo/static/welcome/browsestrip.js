@@ -5,13 +5,14 @@
 // the run's sign-in cards (browse.css .browse-ask). window/browser.py keeps what each tab asked and tells the first of the
 // tab in front; nothing a site asks is granted but by a press here. browse.js mounts it and hands it what it is told.
 window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
+  const { I, el, svg, button: press } = window.paKit;
   const ICONS = {
     camera: '<path d="M3.5 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z" /><path d="M15.5 10.5 20.5 7.5v9l-5-3" />',
     microphone: '<rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />',
     geolocation: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" />',
     clipboard: '<rect x="5.5" y="5" width="13" height="15.5" rx="2" /><path d="M9 5V3.5h6V5" />',
-    ask: '<circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.2v.3" />',
-    app: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
+    ask: I.ask,
+    app: I.external,
     popup: '<rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="M3.5 9h17" /><path d="M9.5 12.5l5 5M14.5 12.5l-5 5" />',
   };
   // The buttons of each kind, as the page's data-act and what window/browser.py is told.
@@ -21,12 +22,6 @@ window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
     popup: [["open", "pa-btn-primary", "allow_once"], ["close", "pa-btn-secondary", "refuse"]],
   };
   const words = () => paI18n.words("browse").prompt;
-  function el(tag, className = "", text = "") {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text) node.textContent = text;
-    return node;
-  }
   const strip = el("div", "browse-ask browse-prompt browse-over");
   strip.setAttribute("role", "dialog");
   strip.setAttribute("aria-live", "polite");
@@ -51,20 +46,18 @@ window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
     }
     const head = el("div", "browse-ask-head");
     const tile = el("span", "browse-ask-icon");
-    tile.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+    tile.append(svg(ICONS[icon]));
     const text = el("div", "browse-ask-words");
     text.append(el("p", "browse-ask-title", title));
     if (meta) text.append(el("p", "browse-ask-meta", meta));
     head.append(tile, text);
     const row = el("div", "browse-ask-buttons");
     for (const [act, look, action] of BUTTONS[prompt.kind]) {
-      const button = el("button", `pa-btn ${look} pa-btn-sm`, said[act]);
-      button.type = "button";
-      button.dataset.act = act;
-      button.addEventListener("click", () => {
+      const button = press(`pa-btn ${look} pa-btn-sm`, said[act], () => {
         for (const other of row.querySelectorAll("button")) other.disabled = true;
         post("browser/do", { action, tab: prompt.id });
       });
+      button.dataset.act = act;
       row.append(button);
     }
     strip.replaceChildren(head, row);
