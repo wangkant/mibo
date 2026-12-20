@@ -16,12 +16,8 @@ ROOM_SHAPE = 1.6
 
 def roomed(form: tuple[int, int], wide: int, least: int, area: tuple[int, int],
            kept: tuple[int, int] | None) -> tuple[int, int]:
-    """The size a window of size `form` takes for a page on a screen whose work area is `area`, all in form px.
-    `wide` is what the page asks for (the sidebar, the chat, a site at the width a desktop layout wants) and
-    `least` what keeps the chat beside the page at all: by itself the window takes ROOM_SHARE of the screen, more
-    where the three columns need it, and once widened a page's shape. `kept`, the size the person gave it with a
-    site in front, is used instead of the page's, but no narrower than `least`: a size kept while the sidebar still
-    folded for a page would put the chat away. Never smaller than it is, never past the screen by growing."""
+    """The size, in form px, a window of size `form` takes on work area `area`: `kept` (no narrower than `least`),
+    else `wide` up to ROOM_SHARE of the screen or `least`; never smaller than it is nor grown past the screen."""
     width = max(kept[0], least) if kept else min(wide, max(round(area[0] * ROOM_SHARE), least))
     width = max(form[0], min(width, area[0]))
     high = kept[1] if kept else round(width / ROOM_SHAPE) if width > form[0] else form[1]

@@ -89,12 +89,8 @@ def _host(url: str) -> str:
 
 
 def thinking_off(payload: dict, url: str, takes_thinking, lowest: str = "") -> dict:
-    """Ask the model behind `url` to skip hidden reasoning, in the spellings
-    that endpoint accepts. `takes_thinking` is what is known of it and
-    DeepSeek's `thinking` switch; None sends the switch to find out, so only
-    a caller that survives its refusal (`ModelClient.post`) passes None. `lowest` is
-    the effort that lowers a model with no switch (modelcatalog.lowest_effort). A model with no off switch is sent
-    none (dialects.always_thinks); a host with a row (dialects.py) gets its own switch."""
+    """Ask the model behind `url` to skip hidden reasoning in the spellings it accepts; a model with no off switch is
+    sent none. `takes_thinking` None sends the switch to find out, so only a caller that survives its refusal passes it."""
     model = str(payload.get("model") or "")
     if dialects.always_thinks(model, url):
         return payload
@@ -217,15 +213,8 @@ class ProviderError(Exception):
 
 
 def classify_error(e: BaseException) -> str:
-    """Pick a recovery strategy for one failed call.
-
-    Returns:
-      rate_limit    — throttle/overload: cooldown, and the fallback model now
-      transient     — network/timeout/5xx (the SDK has retried it): the fallback model now
-      fatal_auth    — auth/billing: neither retry nor model swap helps; re-raise
-      fatal_request — 4xx request-level: no retry, but a fallback model may work
-    Unknown errors are treated as transient.
-    """
+    """The recovery for a failed call: "rate_limit" (cool down, fallback now), "transient" (fallback now; also anything
+    unknown), "fatal_auth" (re-raise), or "fatal_request" (no retry, but a fallback model may work)."""
     # The status the SDK's error or ProviderError carries; a connection error has none.
     status = getattr(e, "status_code", None)
     msg = _error_text(e)
@@ -449,13 +438,8 @@ class ModelClient:
 
     async def post(self, url: str, key: str, payload: dict, *,
                    timeout: float, retries: int = 0, shown: bool = False) -> dict:
-        """One chat completion through the SDK: the answer's body as a dict, or the SDK's APIStatusError. A 400
-        refusing a field (`thinking`, `max_tokens`, `temperature`, or `reasoning` off) is resent without it, and
-        the endpoint's answer remembered; `retries` is the SDK's own (transport.client). The model's family shapes
-        each request sent and the answer (dialects.py). `shown`: the answer is the reply's, so it is read as it
-        is written (llmstream.py), the person's own turn told its reasoning as it comes; a request refused that way
-        is asked whole, and the endpoint remembered once that is answered. A 400 naming nothing is asked whole once
-        too, and raised as it first came when the whole request is refused as well."""
+        """One chat completion: the body as a dict, or raises the SDK's APIStatusError. A 400 refusing a field is resent
+        without it and remembered; `shown` streams the reply, and a refused stream is asked whole."""
         import openai  # noqa: PLC0415 heavy
 
         model = str(payload.get("model") or "")
@@ -546,14 +530,8 @@ class ModelClient:
 
     async def tool_round(self, system: str, messages: list[dict], model: str,
                          tools: list[dict], *, timeout: float, choice: str = "auto") -> dict | None:
-        """One reply-model call that may call `tools`, with no response_format (with it, models stop calling tools),
-        thinking at the person's effort where the model was measured to think (abilities.reply_effort), and room for
-        the answer from the model's budget (context.budget): the answer's message. A reply's reported prompt tokens
-        feed the count (context.measured). A call that fails is retried and moved to the fallback model as every
-        model call is (`recovered`), and raises when that fails too. None when the endpoint takes no tool calls
-        (`_refuses_tools`) or model spending is paused.
-        `choice` "required": a call must be made, where the endpoint takes it; "none": no call may be, and an
-        endpoint that refuses it is asked without tools."""
+        """One reply-model call that may call `tools`, with no response_format (with it, models stop calling tools): the
+        answer's message; raises once the fallback fails too; None when the endpoint takes no tools or spending is paused."""
         import openai  # noqa: PLC0415 heavy
 
         if spend.paused_for(self, call_purpose.get()):

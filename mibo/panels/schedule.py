@@ -1,27 +1,8 @@
-"""The scheduled tasks panel: the store, the loop that runs what is due, and the endpoints.
-
-The lifespan starts `app.state.schedule.loop()`. It sleeps until the next task is due (at most TICK_S,
-so a moved clock or a changed zone is seen soon) and runs what is due one at a time, oldest first.
-
-A reminder is said into the main chat as the character's line, without a model. A task or a watch is
-a turn of the character in the main chat (character.Character.reply), with `run` set so the turn knows
-it is a run (engine/schedule_tool.py) and takes only what a run nobody watches may use. What it says goes into the main
-chat marked with the task; a watch that finds its condition does not hold says nothing and only its
-record grows.
-
-After the app was closed over a due time, the last time missed runs once, saying when it was due. A due
-time is kept in the store as pending before anything else is done with it, and is recorded as done only
-once what it says is in the main chat: one the app closed on before that is taken up at the next start,
-a reminder said again and a model run run again once, unless a message in the chat already carries that
-task and due time, so nothing is said twice. A run that fails is tried once more RETRY_S later, then
-reported in the chat. Model runs stop at the monthly spending limit (model/spend.py), said once a month.
-
-GET /api/schedule lists the tasks and POST /api/schedule makes one or runs one now, with no page of their own;
-POST /api/schedule/offer answers the card of a task kept off as an offer (one a change in the chat made act or run often, or one an earlier version offered); POST
-/api/schedule/undo takes back what a reply did; POST /api/schedule/tool is the character's tools
-(engine/schedule_tool.py), where a new task that waits for the person is asked about in the chat (safety/cardwait.py) and GET
-/api/schedule/card is its question.
-"""
+"""The scheduled tasks panel: the store, the loop that runs what is due one at a time, oldest first, and the routes.
+A reminder is said in the main chat without a model; a task or watch is a turn of the character there, marked as a run
+nobody watches. A due time is pending until its words are in the chat, so one the app closed on is taken up at the next
+start and nothing is said twice. A failed run that has not acted is tried once more RETRY_S later; model runs stop at
+the monthly spending limit (model/spend.py)."""
 from __future__ import annotations
 
 import asyncio

@@ -1,9 +1,5 @@
-"""Video, music, film, games, books, anime, design and other pastimes.
-
-Every place here answers a visitor without a key or a sign-in: channel and
-site feeds, public charts and store lists, and the open APIs of Bangumi,
-AniList, Open Library and the Art Institute of Chicago.
-"""
+"""Video, music, film, games, books, anime, design and other pastimes: feeds, public charts and open APIs that answer a
+visitor without a key or a sign-in."""
 from __future__ import annotations
 
 import asyncio

@@ -510,13 +510,8 @@ class Memory:
     def _forget_everywhere(self, conv: str, words: list[str], texts: list[str], now: float,
                            replies: Iterable[str] = (), *, chats: bool = True,
                            code: str = "") -> tuple[list[dict], int]:
-        """Forget at once: the store's rows and summary, the profile, the
-        trash and the daily copies; the words stay only as hashes. With
-        `chats`, in every page chat each sentence holding them (turns, recent
-        file, logs) becomes the forgotten mark of the language `code`, and
-        what the page marks in its copies is left for the answer to carry;
-        `replies` are this chat's answers to it, marked whole.
-        Returns (the store rows that went, how many chat lines changed)."""
+        """Forget at once from the store, profile, trash and daily copies, keeping only hashes; with `chats`, each sentence
+        holding the words in every page chat becomes the forgotten mark. Returns (rows that went, chat lines changed)."""
         store = self.person_store
         said = person.forget_hit(words, texts)
         replies = [r for r in replies if r.strip()]

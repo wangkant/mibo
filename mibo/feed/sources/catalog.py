@@ -1,16 +1,6 @@
-"""Every source, and the rounds that read them into the library.
-
-The catalogue is the area modules' `SOURCES` and one source per feed the
-person added themselves (kept in the runtime database's `own_feeds` table,
-store/db.py, with how each source's last read went in `source_reads`). Nobody chooses public sources: each round reads
-every own feed and `weights.ROUND` public sources drawn by what was learned
-(see `weights`), keeps what the library has not seen, each thing marked
-with the source that brought it, and the feed ranks it by the person's taste.
-
-Each round first infers the person's situation again (`situation.infer`) and
-reads through a transport that records which hosts answer, so a source that
-cannot be reached from where the person is stops taking a place in the round.
-"""
+"""Every source (the area modules' `SOURCES` and the person's own feeds), and the rounds that read them into the
+library: every own feed and `weights.ROUND` drawn public sources, keeping what is new. Each round re-infers the
+situation and reads through a recording transport, so an unreachable source stops taking a place."""
 from __future__ import annotations
 
 import asyncio

@@ -1,15 +1,8 @@
 """What the model gave the person (present_files): a card under the reply for each file, kept in their library.
 
-As Claude.ai's present_files shows the person the files the model made, and only those, while the code it ran to
-make them stays in its container (support.claude.com, Create and edit files with Claude), and as ChatGPT Work keeps
-the files it made in its Library (latent.space, Unpacking ChatGPT Work): a file presented from the chat's scratch
-folder is copied into the home's library, so it outlives that folder (scratch.KEPT_S) and later changes there; one in
-the person's own folders is shown where it is. The app writes the library and the file tools read its copies; no
-command reaches it (grants.Places.blocked, and the home's guard as it runs).
-
-library/turns/<turn>.json lists a turn's files, [{"name", "path", "source", "kept"}], `kept` for a copy here; the
-copies are library/files/<turn>/<name>. A chat's go with it when it is deleted (`forget`).
-"""
+A file from the chat's scratch folder is copied to library/files/<turn>/<name>, so it outlives that folder; one in the
+person's folders is shown in place. library/turns/<turn>.json lists [{"name", "path", "source", "kept"}]. No command
+reaches the library; a chat's files go with it (`forget`)."""
 from __future__ import annotations
 
 import json

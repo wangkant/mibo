@@ -180,12 +180,8 @@ def importance_part(imp) -> float:
 
 
 def retention(imp, last_s, now: float, times: int = 1) -> float:
-    """How much a remembered item is worth keeping, by ChatGPT's two factors, "how recent a detail is" and how often it
-    comes up (help.openai.com, Memory FAQ, as archived 2026-02-25), on MemoryBank's forgetting curve (arXiv
-    2305.10250): its importance, plus what is retained of it since it was last said, which fades the slower the more
-    `times` it was said. The two parts weigh alike, as Generative Agents weighs its parts ("all alphas are set to 1",
-    arXiv 2304.03442); relevance, their third, needs a message and ranks recall (`retrieval_scores`), not what is kept.
-    Missing fields are 3 and 0."""
+    """How much a remembered item is worth keeping: importance plus MemoryBank's forgetting curve (arXiv 2305.10250),
+    slower the more `times` it was said, weighed alike as in Generative Agents (arXiv 2304.03442). Missing: 3 and 0."""
     try:
         last = float(last_s or 0.0)
     except (TypeError, ValueError):

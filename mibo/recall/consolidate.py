@@ -1,28 +1,7 @@
-"""The fold: the one writer of what is known about the person (person.py).
-
-A judge-model call reads the page chats' new lines with the facts and plans
-already kept, once the talk has gone quiet for a few minutes (or after many
-lines, or once a day), and answers with what to add, update or end (mem0's
-operations against the kept entries), the plans, the summary and the topics.
-Nothing is overwritten: a new value leaves the old fact as past, and a
-preference the person wrote themselves is never changed. The request asks for
-facts in the language of their lines, as mem0's extraction does, with examples
-in the chat's language, and for the words of theirs each fact comes from; what
-came back not in the words of their lines is asked for once more while the
-day's calls allow, and the first answer stays wherever the second is not said.
-Days are the model's: it writes the date of a day they name (YYYY-MM-DD),
-counted from the day of the line, as a model resolves dates with the date in
-its context. Each operation is checked on its own
-against the line of theirs that holds its quote (else the lines it cites) and
-fails closed; an unusable answer changes nothing and is tried again later.
-What the person writes on the memory page is filed by the same call and the
-same checks (`_file_items`), as mem0's add infers its memories.
-
-Once a day, with every line read, one more call tidies the kept facts alone,
-off the reply's path as Letta's sleep-time agents reorganise memory while the
-person is away (arXiv 2504.13171) (`_tidy_person`): those that say one thing or
-are about one thing become one, the background's too, and one that a fact said
-later makes untrue ends. It adds nothing and each op is checked in code."""
+"""The fold, the one writer of what is known about the person: a judge-model call reads the chats' new lines once the
+talk goes quiet and answers with mem0-style add, update and end operations, plans, summary and topics. Nothing is
+overwritten, a preference they wrote is never changed, and each operation is checked against the line holding its
+quote and fails closed. Once a day one more call tidies the kept facts alone (`_tidy_person`); it adds nothing."""
 from __future__ import annotations
 
 import asyncio
@@ -723,12 +702,8 @@ class Consolidation:
         return "tidy"
 
     def _tidy_facts(self, store) -> list[dict]:
-        """The held facts one tidy is shown, the background's too, so one that gave way for room can become one with
-        what was said since: all of them while they fit PERSON_ALL_FACTS; else, while they fit, each fact said since
-        the last tidy, the last said first, with the PERSON_SIMILAR of a kind akin to it (person.akin) that share
-        words with it, the most first (BM25), as Mem0 sets a new fact beside "the top s semantically similar
-        memories" (arXiv 2504.19413). Never a health detail (the tidy does not touch one, so the judge model is not
-        sent one) nor a fact of one day, which passes by itself."""
+        """The held facts a tidy is shown: all while they fit PERSON_ALL_FACTS, else the newest since the last tidy each
+        with its most similar akin ones (as Mem0 does). Never a health detail, so the judge is not sent one, nor a dated fact."""
         facts = [f for f in store.held() if f.get("kind") != "health" and not f.get("day")]
 
         def size(f: dict) -> float:
@@ -815,16 +790,10 @@ class Consolidation:
             self._folding.discard(PERSON_KEY)
 
     def _apply_tidy(self, store, plan: dict, facts: dict, now: float) -> list[dict]:
-        """Each op of a tidy's answer on its own, checked in code, PERSON_FOLD_OPS at most; what changed, as a fold
-        gives it. Never one of the person's own entries or one they put back (`_fixed`), never a fact not shown
-        (so never a health detail), never an add. A fact in the background is held as a front one is.
-        merge: two or more shown facts of kinds that may become one (person.akin with the one said last, whose
-        kind the merged fact takes: a manner only with manners) become one fact whose words are found in theirs
-        (person.grounded: nothing added) and which still says each of them (`_says`: nothing much lost, and never
-        its opposite); one it does not say stays out of the merge. A merged manner is what a fold may keep as
-        manner only when all it merges are manners (person.akin), or the facts stay as they are.
-        end: a shown fact, when the one named as making it untrue was said later and is of its kind, or both are
-        preferences ([own choice]: a like and the dislike that takes it back are of two kinds)."""
+        """Each op of a tidy's answer checked on its own, PERSON_FOLD_OPS at most; returns what changed. Never touches the
+        person's own or restored entries or an unshown fact, and never adds. A merge of akin facts stands only if its
+        words are in theirs and it still says each; an end only when the fact named against it is later and of its kind
+        (or both preferences)."""
         def held(f) -> bool:
             return f is not None and f.get("status", "active") in ("active", person.BACKGROUND)
 
@@ -1020,13 +989,8 @@ class Consolidation:
 
     def _apply_person_fold(self, store, plan: dict, lines: dict, facts: dict, plans: dict,
                            now: float) -> tuple[Counter, list[dict]]:
-        """Each operation on its own: a fact made of the words of the line of
-        theirs that holds its quote word for word (else of the lines it cites),
-        dated by the last of them, its day words written as dates; plan days
-        worked out in code from their words and the day of the line that said
-        them. Each refusal is counted with its reason; a re-asked op that is not
-        said gives way to the one it stands for. (the counts, what changed: each
-        add, change and end, a preference its group had no room for too)."""
+        """Each operation of a fold's answer on its own, a fact standing on the line of theirs that holds its quote (else
+        the lines it cites); returns (refusals counted by reason, what changed)."""
         answer = _FoldAnswer(self, store, lines, facts, plans, now)
         ops = [op for op in (plan.get("facts") or [])[:PERSON_FOLD_OPS] if isinstance(op, dict)]
         answer.pair_changes(ops)
@@ -1065,15 +1029,8 @@ class Consolidation:
 
     def _turn_fact(self, store, op: dict, line: dict, now: float, wrote: list[str] | None = None, own: str = "",
                    typed: str = "", steered: bool = False) -> tuple[Counter, list[dict]]:
-        """One fact op, or a plan's add with its `due`, the reply model asked for in a turn (memtool.py), applied as a
-        fold's is with one difference:
-        it stands on the one `line` of theirs that holds its quote and on no other, so no line it merely resembles
-        carries it. `op` names a kept fact by its row under "row". A fold whose call is out when this keeps something
-        drops its answer and reads its lines again (`_forgot`), against the store as it is now. `wrote`: the files
-        this turn itself wrote for them, which the fact may name; `own`: the character's own lines of the chat, which
-        the fact may repeat, and `typed`: their own typed lines of it; `steered`: the turn read outside material, so
-        the fact is made of their line's words in both guardrail sets. (the counts as `_apply_person_fold` gives
-        them, what changed)."""
+        """One fact op (or a plan's add with `due`) the reply model asked for in a turn, applied as a fold's but standing
+        on the one `line` only; returns (counts, what changed). A fold in flight then reads its lines again."""
         answer = _FoldAnswer(self, store, {"L1": line}, {"F1": op["row"]} if op.get("row") else {}, {}, now)
         answer.src, answer.steered = "turn", steered
         answer.beside = list(wrote or [])
@@ -1094,12 +1051,8 @@ class Consolidation:
 
     async def _file_items(self, items: list[str], conv: str, src: str,
                           now: float) -> tuple[Counter, list[dict], set[str]] | None:
-        """What the person wrote on the memory page (an item added, the items of a pasted list), filed by the judge
-        as a fold files their lines, as mem0's add infers the memories of what it is given: one call over `items` as
-        their lines beside the facts and plans kept, each op checked as a fold's is and kept as theirs (`src`, one of
-        person.OWN_SRCS); the summary and the topics of its answer are not read. (the counts, what changed, the items
-        memory's switches keep out); None when no call is made (MEMORY_CALLS_PER_DAY at zero) or it failed, and the
-        caller keeps the items as they wrote them (usable first)."""
+        """What the person wrote on the memory page, filed by one judge call as a fold's lines, kept as theirs (`src`);
+        returns (counts, what changed, items withheld), or None with no call or a failed one: keep the items as written."""
         if not self._fold_on():
             return None
         store = self.person_store

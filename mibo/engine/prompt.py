@@ -92,14 +92,8 @@ class DMPrompt:
     turn_context: str
 
     def messages_with_context(self, messages: list) -> list:
-        """`messages` (the prompt's, perhaps grounded) with this turn's context just before the person's words in the
-        last turn (after a checkpoint at its head; the app's cue of a follow-up has no such words and comes after
-        it), so their words are the last thing the model reads (Anthropic's long-context tips: the query at the end,
-        after the material; OpenAI's GPT-4.1 prompting guide: instructions at the start and end of a long context).
-        The context closes with the end of the character's own last message (`_last_said`), so their words follow
-        what they come after however long the material between. Never stored: the next turn's prefix still matches
-        this one up to where their words start, the system prompt and the history cached as before; only their last
-        words fall outside it."""
+        """`messages` with this turn's context just before the person's last words, so those are what the model reads
+        last. Never stored, so the next turn's prefix still matches the cache up to where their words start."""
         last = messages[-1]
         content = last.get("content", "")
         at = max(0, content.find(USER_DATA_OPEN))
@@ -278,12 +272,8 @@ class PromptBuilder:
 
     def _build_dm_prompt(self, history: list[dict], *, room: float, window: int, pkey: str = "",
                          follow_up: str = "", pictures: int = 0, cut: frozenset = frozenset()) -> DMPrompt:
-        """The system prompt and the framed turns of the chat, the turn context within `room` estimated tokens
-        (context.text_tokens; the turn context's share C of the budget over the model's ratio). It is filled in a
-        fixed order, each part taking what the ones before it leave (`window`, the model's, goes to the lines
-        modules add): the frame, the notes, the time, the pause and the end of the character's last message; the memory
-        block; the day; the finds; the steps of the latest replies. `cut` is the set-up's (SHRINK). See `_chat_dm`
-        for the other arguments."""
+        """The system prompt and the framed turns of the chat, the turn context within `room` estimated tokens, filled in
+        a fixed order (frame, notes, time, memory, day, finds, recent steps), each part taking what the earlier leave."""
         last_user = self._last_user_text(history)
         follow_up_note = _follow_up_note(self.admin_name or "them") if follow_up else ""
         private = channels.private_chat(pkey)

@@ -1,11 +1,7 @@
-"""The desk panel: start at sign-in, and the home as one archive: back it up,
-restore it, or reset it.
+"""The desk panel: start at sign-in, and the home as one archive: back it up, restore it, or reset it.
 
-A restore or a reset is done by the next start, before anything of it opens
-the home's files: the page leaves the request in PENDING and the app starts
-itself again (welcome.relaunch, apply_pending). A restore unpacks and checks
-the archive whole before the home changes; what holds only on this computer
-(HERE) never comes in an archive."""
+A restore or reset waits in PENDING for the next start (apply_pending), before anything opens the home's files, and
+the app starts itself again; a restore checks the whole archive before the home changes. HERE never comes in one."""
 from __future__ import annotations
 
 import asyncio

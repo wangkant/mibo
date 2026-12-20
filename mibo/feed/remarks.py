@@ -1,19 +1,8 @@
-"""The character's own short lines about what its person is doing.
-
-`Pace` follows the samples `activity.sense` gives and says when a line is due:
-an activity that held HOLD_S (with no more than IDLE_MAX_S of it idle) earns
-one, a stretch that held LONG_S one more, and coming back after BACK_S away a
-welcome-back line; never sooner than GAP_S after the last, at most DAY_MAX a
-day, never in or just after a meeting, in a full-screen window, or the first
-WARMUP_S. When the person asked for fewer messages (profile.py) the gap is
-FEWER times as long and the day holds half as many. `write` asks the person's
-model for the line in the character's voice, told only the kind of activity
-and how long, and how the person asked to be treated. The line is always the
-model's: without a model, or when the call fails, no line is said.
-
-The switch and the programs never looked at are kept in <runtime>/remarks.json
-with the day's count; no program name or title is.
-"""
+"""The character's own short lines about what its person is doing: `Pace` says when one is due, never within GAP_S of
+the last, more than DAY_MAX a day, in or after a meeting, in full screen, or in the first WARMUP_S. The model is told
+only the kind of activity, how long, and how the person asked to be treated; without its line nothing is said.
+<runtime>/remarks.json keeps the switch, the programs never looked at and the day's count, never a program seen or a
+title."""
 from __future__ import annotations
 
 import json

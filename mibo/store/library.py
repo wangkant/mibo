@@ -1,9 +1,5 @@
-"""The finds the character has read or been brought, kept on this computer.
-
-One row per thing in the runtime database's `library` table (db.py), its cover
-(made small) in `<runtime>/library/pictures/`. The sources, the chat and the
-person's own reading write here; the home page and the days read from here.
-"""
+"""The finds the character has read or been brought, kept on this computer: one row each in the database's
+`library` table, its cover (made small) in `<runtime>/library/pictures/`."""
 from __future__ import annotations
 
 import hashlib

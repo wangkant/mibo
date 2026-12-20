@@ -1,30 +1,7 @@
-"""A tab: one page somebody can drive, whatever browser it is in.
-
-Reading (read.py) and operating go through this shape only, so the same code
-serves the signed-out headless visitor (PlaywrightTab, here) and the person's
-own pane. Every method is a coroutine; a tab over a browser whose calls block
-runs them on a thread of its own.
-
-- `goto(url)` opens an address and answers once the document is there:
-  an `Answer` (final address, HTTP status, content type, the body on demand),
-  or raises TabError with the browser's own reason (net::ERR_...).
-- `url` is where the page is now.
-- `evaluate(script, arg)` runs a JavaScript function expression with `arg`
-  in the page and gives back its JSON value. Scripts stay synchronous: a pane
-  does not wait for promises.
-- `cdp(method, params, session)` sends one Chrome DevTools Protocol command to the page, or with `session` to
-  one of its frames from another site.
-- `frames()` gives the sessions of the frames from another site in the page now (each runs in a process of
-  its own, so the page's session does not reach into it). Fetch's interception, too, reaches only the process
-  it was turned on in: while it is on in the page, it is turned on in each of these frames, and the answer to a
-  request a frame paused goes back to that frame's session.
-- `events(name, handler)` calls `handler(dict)` on "navigation" (the main
-  frame moved: {"url"}), "load" ({"url"}) or any CDP event name.
-- `scroll(screens)` moves the page down that many screens, as a wheel does.
-- `close()` closes the tab.
-
-A call on a tab whose page is gone raises PageClosed; one whose page is still being made waits for it within the
-call's own time (webview2.call_devtools). No tab reads cookies or storage out, and none opens a debugging port.
+"""A tab: one page somebody can drive, the one shape reading and operating use for the headless visitor and the
+person's pane. Every method is a coroutine; `goto` raises TabError with the browser's reason, `evaluate` scripts stay
+synchronous, and a call on a page that is gone raises PageClosed. No tab reads cookies or storage out, and none opens
+a debugging port.
 """
 from __future__ import annotations
 
@@ -239,18 +216,8 @@ class _BlockingTab(Tab):
 
 
 class PaneTab(_BlockingTab):
-    """The pane the person browses in (browser.Pane): their own WebView2 profile, signed in where they
-    signed in. Calls go through WebView2's in-process DevTools protocol (no port), on the window's thread,
-    and a suspended page is resumed first. Read in place (read.read with here=True) or operated (pageops);
-    it never moves the person's page except when they asked for something to be done in it.
-
-    It is the pane's tab in front: every call, the address and the frames go to the view that tab shows
-    (`pane._core`). A run acts on that tab only; the pane pauses it when another tab comes to the front, and a
-    run that goes on starts its listeners there. With `tab`, a tab's number, it is that tab wherever it is: a page
-    the character opened out of sight (engine/surface.py's look reads it so).
-
-    Frames from another site are attached in that view, as Target.setAutoAttach with flatten gives them, and
-    called through WebView2's session calls; when another tab comes to the front, `frames()` starts over there."""
+    """A tab of the person's pane, in their own signed-in WebView2 profile, over in-process DevTools on the window's
+    thread (no port): the tab in front, or tab number `tab` wherever it is; it never moves their page unasked."""
 
     def __init__(self, pane: Any, tab: int = 0):
         super().__init__()

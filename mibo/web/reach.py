@@ -1,9 +1,6 @@
-"""Which of several hosts to fetch from, by which of them answers here.
-
-The vendor's own host is always first while it answers. A public mirror comes in only for bytes the app checks
-against a hash it already holds (a skill's files, a runtime's archive), so a mirror can make a download possible
-but never change what arrives. Which host answers is found by a short probe through store/situation.py's recording
-transport, so the same outcome also lands in the situation table; nothing is chosen from the interface language.
+"""Which of several hosts to fetch from, by which of them answers here: the vendor's own first while it answers; a
+mirror only for bytes checked against a hash the app already holds, so it can never change what arrives. The probe
+also records its outcome in the situation table; nothing is chosen from the interface language.
 """
 from __future__ import annotations
 

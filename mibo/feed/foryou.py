@@ -1,29 +1,8 @@
-"""What the character keeps for its person to look at when they choose (the app's “For you” list, the mark beside
-the pet). Nothing here is brought to them.
-
-A round (`look`, then `keep`) goes through the ranking's best unseen finds (recommend.pool) and keeps those that
-one fact about this person bears out, KEEP_MAX waiting at most, no two from one source or on one topic. The facts,
-in the order they are looked for, the newest of a kind first:
-
-    mentioned  a line of theirs in a chat of the last MENTION_DAYS is about it
-    like       a like they said is about it
-    memory     something remembered of them is about it
-    took       an earlier find on its main subject they liked, played through or came back to, TOOK_DAYS back
-    read       a page on its main subject they read in the app's browser, TOOK_DAYS back, while that is shared
-
-Whether a line, a like or a memory is about a find is the model's judgement: one call a round reads the finds it
-has not read before against what is on record (`ask`) and names, for each, the entry it is about and the words of
-that entry it rests on, which must be the entry's own. Subjects are the model's labels (labels.py). A topic ticked
-at the first run is a box ticked once, and the character's own sentence on a find is the character's: neither
-keeps one.
-
-`<runtime>/foryou.json` holds references and times, none of the person's words: {"looked", "items": [{"id",
-"kept_at", "fact": {"k", "ref", "at", "span"}}], "dropped": {id: at}, "read": {id: at}}; `span` is where in the
-entry the words a fact rests on are, [start, length]. Every read looks each fact up again where it lives
-(`Record.anchor`): a like taken back, a line or a memory forgotten or changed, a page deleted from the history
-takes the find with it, and it is not kept again. A find leaves the list once the person did anything with it or a
-surface showed it, and TELL_DAYS after it was kept.
-"""
+"""The “For you” list: finds kept for the person to look at when they choose, never brought to them. A round keeps the
+best unseen finds that one fact about them bears out (a mention, a like, a memory, an earlier find, a page read), the
+model naming the entry's own words; KEEP_MAX at most, no two from one source or topic. <runtime>/foryou.json keeps
+references and times, none of their words; a fact gone or changed takes its find, and a find leaves once acted on,
+shown, or TELL_DAYS old."""
 from __future__ import annotations
 
 import asyncio

@@ -1,10 +1,7 @@
-"""What one DOM snapshot of a document shows that its accessibility tree does not (for pageops' look): elements shown
-as clickable that the tree names no control (a pointer cursor, the outermost of its kind; short parts side by side
-inside it, as Reply and Forward in one bar, each a clickable of its own, as Playwright MCP gives every part of a
-clickable its ref), boxes that scroll by themselves with how far down they are, the words a control with no name
-keeps (its tooltip, else what names its icon, its id's and its class's words), the type of each date, time, colour or
-range field, the frames shown, where each node stands down the page, and what is drawn (an svg with its shapes, a
-canvas, rows of colour boxes with no words). Keys are backendNodeIds."""
+"""What one DOM snapshot of a document shows that its accessibility tree does not, for pageops' look: clickables the
+tree names no control (each short part side by side its own, as Playwright MCP gives every part its ref), boxes that
+scroll by themselves, a nameless control's words, field types, frames, where each node stands, and what is drawn.
+Keys are backendNodeIds."""
 from __future__ import annotations
 
 import re
@@ -145,12 +142,8 @@ class _Document:
 
 
 def layout(snap: dict) -> dict:
-    """What a snapshot (DOMSnapshot.captureSnapshot with STYLES and DOM rects) shows, by backendNodeId: "click"
-    (clickable with no control named), "outer" (a part of a clickable -> the clickable), "scroll" (how far down a box
-    that scrolls by itself is), "hint" (a nameless control's words), "type" (a field set by value, or a list where
-    several can be chosen), "area" (a text area), "frame" (a frame from another site -> its host), "small" (a knob
-    or an icon), "y" (where a node of the page itself stands) and "drawn" (drawings and colour boxes of the page
-    itself)."""
+    """What a DOMSnapshot.captureSnapshot (with styles and rects) shows, by backendNodeId under "click", "outer",
+    "scroll", "hint", "type", "area", "frame", "small", "y" and "drawn"."""
     strings = snap.get("strings") or []
     out = empty()
     for n, raw in enumerate(snap.get("documents") or []):

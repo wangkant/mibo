@@ -1,21 +1,8 @@
 """Signing in to sites in the app's own browser, and what Settings › Connections shows of it (web/signin.py).
 
-/api/browser/signin is the service's: a run (web/operate.py) or a read with the
-person's session that met a sign-in asks the pane to wait for the person
-("begin" or "read"), then looks again until the page is past it ("poll"); the
-chat's sign_in_to_site (web/connect.py) brings a site's sign-in to the pane
-("connect") and asks how it stands ("connected"). While it waits, the column
-beside the page says what is needed, the person's moves in the page do not
-pause the run, and if the browser filled a saved password the site's own
-sign-in button is pressed, once allowed on the “Sign in automatically” card.
-
-/api/signins is Settings': the sites signed in to (from the profile's cookie
-names and the evidence kept, nothing loaded from the site) and those signed out
-with a saved password, each with when it was last used and its choices, which
-are its own or the general switches'; the well-known sites to sign in to;
-signing in from there; signing out of one; and clearing every session or every
-saved password. Changes come from the app window's own page alone, and so does
-turning a general switch on (/api/signins/general)."""
+A run or read that meets a sign-in has the pane wait for the person until the page is past it; a password the browser
+filled is submitted by the site's own button only once allowed on the “Sign in automatically” card. Settings' list
+comes from cookie names and kept evidence, nothing loaded from the site; changes come from the app window's own page."""
 from __future__ import annotations
 
 import asyncio

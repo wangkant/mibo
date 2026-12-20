@@ -1,22 +1,8 @@
 """PowerPoint decks: made from Markdown the model writes, and changed by exact replacement.
 
-The model designs the deck (design.py): its front matter gives the colours, typefaces and whether title slides are
-dark, and each slide's comment its layout and emphasis; code draws, measures and fits what it chose, and makes every
-text readable on what it sits on. deck_layout.py reads the Markdown and shares it out over slides so nothing runs
-off one, deck_looks.py lays out each slide in the look named for it (or the one its shape gives); this module sets
-it. A slide named a cover (or, unnamed, the first slide with no more than two short plain lines and a picture under
-its title) is a cover, and a slide named a section (or a later slide with a title and nothing else) is a divider.
-write_file's result gives back the design and each slide's layout (outline), as the agents that make decks check
-what they made before they hand it over (Anthropic's pptx skill renders thumbnails to check).
-
-Every deck is built on a theme of its own (deck_theme.py: slate, warm, plain, or the model's own): 16:9, its
-typefaces (Segoe UI, and for East Asian text the face of its language beside it, unless the design names others),
-and five layouts (cover, content, section, picture, title only) that share one title position, one margin and one
-slide-number mark. Each run of text is marked with its language as PowerPoint marks what is typed
-(design.language). Text stays in placeholders and text boxes, cards and steps are shapes, tables are real tables,
-charts are PowerPoint's own with their numbers in an embedded workbook, and pictures are pictures, so the deck is
-edited in PowerPoint like any other.
-"""
+A 16:9 deck on a theme of its own, with five layouts sharing one title position and margin. Text stays in
+placeholders, tables are real tables and charts PowerPoint's own over an embedded workbook, so the deck edits like any
+other; write_file's result gives back the design and each slide's layout."""
 from __future__ import annotations
 
 import copy

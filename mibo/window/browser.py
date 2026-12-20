@@ -1,31 +1,7 @@
-"""The app's own browser on Windows: a link from the app, a chat card or the
-pet's card opens inside the app window, in a pane with the conversation beside it.
-
-The app page draws the pane's bar (browse.js) and keeps the space under it;
-here a WebView2 of its own lies over that space, a child of the app window's
-form that goes straight to the site. It is a place apart from the app page: no
-bridge to Python, nothing of the page's token, only http and https, and
-cookies and storage in a WebView2 folder of its own that stays between runs,
-so the person stays signed in. Minimizing it or going to Settings only hides
-the pane: the page goes on, with its sound and its history, one press away.
-Closing it ends its WebView2 processes: nothing of it runs while no page is open.
-The page open last, until the pane is closed, each site's own zoom (outside
-private mode) and the size the person gave the window while a site was in front
-are kept in kept.json beside that folder.
-
-The pane has tabs (the strip is browsetabs.js): one WebView2 each, on the same
-folder and so the same browser processes. A site's new tab or popup opens as a
-tab of its own that the site keeps hold of (window.opener), so a sign-in popup
-hands its answer back and closes; the bar's private button opens an InPrivate
-tab beside the others. Only the tab in front is shown, timed and operated. A tab
-out of the front for a few minutes, and the tabs while the app window is away,
-rest: suspended with little memory until shown or called (`rests`).
-
-`Pane` is made of parts, each in a module of its own: where its WebView lies and
-how big the window is (paneplace.py), the reading timed (panereading.py), what
-sites ask (paneasks.py), the menus and zoom (panemenus.py) and the character
-operating the page (paneop.py). `signedread.Reader` reads one address with the
-person's session, out of sight.
+"""The app's own browser on Windows: links open in a pane inside the app window, beside the conversation. Each tab is a
+WebView2 over the page's space, apart from the app page: no bridge to Python, none of the page's token, only http(s),
+and a profile folder of its own kept between runs so the person stays signed in. Closing the pane ends its processes;
+tabs out of the front rest suspended (`rests`). The last page, per-site zoom and window size are kept in kept.json.
 """
 from __future__ import annotations
 
@@ -93,12 +69,8 @@ def tell_script(state: dict) -> str:
 
 
 class _Tab:
-    """One tab of the pane: its WebView (made once it has a page to show), its core once that is ready, whether it
-    is private (an InPrivate profile: no sign-in of the person's, nothing kept), the address on its way, the
-    site's request a popup waits on (with its deferral), the tab that opened it, what the strip shows, what its page
-    asks of the person (the strip under the bar shows the first, while the tab is in front), the permissions
-    allowed this time, for its page as it is now ({origin: kinds}), since when it is out of the front and when
-    code last called its page (monotonic), which `rests` goes by, and whether it rests."""
+    """One tab of the pane: its WebView, made once it has a page to show; a private tab is InPrivate, with no sign-in
+    of the person's and nothing kept. Its out-of-front and last-call times are monotonic, for `rests`."""
 
     def __init__(self, ident: int, private: bool, opener: _Tab | None = None):
         self.id, self.private, self.opener = ident, private, opener
@@ -130,14 +102,8 @@ def rests(tab: _Tab, front: bool, worked: bool, away: bool, quiet: bool, now: fl
 
 
 class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
-    """The site's WebViews in the app window's `form`, one per tab, made when a link opens and
-    gone again when the pane closes. Its work runs on the form's thread, through
-    `ui`. `tell(state)` hands the page what its bar shows, `find` names the find
-    at an address ("" for none; called on a thread of its own), and `visit(row)`
-    takes a page left ({"url", "title", "s", "at", "id", "facts"}; on a thread of its
-    own). `full(core, on)` makes the window full screen for a video, or puts it
-    back; it answers with `cover`. Its state lives here; the parts it is made of
-    (the classes it derives from) work on it."""
+    """The site's WebViews in the app window's `form`, one per tab, made when a link opens and gone when the pane
+    closes; its work runs on the form's thread through `ui`, `find` and `visit` being called on threads of their own."""
 
     def __init__(self, folder: Path, form, *, ui: Callable[[Callable[[], None]], None],
                  tell: Callable[[dict], None], find: Callable[[str], str], visit: Callable[[dict], None],

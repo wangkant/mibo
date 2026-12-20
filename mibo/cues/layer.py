@@ -1,18 +1,7 @@
-"""The marks of the character's hands on the screen: one small window for each sprite of plan.Scene, laid over the
-page or the program it works in.
-
-Each window is layered, lets every click through, never takes the focus and is in no task list (WS_EX_LAYERED |
-WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, topmost), and asks Windows to keep it out of captures
-(SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE). The pictures the model gets never hold them anyway: a page's
-comes from DevTools and a window's from the window itself (PrintWindow), neither from the screen.
-
-`Layer` is what the working code calls: `click`, `typing`, `reading`, `clear`, `close`. A call only leaves a note
-for the layer's own thread and returns; nothing waits for a mark. A mark shows only where the window under it is
-the stage's (`on_stage`), so nothing is drawn over a window that covers the page or the program.
-
-`Stage` is the layer without its thread or Windows: the scene's sprites given to a `screen` (`Screen` here), which
-the tests replace.
-"""
+"""The marks of the character's hands on the screen: one small topmost window per sprite of plan.Scene, layered,
+click-through, never focused, in no task list and excluded from captures (WDA_EXCLUDEFROMCAPTURE). `Layer`'s calls
+only leave a note for its own thread and return; a mark shows only where the window under it is the stage's.
+`Stage` is the layer without its thread or Windows, for tests."""
 from __future__ import annotations
 
 import contextlib

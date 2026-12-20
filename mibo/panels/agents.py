@@ -1,9 +1,7 @@
 """The agents panel: the agents of theirs in the sidebar (engine/agentchats.py), each a kept helper with a chat of its own.
 
-`GET /api/agents` lists them with the lengths the form takes. `POST /api/agents` makes one, `POST /api/agents/edit` renames it,
-gives it other instructions or switches it to reading only, and `POST /api/agents/delete` deletes it with its chat:
-each is the person's own act on the app's own page, as an answer to a question is (safety/cardwait.py), so no tool, model or
-other page reaches them and nothing more is asked. `POST /api/agents/chat` opens an agent's chat, made the first time.
+Making, editing, stopping and deleting one is taken only from the app's own page (`own_page`), as the person's own act,
+so no tool, model or other page reaches them and nothing more is asked.
 """
 from __future__ import annotations
 

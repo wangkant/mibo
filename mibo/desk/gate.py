@@ -2,43 +2,7 @@
 itself and what goes to the reviewer or the person, drawn by a control's
 structure and the key pressed, never by what anything is called.
 
-Free is only what structure shows changes nothing outside the window: a look,
-a scroll, moving the focus, opening a right-click menu or a submenu, unfolding
-or folding a control that runs no command (no Invoke pattern), selecting an
-item of a list, a tree or a row of tabs that runs no command and is no combo
-box's, an item of a file view, opening a folder there, typing into a field of
-the task's own window that holds no secret or clicking in one, a key that
-moves about or edits, and the Cancel of a dialog the program opened, known by
-its control id, when the task typed nothing there. A radio button, a combo
-box's option, an item that also runs a command and a split menu item's command
-apply something, so the reviewer reads them, as it reads typing into a dialog
-or another window, whose field may apply as it is typed or left. No name frees
-a press, as in Claude Cowork "an automated check also reviews Claude's actions
-before they run".
-
-Code names an act only where structure or a key says what it is: in the
-shell's file views a file pressed or entered opens in its program ("open"),
-Delete moves the selection to the Recycle Bin ("recycle"), Shift+Delete
-deletes it for good ("delete"), a paste, an undo or a new name changes files
-("file"); Ctrl+S writes the file and Ctrl+P prints; Ctrl+Enter sends; a button
-in a window where the task typed into a field, and Enter in a one-line field,
-submit what was typed ("submit"). Every other press is "press".
-
-No list of words reads what a control does, in any display language, as a
-page's press is read since its vocabularies went (web/gate.py). What a press
-really does and what it costs the person is the reviewer's reading, in
-automatic review, of its name, its window's title and, for a dialog, the
-dialog's words (safety/review.py `does`, `costly`; Claude Code's auto mode leaves
-the same to its classifier): a press it reads as paying, deleting for good or
-throwing away unsaved work, changing an account or a setting, granting access
-or binding the person becomes that cost's card (`read_onto`), asked every
-time, with no always-allow and reached by no earlier yes (cardwait.reaches),
-and one it gave no full reading of is asked on its own. With no reviewer (the
-person's Ask every time for the program) every such press is asked of the
-person. A press nothing here reads is judged as an outward act
-(`reviewed_as`), so it is held like one once the turn read material and the
-person's words do not name the window (crossing.held).
-"""
+Free is only what changes nothing outside the window; the rest is named by structure or key, else "press"."""
 from __future__ import annotations
 
 import os

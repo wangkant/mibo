@@ -1,15 +1,8 @@
-"""What is never kept as said and never sent: a card number, a password, a one-time code or a key, found in any
-text in the ten chat languages, and a Chinese ID number where text is kept. Masked wherever a chat's record, the
-page's copy or a summary holds it (`secret`, `mask`); refused in text the character would send (`said_secret`, read
-by reviewfloor.carries_secret); and a tool or a command named for one is known by the same words (`names_secret`,
-`password_pattern`).
-
-The words are data (mibo/data/dlp.json, each with its source), kept as Microsoft Purview keeps a sensitive
-information type: a keyword list beside a pattern and a checksum
-(learn.microsoft.com/en-us/purview/sit-sensitive-information-type-entity-definitions), not a model's reading, so a
-fooled or absent model weakens nothing. Every language's rows are read together: no language is picked.
-Known gap: the only identity number read is the Chinese one (GB 11643); the numbers of the other regions of the ten
-languages are data work, not scheduled."""
+"""Card numbers, passwords, one-time codes and keys in any of the ten chat languages, masked where text is kept
+(`secret`, `mask`) and refused in what the character sends (`said_secret`); Chinese ID numbers, the only identity
+number read, are masked too. The words are data (data/dlp.json) shaped as Purview's sensitive information types
+(learn.microsoft.com/en-us/purview/sit-sensitive-information-type-entity-definitions), a keyword beside a pattern and
+a checksum, not a model's reading, so a fooled or absent model weakens nothing; all languages' rows are read together."""
 from __future__ import annotations
 
 import functools

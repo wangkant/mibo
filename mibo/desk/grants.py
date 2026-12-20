@@ -1,43 +1,8 @@
 """Which programs the character may operate, decided here in code.
 
-Whether it operates programs at all is the one acting mode (safety/acting.py). Any
-program that is not on the never list below is used for a task the person asked
-for in chat with no card to grant it, and what it does there goes through the
-gate (gate.py) and the reviewer. A row kept for a program (listed, changed and
-deleted in Settings) sets its tier; Ask every time asks before each of its acts
-that the reviewer would judge, and Never allow keeps it from being operated.
-A row names the program by
-what cannot be faked by a window title or a look-alike name: for an app from a
-package, its package family (name and publisher hash, under WindowsApps, which
-only the system writes) and executable name; otherwise the executable's full
-path, the name on its signature when it is signed, and for an unsigned program
-outside the folders only an administrator can write, the file's hash.
-
-Some programs are never operated, whatever a row says: password managers and
-credential dialogs, security and system settings, installers and elevation,
-the registry, shells and terminals, other agents and this app itself, banking
-and payment programs, anything running as administrator, and the taskbar,
-desktop, Start and Run box that share File Explorer's process; and any a
-Never allow row of the person's names, by the program or by a word of its name
-(`blocked_by`). The rows are the one rule table's (safety/rules.py). Code knows the
-catalogued executables, the window classes, elevation and this app for certain;
-any other program is held back by the kind the reviewer's model reads from its
-file alone (kind.py), and one whose kind could not be read is not operated. In
-the lean set (guards/local.py) installers, finance programs and other agents are
-operated: each press that sends in a finance program or an agent is asked every
-time as paying or granting access, the first in an installer once a task as
-granting access, and a program whose kind could not be read is asked about once.
-
-A program has a tier by its category, as Claude's computer use gives one: full;
-click (it clicks and scrolls, but types nothing, presses no key, opens no
-right-click menu and drags nothing: an IDE, whose terminal pane runs what is
-typed or pasted); or view (it only looks: a web browser, whose
-pages go through the app's own browser and its gate instead). As in Claude the
-category's tier is never raised; the person may only lower a kept program's,
-and a row an earlier version kept above it reads as the category's.
-
-Everything done is written to a log the person can read, one line per action.
-"""
+A program off the never list needs no grant; a row names it by what a title cannot fake (package family, path, signer
+or hash). Nothing elevated is operated. A tier (full, click, view) comes from the category and is never raised.
+Every action is logged, one line each."""
 from __future__ import annotations
 
 import hashlib

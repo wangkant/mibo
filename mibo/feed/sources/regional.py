@@ -1,12 +1,5 @@
-"""Local press, tech sites and forums for readers beyond Chinese and English:
-Japanese, Korean, Traditional Chinese (Taiwan and Hong Kong), Russian,
-Portuguese (Brazil), Spanish, French and German.
-
-Each source says the language it is written in and the region whose press or
-platform it is ("" when it serves the whole language), so a round can lean on
-what is local to the person and readable by them. Every one is a public feed
-or Wikipedia's public daily feed.
-"""
+"""Local press, tech sites and forums for readers beyond Chinese and English, all public feeds. Each says its language
+and region ("" for the whole language), so a round can lean on what is local to the person and readable by them."""
 from __future__ import annotations
 
 from collections.abc import Callable

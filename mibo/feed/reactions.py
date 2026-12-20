@@ -1,25 +1,7 @@
-"""The feed: what the character found in its reading, ranked for its person by
-what they do with it.
-
-Every reaction from the pet's card, the chat or the first run is kept as an event in
-the runtime database's `feed_events` table (store/db.py). Taste is read back from those events: the sites and
-kinds of the things the person opened and liked count for a thing, the ones
-they skipped count against it. The topics the person named on the first run
-are kept beside them (`feed_topics`) and count before there is any behaviour to go on, and so do the platforms
-they chose (`feed_platforms`, keys of web/platforms.py). Once they agreed on the page's notice (`agree`), a chosen
-platform read only signed in is read from their own feed there when they are signed in to it (`read_chosen`).
-A thing a public source brought also counts what was learned of that source
-(`sources.weights`, fed from `remember`), and no source fills more than
-SOURCE_CAP of any PAGE_WINDOW things in a row.
-
-The ranking itself is the person's model in `taste` (a Bayesian logistic
-regression with Thompson draws, and the character's pick slot); `score` is the
-old point sum, kept for the FEED_MODEL switch and for the replay to compare
-against. Each event is [at, id, action, site, kind, extra], extra holding the
-model's snapshot of the thing at that moment.
-Things whose host cannot be reached now (`situation.gate`) are never shown.
-The page's routes for all of it are in feedpage.py.
-"""
+"""The feed: the character's finds ranked for its person by what they do with them. Each reaction is a `feed_events`
+row [at, id, action, site, kind, extra], extra the taste model's snapshot then; first-run topics and platforms count
+before any behaviour. `taste` ranks; `score`, the point sum, ranks while the FEED_MODEL switch is off. No source fills
+more than SOURCE_CAP of PAGE_WINDOW in a row, and a thing whose host cannot be reached is never shown."""
 from __future__ import annotations
 
 import json
@@ -365,12 +347,8 @@ def presentable(shaped: dict, video: bool = False) -> bool:
 
 def ranked(library: Library, events: list, at: float, topics: list[str] = (), *, seed: int | None = None,
            picks: bool = True, since: float = 0) -> list[tuple[dict, Item]]:
-    """Everything not dismissed, not skipped, found by `at` (and at `since` or later), reachable now and a thing
-    to read (not an `errand`), unseen first, then by score:
-    the model's draw seeded by `seed` (the cursor's ms unless given), with the character's picks placed
-    when `picks`, or the old point sum when the FEED_MODEL switch is off; things on a topic the person said
-    they do not want, then those of a source they hid, after all the rest. Reactions after `at` do not move
-    anything, so a cursor's pages hold still."""
+    """Everything showable found by `at`, unseen first, then by the model's draw seeded by `seed` (or the point sum),
+    unwanted topics and hidden sources last. Reactions after `at` move nothing, so a cursor's pages hold still."""
     runtime = library.root.parent
     then, _ = _marks(events, at)
     now, _ = _marks(events)
@@ -445,16 +423,8 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
 
 
 def first_round(library: Library, events: list, now: float, topics: list[str], chosen: list[str] = ()) -> list[dict]:
-    """The first run's sample finds, chosen to learn the most from the person's likes and skips while keeping them
-    things they can judge and often like: a greedy batch design over the taste model (MacKay 1992; the
-    stratified, informative and likely-liked elicitation of cold-start recommenders, Rashid et al. 2002, Elahi
-    et al. 2016). From the unseen `presentable` things the ranking would show at all, each pick goes to the
-    strata still needed (each picked topic, each `chosen` platform, video and text, FIRST_OUTSIDE off the
-    topics), then to the most of the answer's information plus FIRST_APPEAL times the chance of a like; each
-    pick's answer is counted ahead as precision, which keeps the samples likeable and varied, a near-duplicate
-    of one asked giving way. FIRST_PER_SOURCE from one site (a site counts as one however many of its lists
-    brought things) unless too few sites have something, never one site twice running, and a site with more
-    left than all the others goes first so that the round does not stop short."""
+    """The first run's sample finds: a greedy batch design over the taste model (MacKay 1992) that learns most from likes
+    and skips yet stays likeable; needed strata first, FIRST_PER_SOURCE a site, never one site twice running."""
     from mibo.feed.sources import catalog  # noqa: PLC0415 cycle
     runtime = library.root.parent
     carried = {key: source.platform for key, source in catalog.all_sources([]).items()}
@@ -517,14 +487,8 @@ on_card: dict[str, dict] = {}
 def remember(runtime: Path, item: Item, action: str, now: float | None = None, *, surface: str = "",
              rank: int | None = None, play_s: float = 0.0, slot: str = "", end: str = "",
              shown_s: float = 0.0, said: dict | None = None, line: str = "") -> bool:
-    """Keep one reaction with the model's snapshot of the thing at that moment, where it was shown
-    (`surface`: card, list, chat or first), at which `rank` and in which `slot` (model, explore or character,
-    as the ranking served it when the page does not say), and what it says of the item's source; one that
-    changes nothing is not kept again, and a "play" or "read" (`play_s` its seconds) only when it ran longer
-    than any before; an "end" (`end`, `shown_s`) once. `said`: what the person said of it in the chat
-    ({"about", "words"}), which the model counts as more than a plain skip. A showing keeps what its reason
-    rests on ("why", recommend.facts; `line` the character's sentence as it brought the thing) and also goes to
-    the shown table; any reaction but a showing asks the model to refit soon. Whether it was kept."""
+    """Keep one reaction with the thing's snapshot, surface, rank and slot; returns whether it was kept. A repeat is not
+    kept, a "play"/"read" (`play_s` seconds) only when longer than before; any reaction but a showing asks for a refit."""
     store = db.at(runtime)
     shaped = shape(item, {})
     at = round(life.clock() if now is None else now, 3)

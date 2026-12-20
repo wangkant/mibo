@@ -58,12 +58,8 @@ class PetMoves:
         self._dragging = False
 
     def _pet_walk(self, dx: float, ms: float) -> None:
-        """The pet walks sideways at `dx` CSS px every WALK_STEP_S for `ms`
-        milliseconds: where it is goes by the clock, a device pixel at a time,
-        so its speed holds however long a move takes. It turns round where the
-        screen ends (the page is told, to face the other way). It stops when
-        pressed or a card comes (rest), or when it leaves the ground or is
-        hushed. One call from the page per walk."""
+        """The pet walks sideways `dx` CSS px every WALK_STEP_S for `ms` milliseconds, placed by the clock so its speed
+        holds; it turns at the screen's edge and stops when pressed, a card comes, it leaves the ground or is hushed."""
         from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native

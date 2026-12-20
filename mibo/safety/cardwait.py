@@ -1,57 +1,8 @@
-"""A step that waits for its person's yes in the chat: the one loop behind the asks of commands and files
-(shell/panel.py), turning acting on (engine/turnon.py), settings (engine/appmap.py), other programs (desk/panel.py), MCP servers
-(connectors/mcp_hub.py), acts in the app's browser (panels/browser.py), scheduled tasks made on from the chat
-(panels/schedule.py) and a forget typed in the chat (recall/memory.py, its card mounted by app/chatroutes.py).
-
-The question and its answer are conversation. The app says in the chat what the step will do, in its own reading
-of the step (asked.py: what, where and how much, never the model's text), as the character's message of the reply
-under way (workspace.question_said), and the turn waits. The person answers in the chat box in their own words,
-which join the chat as their message (workspace.answer_said): a reply the model reads as a yes to the step, in any
-language (answered.py: it sees the question and the reply alone), runs the step and the reply goes on after it;
-anything else, or no reading at all, is a no for that step, the reply ends without it, and their words are then
-answered as the ordinary message they are (workspace.chat `answering`), so the character reads the question and
-the reply and may take the step again, which asks again. The model's later turns read the question and a yes in
-the chat's history (`exchange`, engine/dm.py). Only the app's own page can answer (/api/confirm in panels/confirm.py, the window's
-key), and only with what the person typed in its chat box or a press of a card's button: page text, tool results, files, MCP
-output and the model's words never reach that route. A yes answers the one question it was typed under, by its id,
-once; a step whose content changes after it is asked again (shell/panel.py checks).
-
-Two tiers, by the step's risk alone (`tier`): an ordinary question is a plain message, answered by typing; a very
-important step (`ALONE`) raises a card in the chat, its decisive facts in its sentence and two buttons, one naming
-the act (the app's words, from the step's facts) and one that declines; a press is the answer, with no model call,
-and a typed yes answers it too. A click costs attention, so only these ask for one.
-
-One plain question offers a press as well: a connector tool Settings would let the person always allow (connectors/mcp_hub.py
-`_may_always`) shows a reply "Always allow {tool}" under its question. Only that press gives it (choice "always" on
-/api/confirm, the window's key); typed words, however they read, answer yes or no for the one call [own choice:
-press only; Claude's "Always allow" is a button of the prompt too].
-
-The asking rule, decided here and in the gates, never by the model:
-- A costly step (`COSTLY`: what Mibo's own undo cannot give back: paying, a deletion nothing restores, the account
-  itself, handing over access or private details, a binding submission, this computer past the checkpoint) is asked
-  every time, each on its own: no earlier yes, no standing request and no reviewer covers it. Secrets (passwords,
-  codes, payment details) are typed by the person alone; the gates never type them.
-- A scheduled task the chat would make on that waits for them (panels/schedule.py) is asked each time, its yes for
-  that one task alone: on a card when each run acts by itself ("standing"), else as a plain question ("schedule").
-- A step the person did not ask for, or one whose place the person did not name after the turn read outside or
-  local material (crossing.py), is asked once; that yes reaches the rest of the turn for its own kind (`reaches`).
-- A step the reviewer was asked about and gave no full reading of (an outage, an answer it could not read, a field
-  left out: `UNREAD`) is of a cost nobody read: it is asked on its own, and no earlier yes reaches it.
-- Every other step the person asked for runs to the end with no question.
-
-So a step in automatic review has three outcomes. It runs by rule: a read of a place that is not protected
-(shell/grants.py Places.blocked, the open places of Grants.open), a change undo gives back in an open place, a page's
-own requests to its own site carrying nothing of the person's beyond their words for that site (web/opheld.py). It
-runs once the reviewer passes it (review.py). Or it is asked, as above. A command the reviewer reads and does not
-pass is not done, and the tool tells the model so; it never becomes a question (Claude Code's auto mode blocks and
-tells the model, with no prompt). One the reviewer gives no answer for is asked, unless it is a read or a move the
-checkpoint keeps (shell/panel.py UNDONE), which is then not done either.
-
-Presence is the app running with the person's own chat turn under way for that conversation, not the page in view.
-A question stays until it is answered or the turn is stopped. When the app window is not in front the system
-notification says so once (window.notify), and the pet's line shows that a reply is awaited (petline.js). A
-question left WAIT_S ends its step unanswered, and the reply offers “Continue” (activity.js), which asks again.
-"""
+"""A step that waits for its person's yes in the chat: the one loop behind every place's questions. Only the app's own
+page answers (/api/confirm), with what the person typed or pressed; a yes answers its one question once. A costly step
+(`COSTLY`) or one the reviewer gave no full reading of (`UNREAD`) is asked each time on its own; any other yes reaches
+the rest of the turn for its kind (`reaches`). A very important step (`ALONE`) raises a card with two buttons. A
+question left WAIT_S, or past the end of the person's turn, ends its step unanswered."""
 from __future__ import annotations
 
 import asyncio
@@ -260,12 +211,9 @@ class Card:
 
     async def ask(self, card: dict, conversation: str, what: dict, ended=None, *, yes=True, no=False,
                   risk: str = "act", typed: bool = True, always=None):
-        """Says `card` in the chat and waits: `yes` on the person's typed yes (or at once when a yes earlier in the
-        turn reaches this risk; never for a costly one), `no` on any other message, None when the turn ended,
-        `ended()` says the task did, or WAIT_S passed. `what` names it for the notification, by language code, "en"
-        always among them. With `typed` false it is something they fill in rather than confirm (an MCP server's
-        form), answered by `press` alone and not said as a message. `always`: what a press of the question's
-        "Always allow" reply returns; without it the question offers none, whatever the card says."""
+        """Says `card` in the chat and waits: `yes` on their yes (at once when an earlier yes in the turn reaches
+        `risk`), `no` on any other message, None when the turn or task ended, WAIT_S passed or a lean-set scheduled
+        run holds it. `typed` false: a form answered by `press` alone; `always`: what an "Always allow" press returns."""
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
         board = getattr(self.workspace, "schedule", None)
         if typed and board is not None and board.running and not guards.older("mind").asks_in_run():

@@ -1,29 +1,8 @@
-"""How much the character may do by itself when it acts for the person: one mode for every place it acts in
-(pages in the app's browser, other programs' windows, commands and files), chosen by the person (the pane's select and
-Settings › Privacy & security set the same mode, /api/shell) and read again at every action, so a change made while a
-task runs holds from its next step.
-
-    off    it does not act at all; an acting call asks in the chat to turn it on inside the call (engine/turnon.py)
-    read   it looks, reads, scrolls and moves between pages; nothing it does sends, saves or changes anything
-           (in a program: it only looks; by command: it only reads files in the granted folders)
-    auto   automatic review, the default: code first lets through what plainly only reads or moves about, or can
-           be undone inside what the person granted (a page's own reads and telemetry, a tab or filter fetching
-           what it shows, a read-only command, a file changed in a granted folder under each turn's checkpoint);
-           the reviewer (review.py) then judges what is left of the reviewable kinds, and the chat asks the
-           person (cardwait.py) only where it does not pass or code says always ask
-
-What no mode loosens, decided here in code: a costly act (`HARD`, cardwait.COSTLY: paying or spending, a deletion
-nothing restores, the account itself, access or private details handed over, a binding submission, settings, a
-command past the checkpoint), whether code's structure names it or the reviewer reads it so (review.py `costly`), is
-asked in the chat every time, with no always-allow, and no earlier yes reaches it (cardwait.reaches); a password,
-payment detail or code is never typed or read by the character (the gates); an outward act skips the question only
-by the reviewer's pass, the person's always-allow for that site where the reviewer would only have asked, or a yes
-earlier in the turn, and never after the turn read material when it goes to a place the person did not name
-(crossing.held). The reviewer passes nothing while no request of the person's own is under way.
-
-Claude Code's auto mode with its classifier, Claude in Chrome's act-without-asking with its plan, Codex's
-approvals reviewer and Qwen Code's approval modes are what this follows.
-"""
+"""How much the character may do by itself: one mode for every place it acts, read again at every action. "off" does
+not act; "read" only looks and reads; "auto" (the default) lets code pass plain reads and undoable acts, the reviewer
+judge the rest, and the chat ask where it does not pass. No mode loosens a costly act (`HARD`): asked every time, no
+always-allow, no earlier yes reaching it. The reviewer passes nothing while no request of the person's own is under
+way. After Claude Code's auto mode and Codex's approvals reviewer."""
 from __future__ import annotations
 
 import json

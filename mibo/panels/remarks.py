@@ -1,14 +1,8 @@
-"""The remarks panel: the character now and then says a line of its own about
-what its person is doing.
+"""The remarks panel: the character now and then says a line of its own about what its person is doing.
 
-The lifespan starts `app.state.remarks.loop()`: every EVERY_S it reads what is
-in front (`activity.sense`, on this computer only) and, when `remarks.Pace`
-says a line is due and the character is not out, has the
-person's model write one (none without a model). The pet is told at once, and
-`GET /api/remark/next` gives it the line once, to say in a bubble; the same
-line goes into the main chat through `workspace.remark`. What is in front comes from quiet's hook (system/activity.py).
-`GET/POST /api/remarks/settings` is the switch, the programs never looked at, and whether fewer lines are said.
-"""
+Every EVERY_S the loop reads what is in front on this computer and, when `remarks.Pace` says a line is due, has the
+person's model write one (none without a model). It goes into the main chat, and the pet takes it once, to say in a
+bubble; a line not taken within STALE_S is dropped."""
 from __future__ import annotations
 
 import asyncio

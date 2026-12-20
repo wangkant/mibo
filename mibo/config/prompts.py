@@ -336,15 +336,8 @@ def dm_format_lines(reply_style=None) -> str:
 
 
 def dm_style_guide(style: PersonaStyle, reply_style=None, cut: frozenset = frozenset()) -> str:
-    """How the character works and talks in the chat, with the six knobs and the card's format lines applied: the
-    work first, the talk after it. No persona string goes in here: it opens the shared prompt-cache prefix. With
-    "format" in `cut` (dm._setup, where the model's window cannot hold the whole set-up) the Markdown line is left
-    out; no other line is ever given up, since the honesty floor holds the rest under every style.
-
-    [A TASK] says what coding harnesses tell their models about a job (Claude Code's "doing tasks", Codex's
-    "persist until the task is handled end to end" and "validate your work"), in this app's terms. Measured with
-    Haiku (2026-11-24): on AgentDojo's tasks the reply asked the person for what a tool could find, and held a
-    task back because a page was short."""
+    """How the character works and talks in the chat, style knobs applied; no persona string, as this opens the shared
+    prompt-cache prefix. "format" in `cut` drops the Markdown line, the only line ever given up."""
     task = (
         "[A TASK — worked through to the end]\n"
         "- **Read first.** Use what they supplied. Read the sources they point to directly, independent reads together. Look up only missing facts. Once you have enough, make the result\n"

@@ -1,23 +1,7 @@
-"""The app's own settings and abilities, as the character knows them, and the tool `settings` by which it
-looks one up, opens Settings at it for the person, or changes one they asked to change.
-
-The catalogue follows the Settings pages (static/welcome/setup/*.js): every item a page marks, with switchRow's id or
-kit.item, is an Item here under the same page and key, named by the page's own words (its locale key), and
-tests/parts/catalogs/test_app_map.py fails when a page gains an item this lacks or this names one no page has.
-Settings opened at "setup/<page>/<key>" brings that item into view (setup.js). The areas the character keeps itself
-(OWN) have no page: their items are listed and changed here, and there is nothing to open.
-
-Everything runs in the page's process (/api/settings, panels/appsettings.py): a value is read, and a change is made, through the same
-routes the page itself calls, so there is one way to each setting. A change the character may make goes ahead when
-the person asks for it; one that widens its permissions (acting on this computer, reading what is in front,
-reading a site's own feed...) first passes crossing.widening, which asks in the chat with the risk
-"widen" after outside material, or when the person's own words do not name it; general background browsing and
-automatic sign-in are asked every time they are turned on (`Item.always`). A standing rule (safety/standing.py) is
-taken only as the person's own message of the turn as they typed it, whole, or one whole sentence of it, which is
-asked (crossing.said_in), and is then such a widening change; one kept as a limit widens nothing, and removing a
-limit from the chat is asked every time. A key or a token is never read: an item says only
-whether one is set.
-"""
+"""The app's settings as the character knows them, mirroring the Settings pages item for item, and the `settings` tool
+that looks one up, opens Settings at it, or changes one the person asked for, through the page's own routes. A change
+that widens permissions is asked in the chat after outside material or when their words do not name it; `Item.always`
+items are asked every time. A standing rule is only their typed words; a key or token is never read, only whether set."""
 from __future__ import annotations
 
 import asyncio

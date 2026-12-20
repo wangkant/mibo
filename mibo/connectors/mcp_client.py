@@ -1,31 +1,8 @@
-"""One connection to an MCP server, on the official Python SDK (`mcp`).
+"""One connection to an MCP server, on the official Python SDK (`mcp`); failures carry a short code the page words.
 
-The SDK speaks the protocol: stdio and Streamable HTTP, the handshake of
-every protocol version, paging, and the server's own requests: elicitation (a
-form for the person to fill, or a page for them to open) goes to the caller's
-`elicit`, which shows it on the card; sampling and roots (both deprecated in MCP
-2026-07-28) are not declared and are refused. What is ours: the program's
-cleaned environment, its folder and its stderr kept for the person, one task
-that holds the session open until it is closed or the server goes away, and
-failures named by a short code the page turns into words.
-
-On Windows a local program is not started by the SDK but under the limits the
-app's own commands run under (shell/confine.py: a restricted token that the
-app's home, the guarded secrets and the places that run code later refuse, a
-job object, the app's own desktop, no console window), as MCP security best
-practices ask: "Execute MCP server commands in a sandboxed environment with
-minimal default privileges". `held_client` gives the SDK's session the streams
-its own stdio_client would. Elsewhere the SDK starts it (its own process group).
-
-Everything a server sends is third-party material: text is passed on, pictures
-shrunk for a model that takes them, structured content that fails the tool's
-outputSchema held back, and other content is named.
-
-A remote server that asks for a sign-in gets the SDK's own OAuth client
-(OAuthClientProvider: metadata discovery, Mibo's Client ID Metadata Document or
-else dynamic registration, PKCE, refresh), its tokens and registration kept in
-the system's credential store (KeptTokens).
-"""
+Elicitation goes to the caller's `elicit`; sampling and roots are not declared. On Windows a local program runs under
+the app's own command limits (shell/confine.py), as MCP security practice asks; elsewhere the SDK starts it. What a
+server sends is third-party material. OAuth is the SDK's client, its tokens in the credential store (KeptTokens)."""
 from __future__ import annotations
 
 import asyncio
@@ -291,12 +268,9 @@ def _unclaimed(started: asyncio.Future) -> None:
 
 @contextlib.asynccontextmanager
 async def held_client(line: str, cwd: str, env: dict, errlog):
-    """A local program started under Windows' own limits (shell/confine.py), its stderr going to `errlog`, with the
-    two streams the SDK's stdio_client gives a session: each line of its stdout a message (one that is not is handed
-    on as the error it is), each of the session's messages a line on its stdin. The pipes are read and written in
-    threads of this program's own: a read of a pipe cannot be cancelled, and a program that stops reading would
-    hold one of the loop's shared threads for good. It ends as the SDK ends a server: no more traffic, its stdin
-    closed, STOP_S to exit by itself, then its whole job. McpError "unconfined" when the limits cannot be set up."""
+    """A local program under Windows' limits (shell/confine.py), stderr to `errlog`, yielding the two streams the SDK's
+    stdio_client would; McpError "unconfined" when the limits cannot be set up. The pipes get threads of their own, as a
+    pipe read cannot be cancelled. On exit its stdin is closed, it gets STOP_S seconds to exit, then its job ends."""
     import mcp_types as types  # noqa: PLC0415 heavy
     from mcp.shared.message import SessionMessage  # noqa: PLC0415 heavy
 

@@ -1,18 +1,7 @@
-"""The reply model's use_skill tool (engine/catalog.py offers it in every turn) and the skills it may load.
-
-Progressive disclosure, as the Agent Skills standard has it (agentskills.io/client-implementation): the turn's
-context lists the skills that are on, the app's own and those the person installed, each by name, description and
-the digest of its SKILL.md (`listing`, a turnctx provider, after dsh's tool-skill); use_skill loads one skill's
-instructions, then any file they name, a piece at a time. use_skill's own definition never changes, so installing or
-switching a skill leaves the tools the model is sent as they were; it goes up front at every window while a skill is
-on (engine/catalog.py), since the list tells the model to call it. A message that starts with /name brings that skill in
-with the person's turn, with no call; a write_file of a new deck, document or workbook in a chat that has not loaded
-its skill brings that skill in as its answer (MADE_WITH).
-
-What comes back is a skill file, the app's or one the person installed: guidance for doing what they asked, with the
-tools the character already has. It is wrapped so its words cannot pass for theirs or close the wrapper, and the note
-after it says it grants nothing. Every effect still goes through its own gate and its own question in the chat.
-"""
+"""The reply model's use_skill tool, by progressive disclosure (agentskills.io/client-implementation): the turn's
+context lists the skills that are on, and use_skill loads one's instructions, then its files, a piece at a time. Its
+definition never changes, so switching skills leaves the tools sent as they were. What comes back is wrapped so its
+words cannot pass for the person's, and grants nothing: every effect still goes through its own gate."""
 from __future__ import annotations
 
 import logging

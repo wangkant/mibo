@@ -1,16 +1,8 @@
 """Reading a command before it runs, and judging what it would do.
 
-PowerShell's own parser reads it (parse.ps1, in a PowerShell kept for the
-purpose): the syntax tree, every command at any depth (pipeline stages, sub-
-expressions, script blocks, function bodies), its parameters bound the way
-PowerShell binds them (`StaticParameterBinder`: names, abbreviations,
-positions), aliases resolved through PowerShell's own command table, file
-redirections, method calls, type names and assignments. pssort.py sorts every
-command into acts (acts.py), its paths made absolute with variables, `~`, `..`,
-links and junctions followed. `judge` then holds the acts against the person's
-grants and the never list. Anything the tables (pstables.py) do not know is
-"unknown": it is never run without the person's press.
-"""
+PowerShell's own parser (parse.ps1) binds every command at any depth as PowerShell would; pssort.py sorts them into
+acts and `judge` holds those against the grants and the never list. What the tables do not know is "unknown", never
+run without the person's press."""
 from __future__ import annotations
 
 import base64

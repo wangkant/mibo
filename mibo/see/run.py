@@ -1,18 +1,8 @@
 """The loop of one task by sight, which either loop hands a window or a page to.
 
-Like web/operate.run and desk/operate.run: one model call a look, the latest
-picture only, one-line results of the steps before, caps on calls and
-actions, and the stop rules (held by the person, a no on a card, nothing
-changing three times running). For a weak pointer whose profile says so, a
-click gets a second look at a crop beside the whole picture before it is sent.
-
-A picture is no proof by itself, so "done" is taken only on a change seen: in
-a reply after the picture that followed the last action, and once an action
-has changed the picture. A done before anything changed is asked again once;
-said again, the run ends "unchanged", with what the model read kept as its
-result (a question about what the window shows ends so, and a task that
-needed an action is not called done).
-"""
+Like desk/operate.run: one model call a look, capped; it stops when held, on a no, or after three looks unchanged.
+A picture is no proof, so "done" counts only after an action changed it; said twice before that, the run ends
+"unchanged"."""
 from __future__ import annotations
 
 import logging

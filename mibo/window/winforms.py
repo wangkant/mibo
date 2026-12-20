@@ -67,12 +67,8 @@ def wake(view) -> None:
 
 
 def own_pages(window, origin: str, open_link: Callable[[str], None]) -> None:
-    """Keep a Windows window on mibo's own pages. Any page it loads gets
-    pywebview's bridge to Python, so it goes to no other site, a file or link
-    let go on it never loads (the page is handed the drop, as a chat's box and
-    the pet take files), and a page's new windows go to `open_link` when they
-    are web addresses, never to whatever else Windows would start for them.
-    The players' iframes are frames, not the window's page, and still load."""
+    """Keeps a Windows window on mibo's own pages, since any page it loads gets pywebview's bridge to Python: no other
+    site or dropped file loads, and new windows with web addresses go to `open_link`, nothing else being started."""
     form = window.native
 
     def on_navigation(sender, args) -> None:

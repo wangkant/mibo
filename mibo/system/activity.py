@@ -1,17 +1,7 @@
-"""What the person is doing at the computer, read on this machine only.
-
-`sense` reads the program in front, how long since the last key or mouse
-input, and whether that window fills the screen; `classify` turns the program
-into one kind of activity by a catalogue of program identities. The program's
-name is used here and dropped: only the kind leaves this module, and it is
-never written to disk. A window's title is read only to tell which program a
-hosted window is; what a window or a page holds is not read.
-
-Windows reads them through user32 and counts any open microphone or camera as
-a call (the capability consent store Windows keeps for both); macOS reads the
-frontmost application's name from `lsappinfo` and the idle time from `ioreg`,
-neither of which asks for any permission. Full screen is what quiet mode sees.
-"""
+"""What the person is doing at the computer, read on this machine only: the program in front, idle time, full screen
+(`sense`), turned into a kind of activity (`classify`). Only the kind leaves this module, never written to disk; a
+title is read only to tell a hosted window's program, never what a window holds. An open microphone or camera on
+Windows counts as a call; macOS uses `lsappinfo` and `ioreg`, which ask no permission."""
 from __future__ import annotations
 
 import os

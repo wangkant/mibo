@@ -1,16 +1,8 @@
-"""How the character reads one granted program's window: printed in the lines pageprint prints for a page,
+"""How the character reads one granted program's window, in pageprint's lines: `[id] role "name" = value states`.
 
-    [id] role "name" = value states
-
-`## ` lines are named groups and panes, other lines are text shown in the window, `*` marks ids new since the
-last look, `[secret]` a password field, whose value is never asked of the program. Only the target window, the
-windows it owns (its dialogs, the common file dialog) and, for a program with a process of its own, its menus
-and pop-ups are read: which window is the program's is decided by its process, never by a title. Elements of
-another process inside the window are skipped with what is under them.
-
-The line grammar, the drop rule for nameless groups and the RuntimeId handles follow dsh's cua-windows
-AccessibilityText.cs and Accessibility.cs (MIT, see NOTICE); the rest is ours.
-"""
+`## ` heads groups, `*` marks ids new since the last look, `[secret]` a password field, whose value is never asked.
+Which windows are the program's is decided by its process, never a title. The grammar and RuntimeId handles follow
+dsh's cua-windows AccessibilityText.cs and Accessibility.cs (MIT, see NOTICE)."""
 from __future__ import annotations
 
 import os
@@ -51,12 +43,8 @@ PATTERNS = (("invoke", "IsInvokePatternAvailableProperty"), ("value", "IsValuePa
 
 
 class Looking:
-    """One granted program's target window as the last look read it: `look()` prints it, and the ids of that print
-    are what the actions act on. `pid` is the program's process: its windows are its own; inside the target, what
-    the processes it started draw counts too (a WebView2 page in the program). `shared` is true for a process that
-    also draws other things (File Explorer is the taskbar and the desktop too), where only the target and the
-    windows it owns are read. `halted()` says why to stop between the steps of one action ("" to go on);
-    `never(hwnd)` why a window of the program is still not read."""
+    """One program's target window as the last look read it; actions act on the ids `look()` printed. `shared`: the
+    process draws other things too (File Explorer), so only the target and the windows it owns are read."""
 
     def __init__(self, hwnd: int, pid: int, *, shared: bool = False,
                  halted: Callable[[], str] = lambda: "", never: Callable[[int], str] = lambda h: "",

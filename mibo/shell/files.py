@@ -1,12 +1,7 @@
 """The file tools' own work, done in the page server after the gate let it through (panel.Shell.file).
 
-Each file tool is judged by path rules alone, as coding agents gate their file tools: its full paths become the
-acts a command doing the same would be sorted into (`acts`), and the judge a command goes through (read.judge)
-holds them against the grants and the never list, so a folder, a card or a refusal comes the same way with no
-PowerShell between. What runs afterwards is Python, which can do what PowerShell 5.1 does badly for a model:
-read text in whatever encoding it is in, list and search without following links or opening protected files,
-show an edit as a difference, and delete to the Recycle Bin.
-"""
+A file tool's paths become the acts a command doing the same would be (`acts`), judged by read.judge alone. The work
+is Python, not PowerShell 5.1: it reads any encoding, never follows links, and deletes to the Recycle Bin."""
 from __future__ import annotations
 
 import base64

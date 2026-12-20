@@ -1,26 +1,8 @@
-"""One reader for a page's words: act's read step (web/operate.read_page), the chat's read_page and
-read_with_their_session (engine/search.py).
-
-It reads as the leaders do. What the document already holds is taken at once with no scrolling, as lines that
-keep its structure (browser-use's extract over the page's markdown, dsh's web_fetch through turndown, Claude in
-Chrome's get_page_text): headings `## `, list items `- `, tables row by row under their header; repeated chrome
-is dropped (`clean`). It goes to the model whole, in one call, whenever it fits the room the model's measured
-window leaves (`room`, as Anthropic's web fetch caps a page with max_content_tokens). When it does not, the
-question leads: an outline (the page's top, its numbered sections with their sizes, its tables) and the lines
-that match the question's terms and the model's, ranked as BM25 ranks them and shown with the lines around each
-(Claude in Chrome's find); a section can be asked for whole by its number. More of a live page is loaded only
-when the answer so far says the page does not hold it and the page goes on, one step at a time, stopping once it
-is answered; a question over a whole list (the largest, a count) loads the rest once. Pieces read side by side
-are the last resort. Every reading says what it read and what it left, so a reply never claims a whole page it
-read a part of.
-
-    room(plan)                         tokens of page one call may carry, from the model's budget (context.budget)
-    clean(text)                        the page's lines with repeated chrome dropped
-    give(text, question, room, ...)    what a tool hands the chat model: the page whole, a section, or the outline
-                                       and the lines that match
-    await answer(ask_model, question, text, room, more=..., ...)
-                                       the answer from the page, with the calls it took and what it read
-"""
+"""One reader for a page's words, for act's read step, read_page and read_with_their_session: the document's lines
+(`## ` headings, `- ` items, tables by row, repeated chrome dropped) go to the model whole when they fit `room`, else
+an outline and the lines that match the question, ranked by BM25. More of a live page loads only when the answer says
+it is missing. Every reading says what it read and what it left, so a reply never claims a whole page it read a part
+of."""
 from __future__ import annotations
 
 import asyncio

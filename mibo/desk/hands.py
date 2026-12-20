@@ -2,13 +2,7 @@
 the look, every action through the gate, the question in the chat for what
 has an effect outside, the strip, the stop and the log, put together.
 
-`Hands` is the shape web/operate.py's loop drives (`begin`, `look`, `act`,
-`step`, `end`, and the statuses it knows), plus `use` to take the program's
-window. It lives in the app's process, where the question can be asked;
-`ask(card)` says the step in the chat in the app's words and returns the
-person's answer, or None when nobody answered. Nothing the model sends counts
-as consent: only that answer, typed by the person.
-"""
+In the app's process, `ask(card)` returns the person's typed answer or None; nothing the model sends is consent."""
 from __future__ import annotations
 
 import asyncio

@@ -1,22 +1,7 @@
-"""Where the person is, what they can reach and what they read, in one table.
-
-Each fact is a row in the runtime database's `situation` table (db.py), kept
-per origin (user > observed > os > default): the highest one present is the value, and
-inference never writes over what the person set. When an observation that
-decided a value goes away (a VPN makes YouTube answer, so the mainland
-signature is gone), the value stays and the row asks the person instead.
-
-The rest of the package knows only five effects: `gate` (never fetched, never
-shown), `supply` (a log-weight in the source draw), `priors` (m0, q0 on the
-taste model), `context` (coarse buckets) and `notes` (lines the model reads).
-
-Reachability comes from real transport outcomes. `recording_transport`
-records each request's host: any HTTP answer, whatever its status, counts as
-reachable; only DNS, connect, TLS and reset failures and connect timeouts
-count against it. A host is down after two such failures at least five
-minutes apart, and up again on one answer. Each host is a row in the `hosts`
-table.
-"""
+"""Where the person is, what they can reach and what they read: rows of the `situation` table, one per origin
+(user > observed > os > default); inference never writes over what the person set. Read through `gate`, `supply`,
+`priors`, `context` and `notes`. A host is down after two connection failures at least five minutes apart, up again
+on any HTTP answer (`recording_transport`)."""
 from __future__ import annotations
 
 import asyncio

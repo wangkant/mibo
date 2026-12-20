@@ -1,14 +1,7 @@
-"""Where skills live, how each is read and checked, and how one is added or removed.
-
-A skill is a folder holding SKILL.md: YAML front matter (name, description, and optional license,
-compatibility, metadata, allowed-tools, and Claude Code's disable-model-invocation and user-invocable) between two
-`---` lines, then the instructions. Built-in skills ship in
-builtin/; the person's own are the folders of <home>/skills, one level deep, as other agents keep them. Mibo's
-own records (which are off, where each came from, Chinese titles) are in runtime/skills.json, never in a skill's
-folder, so the folder stays as its author wrote it. Every built-in skill can be switched off, and none removed; a
-folder of the person's own with a built-in one's name replaces it. A skill that does not read is listed with what is
-wrong and never offered to the model. Nothing in a skill's folder is run when it is added.
-"""
+"""Where skills live (builtin/ and <home>/skills, one level deep), how each is read and checked, added or removed.
+Mibo's own records go to runtime/skills.json, never into a skill's folder, so it stays as its author wrote it. A
+built-in can be switched off, never removed, and a person's folder of its name replaces it. A skill that does not read
+is listed with what is wrong, never offered to the model; nothing in a folder runs when it is added."""
 from __future__ import annotations
 
 import asyncio

@@ -1,6 +1,5 @@
-"""How the reply model uses each tool, per day and model: calls, errors, arguments refused, repeats, seconds and
-result size. Kept on this computer beside the model use tally and never sent anywhere; names and counts only,
-never what a call was given or returned.
+"""How the reply model uses each tool, per day and model: calls, errors, arguments refused, repeats, seconds, result
+size. Kept on this computer, never sent; names and counts only, never what a call was given or returned.
 
     python -m mibo.toolcounts [runtime folder] [days]
 """

@@ -1,13 +1,6 @@
-"""The tools the reply model is offered: a fixed list of tool modules, each with its definitions and the one runner
-its calls go to. Which go up front is decided by share, after Claude Code's tool search (ENABLE_TOOL_SEARCH=auto):
-the catalog order is the order of need, and each module in it goes up front when its definitions and those already up
-front stay within a tenth of the window; a module that does not fit is left behind find_tools and the next one is
-tried. Every tool left behind, of the modules that are always deferred and of the person's MCP servers, is named in
-find_tools (mcp_offer.py), and a tool it finds is in the list from the turn's next request on. find_tools and
-use_tool come on top of the tenth, as Claude Code's search tool does; with no MCP server connected they take from
-about 370 estimated tokens (only the always deferred behind them) to about 960 (every module behind them). The list a
-turn starts with is the same for one window and tool set. A module kept up front (use_skill while a skill is on) is
-counted first and sent at every window."""
+"""The tools the reply model is offered: a fixed list of modules in order of need, each going up front while all up front
+stay within a tenth of the window (after Claude Code's tool search); the rest wait behind find_tools. The list a turn
+starts with is the same for one window and tool set, and a module kept up front is counted first."""
 from __future__ import annotations
 
 import html
@@ -234,16 +227,8 @@ def _words(schema) -> list[str]:
 
 
 def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool = False) -> Offer:
-    """The turn's tools for a window of budget.window tokens, none named in `without`: each app module in catalog
-    order up front when its definitions and those up front so far stay within SHARE of the window, a module that
-    does not fit and the always deferred behind find_tools and use_tool, which come on top; a kept module goes up
-    front, counted first. [own choice] A module too large to fit does not hold back a later one that fits. A
-    connected MCP server's tools follow under their own names, a server at a time while the servers' definitions
-    together stay within SHARE of the window too (Claude Code defers MCP tools past a tenth of the window;
-    mcp_offer.definitions); the tools of any other server are reached through find_tools. A scheduled run keeps its
-    few tools up front and offers no server's. `lean`, for a window that cannot hold the chat's set-up otherwise
-    (dm._setup): every tool behind find_tools, which names them without their descriptions, and nothing else up
-    front; each is still called by its own name and found as at any window."""
+    """The turn's tools for budget.window, none in `without`: modules up front within SHARE, then MCP servers within their
+    own SHARE, the rest behind find_tools. A scheduled run has all up front and no server's; `lean` defers every tool."""
     tools = definitions(without)
     run = turns.run_of() is not None
     room, up, deferred = (0.0 if lean else SHARE * budget.window), [], []

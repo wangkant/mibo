@@ -1,17 +1,7 @@
-"""The agents of theirs in the app's sidebar: each a kept helper (kepthelpers.py) with a chat of its own.
-
-Claude Code's custom subagents are made with /agents from a name, a description and instructions of their own, and kept
-in files (code.claude.com/docs/en/sub-agents); ChatGPT's GPTs are made from Create in the sidebar, each with its own
-instructions and chats (help.openai.com/en/articles/8554397-creating-a-gpt); Grok's named Bots each have a job and are
-listed by name. Here an agent is one record of helpers.json, the same one the reply model keeps on the person's yes and
-starts by its name as a helper (subagent.py); the person makes, renames, edits and deletes one only on the app's own
-page (panels/agents.py), and its standing instructions are only what they wrote there or said yes to in the chat.
-
-Its chat is a chat of the page like any (app/workspace.py), whose conversation names the agent (channels.AGENT_CHAT). A
-turn there is a turn of the character's like any other (dm.py), under the same tools, reviewer, questions and rules
-on outside material, with two things added: the agent's name and standing instructions after the system prompt, as a
-kept helper's follow it (subagent.KEPT), fenced as the person's own words; and, for an agent that only reads, a
-reading helper's tools (catalog.reads)."""
+"""The agents of theirs in the app's sidebar: each a kept helper (kepthelpers.py) with a chat of its own. The person
+makes, edits and deletes one only on the app's own page; its instructions are only what they wrote or said yes to. A
+turn in its chat is an ordinary turn under the same gates, plus the agent's name and instructions fenced as the
+person's words after the system prompt, and only reading tools for an agent that only reads."""
 from __future__ import annotations
 
 from pathlib import Path

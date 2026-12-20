@@ -2,28 +2,7 @@
 tokens are refused by (confine.sids), so a command misread or misled cannot read the person's secrets or plant
 something that runs later, whatever path it takes there.
 
-Each guard is one explicit deny entry for one of the app's SIDs, at the head of the place's access list and inherited
-by everything in it. The person's own programs never carry those SIDs, so the browser reading its profile, ssh its
-keys and Explorer the Startup folder are exactly as before: their tokens, plain, at low integrity or in an
-AppContainer, pass the entry by. What is guarded (`places`):
-- "app": the home (everything; its skills' folder read and run), the app's package and its Python (writes);
-- "secrets", GUARD_SID: browser profiles, password managers, wallets and chat sessions, never touched by a command
-  that is not a program's run;
-- "keys", KEYS_SID: network tools' credentials (.ssh, .aws, .azure, .kube, .docker, gcloud, gh, .claude,
-  .codex, .git-credentials, .netrc, .pypirc, and the sign-in files of Cargo, RubyGems, Terraform, Vault, libpq and
-  Hugging Face), which only a command read as using the network reaches, so that a push the person asked for still
-  signs in, and never a local connector program, which keeps the network;
-- "later", GUARD_SID: places that make code run later, written only by a program's run: the Startup folder and
-  the folders above it, PowerShell's profile folders, the shell's rc files, and the keys Windows starts things from
-  (Run, RunOnce, Environment, the user's classes, the shell folders, Command Processor, Winlogon, Policies).
-
-Kept (`Keeper`): placed at start in a thread of its own, every place recorded in the home (desktop/guards.json)
-before its entry is written and marked done when Windows has carried it down, so a start cut short is finished by
-the next; looked at again before each command (a guard's place made since is guarded then, and a small one is
-walked, so a file moved in with its old access list is given the entry); files whose inheritance is off get an
-entry of their own. Removed from Settings, on reset and on uninstall (`remove`): the app's entries are taken out,
-by their SID, and Windows carries the removal down; nothing else in an access list changes.
-"""
+Places are recorded in guards.json before their entry is written, so a cut-short start finishes next time."""
 from __future__ import annotations
 
 import argparse

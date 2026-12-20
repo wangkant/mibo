@@ -1,22 +1,7 @@
-"""The person's MCP servers' tools as the reply model meets them, and the tools it reaches on demand.
-
-A connected server's tools go into the model's list under their own names (mcp__server__tool) while they fit the
-tenth of the window the up-front definitions may take (catalog.offered; `definitions`), as dsh loads a server's
-tools (toolLoading eager) and as Claude Code and Codex list them. The rest is reached on demand through find_tools
-and use_tool, after Claude Code's tool search and dsh's on-demand loading: the app's own tools whose module did not
-fit, and the tools of a server not started yet or too large. find_tools' description names each deferred app tool
-in one line and each configured server by name; how each server stands now comes in find_tools' result, and a
-server whose tools are not in the list is named in each turn's context with its tools by name (`listing`, dsh's
-on-demand catalog), so a tool of theirs is known to be there before any search. A tool
-find_tools finds joins the turn's list for its next request (`load`), called by its own name as any tool in the list,
-after Claude's tool search; use_tool calls one whose name no function calling takes, one the turn has no room left
-for, and any found tool a model still wraps: an app tool's call is that tool's own (`unwrapped`), checked against its
-schema by the loop, a server's goes to the page. A server's tool is named with its server (mcp__server__tool, Claude
-Code's spelling), so one named like an app tool never runs as it.
-
-The servers run in the page's process; every call goes through it (/api/mcp/call), which asks the person in the chat
-and waits. What comes back is fenced as a third party's material.
-"""
+"""The person's MCP servers' tools as the reply model meets them (mcp__server__tool, so none runs as an app tool), and
+the tools reached on demand through find_tools and use_tool once the up-front tenth is full. A found tool joins the
+turn's list from its next request. Every server call goes through the page, which asks the person in the chat; what
+comes back is fenced as a third party's material."""
 from __future__ import annotations
 
 import asyncio
@@ -141,16 +126,8 @@ ADDRESS, PATH = ("url", "uri", "link"), ("path", "file_path", "filepath", "filen
 
 
 def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
-    """After one of the app's own lookups came back with nothing (`missed` says which: a file not on this computer,
-    a page that could not be read, a search with no results): the person's MCP servers, which may be what holds
-    it, and those of their tools that take `what` (a parameter named as `takes` lists). A design of this app's
-    own, kept for what no coding harness has: tools of the app's and a server's for the same job side by side, with
-    nothing to say which a task means. Measured with Haiku (2026-11-24): on MCPMark's filesystem tasks, in 3 of 21
-    the app's file tools found nothing and the model asked the person where the files were; on AgentDojo's slack
-    tasks a page the app could not reach was asked of the person the same way. In both the server that held it was
-    never called. With the servers named alone, the slack tasks' page tool was called in 6 of 21 tasks (1 before),
-    with its tools named in 12; a banking task then gave the server's file tool a path on this computer, so the
-    words say what to give it. Not in a scheduled run, whose servers are fixed when it is made."""
+    """After an app lookup found nothing (`missed`), a note naming the person's MCP servers and their tools that take
+    `what`, since models otherwise ask the person rather than try a server; none in a scheduled run."""
     names = [] if turns.run_of() is not None else servers()
     if not names:
         return ""
@@ -429,15 +406,8 @@ async def use(agent, called: dict, lookups) -> str:
 
 
 def load(lookups, found: list[dict]) -> list[str]:
-    """The names of the `found` definitions that the turn's next request carries: each one not among the turn's
-    tools yet joins them while the definitions found this turn stay within lookups.room and the request within
-    catalog.MAX_TOOLS, and one already there counts as it is. Claude's tool search does the same with a found tool ("The API automatically expands these references
-    into full tool definitions"), and so does OpenAI's tool search run by the app ("On the next turn, the loaded tool
-    is callable like a normal function"); here as plain function definitions, which every vendor takes. Both keep
-    the cached head as it was by putting the definition inline or "at the end of the model's context window"; chat
-    completions has no such place, so the found ones go after the others in `tools`, and the request after a find is
-    read past the cache from where the tools are rendered (Claude: "Modifying tool definitions" invalidates the
-    "Entire cache"), the turn's later requests reading it again."""
+    """The names of the `found` definitions the turn's next request carries, added after the turn's tools while within
+    lookups.room and catalog.MAX_TOOLS. Adding one breaks the prompt cache from the tools on, for that request only."""
     from mibo.engine.catalog import MAX_TOOLS  # noqa: PLC0415 cycle: catalog -> search -> mcp_offer
     have = {t["function"]["name"] for t in lookups.tools}
     names, added = [], []

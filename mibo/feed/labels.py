@@ -1,15 +1,6 @@
-"""What finds are about and what the person's own words stand for, as the model reads them.
-
-After each sources round, one batched call files the ranking's best unseen finds not labelled yet, and the
-person's words it has not read (the topics they typed on the first run, the likes and the topics they said no to
-in the chat, the search words), into the subjects of subjects.py: zero-shot classification into a fixed taxonomy
-with a JSON answer, as an LLM is used to tag content against the IAB Content Taxonomy. A find's subjects go to
-the library (Item.subjects, main first), a word's to the profile beside the word itself
-(profile.said_subjects), so a forget takes both. The ranking only reads what was written.
-
-One call a round at most, LABEL_GAP_S apart, LABEL_MAX finds and WORDS_MAX words a call, only while finds are
-kept for the person and the connection is not metered, as the character's judgement (feed/sources/judge.py) is.
-"""
+"""What finds are about and what the person's words stand for: one batched zero-shot call after a sources round files
+unlabelled finds and words into subjects.py's taxonomy; a word's subjects sit beside it, so a forget takes both. At
+most one call a round, LABEL_GAP_S apart, only while finds are kept and the connection is not metered."""
 from __future__ import annotations
 
 import asyncio

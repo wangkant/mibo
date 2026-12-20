@@ -1,26 +1,8 @@
 """The app page's side of operating other programs: where a task's steps run, the questions wait, and Settings'
 section in Privacy & security reads the pictures switch, the kept tiers, the never list and the log.
 
-The character's turn runs in the service; its loop (operate.py) sends each step here (/api/programs/op). Here one
-`Hands` does it on one worker thread (UI Automation, the input and the per-monitor scale belong to the thread
-that started them). A step that needs the person's yes is said in the chat in the app's own words (the program,
-the window, the control, the exact text or the files) and waits for their typed yes (safety/cardwait.py), which only the
-app's own page passes on, never the service and never the model's words. A step runs only while the person's own
-chat turn is under way in the app: nothing for a turn nobody started, on a timer or in the background. The turn
-stopped in the chat stops the run and closes the strip.
-
-Which program a name means is found the way Start finds one (names.py): a window of it already open, the
-front-most first, or else its entry in Start, opened for the task with no question; never a path from the model. No
-name at all means the window that was in front before the person came to the app. A program the never list's
-catalogue names is refused by its name before any window is looked for; any other by the kind its file is read as
-(kind.py), before its entry is started when Start names its file, else once its window is found.
-
-A window only a picture can work sends its pictures to the model service the person chose, as every word of the chat
-goes there, with no question; the window of a program read as a password manager, a bank or payment program or a mail
-client, or of one whose kind could not be read, and, whatever its kind, one holding a password field ask in the chat
-first, and one kept out of captures is refused. The pictures allowed cover clicking by sight in that window for the
-task, while typing and keys ask as any step does.
-"""
+Each step (/api/programs/op) runs on one worker thread, since UI Automation and input belong to the thread that
+started them, and only while the person's own chat turn is under way; a yes is their typed answer, never the model's."""
 from __future__ import annotations
 
 import asyncio
@@ -534,13 +516,8 @@ class Desk:
                                          kept=acting.kept(self.workspace), turn=cardwait.turn_of(self.workspace)))
 
     def _pictures(self, hands, look: bool) -> dict:
-        """On the worker thread, before the first picture of a task goes to the model service the person chose: the
-        pictures go with no question, as every word of the chat goes there, unless they turned that off in Settings.
-        Any window whose last look held a password field asks in the chat first, showing the window; in the full set
-        (desk/older.py) so do a password manager's, a bank's and a mail client's, one whose kind could not be read and
-        one whose title a model reads as showing them, while in the lean set a password manager's is never pictured.
-        A window kept out of captures is refused with no question, as see/capture refuses it. `look`: the model only
-        looks and tells them, and the question says so."""
+        """On the worker thread, whether a task's pictures may go to the model service: refused if kept out of captures;
+        the lean set refuses a password manager's, asks for a password field or the switch off (full set: older.py)."""
         service = self.service()
         name = hands.program["name"]
         view = hands.view

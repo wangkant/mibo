@@ -1,22 +1,8 @@
 """The reply model's tool for doing something in another program's window (engine/search.py offers it).
 
-The model says the task and the program; the loop (operate.py) does the steps, each one on the app's side
-(panel.py), which puts anything with an effect outside to the app's review or the person's yes in the chat. The waiting row says what is being done, and the step log under the reply keeps each step in
-the app's plain words, in the page's language (i18n.step_lang); the model reads the step in English.
-
-A window is the third way of doing something, after answering and after a command; the tool's description
-says so. What one way refused is not tried another way in the same turn; a no holds for its own task only: the same
-task in the same program is not asked again that turn, and every other step goes on and is asked as it needs.
-
-The model names the program as the person did, or names none for the window in front of them; which program
-that is on this computer is the app's to find (names.py), and a name it cannot place comes back with the
-programs that are open, for one more try.
-
-A window only a picture can work (WeChat, QQ, a canvas) is worked by picture with any model the app measured to
-take pictures and point (model/abilities.py, see/profile.py), its pictures going to their model service (asked in
-the chat for a password manager's, a bank's or a mail client's window). Its picture comes back with the result when it was not done that way, for
-the reply to tell them what it shows and where to click.
-"""
+The model names the task and the program as the person did; the app finds the program and runs the steps. What one
+way refused is not tried another way in the same turn, and a no holds for its own task only. Steps are logged for the
+person in the page's language; the model reads them in English."""
 from __future__ import annotations
 
 import logging

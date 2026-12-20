@@ -30,13 +30,8 @@ FEED_STOPS = ("verification", "sign_in", "sign_in_overlay", "robots")
 
 
 class Reader:
-    """Reads with the person's session (the pane's WebView2 folder), out of sight: a hidden WebView2 in
-    `form`, made for one site and disposed after (web/tabs.HiddenTab reads through it). Read only: it goes
-    only to that site's addresses, and requests to other sites, and any but GET, are refused, so the
-    person's cookies go to that site alone; a move to another site (a sign-in elsewhere) stops the read.
-    Pace (browsed.Pace): one read of a site at a time with a pause between, a few sites side by side, a day's
-    cap per site, and a site whose check or sign-in wall showed is not read again for a while. Cookies and
-    storage are never read out: only the page's text leaves."""
+    """Reads with the person's session in a hidden WebView2 made for one site: GETs to that site only, so their cookies
+    go nowhere else, paced by `pace`; cookies and storage are never read out, only the page's text leaves."""
 
     def __init__(self, folder: Path, form, *, ui: Callable[[Callable[[], None]], None], pace: browsed.Pace):
         self.folder = Path(folder)
@@ -46,13 +41,9 @@ class Reader:
 
     def read(self, url: str, screens: int = 0, runtime: Path | None = None, background: bool = False,
              start: int = 0) -> dict:
-        """{"url", "title", "site", "kind", "author", "published", "description", "text"} (and "rows" for a
-        list, `screens` more screens scrolled; the text from character `start`, with "from" and "of" where the
-        page has more than one read gives), or {"error": why} with why one of not_web, sign_in_page,
-        wall, host_day_cap, failed, or the wall met (verification, sign_in, sign_in_overlay, error, dead, empty,
-        robots for a `background` read robots.txt refuses). A page too bare for its structure to tell what it
-        asks comes with "suspect" (web/read.doubt: its address, title, words and hints), for a caller that holds
-        a model to have it judged; this read calls none, and a `background` read's answer carries none."""
+        """The page's facts and text from character `start` ("rows" for a list), or {"error": why} (not_web,
+        sign_in_page, wall, host_day_cap, failed, or the wall met). Calls no model: a page too bare to tell comes with
+        "suspect" for a caller that has one, except on a `background` read."""
         with self.pace.slot(url):
             refused = self.pace.refuse(url)
             if refused:

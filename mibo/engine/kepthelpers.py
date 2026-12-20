@@ -1,14 +1,6 @@
-"""Helpers the person keeps for a kind of task (subagent.py).
-
-Claude Code keeps custom subagents the same way: a name, a description, and the subagent's own instructions, which it
-"proactively delegates tasks" to (code.claude.com/docs/en/sub-agents), and the person makes them (/agents); it offers
-none of its own. Here the model keeps one by calling keep_subagent when they ask for it, and it is kept only on their
-yes to the app's question in the chat. It is never kept, launched or forgotten in a turn that what it read from
-outside has steered (`_steered`), so a page cannot plant or delete one; nor kept in a “Temporary chat”, and kept again
-under its name it keeps its access. A launch, which runs its assignment as their request in the agent's own chat, is
-asked on a card every time (cardwait.ALONE "agent"). The turn's context lists the kept helpers (`context`). The same
-records are the agents in the app's sidebar (agentchats.py), which the person also makes, renames, edits and deletes
-there on the app's own page (`make`, `change`, `drop`)."""
+"""Helpers the person keeps for a kind of task (subagent.py), as Claude Code keeps custom subagents. Kept only on their
+yes in the chat; never kept, launched or forgotten in a turn outside material steered, so a page cannot plant or delete
+one; never kept in a temporary chat. A launch is asked on a card every time. The same records are the sidebar's agents."""
 from __future__ import annotations
 
 import hashlib

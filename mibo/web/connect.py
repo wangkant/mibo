@@ -1,10 +1,6 @@
-"""The chat's way to connect a site: "connect Douyin for me" does what “Sign in” on the Connections page does.
-
-The site is found by the name the person used (web/signin.SITES, in any of the
-chat languages) or by its address; its sign-in page comes up in the app's own
-browser with the column waiting (panels/signins.py), the person signs in there
-themselves, and the tool returns once they are in, with what can now be asked
-of the site. A website is never opened with a command or another program.
+"""The chat's way to connect a site, as “Sign in” on the Connections page does: found by its name in any chat language
+or its address, its sign-in page comes up in the app's own browser, the person signs in themselves, and the tool
+returns once they are in. A website is never opened with a command or another program.
 """
 from __future__ import annotations
 

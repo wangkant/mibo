@@ -1,37 +1,8 @@
 """How each model points, measured rather than trusted to the prompt.
 
-Any model that takes pictures gets a profile. From the pointing study of
-2026-11-19 (56 screenshots, 210 targets, one look each): a model keeps its own
-coordinate habit whatever it is asked. qwen3.7 and deepseek-v4.1 answer on
-0-1000, glm-5.3 and ui-tars-1.5 in pixels of the picture, gpt-6-luna and
-claude-haiku-5.5 do what they are asked (best in pixels). The table below holds
-what was measured for those families, a starting point and never a list of the
-models allowed to see:
-
-- `scale`: "norm" (0-1000 both ways, 0,0 the top-left) or "px" (pixels of the
-  picture as sent, whose size the prompt states).
-- `marks`: numbered boxes from the structure, tag inside the box (tags above
-  a box were read as the label of the box over it on dense windows).
-- `zoom`: "ctx" for a second look at a crop with the whole picture beside it,
-  outlined (rescued deepseek 77 -> 90%; a crop without the whole picture, or
-  any second look for qwen and luna, broke more than it rescued).
-- `grid`: red lines every 100 px (helped glm 80 -> 90%, hurt deepseek).
-- `floor`: the target size in real pixels below which a point is not trusted
-  without the structure (qwen 95% from 22 px).
-- `extra`: fields for the request, through OpenRouter: reasoning off where it
-  can be, and the provider pinned for deepseek (others returned wrong points
-  or nothing for the same model).
-
-`selftest` runs once when the person connects a model service (model/abilities.py
-keeps its reading as `pointing`): one drawn picture asked in the form the
-profile starts from. A model the table does not know takes the form that came
-back. For a known model the measured form stands: on 2026-11-19 qwen3.7 and
-deepseek-v4.1 answered this simple picture in pixels when asked for pixels in
-JSON, though on real screenshots they answered 0-1000 to the same request, so
-one easy picture does not reveal a habit; it catches a service that does not
-point at all ("none"), whose model then only looks and tells the person
-(`reach`).
-"""
+A model keeps its own coordinate habit ("norm" 0-1000 or "px") whatever it is asked, so the table holds what was
+measured, a starting point and never a list of models allowed to see. `selftest` sets the form only for a model the
+table does not know: one easy picture does not reveal a habit, but it catches a service that does not point."""
 from __future__ import annotations
 
 import re

@@ -1,68 +1,8 @@
 """The MCP servers of one home, run by the app's page process: started with it, followed, stopped with it.
 
-A local server is a program on the person's computer: it starts only after the
-person allowed that exact command (this once or always, on the asking card in
-the chat or on its row in Settings), never while the app runs as administrator,
-in its own folder, with a cleaned environment and only the values its
-configuration names. On Windows it runs under the limits the app's own commands
-run under (mcp_client.held_client, shell/confine.py): the app's home, the
-guarded secrets and network sign-ins, and the places that run code later are
-closed to it, but for the home's folders lent to such programs (its own
-working folder, the runtimes Mibo fetched and their downloads); the person's
-other folders stay open to it, and the network, with the optional hardening
-on as well; where those limits cannot be set up it is not started. A remote server
-is reached with its headers, which never leave this process. A remote server
-that drops is reached again a few times with a growing pause, as Claude Code
-does; a local program that stops, a server past its tries, and one whose stop
-needs the person (a missing program or value, a sign-in) wait for the person's
-Retry in Settings.
-A missing npx or uvx is said before any start is asked for, with a download of
-Node.js or uv into the home on the server's row (runtimes.py).
-Values and sign-in tokens live in the system's credential store (store/secretstore.py),
-and each reaches only the server and destination it was given for
-(mcp_tools.Grants.kept_for): one the file now sends elsewhere is asked for
-again, or signed in again.
-
-A remote server that answers 401 needs a sign-in. Only the person's press on
-Settings' row starts one: the SDK's OAuth client finds the server's
-authorization server, registers Mibo, and the system browser shows the
-consent page, which sends the browser back to this page process
-(/signin/mcp, panels/tools.py). The SDK refreshes the tokens after that; a
-grant that can no longer be refreshed goes back to "needs sign-in" without
-opening anything. Signing out ends the grant at the server first.
-
-The reply model reaches the tools through the character service, which asks
-here (/api/mcp/find, /call: panels/tools.py). A local server that was
-never allowed starts inside the call that needs it, on its card. No list of
-words says what a call does. One that code reads as a floor kind by a
-grammar or the secrets dictionary (mcp_floor.hard: a statement, a command or
-a request that deletes, a secret's word, whatever its hints say) is asked in
-the chat in every mode, with no reviewer and no always-allow, and so is a call
-whose arguments are longer than the reviewer is shown whole (mcp_floor.cut); a
-tool marked destructive asks too, and one its server marks as needing the
-person asks on every call. Every other call goes to the reviewer on the
-person's own words, shown the tool's own name, its title, its whole
-description and the whole call, a tool its provider marks read-only too (the
-hints are untrusted): what the reviewer reads it to cost (paying, deleting,
-the account, access, a binding submission: safety/review.py `costly`) is asked in the
-chat every time, whatever the mode, an always or an earlier yes
-(cardwait.reaches), and one it gave no full reading of is asked on its own. A
-call it does not pass is asked in the chat, unless the person set the tool to
-always (that exact description), which covers everything but a cost it read,
-an unread call included: in Settings, or by the question's own reply "Always allow", which only an ordinary
-question about a tool Settings would take an always for, and that runs nothing it is handed, offers (`_may_always`)
-and only a press gives (safety/cardwait.py). A call of a tool marked read-only that
-the reviewer read whole as costing nothing and that carries no free text,
-whose connection closed before the answer, is made once more on the server's
-next connection; no other call is ever repeated.
-Arguments holding a password, a code, a key or a card number are never sent.
-Never, for a tool or for a server's tools that write, stops it. A question is
-asked only while the person's own chat turn is under way, waits for them there
-(safety/cardwait.py), and only their own message typed in the app's chat box answers
-it. What a server asks of the person during a call (elicitation) is a page they
-choose to open in their browser, asked the same way, or a form they fill in on
-the page, sent to the server and never to the model.
-"""
+A local server starts only on the person's yes to its exact command, never as administrator, and on Windows only under
+the app's command limits. A floor kind, a call too large to read and any cost the reviewer reads are asked every time;
+questions wait for the person's own chat turn. A password, code, key or card number is never sent."""
 from __future__ import annotations
 
 import asyncio
@@ -759,23 +699,15 @@ class Hub:
 
     @staticmethod
     def _may_always(runner: Runner, tool: dict, arguments: dict, mode: str, changed: bool, risk: str) -> bool:
-        """Whether a question about this call may offer "Always allow": an ordinary question (never a risk asked on
-        its own) about a tool in no mode of the person's, that is no floor kind by itself or by this call, not
-        marked destructive or as needing the person, with a list that was read, and not one whose earlier always a
-        changed description ended [own choice: that one is given again in Settings, beside what changed]. Never a
-        tool that runs what it is handed (statements, commands, requests: no harmless call of it speaks for the
-        next) or whose schema was too long to read [own choice: those are given always in Settings alone]."""
+        """Whether the question may offer "Always allow": only an ordinary one about an unchanged tool read whole, in no
+        mode of the person's, not marked to ask each time, no floor kind, running nothing handed it (else Settings)."""
         return (mode == mt.AUTO and not changed and risk == "act" and not runner.stale
                 and not tool.get("schema_cut") and not asks_each_time(tool) and not hard(tool, arguments)
                 and not cut(arguments) and not free_form(tool, arguments))
 
     async def _run(self, runner: Runner, tool: dict, arguments: dict, how: str, conversation: str) -> dict:
-        """The call itself, logged with how it went ahead. One that went ahead as a read (marked read-only by its
-        provider, passed by the reviewer on a whole reading of no cost, no free text, no floor kind, no question:
-        `_permit`) and whose connection closed before the answer is made once more on the server's next connection,
-        as Claude Code repeats a call to a tool marked `readOnlyHint` "once, on a new connection"; narrower than
-        Claude Code, which also repeats one marked `idempotentHint` [own choice]. No other call is repeated: what it
-        did is not known."""
+        """The call itself, logged. Only a "read_only" call whose connection closed is made once more on the next
+        connection, as Claude Code repeats a readOnlyHint call; no other is, since what it did is not known."""
         server, tool_name = runner.name, tool["name"]
         runner.calling = {"conversation": conversation, "name": tool_name, "tool": tool["title"] or tool_name}
         try:
@@ -812,15 +744,8 @@ class Hub:
         return False
 
     async def _review(self, server: str, tool: dict, arguments: dict, plain: bool = False):
-        """The reviewer's verdict on one call: the person's own messages of the turn under way; as data, the tool's
-        own name with its server's title, and its maker's whole kept description (page_says shows the first
-        PAGE_SAYS_CHARS, the rest goes in the request); the arguments whole (mcp_floor.cut asks about any longer) as
-        the text it sends. `plain`: a call of a tool set to always, or a reading for the cost alone. Its arguments go
-        as the request it makes (what a page's press sends is shown so), where code's floor on outgoing text does not
-        stop the reviewer before it reads: such a call had no reviewer and no such floor before [own choice]. Their
-        words of the turn count for it however long the turn has run (what a call costs does not change with their
-        age), and it is counted on a tally of its own, so that these readings do not use up the day's passes of the
-        tools that write."""
+        """The reviewer's verdict on one call, from the person's words this turn and, as data, the tool and arguments.
+        `plain` (a tool set to always, or cost alone) counts on its own tally so it spends none of the day's passes."""
         if self.readings is None:
             self.readings = review.Tally()
         sent = json.dumps(arguments, ensure_ascii=False)

@@ -250,12 +250,8 @@ class Holding:
         return gate.site_of(str(request.get("url") or "")) in self._watching["sites"]
 
     async def _held_cards(self) -> dict:
-        """The requests held since the last look, each by its act's one card: {"status", "line", "kind"};
-        "declined" when the person said no (that request is dropped), "waiting" when the card waits for an
-        answer. The requests one act holds (a press's submission and its retries, what a form saves twice) go as
-        its first card was answered (`kept`); a press confirmed meanwhile never lets out what was held before it.
-        "not_done" when a request the press or choice sends was not passed and was not the site's statistics. In the
-        lean set what a press sent is read once (`_held_press`) and only the rest one by one."""
+        """The requests held since the last look, one card per act: {"status", "line", "kind"}, status "declined",
+        "waiting" or "not_done" as their answers went; a press confirmed meanwhile never lets out what came before it."""
         lines, ended, results = [], {"status": "ok", "kind": ""}, []
         if self._holding and not guards.older("web").one_by_one():
             results.append(await self._held_press())
@@ -399,12 +395,8 @@ class Holding:
             self._turned = {k: held[k] for k in ("status", "kind", "result") if k in held}
 
     async def _held_card(self, params: dict, carried: list[dict], top: bool = False) -> dict:
-        """The card for one held request, and the request let go on yes, dropped on no: {"status", "line",
-        "kind"}. A navigation of the page itself said no to is answered 204, so the page stays as it was. Once the
-        person said no to a press, nothing more it sends goes, and nobody is asked again. A yes to a costly request
-        goes with the step it was given in (one typed after its turn ended, with the next step), the retries of that
-        request among what its press sends; the same request from a later step is another act, asked again
-        (cardwait.reaches)."""
+        """One held request's card: let go on yes, dropped on no (a page navigation answered 204, so the page stays),
+        {"status", "line", "kind"}; after a no to a press nothing more it sends goes, and nobody is asked again."""
         first = carried[0]
         card, what = await self._card_of_held(params.get("request") or {}, carried, top)
         if first.get("declined"):

@@ -1,10 +1,5 @@
-"""The character's life as its home page shows it: what it is doing now, what
-it has gathered, and its days.
-
-Everything here is read from what already exists (the library of its finds,
-what it knows of its person in person.json), so the page can show it while
-the service is stopped too. Nothing here ever goes down or punishes absence.
-"""
+"""The character's life as its home page shows it, read only from what exists (the library, person.json) so the page
+shows it while the service is stopped. Nothing here ever goes down or punishes absence."""
 from __future__ import annotations
 
 import re

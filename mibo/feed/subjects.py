@@ -1,15 +1,6 @@
-"""What a thing is about: the subjects the feed files things under.
-
-A fixed taxonomy, as the IAB Content Taxonomy and Google's content categories are: each subject with the
-offered topic it sits under, and its name in each interface language in the locales (lines.subjects). The
-fifteen topics offered on the first run are among them; a finer subject names the offered topic it sits under, so
-"Science" picked on the first run covers astronomy, physics and biology, and the taste model then learns which of
-those the person opens.
-
-Which subjects a thing is about, and which a person's own word stands for, is the model's judgement: one
-batched call after each sources round labels both (labels.py). What each catalogue source brings is data
-(feed/sources/subjects.json). Nothing here reads a thing's words.
-"""
+"""The subjects the feed files things under: a fixed taxonomy, as IAB's, each finer subject under one of the fifteen
+first-run topics, so "Science" covers astronomy and the taste model learns which the person opens. Labelling is the
+model's (labels.py); nothing here reads a thing's words."""
 from __future__ import annotations
 
 import re

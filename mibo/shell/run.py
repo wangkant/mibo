@@ -1,28 +1,8 @@
 """Running a command that was read and allowed.
 
-Every command runs in a Windows PowerShell of its own with no profile, not
-elevated, in a granted folder, with an environment rebuilt from a short list
-(none of the app's keys and tokens), a time limit, and its whole process tree
-in a job object that is ended on stop or time out. Output is capped. Windows'
-own limits hold it too, by the tier its reading gave it and whether it was
-read as using the network (confine.py): a restricted token that cannot reach
-the app's home or the places guards.py closes, low integrity for a command
-that only reads, and a job it cannot leave; the guards are checked before it
-starts, and what WMI starts for it outside the job is ended while it runs. A
-command whose limits cannot be set up is not run.
-
-That PowerShell is started ahead and waits with the preamble loaded (`Spare`),
-one for each token a command runs under (`Spare.KINDS`), as terminals and agents keep a warm
-shell: the command is piped in when it comes and another one is started to
-wait for the next. A command so begins at once instead of after PowerShell's
-own start, and since each still has its own process, nothing one command
-leaves (variables, location, environment, loaded types) reaches the next, and
-what it started ends with it unless it opened a program.
-
-Remove-Item, by any of its aliases, is a function of the preamble's that moves
-what it is given to the Recycle Bin and says each path it moved, so a delete
-by command can be taken back as one by delete_files can.
-"""
+Each command gets its own profile-less PowerShell (a warm `Spare` per token), no app keys, a time limit, capped output
+and confine.py's limits, else it is not run; nothing one command leaves reaches the next. The preamble's Remove-Item
+moves to the Recycle Bin, so a delete by command can be taken back."""
 from __future__ import annotations
 
 import base64
@@ -565,16 +545,10 @@ def _clipped(plain: str) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
         scratch_folder: str = "") -> dict:
-    """Runs `command` in `cwd` under the limits of `tier` (confine.TIERS, as acts.tier read it) and of `online` (read
-    as using the network), with the app's `home` and the guarded places (guards.py) denied to it: {"code", "out",
-    "err", "native", "clipped", "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and
-    `seconds` are the command's own time, from the first line of its script: the time its PowerShell takes to be
-    ready is not in them and has its own cap (START_TIMEOUT_S), past which nothing of the command has run and
-    `unready` says so. `stop` set from another thread ends the whole tree at once, ready or not; `progress` gets
-    the last line printed as it runs, and its `live` (Live) each line; `native` holds what a program wrote to its stderr, which is in `out` too; `recycled` lists what Remove-Item moved to the Recycle Bin, `unbinned` what
-    it was given that Windows would not move there and left as it was. A command of the scratch tier is given its
-    `scratch_folder`, where its Remove-Item deletes for good. confine.Unconfined, with nothing run, when the limits
-    cannot be set."""
+    """Runs `command` in `cwd` under `tier`'s and `online`'s limits: {"code", "out", "err", "native", "clipped",
+    "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and `seconds` count from the
+    script's first line, start-up capped apart (START_TIMEOUT_S); `stop`, from another thread, ends the whole tree.
+    Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail."""
     if home is not None:
         guards.keeper(home).ready()
     process, job = SPARE.take(tier, online)

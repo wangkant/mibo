@@ -1,16 +1,7 @@
-"""Secrets in the system's credential store through keyring: Windows Credential Manager, the macOS
-keychain, the Secret Service on Linux. Nothing of them is written to a file of the home.
-
-Each home has a service name of its own (Mibo/<hash of its path>), so two homes on one computer never
-share a value. Windows keeps at most 2560 bytes (1280 characters) per entry, so a longer value, such as
-an OAuth token, is kept in parts: the first entry says how many.
-
-A system with no credential store at all (a Linux box with no Secret Service: a server, a minimal
-desktop, CI) makes keyring raise NoKeyringError. There the values are kept in credentials.json in the
-home, readable only by its user, as the GitHub CLI and Docker keep theirs without one, and Settings ›
-“This computer” says that is where they are (kept_in). A store that is there but refuses (locked, a prompt
-dismissed) still raises: nothing then goes to the file.
-"""
+"""Secrets in the system's credential store through keyring, under a service name per home (Mibo/<hash of its path>).
+Windows keeps at most 1280 characters an entry, so a longer value is kept in parts. Only where there is no store at
+all (NoKeyringError) do they go to credentials.json in the home; a store that refuses (locked, prompt dismissed)
+still raises and nothing goes to the file."""
 from __future__ import annotations
 
 import hashlib

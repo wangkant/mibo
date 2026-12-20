@@ -1,11 +1,6 @@
-"""The interface's words in the person's language.
-
-One catalog per language, `locales/<code>.json`, in i18next's JSON layout: a
-namespace per surface, keys under it, plural forms as `key_one`, `key_other` and
-the rest of the language's own forms, `key_zero` for none, and `{name}` where a
-value goes. The page reads the same files (static/welcome/i18n.js). A missing
-word falls back to English, then to its key.
-"""
+"""The interface's words in the person's language: `locales/<code>.json` in i18next's JSON layout (plurals as
+`key_one`, `key_other`..., `key_zero` for none, `{name}` for a value), the same files the page reads. A missing word
+falls back to English, then to its key."""
 from __future__ import annotations
 
 import functools

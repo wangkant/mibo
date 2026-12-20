@@ -1,15 +1,6 @@
-"""The places a chat works on: pages in the app's browser, other programs' windows, files and folders, each by an
-id (p1, p2, …) that open gives and look takes (surface.py). A place stays while it is open, across turns of the
-same chat, and the turn's context lists the open ones in a line each (model/turnctx.py), so "this web page" and "that window just now"
-find their place without a word list.
-
-    Place     {id, kind page|window|file|folder, title, handle (tab id, window handle or path), where (site or
-              program), shown (in the middle for the person, or out of sight), opened_by (the turn that opened it)}
-    add(conversation, ...)        the place, a known one given again by its handle
-    get(conversation, id)         the place, or None
-    drop(conversation, id)        a place that closed
-    listing(conversation)         its lines for the turn's context
-"""
+"""The places a chat works on (pages, windows, files, folders), each by an id (p1, p2, …) that open gives and look takes.
+A place stays while open, across the chat's turns, and the turn's context lists the open ones, so "this page" finds
+its place without a word list."""
 from __future__ import annotations
 
 import threading

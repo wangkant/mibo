@@ -1,8 +1,6 @@
-"""The web search service the person brings, with its key (Settings › Privacy, static/welcome/setup/privacy.js).
+"""The web search service the person brings, with its key: "brave" or "tavily", "" for the keyless engines.
 
-GET /api/search is the service in use ("" for the keyless engines). POST /api/search {search, key} keeps "brave" or
-"tavily" with its key once the service took it (search.key_taken), in the system's credential store
-(search.SEARCH_KEY); {search: ""} removes it. The key is never sent back.
+A key is kept in the system's credential store only once the service took it (search.key_taken), and never sent back.
 """
 from __future__ import annotations
 

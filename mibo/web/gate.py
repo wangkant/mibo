@@ -1,33 +1,8 @@
-"""The fixed line between what the character may do in a page by itself and what needs the person or the
-reviewer, drawn here by the page's structure alone and never by its words.
-
-Reading and scrolling are free. Going to an address is free on a site of the run's or one the person named, and in
-read only; in automatic review any other new site is the reviewer's first (opsteps._navigate), and a site the person
-shut is never gone to however it is reached (operate.shut). Typing into a field is allowed, but never into a secret
-field (password, payment, one-time code, by the field's type and autocomplete token: see pageops.secret). A press is
-sorted by what HTML says it is, never by what it is called (`classify`):
-- a link, and any press whose form or place says nothing more, is pressed, and what it sends is watched
-  (operate.Hands): a request to the page's own site that is not a GET (RFC 9110's safe methods are GET, HEAD,
-  OPTIONS and TRACE), a DELETE anywhere, what this run typed or chose, and going on to a site of nobody's naming
-  are held before they leave, for the reviewer and, where it asks, the person;
-- a form posted is a submission ("submit"), judged before the press with the fields it sends;
-- what sends with no request code can hold first is "outward", judged before the press: Enter in a text box with
-  no form, an icon button beside a text box (a message over a socket), a press or Enter in another site's frame,
-  whose controls the app cannot see (FRAME_WHY, always the person's);
-- a form that holds a password field is the account itself ("account"), the person's every time.
-What a press really does and whether it costs the person something (pays, deletes for good, changes the account,
-grants access or hands over private details, binds them) is the reviewer's reading (safety/review.py: `does`, `costly`),
-as Claude Code's auto mode leaves it to its classifier; a costly act asks every time (cardwait.COSTLY). So are a drag
-from one control onto another and a keyboard shortcut (`chord`), which submit as a form does; a right click only
-opens a menu. A chord that ends in Enter or Space is that key, and one that uses the clipboard is refused. The
-person's “Always allow” for a site (`Allowed`, a row of the one rule table) lets that site's acts through when the
-reviewer reads them as not costly and would only have asked; a refusal stands. Their Never allow for a site turns its
-acts down, and Ask every time asks before each with no reviewer. A press that sends something on an OAuth
-authorization page is a grant by its shape (`authorizes`), asked every time.
-
-No list of words says what an act is, here or in the gates of other programs (desk/gate.py) and MCP tools
-(connectors/mcp_floor.py): what is kept below is notation and shape (an identity number's digits, a count's unit, keys).
-"""
+"""The fixed line between what the character may do in a page by itself and what needs the person or the reviewer,
+drawn by the page's structure alone, never its words. Reading and scrolling are free; typing never goes into a secret
+field. A press is sorted by what HTML says it is (`classify`): a link's requests are watched and held, a form is a
+"submit", a send code cannot hold first is "outward", a password form is the "account", an OAuth grant is asked every
+time. No word list says what an act is; what is kept here is notation and shape."""
 from __future__ import annotations
 
 import json
@@ -158,12 +133,8 @@ def site_of(url: str) -> str:
 
 
 class Allowed:
-    """The person's site rows in the one rule table (safety/rules.py). Always allow is their "do not ask again on this
-    site", set only from their tick on a site's question and taken back in Settings: it lets through an act the
-    reviewer read whole as costing nothing and would only have asked, in the full set at most Limits.skips_a_day a day
-    (guards/web.py); code's floor and
-    the reviewer's refusal stand, so a row never quietens the web's guards. Ask every time asks before each such act
-    with no reviewer; Never allow turns each down with no question (operate.Hands._decided)."""
+    """The person's site rows: Always allow passes only an act the reviewer read as costless and would only have
+    asked (full set: Limits.skips_a_day a day); Ask every time skips the reviewer; Never allow refuses."""
 
     def __init__(self, desktop: Path):
         self.table = Rules(desktop)

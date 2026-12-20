@@ -1,33 +1,8 @@
 """How a written slide is drawn, and where each part goes (pptx.py draws it). Every look is measured first and taken
 only when all of it fits.
 
-The model designs the slide: a comment in it names its layout and what it emphasises (<!-- layout: cards,
-emphasis: 2 -->; design.py), as a designer picks a layout per slide in Gamma or from PowerPoint's Designer ideas.
-A named layout (LOOKS) is taken whenever the slide's text fits it, its rules below relaxed where the name settles
-what the shape would have had to show (cards need no bold lead, steps may be points, a quote needs no marks); one
-whose text does not fit is set as points and write_file's result says so, with what that layout needs (NEEDS).
-"statement" sets one message large and is only taken by name; "points" keeps a slide as points. emphasis: n makes
-the nth card or column the dark one and the nth step the one in the accent colour.
-
-A slide that names no layout is set by its shape, as before the model could name one; a slide of text alone (no
-table, chart or picture) is tried for these looks, in this order:
-- number cards: 2 to 4 top-level points that each lead with a number and its unit, followed by a colon, a space or
-  the end of a bold stretch ("180 people: daily footfall", "**45%** repurchase rate"); the rest is the card's label, its sub-points its notes.
-- lead cards: 2 to 4 top-level points that each start with a bold stretch and say more after it or under it
-  ("**Bar area**: 6 bar stools"); the bold stretch is the card's heading, its sub-points the card's notes.
-- process: 3 to 5 numbered items; a bold lead, or the text before a colon, is the step's name and the rest its text,
-  its sub-points its small lines; numbered circles joined by a line, the last in the accent colour.
-- columns: 2 or 3 "###" headings, each followed by points; a heading written in bold is the emphasised dark card.
-- quote: one paragraph in quotation marks (“…”, "…", or corner brackets), and optionally a line after it starting with — or
-  ——, its source.
-Plain lines before the list stand above the cards or steps and plain lines after it below, and the whole is centred
-in the body. A look whose parts are longer than a card, step or quote holds (LIMITS) or that does not fit at its
-smallest sizes is not taken: the slide is set as points, continued over slides as ever.
-
-A slide with a picture and text has the text on the left and the picture filling the right part of the slide, when
-the text fits there; a picture with no text, or one that did not go beside text, has a slide of its own, as large as
-the body holds with its caption under it.
-"""
+A layout the slide's comment names (LOOKS) is taken when its text fits, else it is set as points and the result
+says what the layout needs (NEEDS); a slide naming none is tried by its shape."""
 from __future__ import annotations
 
 import re

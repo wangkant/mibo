@@ -1,35 +1,7 @@
-"""What the saved model can do, measured rather than looked up by name.
-
-A handful of tiny calls go through the app's own call path (llm.ModelClient), so a
-refusal is learned the usual way: one tool round with one small tool, a 16 px
-picture, JSON mode with thinking off, and a short question with thinking on.
-A model that takes pictures also points at one drawn picture (see/profile.py's
-self-test), kept as `pointing`: how it works a window only a picture can work.
-The answers and the refusals those calls taught (llm's quirks) are kept in
-<runtime>/model-abilities.json, keyed by the chat URL and the model, so the
-service process and the page read the same answers after a restart. Ordinary calls add what they measure to the
-record (note_learned): the ratio of reported to estimated tokens and the window an overflow error stated (context.py).
-A model the public catalogue lists (modelcatalog.py) works from the catalogue's line until its check has run, and
-the check's answers win where they differ.
-
-    record(runtime, url, model)       the abilities: measured over the catalogue's, or None for neither
-    measured(runtime, url, model)     the check's own record, or None before a check
-    can(runtime, url, model, name)    "yes", "no", "unstable", or "" when not measured;
-                                      name is one of NAMES (tools, pictures, json, thinking)
-    efforts(rec)                      the thinking levels the composer offers ([] for none)
-    reply_effort(runtime, url, model) (level, parameter) for a reply that should think, else None
-    thinking_on(payload, url, level, parameter)
-                                      spell thinking on for that parameter; returns the token budget
-    await check(home, values)         run the calls, keep the result, return it
-    start_check(home, values, url, model)  the check run beside the app, one at a time for a model
-    await checked(url, model, within) back once that check has ended, or after `within` seconds
-    await start_up(caller)            a character's start: each endpoint it calls asked one small question, then
-                                      its embeddings; the one start-up check beside start_check's measure
-
-`url` is always the chat-completions URL (endpoints.chat_completions_url), as llm keys its quirks.
-A missing ability means another route (the call path already has one for each refusal)
-or one plain sentence on the Settings page; never a hang or an empty reply.
-"""
+"""What the saved model can do, measured by a few tiny calls on the app's own call path (tools, a 16 px picture, JSON
+mode, thinking) rather than looked up by name; kept in <runtime>/model-abilities.json by chat-completions URL and model.
+Until the check has run, the public catalogue's line stands in; the check wins where they differ. A missing ability
+means another route or one plain sentence in Settings, never a hang or an empty reply."""
 from __future__ import annotations
 
 import asyncio

@@ -1,11 +1,7 @@
 """One picture as sent to the model, and the way back from its pixels to real ones.
 
-Real pixels are, for a window, physical screen pixels of the virtual desktop
-(the ones SendInput and UI Automation use on a per-monitor-aware thread), and
-for the pane, CSS pixels of the page's viewport (the ones DevTools input
-takes). `k` is picture pixels per real pixel, the same both ways, so a point
-the model gives on the picture is `origin + p / k` in real pixels.
-"""
+Real pixels are physical screen pixels for a window and CSS pixels of the viewport for the pane. `k` is picture
+pixels per real pixel, so a point `p` on the picture is `origin + p / k`."""
 from __future__ import annotations
 
 import base64

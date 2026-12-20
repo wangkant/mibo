@@ -1,13 +1,6 @@
-"""The official players a card may embed: one list that what a card may carry
-(pagefacts.allowed_player, life's cards) and what the page lets load (its CSP
-frame-src, life.PLAYER_HOSTS) both read.
-
-Each is a platform's own embed, tried in a frame on another page by the
-platform probes of 2026-11-19. A host that is also the platform's main site
-is allowed only on its player's path, in the CSP too. A link to a
-platform's page becomes its player where the address alone says which
-thing it is (`player_for`); the others come only from what a page declares
-(og:video, twitter:player, a VideoObject's embedUrl).
+"""The official players a card may embed: one list read both by what a card may carry and by the page's CSP frame-src.
+A host that is also the platform's main site is allowed only on its player's path, in the CSP too. A platform link
+becomes its player only where the address alone says which thing it is (`player_for`).
 """
 from __future__ import annotations
 

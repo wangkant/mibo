@@ -1,21 +1,8 @@
-"""A 3D model of one's own, for the person's own character: a VRM file (0.x or 1.0), the humanoid format of VRoid and
-the VTuber programs, which is a glTF 2.0 binary (GLB) with the VRM extensions in it. It is imported from a file the
-person picks and kept in the home.
-
-All of it is outside material, read against the formats' own rules and refused at the first thing outside them:
-  GLB:  https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#binary-gltf-layout
-  glTF: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html (buffers, bufferViews, accessors, images)
-  VRM:  https://github.com/vrm-c/vrm-specification (specification/VRMC_vrm-1.0, specification/0.0)
-The file is capped and read whole; its header, its two chunks, its JSON and every range in it are checked; nothing
-it holds may point outside it (no `uri` anywhere, `data:` included), nor need a decoder the app does not take
-(Draco, meshopt, Basis Universal). Every picture inside is decoded by Pillow, PNG or JPEG alone, and written again,
-at most KEEP_SIDE a side; the binary chunk is laid out again around them and the file written anew, so the pictures
-the page decodes are Pillow's and every offset is one the app wrote. What its meta says (title, authors, licence,
-permissions) is kept as short plain strings beside it, shown as text and never fetched.
-
-Kept as <home>/runtime/desktop/model/{model.vrm, meta.json} and, once the page has drawn it, face.webp: names the
-app makes, served only behind the page's token (every answer carries nosniff: app/welcome.py).
-"""
+"""The person's own 3D character: a VRM file (0.x or 1.0, a GLB with the VRM extensions) they pick, kept in the home.
+It is outside material: refused at the first thing outside the GLB, glTF and VRM specifications, any `uri` or a
+decoder the app does not take; every picture is re-encoded by Pillow (PNG or JPEG, at most KEEP_SIDE a side) and the
+file written anew, so every offset the page reads is the app's. Kept as runtime/desktop/model/{model.vrm, meta.json,
+face.webp}, meta as short plain strings never fetched."""
 from __future__ import annotations
 
 import asyncio

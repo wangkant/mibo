@@ -1,20 +1,7 @@
-"""A public page read for a chat reply: fetched plainly first, read again rendered when the fetch is thin.
-
-The search assistants fetch a page first and fall back to a rendered read; Jina Reader and Firecrawl render
-with a headless browser. Here the plain fetch comes first (about a second for an article), and the same
-address is read again, in the same reply, in the signed-out visitor browser (visitor.Visitor: the installed
-Edge or Chrome, headless, its own profile) when the fetch was refused, came back a script's shell, or lacked
-the list a caller asks for. The rendered read takes the text from the live DOM with reader.js, scrolls a
-screen for a lazy list and ends by RENDER_S (web/read.py); a check, a sign-in or an error stops it as it stops
-any read, and nothing is clicked or sent. A page too bare for its structure to tell is read by the turn's model
-(web/pagejudge.py), and the sign-in or check it sees there stops the read the same way.
-
-A fetched page is read as Scrapy and trafilatura read one: its bytes decoded in the charset its header names,
-else its own meta, else the one they show (w3lib's html_to_unicode, the order browsers follow); its head's meta
-pairs and JSON-LD given to pagefacts.facts_from, as reader.js's are on a rendered page; and its main text taken by
-trafilatura, handed the decoded page and nothing else, so the app's guarded fetch stays the only thing that
-reaches the network. The text comes in the lines pagetext reads off a live page: `## ` headings, `- ` items,
-tables row by row under a `| --- |` row.
+"""A public page read for a chat reply: fetched plainly first, read again in the signed-out headless visitor browser
+when the fetch was refused, a script's shell, or lacked the list asked for. Nothing is clicked or sent; a check or
+sign-in stops the read. trafilatura gets only the decoded page, so the app's guarded fetch is all that reaches the
+network; the text comes in pagetext's lines (`## ` headings, `- ` items, `| --- |` tables).
 """
 from __future__ import annotations
 

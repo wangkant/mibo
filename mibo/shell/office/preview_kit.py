@@ -1,10 +1,8 @@
 """What the panel's previews of a deck and a Word document share (preview_deck.py, preview_doc.py): colours as
 DrawingML and WordprocessingML write them, worked out to CSS colours, and pictures made small enough to send.
 
-A preview is data, never markup: every value here is a number or a string the page sets through the DOM (textContent,
-element.style), so nothing of a file is read by the page as HTML. Colours come out only in the two forms made here,
-"#rrggbb" and "rgba(r, g, b, a)"; pictures only as data: URLs of a PNG or JPEG made here from the file's own picture.
-"""
+A preview is data, never markup: colours only as "#rrggbb" or "rgba(r, g, b, a)", pictures only as PNG or JPEG
+data: URLs made here, so nothing of a file is read by the page as HTML."""
 from __future__ import annotations
 
 import base64

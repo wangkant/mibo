@@ -1,59 +1,8 @@
-"""Doing something in a page of the person's browser for them, when they ask in chat.
-
-Two halves, in two processes. `Hands` lives where the pane is (the app window's process): it looks at a tab's page
-(pageops), sorts every step through the gate (gate.py) and, for anything with an effect outside, shows the person a
-card built from the page itself and waits for their press. Nothing it is sent can get around that: the model's words
-never count as consent. There is no loop of its own here: the reply model calls act (engine/surface.py) with a few steps on
-a place's tab, out of sight or in the middle, and decides itself from what comes back whether the task is done, as
-the mature page tools leave it to the host's model (Playwright MCP, Chrome DevTools MCP, Claude in Chrome). One act
-call is `Hands.steps`: each step's line, then what changed (the address, the title) and a Noticed line of what the
-app saw meanwhile (what went out, the page's dialogs, text typed and not sent).
-
-While it acts, Hands also hears the page's own requests that can change something (any that is not an image, a
-script, a style or a font) and its navigations. What is judged is the act, as Claude in Chrome, ChatGPT agent and
-Gemini's computer use judge it: the press and what it does for the person, by its name, its place (a “OK” in a box
-that asks about deleting deletes: gate.py), the form it submits and what was typed. The page's own traffic counts
-only where it carries the act: a request that carries text typed here (a form that saves by itself when a field
-loses the focus) or a choice made here is held before it leaves and put to the person on the same card as a send;
-so is what a press code could not sort sends to the page's own site (or its form's) that is not a GET (a save, a
-submission), and a DELETE on any press. Every other request goes on untouched: a site's monitoring, beacons and
-reads to its other hosts on every click and timer are not anyone's act, so a press that only moves about a site
-never reaches a card or the reviewer. One act asks once: the requests one press holds share one card, and the answer
-is kept (`kept`, shared across the turn's act calls). In automatic review the reviewer sees a held request (its
-method, address and a summary of its body) and judges it. Once something was typed, images, scripts and styles are
-heard too, so none carries it to another site. How much asks is the person's mode (safety/acting.py), read at every step:
-read only presses nothing that sends, automatic review puts sends and presses to the reviewer first, and paying,
-deleting and accounts ask in every mode. Going to another site by an address the model wrote is free when the
-person's words name it; in automatic review any other is the reviewer's first (leave), and an address that carries
-words read on a page (opcarry.words_carried) is refused outright; the page going to another site by its own script
-waits for the reviewer or a card (leave). A site the person shut is never gone to or acted in, however it is reached
-(`shut`). What a picture shows is covered where a field or a frame is the person's alone (`picture_of`). Each step is
-shown before it happens, in the person's words.
-
-The step verbs are the converged page tools' (Playwright MCP's browser_click, browser_type, browser_select_option,
-browser_press_key, browser_hover, browser_drag, browser_wait_for, browser_file_upload, browser_navigate and
-browser_navigate_back; Claude in Chrome's scroll_to), each with a short line of what it does (Playwright MCP's
-`element`, Claude's action_summary) that a gate card shows: `action_of` maps them to what Hands.act takes. A press
-that changed nothing says so. A double click on a control with an effect outside is refused (it would press it
-twice); a right click, a drag and a keyboard shortcut are watched as a bare “Confirm” is, so what they send waits for a
-card; a chord ending in Enter is Enter; the clipboard is never used. `read` answers a question from what the page's
-document holds, nothing scrolled, loading more only when the answer needs it (`read_page`, web/pagetext.py).
-
-What the page asks for itself goes to the person on a card too (gate's upload, download and dialog), as Playwright's
-file chooser, download and dialog events are handled: a file it wants goes into its field (DOM.setFileInputFiles)
-once the person names or chooses it and says yes; a file it saves goes to the download folder on their yes; its own
-confirm or prompt is answered Cancel at once and, on their yes, the step is done again with it answered OK. An alert
-is closed and its words put on the step's line.
-
-What a step says of itself is checked by code, never left to the model's word (tools/optruth.py measures it). A
-click or a typing names its control, and an id whose control is another one is refused. A step's line names the
-control and says what it changed: the control's own state and the words that came up on the page. A press that went
-out once on the person's yes is not made again, nor the same words to the same place.
-
-Hands is made of parts that share its state (set in Hands.__init__ here): the steps (opsteps.py), a press with an
-effect outside (opoutside.py), the page's own requests held for a card (opheld.py, with what a request carries in
-safety/opcarry.py) and what the page asks for itself (opasks.py); the person's words for the steps are in opsaid.py.
-"""
+"""Doing something in a page of the person's browser for them, when they ask in chat: `Hands` in the app window's
+process takes a few steps per act call (Playwright MCP's verbs), each through the gate, and the reply model decides
+from what comes back whether the task is done. The model's words never count as consent. What is judged is the act,
+not the site's own traffic: only requests carrying what this run typed or chose, non-GETs a press sends to its own
+site, and DELETEs are held. What a step says of itself is checked by code, never left to the model's word."""
 from __future__ import annotations
 
 import asyncio
@@ -122,33 +71,8 @@ SUSPECT_CHARS = 3000
 
 
 class Hands(Holding, PageAsks, Steps, Outside):
-    """The pane's side: looks and acts on `tab`, every action through the gate. `ask(card)` shows the
-    person a card and answers {"yes": bool, "never": bool}, {"waiting": the act in the person's words} when
-    its time ran out with the card still up (the act ends waiting on it, and it stays answerable), or None
-    when the person took the page or stopped; `kept` holds the answers to this turn's acts, by act, so one
-    act asks once however often it comes (a card left waiting and answered later keeps its answer); `attended()`
-    says the person is at the app (only then is a card's tick let to skip a card); `held()` says why the
-    run may not go on ("" when it may: "stopped", "paused" when the person took the page); `tell(line)`
-    shows the person the step about to happen, in `lang`.
-
-    While it runs, a request the page makes that carries text typed in this run is held before it leaves (a
-    form that saves itself when a field loses the focus, on a timer, by a beacon as the page is left; a GET
-    only when it goes to another site, as a new tab or a fetch): the card is shown for it as for a send, and it
-    goes on yes and is dropped on no. So is what a watched press sends to the page's own site that is not a GET,
-    a DELETE on any press, and the page going to a site that is not the run's. A confirmed press lets out only its own site's requests,
-    and only when what it sends carries the words the card showed. Requests that carry none of it pass
-    untouched, so the site's own reads and telemetry go on as they would; images, scripts, styles and fonts
-    are not paused at all. A file chooser, a download and the
-    page's own dialogs are caught and put to the person on cards; `downloads()` gives the files the pane began
-    to save since it was last asked, each held until its `answer(yes)`. `close()` ends that, and after a run the
-    person said no to or stopped, puts back what was typed and never let out, so the page cannot send it later
-    by itself.
-
-    `mode()` is the person's mode for the browser (safety/acting.py), read at every action; `review(action)` is the
-    reviewer's verdict (review.decide) for what acting.decide sends it; `said()` is the person's own words of the
-    turn under way (an address may carry what they said, never what a page showed); `page` is the tab's Page the
-    looks read, so a look's refs are the steps' refs; `judge()` is the run's model for the page judge (wall_seen),
-    read at every look, None while there is none."""
+    """The pane's side: acts on `tab` through the gate, holding page requests that carry what this run typed until the
+    person answers; `close(restore=True)` puts back what was typed and never let out, so the page cannot send it."""
 
     def __init__(self, tab, *, ask: Callable[[dict], Awaitable[dict | None]], allowed: gate.Allowed,
                  attended: Callable[[], bool], held: Callable[[], str] = lambda: "",
@@ -303,12 +227,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
             return {}
 
     async def steps(self, actions: list[dict]) -> dict:
-        """One act call: each action in turn until one ends it (stopped, paused, declined, waiting, refused,
-        review_down; one that did not work, or that took the page elsewhere with steps left, whose refs would be
-        another page's), then what changed and what the app noticed meanwhile. {"status", "lines", "noticed", "url",
-        "title", "texts"}: `texts` are the page's words each read step took ({"text", "goes_on"}), for the reader
-        the service runs (read_page); they join what opcarry.words_carried checks. "gone" when the tab closed under
-        the steps, with the lines of those done before; PageClosed when it was closed before the first."""
+        """One act call: each action until one ends it, then {"status", "lines", "noticed", "url", "title", "texts"};
+        "gone" when the tab closed under the steps, PageClosed when it closed before the first."""
         why = self.held() or ("stopped" if self.mode() == "off" else "")
         if why:
             return {"status": why, "lines": [f"[{why}]"], "noticed": "", "url": "", "title": "", "texts": []}
@@ -440,13 +360,8 @@ class Hands(Holding, PageAsks, Steps, Outside):
         return f"the person's rule never allows acting on {site}; nothing was done there"
 
     async def _decided(self, kind: str, site: str, action: dict, key: str = "") -> tuple[str, str, dict]:
-        """What the person's mode makes of an outside action before any card: "read" (read only: nothing goes),
-        "go" (the reviewer passed it), "turned" (the reviewer turned it down), "down" (the reviewer could not be
-        reached, the first time this turn: not done, with review.DOWN as the line) or "ask" (the card), with the
-        reviewer's line and its reading of the act: {"does": what it does in the person's words, "costly": one of
-        review.COSTS, "by": "review" when the model itself decided, else code's floor or a failure, "complete": its
-        answer held every field (only then is a "costly" of "" a reading of none), "unread": it was asked and gave
-        no full reading}, empty where nothing read it. The reviewer sees only the kinds acting.decide sends it."""
+        """(decision, reviewer's line, its reading {"does", "costly", "by", "complete", "unread"} or {}) for an outside
+        action before any card; decision is "read", "go", "turned", "down" (first outage, not kept) or "ask"."""
         decision = acting.decide(self.mode(), kind)
         if decision == "refuse":
             return "read", "", {}
@@ -537,12 +452,8 @@ async def picture_of(page: Page) -> dict:
 
 async def wall_seen(page: Page, judge: ASK | None, lang: str, before: str | None = None,
                     clicked: bool = False) -> dict:
-    """What a run's look notices a page asks. By its structure: WALL_JS and signin.CHECK_JS as signin.judge reads
-    them (`before` and `clicked` as it takes them). On a page whose structure shows nothing and that reader.js marks
-    suspect (a check or a sign-in said in words alone, a box of links), by the page judge on the run's model `judge`
-    in `lang` (pagejudge.judge: one call, none for a page judged before): its check or sign-in is the wall, with
-    read.JUDGED for evidence, and a box it reads over the page is the prompt. With no judge, or a model that gave no
-    answer it can be held to, the structure's reading stands. {"kind", "evidence", "prompt", "drawn", "chars"}."""
+    """What a page asks of a run's look, {"kind", "evidence", "prompt", "drawn", "chars"}: by its structure, else by
+    the page judge on `judge` when reader.js marks it suspect; the structure's reading stands without a usable answer."""
     wall = await page._evaluate(WALL_JS) or {}
     layer = await page._evaluate(signin.CHECK_JS) or {}
     judged = signin.judge(wall, layer, before, clicked)
@@ -608,12 +519,8 @@ async def look_at(page: Page, most: int, *, ref: int | None = None, interactive:
 
 
 def action_of(step: dict) -> dict:
-    """One step of the act tool (its converged verbs, Playwright's and the browser agents' names) as the Hands
-    action it is: click {ref | text | x,y, ref with x,y from its top left, double, right}, type {ref, text,
-    submit, add}, select_option {ref, values}, key {keys}, hover {ref | text | x,y}, drag {ref | text | x,y, to |
-    to_text | to_x,to_y, route}, select_text {ref, text?}, scroll_to {ref?, text?, up}, wait_for {text | gone},
-    upload_file {ref, file: the file chooser it opens is given that path}, go {url}, back, read {question,
-    look_for?, section?}. Every step keeps its "what" line. ValueError for a verb it does not know."""
+    """One step of the act tool as the Hands action it is, its "what" line kept; ValueError for a verb it does not
+    know."""
     verb = step.get("do")
     ref = step.get("ref")
     took = {"what": str(step.get("what") or "")}

@@ -1,19 +1,6 @@
-"""Which public sources a round reads, learned from what the person does with what they bring.
-
-Nobody ticks sources. Each has a weight: a prior from the languages the
-person reads, the sources on by default for them, the topics they named and
-the platforms they chose,
-times exp(the situation's supply term + what was learned of the source),
-where what was learned is the taste model's sampled coefficient for it, or
-the reactions to what it brought (the runtime database's `source_state`
-table, store/db.py) when the model is off. A source whose reads failed at the transport two rounds in a
-row is left out until a retry is due. Most of a round is drawn by weight; a
-fifth goes to sources read least, so the feed does not narrow to what it
-already knows.
-
-This module imports nothing from the rest of the package but db: the
-feed ranks by the same learning.
-"""
+"""Which public sources a round reads, learned from what the person does with what they bring; nobody ticks sources.
+A source failing at the transport two rounds in a row waits for a retry. Most of a round is drawn by weight; a fifth
+goes to the sources read least, so the feed does not narrow to what it already knows."""
 from __future__ import annotations
 
 import math
@@ -154,21 +141,9 @@ def weigh(sources: list, state: dict[str, dict], reader: str | set[str], *,
           origin: Callable[[str], float] | None = None, retry_s: float = RETRY_S,
           now: float | None = None, topical: dict[str, float] | None = None,
           own: set[str] | None = None, platforms: set[str] = frozenset(), here: str = "") -> list[dict]:
-    """Each source's gate, prior, learned exponent and weight, highest weight first.
-
-    w = G * prior * exp(supply(s) + theta) * HIDE^hides * FAILED^min(fails, FAILS_MAX), with
-    prior = L * (1 + default * is_default + PULL * pull + chosen), pull being `topical`'s (source key -> 0-1, none
-    without interests), chosen being PLATFORM over the number of sources
-    on the source's platform that the person reads when it is one of `platforms`, else 0. G is 0 for a blocked
-    source not yet due a retry; L is 1 for the person's own language (`own`, all they read when None), READ_TOO
-    for another language they read, 0 for one they said they cannot, OTHER_LANG otherwise;
-    theta is `origin(key)` (the taste model's coefficient), or ln 2 times the reactions' exponent without it.
-    A source with G or L at 0 gets weight 0 and is never drawn. is_default tests `defaults` (the reader's
-    languages unexpanded, so a Simplified reader's defaults are not a Traditional reader's) or else `reader`;
-    a local source's default counts only where the person is (`here`, their region; "" when unknown counts all).
-    Language picks the global defaults and region the local ones, as Google News asks "Language & region"
-    (https://support.google.com/googlenews/answer/9279810) and Windows keeps the country apart from the display
-    language (GetUserGeoID)."""
+    """Each source's gate, prior, learned exponent and weight, highest first: w = G * prior * exp(supply(s) + theta) *
+    HIDE^hides * FAILED^min(fails, FAILS_MAX), prior = L * (1 + default * is_default + PULL * pull + chosen). G is 0
+    while blocked, L 0 for a language they cannot read: never drawn. theta is `origin(key)`, else ln 2 * reactions."""
     readable = {reader} if isinstance(reader, str) else set(reader)
     own = (readable if own is None else own) - set(unreadable)
     defaults = readable if defaults is None else defaults

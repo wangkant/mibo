@@ -1,28 +1,7 @@
-"""The one thing the character brings when its person asks for a find.
-
-Nothing is brought unasked. When the person asks (the pet's menu, its card's
-"Another", the chat's + menu), `Chooser` takes the first of the ranking's best
-CANDIDATES unseen things, none from the source or on a topic of the last one
-where there is a choice, hands it out at once and asks the person's model for
-one sentence in the character's voice on it (`Chooser.line`; the chat waits for
-the sentence, which is its message). The model is given what the person did
-with the last few things brought (`lately`). What the sentence says of the
-person is a part of its own (`tie`) that must name what it rests on, an
-interest the ranking matched the thing to or an earlier thing they opened or
-liked, and is dropped when it does not (`grounds`, `parse`). One small call per
-thing shown: the thing is held until a surface shows it or it is STALE_S old.
-Without a model, or on an answer it cannot use, it goes with no line. The calls
-are counted with the character's others (`profile.count`, "pick").
-
-A find kept for the person (foryou) says the fact it was kept on in the
-catalog's words (`Why.kept`). When they look, `Teller` asks the model once for a
-sentence on each in the character's voice ("say"), and one is used only where
-`checked` finds it says that fact and nothing else of the person.
-
-Each thing goes out with the chip the card shows under its site (`Why`): the
-ranking's own reason for it where the thing's words and the person's record
-bear that out, else a weaker reason that is true, else none.
-"""
+"""The one thing the character brings when its person asks for a find; nothing is brought unasked. `Chooser` hands out
+the best unseen candidate at once, with one model sentence in the character's voice whose claim about the person
+(`tie`) is dropped unless it names what it rests on; without a usable answer it goes with no line. Each thing carries
+a chip (`Why`): a reason its words and the person's record bear out, else a weaker true one, else none."""
 from __future__ import annotations
 
 import asyncio
@@ -263,12 +242,8 @@ def own_subject(item: Item) -> str:
 
 
 def carries(word: str, shaped: dict, own: str, subj, said: dict) -> bool:
-    """Whether a thing carries `word`, a topic or a like in the person's spelling, so it may be told as the
-    reason: `own` is its `own_subject`, `subj` the subjects the ranking read it under, `said` what the model read
-    the person's words as. A subject's own name holds when it is the thing's main subject's; any other word when
-    the thing says it, or when the word stands for several subjects and the thing is on each, its main subject
-    among them. A word that stands for one subject ("football" for sports) is not told on that subject alone: the
-    thing may be on another part of it."""
+    """Whether a thing carries `word` (a topic or like in the person's spelling), so it may be told as the reason. A word
+    for one subject ("football" for sports) is not told on that subject alone: the thing may be on another part of it."""
     found = subjects.groups(word, said)
     if subjects.catalogued(word):
         return own in found[0]
@@ -323,14 +298,8 @@ class Why:
                 "why": {"text": self.words[chip].format(name=named), "key": key, "lean": self.leans.get(key)}}
 
     def of(self, shaped: dict, item: Item) -> dict:
-        """{"why", "topic"} for the card. "why": {"text", "key", "lean"}, the chip and the feature a tap on
-        it leans (with the lean it has now): every card has one. It is the ranking's reason (`reason_term`)
-        only where true: a topic or a subject must be the one the thing's own words carry, a habit must be in
-        the events; failing that the source when they opened things from it, then the subject its own words
-        carry, that the find is new, and last where it is from.
-        "topic": {"name", "key"}, what "less of this topic" would turn down, or None: the ticked topic or
-        the like the ranking files the thing under (a no to it leans that very feature, so it names what
-        would be turned down even where the thing is filed wrongly), else the subject its words carry."""
+        """{"why": {"text", "key", "lean"}, "topic": {"name", "key"} or None} for the card: the ranking's reason only where
+        true, else a weaker true one; "topic" names what "less of this topic" would turn down."""
         own = own_subject(item)
         snap = self.reader.snapshot(item, shaped, self.now)
 
@@ -438,14 +407,8 @@ def _took(before: dict, ident: str, term: str) -> dict | None:
 
 def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, line: str, before: dict,
           kept: dict | None = None) -> dict:
-    """What a showing's reason rests on, kept with its "seen" event so the list can say it later (`Why.told`).
-    `snap` is the thing as the ranking read it then, `slot` and `term` how the ranking served it (taste.Ranker),
-    `line` the character's sentence when it brought it, `before` the person's history until then
-    (taste.history), and `kept` the fact about them it waited on when it was kept for them (foryou: where the
-    fact lives, none of its words). In order: a page they opened themselves; the fact it was kept on; a topic
-    they picked or a like they said, that the ranking's reason names; an earlier find they took on the subject
-    or from the source the reason names; the character's own words on it; a deliberate try outside their usual;
-    else that nothing pointed here."""
+    """What a showing's reason rests on, kept with its "seen" event so the list can say it later; `kept` holds where the
+    fact it waited on lives, none of its words."""
     snap = snap or {}
     family, _, rest = term.partition(":")
     if surface == "browser":

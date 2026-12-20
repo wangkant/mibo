@@ -1,11 +1,5 @@
-"""The person's own sources: any address they paste becomes a feed to follow.
-
-`discover` turns what was typed (a site, a blog, a channel, a repository, a
-profile, a podcast, a feed) into the feeds behind it, best first; the
-catalogue keeps the ones the person picks and builds each with `source_for`.
-`parse_opml` reads the list a feed reader exports, so a whole reader moves in
-at once. Only public addresses are read, every hop of a redirect included.
-"""
+"""The person's own sources: `discover` turns a pasted address into the feeds behind it, best first, and `parse_opml`
+reads a feed reader's export. Only public addresses are read, every hop of a redirect included."""
 from __future__ import annotations
 
 import asyncio

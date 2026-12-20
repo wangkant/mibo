@@ -130,13 +130,8 @@ class Outside:
 
     async def _pressed(self, ident: int | None, x: float | None, y: float | None, url: str,
                        release: bool = False) -> dict:
-        """What a press is judged by: the strictest of everything it could be a press on. That is the ref, and with
-        a point (x, y from the ref's top left, or of the view with no ref; a drag's release always has one) every
-        control the last look lists from the element there up to the body (pageops.under), a drawn part with the
-        control it is drawn in; a part of a split clickable brings the clickable round it. A point in another
-        site's frame is held for the card (gate.FRAME_WHY); one on nothing listed asks as a press nothing reads when
-        something there hears a press, and is free when nothing does. {"id", "facts", "role", "name", "kind",
-        "why"} of the one that decides (strictness); raises why the point cannot land."""
+        """The strictest of everything a press could land on (the ref and every listed control under the point), as
+        {"id", "facts", "role", "name", "kind", "why"}; RuntimeError says why the point cannot land."""
         listed = [] if ident is None else [ident]
         found = []
         if x is not None or release:
@@ -291,12 +286,8 @@ class Outside:
 
     async def _decide_outside(self, card: dict, kept: dict | None, why: str, facts: dict,
                               typed: list[str], noticed: list[str] = ()) -> tuple[bool, str, str]:
-        """Whether the person's always-allow for this site lets the press through with no card, and what decides it:
-        "kept" (their yes before in this turn), "ask" (the card), or the reviewer's "go", "turned" or "down" with its
-        words. The card takes the reviewer's reading (costly_read). The always-allow turns only the model's own "ask"
-        on an act it read whole and as costing nothing into a press: an answer with a field left out or of an unknown
-        value reads no cost, so it is asked; code's floor and a refusal stand. `noticed` are code's facts for the
-        reviewer (guards.settle)."""
+        """(goes with no card, what decided: "kept", "ask", "go", "turned" or "down", its line). The site's always-allow
+        turns only the reviewer's "ask" on an act it read whole as costing nothing into a press."""
         kind, site = card["kind"], card["site"]
         # The person's Never allow row for the site: before a kept yes and before the frame's card.
         never = self._never(site)

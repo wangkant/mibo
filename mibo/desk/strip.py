@@ -1,17 +1,8 @@
-"""What the person sees while the character works in another program, and how
-they stop it: a coloured border round the window being operated, a small strip
-by it saying that the character is working there and asking them not to use
-it, with Stop and "I'll take over", Esc or Ctrl+Alt+M from anywhere to stop
-(the key reaches no program while the run is under way), and a pause the moment
-the person clicks, scrolls or types in that window themselves, or keeps using
-the computer while an action waits for them to leave it alone. A paused run
-waits for their Continue, then goes on from a fresh look.
+"""The border and strip round a window being operated, with Stop and "I'll take over"; Esc or Ctrl+Alt+M stops from
+anywhere, and the person's own input in the window pauses the run until their Continue.
 
-Plain Win32 through ctypes, on a thread of its own with its own message loop
-(the low-level keyboard and mouse watches need one). The border and the strip
-never take the focus and the border lets clicks through. Input this layer sends
-carries win32.MARK, so only the person's own keys and clicks count.
-"""
+Win32 on a thread with its own message loop, which the low-level input hooks need. Neither takes the focus; input
+this layer sends carries win32.MARK, so only the person's own keys and clicks count."""
 from __future__ import annotations
 
 import ctypes

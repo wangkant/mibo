@@ -1,15 +1,8 @@
-"""The person's permission rules: one table of folder, program, site and connector rows, and their own sentences.
-
-Decisions are Windows' three for an agent's folders, "Allow Always / Ask every time / Never allow"
-(support.microsoft.com/en-us/windows/ai/ai-features/experimental-agentic-features). Of the rows that hold one act,
-deny beats ask beats allow whatever their scope, as Claude Code evaluates its rules
-(code.claude.com/docs/en/permissions). The floor is the gates', checked before any row and never a row's to loosen.
-
-One file, <home>/runtime/desktop/rules.json. Earlier versions' files are read into it once and renamed .migrated; a
-damaged table is copied to .corrupted.<time> and read as no rows, and a damaged row is skipped, as Claude Code does
-with a broken settings file (code.claude.com/docs/en/settings). A table that cannot be opened is never read as no
-rows: the rows last read hold, and with none read yet the gate that asked fails [own choice].
-"""
+"""The person's permission rules in runtime/desktop/rules.json: folder, program, site and connector rows, and their
+own sentences. Of the rows that hold one act, deny beats ask beats allow, as in Claude Code; the gates' floor comes
+first and no row loosens it. Older files are read in once and renamed .migrated; a damaged table is copied to
+.corrupted.<time> and read as no rows. One that cannot be opened keeps the rows last read, and with none read yet the
+gate that asked fails [own choice]."""
 from __future__ import annotations
 
 import json

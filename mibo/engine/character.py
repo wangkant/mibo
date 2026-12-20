@@ -1,11 +1,5 @@
-"""The character, as the app's page reaches it: the few calls between the two.
-
-The character (agent.Agent) lives in the page's own process. The page builds
-one `Character` for its home, starts it with the page and stops it with it;
-everything it asks of the character goes through the methods here, and the one
-thing the character says unasked (the follow-up of a plan) comes back through
-`said`. A chat is named by the page's own id for it (PageChat.conversation).
-"""
+"""The character as the app's page reaches it: one `Character` per home, in the page's process, started and stopped
+with it. The one thing the character says unasked, a plan's follow-up, comes back through `said`."""
 from __future__ import annotations
 
 import asyncio

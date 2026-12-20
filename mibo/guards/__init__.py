@@ -1,18 +1,8 @@
-"""Which guardrails hold for the act under way: the lean set when a strong model wrote the call and a strong model
-reviews it, the full set (the behaviour of earlier versions) for every other model, and whenever anything is unknown.
-
-    placed(model)                       whether the list of strong models (mibo/data/guardsets.json) holds `model`
-    resolve(acting, reviewer, choice)   LEAN only when both models are placed and the person chose "by model"
-    now(workspace=None)                 the set of the act under way: the agent's round, else the turn record
-    limits(area)                        an area's numbers in that set; None is no limit
-    settle(finding, action)             a detector's finding as its row decides it: a coded verdict, or a fact
-    older(name)                         an area's full-set-only behaviours; in the lean set a stand-in doing nothing
-    costly(), alone(), costs()          the kinds asked every time, asked each on their own, and readable as a cost
-    mark(...)                           the tool record's note of what a guardrail or the reviewer did; never content
-
-The rows live in one table per area (web.py, local.py, mind.py), each guardrail with its lean and full cells side
-by side, so reading the three files is reading both systems. The list is bundled and changed by commit only, after
-Aider's per-model settings file (aider/resources/model-settings.yml)."""
+"""Which guardrails hold for the act under way: the lean set only when a strong model wrote the call, a strong model
+reviews it and the person chose "by model"; the full set otherwise, and whenever anything is unknown.
+The strong models are listed in mibo/data/guardsets.json, changed by commit only (after Aider's model-settings.yml).
+Each area's rows (web.py, local.py, mind.py) hold a guardrail's lean and full cells side by side. The tool record's
+marks say what a guardrail or the reviewer did, never content."""
 from __future__ import annotations
 
 import contextlib

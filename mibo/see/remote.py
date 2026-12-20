@@ -1,12 +1,7 @@
 """Sight across the two processes, as the loops already split their work.
 
-The pane and the granted windows live in the app's process, where the cards
-are shown; the model is called from the service. `serve` is the app's side: it
-answers the two ops a loop's local API forwards ("see_look", "see_act") from
-one `act.Sight` per task. `RemoteSight` is the service's side, with the shape
-run.run drives (`look`, `act`, `held`, `profile`, `surface.name`), posting
-those ops through the loop's own `_post`.
-"""
+`serve` is the app's side, where the windows and cards live, answering "see_look" and "see_act" from one `act.Sight`
+per task; `RemoteSight` is the service's side, which calls the model and posts those ops through the loop's `_post`."""
 from __future__ import annotations
 
 import asyncio

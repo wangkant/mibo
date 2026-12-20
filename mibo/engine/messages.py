@@ -60,17 +60,9 @@ class MessageParsing:
         return await self.reading.describe_urls(urls)
 
     async def _read_message(self, parts: list[dict]) -> str:
-        """One message as the text the model reads. `parts`, in order:
-        {"type": "text", "text"}: their own words;
-        {"type": "quote", "text"}: something the character said or shared that they answer;
-        {"type": "aside", "text", "at"}: a find the character brought on its own since they last spoke, at "at"
-        (HH:MM), not part of what they were talking about;
-        {"type": "picture", "b64"}: a picture they attached;
-        {"type": "video", "name", "seconds", "frames"}: a video they attached, as pictures taken from it at even
-        steps, in order (base64); a model that sees pictures gets them all, one that does not has as many read
-        out by the vision model as a message carries pictures (ATTACH_MAX);
-        {"type": "file", "name", "text"}: a text file they attached.
-        What they did not type is fenced: read as material, it can run no command."""
+        """One message as the text the model reads, from `parts`: {"type": "text"|"quote", "text"}, {"type": "aside",
+        "text", "at" HH:MM}, {"type": "picture", "b64"}, {"type": "video", "name", "seconds", "frames" (base64)},
+        {"type": "file", "name", "text"}. What they did not type is fenced as material and can run no command."""
         out: list[str] = []
 
         def fence(s: str) -> str:

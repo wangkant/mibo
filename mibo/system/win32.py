@@ -1,10 +1,6 @@
-"""The app's Win32 bindings, through ctypes: windows and the process behind
-each, who signed a program, the real input a control without an automation
-pattern needs, and a window's picture, for the desk layer; and the calls quiet,
-the app window and the pet, the chat's "+" and the screenshot make. Each
-function is declared here once, on libraries of this module's own, as pywebview
-calls the shared ctypes.windll with other types.
-"""
+"""The app's Win32 bindings through ctypes: windows and their processes, signers, real input, window pictures.
+Each function is declared once on this module's own library handles, because pywebview declares the shared
+ctypes.windll with other types."""
 from __future__ import annotations
 
 import base64

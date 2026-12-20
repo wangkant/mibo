@@ -1,25 +1,8 @@
-"""Quiet: while the person plays a game, watches something fullscreen or gives
-a presentation, the app hides its pet and runs at a bare minimum.
+"""Quiet: while the person plays, watches full screen or presents, the pet hides and the app runs at a bare minimum.
 
-`watch(runtime)` is the sensing task, one per process. The character service
-the page starts runs it only until the page first tells it quiet's state
-(`follow`, POST /v1/quiet): from then on only the page looks. On Windows it
-looks at what is in front of the screen only when the system says something
-changed there (a WinEvent hook, see `_Hook`); on macOS every SENSE_S. Quiet starts at once on
-a signal (a plain fullscreen window only if a second look CONFIRM_S later
-still sees it) and ends only after CALM_S without one, so alt-tab does not
-flap it. Background loops call `await wait()` before their next step; replies
-the person asks for never do. While quiet the process runs at below-normal
-priority. `front()` is the window in front as the last look saw it, for
-activity.py.
-
-Signals on Windows: the shell's own notification state (a Direct3D fullscreen
-game, presentation mode, a fullscreen app), the window in front covering its
-whole monitor with no title bar, and a game in front even when windowed. On
-macOS: the frontmost window covering a display, read through CoreGraphics
-(bounds and owners need no permission). Nothing here is written to disk but
-the setting.
-"""
+Starts at once on a signal (a plain full-screen window only if a second look CONFIRM_S later still sees it) and ends
+only after CALM_S without one, so alt-tab does not flap it. Background loops `await wait()`; replies the person asks
+for never do. While quiet the process runs at below-normal priority; only the setting is written to disk."""
 from __future__ import annotations
 
 import asyncio
@@ -335,15 +318,8 @@ if sys.platform == "win32":
 
 
 class _Hook(threading.Thread):
-    """Windows: the window in front, followed through the system's own window
-    events on a thread with its own message loop. The hooks are out of context
-    (nothing is loaded into other programs): the foreground changing anywhere,
-    a switch of desktop (the lock screen, a UAC prompt, and back), and, while
-    nothing holds quiet, anything moving or retitled in the program in front,
-    followed in that process alone, one event per look (see SETTLE_S). Each
-    sends a look (`sense`); so do the times quiet keeps: the confirming look,
-    the end of the calm, and every LOOK_S while there is a signal or nothing
-    in front, for a change no event shows. Nothing else wakes it."""
+    """Windows: the window in front, followed by out-of-context WinEvent hooks on a thread with its own message loop
+    (nothing is loaded into other programs); it looks only on an event or a time quiet keeps."""
 
     def __init__(self, setting: _Setting, tell: Callable[[str, bool, bool, float], None],
                  moved: Callable[[], None]):

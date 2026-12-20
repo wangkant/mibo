@@ -1,19 +1,7 @@
-"""The skill market: a catalog of public skills, each entry pointing at where the skill lives, never a copy of it.
-
-The catalog is one JSON file (data/market/skills.json, shipped as a snapshot and refreshed at most once a day from
-CATALOG_URL through the guarded fetch). It is data from the network: an entry that does not hold the fixed shape,
-or points anywhere but a public https git host, is dropped, and nothing in it is read as an instruction.
-
-Installing an entry fetches the skill's files at the entry's commit one by one, from its own host or, where that does
-not answer, a public mirror of it (web/reach.py), checks each against the sha256 the entry lists for it (the list makes
-up the entry's folder hash), scans what arrived and has the reviewer read its text, and writes it through the store's
-add path with the entry recorded, so an update can be told. Nothing in it is run. An entry whose licence does not
-allow it, or that the check rates high, is never installed from here, and one whose check cannot complete waits; a
-repository with no stated licence is installed only when the person agreed to that on the page.
-
-Skills their publisher ships as one plugin are grouped in the catalog's `packages`, a key an app from before them
-does not read. A package installs its skills one by one, each as above; nothing is installed as a package.
-"""
+"""The skill market: a catalog of public skills pointing at where each lives (data/market/skills.json, refreshed at most
+daily); an entry off the fixed shape or off a public https git host is dropped, and nothing in it is an instruction.
+An install fetches the files at the entry's commit, checks each sha256, scans and reviews them, and runs nothing. A
+licence that forbids it or a high rating blocks it; an unfinished check waits; no licence needs the person's yes."""
 from __future__ import annotations
 
 import asyncio
@@ -286,13 +274,9 @@ def _verdict(answer: str) -> tuple[str, ...] | None:
 
 
 async def review_prose(files: dict[str, bytes], ask: ASK) -> list[str]:
-    """What the reviewer finds in a skill's prose (SKILL.md and its other text files), as note codes; [] for nothing.
-    Each part is asked the closed question REVIEW on the person's own model (`ask`, acting.reviewer). ValueError
-    "market_check_unavailable" when a part has no usable answer and no part found anything: the install waits, as
-    Anthropic's skill scanning blocks "a Skill whose scan hasn't completed"
-    (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/enterprise#skill-content-scanning) and Claude
-    Code's auto mode denies what its classifier gives no verdict for (https://code.claude.com/docs/en/permission-modes).
-    "skill_too_large" past MAX_PARTS."""
+    """Note codes the reviewer (`ask`, the person's own model) finds in a skill's prose, [] for none. ValueError
+    "skill_too_large" past MAX_PARTS; "market_check_unavailable" (the install waits) when a part got no answer and
+    none found anything."""
     parts = _parts(files)
     if len(parts) > MAX_PARTS:
         raise ValueError("skill_too_large")

@@ -1,31 +1,7 @@
 """Each chat's scratch folder: the app's own place where the model checks, drafts and makes files with no question,
-as Claude Code keeps a session-specific scratchpad directory for temporary files without permission prompts, and as
-Codex's workspace-write sandbox "can read files, make edits, and run commands in the working directory
-automatically" and "asks for approval to edit files outside the workspace or to run commands that require network
-access" (developers.openai.com/codex, Agent approvals and security).
-
-The folder is <temp>/mibo-scratch/<home>/<chat>, in this computer's temporary folder as Claude Code's scratchpad is,
-made on the chat's first step there (`made`), and a step that names no folder starts in it (shell/panel.py
-`Shell.cwd_for`). It is not in the home: the home's guard refuses the app's commands even a listing of it
-(guards.py), and PowerShell lists each folder above a path to resolve it (Set-Location, Move-Item, Rename-Item), so
-a folder inside the home cannot be worked in without opening the home's listing to every command.
-
-Inside it a step needs no question, even after the chat read outside material, while all of this holds
-(`Shell._scratch_only`): every place the step names is inside the folder; the folder holds no link, junction or file
-with a second name (`survey`); its code is Python or PowerShell whose text names no place outside (code.places); it
-starts no program and reaches no network, whoever wrote its code; and Windows' own limits are on, the guards of the
-person's secrets among them (guards.py). It then runs in the "scratch" tier (confine.py): low integrity, with only this
-folder (labelled low here) and its own temporary folder writable, offline, its proxies pointed at a closed port
-(`offline`). Anything that reaches outside is judged as it always is.
-
-What a step makes here is the model's working files: what it gives the person it presents (present_files), a card
-under the reply and a copy in their library (shell/library.py) that outlives this folder. A copy or a move out to their
-folders is a write outside, judged as one, and an item moved out loses the low label it carried here (`unlabel`).
-
-A folder is removed at the app's start once nothing in it changed for KEPT_S, the oldest first while all of them
-hold more than MOST_BYTES, and with its chat when the chat is deleted; a link inside is removed as itself, never
-followed (files.destroy).
-"""
+as Claude Code's scratchpad and Codex's workspace-write sandbox are. It is <temp>/mibo-scratch/<home>/<chat>, not in
+the home, since PowerShell lists each folder above a path and the home's guard refuses such listings. A folder is
+removed at start after KEPT_S unchanged, oldest first past MOST_BYTES, and with its chat; links are never followed."""
 from __future__ import annotations
 
 import contextlib

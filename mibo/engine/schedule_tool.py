@@ -1,25 +1,7 @@
-"""The character's tools for scheduled tasks (schedule.py), and what a run of one may use.
-
-In the person's chat: schedule_create, schedule_list and schedule_edit, each handed to the page
-(panels/schedule.py), which keeps the store. Whether the person asked for a task or a change is the model's reading
-of their message, its call in their own turn, and each one can be undone under the reply. A task made after the
-turn took in what they did not type (outside material, an attachment, a quote, a skill of theirs, a command's output:
-crossing.UNTYPED), and one that may act or runs often, is asked about in the chat first (safety/cardwait.py), in the app's
-words from the task's fields, and made on only on their yes to that one task; a change after such material is not
-made. Text from a page, file, quote or tool never asks.
-
-In a run (the page's event carries `schedule`, set on the sink by model/turns.py) nobody is watching: the
-run reads (search, pages, files in granted folders, signed-in sites and their new messages where
-reading on its own is allowed), uses only the act kinds the task was allowed when it was made, and
-writes anything else into propose_action, which the page shows as a button. A run cannot make or
-change tasks.
-
-A task made from the person's own words to act each time ("post a good-morning on Weibo every morning") carries its
-scope: the site, the act, whom and what, each as their message gave it (`scope_of`). In its
-run an act inside that scope goes ahead with no question (`standing`, in the reviewer's place); an
-act that sends beyond it is not done and the run tells them; a costly act or a secret still stops
-and waits for them every time (acting.decide, the gates).
-"""
+"""The character's tools for scheduled tasks, handed to the page, and what a run may use. A task made after untyped
+material, or one that acts or runs often, is asked in the chat first; a change after such material is not made. A run
+reads, acts only within the kinds and scope its task was given (anything else becomes propose_action) and cannot make
+or change tasks; a costly act or a secret still waits for the person every time."""
 
 from __future__ import annotations
 
@@ -157,14 +139,8 @@ def offered(tools: list) -> list:
 
 
 async def standing(task: dict, action: dict, lang: str, ask, kept=()):
-    """In a run of `task`, the verdict on one act in the app's browser in the reviewer's place (review.Verdict, its
-    `checks["scope"]` inside or beyond). Code checks what it can of the scope the person stored: the site and the
-    recipient (crossing.within) and their exact text. The reviewer (review.review, by `ask`) then judges the act
-    against the words the task was stored with, as the person's own messages, behind code's floor (a secret, a link
-    or number they never gave, what the app keeps of them in `kept`, acting.kept): only its "go" goes, so never a
-    costly act; any other verdict is not done, as nobody is there to ask. None when the task keeps no scope or the
-    act sends nothing out. A costly reading, code's floor and an outage stand as review.review gives them, for the
-    person."""
+    """In a run of `task`, the verdict on one browser act in the reviewer's place: code checks the stored scope, then the
+    reviewer judges against the task's words; only "go" goes. None when the task has no scope or the act sends nothing."""
     scope = task.get("scope")
     kind = str(action.get("kind") or "")
     if not scope or kind not in SENDS["browser"]:

@@ -213,17 +213,8 @@ def atomic_write_text(path: str | Path, text: str, *,
 
 def load_rebuildable_json(path: str | Path,
                           parse: Callable[[object], _T]) -> _T | None:
-    """``parse(data)`` for a JSON state file written with ``fsync=False``;
-    None when the file is absent or does not load.
-
-    Only for connector_handles.json, which skips fsync, so a power cut can
-    leave it empty or cut off, and the next messages rebuild what it held. A file that is not JSON, or whose shape
-    ``parse`` rejects (ValueError, LookupError, TypeError, AttributeError),
-    is moved aside as ``<name>.corrupt``, replacing an older one, with one
-    warning, and the caller starts empty. Never for a file written with
-    fsync (memory, settings): damage there must stop with
-    an error, not be started over.
-    """
+    """``parse(data)`` for a rebuildable JSON file written without fsync; None when absent or damaged, a damaged one
+    moved aside as ``<name>.corrupt``. Never for a fsynced file (memory, settings): damage there must stop with an error."""
     path = Path(path)
     try:
         blob = path.read_bytes()

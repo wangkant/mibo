@@ -1,10 +1,5 @@
-"""Places the character reads for its owner without anyone signing in.
-
-A source is one public place (a site's hot list, a feed, an open API) and a
-function that reads what is there now. Each module beside this one lists its
-own in `SOURCES`; the package gathers them into one catalogue, each round
-reads some of it (see `weights`), and what they bring goes into the library.
-"""
+"""Places the character reads for its owner without anyone signing in: a source is one public place (a hot list, a
+feed, an open API) and a function that reads what is there now; each module beside this lists its own in `SOURCES`."""
 from __future__ import annotations
 
 import asyncio

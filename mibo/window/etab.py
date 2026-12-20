@@ -1,14 +1,6 @@
-"""A page tab over one Electron view (web.tabs.Tab), for reading and operating as PaneTab does over WebView2.
-
-Calls go through the view's webContents.debugger in Electron's main process: no debugging port is opened. The
-`link` is the app's side of the connection to that process, with three blocking calls:
-
-- `call(op, **fields)` sends one request and gives back its result, or raises RuntimeError with Electron's reason;
-- `cdp(tab, method, params, session)` is `call("cdp", ...)`;
-- `listen(tab, event, handler)` calls `handler(params, session)` for each DevTools event of that view, on the
-  link's own thread, which must never wait for an answer.
-
-Frames from another site are attached with Target.setAutoAttach (flatten) and reached through their session id."""
+"""A page tab over one Electron view (web.tabs.Tab), as PaneTab is over WebView2: calls go through the view's
+webContents.debugger, so no debugging port is opened. The `link`'s calls block and raise RuntimeError with Electron's
+reason; `listen` handlers run on the link's own thread and must never wait for an answer."""
 from __future__ import annotations
 
 import asyncio

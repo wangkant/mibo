@@ -1,43 +1,8 @@
-"""How the character sees a page and acts in it: Chrome's accessibility tree, one
-line per control with an id the model acts by, over any Tab's `cdp`.
-
-From browser-use's browser_use/ax.py (MIT, see NOTICE), itself a port of Browser
-Use Pi's ax.ts: the state print, the settle wait, the covered-target check, the
-trusted press and release, insertText plus a real last key, and the value read
-back. Changed for Mibo: CDP goes through `Tab.cdp(method, params)` (no daemon,
-no event thread; the settle wait watches the page alone), secret fields print as
-`[secret]` with their value hidden and are never typed into, and FACTS_JS reads
-what the consent gate (gate.py) needs of a target: its form, the text box it
-belongs to, the heading over it and any money amount by it.
-
-Ours on top, for what a text-only model could not see or do: one DOM snapshot
-a look finds what is shown as clickable though the tree names no control there
-(a row, a menu entry, a date in a calendar: a pointer cursor, the outermost of
-its kind), boxes that scroll by themselves (a virtual conversation list) and
-the tooltip, icon or class of a control with no name; Playwright's ways for
-ordinary controls (date, time, colour and range fields set by value, several options of a list chosen at once,
-the click point on the first box of an element) and the rest of Playwright MCP's actions (keys with modifiers,
-typing that adds to a field, double and right clicks, a drag from one element onto another with the browser's own
-drag and drop caught as Playwright's crDragDrop does, waiting until words show or go); an element can be found by the
-words it shows; scrolling goes inside a box and on until some words show; the
-settle wait holds while the page says it is busy; a control drawn again since
-the look is found again by its role, name and the text before it; and a ring
-stays round the control a card asks about.
-
-The whole page, not the window: the state holds the whole tree when it fits;
-when it does not, its top, its end and what stands on the screen now, with
-how many lines are cut above and below, so scrolling shows the rest (as
-browser-use shows what is in view). A table's cells stay apart by `|`.
-`whole` gives every word of the page for a question (browser-use's and
-Stagehand's extract), the page taken to its end, a list that draws only the
-rows in view read step by step; `seek` scrolls to a row not drawn yet.
-
-A frame from another site runs in a process of its own, which the page's
-session does not reach: as Playwright and Stagehand do, each is read in its own
-session (Tab.frames, from Target.setAutoAttach with flatten) and printed where
-it sits, its ids numbered apart (FRAME_IDS) so an action goes to its session.
-Payment, sign-in and bot-check frames are named and left to the person.
-"""
+"""How the character sees a page and acts in it: Chrome's accessibility tree, one line per control with an id the model
+acts by, over any Tab's `cdp`; from browser-use's browser_use/ax.py (MIT, see NOTICE). Secret fields print as
+`[secret]` and are never typed into. The print covers the whole page, cut to its top, end and what is on screen when it
+does not fit. Another site's frame is read in its own session, its ids numbered apart (FRAME_IDS); payment, sign-in
+and bot-check frames are named and left to the person."""
 from __future__ import annotations
 
 import asyncio

@@ -1,20 +1,7 @@
-"""The home's settings: settings.json, one JSON object a person can read and edit by hand, each value checked
-against the Settings model below; the model keys (LLM_API_KEY and the other *_API_KEY settings) in the
-system's credential store (secretstore.py), never in the file.
-
-JSON rather than TOML: the standard library reads and writes it on every Python the app supports (tomllib
-reads from 3.11 only and writes nowhere, so TOML would add two packages), pydantic checks it as it is, and
-storage.atomic_write_text keeps it whole.
-
-* A setting that does not fit its type is kept in the file as written, logged, named in Settings › General, and
-  read as its default. A name the model does not know is kept, logged and named there too; it changes nothing.
-* A variable set in the environment the app started with wins over the file (load), so a developer's shell
-  and CI keep working.
-* A .env left in the home (written by hand, by a tool, or by a start from before settings.json) is moved in
-  once: its keys to the credential store, the rest into the file, read back, then the .env is deleted. A line
-  of it that could not be read stays beside it as .env.unmoved. A key typed into settings.json by hand is
-  moved to the credential store the same way.
-"""
+"""The home's settings: settings.json, hand-editable JSON checked against the Settings model; keys live in the
+credential store (secretstore.py), never in the file. A value that does not fit, or a name the model does not know,
+is kept as written, logged and named in Settings; it reads as the default. The starting environment wins over the
+file. A .env left in the home, or a key typed into the file, is moved in once (unreadable lines to .env.unmoved)."""
 from __future__ import annotations
 
 import io

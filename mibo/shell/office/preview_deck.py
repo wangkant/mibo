@@ -1,20 +1,8 @@
 """A deck as it looks, read from the .pptx itself for the panel beside the chat (made.py, fileview.js): every slide
 with its background, its shapes, text, pictures, tables and charts where they sit, for any deck, not only Mibo's.
 
-No program draws it: the slide's parts are read here the way PowerPoint reads them (ECMA-376 Part 1, PresentationML
-and DrawingML) and the page lays them out at their places, as web viewers of .pptx do (PPTXjs, Office for the web's
-reading view draws slides in HTML too). What is followed, as PowerPoint does:
-- a placeholder takes its place, its text's look and its frame's insets and anchoring from the layout's placeholder
-  of the same index or type, then the master's (19.3.1.36); the master's title, body and other text styles and the
-  presentation's default text style come after (19.3.1.51, 19.2.1.8); a shape's style reference gives its fill, line
-  and text colour when it sets none (20.1.4.2.10);
-- scheme colours go through the master's colour map (19.3.1.6) to the theme, with their modifiers (20.1.2.3);
-- the layout's and the master's own drawings lie under the slide's unless the slide or layout hides them;
-- a picture is cropped as its srcRect says (20.1.8.55); a group's children are placed through its child frame.
-What is not drawn: SmartArt, embedded objects, video, animation and effects (shadows, glow); a shape PowerPoint draws
-from a path of its own is drawn as its frame. [own choice] Charts are drawn from their own numbers (column, bar,
-line, area, pie, doughnut), not as PowerPoint would draw every kind.
-"""
+No program draws it: the parts are read as PowerPoint reads them (ECMA-376 Part 1) and the page places them.
+Not drawn: SmartArt, embedded objects, video, animation and effects; a custom path is drawn as its frame."""
 from __future__ import annotations
 
 import io

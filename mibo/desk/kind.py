@@ -1,20 +1,8 @@
 """What kind of program a program file is, read by the reviewer's model from the file alone, and what a window's title
 says the window shows, read apart and only for its pictures.
 
-The model is shown the file's path and its version resource (product name, file description, company), each cut to a
-bound, never a window title, a task or a page, so nothing from outside the file can steer the answer. A file that runs
-several programs (a Java or Python runtime, an Electron shell) is read once more with each name this computer's Start
-gives an entry that runs it, and the strictest answer stands (`strict`): a name can only add to what the file says.
-This follows Claude Code's auto mode, where "a separate classifier model reviews actions before they run" and is shown
-the person's messages and the tool calls, not what the tools read (https://code.claude.com/docs/en/permission-modes).
-The answer is one of `KINDS`. It is asked once per program file (and Start name) and kept in desk.json in the desktop
-folder, by the file's path, size, modification time and signer or hash (`mark`). When no usable answer comes, the
-program is not operated this time and the model is asked again the next time. A file with neither a version resource
-nor a signer is judged by its path [own choice].
-
-A window's title is read only where nothing else asks before its picture goes (`Kinds.titled`): it can add a question
-and never take one away.
-"""
+The model sees only the file's path and version resource, so nothing else can steer it; the answer is kept in desk.json
+(`mark`). With none the program is not operated this time (the lean set asks once); a title only adds a question."""
 from __future__ import annotations
 
 import asyncio

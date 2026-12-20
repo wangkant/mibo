@@ -1,41 +1,8 @@
 """MCP servers as people already have them: the configuration, its secrets, the tools and the person's choices.
 
-The servers are `<home>/mcp.json` in the shape Claude Desktop, Claude Code and
-Cursor use (`{"mcpServers": {"name": {"command", "args", "env"} | {"url",
-"headers"}}}`, `"disabled": true` to switch one off). Every `env` and `headers`
-value is kept in the system's credential store (store/secretstore.py) as
-`MIBO_MCP_<SERVER>_<NAME>`, the file holding only `${MIBO_MCP_…}` in its place:
-never shown again, never sent to the model, never passed to another server.
-A `${NAME}` the app does not hold is asked for in Settings, never read from
-the app's own settings.
-
-The person's choices per tool (auto, always, ask, never) and per server for its
-tools that write or delete (auto, ask or never) are connector rows of the one
-rule table (safety/rules.py); the local programs allowed to start, and where each kept
-value and sign-in may go, live in `<home>/runtime/desktop/mcp-grants.json`.
-Both stay on this computer. A value
-is bound to the server it was given for and that server's destination then: a
-remote server's origin (RFC 6454), a local one's start key. It reaches no other
-server, and when its own server's file names another destination it waits to
-be given again (or, for a local program, for a fresh yes to start it), as a
-model key saved for one address is asked for again when the address changes
-(setupform), an OAuth token is meant for the one resource it was issued for
-(MCP authorization, RFC 8707), and the Fetch standard drops Authorization on a
-redirect to another origin. A tool is known by a fingerprint of its whole
-description, so a tool renamed or changed after it was allowed asks again.
-What a server says (descriptions, results) is third-party material: fenced, cut
-to size, never obeyed (mcp_schema.py). Its annotations, and its mark that a
-tool needs the person on every call, are hints the specification says not to
-trust alone: they can only add a question, never take one away. What a tool
-and each call of it does (whether it pays, deletes or changes an account's
-security or access) is read by the reviewer from its name, title, description
-and the call's arguments (mcp_hub._review); code reads only grammars, the
-annotations and the secrets dictionary (mcp_floor.py). A cost either reads is
-asked in the chat every time.
-
-The page process runs the servers (mcp_hub.py); the reply model reaches them
-through it (engine/mcp_offer.py).
-"""
+`<home>/mcp.json` in Claude Desktop's shape; env and header values are MIBO_MCP_<SERVER>_<NAME> in the credential
+store, never shown, sent to the model or passed to another server; a missing `${NAME}` is asked for in Settings, never
+read from app settings. A value is bound to its server's origin or start key, a tool to a hash of its description."""
 from __future__ import annotations
 
 import hashlib
@@ -556,13 +523,8 @@ def clean_tools(raw: list) -> list[dict]:
 # --------------------------------------------------------------- grants --
 
 class Grants:
-    """The person's choices. Per tool, and per server for its tools that write or delete (Claude's connectors set that
-    group at once the same way), they are connector rows of the one rule table (safety/rules.py): Always allow, Ask every
-    time, Never allow, deny beating ask beating allow, so a group's Never holds over a tool's Always. The local
-    programs allowed to start, and the server and destination each kept value and sign-in was given for, stay in the
-    desktop folder's mcp-grants.json. A tool its provider marks destructive or as needing the person on every call,
-    or one code reads a floor kind in (`hard`: a secret's word), is never always allowed; a call of a tool set to
-    always that the reviewer reads as costly is still asked (mcp_hub._permit)."""
+    """The person's choices: per tool and per server's writing tools, rows of the rule table (deny beats ask beats
+    allow); programs allowed to start and where each kept value may go, in mcp-grants.json."""
 
     def __init__(self, home: Path):
         self.path = desktop_dir(home) / GRANTS_FILE

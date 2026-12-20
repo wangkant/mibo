@@ -1,27 +1,8 @@
 """The design a model chooses for a deck or a Word document, written as front matter at the top of its Markdown.
 
-The model is the designer: it picks the colours, the typefaces and (in a deck) each slide's layout from what the
-document is about and who reads it, the way Anthropic's pptx and docx skills have the model choose a palette and
-fonts for the topic before it writes (github.com/anthropics/skills, skills/pptx/SKILL.md "Design Principles"), and
-Gamma and Microsoft Designer pick a look per deck. Code keeps what a designer is not asked to check by hand: every
-text colour readable on what it sits on (WCAG 2.1 AA), every text fitting its box, and a file every Office program
-opens. The form is Markdown's own front matter, YAML between two "---" lines at the very top, as Marp and Slidev
-read a deck's and Jekyll and Hugo a page's settings; a slide's own choices are an HTML comment inside it, as Marp's
-local directives are (<!-- layout: cards -->), so a Markdown viewer shows neither.
-
-Keys (all optional, any order):
-  theme: slate | warm | plain          a deck's starting palette (deck_theme.py)
-  background, text, primary, secondary, accent: six-digit hex colours
-  heading-font, body-font: a typeface from FONTS; cjk-font (and in a document cjk-heading-font): one from CJK_FONTS
-  title-slides: dark | light           a deck's cover, section and closing slides
-  cover: yes, line-spacing: 1.0 to 2.0 a document's title page and its body's line spacing
-  lang: a BCP 47 tag (en-GB, ja-JP)    the language the text is marked with (language)
-  paper: letter | legal | a3 | a4      a document's page size (paper)
-
-The language and the paper are what Word and PowerPoint take from the person's own setup, the keyboard's language
-and the region: here the model says them; else East Asian text is marked with the language its script shows, other
-text is left for the program to determine, and the paper is the region's (language, regional_paper).
-"""
+The model picks colours, typefaces and layouts, as Anthropic's pptx and docx skills have it; code keeps every text
+colour readable (WCAG 2.1 AA), every text in its box, and a file every Office program opens. Front matter is YAML
+between "---" lines, a slide's own choices an HTML comment, so a Markdown viewer shows neither."""
 from __future__ import annotations
 
 import colorsys

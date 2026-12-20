@@ -1,23 +1,7 @@
-"""Reading any page: an address in, its rows, its content or the wall it shows out.
-
-`read(tab, url)` opens the address in the tab, waits for the page to settle,
-runs reader.js (with Mozilla's Readability for an article's text) and, for a
-list, scrolls a few screens and merges the rows by link. With `runtime` the
-host's card (sites.py) is asked first and told after: an address known dead,
-a wall still in its back-off, or for a background read a path the site's
-robots.txt keeps from Mibo, is not loaded at all.
-
-Walls, first match wins: the address is a sign-in or check page; the page is
-gone (HTTP 404 or 410: "dead", that address only; RFC 9110 15.5.5, 15.5.11);
-the browser or the site refused the page; reader.js saw, in the page's
-structure, a check, a sign-in, a sign-in layer in front of the page or
-nothing at all. What a page says in words alone is not read by code: a page
-reader.js marks `suspect` (no wall in its structure, too little on it to
-tell) goes to the page judge (pagejudge.py) when the caller gives `judge`,
-the person's model; a read without one calls no model: a background read
-takes such a page as "empty" (not content, retried soon), other reads keep
-what the structure showed. Nothing gets around a wall: a check is never waited on or
-clicked, a layer never closed.
+"""Reading any page: an address in, its rows, its content or the wall it shows out, by reader.js with Mozilla's
+Readability. An address known dead, a wall in its back-off, or for a background read a path robots.txt keeps from
+Mibo, is not loaded. Walls come from the address, HTTP 404/410, a refusal, or the page's structure; words alone go only
+to the page judge. Nothing gets around a wall: a check is never waited on or clicked, a layer never closed.
 """
 from __future__ import annotations
 
@@ -193,14 +177,8 @@ def asker(agent) -> Callable[[str, list], Awaitable[str]]:
 async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runtime: Path | None = None,
                background: bool = False, mode: str = "signed_out", within_s: float = 0.0,
                judge: Callable[[str, list], Awaitable[str]] | None = None) -> Page:
-    """`url` read in `tab` (`here`: the page the tab is on, not loaded again). `screens` more screens are
-    scrolled and merged for a list. With `within_s`, the waits and the screens
-    end by then and what was read so far is the answer. With `runtime`, the host's card is asked
-    first (an address known dead, a wall in its back-off, and for a `background` read robots.txt, keep the
-    page from loading) and told what the page showed. With `judge` (the person's model, as pagejudge.judge
-    takes it), a page in `doubt` is judged, and the sign-in or check it is judged to be is the page's wall; with
-    none, a `background` read takes such a page as "empty" with SUSPECT for evidence. The page judge is the full set's alone (web/older.py): in the lean set
-    the main model reads the page; a background read, outside any turn, is in the full set."""
+    """`url` read in `tab` (`here`: as it is), by `within_s` when given; with `runtime` the host's card may keep it
+    from loading. A page in doubt goes to `judge` (full set only), else a background read takes it as "empty"."""
     from mibo.web import sites  # noqa: PLC0415 cycle: web.sites imports web.read
     judge = guards.older("web").judge(judge) if judge is not None else None
     if runtime is not None and not here:

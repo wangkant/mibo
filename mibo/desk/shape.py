@@ -2,8 +2,7 @@
 model that reads no pictures can still tell "the black round one at the top" from the rest.
 
 Pure functions over boxes (left, top, width, height in screen pixels) and a Pillow picture of the window, so the
-same words come out on every system and in tests.
-"""
+same words come out on every system and in tests."""
 from __future__ import annotations
 
 # Colour words by hue, from red round the wheel.

@@ -1,12 +1,7 @@
-"""The licences of the software a Mibo program carries: Python's, and those of every distribution
-`pip install "mibo[app,web]"` brings, read from their own metadata. tools/notices.py writes them beside a frozen program
-as THIRD_PARTY_NOTICES.txt and checks them; Settings › About shows them (panels/runtime.py), as Google's oss-licenses
-plugin shows the collected terms inside the app.
+"""The licences of the software a Mibo program carries: Python's and every distribution `mibo[app,web]` brings.
 
-The distributions are followed through Requires-Dist with each marker evaluated here, as PyInstaller's
-copy_metadata(recursive=True) follows it, and with the extras asked for, which it leaves out. A distribution's texts are
-the files its core metadata names (License-File, PEP 639), else the files pip-licenses 6 finds by name; a text its own
-files lack is added from packaging/notices/<name>.txt.
+Distributions are followed through Requires-Dist with markers and the extras asked for; a distribution's texts are the
+files its metadata names (License-File), else those pip-licenses 6 finds by name, plus packaging/notices/<name>.txt.
 """
 from __future__ import annotations
 

@@ -1,12 +1,6 @@
 """Each mark of the character's hands drawn once into a small picture with see-through pixels (GDI+, Windows).
-
-`draw(sprite)` gives a `Bitmap` the size of the sprite: a top-down 32-bit DIB with premultiplied alpha, as
-UpdateLayeredWindow takes one, in a memory DC of its own. The sprite's opacity is not drawn in: the layer gives it
-as it shows the picture. `Bitmap.image()` is the same picture for Pillow (the off-screen pictures of
-tools/hands_shots.py, and the tests).
-
-The pointer's outline is the README top picture's (tools/readme_hero.py).
-"""
+`draw(sprite)` gives a top-down 32-bit premultiplied-alpha DIB, as UpdateLayeredWindow takes; the sprite's opacity is
+left to the layer. `Bitmap.image()` is the same picture for Pillow."""
 from __future__ import annotations
 
 import ctypes

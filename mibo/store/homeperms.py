@@ -7,12 +7,8 @@ from pathlib import Path
 
 
 def secure_home(home: Path) -> None:
-    """Make `home` if missing and open it, and all it holds, to its user alone.
-    Files the app writes without a mode (covers, logs, the page's token link)
-    take it from here: on POSIX the umask leaves them readable to all, and on
-    Windows a home outside the profile (D:\\...) inherits "Authenticated Users:
-    Modify", where chmod does nothing. Cheap once done, so every start calls
-    it, and homes made by earlier versions are narrowed too."""
+    """Make `home` if missing and open it, and all it holds, to its user alone (chmod 700, or icacls on Windows).
+    Files written without a mode inherit it; a Windows home outside the profile otherwise grants Authenticated Users."""
     home.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         os.chmod(home, 0o700)

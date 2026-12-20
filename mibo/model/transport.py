@@ -1,15 +1,7 @@
-"""The one client every model call goes through: the official OpenAI SDK (AsyncOpenAI) on the person's own endpoint.
-
-    client(url, key, retries=0)   the AsyncOpenAI for a chat-completions URL and key, kept per event loop; the SDK
-                                  retries 408, 409, 429, 5xx and dropped connections `retries` times, waiting what
-                                  Retry-After says (up to two minutes) or backing off (AsyncOpenAI below), and
-                                  never for a 429 that says the balance is gone
-    args(payload)                 a request dict as create()'s keywords: the fields the SDK names, and the rest
-                                  (thinking switches and other providers' own fields) in extra_body
-
-Only the person's key and standard headers leave the computer: the SDK's X-Stainless-* headers (system, processor,
-Python version, retry count) and the OpenAI account headers it would read from the environment are taken off every
-request, and a keyless endpoint gets no Authorization header at all."""
+"""The one client every model call goes through: the official OpenAI SDK (AsyncOpenAI) on the person's own endpoint,
+one per event loop. Only the key and standard headers leave the computer: the SDK's X-Stainless-* and environment
+account headers are removed, and a keyless endpoint gets no Authorization header. A 429 for a spent balance is never
+retried."""
 from __future__ import annotations
 
 import asyncio

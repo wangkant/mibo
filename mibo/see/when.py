@@ -1,20 +1,8 @@
 """Whether to look by picture at all, the person's switch for it, and the one notice of where pictures go.
 
-Structure first, every time. A window goes to sight only when its structure
-gives almost nothing (fewer than FEW named controls, or one nameless drawn area
-covering most of it). Then what the person's model was measured to do decides
-(profile.reach): a model that points works the window by picture, one that
-takes pictures but did not point looks and tells the person where to click,
-and for one that takes no pictures the window goes back to the person with a
-sentence on which kind of model would do it (words.NO_PICTURES).
-
-Page text, pictures of windows and file text go to the model service the person
-chose, as every word of the chat does. They are told so once, in the chooser of
-a model service (setup/modelpick.js), and once more only when the service's host
-changes (`told`, `tell`); nothing asks per action. Pictures go with no question
-unless the person turned the switch off in Settings (each task's first picture
-is asked about then), and a sensitive window asks every time (desk/panel.py).
-"""
+A window goes to sight only when its structure gives almost nothing; then profile.reach decides: point, look and
+tell, or hand back. The person is told where pictures go once, and again only when the service's host changes;
+pictures go with no question unless they turned the switch off."""
 from __future__ import annotations
 
 import json

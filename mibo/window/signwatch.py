@@ -1,21 +1,7 @@
-"""The pane's profile as a browser keeps it (Windows): saved passwords and sessions, never read out.
-
-`ready` turns on the browser's own password saving and autofill for the pane,
-as Edge has them: its own Save password prompt, its own filling of a form it
-knows. The app never reads what is saved. After each page loads it looks, with
-web/signin.CHECK_JS, whether the site asks for an account, and `observe` keeps
-per site whether it is signed in (web/signin.py), on evidence only: a sign-in
-form seen, then left with the site's session cookies changed, or the site's own
-account cookies present (names only). A prompt, a check or a box seen once
-never signs a site out; the site sending a page of it to its sign-in does. The
-cookie values are compared as digests held in this process's memory, never
-written or sent. It also keeps the site's icon for Settings.
-
-`Profile` is the same profile seen from Settings: which sites hold which
-cookie names, signing out of one (its cookies and its storage, through
-WebView2's DevTools calls), and clearing all sessions, all saved passwords or
-the history of a time (WebView2's own ClearBrowsingDataAsync). It works on the pane's page when one is
-open in the normal profile, else on a hidden blank WebView2 on the same folder.
+"""The pane's profile as a browser keeps it (Windows): the browser's own password saving and autofill, never read out.
+`observe` keeps per site whether it is signed in on evidence only (a sign-in left with changed session cookies, or
+account cookie names present); cookie values are compared as digests in this process's memory, never written or sent.
+`Profile` is the same profile from Settings: cookie names per site, signing out of one, and clearing data.
 """
 from __future__ import annotations
 

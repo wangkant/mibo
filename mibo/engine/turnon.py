@@ -1,12 +1,6 @@
-"""Acting switched off, turned on from inside the call that needs it.
-
-While the one acting mode (safety/acting.py) is off, the tools of commands and files (shell/) and of other programs (desk/)
-are still offered (search.py). When the reply model calls one, the call first asks in the chat, in the app's own
-words, whether to turn the ability on and what still waits for the person's yes. Their typed yes sets the mode to
-automatic review, and the call then runs and answers as it would have; any other message leaves it off and the call
-answers with an Error line. Only the person's own message typed in the app's chat box answers it (safety/cardwait.py), and
-the question waits only while their own turn is under way.
-"""
+"""Acting switched off, turned on from inside the call that needs it: a shell or desk tool called while acting is off
+first asks in the chat. Only the person's typed yes, during their own turn, sets automatic review and lets the call
+run; anything else leaves it off and the call answers with an Error line."""
 from __future__ import annotations
 
 import asyncio

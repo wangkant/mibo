@@ -1,9 +1,5 @@
-"""World news and general reading: newspapers, magazines, Wikipedia's daily pages,
-space agencies, sport and the open social networks' trending lists.
-
-Most of these are feeds the publishers offer; the rest are public JSON a
-visitor's browser reads, or a section page read the same way.
-"""
+"""World news and general reading, mostly the publishers' own feeds, else public JSON or a section page a visitor's
+browser reads."""
 from __future__ import annotations
 
 import re

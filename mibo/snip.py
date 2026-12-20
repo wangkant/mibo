@@ -1,13 +1,8 @@
-"""A screenshot the person takes for the chat's "+" (panels/compose.py runs this as its own process).
+"""A screenshot the person takes for the chat's "+": they drag out an area or click a window; Esc or right click cancels.
 
-The screen is pictured once, frozen and dimmed over every monitor; the person drags out an area, or clicks a
-window to take the whole of it (the one under the pointer is lit up). Esc or a right click cancels. Nothing is
-kept but the PNG written to the path given, and only after their drag or click.
-
-Run as: python -m mibo.snip <out.png> <x> <y> <width> <height> <lang>, the box being the screen
-area to cover in physical pixels (the virtual screen). Exit 0 with the file written, 2 when cancelled.
-Run with --wait instead, it starts up ahead of time and takes the same arguments, tab-separated, on stdin.
-"""
+python -m mibo.snip <out.png> <x> <y> <width> <height> <lang>, the box in physical pixels of the virtual screen; or
+--wait, started ahead, with the same arguments tab-separated on stdin. Writes only the PNG, only after the drag or
+click; exits 0 with the file written, 2 when cancelled."""
 from __future__ import annotations
 
 import ctypes

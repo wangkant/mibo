@@ -1,9 +1,7 @@
-"""What the chat's "+" offers besides pictures and files (static/welcome/plus.js).
+"""What the chat's "+" offers besides pictures and files: a screenshot, the app browser's pages, the clipboard, finds.
 
-GET /api/compose says what can work now: a screenshot (snip.py, on this computer's app window), the page open
-in the app's browser and the pages read there lately, what the clipboard holds, operating the app's browser
-and other programs. The rest are the entries' own: the screenshot taken, the clipboard read, the recent pages
-listed, one find brought now.
+GET /api/compose says which of them can work now; the other routes take the screenshot, read the clipboard, list the
+recent pages and bring one find.
 """
 from __future__ import annotations
 

@@ -1,31 +1,6 @@
-"""The main chat's context budget and token count, after dsh's compaction-basic (resolveCompactSpec: the window less
-the answer's reserve and a headroom) and token-meter (the last call's own usage as the anchor, an estimate for what
-changed since) (MIT, NOTICE).
-
-    window(rec, setting)            (W, where it came from): the CONTEXT_WINDOW setting, the host's model list, the
-                                    public catalogue (modelcatalog.py), the number an overflow error stated, else
-                                    ASSUMED
-    budget(W, level, fixed, output) the answer's room, the safety margin, the input limit and the shares of a request;
-                                    the answer never above the model's output limit when the catalogue states one
-    estimate(payload)               tokens of a chat request by characters, before any calibration
-    measured(caller, url, model, payload, usage)
-                                    a reply request's reported prompt_tokens: the anchor, and the model's ratio
-    anchor(caller, url, model)      that anchor, (reported, estimated), kept on the caller (llm.ModelClient.learned)
-    count(caller, url, model, payload)
-                                    tokens of the next request: the anchor plus the ratio times what changed since
-    Fit(plan, count, ratio, pictures)
-                                    one turn's requests fitted before each is sent: a tool result held to its share
-                                    when it comes in (dsh spill-policy) and never below a readable floor, then past
-                                    the ceiling the older results and the pictures tools returned cut small (dsh
-                                    compaction-tool-result-pruner), and cleared where the newest would not fit
-    refused(caller, url, model, payload, least)
-                                    an overflow refusal: the refused request counted at least what the window left
-    tail_from(rows, tokens)         where a chat's verbatim tail starts once its older turns become one checkpoint
-                                    (dsh compaction-basic: a token-sized tail of whole turns, cut before a user turn)
-    instruction(size, steps)        the request for that checkpoint, appended after the replayed conversation
-
-The window is stated by the host, the catalogue or the server's own error, never by a table kept here; counts are the
-endpoint's own usage.prompt_tokens.
+"""The main chat's context budget and token count, after dsh's compaction-basic and token-meter (MIT, NOTICE): the
+window less the answer's reserve and a headroom; the last call's reported usage as the anchor plus an estimate of what
+changed since. The window comes from the setting, the host, the catalogue or the server's own error, never a table here.
 """
 from __future__ import annotations
 
@@ -282,19 +257,9 @@ def cut(text: str, tokens: float, mark: str = CUT_MARK) -> str:
 
 
 class Fit:
-    """One turn's requests fitted to the budget `plan` before each is sent (context-design's fit ladder). A tool
-    result is held to its share when it comes in: RESULT_TOKENS, or less when its round alone would pass the
-    ceiling T and shares FIT_TO of what is left under it, but never below a floor a model can read from (the small
-    size, shared among the round's results when they are many). Past T, older results and the pictures tools
-    returned give way first, oldest first, until the request is under FIT_TO of T: cut to their small size (dsh
-    compaction-tool-result-pruner), and where the newest round would still not fit at its floor, cleared to one
-    line (Claude Code's microcompact, opencode's prune); one that came in at the small size or under it (a card
-    said no to, an error the model should keep seeing) only when the newest round could not have its small size
-    with every other result cleared, and after those. `count(convo)` is the request's tokens with `convo` as its
-    conversation, `ratio` the endpoint's tokens per estimated one, and a user message whose first words are
-    `pictures` holds pictures a tool returned (the person's own are never cut). With `spill(text)`, which saves a
-    text and gives its file's path, a result cut when it comes in is kept whole in a file its cut names (dsh
-    spill-policy); with `helpers`, the cut also names a helper that reads the file in a window of its own."""
+    """One turn's requests fitted to `plan` before each is sent: a tool result is held to its share as it comes in, never
+    below a readable floor; past the ceiling, older results and tool pictures are cut small, oldest first, then cleared
+    (the person's own pictures never). With `spill`, a result cut on arrival is kept whole in a file its cut names."""
 
     def __init__(self, plan: Budget, count, ratio: float, pictures: str, spill=None, helpers: bool = False) -> None:
         self.plan, self.count, self.ratio, self.pictures = plan, count, ratio, pictures

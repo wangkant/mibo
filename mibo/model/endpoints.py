@@ -8,14 +8,8 @@ from mibo.model import dialects
 def endpoint_for(model: str, *, primary_model: str, fallback_model: str,
                  base_url: str, api_key: str, fallback_base_url: str = "",
                  fallback_api_key: str = "") -> tuple[str, str]:
-    """(base URL, API key) of the endpoint that serves `model`.
-
-    Only the fallback model, when distinct from the primary, goes to the
-    fallback endpoint (a blank URL or key means the primary's). Routing is by
-    name, so a DM, judge or eval model named like the fallback goes there too.
-    The primary's key goes only to the primary's host: after the primary
-    changes provider, a fallback left without a key of its own gets none.
-    """
+    """(base URL, API key) of the endpoint that serves `model`: the fallback's for the fallback model by name, else the
+    primary's. The primary's key goes only to the primary's scheme, host and port; a keyless fallback elsewhere gets none."""
     if fallback_model and model == fallback_model and model != primary_model:
         if fallback_api_key:
             return fallback_base_url or base_url, fallback_api_key
@@ -42,12 +36,8 @@ def _split_base(base: str) -> tuple[SplitResult, str]:
 
 
 def chat_completions_url(base: str) -> str:
-    """Accept a provider root, a version base or a complete chat endpoint.
-
-    A base ending in a version segment (/v1, Zhipu's /api/paas/v4, Ark's
-    /api/v3) or in Gemini's /v1beta/openai only gets /chat/completions;
-    anything else is a provider root and gets /v1/chat/completions.
-    """
+    """The chat endpoint of a provider root, a version base or a complete chat URL: a base ending in a version segment
+    (or Gemini's /v1beta/openai) gets /chat/completions, a root /v1/chat/completions."""
     parts, path = _split_base(base)
     if not path.endswith("/chat/completions"):
         path += "/chat/completions" if _is_version_root(path) else "/v1/chat/completions"
@@ -114,13 +104,8 @@ def without_pictures(payload: dict) -> bool:
 
 
 def adapt_rejected_payload(payload: dict, error_text: str) -> str:
-    """Rewrite `payload` for the field a 400 refused; return its name, or "".
-
-    `thinking` (DeepSeek's switch) and `temperature` are dropped, and
-    `max_tokens` becomes `max_completion_tokens` (OpenAI's reasoning models),
-    only when the error refuses the field itself, not its value, and not a
-    model whose name contains it. OpenRouter's `reasoning` switch, refused by
-    a model that must reason, asks for the lowest effort instead."""
+    """Rewrite `payload` for the field a 400 refused (the field itself, not its value or the model's name); return its
+    name, or "". `thinking` and `temperature` drop, `max_tokens` becomes `max_completion_tokens`."""
     text = (error_text or "").lower()
     model = str(payload.get("model") or "").lower()
     if model:

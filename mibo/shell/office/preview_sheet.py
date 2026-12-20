@@ -1,11 +1,7 @@
 """A workbook's sheets and a CSV file as tables, for the panel beside the chat (made.py, fileview.js).
 
-Each sheet is read as Excel shows it: a cell's value through its number format (a percentage as 50%, money with its
-sign and separators, a date as a date), its weight, colour, fill and alignment, merged cells spanning, hidden rows and
-columns left out, and the width each column was given. A formula whose value the file does not hold (a workbook
-written by a library and never opened in Excel) shows the formula. A CSV file's separator is found as Python's
-csv.Sniffer finds it.
-"""
+Cells read as Excel shows them, through their number formats; a formula whose value the file does not hold shows
+the formula."""
 from __future__ import annotations
 
 import csv

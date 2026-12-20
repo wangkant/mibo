@@ -1,10 +1,6 @@
-"""The chat log: per chat, a record of the lines the character took in and sent, with the recent window's row
-shape and sequence numbers, kept as rows of the runtime database (store/db.py). The ground truth notes cite and the
-review checks them against. Kept as long as the page lists its chat, with no age or length limit: ChatGPT keeps
-"no separate storage limit for what ChatGPT can reference through chat history" (help.openai.com, Memory FAQ) and
-Letta's recall memory "preserves the complete history of interactions" (letta.com/blog/agent-memory); deleting the
-chat takes its record (memory.py). MEMORY_LOG=false keeps none. Never copied, never shared across chats, never in
-a backup. No model call here."""
+"""The chat log: per chat, the lines the character took in and sent, with sequence numbers, as database rows; the
+ground truth notes cite. Kept while the page lists its chat, with no age or length limit (as ChatGPT and Letta keep
+history); MEMORY_LOG=false keeps none. Never copied, shared across chats or backed up; no model call here."""
 from __future__ import annotations
 
 import json
@@ -246,12 +242,8 @@ class ChatLog:
         return chats
 
     def backfill(self, name: str, them: str) -> int:
-        """Once (the meta row BACKFILLED marks it), in one transaction: each chat the page lists gets the page's copy
-        of its messages from before the record's first line, the person's and the character's that have words, by
-        time, numbered -n to -1: what the record's old age limit pruned, or what was said before there was a record.
-        The page's copy is masked (pagechat.PageChat._mask) and scrubbed by every forget, and never holds a “Temporary chat”
-        or a deleted chat. No fold reads a number under 1 (consolidate._chunk) and no kept item cites one (refs_of).
-        `name` and `them` are the names the record gives the character's lines and the person's. How many lines."""
+        """Once, in one transaction: each listed chat gets the page's copy of its earlier messages, numbered -n to -1,
+        which no fold reads and no item cites; `name` and `them` label the two sides. Returns how many lines."""
         written = 0
         with self.db.write() as conn:
             if conn.execute("SELECT 1 FROM meta WHERE key = ?", (BACKFILLED,)).fetchone():

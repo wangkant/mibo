@@ -1,15 +1,6 @@
-"""subagent: the reply model hands one task to a helper that works on it in a context of its own and reports back.
-
-This is the agents-as-tools form of a sub-agent. In the OpenAI Agents SDK, `Agent.as_tool` keeps the caller in charge
-and calls a specialist "without transferring the conversation". In Claude Code each subagent runs "in its own context
-window with a custom system prompt, specific tool access, and your permission rules", its final message goes back to
-the caller, and "subagents cannot spawn other subagents" (code.claude.com/docs/en/sub-agents). Here the helper is a
-tool loop of the turn's own (loop.ToolLoop._reply): the turn's system prompt with HELPER after it, the task as its
-one message, the same model, and the turn's tools but this one and the chat's find cards. It meets the same gates: a
-question of its own comes to the person in this chat within this turn, a refusal counts toward the turn's ceiling, and
-what it read weighs on what the turn does after it (lookups.ChatLookups.helper). Its last answer is this call's result.
-Helpers that only read run side by side with the round's other reads (loop.ToolLoop._round); any other runs alone, in
-the model's order."""
+"""subagent: the reply model hands one task to a helper with a context of its own, agents-as-tools style; its last answer
+is the call's result. The helper has the turn's tools but this one (it cannot spawn another) and meets the same gates;
+what it read weighs on the turn after it. Helpers that only read run beside the round's other reads; others run alone."""
 from __future__ import annotations
 
 import asyncio

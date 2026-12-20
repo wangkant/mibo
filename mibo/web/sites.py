@@ -1,15 +1,7 @@
-"""What Mibo knows about each host, kept as data it writes, checks and repairs itself.
-
-One card per registrable host in `<runtime>/sites.json`, over the seed the
-app ships (seeds.json: addresses only). A card says where the host's hot
-lists are, its search address with {q} for the words, the walls met (per
-mode and address shape, with a back-off), the addresses found dead and its
-robots.txt directives. Cards hold addresses, shapes, directives and numbers,
-never words copied from a page. Entries an earlier version learned stay on
-the card and are read as a seed's are.
-
-The visitor names itself with TOKEN on its user agent, and robots.txt is read
-with Protego for the group of AGENT before the one for every robot.
+"""What Mibo knows about each host: one card per registrable host in `<runtime>/sites.json`, over seeds.json, with
+its hot lists, search address ({q} for the words), walls met with a back-off, dead addresses and robots.txt rules.
+Cards hold addresses, shapes, directives and numbers, never words copied from a page. robots.txt is read with Protego
+for AGENT's group before the one for every robot.
 """
 from __future__ import annotations
 

@@ -1,25 +1,8 @@
 """A picture of the pane's page or of one granted window, and nothing else.
 
-The pane: DevTools' own Page.captureScreenshot of the viewport (the tab shape
-of web/tabs.py, so the person's pane and the headless visitor are the same).
-A window: the window drawn by itself (win32.capture, PrintWindow), with the
-same program's menus and dialogs that lie over it pasted on top, never what is
-behind or beside it, and nothing at all while another program covers it,
-while it is minimised or hidden, or when it asked Windows to keep it out of
-captures (SetWindowDisplayAffinity, which PrintWindow would ignore).
-
-DPI: the app is not per-monitor aware, so on a 150% monitor Windows would hand
-it scaled rectangles. Every Win32 and UI Automation call here runs on a thread
-switched to per-monitor-aware v2 for the duration (`aware()`), so the window's
-rect, its picture, UI Automation's boxes, the hit test and SendInput all speak
-physical pixels on every monitor; the picture is then scaled by one factor `k`
-and points come back as origin + p / k.
-
-Password fields the structure knows of (UI Automation's IsPassword, an edit
-named like a password or a code; the page's password, card and one-time-code
-inputs) are painted over before the picture leaves this module. That is best
-effort: a password drawn on a canvas is not known to any structure.
-"""
+Nothing while another program covers the window, it is minimised or hidden, or it asked to be kept out of captures.
+Calls run on a per-monitor-aware thread (`aware()`), since the app is not, so every box is in physical pixels.
+Password fields the structure knows of are painted over first; one drawn on a canvas is not known."""
 from __future__ import annotations
 
 import base64

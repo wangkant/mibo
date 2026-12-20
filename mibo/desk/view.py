@@ -1,16 +1,8 @@
 """How the character acts in one granted program's window, by the ids of its last look (looking.py).
 
-Actions go through UI Automation patterns first (invoke, set value, toggle, select, expand, scroll), text into an
-edit control through the control's own messages; real input (keys, a click at a point) only where a control offers
-none, where its pattern did not take (text climbs from the value to the focus and keys, a click and keys, then a
-paste, each rung read back: `uia.climb`, writing.py; a press whose action fails ends in a click), or where the
-action is input by nature (a right-click menu through Shift+F10, a double click), only once the person has left the
-keyboard and mouse alone, and only after the target window is the one in front and the focused control is checked.
-Before any action the element is read again: it must still be the kind and name the look printed, or it is found
-again by them, or nothing is pressed. After it the program is read again, and the line says what changed as the
-program now shows it (a display, a field's text, a tick, a selection, a window): what was done is the program's
-word, not the action's.
-"""
+UI Automation patterns first; real input only where they offer none or did not take, once the person left the
+keyboard and mouse and the window is in front. An element no longer the kind and name the look printed is not
+pressed; the line after reports what the program now shows, not what the action meant to do."""
 from __future__ import annotations
 
 import contextlib

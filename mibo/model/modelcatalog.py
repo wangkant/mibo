@@ -1,26 +1,7 @@
 """What a model can do, its window and its price, from the bundled snapshot of the models.dev catalogue
-(modelcatalog.json, MIT, refreshed per release by tools/modelcatalog.py; never fetched at run time).
-
-    entry(url, model)        the catalogue's line for `model` at the service of `url` (a base or chat-completions
-                             URL), found by the service's own address and the model id; None when it has none
-    named(model)             the line for `model` by its name alone, for a service the catalogue does not list it
-                             at (a relay): the same id without any vendor/ prefix, else without a trailing date
-    bare(model), undated(name)
-                             those two reductions of an id (guards matches its list by them too)
-    listed_name(model), fits(pattern, model)
-                             an id as guards' list and modelprofiles.json match it, and whether a pattern holds it
-    abilities(url, model)    the line at that service, else by name, as an ability record (abilities.py): the seed
-                             a first message works from, which the app's own check then confirms and overrides where
-                             it differs; a name match gives the window and abilities only, never a price or anything
-                             the request's spelling is read from (entry is the service's own line for those)
-    toggles(line)            whether reasoning has an on/off switch
-    lowest_effort(line)      the effort that switches reasoning off or lowest, for a model with efforts and no switch
-    fixed_temperature(url, model)
-                             True when the model takes no temperature (the service sets its own)
-    price(url, model)        (input, output, cached input or None) in USD per token, or None
-
-A line says what the model can do, not how a service spells a request for it: the spelling of thinking stays
-measured (abilities.check) and learned from refusals (llm.py)."""
+(modelcatalog.json, MIT; refreshed per release, never fetched at run time). A match by name alone, at a service the
+catalogue does not list, gives the window and abilities only, never a price. A line never says how a request is
+spelled: that stays measured and learned from refusals. Prices are USD per token."""
 from __future__ import annotations
 
 import functools

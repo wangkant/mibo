@@ -1,10 +1,5 @@
-"""Social platforms and the large reading and listening platforms: code, communities, books, comics, music, podcasts.
-
-Every address here answered a plain visitor without a key, a sign-in or a cookie, and its robots.txt allowed it,
-when this was written (2026-11-23). These did not: Reddit, Hupu, Quora, IMDb, Flickr, note and Deezer's API turn
-programs away in robots.txt; Weibo's hot search, Letterboxd, pixiv and MangaDex answer a visitor check; NGA,
-Threads, Jike and Xiaoheihe ask for a sign-in or a signed request; Xiaoyuzhou and Ximalaya's pages carry no list.
-"""
+"""Social platforms and the large reading and listening platforms. Every address answers a plain visitor without a key,
+sign-in or cookie and is one robots.txt allows; platforms that refuse either are left out."""
 from __future__ import annotations
 
 import json

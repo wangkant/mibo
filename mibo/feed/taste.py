@@ -1,22 +1,7 @@
-"""The feed's model of its person.
-
-One small Bayesian logistic regression per person (Chapelle and Li 2011,
-Algorithm 3): a Gaussian prior N(m0, 1/q0) on each weight, a fit by cyclic
-coordinate Newton on the person's reactions, a Laplace posterior N(m, 1/q) and
-Thompson-sampled scores. The features are few and sparse: where a thing came
-from (its source, or its site for a find no source brought), what it is about (subjects.py, as the model filed it),
-its kind and length, its language (and whether the computer lists it as one
-the person reads), how fresh it
-is, how much on its subjects they were brought lately, what the character
-thought of it, the topics the person picked and those they said they like or
-do not want in the chat (profile.py), whose priors are set by what they said.
-
-Every feed event keeps a snapshot of these as they were at that moment
-(see `Reader.snapshot`), so the model learns
-from what the feed knew then, and survive the library dropping old things. The
-fit runs in a worker thread at most once a minute and writes
-`<runtime>/taste_model.json`; ranking only reads it.
-"""
+"""The feed's model of its person: a Bayesian logistic regression (Chapelle and Li 2011, Algorithm 3) with Gaussian
+priors, cyclic coordinate Newton, a Laplace posterior and Thompson-sampled scores over few sparse features. Each event
+keeps its features' snapshot, so the model learns from what the feed knew then. The fit runs in a worker thread at most
+once a minute into <runtime>/taste_model.json; ranking only reads it."""
 from __future__ import annotations
 
 import json
@@ -806,12 +791,8 @@ LEARNED_MIN, LEARNED_SURE, LEARNED_MOST = 0.5, 1.0, 6
 
 
 def taught(runtime: Path, lang: str = "en") -> dict:
-    """What the person's own reactions have taught the model, strongest first: {"takes": [...], "passes": [...]},
-    each {"key", "name", "weight"}. Only subjects, sources and forms, and only weights the fit is sure of the
-    sign of; a form's name is its kind ("video", "text", "page") for the page to put in words. What they said
-    is in the profile; what a subject taught is forgotten with feed.forget_said, or held at 0 by a lean.
-    Weights that always come together are told together: a subject with the picked or said topics whose word
-    stands for it (one they picked and open is not news, so it is left out), a form against the other forms."""
+    """What the person's reactions taught the model, strongest first: {"takes": [...], "passes": [...]}, each {"key",
+    "name", "weight"}; only subjects, sources and forms whose sign the fit is sure of, joint weights told together."""
     from mibo.feed.sources import catalog  # noqa: PLC0415 cycle
     model = load(runtime)
     sources = catalog.all_sources(catalog.load_choice(Path(runtime))["own"])

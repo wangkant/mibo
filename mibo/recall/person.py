@@ -1,16 +1,7 @@
-"""The one person the app's chat is with (runtime/person.json), read by every
-chat on the page: short facts with a slot each, plans whose day code works out
-from the words they were said in, the gist of the talk, how they want to be
-treated, preferences seen once that wait to come up again, hashes of what they
-asked to have forgotten, and a trash for what they rewrote themselves.
-
-Nothing is overwritten: a new value in a slot leaves the old fact as past with
-its `until` day. Days are the model's: it writes a fact's day as a date in its
-words and as `day` ("had a wisdom tooth out this afternoon" said on 27 Nov is "11-27 had a wisdom tooth out in the afternoon",
-2026-11-27), and a plan's as `due` (consolidate.py); their name is a typed field
-it gives too. The background fold is the one writer of facts and plans; a sent
-reply only marks the plans it asked about (`apply_turn`). No model call and no
-Agent import."""
+"""The one person the app's chat is with (runtime/person.json): facts with a slot each, plans, the gist, manners,
+preferences waiting to recur, hashes of what they had forgotten, and a trash of what they rewrote. Nothing is
+overwritten: a new value leaves the old fact as past with its `until` day. Days are the model's (`day`, `due`). The
+fold is the one writer of facts and plans; a sent reply only marks the plans it asked about. No model call."""
 from __future__ import annotations
 
 import hashlib
@@ -610,13 +601,8 @@ class Person:
                 del seqs[:-HEALTH_LINES_MAX]
 
     def tellable(self) -> Callable[[str, int, float, str], bool]:
-        """Whether a line of theirs (its chat, its number there, when it was said, its words) may be told back to them
-        as why a find is kept (foryou.Record.lines). What of a line is their health is the fold's to say, a model's
-        and no word list's, so: only a line a fold has read (`fold.upto`) while their health details were kept, none
-        passed over unread or read while they were not (`fold.passed`, set by memory's switches) and none forgotten
-        since, which a fold does not read; never one a health detail or plan was read from (its `refs`, and
-        `health_said`), nor one that says most of a kept one again (`forget_hit`'s measure). None at all while memory
-        or health details are off."""
+        """Whether a line of theirs may be told back as why a find is kept: only one a fold read while health details were
+        kept, never a health or plan source or a forgotten one; none while memory or health details are off."""
         fold = self.data["fold"]
         if not (self.on and self.data["use"]["health"]):
             return lambda conv, seq, at, text: False
@@ -657,14 +643,8 @@ class Person:
                  refs: Iterable[int] = (), imp: int = 3, day: str = "", once: bool = False,
                  revises: dict | None = None, name: str = "",
                  fields: dict | None = None) -> tuple[dict, list[dict]]:
-        """Keep one fact: (its row, the facts it ended). A fact in a slot ends the active one of its kind
-        there, or one inside it in much the same words; one without a slot ends an older one whose words
-        it carries. An ended fact stays as past with its `until`. `day`: the one day the fact is of.
-        `revises`: the kept fact these words are a new version of, which they are not held the same as.
-        A fold's preference seen `once` waits as a hint until it comes up again (SEEN_APART_S); a hint said again
-        is taken into the fact, and a fold never ends a preference the person wrote themselves. `fields`: the
-        typed fields the model gave with it (`typed_fields`), kept on the fact, one already held too.
-        `name`: in a slot of NAME_SLOTS, the name alone, as the model gave it; their kind is the model's too."""
+        """Keep one fact, ending the one it replaces (kept as past); returns (its row, the facts it ended). A preference
+        seen `once` waits as a hint until it recurs; a fold never ends a preference the person wrote themselves."""
         kind = kind if kind in KINDS else "other"
         typed = typed_fields(kind, fields or {})
         slot, text = slot_key(slot), one_line(text)
@@ -949,12 +929,8 @@ class Person:
         return uid
 
     def undo(self, uid: str, n: int, now: float) -> tuple[list[dict], list[dict]] | None:
-        """“Undo” on row `n` of the “Memory updated” line `uid`: only what that fold did, while it still stands. An added fact
-        goes; a change's new words go and what it replaced is true again; an ended fact is true again; a fact brought
-        back is past again; a plan comes back as it was; a profile line taken out is kept as an item of theirs, which
-        the profile is told anew. (the facts that went or became past, the facts true again); None when the line, the
-        row or the item is gone or was changed since. What is true again never waits for room: what gives way for it
-        does (`_settle`)."""
+        """“Undo” on row `n` of the “Memory updated” line `uid`, reversing only what that fold did; returns (facts gone or
+        past, facts true again), or None when the line, row or item is gone or changed since."""
         update = next((u for u in self.data["updates"] if u.get("id") == uid), None)
         rows = update["rows"] if update is not None else []
         row = rows[n] if 0 <= n < len(rows) and not rows[n].get("undone") else None

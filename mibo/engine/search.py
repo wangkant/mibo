@@ -485,12 +485,8 @@ async def _find_on_site(agent, home, args: dict, lookups) -> str:
 
 
 def page_room(agent) -> int:
-    """Tokens of page one tool result may carry, by the estimate a page is measured with (web/pagetext.tokens):
-    the reader's room in the reply model's budget (web/pagetext.room), within the share one result takes in
-    the turn (context.Budget.result). Both are the endpoint's own tokens, so they are divided by its tokens
-    per estimated one, as context.Fit divides them, less the note and the fence a result puts round the page.
-    So a long page comes as its outline and the lines that match rather than cut blind, and a page given
-    whole is not cut again where the turn is fitted."""
+    """Estimated tokens of page one tool result may carry, within one result's share of the turn, so a long page comes
+    as its outline and matching lines rather than cut blind, and is not cut again when the turn is fitted."""
     from mibo.web import pagetext  # noqa: PLC0415 start: off the window path
     url = agent.models.endpoint_for(agent.llm_dm_model)[0]
     plan = agent.models.budget(url, agent.llm_dm_model)

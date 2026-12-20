@@ -1,13 +1,6 @@
-"""Video platforms beyond YouTube and Bilibili: long-video sites, TV catch-up services, live-stream
-directories and open video networks, in Chinese and in six other languages.
-
-Each is read the way its own list page reads itself: a JSON the page loads, the JSON it carries
-inline, or its server-rendered rows. Every address answers a plain visitor without a key, a sign-in
-or a cookie and is one robots.txt allows (checked 2026-11-23). Douyin, Kuaishou, Xiaohongshu,
-Weibo, Haokan, Huya, Vimeo and Dailymotion are not here: they answer only a signed-in person or
-their robots.txt turns programs away; their lists come through the person's own browser instead.
-A long-video site's items are shows and films; a live directory's are rooms on air now.
-"""
+"""Video platforms beyond YouTube and Bilibili, each read the way its own list page reads itself. Every address answers
+a plain visitor without a key, sign-in or cookie and is one robots.txt allows; others come through the person's own
+browser instead. A long-video site's items are shows and films; a live directory's are rooms on air now."""
 from __future__ import annotations
 
 import asyncio

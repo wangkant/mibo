@@ -1,11 +1,6 @@
-"""The message the person would likely send next in a chat, guessed once a reply has come and shown faded in the empty
-box (suggest.js), as Claude Code's prompt suggestions are: they take it with Tab and still send it themselves.
-
-One short call to the judge model reads what the person and the character said in the chat and nothing else: no
-tool's result, page, file, find or other outside material, so nothing from outside can plant a suggestion. The model
-marks a message that would agree to an act or ask for a costly one, and such a message is never shown; none is guessed
-while a question waits on the person (workspace.suggest), none holding a secret is shown, and nothing of it is kept.
-The switch is <runtime>/suggest.json, on unless the person turned it off (Settings › General)."""
+"""The message the person would likely send next, shown faded in the empty box for them to take with Tab and send. One
+judge call reads only what the two said, no outside material, so nothing from outside can plant one. Never shown when
+it would agree to an act, ask for a costly one or hold a secret; nothing is kept. Switch: <runtime>/suggest.json."""
 from __future__ import annotations
 
 import asyncio

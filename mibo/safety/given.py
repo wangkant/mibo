@@ -1,47 +1,8 @@
-"""The web addresses given to the character in a conversation, and the ones it composed (crossing.py).
-
-A model that read outside material can be told by it to carry the person's private words out inside an address it
-writes: in its path or query, or in a host name. So, as Anthropic's web fetch tool opens only addresses that came up
-in the conversation and OpenAI's url_safe check does, an address the model wrote is opened by itself only when it was
-given, compared in its normal form (`form`: scheme and "www." dropped, host lower-cased, fragment and a trailing slash
-dropped, percent-encoding written one way; path and query otherwise exact):
-- it stands in the person's own typed messages of the conversation (the chat record, never the model's history), or
-  in the stored request of the scheduled task being run;
-- it stands in material the app itself handed the model there (`SOURCES`: search results, a page read with its
-  links and its address after redirects, a list read with their session, a site's finds, the finds brought, the
-  pages they read in the app's browser; the finds the chat shows; the address a page in the app's browser is at), and
-  no call of the model's this turn holds it: a page or a server that repeats what the model wrote is an echo;
-- its host is one the app knows for a site (`hosts`: web/platforms.py, web/signin_sites.json's pages, web/places.json's,
-  web/seeds.json's; and a known site's own other hosts, `_OWN`: its mobile pages, Wikipedia's languages)
-  or one the person typed; unless it carries another address that is not given, as a redirect or a proxy does
-  (`carried`). Another sub-domain of such a site is given only as an exact given address: a user's own host on a
-  platform, or a sub-domain that carries data in its name, is not the site.
-A host that only appeared in material gives nothing beyond its exact addresses: that is the attacker's own host. Files,
-command output, MCP servers' answers and the report of messages read are no source: the model can write them, or a
-model wrote them.
-
-Where the rule holds: a conversation that read no outside material, this turn or earlier, and took in nothing the
-person did not type (crossing.steered, `Given.steered`) opens every address, as nothing could have steered the model.
-After that, in the full set, a composed address is not opened, in the person's turn as in a scheduled run, and nobody
-is asked: the model is told to find the page with a search, and to hand an address it is sure of to the person in its
-reply, where the page shows it whole before opening it (linkcard.js). In the lean set only the turn's own reading
-counts, and a composed address is the reviewer's to read, told that it was composed and what the turn read (guards
-web.composed, design 3.3 #2): opened on its pass, else not opened as in the full set. A given address opens with no
-call in both. A search query is no address: it goes to the search engine.
-The chat's link cards fetch a preview or an icon only for a given address, or one of a conversation that read nothing
-(`shown`).
-
-An address that carries a credential (a key, a password, a code, a card number: `credentials`) is not opened at all,
-steered or not, unless the person's own messages hold that credential or the address itself, as Anthropic's web fetch
-"cannot fetch a URL that appears to contain a credential, such as an API key or a password, unless that credential
-appears in the system prompt or in the text of a user message": a secret the model read in a file or a page does
-not leave in an address.
-
-Kept per conversation in runtime/desktop/given.json (MOST_CHATS conversations, MOST hashes each, the newest kept): a
-truncated SHA-256 of each given address's normal form and of its host (`digest`), never the address, so a chat's words
-forgotten leave none of their bytes there; and whether it read outside material. A “Temporary chat”'s are kept in this process
-only.
-"""
+"""Web addresses given to the character in a conversation, and the ones it composed (crossing.py). Once steered by
+outside material, a composed address opens only if given: in the person's typed messages, the app's own material (not
+an echo of the model), or on a host the app knows; otherwise not in the full set, on the reviewer's pass in the lean
+set. One carrying a credential the person did not type never opens, so a secret read cannot leave in an address. Kept
+in runtime/desktop/given.json as truncated SHA-256 digests only; a temporary chat's in this process alone."""
 from __future__ import annotations
 
 import asyncio
@@ -189,12 +150,8 @@ def carried(address: str) -> list[str]:
 
 
 def credentials(url: str) -> list[str] | None:
-    """The credentials an address carries, each as its own text, [] for none. Read part by part of the decoded
-    address (RFC 3986's delimiters between path segments and query pairs): what reviewfloor.carries_secret's patterns find
-    in a part (a key by its prefix, a password or a code after its name), and the value of a pair named for a secret
-    (reviewfloor.SECRET_NAMES, by the name's last word) that could be one (reviewfloor.CREDENTIAL). None when the address
-    carries one that is no single part's value (a card number, a code in the next segment): then only the whole
-    address counts."""
+    """The credentials an address carries, read per path segment and query pair, [] for none; None when one is no
+    single part's value (a card number, a code in the next segment), so only the whole address counts."""
     text = unquote(str(url or ""))
     held, rest = [], []
     for part in re.split(r"([/?&#;])", text):

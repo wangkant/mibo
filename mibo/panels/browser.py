@@ -1,29 +1,8 @@
-"""Where links from the app open: the browser inside the app window (window/browser.py),
-or the system's browser. Kept in the app's settings as "links"; the Settings page
-reads and changes it here. The app window's own page also places the browser's
-pane and presses its bar's buttons here.
-
-The privacy switch (browsed.SHARE_KEY), the person's history and clearing it are
-here too, and what the character's tools ask of the browser (a page read with
-the person's session, the pages read lately): from this computer alone, and
-nothing while the switch is off.
-
-And the character acting in the pane's tabs for the person (engine/surface.py's act,
-web/operate.py): the service's loop sends each act call to /api/browser/op,
-where `Operating` keeps a Hands for each tab acted in this turn, every step
-through the gate; an action with an effect outside is said in the chat in
-the app's own words and waits for the person's yes typed in the app window's
-chat box (safety/cardwait.py, /api/confirm), never the service's or the page's words;
-the column beside the page shows what waits (/api/browser/confirm). One
-question at a time, and one whose time ran out stays answerable after the
-turn ends waiting on it (`left`): the person's next message beside the page
-answers it, a yes when read as one against its question (safety/answered.py) and
-anything else as a no, and the answer is kept for the next turn (`kept`). The
-kinds the person let through per site are listed and revoked at
-/api/browser/allowed, and the person's mode for the pane
-(safety/acting.py) is read and set at /api/browser/acting. What the person types in
-the chat beside the page is a chat message like any other, marked for the page
-by its turn choice (turns.TURN_CHOICES)."""
+"""The app's browser pane: where links open ("links": the app's pane or the system's browser), its history, privacy
+switch (off, the character's tools get nothing of it), site settings, its placing and bar, and the character acting
+in its tabs. An act with an effect outside waits for the person's yes typed in the chat (safety/cardwait.py), one at a
+time; one whose time ran out stays answerable by their next message beside the page (safety/answered.py), anything
+but a yes counting as a no."""
 from __future__ import annotations
 
 import asyncio
@@ -275,12 +254,8 @@ class Operating:
                                    turn=await asyncio.to_thread(cardwait.turn_of, self.workspace))
 
     async def ask(self, card: dict, tab: int) -> dict | None:
-        """The act is said in the chat and shown beside the page, its control ringed on the page, until the person
-        answers in the chat, the turn stops or time is up; one at a time, so a second never takes the place of one
-        the person is reading. A yes earlier in the turn that reaches its kind (cardwait.reaches) lets it go with
-        no question. A tab worked on out of sight comes to the middle for it. Time up with the question still up:
-        {"waiting": the act}, and it stays (`left`). An upload with no file named opens the system's Open dialog
-        on their yes: the files they choose there are the answer."""
+        """Asks the person in the chat about an act unless an earlier yes reaches it, one at a time, its tab brought
+        to the front; time up gives {"waiting": act}, kept in `left`. A fileless upload opens the Open dialog on yes."""
         from mibo.web.operate import CARD_S  # noqa: PLC0415 start
         pane = self.window.pane
         everyone, turn = asking(self.workspace), cardwait.turn_of(self.workspace)

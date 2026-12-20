@@ -1,23 +1,8 @@
-"""mibo — the application package.
+"""mibo: the `mibo` command (cli.py) opens the local page (app/welcome.py); the character is ``Agent`` (engine/agent.py).
 
-The `mibo` command (cli.py) opens the app's local page (app/welcome.py), which
-reaches the character through engine/character.py. The character is ``Agent``
-(engine/agent.py): configured by one record (config/settings.py) and composed
-from one mixin per concern, in engine/ (the chat, the prompt, the tool loop)
-and recall/ (memory).
-
-The packages, lowest first; a module imports at its top only from its own
-package or one before it: store/ (the home on disk), text/ (languages and pure
-text), system/ (this computer), cues/ (the marks of the character's hands),
-model/ (model calls), config/ (what the person set up), guards/ and safety/
-(what may happen and who says yes), web/, see/, skills/, shell/ and desk/
-(where the character acts), recall/ (memory), feed/ (what it finds),
-connectors/ (MCP servers), engine/ (the turn), window/ (the app on the
-desktop), panels/ (the page's routes) and app/ (the page put together).
-
-Read-only datasets ship with the package (store/paths.py, seed_file); everything
-the app keeps at runtime goes to <home>/runtime/ (store/paths.py, ROOT is the home).
-"""
+The packages, lowest first; a module imports at its top only from its own package or one before it: store, text,
+system, cues, model, config, guards and safety, web, see, skills, shell and desk, recall, feed, connectors, engine,
+window, panels, app. Read-only data ships in the package; what the app keeps goes to <home>/runtime/ (store/paths.py)."""
 
 from mibo import consoles
 

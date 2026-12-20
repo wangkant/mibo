@@ -1,9 +1,7 @@
-"""What a site asks of the person in the pane (browser.Pane), said on the strip under the bar (browsestrip.js) for
-the tab in front: the camera, the microphone, the location and the rest (“Allow”, “Always allow”, “Do not allow”, as browsers ask), a link
-to a program of this computer (mailto:, weixin:), which is never started by the site, and a popup the page opened by
-itself, which was stopped. A tab behind keeps what it asks until it comes to the front. While the character operates
-nothing is asked and everything is refused. Only a refusal is saved in the profile (the browser then refuses by
-itself); an allowance is kept here, so neither a run nor the Reader is ever given one."""
+"""What a site asks of the person in the pane, said on the strip under the bar for the tab in front: permissions, a
+link to a program of this computer (never started by the site) and a popup it opened (stopped). While the character
+operates everything is refused. Only refusals are saved in the profile; an allowance is kept here, so neither a run
+nor the Reader is ever given one."""
 from __future__ import annotations
 
 import os

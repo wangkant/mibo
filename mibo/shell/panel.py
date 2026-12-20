@@ -1,30 +1,8 @@
 """The app page's side of commands: where they are judged, asked about and run, and Settings' section.
 
-The character's turn runs in the service, which sends the command here
-(/api/shell/do) and waits. Here it is read and judged (read.py) against the
-grants (grants.py); a step that needs the person's yes is said in the chat in
-the app's own words (safety/cardwait.py) and waits for their typed yes, which only
-the app's own page can pass on (/api/confirm, the window's key), never the
-service and never the model's words. A question is asked only while the
-person's own chat turn is under way in the app; nothing runs for a turn
-nobody started, on a timer or in the background. The turn stopped in the chat
-ends a waiting question and the running command's whole process tree.
-
-The person's mode for commands (safety/acting.py) is read at every step: read only
-runs nothing that changes or starts anything; automatic review lets changes to
-files inside folders that may be changed go without a question, as the turn's
-checkpoint can put them back, and puts a program run, a step outside the
-granted folders or a request that only fetches to the reviewer (safety/review.py)
-before any question; the log row carries the reviewer's decision and reason.
-One yes reaches the rest of the turn for steps of its kind of risk and every
-ordinary step (cardwait.reaches): a delete after a yes to a program run is
-asked again. A folder outside the grants is asked for in the chat too, granted
-to read when the step only reads and to change when it changes.
-
-Each chat has a scratch folder of the app's own (scratch.py), where a step that names no folder starts. A step that
-stays inside it runs with no question, no reviewer and no question for outside material read before, held there by
-Windows (the "scratch" tier, confine.py); one that reaches outside is judged as any other (`Shell._scratch_only`).
-"""
+A yes is the person's typed answer, passed on only by the app's own page, never by the service or the model; nothing
+runs outside the person's own chat turn, and stopping the turn ends the command's whole process tree. The acting mode
+is read at every step; changes the turn's checkpoint can undo go without a question in automatic review."""
 from __future__ import annotations
 
 import asyncio
@@ -133,13 +111,8 @@ def _reviewable(verdict: reading.Verdict) -> bool:
 
 
 def critical(verdict: reading.Verdict, cwd: str, folders: list[str]) -> dict | None:
-    """A delete asked every time, as Claude Code asks for an rm of a critical path whatever rule, hook or mode
-    (code.claude.com/docs/en/permission-modes, "Critical paths", "Remove-Item in PowerShell"): of a drive's root or a
-    folder right under it, of the home folder, of the working folder or one the person granted, or of a parent of
-    one; of all a folder holds (a pattern or a listing piped in that takes everything the folder shows); or one whose
-    files cannot all be found first ("Dangerous rm operation not ruled out"). Claude Code refuses some of these
-    outright; here they go to the Recycle Bin, so they are asked. What it takes, {"files", "unknown"}, or None. A
-    delete whose count the listing stopped short of is costly before this (`_risk`)."""
+    """{"files", "unknown"} of a delete asked every time, as Claude Code's critical paths are, else None: a drive's root
+    or a top-level folder, the home, working or granted folder or a parent, all a folder holds, or unlisted files."""
     deletes = [a for a in verdict.reasons if a.kind == "delete"]
     if not deletes:
         return None
@@ -536,13 +509,8 @@ class Shell:
 
     @staticmethod
     def _risk(verdict: reading.Verdict, command: str, job: dict | None, from_outside: bool) -> str:
-        """The risk a step that asks is asked as (safety/cardwait.py): "delete" for an overwrite of a file the turn's
-        checkpoint cannot keep, "system" for an install, a send over the network, a step the app cannot read, or a
-        command whose program or switches delete, overwrite or send (cmdwords.costly_command): all costly, asked every
-        time. Else a command that came verbatim from material the turn read (safety/crossing.py), asked for that once;
-        "recycle" for a delete the Recycle Bin gives back, "delete" for one it cannot hold; "act" for the rest, code
-        after outside material among it, which the reviewer reads (`_reviewed`). A delete of a critical place is
-        raised to "critical" after this (`critical`)."""
+        """The risk an asking step is asked as (safety/cardwait.py): "delete" for what nothing restores, UNREAD,
+        "grant", or the full set's "system"; CROSS + "command" for text from read material; else "recycle" or "act"."""
         overwrites = [p for a in verdict.reasons if a.kind == "overwrite" for p in a.paths] + verdict.overwrites
         if any(os.path.isfile(p) and os.path.getsize(p) > checkpoint.KEEP_MAX for p in overwrites):
             return "delete"
@@ -1013,14 +981,8 @@ class Shell:
                 self.wrote.pop(next(iter(self.wrote)))
 
     def _scratch_only(self, read_: reading.Reading, cwd: str, conversation: str) -> str:
-        """The chat's scratch folder when the step stays inside it and so runs with no question, even after the chat
-        read outside material and when its text came from that material: Windows holds it there whoever wrote it
-        (scratch.py); "" for a step that reaches outside, judged as ever. All of it must hold:
-        Windows' limits are on (Windows, the guards on); the step runs in the folder, which is a plain folder holding
-        no link, junction or file with a second name (scratch.survey); every place it names is inside, as `norm`
-        finds it through any link; it reads, makes, changes or deletes files there, asks a program its version, or runs
-        Python or a PowerShell script there whose text names no place outside (SCRATCH_CODE, code.places); and it
-        starts no program, opens nothing, reaches no network and installs nothing."""
+        """The chat's scratch folder when the step, and any code it runs, stays wholly inside it and off the network:
+        Windows holds it there, so it runs with no question whoever wrote it; "" otherwise. Windows only, guards on."""
         if sys.platform != "win32" or not conversation or not guards.keeper(self.home).read()["on"]:
             return ""
         place = scratch.folder(self.home, conversation)
@@ -1078,12 +1040,8 @@ class Shell:
 
     def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str,
               facts: dict | None = None) -> list:
-        """Code run, past what the reader sees of it (acts.CODE, code.py): a script this command writes and runs,
-        with what the command's text shows; the files of code the chat's steps wrote into a folder whose tests, Makefile
-        or package a runner runs, read as the reader reads a script. After the chat read outside material
-        (crossing.code_outside): that, code on the command line or a script the chat's steps wrote is read by the
-        reviewer with its text, off the network under a change's limits ("read_outside", `_reviewed`); a file that runs
-        later (acts.RUNS_WHEN_STARTED), past this step's limits, is asked every time ("runs_later")."""
+        """Acts for code run past what the reader sees: scripts this command or the chat wrote. After outside material
+        it goes to the reviewer ("read_outside"); a file that runs later is asked every time ("runs_later")."""
         from mibo.safety.crossing import turn_read  # noqa: PLC0415 patched
         # What this command writes itself counts, its code being in the command's own text.
         now = {norm(p) for a in read_.acts for p in ([a.dest] if a.dest else []) + (a.paths if a.write else [])}
@@ -1248,19 +1206,9 @@ class Shell:
 
     async def _past_bin(self, unbinned: list[str], conversation: str, kept: checkpoint.Turn,
                         context: dict, confined: bool = False) -> dict | None:
-        """What the Recycle Bin cannot take (its volume has none, or the item is larger than the bin holds;
-        files.recycle and run.BIN leave it where it was): asked on a card of its own before it is deleted for good, as
-        Windows asks "Cannot move “%1” to the Recycle Bin. Do you want to permanently delete it?" (shell32) and VS Code "Failed to delete using the
-        Recycle Bin. Do you want to permanently delete instead?" (fileActions.ts); never destroyed without that yes
-        (freedesktop Trash spec: "MUST NOT erase the file without user confirmation"). Each path is measured against
-        its bin here again, in the app's own process, so a path that only claims to be one is not asked about. The
-        card names the very paths, and its yes is the only one that deletes for good: the step's own question, even
-        one that said the bin holds nothing back, does not stand in for it. After their yes, plain files the turn's
-        checkpoint can hold are copied first, so undo puts them back, as VS Code keeps undo data for a permanently
-        deleted file and calls a folder irreversible. What a command was to delete (`confined`) is deleted inside the Windows limits that command ran under
-        (`context`: its tier), so what its token cannot reach stays; a file tool's in the app's own process, as the
-        tool itself works. The person's stop ends either.
-        {"asked", "answer", "destroyed", "kept", "left", "partly"}, or None when there is nothing to ask."""
+        """What the Recycle Bin cannot take is asked on a card of its own, and never deleted for good without that yes;
+        plain files are copied to the checkpoint first, and a command's are deleted under its own tier's limits.
+        Returns {"asked", "answer", "destroyed", "kept", "left", "partly"}, or None when there is nothing to ask."""
         asked = [p for p in dict.fromkeys(unbinned)
                  if os.path.lexists(p) and await asyncio.to_thread(files.bin_refuses, p)]
         if not asked:
@@ -1332,12 +1280,8 @@ class Shell:
     async def file(self, op: str, args: dict, conversation: str, folder: str, turn: str,
                    said_no: bool = False, from_outside: bool = False, skill_first: bool = False,
                    look_at: bool = True, batch: int = 0) -> dict:
-        """One file tool: made ready and checked (filejob.prepare), judged by its paths (files.acts: the same folder
-        question, question and refusal as a command doing it), then done in Python (filejob.perform). With
-        `skill_first`, a write that would make a new file is not done and nothing is asked: the character hands the
-        model the skill it is made with instead (skills/tool.py MADE_WITH), unless it is refused (`_made_new`). With
-        `look_at` false nobody can look at pictures of what was made (shell/tool.py `_can_look`), so none are drawn.
-        "took": the seconds each stage ended at, for the developers' log (shell/tool.py)."""
+        """One file tool, judged by its paths as a command doing it would be, then done in Python. `skill_first`: a new
+        file's write hands back its skill instead; `look_at` false: no pictures are drawn."""
         not_now = self.ready(conversation)
         if not_now:
             return not_now

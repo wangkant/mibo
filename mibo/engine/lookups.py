@@ -257,12 +257,8 @@ class ChatLookups:
                                       or sum(v.decision == "refuse" for v in self.verdicts) >= limit)
 
     def helper(self, name: str, *, reads_only: bool) -> ChatLookups:
-        """The lookups of a helper this turn starts (subagent.py). Its own trace, tools, words and tally; this turn's
-        token, chat, activity entries, reviewer verdicts, material read, addresses given and files written, so a question
-        it asks is this turn's, a refusal it meets counts toward this turn's ceiling, and what it read weighs on what
-        this turn does after it. Its skills loaded are its own, as a Claude Code subagent "doesn't see your
-        conversation history, the skills you've already invoked" (code.claude.com/docs/en/sub-agents). It is stopped
-        with the turn, and has the turn's time left."""
+        """The lookups of a helper this turn starts: its own trace, tools and skills, sharing this turn's chat, verdicts and
+        material read, so its questions and refusals are the turn's. It stops with the turn and has the turn's time left."""
         child = _Helper(self)
         child.name, child.reads_only, child.system, child.lean = name, reads_only, self.system, self.lean
         child.rounds, child.sets = self.rounds, self.sets

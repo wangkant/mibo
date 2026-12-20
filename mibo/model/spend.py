@@ -1,17 +1,6 @@
-"""What the model calls spent, the account's balance, and the person's monthly limit.
-
-    month_view(runtime, prices, now)   tokens and cost today and this month, split by GROUPS
-    prices_of(values, models)          {model: (input, output, cached input)} in USD per token, as the public
-                                       model catalogue lists them for the saved services (modelcatalog.py)
-    await balance(values)              the balance or remaining quota from the service's own
-                                       documented endpoint (BALANCE), or None where it has none
-    limit_state(runtime, view)         the limit, how much of it is used, and whether the
-                                       background work that spends unasked is paused
-    paused_for(caller, purpose)        True for that background work while the limit is reached
-
-The cost is the one the service reported per call (OpenRouter's usage.cost) or
-tokens times the catalogue's price; with neither, tokens only.
-"""
+"""What the model calls spent, the account's balance, and the person's monthly limit, past which background work that
+spends unasked is paused. Cost is the service's reported cost per call, else tokens times the catalogue's price
+(USD per token); with neither, tokens only."""
 from __future__ import annotations
 
 import asyncio

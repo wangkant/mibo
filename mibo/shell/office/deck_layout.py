@@ -1,23 +1,8 @@
 """What a deck's Markdown says, and how it is shared out over slides so nothing runs off one (pptx.py sets it).
 
-The Markdown: front matter between "---" lines at the top holds the design the model chose (design.py), and a
-first line "theme: slate", "theme: warm" or "theme: plain" alone chooses the colours (deck_theme.py); an HTML comment
-in a slide holds that slide's own choices (<!-- layout: cards, emphasis: 2 -->, deck_looks.py); a
-"#" or "##" line starts a slide and is its title; "-" items are its points, indented for sub-points, and "1." items
-are numbered; plain lines are paragraphs; "###" lines are bold lines inside the slide; a Markdown table becomes a
-table, and one inside a ```chart block (```chart bar, line or pie) a chart; a line that is only ![caption](file)
-places that picture; "> " lines are the slide's speaker notes. deck_looks.py chooses how a slide of points is drawn.
-
-Text is measured before it is set: an East Asian character is as wide as the font size, any other character half
-that (times how much wider the deck's typeface runs than Segoe UI, design.FONTS), and a line holds 85% of the box's
-width in those units. A slide's points are set at 20, 18, 16 or 14 pt, the
-largest size at which they fit; points that do not fit at 14 pt continue on further slides with the same title,
-packed at 18 pt and never leaving a sub-point apart from its parent where that can be helped. A table is set at 16,
-14 or 12 pt the same way; one that does not fit at 12 pt continues on further slides with its header row repeated,
-packed at 14 pt. A chart takes the body, or its left part with the slide's text beside it when that text fits there.
-Text or a table that one slide holds whole stands in the middle of the body's height; continued, each slide of it
-starts at the body's top.
-"""
+A "#" or "##" line starts a slide; "> " lines are speaker notes; a ```chart block's table is a chart. An East Asian
+character counts as wide as the font size, any other half that, and a line holds 85% of the box. Points take the
+largest of 20 to 14 pt that fits, tables 16 to 12 pt; what does not fit continues on further slides."""
 from __future__ import annotations
 
 import math

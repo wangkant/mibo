@@ -1,14 +1,7 @@
-"""Starts the Electron shell (mibo/electron) for the app's window.
-
-Electron is fetched into the home on the first start and checked against its release's sha256 (runtimes.ELECTRON);
-an installed build starts the Electron it carries instead. The app listens on 127.0.0.1 (Bridge) and Electron
-connects to it: it gets the port, a token made for this start and its folders as one line on its stdin, which is then
-closed, and answers with {"hello": token}. The token is never written to disk or argv, Electron opens no port of its
-own, and a connection without the token, or from a web page (which always sends its Origin), is refused.
-
-    bridge = Bridge()
-    shell = start(command(await fetch(home)), bridge, home, downloads)
-    bridge.call("quit")
+"""Starts the Electron shell (mibo/electron) for the app's window: fetched into the home on first start and checked
+against its release's sha256, unless an installed build carries its own. Electron connects to the Bridge on 127.0.0.1
+with a per-start token handed on its stdin, never on disk or argv; it opens no port of its own, and a connection
+without the token, or from a web page (one sending an Origin), is refused.
 """
 from __future__ import annotations
 

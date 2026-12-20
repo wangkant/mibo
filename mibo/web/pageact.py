@@ -441,13 +441,8 @@ class Acting:
         return await self._act("wait", None, body)
 
     async def drag(self, start: dict, end: dict, route: list | None = None) -> str:
-        """The button pressed at `start`, moved and let go at `end`, as Playwright drags (mouse down, moves, up)
-        and Stagehand's dragAndDrop takes a route. Each end is {"id"} (its centre), {"id", "x", "y"} (that far
-        from its top left) or {"x", "y"} (a point of the view); an end given as an id alone is let go a quarter
-        past its middle along the way, so in a list the dragged item takes its place. `route`: [x, y] points
-        passed through on the way, from where `start`'s are; else DRAG_STEPS moves along the line, so a list or a
-        slider that follows the mouse sees it go by. A drag the page starts with the browser's own drag and drop
-        is caught (Input.setInterceptDrags) and dropped there. The line says where a dragged item now sits."""
+        """Mouse down at `start`, moves along `route` or the line, up at `end` ({"id"}, {"id", "x", "y"} from its top
+        left, or {"x", "y"} of the view); the line says where a dragged item now sits."""
         if not self._drag_heard:
             await self.tab.events("Input.dragIntercepted", lambda params: setattr(self, "_dragged", params["data"]))
             self._drag_heard = True

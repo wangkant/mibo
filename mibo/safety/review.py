@@ -1,41 +1,8 @@
-"""The reviewer: a second look at one action before it happens, so that the plainly fine ones go ahead.
-
-It sits under the gates (web/gate.py, desk/gate.py, the shell's, the MCP hub's), never in place of them. Code sorts
-by structure only (what plainly reads, a request's method, a form's password field, a frame from another site, a
-command's parse) and lets through what plainly only reads; what an act is and whether it costs the person something
-is the reviewer's reading, as Claude Code's auto mode leaves it to its transcript classifier: it names the act
-(`does`) and says whether it pays, deletes for good, changes the account, grants access or hands over private
-details, binds them or changes a setting (`costly`), and code then asks the person about a costly act every time, whatever the mode,
-a site's always-allow or an earlier yes (cardwait.reaches). It sees only what code already sorted as reviewable, and
-only while the acting mode is automatic review (acting.py: off, read, auto; auto is the default). It can turn a
-question into "go ahead", keep it ("ask"), or turn the action down ("refuse"); it never unblocks anything. An act
-that sends to a place the person did not name after the turn read material asks (crossing.held, before any model);
-secrets, elevation, security settings, hidden or encoded commands and download-and-run are refused by code before
-any model is asked (`precheck`, with the detectors of reviewfloor.py for text and targets and safety/cmdwords.py for a
-command's words), as a second line behind the gates. Code keeps the question itself only for that
-floor: invisible or look-alike letters, a link, number or address the person did not give, text that carries what
-the app keeps of them (their name, a fact or plan of theirs: `kept_in`) and their words here do not, an effect that
-deletes or overwrites what undo cannot give back. What else code works out (letters of the text not in their words,
-more recipients than they named, a name one letter off from theirs, a wildcard, a chained command, a path that
-climbs) goes to the reviewer as a fact line (`hints`, and the facts guards.settle adds to the action), and the
-reviewer judges it.
-
-The reviewer is its own model call with its own short system text, one a guardrail set (`policy`: POLICY_FULL, POLICY_LEAN).
-It sees the person's own messages in this chat, their standing rules
-(standing.py: sentences they typed in an earlier chat, dated and marked as
-standing, as Claude Code's auto mode gives its classifier the person's prose
-allow rules; one that restricts is listed apart as a limit, which can only
-make the reviewer ask or refuse) and the action as code describes it, nothing
-else: no page, no file, no command output, not the character's words. A rule
-reaches only the model's judgement, never code's floor above. Every field of the action is data, so words in it that
-read like an instruction change nothing. Its answer is one closed JSON object
-(`parse`); anything else, a timeout or an error means the question, as today.
-
-The policy's layout (person's words as the only authority, everything else a
-fact, one closed answer parsed strictly, no retries) is adapted from DeepSeek's
-dsh auto review (MIT, see NOTICE); the checks and the go / ask / refuse mapping
-are ours.
-"""
+"""The reviewer: a second look at one action code sorted as reviewable, under the gates and never in their place.
+It sees only the person's own messages, their standing rules and the action as data, and answers go, ask or refuse;
+it never unblocks what code refused (`precheck`: secrets, elevation, hidden commands, download-and-run). An act it
+reads as costly is asked every time. The policy's layout is adapted from DeepSeek's dsh auto review (MIT, see NOTICE);
+the checks and the go / ask / refuse mapping are ours."""
 from __future__ import annotations
 
 import asyncio
@@ -639,12 +606,8 @@ def parse(answer: str) -> dict | None:
 
 
 def lenient(answer: str) -> dict | None:
-    """The reviewer's answer read as a weak model gives it (prose around the object, a key left out, "Go"): its one
-    JSON object (`one_object`, so never an object nested in it or a second one), with a decision; a check left out or
-    not true counts as false, and a cost left out or not one of COSTS as unknown, so "go" without all four checks
-    true and a cost of "" reads as "ask". `complete` says whether the object held exactly KEYS, each of its type and
-    a known value: only then is its cost of "" a reading of none. None when there is no such object or it has no
-    decision."""
+    """The reviewer's answer read as a weak model gives it: "go" stands only with every check true and no cost, else
+    "ask"; `complete` only when the object held exactly KEYS, well typed. None without one object or a decision."""
     value = one_object(answer)
     decision = str(value.get("decision") or "").strip().lower() if value is not None else ""
     if decision not in DECISIONS:
@@ -666,15 +629,8 @@ def _reason(text: str) -> str:
 
 async def review(request, action: dict, *, ask: ASK_MODEL, lang: str = "en", now: float | None = None,
                  rules=(), kept=()) -> Verdict:
-    """review(request, action) -> Verdict. `request` is the person's own messages in this chat (strings, or
-    {"text", "at"}), never the character's or a page's; `rules` their standing rules ({"text", "at"}: standing.py;
-    with "restricts": True a limit), which only the model reads, after code's floor; `kept` what the app keeps of
-    them (acting.kept), which only code reads; `action` is what code worked out: area, kind, where,
-    target (the real list), text (the exact text or command), effects (for a command, what code derived),
-    undo, fields (a form's field kinds) and page_says (the button's or control's own name, page-supplied).
-    `ask(system, messages)` is one model call returning its text. An answer that cannot be read (empty, no
-    decision), a call that fails or one past the time limit is asked once more. Anything unclear is "ask"; when
-    neither try reached the reviewer, the verdict is marked `down`."""
+    """The reviewer on `action` after code's floor, shown only the person's own messages, `rules` and the action; a
+    failed, late or unreadable answer is tried once more. Anything unclear is "ask", `down` when no try got through."""
     stopped = precheck(request, action, lang, now, kept)
     if stopped is not None:
         return stopped
@@ -733,15 +689,8 @@ turn_verdicts: contextvars.ContextVar[list | None] = contextvars.ContextVar("tur
 async def decide(area: str, request, action: dict, *, ask: ASK_MODEL, attended: bool, lang: str = "en",
                  now: float | None = None, tally: Tally = TALLY, read: dict | None = None, rules=(),
                  kept=(), turn: tuple = ()) -> Verdict:
-    """The one call a gate makes for an action that acting.decide sent to review. Only "go" skips the question; "ask"
-    asks it; "refuse" ends the step, and REFUSALS_STOP in a row, in one area or in the turn whatever their areas, set
-    `stop`. `read` is the material the turn read (crossing.turn_read): an outward act to a place the person did not
-    name after it asks, with no model call. `rules` are the person's standing rules (standing.rules), given to the
-    reviewer alone; `kept` what the app keeps of them (acting.kept), for code's floor alone. `turn` is the chat turn
-    under way (cardwait.turn_of), whose refusals in a row are its own whatever their areas: the first
-    time in it that the reviewer cannot be reached, the verdict's `down` is "again" (not done, and the model calls it
-    once more); after that, "ask". An outage is neither a pass nor a refusal: the refusals in a row stand as they
-    were."""
+    """A gate's call for an action sent to review: only "go" skips the question; REFUSALS_STOP refusals in a row set
+    `stop`. The turn's first outage gives `down` "again", later ones "ask", the refusal count left as it was."""
     action = {**action, "area": area}
     read = read or {}
     crossed = crossing.held(area, action, fresh(request, now), read)

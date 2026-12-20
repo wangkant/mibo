@@ -1,14 +1,7 @@
 """The words of a question a step waits on (cardwait.py), as the chat shows it: one or two plain sentences in the
 app's own reading of the step (what, where, how much), never the model's text, ending in a question; the step's
-facts a fold shows beside them, as data; and for a step asked on a card (cardwait.ALONE) its decisive facts in the
-sentence and the two buttons' words, built from the step's facts.
-
-The words come from the gate's own card: the per-language title and lines of commands, files, folders, turning
-acting on, settings, scheduled tasks and a forget typed in the chat (shell/words.py, engine/turnon.py, engine/appmap.py,
-panels/schedule.py, recall/memory.py), the act of a page (act_of), the
-sentence of a window worked by sight (see/words.py), a helper kept (engine/kepthelpers.py), and the locale's "ask" words for programs and MCP servers.
-A card is read in the interface's language; one kept by an older version, in Chinese and English alone, in English
-and else in Chinese."""
+facts beside them as data; and for a card (cardwait.ALONE) the two buttons' words. All of it is built from the gate's
+own card, in the interface's language, else English, else Chinese."""
 from __future__ import annotations
 
 import re

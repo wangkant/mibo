@@ -2,11 +2,7 @@
 own colours and typefaces make (design.py, `designed`), and the colour each part of a slide is drawn in, by the
 theme's own slots so PowerPoint's Design > Variants > Colors recolours it.
 
-slate is the deck's first palette. warm and plain start from four colours the owner approved (background, ink,
-accent, soft); their other slots are derived from those four as noted. Every pair of text and what it sits on
-(PAIRS) meets WCAG 2.1 AA in every theme: 4.5:1, or 3:1 for large text (18 pt, or 14 pt bold), measured with the
-theme's tints worked out as PowerPoint does (luminance modulated in HSL).
-"""
+Every pair of text and what it sits on (PAIRS) meets WCAG 2.1 AA in every theme, tints worked out as PowerPoint does."""
 from __future__ import annotations
 
 import colorsys

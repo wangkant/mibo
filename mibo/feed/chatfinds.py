@@ -91,12 +91,8 @@ class ChatFinds:
             self._save_chat()
 
     async def share(self, items: list, served: dict | None = None) -> dict:
-        """Bring things it saw into the main chat as its own messages, each with
-        its card; each is then seen in the feed and told, so neither the pet's
-        card nor this chat brings it again. `served`: the choice's fields by id: the
-        character's line, said as the message, the ranking's slot, and "kept" as its surface for one kept for
-        the person (its showing keeps the fact it waited on); its rank is its
-        place in the batch. Without it, a find the pet's card showed keeps what the card was handed."""
+        """Bring finds into the main chat as the character's messages with their cards, marked seen so neither the pet's
+        card nor the chat brings them again. `served`: per id, the line, slot and surface; default the card's."""
 
         served = (feed.on_card if served is None else served) or {}
         since = self._main.seq

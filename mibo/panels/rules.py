@@ -1,12 +1,8 @@
-"""Settings' table of the person's permission rules (safety/rules.py), after Claude Code's /permissions list
-(code.claude.com/docs/en/permissions) and Windows' per-agent file access page
-(support.microsoft.com/en-us/windows/ai/ai-features/experimental-agentic-features).
+"""Settings' table of the person's permission rules (safety/rules.py), after Claude Code's /permissions list.
 
-A change that lets the character do more is taken only from the app window's own page, as the acting mode is; one
-that lets it do less needs only this computer. For a folder that is what the gate says of it before and after
-(Grants.decision), the folder named by its real path. A folder row is checked as a grant is (Places.grantable). A
-program is always allowed only by changing a row of that program, never by adding one [own choice].
-"""
+A change that lets the character do more is taken only from the app window's own page ("local_only" otherwise); for a
+folder, "more" is what the gate says of its real path before and after. A program is always allowed only by changing
+its row, never by adding one [own choice]."""
 from __future__ import annotations
 
 import asyncio

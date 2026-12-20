@@ -1,11 +1,7 @@
 """The chat's tools for an endpoint that takes no tool calls: the same tools, called in writing.
 
-The model gets the tools described in its instructions and writes each call as a <tool_call> block holding
-{"name": …, "arguments": {…}}, the form Hermes and Qwen models are trained on and the one lookup_need.written_calls
-already reads. The app parses the blocks, runs the calls as if they had been sent as tool calls, and hands the
-results back as a message. Used when the endpoint refused tools (model/llm.py remembers that), or when TOOL_CALLS=written
-says the endpoint's own tool calling is poor.
-"""
+Each call is a <tool_call> block holding {"name": …, "arguments": {…}}, the form Hermes and Qwen models are trained
+on; used when the endpoint refused tools, or when TOOL_CALLS=written."""
 from __future__ import annotations
 
 import asyncio

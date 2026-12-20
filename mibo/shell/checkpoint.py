@@ -1,14 +1,8 @@
 """Each turn's changes to files, kept so the person can take the whole turn back with one press.
 
-As Claude Code's checkpoints and Gemini CLI's /restore do: before a file tool or a command changes a file, the
-file as it was is copied to runtime/checkpoints/<turn>/; what was made, moved or moved to the Recycle Bin is listed
-beside it (turn.json), and so is what the bin would not take and the person then had deleted for good, a plain
-file's copy kept first, as VS Code keeps undo data for a file it deletes permanently. Under the reply the fold “Changes in this reply” lists them with their differences, and “Undo these changes” puts
-each back, newest first, leaving alone, as Claude Code's rewind skips them, a file changed again since, a path that
-is or became a link or a hard link, and a folder the turn made whose contents changed since. Every turn keeps its
-own, so any earlier turn can be taken back too. A command's other effects (a program it ran, the network) are not
-kept.
-"""
+Before a change, the file as it was is copied to runtime/checkpoints/<turn>/ and what was made or moved is listed in
+turn.json. Undo skips a file changed again since, a link or hard link, and a folder whose contents changed since; a
+command's other effects (a program it ran, the network) are not kept."""
 from __future__ import annotations
 
 import hashlib

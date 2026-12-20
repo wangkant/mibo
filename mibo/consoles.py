@@ -1,15 +1,7 @@
-"""No console window for any process the app starts while it runs without a console of its own.
+"""No console window for any process the app starts while it runs without a console of its own (Windows only).
 
-Installed, the app runs as a windowless process (pythonw, a packaged shell). A console program it starts
-(PowerShell, cmd, node, python) then gets a new console, and that console opens a black window. Asking for the
-window hidden (SW_HIDE, as playwright's driver and the standard library's platform module do) is not enough where
-Windows Terminal takes over new consoles; CREATE_NO_WINDOW is. With it the program still has a console, so what it
-prints comes back as before, and a program with windows of its own is not changed by it.
-
-Every process a Python program starts on Windows, the app's and its libraries' alike, is created by
-_winapi.CreateProcess, so the flag is added there, once, as the package is imported (mibo/__init__.py). A process
-with a console window of its own (started in a terminal) is left alone: what it starts shares that window. On other
-systems there is nothing to do.
+CREATE_NO_WINDOW is added in _winapi.CreateProcess, which every Python process start goes through, because SW_HIDE
+is not enough where Windows Terminal takes over new consoles; the child keeps a console, so its output still returns.
 """
 from __future__ import annotations
 

@@ -1,33 +1,8 @@
-"""Whether a newer mibo is out, and the update to it.
+"""Whether a newer mibo is out (checked at most once a day, sending only the version), and the update to it.
 
-The check is asked at most once a day, in the background, and its request carries only the version number.
-
-The update (`start`) runs only on a press on the app's own page (panels/runtime.py), never from a tool or the
-model, and only to the version the app's own check found: nothing about it comes from the page. What it does
-depends on how this copy runs (`way`, read from the copy itself):
-- "installer", the Windows installer's copy (its uninstaller beside the program): the release's setup.exe is
-  downloaded into the home's runtime/updates, checked, and run with the person's own rights, silently, over this
-  copy's own folder (`installer_command`). The app closes for it and the installer opens it again on the same
-  home (packaging/windows/mibo.iss); the next start says which version it is (`settle`, `outcome`).
-- "macos", the app bundle: the release's disk image is downloaded and checked the same way and opened, and the
-  person drags the app to Applications as on the first install. Replacing a running bundle from inside it
-  is not clean, and the drag is the step the person already knows.
-- "zip", "pip", "checkout", "other": the page says how (a new zip, the pip command, git pull, the release page);
-  the app does not rewrite its own folder or Python environment.
-
-What a download must pass before it runs (`_reach`, `_fetch`, `_download`): https only; the listing from
-api.github.com and the file from the project's own release download, whose redirects may go only to GitHub's
-asset hosts; every hop to a public address (ingestion's guard, the address pinned); no more than the size the
-listing states, within DOWNLOAD_WITHIN_S; then that exact size, and the SHA-256 on the file's own line of the
-release's SHA256SUMS.txt (and the listing's digest, where it gives one); a release whose tag is the version
-asked for, newer than this one. The file is written under a temporary name and named only once it passes, and
-it is held shut against writers from its last check until it has started.
-
-What the checksum proves: SHA256SUMS.txt comes from the same origin over TLS, so it catches a damaged,
-truncated or swapped download, not someone who controls the repository's releases. Against that, a release may
-carry SHA256SUMS.txt.sig, an Ed25519 signature made in the release workflow with a key whose public half is
-SIGNING_KEY: a build that carries the key installs only a release whose signature verifies, before anything runs.
-"""
+The update runs only on a press on the app's own page, only to the version the app's own check found. The installer
+copy downloads setup.exe and runs it over itself; macOS opens the disk image; other ways are told how. A download runs
+only after its size, its SHA256SUMS.txt line and that file's Ed25519 signature (SIGNING_KEY) check out."""
 from __future__ import annotations
 
 import asyncio

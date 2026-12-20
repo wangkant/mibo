@@ -1,18 +1,8 @@
-"""Settings › Connectors, the connector market, the asking cards for MCP servers, and what the character service asks.
-
-The market (connectors/mcp_market.py) installs a listed entry, updates pinned versions, and brings over the servers other
-apps keep, read only on the person's press; what it adds still waits for the same start and tool cards.
-The servers run here, in the page's process (connectors/mcp_hub.py): started with the
-page, stopped with it. Settings changes them only on the computer the app runs
-on; starting a local program and allowing a tool take a press on the app's own
-page. The character service asks for its turn's tools and calls through
-/api/mcp/find and /call, and waits on /call while a card is up.
-
-A server's values go to the system's credential store, never to a file. Signing
-in to a remote server is also a press on the app's own page; the consent page
-sends the browser back to /signin/mcp here, outside /api/ since a navigation
-carries no token, and only from this computer (signin.admitted).
-"""
+"""Settings › Connectors, the connector market, the asking cards for MCP servers, and the service's tool calls.
+The servers run in the page's process, started and stopped with it (connectors/mcp_hub.py). Starting a local program,
+allowing a tool and signing in to a remote server each take a press on the app's own page. A server's values go to the
+system's credential store, never to a file. /signin/mcp sits outside /api/, a navigation carrying no token, and admits
+this computer alone."""
 from __future__ import annotations
 
 import asyncio

@@ -1,20 +1,8 @@
 """Office documents made and changed as files: a Word document, an Excel workbook, a PowerPoint deck.
 
-write_file's text for a .docx, .xlsx or .pptx path is Markdown, the form a model writes without being taught;
-the module for the format (docx.py, xlsx.py, pptx.py, each on the library made for it) turns it into the finished
-document, so a document someone asks for is a file and no program's window is driven for it. edit_file's exact
-replacement is done inside the document, which keeps its styles, pictures and layout.
-
-Each module has make(text), replaced(data, old, new, every) and summary(data); a deck's make also takes the bytes
-of the pictures it places, which pptx.pictures(text) names and the file tool reads as read_file would (shell/filejob.py),
-and pptx.notes(text) and docx.notes(text) say what in it was made otherwise than written.
-
-The model designs a deck or a document: front matter at the top of its Markdown (design.py) names its colours,
-typefaces and more, and a slide's own comment names its layout. write_file's result says back the design as made
-and each slide's layout (outline), so the model sees what it made without opening it. This one picks the module by the file's
-extension, turns away bytes from disk that are not a document of that kind before a library reads them, and writes
-every document the same way: the same text makes the same bytes.
-"""
+write_file's Markdown, the form a model writes untaught, becomes the finished file, so no program's window is driven;
+edit_file replaces text inside, keeping styles and layout. Each module has make, replaced and summary; this one picks
+it by extension, refuses bytes that are not that kind of document, and makes the same bytes from the same text."""
 from __future__ import annotations
 
 import importlib

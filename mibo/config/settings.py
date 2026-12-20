@@ -1,19 +1,8 @@
-"""Everything the agent is configured with: one record, built once, passed in.
-
-``Agent`` has no parsing logic or defaults of its own; it copies these fields.
-
-* ``AgentSettings(...)``: literal defaults for the home's settings, the
-  environment for the operational knobs (the memory limits). A tool
-  or test gets the agent it configured, not one the surrounding home's
-  settings configured.
-* ``AgentSettings.from_env()``: also reads the home's settings
-  (``LLM_API_KEY``, ``PERSONA_NAME``, ...), which settingsfile.load put in the
-  environment. This is the app.
-
-Both share the defaults :class:`mibo.store.settingsfile.Settings` documents, and every
-read goes through :mod:`mibo.store.config_env`: a bad value means the default and a
-warning.
-"""
+"""Everything the agent is configured with: one record, built once, passed in; ``Agent`` copies its fields.
+``AgentSettings(...)`` takes literal defaults (the environment only for the memory limits), so a tool or test gets the
+agent it configured; ``from_env()``, the app's, also reads the home's settings. Both share the defaults
+:class:`mibo.store.settingsfile.Settings` documents, and every read goes through :mod:`mibo.store.config_env`: a bad
+value means the default and a warning."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
@@ -38,12 +27,8 @@ def _env(read):
 
 @dataclass
 class AgentSettings:
-    """One agent's configuration, fully resolved; the fields are the keywords
-    ``Agent(...)`` accepts.
-
-    ``__post_init__`` resolves every setting (empty-model fallbacks, URL
-    trimming, coercions) and is idempotent, so ``dataclasses.replace`` is safe.
-    """
+    """One agent's configuration, fully resolved; the fields are the keywords ``Agent(...)`` accepts.
+    ``__post_init__`` is idempotent, so ``dataclasses.replace`` is safe."""
 
     # ---- the LLM endpoint -------------------------------------------------
     api_key: str

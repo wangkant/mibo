@@ -1,15 +1,7 @@
-"""The developers' record of how the reply model fared with its tools, kept on this computer and never shown.
-
-One JSON line a turn that called a tool, in runtime/desktop/tool-trace.jsonl beside app.log: when, an opaque chat and
-turn id, the model, the guardrail set its rounds were under and the review model (guards.py), how the turn ended,
-whether they pressed Stop or later took its changes back (`undone`), and its rounds in order, each with the reasoning
-the chat showed before it (masked as the page's copy is, secretwords.mask) and every call's built-in tool name, state,
-attempt, milliseconds, the number of the helper that made it, and what a guardrail or the reviewer did and how they
-answered (guards.mark: ids and fixed words). Never arguments, results, reasons, file contents or credentials. No page
-or API reads it; tools/tool_trace.py does.
-Bounded as logging.handlers.RotatingFileHandler bounds a log, by that handler itself. A “Temporary chat” leaves none;
-deleting a chat takes its records, a forget takes its words from the reasoning, and a reset takes the files
-(panels/desk._reset)."""
+"""The developers' record of how the reply model fared with its tools, kept on this computer and never shown: one JSON
+line a tool-calling turn in runtime/desktop/tool-trace.jsonl (rotated), with the masked reasoning and each call's tool,
+state and timing. Never arguments, results, file contents or credentials. A temporary chat leaves none; deleting a
+chat, a forget or a reset takes its part."""
 from __future__ import annotations
 
 import hashlib

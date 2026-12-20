@@ -1,20 +1,8 @@
 """What code alone reads of an MCP tool and of one call of it, before any reviewer and whatever the server's hints say.
 
-No list of words says what a tool does: its name, its description and its arguments are read by the reviewer on
-every call that is not asked outright (mcp_hub._permit), as a page's press is (web/gate.py), and a cost it reads
-(safety/review.py `costly`) is asked every time. Code keeps what a protocol fixes and what guards a secret:
-- the server's annotations (MCP `ToolAnnotations`): one marked destructive is a delete and one marked as needing
-  the person asks on every call (`hard`, `asks_each_time`); one marked read-only is a read for the person's settings
-  (`group_of`) and is reviewed like any other, since the specification says to treat the hints as untrusted; its
-  call is made again after a dropped connection only when it carries no free text (`free_text`, mcp_hub._run);
-- a statement or a command by its language's own grammar (`hard`): SQL that deletes, drops, truncates or grants, a
-  shell's or a language's own delete, a request whose method is DELETE (RFC 9110);
-- a secret's word in the tool's name, parameters or description, by the one secrets dictionary (mibo/data/dlp.json).
-Such a call is asked in the chat every time, where a yes to another kind of step earlier in the turn does not reach
-it (cardwait.reaches). Arguments larger than code or the reviewer reads whole are asked about too (`cut`). A tool
-that runs what it is handed, statements, commands or requests, is `free_form`: no harmless call of it speaks for the
-next.
-"""
+What a tool does is the reviewer's to read; code keeps what a protocol fixes and what guards a secret: annotations
+(untrusted, so they only add questions), a delete or grant in a statement's grammar, a DELETE request, a secret's word.
+Such a floor kind, and arguments too large to read whole (`cut`), are asked in the chat every time."""
 from __future__ import annotations
 
 import json
@@ -213,13 +201,8 @@ def _arguments_kind(tool: dict, arguments: dict) -> str:
 
 
 def hard(tool: dict, arguments: dict | None = None) -> str:
-    """The floor kind code alone reads in a tool (and in one call of it, given its `arguments`): "delete" for one
-    its server marks destructive, "account" for one named or described with a secret's word or taking a secret,
-    "delete" or "account" for a statement, a command or a request that says so in its own grammar; "" for anything
-    else, which is the reviewer's to read. A floor kind is
-    costly (cardwait.COSTLY): asked in the chat every time, as its own risk. A tool its server marks read-only is
-    still read here by its name, its parameters and its arguments; its description is left to the reviewer, where
-    a secret's word more often says what a read needs than what the tool changes [own choice]."""
+    """The floor kind code alone reads in a tool or one call of it: "delete", "account", or "" for the reviewer to read.
+    A read-only tool's description is not read here: there a secret's word more often names what a read needs."""
     if tool["hints"].get("destructiveHint") is True:
         # The annotation's own meaning: "the tool may perform destructive updates" (MCP ToolAnnotations).
         return "delete"

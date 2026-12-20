@@ -1,18 +1,8 @@
 """Node.js and uv for the MCP servers people start with npx or uvx, fetched on the person's press into the home.
 
-As Cherry Studio does it: the installer carries neither. A press on a server's row in Settings fetches the vendor's
-own release archive for this computer (nodejs.org; astral-sh/uv's GitHub releases) through the guarded fetch,
-checks it against the sha256 the vendor published for that release (written below), and unpacks it under
-home/runtime/bin/<name>. Where the vendor does not answer, the same release comes from a public mirror (npmmirror's
-copy of nodejs.org; the wheel astral-sh publishes on PyPI, from PyPI or its Tsinghua and Aliyun mirrors), checked
-against the sha256 written for it, so a mirror never changes what is unpacked. Local servers start with those
-folders first on PATH, and what the runtimes fetch in turn (npm packages, uv's cache and the Python it may fetch
-for uvx) is kept beside them, so nothing lands elsewhere on the computer and removing the home removes all of it.
-
-Electron for the app's window comes the same way (ELECTRON, started by window/launch.py): fetched on the window's first
-start from Electron's GitHub release, or npmmirror's copy of it, and checked against the release's SHASUMS256.txt. It
-is not one of the runtimes an MCP server is offered.
-"""
+The vendor's release, or a mirror's copy, is checked against the sha256 written here and unpacked under
+home/runtime/bin/<name>; what the runtimes fetch in turn stays beside them, so removing the home removes all of it.
+Electron for the app's window (ELECTRON) is fetched the same way, but is not offered to MCP servers."""
 from __future__ import annotations
 
 import asyncio

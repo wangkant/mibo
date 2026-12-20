@@ -1,13 +1,6 @@
-"""What is on screen at each moment: the marks of the character's hands as sprites with a place and an opacity.
-
-A `Scene` takes cues as they happen (`click`, `typing`, `reading`), in px of its stage with the time they came, and
-`frame(now)` gives the sprites to show then; nothing here draws or knows a system. Times are in seconds, sizes in
-px at 100 % times the scene's `scale`.
-
-Motion follows Material's guidance for small moves on a desktop (150 to 400 ms, an eased curve, nothing that
-bounces); the amounts are [own choice], kept low: one hue, thin lines, each mark gone by itself. With `still` (the
-system's animations are off, as prefers-reduced-motion tells a page) only the outline shows, with no fade.
-"""
+"""What is on screen at each moment: a `Scene` takes cues (`click`, `typing`, `reading`) and `frame(now)` gives the
+sprites to show. Times in seconds, sizes in px at 100 % times `scale`. Motion follows Material's small desktop moves
+(150 to 400 ms, eased, no bounce); with `still` (system animations off) only the outline shows, with no fade."""
 from __future__ import annotations
 
 import math

@@ -1,12 +1,5 @@
-"""The local page in a window of its own instead of a browser tab.
-
-pywebview draws it: WebView2 on Windows, where it is installed with mibo,
-and whatever `mibo[app]` finds on macOS and Linux. Without it, or when no
-window opens, `mibo start` falls back to the browser.
-
-On Windows the window loses its title bar to the page's own (native.py), keeps to
-mibo's pages (winforms.py), shows videos full screen (fullscreen.py), and may come
-with the pet (pet.py, petmoves.py, petmenu.py).
+"""The local page in a window of its own instead of a browser tab, drawn by pywebview (WebView2 on Windows); without
+it, or when no window opens, `mibo start` falls back to the browser.
 """
 from __future__ import annotations
 
@@ -104,16 +97,8 @@ def _interrupt(stop: Callable[[], None]) -> Iterator[None]:
 
 
 class AppWindow(PetWindow, PetMoves, FullScreen):
-    """One window on `url`. While `background` says so, closing hides the
-    window behind a notification-area icon instead, where the system has one
-    for us (Windows); `words` names that icon's menu.
-
-    With `pet` (Windows), mibo starts as the character alone on the
-    desktop: the window stays hidden until the pet is double-clicked, and
-    closing it hides it again. The pet's menu quits, and chooses the figure
-    among `figures` ([(key, label)]) through `choose`; `figure` says which it
-    is. While the window shows, the pet peeks over its top edge and goes
-    wherever the window goes. Hidden or minimized, its page rests (_settle)."""
+    """One window on `url`; while `background` says so, closing hides it behind a notification-area icon. With `pet`
+    (Windows) it stays hidden until the pet is double-clicked; hidden or minimized, its page rests (_settle)."""
 
     def __init__(self, url: str, *, storage: Path, background: Callable[[], bool] = lambda: False,
                  words: Callable[[], dict] = dict, start_hidden: bool = False,

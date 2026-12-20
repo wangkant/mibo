@@ -1,11 +1,8 @@
-"""Settings › Skills: the list of skills, a switch each, adding one (a folder or a zip from this computer, or an
-address on a public git host, fetched through the app's guarded fetch), removing one, and opening the folder.
+"""Settings › Skills: the list, a switch each, adding one (a folder, a zip, or a public git address through the
+guarded fetch), removing one, and opening the folder.
 
-Changes are made only from the computer the app runs on. Adding writes files and nothing else: no script in a
-skill runs on arrival. Before one is added, the reviewer on the person's own model reads its text (market.review_prose).
-When one is added, the model is asked once for a Chinese title and description from its name and description, which
-Settings shows beside the skill's own; its text is described, never followed.
-"""
+Adding writes files only, after the reviewer read its prose: no script in a skill runs on arrival. The model is asked
+once for a Chinese title and description from its name and description, read as data, never followed."""
 from __future__ import annotations
 
 import asyncio

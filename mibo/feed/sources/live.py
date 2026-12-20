@@ -1,9 +1,5 @@
-"""Hot lists and rankings whose own page the catalogue reads through the site's public API (china.py, tech.py).
-
-The model decides when a list is wanted and which page holds it, as Claude's web fetch tool and ChatGPT search leave
-the fetch to the model. When read_page is given one of these pages (engine/search.py), the list comes from that API, in the
-list's own order, instead of from the page; every other address is read as any page.
-"""
+"""Hot lists whose page read_page reads through the site's public API instead, in the list's own order; the model
+decides when a list is wanted, and every other address is read as any page."""
 from __future__ import annotations
 
 import asyncio

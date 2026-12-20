@@ -1,27 +1,8 @@
 """The optional hardening, set up once with administrator rights: commands not read as using the network cannot
 reach it, and no command can register a scheduled task.
 
-Network. Windows' own network stack (the Windows Filtering Platform) is given a sublayer of the app's, holding two
-filters on each of the four layers where a connection is allowed (outgoing and accepted, IPv4 and IPv6). Both
-match on the token of the process making the connection, by a security descriptor (FWPM_CONDITION_ALE_USER_ID):
-- a block filter whose descriptor allows the person's own SID, which every token of theirs carries (a restricted
-  one only if its list of restricting SIDs has it, as every command's token does);
-- above it, a permit filter whose descriptor allows the person's own SID and denies OFFLINE_SID (confine.sids), so
-  it matches every token of theirs except a command's that carries OFFLINE_SID.
-A command not read as using the network so falls through to the block; any other process of the person's is
-permitted by this sublayer (a soft permit: the Windows Firewall's own rules still apply to it), and a process of
-another account, a service or an AppContainer (whose access needs an entry for its package) matches neither.
-Loopback is blocked too, so such a command cannot reach the app's own local server or other local ones. A name
-looked up through Windows' resolver is looked up by the DNS Client service, not by the command, and is not held.
-
-Scheduled tasks. Each folder of the Task Scheduler is given a deny entry for GUARD_SID, so a command that is not a
-program's run cannot register or change a task, which would run later outside every limit here.
-
-`python -m mibo.shell.netguard on|off <record> <SID>` (or `mibo netguard`) does it, started from Settings through
-the system's elevation prompt; it is the only part of the app that runs elevated. It is idempotent, and `off`
-removes exactly what `on` added (the filters and sublayer by their fixed keys, each folder's descriptor as it was
-before, from the record).
-"""
+A WFP sublayer blocks tokens with OFFLINE_SID, loopback too; DNS through Windows' resolver is not held. The only
+elevated part of the app (`on|off <record> <SID>`): idempotent, and `off` removes exactly what `on` added."""
 from __future__ import annotations
 
 import argparse

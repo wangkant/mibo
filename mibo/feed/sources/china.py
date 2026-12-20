@@ -1,12 +1,5 @@
-"""Public places on the Chinese-language internet: hot lists, rankings, feeds.
-
-Every address here answers a visitor without a key, a sign-in or a cookie.
-Places that refused a plain visitor when this was written (Weibo's hot search
-sends one to a visitor check, Douyin answers empty, Qidian and SMZDM answer
-with a script challenge, Bilibili's “Weekly Must-Reads” and its search with a risk-control
-code) are not here, nor are those whose robots.txt turns programs away
-(Hupu's boards).
-"""
+"""Public places on the Chinese-language internet: hot lists, rankings, feeds. Every address answers a visitor without
+a key, sign-in or cookie; places that refuse a plain visitor, or whose robots.txt turns programs away, are left out."""
 from __future__ import annotations
 
 import contextlib

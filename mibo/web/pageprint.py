@@ -315,13 +315,8 @@ class Looking:
         return probe, frames
 
     async def state(self, most: int = STATE_MAX) -> str:
-        """The page as one list in page order: `[id] role "name" = value states`, `## headings` and visible
-        text, with `*` on ids new since the last look and secret fields masked. `[id] clickable "words"` is
-        shown as clickable with no control named there; `[id] scrollable (…)` is a box that scrolls by itself;
-        `{words}` after a control with no name is its tooltip, icon or class; `(form)` after a date, time, colour,
-        range or several-choice field is what to type into it; a frame from another site is printed where it sits,
-        between `--- frame <host> (another site) ---` and `--- end of frame`, or named in one line when it is for
-        the person (payment, sign-in) or cannot be read. At most `most` characters: see `_body`."""
+        """The page as one list in page order, at most `most` characters: `[id] role "name" = value states`, `## `
+        headings and text, `*` on ids new since the last look, secret fields masked, other sites' frames marked."""
         probe, frames = await self._loaded()
         docs = await self._frames(probe.get("url", ""), frames)
         previous = self.last

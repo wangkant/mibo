@@ -1,9 +1,5 @@
-"""What a model needs on the wire beyond its host's rules, from mibo/data/modelprofiles.json (its "about" says
-where the format and the resolution come from).
-
-    profile(model, host="")   the default, then the longest prefix row, then the exact row; then the same for the
-                              rows of `host` (a dialects.HOSTS family) when the model is named there with no vendor/
-                              prefix. A model no row matches gets the default and one log line."""
+"""What a model needs on the wire beyond its host's rules, from mibo/data/modelprofiles.json: the default, then the
+longest prefix row, then the exact row, then the same for `host`'s rows; a model no row matches gets the default."""
 from __future__ import annotations
 
 import functools

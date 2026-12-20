@@ -1,31 +1,7 @@
-"""open and look: one way to every place the character works on, a page of the app's browser, another program's
-window, a file or a folder (tool-layer-design.json, one_surface; places.py keeps them by id).
-
-open finds what the person named (resolve.py) and opens it either for them to look at (show true: the window raised,
-the file in its own program, a page in a tab of the app's browser that the turn's box in the chat brings to the
-front), or out of sight for the character to work on (a page in a tab behind the others, a window read where it
-is). The app's browser never comes up by itself for a page the character opens or acts in. Opening a site or a program
-they named is free; a file opens through the commands and files gate as before (shell/panel.py), and a program on
-the never lists is refused (desk/panel.py).
-
-look reads a place as it is now, in the snapshot form the page tools converged on (Playwright MCP's
-browser_snapshot and browser_find, Chrome DevTools MCP's take_snapshot, Claude in Chrome's read_page and find,
-OpenAI's BrowserToolset read_page, read_page_scoped and find): a text accessibility tree with a ref in brackets on
-each control, one grammar for a page and a window; ref reads one part (read_page's ref_id, read_page_scoped's
-root), filter interactive keeps the controls, find returns up to twenty lines with refs for words, and an Omitted
-line says what was left out and why (BrowserReadV1's omitted: report_limit, private). A Noticed line gives what
-the app spotted (a sign-in box, a check for people, a password field, a drawn canvas): hints, never a verdict.
-Nothing on the page or in the window is pressed.
-
-act does steps in a page place, out of sight or in the middle, with the verbs the page tools converged on
-(Playwright MCP's browser_click, browser_type, browser_select_option, browser_press_key, browser_hover,
-browser_drag, browser_wait_for, browser_file_upload, browser_navigate): each step through web/operate.Hands in the
-app, so the gate, the reviewer, the watch of what a press sends and the questions in the chat hold as before. The
-result is the step lines, what changed, and a Noticed line (what a press sent: method, host, status; the address
-and title after; the page's own dialogs), then the page as the steps left it, as Playwright MCP answers each
-action with its snapshot. The reply model decides when the task is done; no loop inside the call. A read
-step reads the page for a question (web/pagetext.py) with the reply model.
-"""
+"""open, look and act: one way to every place the character works on (a page, a window, a file, a folder). open shows
+it to the person or keeps it out of sight; the app's browser never comes up by itself; a file goes through the files
+gate and a never-listed program is refused. look gives a text accessibility tree with refs and presses nothing. act
+runs page steps through web/operate.Hands under the same gates and answers with the page's new snapshot."""
 from __future__ import annotations
 
 import asyncio

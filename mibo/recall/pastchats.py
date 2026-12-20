@@ -1,9 +1,5 @@
-"""Their past chats in this app and what is kept about them, searched, as Claude's chat search and ChatGPT's
-reference chat history do: the kept items (person.py) the words name, then the chat log (chatlog.py) of every page
-chat, by words (BM25 over the log's own tokens, ChatLog.search) and by the days the model counted from the time they
-named, as YYYY-MM-DD from the date in its request (`since`, `until`), as Claude's recent_chats takes its time range as
-datetimes, not words. No index of its own: each search reads the log's rows and the store, so a line, a chat or an
-item forgotten is gone from the next search."""
+"""Their past chats and what is kept about them, searched by words (BM25) and by YYYY-MM-DD days the model counts.
+No index of its own: each search reads the log and the store, so anything forgotten is gone from the next search."""
 from __future__ import annotations
 
 import asyncio
@@ -83,13 +79,8 @@ def _span(since: str, until: str, tz) -> tuple[float, float] | None:
 
 def search(at: dict, query: str, since: str = "", until: str = "", hits: int = HITS,
            listed: int = personview.LISTED) -> tuple[str, list[tuple[str, str, str]], list[str]]:
-    """What the model reads for `query` inside the days `since` to `until`: the kept items its words name, active and
-    past (while memory is on), then the best lines of their past page chats in that time (else the newest lines of
-    that time), the lines still in view left out. With no words and no days, it asks what is kept about them at all:
-    every item kept, by kind, at most `listed`. Only the chats the page lists: a chat they deleted is never
-    searched. Returns (the text, the chats found as (chat id, ISO day, title) for the step under the reply, the
-    ids of the kept items it named, for the row under the reply). `at` is `scope`'s; reads the database and the
-    store only."""
+    """What the model reads for `query` between `since` and `until`: kept items, then lines of listed chats only (no words,
+    no days: all kept, up to `listed`). Returns (text, chats found as (id, ISO day, title), ids of the items named)."""
     log, tz, lang, store = at["log"], at["tz"], at["lang"], at["store"]
     now = time.time()
     words = " ".join(ranking.plain_terms(focus_tokens(query, lang)))

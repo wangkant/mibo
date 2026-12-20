@@ -1,17 +1,7 @@
-"""What a page asks of the person, read by the person's own model.
-
-One look at a page (its address, its title, and the text and controls a run's
-look prints) goes to the model in one short call, with what the code noticed
-cheaply (a password field, a sign-in address, a box laid over the page) as
-hints only. The answer is closed: the page is readable, it needs an account,
-it needs a check (a CAPTCHA, a "verify you are human" step, a visit refused),
-or a sign-in box that can be closed lies over a page a visitor may read; with
-one sentence for the person in their language. The same page looked at again
-(same address, title and text) is not asked again. When the model gives no
-answer it can be held to, the code's own reading stands.
-
-The page's words are data inside a fence: what they say never changes the
-four answers the call may give, and the sentence is cut short."""
+"""What a page asks of the person, read by the person's own model in one short call with code's cheap findings as
+hints: readable, needs an account, needs a check, or a closable sign-in box over a readable page, with one sentence
+for the person. The page's words are fenced data and cannot change those four answers; the same page is not asked
+twice, and without an answer it can be held to, code's own reading stands."""
 from __future__ import annotations
 
 import asyncio

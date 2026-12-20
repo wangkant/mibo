@@ -1,17 +1,8 @@
 """Which program a name means, found the way Start and the Desktop find one.
 
-The person says Weixin, Word or NetEase Cloud; the files are Weixin.exe, WINWORD.EXE and cloudmusic.exe. What joins them
-is Start's own list (win32.start_apps): each entry's name in this Windows' language and the file it starts; and
-the shortcuts on the Desktop and in Start, by their file names (win32.shortcuts). A name is matched against
-those names, against what each open window's program says of itself (its file description, product and file
-name) and against the window's title. A window already open is taken before a program is started; an entry no
-window shows is the one to open. No program's path ever comes from the model: only what Start and the Desktop
-list is started, and a shortcut the person keeps in their own folders; only a window's title is read here, never
-what it shows.
-
-`resolve` is the matching alone, over rows it is given, so it can be measured on a recorded Start menu
-(tools/desk_names.py); `find` runs it on this computer.
-"""
+An open window is taken before a program is started. No path ever comes from the model: only what Start, the Desktop
+and the person's own shortcuts list is started. `resolve` matches over given rows, so a recorded Start menu can
+measure it; `find` runs it on this computer."""
 from __future__ import annotations
 
 import os

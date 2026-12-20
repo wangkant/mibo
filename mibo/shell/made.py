@@ -2,11 +2,7 @@
 (madefiles.js): a card under the reply for each, and a panel beside the chat that shows one and saves a copy, opens
 it, or puts it on the clipboard to be pasted into a mail or another chat.
 
-Only what the turn's list in the library holds is reached, by the turn's name and the row's number: no path ever
-comes from the page. Each file is looked at again at every call (library.place); one that is gone, one that is a
-link, or one whose real place is never touched (grants.Places.blocked) is "gone", and nothing more is said. Text goes
-out as JSON strings, a page's markup as its text, with what the chat masks masked (secretwords.mask).
-"""
+Files are reached by turn and row number, never by a path from the page; one gone, linked or blocked is "gone"."""
 from __future__ import annotations
 
 import logging

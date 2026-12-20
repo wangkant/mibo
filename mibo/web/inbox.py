@@ -1,20 +1,7 @@
-"""What is new for the person on the sites they signed in to in the app's browser: private messages, replies,
-mentions, notifications and mail (read_messages).
-
-Where a site keeps them comes from its hint (signin_sites.json, "messages"); a site no hint says that of is read at
-its front page with the session, and the summing up also names which of the page's own navigation links (reader.js,
-"nav") lead to the messages, which are then read and summed up in a second call. Every address is read as
-read_with_their_session reads one: out of sight, with the person's session, read only (browsed.read_signed_in), sites
-side by side and one site's pages one after another at the reader's pace (browsed.Pace).
-
-Messages are strangers' words, the easiest place to plant an instruction, so their pages never reach the reply
-model. One model call with no tools turns what is new on them into a report (who, what about, whether it wants an
-answer, when), and only that report goes back, outside material like any page (crossing.MATERIAL). Words planted on
-a page can at most choose another of that site's own pages to read. What is new is told by a marker per site on
-this computer (browsed.SEEN_FILE): short hashes of what was seen, never its words.
-
-The turn's context names the sites signed in whenever there is one (`turn_lines`), as connected tools are always
-listed.
+"""What is new for the person on the sites they signed in to in the app's browser: messages, replies, mentions,
+notifications and mail, read out of sight with their session, read only. Strangers' words are the easiest place to
+plant an instruction, so the pages never reach the reply model: a tool-less call reports what is new, and only that
+goes back, as outside material. What was seen is kept per site as short hashes (browsed.SEEN_FILE), never its words.
 """
 from __future__ import annotations
 

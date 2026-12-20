@@ -1,9 +1,6 @@
 """An MCP server's tools as the model and the person meet them: a call's arguments checked against the tool's schema,
 the schema offered to the model in the plain form every vendor takes, a server's form drawn for the person to fill,
-a result fenced as a third party's material, and the search over the tools.
-
-What a server says (descriptions, enums, results) is third-party material: fenced, cut to size, never obeyed.
-"""
+a result fenced as a third party's material, and the search over the tools. What a server says is never obeyed."""
 from __future__ import annotations
 
 import html

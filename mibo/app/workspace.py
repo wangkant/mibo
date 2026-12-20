@@ -780,15 +780,9 @@ class Workspace(ChatFinds):
                    chat: str = MAIN_CHAT, reply_to: str = "", attachments: list | None = None,
                    choices: list | None = None, answering: int | None = None,
                    approved_agent: dict | None = None) -> dict:
-        """Send `text` in one chat; the reply, and every message since `after` in
-        order, including what the character sent on its own meanwhile. `retry`
-        names the unanswered message this one sends again, which then goes, and
-        whose attachments go again when none come with it. `reply_to` names a thing
-        the character brought that this message answers. `attachments`: pictures and
-        text files, as chat.js sends them (chatmedia.read_attachments). `choices`: what the
-        person chose under "+" for this message (turns.TURN_CHOICES), which the turn honours.
-        `answering` names the person's message that was a no to a question (answer_said): its own
-        words, where they stand in the chat, are the message answered now, once; `text` is not read."""
+        """Send `text` in one chat; returns the reply and every message since `after`. `retry` resends an unanswered
+        message; with `answering`, that "no" message's own words are answered and `text` is unread. ValueError
+        "key_required" with no key, "generic" when empty, "invalid_message" past 8000 characters."""
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not self.config().get("LLM_API_KEY"):
             raise ValueError("key_required")
@@ -1016,12 +1010,8 @@ class Workspace(ChatFinds):
         return entries
 
     def _scrub_chats(self, scrub: dict, room: PageChat, keep: frozenset | set = frozenset()) -> int:
-        """What the character forgot, or was asked not to keep, leaves the chats'
-        own copies. A forget (`mark`: its language) puts the forgotten mark in place
-        of each sentence holding the words, in every chat, and of the lines it names
-        in this one; a turn not to keep goes from this chat whole. The messages
-        `keep` names stay. Every chat that changed is written in one transaction,
-        and the database keeps no older copy of the words. How many changed."""
+        """Take what was forgotten (a sentence becomes `mark`) or not to be kept out of every chat's copy, in one
+        transaction leaving no older copy; messages in `keep` stay. Returns how many messages changed."""
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
         said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])

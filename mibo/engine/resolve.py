@@ -1,11 +1,5 @@
-"""What a name the person said opens: a tab already open, a path, a program or a shortcut Start and the Desktop
-list, a site the app knows, or a web address, in that order (tool-layer-design.json, open). The fuzzy score only
-ranks (text/fuzzy.py): when the top two are close, or no match is strong, the candidates go back to the model, which picks.
-
-    pick(name, near, as_, tabs=..., program=..., folders=...)
-                                          the Resolved place, over facts it is given (offline, on any system)
-    find(name, near, as_, tabs)           the same on this computer
-"""
+"""What a name the person said opens: an open tab, a path, a program or shortcut, a known site, or a web address, in
+that order. The fuzzy score only ranks: when the top two are close or none is strong, the model picks."""
 from __future__ import annotations
 
 import json

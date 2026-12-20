@@ -99,12 +99,8 @@ def fit_screen(window) -> None:
 
 
 def strip_title_bar(window):
-    """Take the title bar off a Windows window and leave everything else the
-    system gives one: the resize borders at the sides and the bottom, the
-    shadow, snapping and the taskbar entry. The page draws its own bar.
-
-    Returns what must stay referenced while the window lives and how to give the
-    title bar back, or None when the title bar is still there."""
+    """Takes the title bar off a Windows window, keeping its borders, shadow, snapping and taskbar entry; returns what
+    must stay referenced while it lives and how to give the bar back, or None when the bar is still there."""
     import ctypes  # noqa: PLC0415 platform
     from ctypes import wintypes  # noqa: PLC0415 platform
 

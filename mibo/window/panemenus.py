@@ -1,11 +1,6 @@
-"""The pane's menus (browser.Pane): the bar's ··· menu (browsemenu.js) finds in the page and prints it with the
-browser's own find bar and print preview, zooms, and lists the downloads (open, show in folder), which go to the
-download folder; the page's right-click menu adds “Ask Mibo” over a selection (the text goes into the chat's box as a
-quote, for the person to send or not) and, on a link, a new tab or the system browser.
-
-Zoom is the person's own for the site, as the browser steps it, over the fit to the pane's width when that is on
-(the menu's “Fit width”, on until turned off, as mobile browsers lay a desktop site out at a desktop width and show it
-whole)."""
+"""The pane's menus: the bar's ··· menu (find, print, zoom, downloads) and the page's right-click menu, whose “Ask
+Mibo” puts a selection into the chat's box as a quote for the person to send or not. Zoom is the person's own per
+site, over the fit to the pane's width when “Fit width” is on."""
 from __future__ import annotations
 
 import contextlib

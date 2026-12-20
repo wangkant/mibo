@@ -1,38 +1,8 @@
 """Acting at a point of a picture, through the surfaces the two loops already have.
 
-A surface is where the picture comes from and where input goes:
-- `PaneSurface`: a tab (web/tabs.Tab, the person's pane or the headless
-  visitor); input is DevTools' own Input domain, in CSS pixels.
-- `WindowSurface` (desk/surface.py): one granted window; input is real (SendInput), sent only
-  after the window is checked to be the one in front and the point is checked
-  to land on it (WindowFromPoint), on a per-monitor-aware thread.
-
-`Sight` puts the gate in front of every action. What is at the point is looked
-up in the structure (DOM.getNodeForLocation, UI Automation's ElementFromPoint):
-when it names something there, its name and role go through the existing
-rules (web/gate.classify, desk/gate.press and key) and a card for anything
-with an effect outside. Where the structure has nothing, the action is
-unsorted, and the fixed line says unsorted needs the person. So:
-
-- The first pointer action on an unsorted spot asks once, on a card that says
-  plainly the character cannot tell what the buttons there do, whether it may
-  click and drag by looking in this window for this task (the lease). The
-  lease ends with the task, and does not follow the character to another
-  window or another site.
-- Typing text into the window is free, as typing into a field is when the
-  window is read by names; a password, payment detail or code is never typed.
-  Enter and any key that may send are the kind outward: in automatic review
-  the reviewer judges them on the person's own words with the text typed, and
-  a card with the text and a ring on the picture comes only when it does not
-  pass. A spot the structure names with an effect outside goes the same way.
-- Scrolling is free, as it is in both loops.
-- A spot the structure names keeps its own rules inside a lease: a "Delete"
-  button still asks.
-
-Each action is followed by a second picture and the line says whether the
-picture changed where it pointed, elsewhere, or not at all: dispatch, never
-proof of the outcome.
-"""
+`Sight` gates every action by what the structure names at the point; an unnamed spot needs the person's lease, asked
+once per window or site for the task. A password, payment detail or code is never typed. The second picture after an
+action shows dispatch, never proof of the outcome."""
 from __future__ import annotations
 
 import asyncio

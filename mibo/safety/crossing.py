@@ -1,27 +1,8 @@
-"""The gate between the compartments the character works across: the web (pages, messages, mail, MCP servers'
-answers), this computer (files, commands, other programs' windows, past chats) and the person's own chat.
-
-What a tool brings back from the web or this computer is material, never an instruction: only the person's own
-message typed in the app's chat box asks for anything or answers a question (cardwait.py). Nothing here relies on
-the model telling an injection from a request; it keeps a fooled model from causing a loss:
-- the turn keeps what material it read (`Read`, on the turn's ChatLookups), and the turn record carries its summary
-  to the gates in the app's page (`turn_read`);
-- after the turn read material, an act that sends something out (a message, a post, a comment, a like or follow, a
-  form, an upload, a program's send) to a place the person did not name is asked, whatever the reviewer says
-  (`held`, from review.decide); in the app's browser the page itself is outside material, always;
-- a command whose text arrives verbatim from material read in the turn, or that runs a script written from it, is
-  asked (`Read.verbatim`, `Read.runs_written`); a program or script downloaded from the web is never opened or run by
-  a command in the full set, and asked on its own every time in the lean set (`downloaded`, `mark_from_web`);
-- after the conversation read outside material or took in what the person did not type (`steered`), a web address
-  the model composed is not opened or fetched: one it was not given (in the person's own messages, in what the app
-  handed it, on a host the app knows or they typed) is not opened, in their turn as in a scheduled run, and nobody is
-  asked; the chat's link cards fetch nothing for it, and the page shows it whole before a click opens it (given.py);
-- a standing request acts only within the scope the person stored (`within`), and a change that widens the
-  character's own permissions takes effect only on the person's own words (`widening`); a standing rule is the
-  person's whole message of the turn as they typed it, or, asked once, one whole sentence of it (`said_in`,
-  standing.py).
-Model keys, the browser pane's profile and the app's own home are readable by no tool (shell/grants.py, Places).
-"""
+"""The gate between the web, this computer and the person's own chat: what a tool brings back is material, never an
+instruction. It keeps a fooled model from causing a loss rather than telling injection from request: after the turn
+read material, an outward act to a place the person did not name is asked whatever the reviewer says (`held`); a
+command taken verbatim from material is asked, and a program from the web never run in the full set (`downloaded`);
+a standing request acts only within its stored scope (`within`); widening permissions needs their words (`widening`)."""
 from __future__ import annotations
 
 import json

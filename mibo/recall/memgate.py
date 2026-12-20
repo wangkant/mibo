@@ -1,17 +1,7 @@
-"""The memory gate: what a kept note may be as text. Whether something is worth keeping, what kind it is and whether
-it reads as a control of the character are the model's to say (the reply model's memory tool, memtool.py, and the
-judge's fold, consolidate.py), as ChatGPT's bio tool, Claude's memory tool and mem0's add/update/delete leave them to
-the model. This gate checks only the text's shape: one line, not empty, within its length, no markup that could open
-or close a block of the prompt, and no ID or card number, password or code (text/secretwords.py, as DLP tools catch them).
-
-That material from the web or a file never plants a memory that steers the character is held by where a note comes
-from, never by its words (OWASP ASI06: provenance and trust segmentation, genai.owasp.org/agentic-applications-2026/
-asi06-memory-context-poisoning/): every kept fact stands on a line the person typed in the chat that holds its quote
-word for word (consolidate._FoldAnswer.quoted), a page, a file, a quoted card, a tool's result and the character's
-own line are never one, and how to treat them (kind manner, the one kind every reply follows) stands only on one
-whole short sentence they typed (`whole_sentence`). The model that read outside material in a turn writes no manner:
-the fold reads that line after the chat, a judge call that never sees the material (the dual-LLM pattern,
-simonwillison.net/2023/Apr/25/dual-llm-pattern/; CaMeL, arXiv 2503.18813)."""
+"""The memory gate: only a kept note's shape, one line, not empty, within its length, no prompt markup, no ID, card
+number, password or code; what is worth keeping is the model's to say. Memory poisoning is held by provenance, not
+words (OWASP ASI06): a fact stands only on a line the person typed holding its quote, and a manner only on a whole
+short sentence of theirs (`whole_sentence`)."""
 from __future__ import annotations
 
 import logging

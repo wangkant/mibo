@@ -1,11 +1,6 @@
-"""The building blocks of seeing and working another program's window through Windows UI Automation
-(System.Windows.Automation through pythonnet, which pywebview already loads on Windows): the library, an element's
-cached properties, the roles a look prints, the ladder a write climbs, and the keys that may be sent.
-
-The window itself is a `view.View`: `looking.Looking` reads it, `writing`'s functions write into its fields, and
-`view.View` presses, picks and types keys. Those reach `automation`, `element` and the timings here through this
-module, so tests can put stand-ins in their place.
-"""
+"""Building blocks for working another program's window through Windows UI Automation (via pythonnet): the library,
+cached element properties, roles, the ladder a write climbs, and the keys that may be sent. Callers reach
+`automation`, `element` and the timings through this module so tests can stand in for them."""
 from __future__ import annotations
 
 import re
@@ -209,13 +204,9 @@ def tried_before(tried: list[str]) -> str:
 
 def climb(rungs: list[tuple[str, Callable[[], None]]], read: Callable[[], str] | None,
           landed: Callable[[str], bool], *, again: bool) -> tuple[str, str, list[str]]:
-    """Write into a field by the first rung that takes, as computer-use and UI automation tools write into a
-    Chromium text field: its value, then the focus and keys, then a real click and keys or a paste. After each
-    rung the field is read back (until `landed`, SETTLE_S at most): that, not the rung, decides. Returns (the
-    rung that took or "", what the field holds, the rungs that did not take with why). A rung that changed the
-    field without landing ends the climb unless `again` (each rung writes the whole text over): a next rung
-    would put the text in twice. With no `read` the field cannot be read back: the first rung that runs is
-    taken, unproven."""
+    """Write into a field by the first rung that takes, judged by reading the field back (SETTLE_S at most); returns
+    (the rung or "", what the field holds, the rungs that failed and why). A rung that changed the field without
+    landing ends the climb unless `again`, lest the text go in twice; with no `read` the first rung that runs wins."""
     was = read() if read else ""
     holds, tried = was, []
     for name, act in rungs:

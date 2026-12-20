@@ -1,23 +1,8 @@
 """A Word document made from Markdown, and exact replacement inside one, with python-docx.
 
-`make` gives the document a person would hand in: a page of the paper their region uses (or the one asked for) with
-Word's own margins, Word's own heading styles (so the navigation pane and a table of contents find them), real
-numbered and bulleted lists that nest by indentation and restart for each list, tables with a repeated header row
-and column widths that fit the page, quotes, code blocks, a horizontal rule, links that open, and page numbers in
-the footer. Latin text is in Times New Roman, headings in Arial; East Asian text, when there is any, in the faces of
-its language beside them (design.EAST_FACES), named on every style so it never falls back to another language's
-face, and the text is marked with its languages as Word marks it (design.language).
-
-The model designs the document (design.py): front matter at the top of its Markdown may give the primary colour
-(headings, the title, the table header's tint), an accent (the title's rule, a quote's bar), the typefaces for
-headings and body in Latin and East Asian scripts, the body's line spacing, a cover page (cover: yes: the title, the
-plain lines under it and nothing else on the first page), its language and its paper. Code keeps every colour
-readable on white (WCAG 2.1 AA) and the rest as above.
-
-`replaced` changes text where it lies, run by run: the paragraph keeps its style, the runs the replacement
-touches keep their look (the new words take the look of the run where the old ones began), every other run is
-left as it was, and pictures, fields and tabs stay. It reaches tables, text boxes, headers and footers.
-"""
+`make` uses Word's own heading styles and real lists, so the navigation pane and a table of contents find them;
+East Asian faces are named on every style so text never falls back to another language's face. `replaced` changes
+text run by run, the new words taking the look of the run where the old began, in tables, headers and footers too."""
 from __future__ import annotations
 
 import copy

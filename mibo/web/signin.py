@@ -1,40 +1,8 @@
-"""Signing in to sites: one way for every site, in the app's own browser.
-
-A site asks for an account when its page says so (a password field shown, a
-sign-in page, a check), told from the page alone by CHECK_JS, never from a list
-of sites. A sign-in box laid over a page whose content is still there is a
-prompt, not a wall: the character closes it or reads past it and carries on
-signed out. Then the page is the person's: the run, a read or the Connections
-page brings it to the pane, the column beside it says in one sentence what is
-needed, and the character waits. The person types, scans the code or passes
-the check; once the wall is gone the task goes on where it stopped. If the
-browser itself filled a saved password, the character may press the site's own
-sign-in button, when the person allowed that for the site; it never reads the
-field. A one-time code, a CAPTCHA or a new-device check is always the person's.
-
-Signed in or not is told from the session itself, never from a wall seen once:
-a site counts as signed in only on evidence of an account (the person finished
-the site's sign-in in the pane and the site's session cookies changed, or the
-site's own account cookies are there: cookie names, by presence only), and
-it stops counting when those cookies are gone or the site sends a page of it
-to its sign-in. SITES (signin_sites.json) holds hints about the big platforms
-and webmail: where they sign in, which cookie names only an account has, and
-where an account's messages are (web/inbox.py reads them; `connected` lists the
-sites signed in). A hint that proves wrong is dropped for that site on this
-computer.
-
-Cookies and saved passwords stay in the pane's WebView2 profile: nothing here
-reads a value out. What is kept per site, in FILE under the desktop folder:
-whether it is signed in, since when and on what evidence, the names of the
-cookies its session showed, when it was last used, whether the browser filled
-a saved password there, the person's choices (read while they are on it, read
-on the character's own request during a task) and their answer on “Sign in automatically”. The
-background choice is the site card's feed (web/sites.py). A site with no choice
-of its own follows the general switch for it (GENERAL_FILE), except that
-background browsing and automatic sign-in reach only the content platforms the
-app knows (platforms.py), never a mailbox or a sensitive site among them; any
-other site takes neither from a general switch (`guarded`).
-"""
+"""Signing in to sites, one way for every site, in the app's own browser: a wall is told from the page alone
+(CHECK_JS), and the person signs in themselves; a code, CAPTCHA or device check is always theirs. Signed in counts only
+on evidence of an account (cookie names by presence; no value is ever read out of the profile). FILE keeps per site
+its state and the person's choices; general switches reach only the content platforms the app knows (`guarded`),
+never a mailbox or sensitive site."""
 from __future__ import annotations
 
 import asyncio

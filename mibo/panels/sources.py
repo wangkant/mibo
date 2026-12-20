@@ -1,12 +1,7 @@
-"""The sources panel: the rounds that read public places for the person, and
-the feeds they added themselves.
+"""The sources panel: the rounds that read public places for the person, and the feeds they added themselves.
 
-Nobody picks public sources; each round draws them by what was learned (see
-`feed.sources.weights`). `GET /api/sources` shows each one's weight, for looking
-into that, not for a page to list. The rounds run in the page server (see
-`catalog.Rounds`), so the library fills with no model and no
-character service. The lifespan starts `app.state.sources.loop()` and
-cancels it with its other tasks.
+Each round draws public sources by what was learned (`feed.sources.weights`); the weights are shown for looking into,
+not for a page to list. The rounds run in the page server, so the library fills with no model.
 """
 from __future__ import annotations
 

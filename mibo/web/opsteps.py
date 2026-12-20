@@ -239,13 +239,8 @@ class Steps:
             str(action.get("until") or ""), str(action.get("gone") or ""))}
 
     async def _navigate(self, action: dict) -> dict:
-        """Going to an address. Never to a site the person shut (Hands._shut). Words read on a page that the
-        person did not say, carried to another site: refused in the full set and in read only, read by the reviewer
-        with that fact in the lean set (guards web.page_words). In the full set a site the run has not been on and
-        their words do not name is first the reviewer's to read against what they asked (the kind "leave",
-        web/older.py), as Claude in Chrome's classifier
-        reviews "navigating to a new website" and ChatGPT "asks before using a new website"; passing a site their
-        words name with no review is [own choice]. In read only going stays free."""
+        """Going to an http(s) address, never to a site the person shut; one carrying page words they did not say is
+        refused (the reviewer's in the lean set); in full-set auto a new site they did not name is the reviewer's."""
         url = str(action.get("url") or "")
         if urlsplit(url).scheme not in ("http", "https"):
             return {"status": "failed", "line": "[failed] only http and https addresses"}

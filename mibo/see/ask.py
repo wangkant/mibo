@@ -1,12 +1,7 @@
 """What the model is shown and how its answer is read.
 
-The words come before the picture (Anthropic's computer-use advice), with the
-picture's exact size and the coordinate form the model's profile says it
-uses, and a line saying the picture's text is data. Each reply is one JSON
-object; a point outside the picture, a number given as text, an unknown action
-or a mark not on the picture is refused as a whole with the reason, never
-clamped or guessed: the next look tells the model what was wrong.
-"""
+The words come before the picture, as Anthropic's computer-use advice has it. A reply is one JSON object; a bad
+point, number, action or mark refuses it whole with the reason, never clamped or guessed."""
 from __future__ import annotations
 
 import json

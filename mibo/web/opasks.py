@@ -62,12 +62,8 @@ class PageAsks:
             self._told.append(f"[dialog] the page asked {said} by itself; answered Cancel")
 
     async def _belongs(self, press: dict, words: str, params: dict) -> bool:
-        """Whether the page's own question as a confirmed press goes out is that press's: only when the reviewer read
-        it whole and either passed it or read in it the very cost the person confirmed the press for (a payment's
-        own "Pay $20?"; the reviewer never passes a costly act). An outage, an answer it could not read, one with a
-        field left out, code's floor, read only, a refusal, its doubt about an act of no cost, or another cost (a
-        comment's confirm that would pay) leave it not shown to be the press's: Cancel, as Playwright dismisses a
-        dialog nothing handles. The page waits on its question, so its address is the dialog's own."""
+        """Whether the page's dialog after a confirmed press is that press's own: only when the reviewer read it whole
+        and passed it, or read in it the very cost the person confirmed; anything else is answered Cancel."""
         if not words:
             return True
         decision, _, read = await self._decided("dialog", gate.site_of(str(params.get("url") or "")),
@@ -78,14 +74,8 @@ class PageAsks:
 
     async def _card(self, kind: str, button: str, to: str, text: str, why: str, review: dict | None = None,
                     **more) -> dict | None:
-        """A card for something the page asks for itself, with the page as the person sees it: their answer. With
-        the person's Never allow row for the site it is {"turned": line}, before anything else. With
-        `review` (the action as the reviewer reads it) the mode is asked first: {"yes": True, "passed": line} when
-        the reviewer passed it, {"turned": line} when it turned it down or the person set the browser to read only,
-        {"down": line} when it could not be reached (the first time this turn; never kept), else the card. An act
-        answered before in this turn gets that answer again, except a yes to a costly one: that yes is spent on the
-        act it was given for (cardwait.reaches), and the same words on another page are another payment; one typed
-        after its turn ended goes to the next try alone."""
+        """Asks the person about what the page asks for itself: {"turned"}, {"yes", "passed"}, {"down"} by rule or the
+        reviewer, else their answer; an earlier answer is reused, but a yes to a costly act is spent on one try."""
         url = await self._url()
         card = {"id": secrets.token_urlsafe(8), "kind": kind, "site": gate.site_of(url), "url": url, "button": button,
                 "to": to, "text": text, "label": "", "why": why, "skippable": False, **more}

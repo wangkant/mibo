@@ -1,41 +1,8 @@
-"""What is kept about the person, read and kept up by the reply model during the work. Reading is the third way
-memory reaches a request, beside what is always in it and what the message ranks in (personview.recall_block):
-Claude's memory tool reads a file when the task needs it ("just-in-time context retrieval",
-platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool), Claude Code reads its topic files "on demand"
-(code.claude.com/docs/en/memory), Letta searches archival memory by a tool. Each fact comes with its id.
-
-Writing in the turn is ChatGPT's "Memory updated" under a reply (openai.com/index/memory-and-new-controls-for-
-chatgpt/), LangMem's manage tool in the "hot path" beside its background pass (langchain-ai.github.io/langmem/
-concepts/conceptual_guide/) and Letta's memory_replace: here add, change and end, each through the gate the fold's
-own ops pass (consolidate._FoldAnswer), and narrower than the fold's in one way: a write stands on the one short
-message they typed that holds its quote word for word. A page, a file and a tool's result are never theirs, so none
-of them carries a write; what the gate leaves, the fold reads after the chat. The character's own reply is kept in
-one case: they point at it and ask ("remember this"), the chat has read nothing from outside, and the fact repeats the
-reply word for word (person.repeats), as ChatGPT saves what it wrote when asked to remember it; past person.TEXT_MAX
-it goes to a file and one fact names the file. [own choice] the code cannot read that they pointed at it: their line
-only has to hold the quote, and what was kept is under the reply with its undo. A
-change or an end names its fact by id or by its kept words exactly, as Claude's str_replace and Letta's
-memory_replace name what they change by its old text and LangMem by id.
-
-A change or an end the model comes to by itself, with no words of theirs (a step showed a kept fact stale), is
-asked in the chat first, as an ordinary message in the app's own words with the old words and the new quoted, and
-made on their plain yes alone (safety/cardwait.py, risk "memory": that yes reaches nothing else): Microsoft 365 Copilot
-asks before it saves what it inferred (support.microsoft.com, Copilot memory). Never after outside material: a
-page or a file that says a kept fact is wrong gets no question put to the person in its name. One question a turn
-[own choice].
-
-What they ask to have remembered, forgotten or not kept is the model's to read, in any language and however they put
-it, as ChatGPT's bio tool and Claude's memory tool take "remember" and "forget" (help.openai.com, Memory FAQ): no
-words are matched in code. A day is the model's too: it counts it from the date in its request and gives it as
-YYYY-MM-DD (`day`), a day ahead kept as a plan. A forget names the thing in their words. Of the kept facts alone,
-in a turn of their own words, it is done at once, as ChatGPT's memory deletes a memory they ask it to and leaves
-their chats (help.openai.com, Memory FAQ). One that also takes the words from every chat, one of everything kept,
-and one after the turn read outside material are asked in the chat first, with what they would take, and done on
-their yes alone ("For dangerous operations, like deleting all memories, always require user confirmation":
-embracethered.com, ChatGPT memory hacking, 2024); a forget with no words is their
-message now, which is answered and then leaves the chat and every record (memory.Memory._drop_unsaid). How they want
-replies written (kind manner) is never written in a turn that read outside material: the fold reads it after the
-chat from their lines alone (the dual-LLM pattern, simonwillison.net/2023/Apr/25/dual-llm-pattern)."""
+"""The reply model's memory tool: reads kept facts (with ids) and adds, changes and ends them through the fold's gate.
+A write stands only on a short message of theirs holding its quote, or on the character's reply they asked to keep;
+never on a page, a file or a tool's result. A change or end with no words of theirs is asked in the chat first (one a
+turn, never after outside material); a forget beyond their kept facts, or after outside material, is asked too; a
+manner is never written in a turn that read outside material."""
 from __future__ import annotations
 
 import asyncio

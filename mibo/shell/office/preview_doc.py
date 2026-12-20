@@ -2,13 +2,7 @@
 page size and margins, its header and footer, and each paragraph and table with the look Word gives it; the page
 lays the blocks out on pages of that size.
 
-The look is worked out the way Word works it out (ECMA-376 Part 1, 17.7.2): the run's own properties, then its
-character style, then its paragraph's style and the styles that style is based on, then the document's defaults;
-the paragraph's own properties before its style's. Lists are numbered as numbering.xml defines each level (17.9),
-counting per list as Word does; theme colours and theme fonts come from the document's theme. Pictures placed in the
-text are drawn at their size. What is not drawn: text boxes and shapes, footnotes, comments, tracked deletions;
-fields show the result Word last stored, and a page number in a header or footer is the page's own.
-"""
+Styles resolve as in Word (ECMA-376 17.7.2); text boxes, shapes, footnotes and comments are not drawn."""
 from __future__ import annotations
 
 import io

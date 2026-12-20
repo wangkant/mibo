@@ -1,15 +1,8 @@
 """What code shows it does past running, read before it runs: code written out on the command line, and the file an
-interpreter or a runner is given (pstables.RUNNERS), whichever turn wrote it. Python is read as its tree (`python`);
-PowerShell as a command (read.read); other languages by their words (`words`: pstables.CODE_NET, CODE_PIECES,
-CODE_RUN, CODE_STARTS).
+interpreter or a runner is given (pstables.RUNNERS), whichever turn wrote it.
 
-Python code counts as off the network only when every module it imports is in SAFE_MODULES (or a file of its own
-folder, read the same way) and nothing in it is imported, looked up or run by a name worked out as it runs. Code that
-names the network (an address, a network module) is asked every time as a costly step and runs online on the person's
-yes; so is code not shown to be off the network, unless the network hardening holds now (netguard.blocking), when it
-runs off the network on the reviewer's word. Code that runs or imports what it decoded is never run; a program it
-starts is read as a command where it is written out, and asked where it is not.
-"""
+Python is offline only if it imports SAFE_MODULES alone, none by a name worked out as it runs; code naming the network,
+or not shown offline with the hardening off, is always asked. Code that runs or imports what it decoded never runs."""
 from __future__ import annotations
 
 import ast
@@ -424,12 +417,8 @@ def ansi() -> str:
 
 
 def script_text(path: str, runner: str) -> str | None:
-    """A PowerShell file as the PowerShell that runs it (`runner`, the act's name) reads it: by its byte order mark,
-    else in the ANSI code page under Windows PowerShell and as UTF-8 under PowerShell 6 and later (pwsh), the only
-    PowerShell off Windows ("In PowerShell 6+, the default encoding is UTF-8 without BOM on all platforms",
-    learn.microsoft.com/powershell/scripting/dev-cross-plat/vscode/understanding-file-encoding). None when its bytes
-    are not valid there: .NET puts a stand-in for such bytes and, in a double-byte code page, for the byte after
-    them too, so what runs cannot be told."""
+    """A PowerShell file as `runner` reads it: by its BOM, else the ANSI code page for Windows PowerShell, UTF-8 for
+    pwsh. None when its bytes are not valid there, since .NET would substitute them and what runs cannot be told."""
     with open(path, "rb") as f:
         data = f.read(READ_MOST * 4 + 1)
     encoding = next((name for bom, name in BOMS if data.startswith(bom)), None) or (

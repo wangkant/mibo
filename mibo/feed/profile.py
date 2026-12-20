@@ -1,27 +1,7 @@
-"""What the character knows of its owner, as short text the owner can read and edit.
-
-`<runtime>/profile.json` holds the owner text (likes, habits, situation), the
-character's own "things my owner showed me" note, a lean per catalogue source
-(-1..+1, applied to the draw by `situation.supply`) and a few search words the
-sources rounds look for (`walk_words`, the stored file's name for them). The
-character's core taste is its persona and is never rewritten here.
-
-It starts from the picked topics, an optional free-text answer (which asks the
-model at once) and the owner notes, and is rewritten by one model call about
-once a week. A line the owner edits is pinned and kept verbatim; a "not this"
-they write becomes a hard rule.
-
-What the person says in the chat about their tastes acts at once, in code, with
-their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_sources`), a like a prior and a search
-word (`like`), a wish for short or for one form a term on length and kind
-(`form`), and how they want to be treated a pinned "manner" line (`manner`)
-that the pick, the pet's remarks and the judge read. A like said
-for now ("I want to see more F1 this week") is a wish that runs out after its last day. `forget`
-takes any of it out again, and a change asks for a rewrite within the hour.
-A card's chip keeps here a lean per feature of the taste model ("leans"), and
-a start-over from an earlier version (`reset_at`) still holds; Settings › Privacy keeps the pace the remarks read. The
-model calls here, in `sources.judge` and in `recommend` are counted in `<runtime>/character_calls.json`.
-"""
+"""What the character knows of its owner as short text they can read and edit (<runtime>/profile.json), rewritten by
+one model call about weekly; the character's own taste is its persona, never rewritten here. An edited line is pinned
+verbatim and a "not this" is a hard rule. Tastes said in the chat act at once, in code, with their words kept; a like
+"for now" runs out after its last day. Model calls here and in judge and recommend count in character_calls.json."""
 from __future__ import annotations
 
 import asyncio
@@ -520,12 +500,8 @@ _SENTENCE = re.compile(r"(?<=[。！？!?；;])|(?<=\.)\s+")
 
 
 def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[str]:
-    """Take out everything that holds one of `tokens` (the forgotten thing's content words; one character
-    alone is too little to go by), or most of one of `texts` (a forgotten fact in other words, as a chat line
-    that says it again goes): likes, rules, the form wish, pinned and manner lines, search words, the
-    sentences of the owner text and of the free-text answer, the character's lines; and beyond this file,
-    the person's words about finds in the feed and the search words a chat raised. What went, as it read,
-    for the answer that names it."""
+    """Take out everything here, in the feed and in the chat's search words that holds one of `tokens` (one character is
+    too little to go by) or most of one of `texts`; returns what went, as it read."""
     from mibo.feed import reactions as feed  # noqa: PLC0415 cycle
     from mibo.feed import taste, today  # noqa: PLC0415 cycle
     match = _matcher(tokens, texts)

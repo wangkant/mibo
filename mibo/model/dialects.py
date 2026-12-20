@@ -1,33 +1,7 @@
-"""What each vendor's API needs beyond plain OpenAI chat completions, applied to every request and answer on the
-app's one call path (llm.ModelClient). Two kinds of rule, both data with the vendor page each comes from; the
-mechanics stay here:
-
-- A host's spelling (mibo/data/dialects.json, by the endpoint's host): its thinking switch on and off, its
-  output-length field, the tool choices it takes, and what a tool round's answer carries that must go back to it.
-  An address no row names keeps the generic rule, learned from what the service refuses
-  (endpoints.adapt_rejected_payload).
-- A model's needs on any host (a relay, a router or a gateway serves it as its maker does), which models have
-  which need being data (mibo/data/modelprofiles.json, read by modelprofile.py): reasoning on every assistant
-  message, no off switch, a forced tool call refused, its own effort words, signed calls.
-
-    host(url)                         the host's row, or None
-    switch_off(payload, row)          the row's off switch, in place
-    switch_on(payload, url, word, budget)
-                                      thinking on in the `thinking` spelling, in place
-    model_profile(url, model)         the model's profile with the rows of the endpoint's host
-    family(url, model)                "deepseek", or "" for any other
-    effort(model, word)               the effort word as the model spells it
-    always_thinks(model)              whether the model has no off switch
-    thinks(payload, off_honoured)     whether the request runs with thinking on
-    prepare(payload, url, off_honoured)
-                                      the request as the family needs it, in place
-    normalise(body, url, model)       the answer in the spelling the app reads, in place
-    cut_short(body)                   the error of an answer the service stopped for want of capacity, else None
-    withheld(body)                    the error of an answer the service's content review withheld, else None
-    failed_choice(body)               the error a choice of a 200 carries, else None
-
-`off_honoured` is what the model's ability check found of the off switch at this address (abilities.py: thinking
-seen although it was sent off is False), None before a check."""
+"""What each vendor's API needs beyond plain OpenAI chat completions, applied to every request and answer on the app's
+one call path. The rules are data: a host's spelling in data/dialects.json (an unnamed host learns from refusals), a
+model's needs on any host in data/modelprofiles.json; only the mechanics live here. `off_honoured` is whether the
+ability check saw the off switch honoured at this address, None before a check."""
 from __future__ import annotations
 
 import copy
@@ -202,22 +176,8 @@ def _router(payload: dict) -> None:
 
 
 def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
-    """The request as the host's row and the model's own needs have it, in place.
-
-    The host's: its output-length field, its fields for every request, its tool choices, and only its own kept
-    fields on the messages (`Dialect.keeps`), copied so the turn's own stay as they were. OpenRouter's `provider`
-    (`_router`).
-
-    DeepSeek's, on any host, for a request that runs with thinking on
-    (https://api-docs.deepseek.com/guides/thinking_mode): a forced tool call is asked as `auto` (`_forced`); and with
-    tools, every assistant message carries `reasoning_content`, since "the reasoning_content must be fully passed
-    back to the API in all subsequent requests" or "the API will return a 400 error". A message without reasoning of
-    its own (an earlier turn, a call the app made) gets LiteLLM's placeholder, as its _fill_reasoning_content does for
-    every assistant message missing it; LiteLLM fills without tools too, where DeepSeek ignores it, so requests
-    without tools are left as they are.
-
-    Gemini's, at Google's host, for a model whose profile signs its calls: the first call of every assistant message carries a
-    thought signature (`_signed`)."""
+    """The request as the host's row and the model's own needs have it, in place. DeepSeek thinking with tools gets
+    `reasoning_content` on every assistant message (a placeholder where none), since its API answers 400 without it."""
     model = str(payload.get("model") or "")
     row = host(url)
     thinking = thinks(payload, off_honoured)
@@ -268,12 +228,8 @@ def normalise(body: dict, url: str, model: str) -> dict:
 
 
 def failed_choice(body: dict) -> dict | None:
-    """The error body of an answer with a choice that failed while it was written, for llm.ProviderError: a 200
-    whose choice carries `error` or `finish_reason` "error", OpenRouter's documented shape for a failure after
-    generation began (https://openrouter.ai/docs/api-reference/errors: "errors during generation can still appear
-    in the body of a 200 response, at the top level or on the choice"). As LiteLLM reads it
-    (litellm/llms/openrouter/chat/transformation.py, `_non_streaming_error`): the first such choice, its error's
-    code where that is an HTTP status (400-599) else 502, its message where it has one."""
+    """The error body of a 200 whose choice failed while written (OpenRouter's documented shape, read as LiteLLM does):
+    its code if 400-599, else 502; None when no choice failed."""
     choices = body.get("choices")
     for choice in choices if isinstance(choices, list) else ():
         if isinstance(choice, dict) and (choice.get("finish_reason") == "error" or choice.get("error")):

@@ -1,14 +1,7 @@
-"""The runtime database (runtime/mibo.db): one SQLite file, through Python's own sqlite3, for each chat's record
-(recall/chatlog.py), the page's copy of each chat (pagechat.PageChat), the embedding cache (model/embeddings.py), the finds
-(store/library.py), the feed's events, topics and showings (feed/reactions.py, feed/taste.py), the pages read in the app's browser
-(web/browsed.py), the sources' state (feed/sources/weights.py, feed/sources/catalog.py) and the situation (situation.py).
-
-One connection per file in this process, shared by the page's threads under one lock; WAL, so a write never
-blocks for long and a second process (a restart overlapping the last) waits on the busy timeout; every write one
-transaction. secure_delete overwrites what a delete removes, and `scrubbed` after a forget checkpoints the WAL
-into the file and truncates it, so no older copy of the words stays in mibo.db, mibo.db-wal or mibo.db-shm.
-Search stays the app's own BM25 over the rows read: FTS5's trigram tokenizer matches no word under three
-characters, which is most Chinese words."""
+"""The runtime database (runtime/mibo.db): one SQLite file for the chats, the embedding cache, the finds, the feed,
+the sources and the situation. One connection per file, shared by threads under one lock; WAL, one transaction a write.
+secure_delete and `scrubbed` leave no copy of forgotten words in mibo.db or its WAL. Search is the app's own BM25:
+FTS5's trigram tokenizer matches no word under three characters, which is most Chinese words."""
 from __future__ import annotations
 
 import contextlib
@@ -280,12 +273,8 @@ def _read_old(runtime: Path, moving: dict[Path, Path]) -> tuple[tuple[dict, list
 
 
 def _move(db: Db, key: str, old: list[Path], read: Callable, write: Callable) -> None:
-    """Files `old` of a home from before the database, moved once (the meta row `key` says it was): renamed to
-    *.moving, `read(moving)` gives (what they hold, the files that could not be placed), `write(conn, held)` puts it
-    in and reads it back (sqlite3.DatabaseError when it does not), in one transaction; then the files are deleted.
-    A move that does not read back is undone and its files keep their names. A file that could not be placed is
-    never deleted: it stays beside the database as *.unmoved. A file of the kind that turns up after the move is
-    deleted, not moved over what the home has since."""
+    """Files `old` from before the database moved in once (meta row `key`), in one transaction, then deleted. A move
+    that does not read back is undone; an unplaced file stays as *.unmoved; one turning up after the move is deleted."""
     old = [path for path in old if path.is_file()]
     if old and not db.read("SELECT 1 FROM meta WHERE key = ?", (key,)):
         moving = {path: path.rename(path.with_name(path.name + ".moving")) for path in old}

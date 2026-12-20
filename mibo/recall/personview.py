@@ -171,15 +171,8 @@ def _ranked(rest: list[dict], past: list[dict], focus: str, lang: str, now: floa
 def recall_block(store: Person, focus: str, now: float, tz, lang: str, budget: float,
                  manner: Iterable[str] = (), search: bool = False,
                  similar: Callable[[str], float | None] | None = None, read: bool = False) -> tuple[str, list[str]]:
-    """The person's block for a reply prompt, within `budget` tokens as the chat's estimator counts them
-    (context.text_tokens), its frame included: how to treat them, what they cannot have or do not want and who
-    they are always, plans in their window with their day and how far off, the other facts ranked by `focus`
-    while the budget lasts, and the talk. `manner`: how they asked to be treated as the profile keeps it, beside
-    the store's own. `search`: the reply model is offered search_past_chats and calls tools itself, so the frame
-    sends it there. `similar`: a fact's cosine with the message, with an embedding model (_ranked). `read`: the
-    reply model is offered the memory tool, so the block ends with how many facts true now it leaves out, as Letta's
-    prompt says how many memories are outside the context ("use tools to access them", letta-ai/letta
-    prompts/prompt_generator.py). Returns (block, ids placed); ("", []) when not even its frame fits."""
+    """The person's block for a reply prompt within `budget` tokens (context.text_tokens): manners, fixed facts, plans
+    due, other facts ranked by `focus`, the talk. Returns (block, ids placed); ("", []) when not even its frame fits."""
     name = store.name()
     today = _day(now, tz)
     placed: list[str] = []

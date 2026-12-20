@@ -1,19 +1,8 @@
 """The connector market: a short list of MCP servers chosen for the app, the official MCP Registry searched
 beyond it, one press to install, pinned versions with their updates, and servers brought over from other apps.
 
-Entries are in the registry's own server.json shape (`packages` to run on this computer, `remotes` to reach),
-the shipped list (data/market/servers.json) adding a `listing` of Chinese and English words, a category and
-the publisher's GitHub account. Installing builds the mcpServers entry the rest of the app already runs
-(mcp_tools.py, mcp_hub.py): `npx -y pkg@version` or `uvx pkg==version`, or an address with its headers.
-Every value typed into its form is kept in the credential store, an address's secret part included; a local
-program still starts only once the person allows its exact command, and a remote one that wants a sign-in
-says so on its row. The version is pinned in the arguments; npm or PyPI is asked at most once a day for the
-latest, and an update is a press that rewrites the pin (and so asks to start again).
-
-Registry entries, other apps' files and ModelScope's answer are data from elsewhere: shapes are checked,
-strings clipped, nothing is followed as an instruction. Other apps' files are read only on the person's press
-and are never changed. Requests carry no name of this app.
-"""
+Values go to the credential store; requests name no app; data from elsewhere is checked, clipped, never followed;
+other apps' files are read only on the person's press and never changed."""
 from __future__ import annotations
 
 import asyncio

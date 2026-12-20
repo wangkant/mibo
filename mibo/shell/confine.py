@@ -1,55 +1,8 @@
 """Windows' own limits on a command, which hold where the reading before it (read.py) was wrong.
 
-The reading decides what a command may do; these limits are what Windows itself refuses it, whatever it really
-does. Every command runs under a restricted copy of the person's own token (CreateRestrictedToken, as Chromium's
-sandbox and Codex's Windows sandbox start their processes): no privilege but passing through folders, the
-Administrators group good only for denying, and every access checked a second time against a list of SIDs that
-holds the person's own and the app's SIDs (`sids`). Entries placed by guards.py deny those SIDs the app's home (so no
-command reads, lists or changes the model keys' file, the settings or the browser pane's profile, by any path, while
-its skills' folder stays readable), the secrets and network keys outside it, and the places that make code run later.
-Its whole process tree is in a job object it cannot leave, whose UI limits
-keep it off the clipboard, other programs' windows, the desktop, display and system settings, and shutting down.
-
-Tiers, from the reading (acts.tier):
-- "read": a command read as only reading also runs at low integrity. Windows refuses it every write to the person's
-  files and their registry, and WMI and the Task Scheduler refuse to start anything for it outside the job. Its
-  temporary folder is its own, in one of the app's labelled low, and is removed after it.
-- "scratch": a command that stays inside the chat's scratch folder (scratch.py) runs as one that only reads does,
-  at low integrity, but its scratch folder is labelled low as well: there, and in its own temporary folder, it may
-  write, and nowhere else. It carries OFFLINE_SID and KEYS_SID always, as Codex's workspace-write sandbox runs
-  offline (Agent approvals and security: "Defaults include no network access and write permissions limited to the
-  active workspace"), and its environment points every proxy at a closed port (scratch.offline).
-- "change": the integrity level of the person's own programs; its tree is ended with its job when the command ends.
-- "install": as a "change" read as using the network, on the person's desktop where an installer's window is seen,
-  carrying KEYS_SID as well: a package or an installer fetches what it installs and never needs network tools'
-  sign-ins, the secrets or the places that make code run later.
-- "program": as "change", but what it opens outlives the command, and the clipboard and other windows stay usable
-  to it, since a program opened for the person is theirs to use; it carries none of GUARD_SID, OFFLINE_SID and
-  KEYS_SID.
-
-Every tier but "program" also runs on a desktop of the app's own (`desktop`), which nothing makes the input desktop,
-"the one that is currently visible to the user and that receives user input", and "Window messages can be sent only
-between processes that are on the same desktop" (learn.microsoft.com/windows/win32/winstation/desktops): its window
-lookups find none of the person's windows, what it shows is never seen, and its messages reach none of theirs. Codex's
-legacy Windows sandboxes do the same (learn.chatgpt.com/docs/windows/windows-sandbox: "By default, both legacy
-sandbox modes also use a private desktop for stronger UI isolation"). A program opened for the person stays on theirs.
-
-A local connector program (an MCP server the person added, connectors/mcp_client.py) is started as a change, on the app's
-desktop, and lives until its connection ends: MCP security best practices ask a client to "Execute MCP server
-commands in a sandboxed environment with minimal default privileges". Its token also carries SERVER_SID, which only
-the home's folders lent to such programs allow (`lend`), and KEYS_SID, so that network tools' sign-ins stay closed to
-it; never OFFLINE_SID, so that the network stays open to it with the optional hardening on as well, as servers that
-fetch, search or download their own packages need. [own choice]
-
-What WMI starts for a command outside its job keeps the command's token and is ended (`strays`). Not held here, as
-measured on Windows 11 without administrator rights: the network (a job's rate control only slows it; the optional
-hardening, netguard.py, blocks it), reads and writes elsewhere in the person's profile that no guard covers, a
-command of the change tier that asks Explorer over COM to start a program (Explorer starts it with the person's
-full token), one that registers a scheduled task (the hardening closes the Task Scheduler's folders), and one that
-opens the person's desktop by its name and moves a thread of its own there (OpenDesktop and SetThreadDesktop, which
-the person's sign-in grants every token of theirs). Those stay with the reading, which reads such commands as running
-a program, changing the system or running code, and the person's question.
-"""
+Each command runs under a restricted copy of the person's token in a job it cannot leave; guards.py denies its SIDs the
+app's home, secrets and places that run code later; read and scratch also run at low integrity. Not held: the network
+and scheduled tasks (netguard.py hardens those), unguarded profile files, a start via Explorer's COM, OpenDesktop."""
 from __future__ import annotations
 
 import contextlib
@@ -297,12 +250,8 @@ def _token_info(token, cls: int) -> ctypes.Array:
 
 
 def sids(tier: str, online: bool, server: bool = False) -> list[str]:
-    """The app's SIDs a command's token carries: COMMANDS_SID always (the app's own places); GUARD_SID unless it runs
-    a program (secrets and the places that make code run later; a program opened for the person may need its browser
-    profile, its credentials or a startup entry); OFFLINE_SID (the network, with the hardening on) and
-    KEYS_SID (network tools' credentials) when it is neither a program's run nor read as using the network, and always
-    in the scratch tier. A local connector program (`server`) is online whatever `online` says, and carries KEYS_SID
-    and SERVER_SID besides; so is an install, with KEYS_SID alone besides."""
+    """The app's SIDs for a command's token: COMMANDS_SID alone for a program's run, else GUARD_SID too; OFFLINE_SID
+    when offline (scratch always); KEYS_SID when offline, an install or a connector program (`server`, + SERVER_SID)."""
     if tier == "program":
         return [COMMANDS_SID]
     if tier == "install":
@@ -370,15 +319,8 @@ _DESKTOP_LOCK = threading.Lock()
 
 
 def desktop() -> str:
-    """The desktop every tier but "program" runs on, as STARTUPINFOW.lpDesktop takes it ("<window station>\\<desktop>",
-    learn.microsoft.com/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfow). CreateDesktopW
-    (learn.microsoft.com/windows/win32/api/winuser/nf-winuser-createdesktopw) makes it once for this copy of the app,
-    in the app's window station; nothing switches to it, so nothing on it is seen or gets the person's input.
-    The person's SID, which every command's token carries in both checks (`_token`), may do DESKTOP_COMMAND there;
-    OWNER RIGHTS keeps that same SID, its owner, from changing who may; SYSTEM keeps what it has on every desktop. Its
-    label is low for the low tiers, as Chromium's sandbox keeps its alternate desktop's "no higher than the sandboxed
-    process's integrity level" (sandbox/win/src/broker_services.cc, UpdateDesktopIntegrity). Windows closes the handle
-    when the app ends. Unconfined when it cannot be made: the command is not run, never run on the person's desktop."""
+    """The app's own desktop ("<window station>\\<desktop>") for DESKTOP_TIERS but an online change, made once and never
+    switched to, so nothing on it is seen or gets input. Unconfined when it cannot be made: the command is not run."""
     with _DESKTOP_LOCK:
         if _DESKTOP:
             return _DESKTOP[0]
@@ -661,13 +603,8 @@ def _list_text(descriptor) -> str:
 
 
 def lend(path: str, rights: int) -> None:
-    """Opens a folder of the home, and everything in it, to local connector programs (SERVER_SID) for `rights`, and
-    to no command. The folder gets a list of its own, not inherited from the home, which Windows reads in order: the
-    programs' entry; the home's own refusal of every command (COMMANDS_SID, which a connector program's token carries
-    too, so it gets `rights` and nothing more; guards.py knows that entry for its own and leaves the list as it is);
-    then the person, SYSTEM and Administrators in full, as a profile's folder has. Written only when it is not the
-    list there (never lent, or a guard placed anew since); Windows carries it down to what the folder holds now, and
-    what is made there later inherits it."""
+    """Opens a home folder and all in it to local connector programs (SERVER_SID) for `rights`, and to no command, by
+    a protected access list of its own; written only when the list there differs."""
     k32, adv = _api()
     wanted, now, dacl = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(

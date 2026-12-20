@@ -53,13 +53,8 @@ def env_tz_offset() -> float:
 
 
 def env_tz() -> tzinfo:
-    """The zone an instant is placed on a day and an hour with: the one of the prompt's "Current local time"
-    (`env_tz_offset`), with its rules. While that clock is this computer's (the setting blank, or naming the
-    offset this computer has now) it is this computer's named zone (tzlocal's name for it, read by zoneinfo from
-    the IANA database; tzdata on Windows), so an instant in the other half of the year is on the day and at the
-    hour it had for the person: a fixed offset of today's puts a summer instant an hour early in winter, and one
-    just after midnight on the day before. A fixed offset when the setting names another clock, or when the
-    computer's zone has no name."""
+    """The zone of the prompt's local time: this computer's named zone while that clock is this computer's, so an instant
+    in the other half of the year keeps its own offset; else (another clock, or a zone with no name) a fixed offset."""
     hours = env_tz_offset()
     name = tzlocal.get_localzone_name() if abs(hours - local_tz_offset()) < 0.01 else None
     return ZoneInfo(name) if name else timezone(timedelta(hours=hours))

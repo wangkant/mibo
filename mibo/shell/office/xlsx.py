@@ -1,16 +1,8 @@
 """Excel workbooks: made from the tables a model writes, and changed by exact replacement of a cell's text.
 
-The model writes one table per sheet, as Markdown table rows or as CSV or tab-separated lines, the first row the
-headers; a "# name" line names the next sheet and a cell that starts with = is a formula. The workbook made from it
-is one a person uses as it is: numbers are numbers with a number format that matches how they were written, ISO
-dates are dates, digits a number would change (a leading zero, more than Excel's 15 digits, a leading +) and what
-is written after an apostrophe, as typed in Excel, stay text, and formulas stay live, checked before anything is
-written, and calculate when the file is opened. The header row is styled and frozen, the table has a filter, every
-column is as wide as what it holds, and total rows are set apart: a row the model writes in bold, or one whose
-formula sums the column above it. What a cell is comes from how it is written, never from the words in it or its
-header. Cells are in Excel's own face for the language of the text (design.EAST_FACES), and the sheet prints on
-the paper of the person's region.
-"""
+One table per sheet, as Markdown, CSV or tab-separated rows; a "# name" line names the next sheet. What a cell is
+comes from how it is written, never its words: digits a number would change stay text, and formulas are checked
+before anything is written."""
 from __future__ import annotations
 
 import datetime

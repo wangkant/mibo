@@ -1,23 +1,7 @@
-"""What the person read in the app's own browser (window/browser.py), kept on this computer.
-
-Every page they view there leaves a row in the runtime database's `browsed` table
-(store/db.py): its address, title, host, when, and the seconds it was really in front.
-A page read longer than ITEM_S also becomes a library Item marked as theirs
-(via=BROWSED), so the taste model and the character's day hear of it as of any
-other reading. Never kept: anything while the pane's private switch is on,
-sign-in, account and payment pages, and anything but http(s).
-
-Also the guard of reading with the person's session (signedread.Reader): one host's
-reads a day, and the hosts where a check or a sign-in wall stopped it.
-
-The setting SHARE_KEY in the app's settings ("The character may refer to what you viewed in
-the app browser", on unless turned off) lets the rows reach the library and the character's
-tools; off, they stay in the file alone and the tools get nothing. The person's
-own address bar suggests from them either way (suggest), and Settings › Privacy
-lists them as history (history): an entry or a time range deleted there takes
-the library item its reading made with it (delete, clear), and leaves no byte of
-them in the database.
-"""
+"""What the person read in the app's own browser, kept on this computer in the database's `browsed` table; a page read
+longer than ITEM_S also becomes a library Item of theirs. Never kept: private tabs, sign-in, account and payment pages,
+anything but http(s). With SHARE_KEY off the character's tools get none of it. Deleting history takes its library item
+too and leaves no byte in the database. Also the pace and walls of reading with the person's session."""
 from __future__ import annotations
 
 import contextlib

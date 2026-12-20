@@ -142,12 +142,8 @@ def _after_reply(what: str, step, none=None):
 class DirectMessages:
     async def answer(self, conversation: str, parts: list[dict], *, choices=(),
                      run: dict | None = None) -> list[dict]:
-        """One message of the person's in the chat `conversation`, answered by a
-        turn of the model. `parts` as
-        `_read_message` takes them; `choices` what they chose for this message
-        (turns.TURN_CHOICES); `run` a scheduled task's run in place of words of
-        theirs. What the character says (turns.Turn.said): a line said because
-        the model did not answer carries "reason": "excuse"."""
+        """One message of the person's in `conversation` (or a scheduled `run`) answered by a turn; returns what the
+        character says, a line said because the model did not answer carrying "reason": "excuse"."""
         user_id, pkey = chat_key(conversation)
         turn = Turn(choices, run)
         token = current_turn.set(turn)
@@ -708,12 +704,8 @@ class DirectMessages:
         return self._setup().tools
 
     def _setup(self, tools: bool = True) -> Setup:
-        """The chat's set-up at this model's window: whole when the system prompt, the tools when `tools` and the
-        lines modules add to the turn context take at most _SETUP_SHARE of the input limit, else with the steps of
-        SHRINK taken in order, least loss first, up to the first that fits; when none does, the smallest, which a turn
-        takes up to _REFUSE_SHARE. The lines are counted without a message (a skill started by /name is the person's
-        own) and for no chat, so one model and window take the same set-up on every turn and its system prompt stays
-        the cached head of each request."""
+        """The chat's set-up at this model's window: whole within _SETUP_SHARE, else shrunk by SHRINK's steps until it
+        fits, else the smallest; counted for no message and no chat, so the system prompt stays the cached head."""
         for n in range(len(SHRINK) + 1):
             setup = self._setup_at(frozenset(SHRINK[:n]), tools)
             if setup.fits:

@@ -1,23 +1,8 @@
 """The person's permissions for commands: the folder rows, the never list, the log.
 
-The folders and the programs always allowed in one are rows of the one rule table (safety/rules.py: Always allow, Ask every
-time, Never allow; deny beats ask beats allow); the log is shell-log.jsonl beside it, in the desktop folder of the
-app's home, which no command may read or change (`blocked` names the home as the app's own, which holds the model
-keys' file, the settings and the browser pane's profile). Whether commands run at all is the one acting mode
-(safety/acting.py). A fresh home is granted the person's own folders (Desktop, Documents, Downloads, Pictures, Music,
-Videos), and the rest of the profile and the other drives are open too (`open`), less the protected places, to reads,
-with a change there the reviewer's first (`outside`); so are the files of tool results the app keeps whole (engine/spill.py)
-and, to the file tools, the library's copies (shell/library.py), to reads, and each chat's scratch folder (scratch.py), to
-reads and changes; folders elsewhere on the system drive are granted from a question in the chat or in Settings.
-Any is set to view only, to be asked every time or never allowed in Settings, the person's own folders too, and that
-holds until they change it; a folder taken back is asked for every time.
-
-On macOS and Linux there is no system drive: the person's own folders are the
-system's standard ones (`user_dir`); the profile, the mounted volumes
-and the temporary folders are open, everything else is used by grant, a
-profile's Library is other programs' data as AppData is, and the system's own
-trees are the system's (posixplaces.py).
-"""
+Folder rows live in the rule table (deny beats ask beats allow); the log is shell-log.jsonl in the home, which no
+command may touch. A fresh home grants the person's own folders; the rest of the profile and other drives are open to
+reads, a change there going to the reviewer first; the system drive's other folders need a grant."""
 from __future__ import annotations
 
 import json
@@ -367,13 +352,8 @@ class Places:
         self.path_dirs = {norm(p) for p in env.get("PATH", "").split(os.pathsep) if p.strip()}
 
     def blocked(self, path: str, write: bool, names: str = "", receives: bool = True, kept: bool = False) -> str:
-        """Why a command may not touch this `norm`ed path: "app" (this app's own) and "secrets" (keys, sign-ins,
-        other programs' data) are never touched; "system" (Windows', a program's or a drive's own files) is changed
-        only on the person's yes each time (read.judge). "" when it is none of them. Names, sizes and dates (`names`:
-        "look" at one place, "shallow" or "deep" for a listing of a folder or of all below it) are free in the program
-        places Start reads (FINDABLE); a look, two levels into AppData (whether a program is installed there), at
-        anything but a file. Nothing of a secret's place is free, not even whether it is there. `kept`: a file tool
-        asks (acts.Act.tool), which alone reads the library's copies."""
+        """Why a command may not touch this `norm`ed path: "app" or "secrets", never; "system", changed only on a yes
+        each time; "" for none. Names alone are free in FINDABLE; `kept`: a file tool, which may read the library."""
         own = (*self.skills, self.spill, *([self.library] if kept else []))
         if not write and any(under(path, place) and path != place for place in own):
             return ""

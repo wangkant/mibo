@@ -1,11 +1,7 @@
 """Where things are on macOS and Linux, for the places rule (grants.py).
 
-The rule was written for Windows: the profile and the other drives are open, the rest of the system drive is used
-by grant, AppData is other programs' data, Windows' and the programs' own folders are the system's. Off Windows
-there is no drive to stand for "the system's", so each of those has its counterpart here, by the systems' own
-layouts. Pure functions over a path already made absolute with its links followed (grants.norm) and its names in
-lower case (grants.parts_of), so they are tested on any system.
-"""
+Off Windows no drive stands for "the system's", so each Windows place has its counterpart here. Pure functions over
+paths already normed and lower-cased (grants.norm, grants.parts_of), so they are tested on any system."""
 from __future__ import annotations
 
 from mibo.shell.bashtables import SECRET_PATTERNS, SECRET_PLACES, SYSTEM_PLACES

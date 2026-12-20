@@ -1,17 +1,5 @@
-"""One vocabulary for conversation keys, across every channel.
-
-A conversation's key names it for routing (transport, locks, buffers) and
-for memory (the chat logs) alike:
-
-    channel        key
-    -----------------------------------
-    QQ group       "123456"
-    QQ DM          "private:777"
-    connector room "telegram:c1"
-    connector DM   "private:telegram:1"
-
-The mapping lives here alone; call sites must not re-derive it.
-"""
+"""Conversation keys, for routing and memory alike: a group "123456", a DM "private:777", a connector room
+"telegram:c1", a connector DM "private:telegram:1". Only this module derives them."""
 from __future__ import annotations
 
 #: Prefix the key of a one-to-one conversation.

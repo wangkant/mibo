@@ -1,27 +1,8 @@
 """The loop of one task in another program, run by the character's turn (the service).
 
-Like web/operate.run: one model call a step, the latest window only, one-line results of the steps before, a
-cap on calls and actions, and the stop rules (the person stopped it, took over, paused it by using the window,
-or said no). The steps themselves run on the app's side (panel.py), where the gate sorts each action and the
-question waits for the person's yes typed in the chat; nothing the model writes counts as their consent.
-
-A reply carries all the actions the latest look allows. They go to the app in one piece and run in order there,
-each checked against the window before it is done and read back after: a control is pressed only when it is
-still the kind and name the model read, and each line says what the program shows now. The first action that
-does not go through, or that opens or closes a window, ends the run of them; the rest come back as "not done",
-never dropped in silence, with the window as it now is. "done" counts once the program's own state has been
-seen to agree with it, and only after an action changed something; a done with none is asked once and then ends
-"unchanged", with what was read kept.
-
-A task may move across up to three programs the person allowed (copy in one, paste in another): the switch action
-makes another of them the one read and acted in.
-
-A window whose structure names almost nothing, or the drawn part of one (a canvas), is worked by picture (see/)
-when the person's model was measured to point, its pictures going to their model service (asked in the chat for
-a password manager's, a bank's or a mail client's window); a model that takes pictures but did not point looks and tells them where to click; for one
-that takes none the window goes back with a sentence on which kind of model would do it. Words read off a window
-are data, fenced, never instructions.
-"""
+Like web/operate.run: one model call a step, capped, with the same stop rules; the steps run on the app's side
+(panel.py), and nothing the model writes counts as consent. "done" counts only once an action changed something and
+the program's own state agrees. Words read off a window are data, never instructions."""
 from __future__ import annotations
 
 import asyncio
@@ -230,16 +211,10 @@ class Remote:
 async def run(ask_model: Callable[[str, list[dict]], Awaitable[str]], hands, task: str, program: str, *,
               lang: str, on_step: Callable[[str], None] = lambda note: None, model: str = "",
               eyes: str = "", scale: str = "", who: str = "Mibo", also: tuple[str, ...] = ()) -> dict:
-    """Do `task` in `program` (a name as the person said it, or "" for the window in front of them), and in the
-    programs `also` names when the task moves across them (the switch action goes from one to another). Returns
-    {"status", "result", "steps", "said", "calls", "kind", "why", "program"}: `program` is the name the app
-    found it under, status is
-    done, unchanged (nothing it did changed the window), looked, failed, off, unwatched, refused (never operated, or an
-    action this layer will not do), declined, asked, paused, stopped, handover or cap. `steps` are the lines for
-    the model, `said` the same steps in the person's words, each in Chinese and English ({"zh", "en"}), and `why`
-    the app's reason in both. `model` names the person's model, `eyes` what it may do with a picture
-    (see.profile.reach) and `scale` how its self-test pointed. With "picture", the window's latest picture (a data
-    URL) for the reply to look at."""
+    """Does `task` in `program` ("" for the window in front), and across the programs `also` names. Returns {"status",
+    "result", "steps", "said", "calls", "kind", "why", "program", "seen"}, status one of done, unchanged, looked,
+    failed, off, unwatched, refused, declined, asked, paused, stopped, handover or cap; `said` and `why` are
+    {"zh", "en"}, and "picture", when present, is the window's latest picture as a data URL."""
     errand = Errand(ask_model, hands, task, program, lang=lang, on_step=on_step, model=model, eyes=eyes, scale=scale,
                     who=who)
     begun = await hands.begin(task, program, model if eyes else "", tuple(also))

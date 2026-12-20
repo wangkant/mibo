@@ -1,10 +1,5 @@
-"""The character's day as a chat sees it: what it read or watched and what its
-person did with each thing, and which of everything it has read bears on what
-was just said.
-
-Read from its library (store/library.py) and the feed's record of what the
-person did (feed/reactions.py). Nothing here calls a model.
-"""
+"""The character's day as a chat sees it: what it read, what its person did with each, and which finds bear on what was
+just said; read from the library and the feed's record. No model call."""
 from __future__ import annotations
 
 import json

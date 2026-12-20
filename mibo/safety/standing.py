@@ -1,30 +1,8 @@
-"""The person's standing rules: sentences they typed in the chat for steps that need not ask them from then on
-("from now on, in D:\\work run scripts without asking me"), or limits, for steps that must ask them or not happen
-("from now on always ask me before posting"), each kept as they typed it with the time and the chat it came from. (A
-scheduled task's standing request is another thing: its scope is crossing.within's.)
-
-A rule is the person's own words and nothing else. It is added only through the settings tool (engine/appmap.py, the item
-privacy/standing), only when its text is the person's whole message of the turn under way as they typed it
-(crossing.said_in), or one whole sentence of a longer message on their yes in the chat, and after the turn read
-outside material only on their yes (crossing.widening): text from a page, a file, a tool's result or the character's
-own words never becomes one, and neither does a part of their sentence. A rule said about a step the app had just
-asked them ("from now on, this kind need not ask me") keeps with it the app's own questions of the turn before
-(`asked_before`), the record of what "this" stands for, as Claude Code's "don't ask again" keeps the command its
-question was about. Removing a quietening rule only narrows what passes, so it needs no question, from Settings ›
-Privacy & security or from the chat; lifting a limit widens it, so from the chat it is asked every time (engine/appmap.py).
-
-Which kind a rule is, the model files on the settings tool ("limit" or "add"); code never reads the sentence. A limit
-can only make a step ask or be refused (review.LIMITS), so one filed wrongly quietens nothing: it is kept with no
-question, after outside material too, from their message of the turn whole or one whole sentence of it, as Claude
-Code's auto mode treats a boundary the person states as a block signal that needs no trust
-(code.claude.com/docs/en/permission-modes). A quietening rule keeps every check above.
-
-A rule is a "said" row of the one rule table (rules.py), whose decision is Always allow, or Ask every time for a
-limit. Its one effect is on the reviewer (review.py): the rules are given to it beside the person's messages, dated
-and marked as standing words, and it may pass a step one covers; the limits apart, as reasons to ask or refuse only.
-Nothing else reads them: costly acts, sensitive sites, secrets, the refusals and the questions code keeps are decided before any reviewer, as they were. Claude Code's auto
-mode, whose classifier reads the person's prose allow rules beside the transcript, is what this follows.
-"""
+"""The person's standing rules: sentences they typed in the chat so a kind of step need not ask, or limits so it must
+ask or not happen, kept as typed, as "said" rows of the rule table (rules.py). A rule is only their whole message, or
+one whole sentence of it on their yes, never text from a page, file, tool or the character. Its one effect is on the
+reviewer, which may pass a step a rule covers; a limit can only make a step ask or be refused, so one filed wrongly
+quietens nothing. Code's floor and costly acts are decided before any rule is read."""
 from __future__ import annotations
 
 import threading

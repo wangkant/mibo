@@ -1,18 +1,8 @@
 """Whether the person's typed answer to a question a step waits on (cardwait.py) is a yes, read by a model.
 
-The person answers in their own words, in any language: "OK", "fine" and "send it" in Chinese, "yes" in Japanese, "👍", "ok go". Which of them
-agree to the step is the model's reading, not a word list: the reply is read as an intent, as Rasa's starter bot
-(`rasa init`) tells its `affirm` and `deny` intents apart with a trained classifier and not keywords (DIETClassifier,
-rasa.com/docs/rasa/components), and as the OpenAI Agents SDK's guardrails ask a small model for one structured
-verdict on an input (openai.github.io/openai-agents-python/guardrails/).
-
-The call is the reviewer's own (acting.reviewer, review.endpoint): the person's own model service, temperature 0 and
-hidden reasoning off, in JSON mode where the app measured the model keeps to it. Its model sees only the app's
-question and the person's reply, quoted as data, under SYSTEM: no page, no tool output, not the character's words.
-It answers one closed object, {"yes": true} or {"yes": false}. A call that fails, times out or answers anything else
-is tried once more; after that there is no reading (None), which is not a yes. A press of a card's button is
-the answer itself and never comes here.
-"""
+A reply in any language or emoji is read as an intent, not against a word list. The reviewer's model sees only the
+app's question and the reply, quoted as data, and answers {"yes": bool}; a failed or malformed call is tried once
+more, then gives None, which is not a yes."""
 from __future__ import annotations
 
 import asyncio

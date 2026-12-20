@@ -1,15 +1,6 @@
-"""Scheduled tasks: their rhythms, when each next falls, the words that say them, and the store.
-
-A task is something the person asked for once that the character then does on its own: a reminder
-said back in words, a piece of work run as a turn of the character, or a condition checked on a
-rhythm that speaks only when it holds. The page process keeps the store and runs them
-(panels/schedule.py); the character's tools reach the page (schedule_tool.py).
-
-Times: a one-time task keeps its instant; a repeating one keeps its wall time ("08:00 on weekdays")
-in the person's zone, and dateutil's rrule finds the next one, zoneinfo (tzdata on Windows) turning it
-into an instant with daylight saving. A wall time skipped in spring falls an hour later; one that
-comes twice in autumn happens once, at the first.
-"""
+"""Scheduled tasks (a reminder, a piece of work, a watched condition): rhythms, next times, their words, the store.
+A one-time task keeps its instant; a repeating one keeps its wall time in the person's zone (dateutil rrule, zoneinfo).
+A wall time skipped in spring falls an hour later; one that comes twice in autumn happens once, at the first."""
 
 from __future__ import annotations
 

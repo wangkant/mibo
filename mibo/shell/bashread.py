@@ -1,17 +1,8 @@
 """Reading a bash command before it runs, and sorting what it would do (macOS and Linux).
 
-tree-sitter-bash parses it, the grammar other coding agents read bash with. Every command at any depth is sorted
-into the acts of acts.py: lists, pipelines, subshells, loops, function bodies, command and process substitutions,
-here-documents, `bash -c '...'` and what `find -exec` and `xargs` run. Paths are made absolute with `~`, $HOME,
-`..` and the folder each `cd` reaches; a name, path or code computed only as it runs is unresolved. The tables
-are pstables.py's, with the POSIX commands and places beside them in bashtables.py; bashfiles.py and
-bashprograms.py sort the kinds of command. Whatever the grammar or the tables do not know is "unknown", and a
-command that does not parse comes back with errors: neither runs without the person's press. `read.judge` then
-holds the acts against the grants as it does for PowerShell.
-
-The app does not call it yet: the shell tool reads every command with read.py, on every system. The tests and
-tools/xplat/bashjudge_check.py hold it to the labelled bash corpus.
-"""
+tree-sitter-bash parses it; every command at any depth becomes acts.py's acts. What is computed only as it runs is
+unresolved, what the tables do not know is "unknown", and a command that does not parse comes back with errors:
+none of them runs without the person's press. The app does not call it yet; the shell tool uses read.py everywhere."""
 from __future__ import annotations
 
 import fnmatch

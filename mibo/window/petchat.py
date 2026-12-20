@@ -1,11 +1,6 @@
-"""The pet's compact chat: the app's own page (app.js, chat.js) in a small frameless window beside the
-figure, open on the main conversation and laid out small by compact.js, so it is the real chat and every
-change to the chat shows there too. A window of its own rather than the pet's: the app page refuses to be
-framed, and the pet's window takes no focus, which a box to type in needs.
-
-One click on the figure brings it out on the side with room; Esc, a click anywhere else or another click
-on the figure puts it away. Hidden, never closed, it keeps its scroll place and an unsent draft, its page at
-rest meanwhile."""
+"""The pet's compact chat: the app's own page, open on the main conversation, in a small frameless window beside the
+figure. A window of its own because the app page refuses to be framed and the pet's window takes no focus. Hidden,
+never closed, so it keeps its scroll place and an unsent draft, its page at rest meanwhile."""
 from __future__ import annotations
 
 import ctypes
