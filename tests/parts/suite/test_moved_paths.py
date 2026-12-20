@@ -29,7 +29,7 @@ FLOOR_NAMES: dict[str, list[str]] = json.loads(floorfiles.NAMES.read_text(encodi
 LOGGERS = frozenset({
     "agent", "agent.db", "agent.quiet", "agent.sources", "agent.storage", "agent.taste", "agent.tools",
     "mibo.browser", "mibo.cues", "mibo.desk", "mibo.desk.kind", "mibo.foryou", "mibo.installed_browser",
-    "mibo.labels", "mibo.profile", "mibo.recommend", "mibo.roam", "mibo.rules", "mibo.see", "mibo.shell",
+    "mibo.labels", "mibo.profile", "mibo.recommend", "mibo.rules", "mibo.see", "mibo.shell",
     "mibo.skills", "mibo.sources", "mibo.web",
 })
 ORDERS = ("old first", "new first")

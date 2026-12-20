@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import pytest
 from harness.model import call, say
 
-from mibo.feed import roam
 from mibo.web import fetch, installed_browser
+from mibo.web.visitor import VisitorKeeper
 
 PAGES = Path(__file__).resolve().parents[2] / "data" / "pages"
 
@@ -45,7 +45,7 @@ def test_closing_the_app_while_a_reads_browser_starts_waits_for_its_driver_and_s
     api = pytest.importorskip("playwright.async_api")
     driver = Driver()
     monkeypatch.setattr(api, "async_playwright", driver)
-    monkeypatch.setattr(roam.Roam, "available", lambda self: "")
+    monkeypatch.setattr(VisitorKeeper, "available", lambda self: "")
     monkeypatch.setattr(installed_browser, "find_browser", lambda: Path(sys.executable))
     monkeypatch.setattr(installed_browser, "end_profile", lambda profile, process=None: None)
     web.site.put("/lighthouse", (PAGES / "short-story.html").read_bytes(), "text/html; charset=utf-8")
@@ -73,14 +73,14 @@ def test_a_read_that_needs_the_browser_waits_for_its_cold_start_apart_from_the_r
         # A script's shell: no main text without the browser.
         return fetch.Fetched(200, '<div id="app"></div>', "Clips", "", url)
 
-    async def rendered(roam_, url, wants_list):
+    async def rendered(keeper, url, wants_list):
         async with visitor.lock:
             await visitor._open()
             return "Clips", "Harbour at dawn. Night market.", url, []
 
     visitor._open = start
     started = []
-    agent = SimpleNamespace(roam=SimpleNamespace(visitor=visitor, available=lambda: ""),
+    agent = SimpleNamespace(visitor_keeper=SimpleNamespace(visitor=visitor, available=lambda: ""),
                             _spawn=lambda work: started.append(asyncio.ensure_future(work)))
     monkeypatch.setattr(fetch, "plain", plain)
     monkeypatch.setattr(fetch, "rendered", rendered)

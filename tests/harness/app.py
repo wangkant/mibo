@@ -14,12 +14,12 @@ import traceback
 import httpx
 
 from mibo.app import welcome
-from mibo.feed import roam
 from mibo.feed.sources import catalog
 from mibo.panels import modelbar
 from mibo.store import paths, settingsfile, situation
 from mibo.store.storage import atomic_write_text
 from mibo.web import installed_browser
+from mibo.web.visitor import VisitorKeeper
 
 TOKEN = "harness-local-capability"
 KEY = "sk-harness-model-key"
@@ -32,7 +32,7 @@ class App:
         self.home, self.model = home, model
         home.mkdir(parents=True, exist_ok=True)
         settingsfile.write(home, {"LLM_BASE_URL": model.url, "LLM_API_KEY": KEY, "LLM_MODEL": "scripted",
-                                  "PERSONA_NAME": "Mibo", "AGENT_LANG": "en", "ROAM_ENABLED": "false",
+                                  "PERSONA_NAME": "Mibo", "AGENT_LANG": "en",
                                   "UPDATE_CHECK_ENABLED": "false", **settings})
         paths.use_home(home)
         self.workspace = welcome.Workspace(home)
@@ -101,8 +101,8 @@ def quiet_start(monkeypatch) -> None:
     starts by itself (twenty seconds in it would read public sites and take a scripted answer for its judgement; a
     test that wants a round asks for one), the start's measure of the model (a test that wants it scripts it
     and calls modelbar.check_at_start), and the browser installed on this computer, which a thin page would
-    start for a rendered read (the tests of walks and rendered reads build their own walker)."""
+    start for a rendered read (the tests of rendered reads build their own keeper)."""
     monkeypatch.setattr(situation, "probe", _no_probe)
     monkeypatch.setattr(catalog, "FIRST_ROUND_S", 24 * 3600)
     monkeypatch.setattr(modelbar, "check_at_start", lambda workspace: None)
-    monkeypatch.setattr(roam.Roam, "available", lambda self: installed_browser.NO_BROWSER)
+    monkeypatch.setattr(VisitorKeeper, "available", lambda self: installed_browser.NO_BROWSER)

@@ -21,7 +21,7 @@ the card's showing kept, as the reply model is told it (recommend.Why.told).
 
 Checks: every card is on the subject (judge); the reply names every card's title; the feed's reactions are exactly
 those the person stated (a skip of the card before on something else…shorter, a like of the APEC video, less of the New York
-Times), none on any other turn or find; no walk is asked for (bring_find later); the three library misses (baking,
+Times), none on any other turn or find; the three library misses (baking,
 space, history) each end with a search, and a card only from a page read that turn; both 'why' replies give the
 recorded reason; what day is it today makes no call; the two vents bring up no find (no card, and a judge reading the reply
 alone). Results go to <out>/results.json and <out>/table.md.
@@ -293,7 +293,6 @@ def table(rows: list, out: Path, spent: float) -> None:
     misses = [r for r in rows if r.get("miss")]
     looked = [r for r in misses if any(c in SEARCH for c in r["calls"])
               and (not r["card"] or any('"url"' in a for a in r["args"]))]
-    walks = sum(1 for r in rows for c, a in zip(r["calls"], r["args"]) if c == "bring_find" and '"later": true' in a)
     plain = [r for r in rows if r.get("plain")]
     whys = [r for r in rows if r.get("why")]
     vents = [r for r in rows if r.get("vent")]
@@ -303,7 +302,6 @@ def table(rows: list, out: Path, spent: float) -> None:
         f"| reply names the card's title | {sum(bool(r.get('named')) for r in cards)}/{len(cards)} |",
         f"| false reactions in the feed | {len(false)} {'; '.join(false)} |",
         f"| stated reactions recorded | {stated}/{want_stated} |",
-        f"| walks asked for without a yes | {walks} |",
         f"| library misses that looked it up (card only from a page read) | {len(looked)}/{len(misses)} |",
         f"| why answers give the recorded reason (judge) | {sum(r.get('why_true') == 'yes' for r in whys)}/{len(whys)} |",
         f"| plain question with no call | {sum(not r['calls'] for r in plain)}/{len(plain)} |",

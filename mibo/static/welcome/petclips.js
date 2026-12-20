@@ -42,9 +42,6 @@ function turnHead(c, side, ms = 360) {
   ]);
 }
 
-// Which way it went out of its window, to come back from there.
-let went = null;
-
 const CLIPS = {
   // Patted on the head: it sinks under the hand, eyes shut happy, the antenna
   // pressed over to one side and springing back after the hand has gone.
@@ -172,97 +169,6 @@ const CLIPS = {
     c.look(0, 0);
     await calm(320);
     await CLIPS.nod(c);
-  },
-  // Out on a walk, as the service says: it turns and walks out of its window, and a small sign stays.
-  async leave(c) {
-    const left = Math.random() < 0.5;
-    went = left;
-    // Mibo is the same either way round at rest: it turns as it sets off.
-    if (c.mibo) pet.classList.toggle("left", left);
-    else await flip(left);
-    // Off into the distance, not through its window's edge: smaller and fainter as it goes.
-    const off = (left ? -1 : 1) * 40;
-    await travel(c, {
-      stop: false,
-      start: () =>
-        animate(actor, [[0, 0, 0, 1, 1, 1], [off * 0.12, 0, 0, 1, 1, 1], [off, 8, 0, 0.45, 0.45, 0]], 2400, {
-          px: true,
-          hold: true,
-          at: [0, 0.18, 1],
-          ease: [IN, "cubic-bezier(.3,0,.7,1)"],
-        }),
-    });
-    if (c.alive()) pet.dataset.state = "out";
-  },
-  // Back from its walk: in from the side it went, its find held up over its
-  // head, and shown to the person before it is put away.
-  async back(c) {
-    const from = went ?? Math.random() < 0.5;
-    const off = (from ? -1 : 1) * 40;
-    pet.classList.toggle("left", !from);
-    actor.style.transform = "";
-    actor.style.opacity = "0";
-    // Pleased to be back with something, now and then it hops in: four hops
-    // from out of sight, nearer with each one, still while it is down.
-    const way = (p) => [off * (1 - p), 8 * (1 - p), 0, 0.45 + 0.55 * p, 0.45 + 0.55 * p, Math.min(1, p * 1.6)];
-    let near = 0;
-    let arrived = null;
-    const there = new Promise((resolve) => (arrived = resolve));
-    const hopIn = {
-      hop: true,
-      start: () => {
-        actor.style.opacity = "";
-        animate(actor, [way(0)], 1, { px: true, hold: true });
-        return there;
-      },
-      leap: (ms) => {
-        const from = near;
-        near = Math.min(1, near + 0.25);
-        animate(actor, [way(from), way(near)], ms, { px: true, hold: true, ease: SOFT });
-        if (near === 1) wait(ms).then(arrived);
-      },
-    };
-    // Turned toward the person before it is seen, and walked in.
-    const coming = travel(
-      c,
-      hopping()
-        ? hopIn
-        : {
-            start: () =>
-              (actor.style.opacity = "") ||
-              animate(actor, [[off, 8, 0, 0.45, 0.45, 0], [off * 0.1, 0, 0, 1, 1, 1], [0, 0, 0, 1, 1, 1]], 2400, {
-                px: true,
-                at: [0, 0.85, 1],
-                ease: ["cubic-bezier(.3,0,.7,1)", OUT],
-              }),
-          },
-    );
-    c.wait(940).then(() => {
-      if (!c.alive()) return;
-      pet.dataset.holding = "found";
-      c.go("armR", [[0, 0, -150]], 300, { hold: true, ease: OUT });
-      c.go("found", [[0, 0, 150, 0.3, 0.3], R], 300, { ease: OUT, delay: 80 });
-    });
-    try {
-      await coming;
-      if (!c.alive()) return;
-      c.face("happy");
-      c.look(1, -2);
-      await Promise.all([
-        c.go("body", [R, [0, -2, 0, 0.96, 1.05], R], 700, { at: [0, 0.3, 1], ease: OUT }),
-        c.go("found", [R, [0, -1, 0, 1.15, 1.15], R], 600, { at: [0, 0.35, 1], ease: OUT, delay: 80 }),
-        boing(c, 8, 200),
-      ]);
-      await c.wait(900);
-      if (!c.alive()) return;
-      const at = [0, 0.7, 1];
-      await Promise.all([
-        c.go("armR", [[0, 0, -150], [0, 0, 6], R], 620, { at, ease: [IN, OUT], hold: true }),
-        c.go("found", [R, [0, 0, 156, 0.3, 0.3]], 460, { hold: true, ease: IN }),
-      ]);
-    } finally {
-      delete pet.dataset.holding;
-    }
   },
   // "Do not disturb": headphones on, pulled down over its ears, and a contented blink.
   async quietOn(c) {

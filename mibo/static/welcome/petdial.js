@@ -1,20 +1,19 @@
 "use strict";
-// ---- its dial: while the pointer stays on it (petpointer.js showQuick), seven round buttons on an arc over
+// ---- its dial: while the pointer stays on it (petpointer.js showQuick), six round buttons on an arc over
 // its head, all as far from it, always in the same places, the name of the one pointed at or focused in a
-// pill above them: Chat, Recommend one, Do not disturb, Ask about a screenshot, Browse a subject, Open the browser,
-// Settings. Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat, Ask about a
-// screenshot and Browse a subject in the compact chat (window/petchat.py). The window takes the
-// pointer over the buttons while the dial is out.
+// pill above them: Chat, Recommend one, Do not disturb, Ask about a screenshot, Open the browser, Settings.
+// Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat and Ask about a
+// screenshot in the compact chat (window/petchat.py). The window takes the pointer over the buttons while the
+// dial is out.
 (() => {
   const W = paI18n.words("petdial");
   // Lucide-style strokes, 16 px.
   const ICONS = {
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
-    wonder: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     browser: paKit.I.desk,
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
-  const ORDER = ["chat", "find", "quiet", "shot", "wonder", "browser", "settings"];
+  const ORDER = ["chat", "find", "quiet", "shot", "browser", "settings"];
   const ACCENTS = { mibo: "#2f8fc4", chatgpt: "#10a37f", claude: "#c96442", deepseek: "#4d6bfe" };
   for (const name of ORDER.slice(3)) {
     const node = paKit.el("button", `quick-${name}`);
@@ -38,7 +37,7 @@
     button.addEventListener("pointerleave", () => named(null));
     button.addEventListener("blur", () => named(null));
   }
-  // petpointer.js labels its three from the menu's words; the dial's own names win, so all seven read alike.
+  // petpointer.js labels its three from the menu's words; the dial's own names win, so all six read alike.
   const labels = () => {
     buttons[0].setAttribute("aria-label", W.chat);
     buttons[1].setAttribute("aria-label", W.find);
@@ -50,7 +49,7 @@
     pill.classList.toggle("on", Boolean(button));
   }
 
-  // On an arc of seven over its head, centred on the head, all inside the window.
+  // On an arc of six over its head, centred on the head, all inside the window.
   const RADIUS = 78;
   const SIZE = 26;
   // Round a button for its focus ring (petux.css: 2 px, 1 px off).
@@ -91,7 +90,7 @@
     petUx.spot("dial", on ? [[x0, y0, x1 - x0, y1 - y0, 0]] : null);
   }).observe(quick, { attributes: true, attributeFilter: ["class"] });
 
-  // The six handled here; petpointer.js's listener on the dial sees none of them.
+  // The four handled here; petpointer.js's listener on the dial sees none of them.
   quick.addEventListener(
     "click",
     (event) => {
@@ -117,18 +116,6 @@
       } catch {
         // Nothing taken.
       }
-    },
-    // "+"'s own Browse a subject in the compact chat, its subject to be written there; where walks are off, a word that it is not on.
-    async wonder() {
-      let walks = false;
-      try {
-        const response = await api("/api/compose");
-        walks = response.ok && Boolean((await response.json()).walks);
-      } catch {
-        // The service is not answering: as off.
-      }
-      if (walks) window.pywebview.api.chat("take", { wonder: true });
-      else sayOne(W.noWonder);
     },
     // The app window, its browser on the last page read there, else on Bing, which picks its market from the
     // visitor's region and language [own choice until a start-page setting exists].

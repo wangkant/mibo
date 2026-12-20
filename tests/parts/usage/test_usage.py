@@ -3,6 +3,7 @@ day and purpose, written at most once a minute off the thread that asked, and a 
 counted as one."""
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from harness.model import say
 
-from mibo.model import usage
+from mibo.model import spend, usage
 from mibo.store import storage
 
 NOW = 1_700_000_000.0
@@ -56,6 +57,17 @@ def test_the_tally_is_written_at_most_once_a_minute_and_keeps_eight_days(tmp_pat
         long.add("m", {}, 1_000_000.0 + 86400 * back)
     long.flush(2_000_000.0)
     assert len(usage.load(tmp_path / "long.json")) == usage.KEEP_DAYS
+
+
+def test_a_tally_walks_left_is_still_counted_under_other(tmp_path) -> None:
+    # Walks counted their calls as "roam"; the tally from before they were removed stays as it was on disk.
+    row = {"calls": 3, "prompt_tokens": 900, "completion_tokens": 100, "purposes": {"roam": 2, "reply": 1},
+           "in_by": {"roam": 600, "reply": 300}, "out_by": {"roam": 60, "reply": 40}}
+    (tmp_path / usage.USAGE_FILE).write_text(json.dumps({"days": {usage.day_of(NOW): {"m": row}}}), encoding="utf-8")
+    assert usage.summary(usage.load(tmp_path / usage.USAGE_FILE), NOW)["todayPurposes"] == {"other": 2, "reply": 1}
+    today = spend.month_view(tmp_path, {}, NOW)["today"]
+    assert today["tokens"] == 1000
+    assert {group["group"]: group["tokens"] for group in today["by"]} == {"chat": 340, "other": 660}
 
 
 def test_a_write_soon_happens_off_the_thread_that_asked(tmp_path, monkeypatch) -> None:

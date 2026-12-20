@@ -15,9 +15,8 @@ nothing at all. What a page says in words alone is not read by code: a page
 reader.js marks `suspect` (no wall in its structure, too little on it to
 tell) goes to the page judge (pagejudge.py) when the caller gives `judge`,
 the person's model; a read without one calls no model: a background read
-takes such a page as "empty" (not content, retried soon) unless it is an
-item page whose own markup makes it one, other reads keep what the
-structure showed. Nothing gets around a wall: a check is never waited on or
+takes such a page as "empty" (not content, retried soon), other reads keep
+what the structure showed. Nothing gets around a wall: a check is never waited on or
 clicked, a layer never closed.
 """
 from __future__ import annotations
@@ -50,17 +49,11 @@ def reader() -> str:
             + "\nreturn (" + (_HERE / "reader.js").read_text(encoding="utf-8") + ")(opts, Readability);\n}")
 
 
-# A list is settled when the element count and the text length are unchanged for STILL looks POLL_S apart,
-# at most SETTLE_S; an item when nothing in the document changed for QUIET_MS, at most ITEM_S (Jina Reader's
-# mutation idle; waiting for requests too added 0.4 s a page and never ended on pages that keep beaconing).
+# A page is settled when the element count and the text length are unchanged for STILL looks POLL_S apart,
+# at most SETTLE_S.
 SETTLE_S = 12.0
 POLL_S = 0.5
 STILL = 3
-ITEM_S = 5.0
-QUIET_MS = 500
-QUIET_POLL_S = 0.2
-# Screens scrolled on a list: a walk, the person's feed, a page asked about in chat.
-WALK_SCREENS, FEED_SCREENS = 4, 3
 SCROLL_PAUSE_S = 1.8
 AFTER_SCROLL_S = 5.0
 # A redirect after load replaces the document under a running script: tried again this often.
@@ -76,32 +69,10 @@ _GONE = (404, 410)
 JUDGED = "page judge"
 SUSPECT = "suspect"
 _SETTLE = "() => [document.getElementsByTagName('*').length, document.body ? document.body.innerText.length : 0]"
-# Milliseconds since the document last changed, watched from the first call on.
-_QUIET = """() => {
-  if (!window.__miboQuiet) {
-    const seen = window.__miboQuiet = {at: performance.now()};
-    new MutationObserver(() => { seen.at = performance.now(); })
-      .observe(document, {childList: true, subtree: true, characterData: true});
-  }
-  return document.readyState === 'loading' ? 0 : performance.now() - window.__miboQuiet.at;
-}"""
 # Where a site sends a visitor it will not serve.
 _CHECK_PATHS = ("/sorry/", "/captcha", "/challenge")
 _SIGN_IN_PATHS = ("/login", "/signin", "/sign-in", "/passport", "/consent", "/account/login", "/accounts/login")
 _SIGN_IN_HOSTS = ("passport.", "accounts.", "consent.", "login.", "signin.")
-
-
-@dataclass
-class Found:
-    """One row of a list, as the walk and the sources hand it on."""
-    url: str
-    title: str
-    site: str
-    author: str = ""
-    time: str = ""
-    picture: str = ""
-    counts: dict = field(default_factory=dict)
-    text: str = ""
 
 
 @dataclass
@@ -149,24 +120,11 @@ async def settle(tab: Tab, most_s: float = SETTLE_S) -> None:
         await asyncio.sleep(POLL_S)
 
 
-async def quiet(tab: Tab, most_s: float = ITEM_S) -> None:
-    """Wait until nothing in the page has changed for QUIET_MS, at most `most_s`."""
-    start = time.monotonic()
-    while time.monotonic() - start < most_s:
-        try:
-            if await tab.evaluate(_QUIET) >= QUIET_MS:
-                return
-        except Exception:
-            # The page moved on (a redirect): wait for the new one.
-            pass
-        await asyncio.sleep(QUIET_POLL_S)
-
-
-async def run_reader(tab: Tab, opts: dict | None = None) -> dict:
+async def run_reader(tab: Tab) -> dict:
     """reader.js's answer for the page as it is now."""
     for attempt in range(TRIES):
         try:
-            data = await tab.evaluate(reader(), opts or {})
+            data = await tab.evaluate(reader(), {})
             return data if isinstance(data, dict) else {}
         except Exception as exc:
             # A document replaced mid-call (a redirect to a language's address) is read again once settled.
@@ -233,16 +191,15 @@ def asker(agent) -> Callable[[str, list], Awaitable[str]]:
 
 
 async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runtime: Path | None = None,
-               background: bool = False, mode: str = "signed_out", item: bool = False, within_s: float = 0.0,
+               background: bool = False, mode: str = "signed_out", within_s: float = 0.0,
                judge: Callable[[str, list], Awaitable[str]] | None = None) -> Page:
     """`url` read in `tab` (`here`: the page the tab is on, not loaded again). `screens` more screens are
-    scrolled and merged for a list; an `item` page settles sooner. With `within_s`, the waits and the screens
+    scrolled and merged for a list. With `within_s`, the waits and the screens
     end by then and what was read so far is the answer. With `runtime`, the host's card is asked
     first (an address known dead, a wall in its back-off, and for a `background` read robots.txt, keep the
     page from loading) and told what the page showed. With `judge` (the person's model, as pagejudge.judge
     takes it), a page in `doubt` is judged, and the sign-in or check it is judged to be is the page's wall; with
-    none, a `background` read takes such a page as "empty" with SUSPECT for evidence, but for an `item` page whose
-    markup makes it one (reader.js's kind). The page judge is the full set's alone (web/older.py): in the lean set
+    none, a `background` read takes such a page as "empty" with SUSPECT for evidence. The page judge is the full set's alone (web/older.py): in the lean set
     the main model reads the page; a background read, outside any turn, is in the full set."""
     from mibo.web import sites  # noqa: PLC0415 cycle: web.sites imports web.read
     judge = guards.older("web").judge(judge) if judge is not None else None
@@ -252,24 +209,21 @@ async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runt
             return Page(url, wall=held, evidence="remembered")
         if background and not await sites.robots_allow(runtime, tab, url):
             return Page(url, wall="robots", evidence="robots.txt")
-    page = await _read(tab, url, screens=screens, here=here, item=item,
+    page = await _read(tab, url, screens=screens, here=here,
                        until=time.monotonic() + within_s if within_s else 0.0)
     seen = doubt(page) if judge is not None else {}
     wall = await judged(seen, judge) if seen else ""
     if wall:
         page.wall, page.evidence = wall, JUDGED
-    elif judge is None and background and page.wall in ("", "empty") and doubt(page) and not (
-            item and page.kind == "item"):
-        # No model to tell a check said in words from a short page: not content, and retried soon. An item page
-        # that names itself one by its markup (a schema.org or Open Graph type, a big player) is content: a short
-        # video page is no check.
+    elif judge is None and background and page.wall in ("", "empty") and doubt(page):
+        # No model to tell a check said in words from a short page: not content, and retried soon.
         page.wall, page.evidence = "empty", SUSPECT
     if runtime is not None:
         sites.saw(runtime, page, mode, asked=url)
     return page
 
 
-async def _read(tab: Tab, url: str, *, screens: int, here: bool, item: bool, until: float) -> Page:
+async def _read(tab: Tab, url: str, *, screens: int, here: bool, until: float) -> Page:
     def left(most: float) -> float:
         # The wait `most`, cut to what is left before `until`.
         return max(0.0, min(most, until - time.monotonic())) if until else most
@@ -282,11 +236,9 @@ async def _read(tab: Tab, url: str, *, screens: int, here: bool, item: bool, unt
         status, met = await _open(tab, url)
         if met is not None:
             return met
-    await (quiet(tab, left(ITEM_S)) if item else settle(tab, left(SETTLE_S)))
-    # An item page's article is read whatever lists sit beside it.
-    opts = {"article": True} if item else {}
+    await settle(tab, left(SETTLE_S))
     try:
-        data = await run_reader(tab, opts)
+        data = await run_reader(tab)
     except Exception as exc:
         return Page(tab.url, wall="error", evidence=f"unread ({type(exc).__name__})", status=status)
     kind, evidence = _wall(data)
@@ -299,7 +251,7 @@ async def _read(tab: Tab, url: str, *, screens: int, here: bool, item: bool, unt
         try:
             await tab.scroll(1)
             await settle(tab, left(AFTER_SCROLL_S))
-            data = await run_reader(tab, opts)
+            data = await run_reader(tab)
         except Exception:
             pass
         kind, evidence = _wall(data)
@@ -359,34 +311,3 @@ async def _scroll(tab: Tab, rows: dict, screens: int, left: Callable[[float], fl
         if wall[0] in STOPS:
             return wall
     return None
-
-
-def found_rows(page: Page, site_of, *, shape_ok=None, limit: int = 40) -> list[Found]:
-    """A list's rows as Found, each address once: `site_of(url)` names the site, `shape_ok(url)` (when given)
-    keeps only rows whose link is shaped like the host's items."""
-    out, seen = [], set()
-    for row in page.rows:
-        link, title = str(row.get("link") or ""), " ".join(str(row.get("title") or "").split())
-        if not link.startswith(("http://", "https://")) or not title or link in seen:
-            continue
-        if shape_ok is not None and not shape_ok(link):
-            continue
-        seen.add(link)
-        counts = row.get("counts") if isinstance(row.get("counts"), dict) else {}
-        out.append(Found(link, title[:200], site_of(link), author=str(row.get("author") or "")[:80],
-                         time=str(row.get("time") or "")[:40], picture=str(row.get("picture") or "")[:2000],
-                         counts={str(k)[:20]: str(v)[:20] for k, v in list(counts.items())[:5]},
-                         text=str(row.get("text") or "")[:300]))
-        if len(out) >= limit:
-            break
-    return out
-
-
-def trimmed(rows: list[Found], limit: int = 30) -> str:
-    """Rows cut to title, author, time and counts (about 2k tokens at most) for a model to see."""
-    lines = []
-    for n, row in enumerate(rows[:limit], 1):
-        bits = [row.title[:120], row.author, row.time, " ".join(f"{k} {v}" for k, v in row.counts.items())]
-        lines.append(f"{n}. " + " | ".join(b for b in bits if b))
-    return "\n".join(lines)
-

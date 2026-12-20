@@ -1,4 +1,4 @@
-"""The words of a lookup's report, of scheduled tasks and of turning an ability on come from the catalogs
+"""The words of scheduled tasks and of turning an ability on come from the catalogs
 (panels.*) in every interface language, days, months and dates as CLDR's abbreviated formats write them
 (CLDR 48 through ICU 78); what the model reads of them is English whatever the chat's language."""
 from __future__ import annotations
@@ -15,7 +15,6 @@ from harness.clock import Clock
 from mibo.engine import loop, turnon
 from mibo.engine import schedule as sd
 from mibo.engine.compaction import cut_without_summary
-from mibo.feed.roam import WEB
 from mibo.panels import compose
 from mibo.recall import pastchats
 from mibo.text.chatlangs import CODES
@@ -85,22 +84,6 @@ def test_counts_take_each_languages_plural_form():
     assert sd.describe({"repeat": "every", "minutes": 1}, TZ, "en") == "Every minute"
 
 
-def test_a_lookups_report_says_what_it_read_and_why_places_were_not_read_in_the_interfaces_language():
-    brought = {"w": "银杏", "read": 3, "kept": 2, "missed": []}
-    missed = {"w": "银杏", "read": 1, "kept": 0, "missed": [
-        [WEB, "none"], ["a.com", "sign_in"], ["b.com", "sign_in"], ["c.com", "unread"], ["d.com", ""]]}
-    assert compose.report(brought, "zh") == "已浏览“银杏”：阅读 3 个网页，找到 2 条内容。"
-    assert compose.report(missed, "zh") == ("已浏览“银杏”：阅读 1 个网页，未找到相关内容（网页搜索无相关结果；"
-                                            "a.com、b.com需要登录；c.com、d.com无法打开）。可更换关键词后重试。")
-    assert compose.report(missed, "en") == (
-        "Browsed “银杏”: read 1 page, no relevant content found (the web search returned no relevant results; a.com, "
-        "b.com asks to sign in; c.com, d.com could not be opened). Try other keywords.")
-    assert compose.report({**brought, "kept": 1}, "ru").endswith("прочитаны 3 страницы, найден 1 материал.")
-    for code in CODES:
-        said = compose.report(missed, code) + compose.report({**missed, "read": 0}, code) + compose.report(brought, code)
-        assert "panels." not in said and "{" not in said, code
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="the screenshot is taken on Windows only")
 @pytest.mark.parametrize(("sent", "settings", "hint"), [("zh-TW", {"UI_LANG": "en"}, "zh-TW"), ("pt_br", {}, "pt-BR"),
                                                         ("", {"UI_LANG": "ko"}, "ko")])
@@ -109,7 +92,6 @@ def test_the_screenshots_hint_is_in_the_pages_language_else_the_interfaces(monke
     from fastapi.testclient import TestClient
     asked = []
     monkeypatch.setattr(compose, "snip", lambda lang: asked.append(lang))
-    monkeypatch.setattr(compose.today, "report_to", lambda tell: None)
     app = FastAPI()
     app.state.window = SimpleNamespace()
 

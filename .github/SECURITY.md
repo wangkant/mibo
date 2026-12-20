@@ -32,7 +32,7 @@ A way around any of the following is a vulnerability:
 |---|---|---|
 | The model provider the user chose | Chat messages, relevant memory, the text or images of pages and files used for a reply, and the actions that auto-review evaluates | Each model call |
 | Fallback, vision and embedding endpoints | Parts of the same | Only when set in Settings or `settings.json` |
-| Websites and public feeds | Ordinary page requests: signed out during background browsing, with the user's session in the built-in browser | When a page is read or operated |
+| Websites and public feeds | Ordinary page requests: signed out when Mibo reads a public page or feed itself, with the user's session in the built-in browser | When a page is read or operated |
 | Brave or Tavily with the user's API key; without one, the keyless engines ddgs asks (Yahoo, Startpage, Mojeek, DuckDuckGo) | A short search query | When a reply needs a search |
 | GitHub (`api.github.com`) | A request for the latest release; it carries only the version number | At most once a day; `UPDATE_CHECK_ENABLED=false` turns it off |
 | GitHub, npm, PyPI, the MCP Registry | Catalog and version lookups | When the skills or connectors Marketplace is opened, at most once a day |

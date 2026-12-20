@@ -22,7 +22,7 @@ WRITE_EVERY_S = 60.0
 TOKENS = ("prompt_tokens", "completion_tokens", "cached_tokens")
 # What a call was for; anything else counts as "other".
 PURPOSES = ("reply", "gate", "search", "tools", "learning", "memory", "check", "persona", "operate",
-            "roam", "recommend", "proactive", "other")
+            "recommend", "proactive", "other")
 # Per-purpose token splits kept beside the call counts (spend.py reads them).
 SPLITS = ("purposes", "in_by", "out_by")
 

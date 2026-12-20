@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from mibo import guards as _guards
-from mibo.feed import today as _today
 from mibo.model import modelcatalog as _modelcatalog
 from mibo.model import transport as _transport
 from mibo.model.answer import exact_object
@@ -59,11 +58,10 @@ def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
     for opened in list(_db._open):
         _db.close(Path(opened).parent)
     # And a page a test started is let go with it. What it left with the process would keep it for the rest of the
-    # run, its connections and their threads too: what hears of the window in front, what hears of a walk come
-    # back, and the model clients kept for its event loop (they hold the loop they are kept under).
+    # run, its connections and their threads too: what hears of the window in front, and the model clients kept for
+    # its event loop (they hold the loop they are kept under).
     _quiet._listeners.clear()
     _quiet._front_listeners.clear()
-    _today._told["tell"] = None
     _transport._clients.clear()
     for key in set(os.environ) - set(environment):
         del os.environ[key]
@@ -236,12 +234,6 @@ def pytest_terminal_summary(terminalreporter) -> None:
 def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test asks PyPI; tests/parts/packaging/test_update_notice.py turns the check back on."""
     monkeypatch.setenv("UPDATE_CHECK_ENABLED", "false")
-
-
-@pytest.fixture(autouse=True)
-def _no_walks(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No service a test starts goes out to real sites; tests/parts/finds/test_walks.py turns walks on."""
-    monkeypatch.setenv("ROAM_ENABLED", "false")
 
 
 @pytest.fixture(autouse=True)

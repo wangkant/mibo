@@ -1,8 +1,8 @@
 """Put a few sample finds into a home's library, so the Feed page and the
-pet's card can be looked at without a model or a walk.
+pet's card can be looked at without a model or a source.
 
 These are samples written for this tool, not anything the character found.
-Each goes in through the library's own functions, as a walk would keep it.
+Each goes in through the library's own functions, as a source would keep it.
 
 Usage:
     python tools/feed_seed.py --home <dir> [--lang zh|en]
@@ -99,7 +99,7 @@ def main() -> int:
     now = int(time.time())
     for (url, site, kind, title, description, text, colours, hours, fits, zh, en) in SAMPLES:
         item = Item(url=url, site=site, kind=kind, title=title, description=description, text=text,
-                    embed=player_for(url), seen_at=now - hours * HOUR, outing="sample", fits=fits,
+                    embed=player_for(url), seen_at=now - hours * HOUR, fits=fits,
                     why=zh if args.lang == "zh" else en, id=item_id(url))
         if colours:
             item.picture = library.save_picture(item.id, cover(*colours))

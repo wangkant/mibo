@@ -30,16 +30,17 @@ from mibo import updates
 from mibo.app.welcome import TOKEN_HEADER
 from mibo.config import setup_wizard as sw
 from mibo.engine.agent import Agent
-from mibo.feed import life, roam
+from mibo.feed import life
 from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import review
 from mibo.safety.acting import Modes
 from mibo.shell import files, grants
 from mibo.shell import guards as shell_guards
+from mibo.text import textproc
 from mibo.web import ingestion
 
 # How a page's words open when they reach the model as external material.
-FENCED = roam.fence_pages("").partition("\n")[0]
+FENCED = textproc.fence_pages("").partition("\n")[0]
 
 
 def _tools_hash(body: dict) -> str:

@@ -2,40 +2,26 @@
 
 One card per registrable host in `<runtime>/sites.json`, over the seed the
 app ships (seeds.json: addresses only). A card says where the host's hot
-lists are, its search address with {q} for the words, the shape of its item
-links, the walls met (per mode and address shape, with a back-off), the
-addresses found dead, its robots.txt directives and how well it has served.
-Cards hold addresses, shapes, directives and numbers, never words copied from
-a page.
-
-The ladder that learns a host is the standards a site declares, read in the
-signed-out tab with no model call: for a search the OpenSearch link, a
-WebSite SearchAction template or a searchable form; for a hot list its
-declared RSS or Atom feed, navigation links whose path names a hot list, the
-home page itself, then the usual feed paths. A rendered hot list whose page declares a feed is
-read by that feed from then on. Every use is checked (same host, no wall,
-enough rows shaped like items, the words seen for a search); a failed check
-reruns the ladder, and after three in a row the host rests for a week.
+lists are, its search address with {q} for the words, the walls met (per
+mode and address shape, with a back-off), the addresses found dead and its
+robots.txt directives. Cards hold addresses, shapes, directives and numbers,
+never words copied from a page. Entries an earlier version learned stay on
+the card and are read as a seed's are.
 
 The visitor names itself with TOKEN on its user agent, and robots.txt is read
 with Protego for the group of AGENT before the one for every robot.
 """
 from __future__ import annotations
 
-import asyncio
 import functools
 import json
 import logging
-import random
 import re
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
-from xml.etree import ElementTree
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from protego import Protego
 
@@ -43,20 +29,13 @@ from mibo import __version__
 from mibo.store import situation
 from mibo.store.storage import atomic_write_text
 from mibo.web import read as reading
-from mibo.web.feeds import parse_feed
 from mibo.web.tabs import Tab, TabError
 
 logger = logging.getLogger("mibo.web")
 
 FILE = "sites.json"
-# A check passes with this many rows shaped like items; a hot list is kept with HOT_ROWS.
+# A page with this many rows still reads under a sign-in layer.
 MIN_ROWS = 5
-HOT_ROWS = 10
-# The share of a list's links one shape must cover to be the items' shape.
-SHAPE_SHARE = 0.6
-# Failed checks in a row before a host rests, and how long it rests.
-STALE_AFTER = 3
-STALE_S = 7 * 86400
 ROBOTS_S = 7 * 86400
 # How long a wall keeps a path from being loaded again: checks 1, 3 then 7 days, never more.
 DAY = 86400
@@ -65,8 +44,6 @@ BACK_OFF = {"verification": (DAY, 3 * DAY, 7 * DAY), "sign_in": (7 * DAY,), "sig
 EVIDENCE_MAX = 80
 # Addresses found dead a card remembers, newest kept.
 DEAD_MAX = 100
-# A hot list's rows dated longer ago than this are left out (pinned posts, archives).
-HORIZON_S = 14 * DAY
 # How the visitor names itself: the robots.txt group it reads first, and the token on its user agent.
 AGENT = "Mibo"
 TOKEN = f"Mibo/{__version__} (+https://github.com/wangkant/mibo)"
@@ -77,15 +54,7 @@ _ROBOTS_KEYS = ("user-agent", "allow", "disallow")
 _lock = threading.Lock()
 # An address segment that names one thing: a run of digits, or a long code with digits in it.
 _ID = re.compile(r"\d{3,}|(?=[^/]*\d)[A-Za-z0-9_.~%-]{8,}")
-_XML = "() => new XMLSerializer().serializeToString(document)"
 _TEXT = "() => document.body ? document.body.innerText : ''"
-# A row's day written with numbers only, year first, whatever stands between them.
-_DAY = re.compile(r"(20\d\d)\D{1,3}(\d{1,2})\D{1,3}(\d{1,2})")
-# A navigation link whose address path names a hot list: a path's segments are the site's machine identifiers,
-# not its words [own choice].
-_HOT_PATH = re.compile(r"/(hot|trending|rank(ing)?|popular|top|explore)(/|$)", re.I)
-# The placeholder a search template names the words by (OpenSearch's, a SearchAction's).
-_WORDS_SLOT = re.compile(r"\{(searchTerms|search_term_string|search_term|query|q)\}")
 
 
 # ---------------------------------------------------------------- the store
@@ -136,7 +105,7 @@ def _kind(address_: str) -> str:
 
 def card(runtime: Path, address: str) -> dict:
     """The host's card: what was learned over its seed. `home`, `hot` [{url, how, kind}], `search`
-    {template, how}, `shape`, `walls` {mode: {where: {...}}}, `dead` {address: when}, `policy`, `health`."""
+    {template, how}, `walls` {mode: {where: {...}}}, `dead` {address: when}, `policy`."""
     key = key_of(address)
     sown = seed(key)
     stored = load(runtime).get(key) or {}
@@ -145,26 +114,9 @@ def card(runtime: Path, address: str) -> dict:
     hot = [{"url": u, "how": "seed", "kind": _kind(u)} for u in sown.get("hot") or []]
     search = {"template": sown["search"], "how": "seed", "kind": _kind(sown["search"])} if sown.get("search") else {}
     return {"key": key, "name": sown.get("name", ""), "lang": sown.get("lang", ""), "region": sown.get("region", ""),
-            # The person's word from an earlier version to keep walks off it (`steer` "avoid") over the seed's.
-            "walk": sown.get("walk", True) and stored.get("steer") != "avoid", "home": stored.get("home") or home,
-            "hot": stored.get("hot") or hot, "search": stored.get("search") or search,
-            "shape": stored.get("shape", ""), "walls": stored.get("walls") or {}, "dead": stored.get("dead") or {},
-            "policy": stored.get("policy") or {}, "health": stored.get("health") or {}}
-
-
-def plant(runtime: Path, key: str, entries: dict) -> None:
-    """A card written as given ({home, hot: [addresses], search: template}), as a seed would be."""
-    def edit(stored: dict) -> None:
-        stored["home"] = entries["home"]
-        stored["hot"] = [{"url": u, "how": "seed", "kind": "page"} for u in entries.get("hot") or []]
-        stored["search"] = {"template": entries["search"], "how": "seed"} if entries.get("search") else {}
-    _change(runtime, key, edit)
-
-
-def steered(runtime: Path) -> dict[str, str]:
-    """{host key: "avoid" | "favour"} for every host the person gave their word on in an earlier version; only
-    "avoid" is read (feed/roam.py)."""
-    return {key: c["steer"] for key, c in load(runtime).items() if isinstance(c, dict) and c.get("steer")}
+            "home": stored.get("home") or home, "hot": stored.get("hot") or hot,
+            "search": stored.get("search") or search, "walls": stored.get("walls") or {},
+            "dead": stored.get("dead") or {}, "policy": stored.get("policy") or {}}
 
 
 def forget(runtime: Path, address: str) -> None:
@@ -195,37 +147,6 @@ def shapes(url: str) -> list[str]:
     loose = ["{id}" if i else (s if n == 0 else "*") for n, (s, i) in enumerate(zip(segments, ids))]
     loosest = ["{id}" if i else "*" for i in ids]
     return list(dict.fromkeys("/" + "/".join(p) + query for p in (exact, loose, loosest)))
-
-
-def matches(url: str, shape: str) -> bool:
-    """Whether `url`'s path has `shape`."""
-    if not shape:
-        return False
-    want, _, key = shape.partition("?")
-    parts = urlsplit(url)
-    segments = [s for s in parts.path.split("/") if s]
-    wanted = [s for s in want.split("/") if s]
-    if len(segments) != len(wanted):
-        return False
-    if key and key not in dict(parse_qsl(parts.query, keep_blank_values=True)):
-        return False
-    return all(w == "*" or (w == "{id}" and _is_id(s)) or w == s for s, w in zip(segments, wanted))
-
-
-def item_shape(links: list[str], key: str) -> str:
-    """The shape of most of a list's links on the host: the most exact one covering SHAPE_SHARE of them."""
-    own = [u for u in links if key_of(u) == key]
-    if len(own) < MIN_ROWS:
-        return ""
-    for level in range(3):
-        counts: dict[str, int] = {}
-        for u in own:
-            found = shapes(u)
-            counts[found[min(level, len(found) - 1)]] = counts.get(found[min(level, len(found) - 1)], 0) + 1
-        shape, n = max(counts.items(), key=lambda kv: kv[1])
-        if n >= SHAPE_SHARE * len(own) and shape not in ("/", ""):
-            return shape
-    return ""
 
 
 def where(url: str) -> str:
@@ -329,311 +250,3 @@ async def robots_allow(runtime: Path, tab: Tab, url: str, now: float | None = No
     if not allowed:
         logger.info("web: robots.txt keeps Mibo off %s", host)
     return allowed
-
-
-def when(row: dict) -> float | None:
-    """When a list row is dated, as epoch seconds: reader.js's `at`, else its time as written in ISO 8601 / RFC 3339
-    (a <time datetime>), RFC 2822 (a feed's date) or numbers year first; None for a row dated only in words."""
-    for text in (str(row.get("at") or "").strip(), str(row.get("time") or "").strip()):
-        for parse in (lambda t: datetime.fromisoformat(t.replace("Z", "+00:00")), parsedate_to_datetime):
-            try:
-                at = parse(text)
-            except (ValueError, TypeError, IndexError):
-                continue
-            return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
-    day = _DAY.search(str(row.get("time") or ""))
-    if day:
-        try:
-            return datetime(*map(int, day.groups()), tzinfo=timezone.utc).timestamp()
-        except ValueError:
-            return None
-    return None
-
-
-def fresh(row: dict, now: float | None = None) -> bool:
-    """Whether a list row is newer than HORIZON_S, or not dated at all."""
-    at = when(row)
-    return at is None or (time.time() if now is None else now) - at <= HORIZON_S
-
-
-# ---------------------------------------------------------------- using a card
-
-def address(entry: dict, words: str = "") -> str:
-    """A hot entry's address, or a search template with `words` in it."""
-    if "template" in entry:
-        return entry["template"].replace("{q}", quote(words))
-    return entry.get("url", "")
-
-
-def rested(runtime: Path, address_: str, now: float | None = None) -> bool:
-    """A host whose checks failed STALE_AFTER times in a row rests for STALE_S."""
-    now = time.time() if now is None else now
-    health = card(runtime, address_)["health"]
-    return bool(health.get("stale")) and now - health.get("stale_at", 0) < STALE_S
-
-
-def check(runtime: Path, key: str, page: reading.Page, words: str = "") -> bool:
-    """One use checked and counted: same host after redirects, no wall, MIN_ROWS rows shaped like the
-    host's items (any rows while no shape is known), and for a search the words seen."""
-    shape = card(runtime, key)["shape"]
-    rows = [r for r in page.rows if str(r.get("link") or "").startswith("http")]
-    shaped = [r for r in rows if matches(r["link"], shape)] if shape else rows
-    said = not words or words.lower() in unquote(page.url).lower() or any(
-        words.lower() in str(r.get("title") or "").lower() for r in page.rows)
-    ok = key_of(page.url) == key and page.wall in ("", "sign_in_overlay") and len(shaped) >= MIN_ROWS and said
-    now = int(time.time())
-
-    def edit(stored: dict) -> None:
-        health = stored.setdefault("health", {"ok": 0, "fails": 0})
-        if ok:
-            health.update(ok=health.get("ok", 0) + 1, fails=0, last_ok=now, stale=False)
-            if not stored.get("shape"):
-                stored["shape"] = item_shape([r["link"] for r in rows], key)
-        elif page.wall in ("", "dead"):
-            # A wall is the site's choice, not a broken card: it has its own back-off.
-            health["fails"] = health.get("fails", 0) + 1
-            if health["fails"] >= STALE_AFTER:
-                health.update(stale=True, stale_at=now)
-    _change(runtime, key, edit)
-    return ok
-
-
-async def read_entry(runtime: Path, tab: Tab, entry: dict, words: str = "", *, screens: int = reading.WALK_SCREENS,
-                     background: bool = True) -> reading.Page:
-    """A hot list or a search read: a page through reader.js, a feed as its entries."""
-    url = address(entry, words)
-    if entry.get("kind") != "feed":
-        return await reading.read(tab, url, screens=screens, runtime=runtime, background=background)
-    if background and not await robots_allow(runtime, tab, url):
-        return reading.Page(url, wall="robots", evidence="robots.txt")
-    try:
-        answer = await tab.goto(url)
-        text = await tab.evaluate(_XML) if answer.status < 400 else ""
-    except Exception as exc:
-        return reading.Page(url, wall="error", evidence=" ".join(str(exc).split())[:EVIDENCE_MAX])
-    try:
-        # The tab has decoded the document already, whatever encoding it declares.
-        finds = await asyncio.to_thread(parse_feed, str(text or "").encode(), url,
-                                        content_type="application/xml; charset=utf-8")
-    except ValueError:
-        return reading.Page(tab.url, wall="error", evidence="not a feed")
-    rows = [{"link": f.item.url, "title": f.item.title, "author": f.item.author, "time": f.item.published,
-             "text": f.item.description[:300], "picture": f.picture} for f in finds]
-    return reading.Page(tab.url, kind="list", rows=rows, data={"kind": "list", "rows": rows})
-
-
-async def list_of(runtime: Path, tab: Tab, address_: str, intent: str, words: str = "", *,
-                  screens: int = reading.WALK_SCREENS) -> reading.Page:
-    """A host's hot list ("hot") or its search for `words` ("search"), read as a background visitor through
-    its card, learned first when the card has no entry, checked, and repaired once when the check fails. A
-    rendered hot list whose page declares a feed is read by the feed, and a hot list keeps no row older
-    than HORIZON_S."""
-    key = key_of(address_)
-    entry = _entry(runtime, key, intent)
-    if entry is None:
-        entry = await learn(runtime, tab, key, intent, words)
-        if entry is None:
-            # Nothing learned counts as a failed use: after STALE_AFTER in a row the host rests.
-            check(runtime, key, reading.Page(card(runtime, key)["home"]))
-            return reading.Page(card(runtime, key)["home"], wall="unknown", evidence="no entry")
-    page = await read_entry(runtime, tab, entry, words, screens=screens)
-    if intent == "hot" and entry.get("kind") != "feed" and not page.wall:
-        page = await _feed_first(runtime, tab, key, entry, page) or page
-    said = words if intent == "search" else ""
-    if not check(runtime, key, page, said) and page.wall in ("", "dead"):
-        logger.info("web: the %s entry of %s did not check out; learning it again", intent, key)
-        entry = await learn(runtime, tab, key, intent, words, failed=address(entry, words))
-        if entry is not None:
-            page = await read_entry(runtime, tab, entry, words, screens=screens)
-            check(runtime, key, page, said)
-    if intent == "hot":
-        page.rows = [row for row in page.rows if fresh(row)]
-    return page
-
-
-def _discovery(page: reading.Page) -> dict:
-    """Where reader.js found the site's search and feeds declared, and its navigation links."""
-    found = page.data.get("discovery")
-    return found if isinstance(found, dict) else {}
-
-
-def _feeds(page: reading.Page, key: str) -> list[str]:
-    """The feeds a page declares on its own host, a comments feed left out."""
-    return [u for u in _discovery(page).get("feeds") or [] if key_of(u) == key and "comment" not in u.lower()][:2]
-
-
-async def _feed_first(runtime: Path, tab: Tab, key: str, entry: dict, page: reading.Page) -> reading.Page | None:
-    """The feed a hot list's page declares, read in its place and put in its place on the card; None when the
-    page declares none that reads."""
-    for url in _feeds(page, key):
-        fed = await read_entry(runtime, tab, {"url": url, "kind": "feed"}, screens=0)
-        if fed.wall or len([r for r in fed.rows if r.get("link")]) < MIN_ROWS:
-            continue
-
-        def edit(stored: dict, url=url) -> None:
-            hot = stored.get("hot") or card(runtime, key)["hot"]
-            stored["hot"] = [{"url": url, "how": "rss", "kind": "feed"} if h.get("url") == entry.get("url") else h
-                             for h in hot]
-        _change(runtime, key, edit)
-        logger.info("web: %s declares a feed; its hot list is read from it", key)
-        return fed
-    return None
-
-
-def _entry(runtime: Path, key: str, intent: str) -> dict | None:
-    found = card(runtime, key)
-    if intent == "search":
-        return found["search"] or None
-    hot = found["hot"]
-    return random.choice(hot[:3]) if hot else None
-
-
-# ---------------------------------------------------------------- the ladder
-
-async def learn(runtime: Path, tab: Tab, key: str, intent: str, words: str = "", *,
-                failed: str = "") -> dict | None:
-    """Where `intent` lives on the host, learned from what its home page declares (a search checked with
-    `words`); the entry written to the card, or None. Never on a host whose home shows a wall."""
-    home = card(runtime, key)["home"]
-    page = await reading.read(tab, home, runtime=runtime, background=True)
-    if page.wall and page.wall != "sign_in_overlay":
-        return None
-    found = _discovery(page)
-    if intent == "search":
-        entry = await _search_rungs(runtime, tab, key, found, words)
-    else:
-        entry = await _hot_rungs(runtime, tab, key, page, found, failed)
-    if entry is None:
-        return None
-    entry["ok_at"] = int(time.time())
-
-    def edit(stored: dict) -> None:
-        if intent == "search":
-            stored["search"] = entry
-        else:
-            stored["hot"] = [entry, *[h for h in stored.get("hot") or [] if h.get("url") != entry["url"]][:2]]
-        stored.setdefault("health", {}).update(fails=0, stale=False)
-    _change(runtime, key, edit)
-    logger.info("web: learned the %s entry of %s (%s)", intent, key, entry["how"])
-    return entry
-
-
-def _origin(url: str) -> str:
-    """The scheme and host of an address, nothing after."""
-    return urlunsplit((*urlsplit(url)[:2], "", "", ""))
-
-
-def _template(raw: str, base: str) -> str:
-    """A search address with {q} for the words: OpenSearch's {searchTerms} or a SearchAction's named
-    placeholder becomes {q}, optional parameters ({name?}) are dropped."""
-    url = urlsplit(raw if "://" in raw else _origin(base) + raw)
-    query = [(k, v) for k, v in parse_qsl(url.query, keep_blank_values=True) if not re.fullmatch(r"\{[^}]*\?\}", v)]
-    path = _WORDS_SLOT.sub("{q}", url.path)
-    query = [(k, _WORDS_SLOT.sub("{q}", v)) for k, v in query]
-    text = urlunsplit((url.scheme, url.netloc, path, urlencode(query, safe="{}"), ""))
-    return text if "{q}" in text and not re.search(r"\{(?!q\})", text) else ""
-
-
-async def _try_search(runtime: Path, tab: Tab, key: str, template: str, words: str, how: str) -> dict | None:
-    """A search template kept when the search for `words` stays on the host, shows no wall and lists something."""
-    if not template or key_of(template) != key:
-        return None
-    entry = {"template": template, "how": how}
-    page = await reading.read(tab, address(entry, words), runtime=runtime, background=True)
-    return entry if not page.wall and key_of(page.url) == key and any(r.get("link") for r in page.rows) else None
-
-
-async def _search_rungs(runtime: Path, tab: Tab, key: str, found: dict, words: str) -> dict | None:
-    base = tab.url
-    for link in (found.get("opensearch") or [])[:2]:
-        try:
-            await tab.goto(link)
-            root = ElementTree.fromstring(str(await tab.evaluate(_XML) or "").encode("utf-8"))
-        except (TabError, ElementTree.ParseError):
-            continue
-        for node in root.iter():
-            if node.tag.rsplit("}", 1)[-1] == "Url" and "html" in (node.get("type") or "") and node.get("template"):
-                entry = await _try_search(runtime, tab, key, _template(node.get("template"), link), words, "opensearch")
-                if entry:
-                    return entry
-    for raw in (found.get("searchaction") or [])[:2]:
-        entry = await _try_search(runtime, tab, key, _template(raw, base), words, "searchaction")
-        if entry:
-            return entry
-    for form in (found.get("forms") or [])[:2]:
-        query = urlencode([(form["input"], "{q}")] + [tuple(h) for h in form.get("hidden") or []], safe="{}")
-        entry = await _try_search(runtime, tab, key, _template(form["action"].split("?")[0] + "?" + query, base),
-                                  words, "form")
-        if entry:
-            return entry
-    return None
-
-
-async def _hot_rungs(runtime: Path, tab: Tab, key: str, home: reading.Page, found: dict,
-                     failed: str) -> dict | None:
-    for url in _feeds(home, key):
-        if url == failed:
-            continue
-        entry = await _try_hot(runtime, tab, key, {"url": url, "how": "rss", "kind": "feed"})
-        if entry:
-            return entry
-    for url in [link["href"] for link in found.get("nav") or [] if _HOT_PATH.search(urlsplit(link["href"]).path)][:4]:
-        if url == failed or key_of(url) != key:
-            continue
-        entry = await _try_hot(runtime, tab, key, {"url": url, "how": "nav_link", "kind": "page"})
-        if entry:
-            return entry
-    # A home page that is itself a long list is a hot list.
-    rows = [r for r in home.rows if r.get("link")]
-    if home.url != failed and home.kind == "list" and len(rows) >= HOT_ROWS:
-        return {"url": home.url, "how": "home", "kind": "page", "rows": len(rows),
-                "shape": item_shape([r["link"] for r in rows], key)}
-    origin = _origin(home.url)
-    for url in [origin + path for path in USUAL_PATHS[:3]]:
-        if url == failed:
-            continue
-        entry = await _try_hot(runtime, tab, key, {"url": url, "how": "rss", "kind": "feed"})
-        if entry:
-            return entry
-    return None
-
-
-async def _try_hot(runtime: Path, tab: Tab, key: str, entry: dict) -> dict | None:
-    page = await read_entry(runtime, tab, entry, screens=0)
-    rows = [r for r in page.rows if r.get("link")]
-    if page.wall or page.kind != "list" or len(rows) < HOT_ROWS:
-        return None
-    shape = item_shape([r["link"] for r in rows], key)
-    if shape:
-        def edit(stored: dict) -> None:
-            stored["shape"] = shape
-        _change(runtime, key, edit)
-    return {**entry, "rows": len(rows)}
-
-
-# ---------------------------------------------------------------- where walks may go
-
-def walk_hosts(runtime: Path, intent: str, now: float | None = None, keys: list | None = None) -> list[dict]:
-    """The cards a walk may read `intent` from now: seeded or learned hosts (or only `keys`) that walk, have
-    that entry, are reachable, not resting, not behind a wall in their back-off and not kept off it by
-    robots.txt."""
-    now = time.time() if now is None else now
-    out = []
-    for key in keys or list(dict.fromkeys(list(seeds()) + list(load(runtime)))):
-        found = card(runtime, key)
-        if not found["walk"] or rested(runtime, key, now) or not situation.walkable(runtime, key, now):
-            continue
-        entry = found["search"] if intent == "search" else (found["hot"][0] if found["hot"] else None)
-        spot = address(entry, "x") if entry else found["home"]
-        if held(runtime, spot, "signed_out", now) or held(runtime, found["home"], "signed_out", now):
-            continue
-        # A robots.txt read this week that keeps Mibo off the entry: no slot spent on it.
-        known = (found["policy"].get("robots_txt") or {}).get(urlsplit(spot).hostname or "")
-        if known and now - known["at"] < ROBOTS_S and not robots_says("\n".join(known["lines"]), spot):
-            continue
-        # A walk's list slot goes only to a host that has this entry: one with none would spend the slot
-        # learning it (its home read and the rungs) and come back with nothing.
-        if not entry:
-            continue
-        out.append(found)
-    return out

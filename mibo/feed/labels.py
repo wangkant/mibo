@@ -2,7 +2,7 @@
 
 After each sources round, one batched call files the ranking's best unseen finds not labelled yet, and the
 person's words it has not read (the topics they typed on the first run, the likes and the topics they said no to
-in the chat, the walk words), into the subjects of subjects.py: zero-shot classification into a fixed taxonomy
+in the chat, the search words), into the subjects of subjects.py: zero-shot classification into a fixed taxonomy
 with a JSON answer, as an LLM is used to tag content against the IAB Content Taxonomy. A find's subjects go to
 the library (Item.subjects, main first), a word's to the profile beside the word itself
 (profile.said_subjects), so a forget takes both. The ranking only reads what was written.

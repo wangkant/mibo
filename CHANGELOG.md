@@ -23,6 +23,10 @@ It is kept in English; the README describes the app in all ten interface languag
 - Gemini models from version 5 on are no longer taken to always think or to need thought signatures, since Google's page states this for Gemini 3 and 4 only; a newer generation is handled as such once its own entry is added.
 - Two addresses are the same site only when the public suffix list says so. Pages of different owners under a shared domain (alice.github.io and bob.github.io) are now separate sites: a signed-in read of one cannot open the other, signing out of one keeps the other's cookies, and each has its own read pace and daily count. Names under a second level the list does not hold as a suffix (alice.co.ch and bob.co.ch), which an earlier guess kept apart, are one site, as they are to a browser. A platform's other domains (youtu.be, b23.tv) count as that platform, so signing out of youtube.com also clears youtu.be.
 
+### Removed
+
+- Background browsing (earlier called walks or going out), in which the character went out by itself a few times a day to read public sites and brought back what it found, is gone, with everything that started or showed it: the pet leaving and coming back, “Browse a topic” on the pet's dial and in the chat's “+” menu, the character's offer to look something up later, the status line while it was out, its row in model usage and its settings. Recommendations still come from the sources the app reads, the signed-in sites you allow to be browsed in the background, and the pages read in the chat. Old settings, finds and usage records still load, and nothing on disk is deleted.
+
 ### Fixed
 
 - A model service that had refused the switch that turns thinking off no longer fails every later request that

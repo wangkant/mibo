@@ -48,7 +48,7 @@ def make(folder: Path) -> Path:
     (runtime / "desktop").mkdir(parents=True, exist_ok=True)
     from mibo.store import settingsfile
     settingsfile.write(home, {"LLM_MODEL": "stub", "LLM_BASE_URL": "http://127.0.0.1:9/v1", "PERSONA_NAME": "Mibo",
-                              "AGENT_LANG": "en", "ROAM_ENABLED": "false", "UPDATE_CHECK_ENABLED": "false"})
+                              "AGENT_LANG": "en", "UPDATE_CHECK_ENABLED": "false"})
     now = time.time()
     items = []
     for n in range(ITEMS):
@@ -60,12 +60,12 @@ def make(folder: Path) -> Path:
                 "description": " ".join(rng.choice(WORDS) for _ in range(40)),
                 "text": " ".join(rng.choice(WORDS) for _ in range(500)) if long else "",
                 "embed": "", "picture": f"{_id(url)}.jpg", "seen_at": int(now - (ITEMS - n) / ITEMS * 365 * DAY),
-                "outing": "", "why": "", "fits": rng.random() < 0.1, "told": False,
+                "why": "", "fits": rng.random() < 0.1, "told": False,
                 "state": "kept" if n % 17 == 0 else "dismissed" if n % 23 == 0 else "", "id": _id(url),
                 "source": SOURCES[n % len(SOURCES)] if n % 5 else "", "love": rng.choice((-1, 1, 2)),
-                "tags": ["tech"], "judged": True, "via": "browsed" if n % 10 == 0 else "", "wonder": ""}
+                "tags": ["tech"], "judged": True, "via": "browsed" if n % 10 == 0 else ""}
         items.append(item)
-    # A thing changed after it came is a second line until the next compaction, as the walks and reactions wrote.
+    # A thing changed after it came is a second line until the next compaction, as the sources and reactions wrote.
     lines = [json.dumps(i, ensure_ascii=False) for i in items]
     lines += [json.dumps(dict(i, love=3), ensure_ascii=False) for i in items[-400:]]
     (runtime / "library" / "items.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")

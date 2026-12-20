@@ -1,6 +1,6 @@
 """The profile panel: what the character knows of its owner, for the owner to read and edit.
 
-`GET /api/profile` is the texts, the source leans, the walk words, the pinned
+`GET /api/profile` is the texts, the source leans, the search words, the pinned
 lines and the hard rules, the sources a lean may name, and the character's
 model calls per month. `POST /api/profile` takes the owner's edits; a changed
 text asks for a rewrite at once, so a "not this" becomes a rule. `POST

@@ -11,7 +11,6 @@ import secrets
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
@@ -1138,15 +1137,6 @@ class Workspace(ChatFinds):
             self._append([{"role": "assistant", "text": text, "remark": True}])
             self._save_chat()
         return True
-
-    async def tell_finds(self, line: Callable[[], str], items: list) -> None:
-        """A line of the app's own into the main chat, then the finds it brought as cards; waits for a turn under
-        way. `line` is worded once the lock is held, in the language set by then."""
-        async with self._chat_lock:
-            self._append([{"role": "assistant", "text": line(), "remark": True}])
-            self._save_chat()
-            if items:
-                await self.share(items, {})
 
     def close(self) -> None:
         with self.setup_lock:

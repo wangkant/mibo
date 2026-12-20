@@ -2,8 +2,9 @@
 
 `<runtime>/profile.json` holds the owner text (likes, habits, situation), the
 character's own "things my owner showed me" note, a lean per catalogue source
-(-1..+1, applied to the draw by `situation.supply`) and a few walk search
-words. The character's core taste is its persona and is never rewritten here.
+(-1..+1, applied to the draw by `situation.supply`) and a few search words the
+sources rounds look for (`walk_words`, the stored file's name for them). The
+character's core taste is its persona and is never rewritten here.
 
 It starts from the picked topics, an optional free-text answer (which asks the
 model at once) and the owner notes, and is rewritten by one model call about
@@ -11,7 +12,7 @@ once a week. A line the owner edits is pinned and kept verbatim; a "not this"
 they write becomes a hard rule.
 
 What the person says in the chat about their tastes acts at once, in code, with
-their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_sources`), a like a prior and a walk
+their words kept: a dislike is a rule (`dislike`; of a kind of source, `dislike_sources`), a like a prior and a search
 word (`like`), a wish for short or for one form a term on length and kind
 (`form`), and how they want to be treated a pinned "manner" line (`manner`)
 that the pick, the pet's remarks and the judge read. A like said
@@ -66,8 +67,8 @@ AVOID_TOPIC = (-3.0, 100.0)
 LIKE_TOPIC = (1.5, 3.0)
 FORM_AGAINST = (-1.5, 10.0)
 LIKES_MAX, MANNER_MAX, SAID_LEN = 20, 8, 120
-# A like this short becomes a walk's search words (CJK carries about three times what Latin letters do).
-WALK_LEN, WALK_LEN_LATIN = 10, 30
+# A like this short becomes one of the search words (CJK carries about three times what Latin letters do).
+SEARCH_LEN, SEARCH_LEN_LATIN = 10, 30
 # What the person said in the chat asks for a rewrite at most this often.
 SAID_GAP_S = 3600
 # How often the character speaks on its own (remarks.py): "less" is what Settings › Privacy's switch and asking for
@@ -170,8 +171,8 @@ def class_applied(name: str) -> str:
     count = len(in_class(name))
     if count:
         return (f" Recommendations: applied now. The {count} sources the app reads that are {CLASS_NAMES[name]} come "
-                "far less; a find from anywhere else (a walk, a feed of their own) is not marked so and stays as it was.")
-    # Their words are in `told`, which every judging and picking of a find reads first (roam.knowing).
+                "far less; a find from anywhere else (a chat, a feed of their own) is not marked so and stays as it was.")
+    # Their words are in `told`, which every judging and picking of a find reads first (`knowing`).
     return (" Recommendations: counted from now. Their words are read each time a find is judged or picked, so finds of "
             "that kind come less; one may still come, since the app's own list of sources has no such kind to mark. "
             "Tell them fewer, not none.")
@@ -184,8 +185,8 @@ ABOUT = ("topic", "source", "kind", "length")
 MEDIA = person.MEDIA
 
 
-def _walk_len(word: str) -> int:
-    return WALK_LEN if CJK.search(word) else WALK_LEN_LATIN
+def _search_len(word: str) -> int:
+    return SEARCH_LEN if CJK.search(word) else SEARCH_LEN_LATIN
 
 
 def _said(runtime: Path, state: dict, now: float) -> None:
@@ -199,9 +200,9 @@ def _said(runtime: Path, state: dict, now: float) -> None:
 
 def like(runtime: Path, what: str, now: float, *, words: str = "", until: float | None = None) -> None:
     """A topic the person said they like (`words`: what they said): a prior the ranking reads at once
-    (LIKE_TOPIC) and, when short, a walk's search words. A rule against the same topic goes: they changed
+    (LIKE_TOPIC) and, when short, a search word. A rule against the same topic goes: they changed
     their mind. Said for now ("I want to see more F1 this week"), it is a wish that runs out at `until` (the end of
-    the last day the model gave for it), takes no walk word and leaves a lasting like of the same topic as it is."""
+    the last day the model gave for it), takes no search word and leaves a lasting like of the same topic as it is."""
     passing = until is not None
     topic = one_line(what)[:WORD_LEN]
     if not topic:
@@ -216,7 +217,7 @@ def like(runtime: Path, what: str, now: float, *, words: str = "", until: float 
     state["likes"] = [*likes, said][-LIKES_MAX:]
     state["rules"] = [r for r in state.get("rules") or []
                       if not (r.get("kind") == "topic" and str(r.get("topic")).casefold() == key)]
-    if not passing and len(topic) <= _walk_len(topic):
+    if not passing and len(topic) <= _search_len(topic):
         state["walk_words"] = ([topic] + [w for w in state.get("walk_words") or []
                                           if str(w).casefold() != key])[:WORDS_MAX]
     _said(runtime, state, now)
@@ -227,7 +228,7 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
     """Something the person said they do not want, `about` one of ABOUT. A topic is a rule the ranking obeys
     at once (AVOID_TOPIC); a source hides the catalogue sources of that name, or is a rule on the name where
     none has it; a kind (`media`: the one they do not want) or a length (`short`: whether it is the short things
-    they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any walk word
+    they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any search word
     holding it."""
     what = one_line(what)[:WORD_LEN]
     if not what:
@@ -251,7 +252,7 @@ def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = ""
     state["rules"] = ([r for r in state.get("rules") or []
                        if (r.get("kind"), r.get("key"), r.get("topic")) not in named] + new)[-RULES_MAX:]
     state["likes"] = [x for x in state.get("likes") or [] if str(x.get("topic")).casefold() != key]
-    # Nor a walk word inside it: walking for "anime" brings back the anime commentary they said no to.
+    # Nor a search word inside it: searching for "anime" brings the anime commentary they said no to.
     state["walk_words"] = [w for w in state.get("walk_words") or []
                            if key not in str(w).casefold() and str(w).casefold() not in key]
     _said(runtime, state, now)
@@ -432,22 +433,43 @@ def told(runtime: Path) -> list[str]:
     return lines
 
 
+def knowing(runtime: Path, now: float) -> str:
+    """The profile's text about the owner, what they told the character in the chat about their tastes (at
+    once, before any rewrite), what it came to like from them, and their situation today."""
+    known = load(runtime)
+
+    def block(title: str, text: str) -> str:
+        return f"{title}:\n" + (fence_user_data(text) if text.strip() else "(nothing yet)")
+
+    return "\n\n".join([block("Your notes about your owner", known["owner"]),
+                        block("What they told you in the chat about their tastes (this comes first)",
+                              "\n".join(f"- {line}" for line in told(runtime))),
+                        block("Things your owner showed you that you came to like", known["character_learned"]),
+                        "Their situation:\n" + (situation.notes(runtime, now) or "(unknown)")])
+
+
+def manner_block(runtime: Path) -> str:
+    """How the person asked to be treated, as a paragraph of a system prompt; "" when they said nothing."""
+    rule = manner_rule(runtime)
+    return rule + "\n\n" if rule else ""
+
+
 def unwanted(runtime: Path, words: str) -> bool:
     """Whether `words` hold a topic the person said they do not want."""
     words = str(words or "").casefold()
     return any(topic.casefold() in words for topic in avoided(runtime))
 
 
-def walk_topics(runtime: Path) -> list[str]:
-    """A walk's search words: the topics the person said they like, short enough, then the rewrite's walk
-    words; never one they said they do not want."""
-    words = [w for w in liked(runtime) if len(w) <= _walk_len(w)] + load(runtime, False)["walk_words"]
+def search_topics(runtime: Path) -> list[str]:
+    """The search words the sources rounds look for: the topics the person said they like, short enough, then
+    the rewrite's words; never one they said they do not want."""
+    words = [w for w in liked(runtime) if len(w) <= _search_len(w)] + load(runtime, False)["walk_words"]
     return [w for w in dict.fromkeys(words) if not unwanted(runtime, w)]
 
 
 def said_words(runtime: Path) -> list[str]:
     """The person's own words for what they like or do not want, as subjects.plain spells them: the topics they
-    typed on the first run, the likes and the topics they said no to in the chat, the walk words; none that is a
+    typed on the first run, the likes and the topics they said no to in the chat, the search words; none that is a
     subject's own name. What the model reads into subjects (labels.py)."""
     from mibo.feed import reactions as feed  # noqa: PLC0415 cycle
     known = load(runtime, False)
@@ -473,7 +495,7 @@ def read_words(runtime: Path, found: dict[str, list[str]]) -> None:
 
 
 class _Matcher:
-    """What a forget finds, read as a pattern's `search` (feed.forget_said, today.forget_wonders): one of the tokens,
+    """What a forget finds, read as a pattern's `search` (feed.forget_said, today.forget_lookups): one of the tokens,
     or most of a forgotten fact said again in other words, as a chat line is (person.forget_hit)."""
 
     def __init__(self, pattern: re.Pattern | None, texts: list[str]):
@@ -500,7 +522,7 @@ _SENTENCE = re.compile(r"(?<=[。！？!?；;])|(?<=\.)\s+")
 def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[str]:
     """Take out everything that holds one of `tokens` (the forgotten thing's content words; one character
     alone is too little to go by), or most of one of `texts` (a forgotten fact in other words, as a chat line
-    that says it again goes): likes, rules, the form wish, pinned and manner lines, walk words, the
+    that says it again goes): likes, rules, the form wish, pinned and manner lines, search words, the
     sentences of the owner text and of the free-text answer, the character's lines; and beyond this file,
     the person's words about finds in the feed and the search words a chat raised. What went, as it read,
     for the answer that names it."""
@@ -551,7 +573,7 @@ def forget(runtime: Path, tokens: list[str], texts: Iterable[str] = ()) -> list[
         _save(runtime, state)
         taste.fit(runtime, soon=True)
     feed.forget_said(runtime, match)
-    gone.extend(today.forget_wonders(runtime, match))
+    gone.extend(today.forget_lookups(runtime, match))
     return [g for g in dict.fromkeys(gone) if g]
 
 
@@ -754,10 +776,10 @@ def apply(runtime: Path, answer: str, state: dict) -> dict:
     own = [r for r in state.get("rules") or [] if r.get("by") in ("owner", "chat")]
     named = {(r.get("kind"), r.get("key"), r.get("topic")) for r in own}
     rules = own + [r for r in rules if (r.get("kind"), r.get("key"), r.get("topic")) not in named]
-    # The topics they said they like lead the walk words; nothing they said no to is one.
+    # The topics they said they like lead the search words; nothing they said no to is one.
     avoid = [r["topic"] for r in rules if r.get("kind") == "topic"]
     said = [w for w in (str(x["topic"]) for x in reversed(state.get("likes") or []) if not x.get("until"))
-            if len(w) <= _walk_len(w)]
+            if len(w) <= _search_len(w)]
     words = [w for w in dict.fromkeys(said + words) if not any(t in w.casefold() or w.casefold() in t for t in avoid)]
     state.update(owner=owner or state.get("owner", ""), character_learned=learned,
                  source_lean={k: max(-1.0, min(1.0, float(v))) for k, v in lean.items()
@@ -867,7 +889,7 @@ def _edit_texts(state: dict, current: dict, payload: dict) -> tuple[list[dict], 
 
 
 def _edit_tastes(runtime: Path, state: dict, current: dict, payload: dict, now: float) -> None:
-    """The likes, the form wish, the source leans and the walk words as the owner set them."""
+    """The likes, the form wish, the source leans and the search words as the owner set them."""
     if "likes" in payload:
         likes = payload["likes"]
         _check(isinstance(likes, list) and all(isinstance(t, str) for t in likes))

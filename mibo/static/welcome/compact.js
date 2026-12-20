@@ -118,7 +118,7 @@ window.paCompact = (() => {
 
   // Something given to the pet to go with a message (petbox.js): files dropped on the chat as a person drops
   // them, a link or words in the box; sent at once when `send` holds the words to send with it, else left
-  // for the person to write. `wonder`: "+"'s Browse a subject, its subject still to be written.
+  // for the person to write.
   async function take(given) {
     const root = await mainChat();
     if (!root) return;
@@ -140,19 +140,6 @@ window.paCompact = (() => {
     // Sent as Enter in the box sends, queued behind a reply on its way (chat.js).
     if (given.send)
       return input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    if (given.wonder) {
-      root.querySelector(".chat-attach").click();
-      for (let t = 0; t < 2000; t += 100) {
-        const entry = [...root.querySelectorAll(".plus-item")].find((node) => node.querySelector(".plus-label")?.textContent === paI18n.t("plus.wonder"));
-        if (entry) {
-          entry.click();
-          break;
-        }
-        await pause(100);
-      }
-      // Not offered (no model yet, or no walks): the menu goes again.
-      if (menuOut()) root.querySelector(".chat-attach").click();
-    }
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   }

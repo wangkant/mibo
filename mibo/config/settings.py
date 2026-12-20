@@ -3,7 +3,7 @@
 ``Agent`` has no parsing logic or defaults of its own; it copies these fields.
 
 * ``AgentSettings(...)``: literal defaults for the home's settings, the
-  environment for the operational knobs (the memory and roam limits). A tool
+  environment for the operational knobs (the memory limits). A tool
   or test gets the agent it configured, not one the surrounding home's
   settings configured.
 * ``AgentSettings.from_env()``: also reads the home's settings
@@ -16,7 +16,6 @@ warning.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field, fields
 
 from mibo.store.config_env import (
@@ -35,12 +34,6 @@ def _env(read):
     """A field whose default is ``read(None)`` (os.environ); ``from_env(env=...)``
     calls ``read(env)`` instead."""
     return field(default_factory=lambda: read(None), metadata={"env": read})
-
-
-def walk_time(value: str) -> str:
-    """`value` as "HH:MM" when it is a time of day, else ""."""
-    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", value or "")
-    return f"{int(match[1]):02d}:{match[2]}" if match else ""
 
 
 @dataclass
@@ -131,24 +124,6 @@ class AgentSettings:
     #: The same for a model that answered 429 and stated no Retry-After (one
     #: that did is skipped as long as it asked); LiteLLM's same 5 s.
     llm_rate_limit_cooldown_s: int = 5
-
-    # ---- walks (feed/roam.py) ----------------------------------------------------
-    #: Going out on its own as a signed-out visitor; it also needs a browser
-    #: and a model, and stays home without them.
-    roam_enabled: bool = _env(
-        lambda env: env_bool("ROAM_ENABLED", True, env=env))
-    roam_walks_a_day: int = _env(
-        lambda env: env_int("ROAM_WALKS_A_DAY", 3, minimum=0, maximum=6, env=env))
-    #: "HH:MM" local time before which the day's first walk of its own does not leave; "" for any time.
-    roam_at: str = _env(
-        lambda env: walk_time(env_str("ROAM_AT", "", strip=True, env=env)))
-    roam_gap_h: float = _env(
-        lambda env: env_float("ROAM_GAP_HOURS", 3.0, minimum=1.0, maximum=24.0, env=env))
-    #: Pages read in one walk at most; it reads at least 3.
-    roam_pages: int = _env(
-        lambda env: env_int("ROAM_PAGES_PER_WALK", 8, minimum=3, maximum=12, env=env))
-    roam_site_pages_a_day: int = _env(
-        lambda env: env_int("ROAM_SITE_PAGES_A_DAY", 30, minimum=1, maximum=60, env=env))
 
     def __post_init__(self) -> None:
         self.base_url = self.base_url.rstrip("/")

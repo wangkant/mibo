@@ -1,6 +1,6 @@
-"""The platforms the app knows (mibo/web/platforms.py): one key per platform shared with the walks' seeds and the
+"""The platforms the app knows (mibo/web/platforms.py): one key per platform shared with the sites' seeds and the
 sign-in hints, every source of the catalogue on a known platform, a platform read without signing in only where a
-source or a walkable hot list reads it, and a reader's own platforms offered first."""
+source or a seeded hot list reads it, and a reader's own platforms offered first."""
 from __future__ import annotations
 
 import json
@@ -30,9 +30,9 @@ def test_every_source_is_on_a_known_platform_and_an_open_platform_is_read_withou
     assert [key for key in carried if not platforms.known(key)] == []
     assert sources["bili-hot"].platform == "bilibili.com" and sources["youtube-science"].platform == "youtube.com"
     assert sources["tieba-hot"].platform == "baidu.com" and sources["bbc-world"].platform == ""
-    walked = {key for key, seed in SEEDS.items() if seed.get("walk", True) and seed.get("hot")}
+    listed = {key for key, seed in SEEDS.items() if seed.get("hot")}
     assert [p.key for p in platforms.PLATFORMS.values() if p.reach == platforms.OPEN
-            and p.key not in carried | walked] == []
+            and p.key not in carried | listed] == []
 
 
 def test_a_reader_is_offered_their_regions_and_languages_platforms_first_and_none_they_cannot_read():

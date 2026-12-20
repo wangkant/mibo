@@ -62,14 +62,12 @@ PROBE_AGAIN_S = 300
 # Opened or liked things in one language before it counts as one the person reads.
 OPENS_FOR_LANG = 3
 # Supply terms: a source local to the current region, to the home region, to another one; a lean's scale;
-# a source or walk site of a platform the person connected.
+# a source of a platform the person connected.
 HERE, HOME, ELSEWHERE, LEAN, ACCOUNT = 1.0, 0.5, -1.0, 0.7, 0.5
 UNREAD_LANG = (-2.0, 2.0)
 
 # Transport errors that say the host could not be reached; a slow, refusing or moved site is not one.
 COUNTED = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadError)
-# Chromium's words for the same, from a walk's navigation.
-_NAV_FAILED = re.compile(r"net::ERR_(?:CONNECTION_[A-Z_]+|NAME_NOT_RESOLVED|TIMED_OUT|ADDRESS_UNREACHABLE)")
 # Names that stand for one platform: a player or short link counts as the site.
 _SAME = {"youtube-nocookie.com": "youtube.com", "youtu.be": "youtube.com", "b23.tv": "bilibili.com",
          "iesdouyin.com": "douyin.com"}
@@ -77,9 +75,9 @@ _SAME = {"youtube-nocookie.com": "youtube.com", "youtu.be": "youtube.com", "b23.
 # domain (alice.github.io, a vercel.app or pages.dev deployment) is a site of its own.
 SUFFIXES = PACKAGE_DIR / "web" / "public_suffix_list.dat"
 _SCHEMED = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
-# The person's accounts that say which catalogue sources and walk sites are theirs.
-PLATFORMS = {"youtube": (("youtube-",), "YouTube"), "bilibili": (("bili-", "bilibili-"), "Bilibili"),
-             "zhihu": (("zhihu-",), ""), "weibo": (("weibo-",), ""), "github": (("gh-", "github-"), "")}
+# The person's accounts that say which catalogue sources are theirs, by the key prefixes of those sources.
+PLATFORMS = {"youtube": ("youtube-",), "bilibili": ("bili-", "bilibili-"), "zhihu": ("zhihu-",), "weibo": ("weibo-",),
+             "github": ("gh-", "github-")}
 # Time zones that name one country (IANA, and Windows ids); "China Standard Time" covers Hong Kong too, so it is not here.
 _ZONES = {"Asia/Shanghai": "CN", "Asia/Tokyo": "JP", "Asia/Seoul": "KR", "Asia/Taipei": "TW",
           "Asia/Hong_Kong": "HK", "Europe/Moscow": "RU", "America/Sao_Paulo": "BR", "Europe/Madrid": "ES",
@@ -314,24 +312,6 @@ def record(runtime: Path, host: str, ok: bool, now: float | None = None) -> None
     _edit_host(runtime, site, edit)
 
 
-def record_wall(runtime: Path, host: str, wall: bool, now: float | None = None) -> None:
-    """A walk's list showed a login or verification wall to visitors (or did not)."""
-    site, now = site_of(host), time.time() if now is None else now
-
-    def edit(row: dict) -> bool | None:
-        if bool(row["wall_at"]) == wall:
-            return False
-        row["wall_at"] = now if wall else 0.0
-        return None
-
-    _edit_host(runtime, site, edit)
-
-
-def navigation_failed(error: BaseException) -> bool:
-    """Whether a browser navigation error says the host could not be reached."""
-    return bool(_NAV_FAILED.search(str(error)))
-
-
 def gate(runtime: Path, key: str | None = None, host: str | None = None) -> bool:
     """True when a source key may be read (it is not blocked, or is due a retry) and a host's things may be
     shown (it is not down). A host the record has never seen is allowed."""
@@ -341,19 +321,6 @@ def gate(runtime: Path, key: str | None = None, host: str | None = None) -> bool
         from mibo.feed.sources import weights  # noqa: PLC0415 up
         return weights.open_to(weights.row(runtime, key), time.time(), retry_s(runtime))
     return True
-
-
-def walkable(runtime: Path, host: str, now: float | None = None) -> bool:
-    """Whether a walk may go to `host` now: it is up or due a retry, and showed no wall in the last RETRY_S."""
-    now = time.time() if now is None else now
-    row = _host(db.at(runtime), site_of(host))
-    if not row:
-        return True
-    if row["mode"]:
-        return row["mode"] == "always"
-    if row["wall_at"] and now - row["wall_at"] < RETRY_S:
-        return False
-    return _up(row) or now - row["fail_at"] >= retry_s(runtime)
 
 
 def down_hosts(runtime: Path) -> list[str]:
@@ -446,7 +413,7 @@ async def probe(runtime: Path, lang: str = "") -> None:
 
 async def retry_down(runtime: Path, now: float | None = None) -> None:
     """Each round: the down hosts due a retry (RETRY_S after their last failure, every round with the VPN
-    switch on) tried again, so one no source or walk asks for, such as a first-start probe host, comes
+    switch on) tried again, so one no source asks for, such as a first-start probe host, comes
     back too. A host the person set to always or never is left alone."""
     now = time.time() if now is None else now
     wait = retry_s(runtime)
@@ -567,7 +534,7 @@ def _opened_languages(runtime: Path) -> set[str]:
 
 
 def _accounts(runtime: Path) -> list[str]:
-    """The person's connected accounts on platforms some sources or walk sites belong to."""
+    """The person's connected accounts on platforms some sources belong to."""
     found = []
     for key in PLATFORMS:
         try:
@@ -646,7 +613,7 @@ def supplier(runtime: Path) -> Callable[[Any], float]:
     from mibo.feed import profile  # noqa: PLC0415 up
     region, home = value(runtime, "region"), value(runtime, "home")
     lean = profile.load(runtime)["source_lean"]
-    prefixes = tuple(p for key in value(runtime, "accounts") if key in PLATFORMS for p in PLATFORMS[key][0])
+    prefixes = tuple(p for key in value(runtime, "accounts") if key in PLATFORMS for p in PLATFORMS[key])
 
     def supply_of(source) -> float:
         term = 0.0
@@ -663,16 +630,6 @@ def supplier(runtime: Path) -> Callable[[Any], float]:
 def supply(runtime: Path, source) -> float:
     """The log-weight the person's situation adds to a source in the draw."""
     return supplier(runtime)(source)
-
-
-def walk_prior(runtime: Path, site: str, region: str = "") -> float:
-    """What the situation adds to a walk site whose platform is of `region` ("" for the whole world's): +1
-    for one of the person's region, or a world platform outside mainland China; and ACCOUNT for a platform
-    the person connected."""
-    here = value(runtime, "region")
-    term = 1.0 if (region == here if region else here != "CN") else 0.0
-    names = {PLATFORMS[k][1] for k in value(runtime, "accounts") if k in PLATFORMS}
-    return term + (ACCOUNT if site in names else 0.0)
 
 
 def priors(runtime: Path) -> dict[str, tuple[float, float]]:

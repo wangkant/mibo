@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 
-# A browser test that skips fails instead: every runner below has a browser for the walks' tests.
+# A browser test that skips fails instead: every runner below has a browser for the rendered-read and interface tests.
 env:
   MIBO_REQUIRE_BROWSER: "1"
 
@@ -50,9 +50,9 @@ jobs:
       # pytest and ruff come from the dev extra, where their versions are written once.
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
-      # The arm64 image has no Chrome, so the walks' tests use Playwright's Chromium there. Its sandbox needs the
+      # The arm64 image has no Chrome, so the browser tests use Playwright's Chromium there. Its sandbox needs the
       # user namespaces Ubuntu 24.04's AppArmor holds back from programs without a profile of their own.
-      - name: A browser for the walks' tests (arm64 Linux)
+      - name: A browser for the browser tests (arm64 Linux)
         if: matrix.os == 'ubuntu-24.04-arm'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

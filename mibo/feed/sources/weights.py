@@ -12,7 +12,7 @@ fifth goes to sources read least, so the feed does not narrow to what it
 already knows.
 
 This module imports nothing from the rest of the package but db: the
-feed ranks by the same learning and is itself imported by the walks.
+feed ranks by the same learning.
 """
 from __future__ import annotations
 

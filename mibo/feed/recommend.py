@@ -36,7 +36,7 @@ from functools import cached_property
 
 from mibo.feed import life, profile, subjects, taste
 from mibo.feed import reactions as feed
-from mibo.feed.roam import knowing, manner
+from mibo.feed.profile import knowing, manner_block
 from mibo.model import drafting
 from mibo.model.answer import first_object
 from mibo.store import db
@@ -62,7 +62,7 @@ _SYSTEM = """You are {name}. This is your persona:
 <<<
 {persona}
 >>>
-You live on your person's computer desktop and now and then bring them one thing you found on your walks. Below are a few you found, in no order; pick the one that is most for them right now, and tell them in one sentence why this one is for them.
+You live on your person's computer desktop and now and then bring them one thing you found in your reading. Below are a few you found, in no order; pick the one that is most for them right now, and tell them in one sentence why this one is for them.
 
 - Answer JSON only: {{"id": "<the id of the thing you picked>", "line": "<your sentence on the thing>", "tie": "<a short clause that links it to them, or empty>", "from": "<what the tie rests on, or empty>"}}
 - line and tie in {language} whatever language the thing is in, in your own voice as the persona describes it, said as you would say it aloud to them, together at most {limit} characters.
@@ -180,7 +180,7 @@ def prompt(runtime, name: str, persona: str, lang: str, topics: list[str], rows:
     # How they asked to be treated goes after the format: their words are theirs, braces and all.
     system = (_SYSTEM.format(name=name, persona=persona[:1500], limit=limit(lang),
                              language=drafting.LANGUAGE_NAMES.get(lang, "English"))
-              + manner(runtime) + UNTRUSTED_INPUT_RULES)
+              + manner_block(runtime) + UNTRUSTED_INPUT_RULES)
     # In another order each time: a model leans to the first of a list (Hou et al. 2024).
     mixed = random.Random(int(now)).sample(rows, len(rows))
     things = "\n\n".join(
@@ -315,7 +315,7 @@ class Why:
             reason = words["tookSubject"].format(how=words["how"][self.record.how(fact["ref"])], title=word, topic=topic)
         else:
             reason = words["kept"][kind].format(name=name, words=word, title=word, topic=topic)
-        chip, named, key = {"wonder": ("wonder", word, ""), "mentioned": ("mentioned", word, ""),
+        chip, named, key = {"mentioned": ("mentioned", word, ""),
                             "like": ("said", word, "like:" + word.casefold()),
                             "memory": ("memory", word, "subj:" + own if own else ""),
                             "took": ("about", topic, "subj:" + own), "read": ("read", word, "subj:" + own)}[kind]
@@ -491,7 +491,7 @@ You kept a few things you found for your person to look at when they choose. Eac
 # Each kind of fact (foryou.ORDER) as the prompt says it. A find kept on something remembered of them is not
 # asked about and keeps the catalog's sentence: told only the subject of what is remembered, the model made up
 # what was said (both answers of the evaluation with stand-in models, 2026-12-03).
-_FACTS = {"wonder": "they asked you to look into `word`", "mentioned": "they used `word` in a chat with you",
+_FACTS = {"mentioned": "they used `word` in a chat with you",
           "like": "they told you they like `word`", "took": "they {how} an earlier find of yours titled `word`",
           "read": "they read a page titled `word` in the app's browser"}
 SAY_KINDS = frozenset(_FACTS)
@@ -526,7 +526,7 @@ def say_prompt(runtime, name: str, persona: str, lang: str, rows: list[dict]) ->
     """The call that words a sentence for each of `rows` (`say_rows`)."""
     system = (_SAY.format(name=name, persona=persona[:1500], limit=limit(lang),
                           language=drafting.LANGUAGE_NAMES.get(lang, "English"))
-              + manner(runtime) + UNTRUSTED_INPUT_RULES)
+              + manner_block(runtime) + UNTRUSTED_INPUT_RULES)
     things = "\n\n".join(
         f"id: {row['id']}\ntitle: {row['title']}\nsite: {row['site']}\nfact: {row['fact']}\nword: {row['word']}"
         + (f"\nsummary: {row['text']}" if row["text"] else "") for row in rows)

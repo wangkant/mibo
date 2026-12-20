@@ -63,7 +63,7 @@ def test_the_dials_buttons_lie_inside_the_window_part_that_takes_the_pointer_and
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return {name: button.className, box: [x, y, w, h], hit: button.contains(hit)};
     })""")
-    assert len(buttons) == 7
+    assert len(buttons) == 6
     outside = [b["name"] for b in buttons
                if b["box"][0] < x or b["box"][1] < y or b["box"][0] + b["box"][2] > x + wide or b["box"][1] + b["box"][3] > y + high]
     assert outside == [] and all(b["hit"] for b in buttons)

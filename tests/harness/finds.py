@@ -34,8 +34,8 @@ class Shelf:
     def add(self, title: str, *, site: str = "shore.example", kind: str = "article", text: str = "",
             length: int | None = None, hours_ago: float = 1.0, source: str = "", love: int = -1,
             subjects: tuple = ()) -> Item:
-        """A find the walks or a source brought `hours_ago`, with its cover kept (so nothing fetches one); a
-        video carries a listed player. `subjects`: what the model's labelling said it is about (feed/labels.py); a
+        """A find `source` brought `hours_ago` (none for a find no source brought), with its cover kept (so nothing
+        fetches one); a video carries a listed player. `subjects`: what the model's labelling said it is about (feed/labels.py); a
         find without them is one the model has not read yet."""
         self._count += 1
         number = f"{self._count:011d}"

@@ -64,8 +64,8 @@ from mibo.window import autostart
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
 # page's own files (setup.js and its sections, chat.js).
 PANELS = ("runtime", "desk", "tuning", "detect", "signin", "feedpage", "sources", "look", "profile", "quiet", "remarks",
-          "browser", "vrm", "compose", "links", "modelbar", "signins", "tools", "pet", "schedule", "walks",
-          "search", "agents", "suggest")
+          "browser", "vrm", "compose", "links", "modelbar", "signins", "tools", "pet", "schedule", "search",
+          "agents", "suggest")
 # The import map in pet.html and app.html, byte for byte: where vrmview.js and the vendored three-vrm find the bare
 # `three` their imports name (NOTICE), so the vendored files stay as released. Allowed in the CSP by its hash
 # (CSP Level 3, hash-source), which allows that text and nothing else.
@@ -131,7 +131,7 @@ async def _body(request: Request, limit: int = MAX_BODY) -> dict:
 def _lifespan(workspace: Workspace):
     @asynccontextmanager
     async def lifespan(app):
-        # The character, with its own loops: its memory, its walks, the follow-up of a plan.
+        # The character, with its own loops: its memory, the visitor browser, the follow-up of a plan.
         await workspace.character.start()
         # The saved model measured once when nothing is kept for it, before the first reply (engine/loop.py waits for it).
         modelbar.check_at_start(workspace)

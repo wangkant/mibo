@@ -282,7 +282,7 @@ def _part(args: dict) -> tuple[int, str]:
 
 class WebSearch:
     """The search back end the agent holds as `agent.web`. The runtime folder and the chat's language are asked for
-    at each search: the walks' library is set after the agent is built, and the person may change the language."""
+    at each search: the runtime folder follows the home (paths.runtime_of), and the person may change the language."""
 
     def __init__(self, runtime: Callable[[], Path], lang: Callable[[], str]):
         self._runtime = runtime

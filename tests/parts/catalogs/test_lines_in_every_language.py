@@ -9,10 +9,8 @@ import re
 
 import pytest
 
-from mibo.config.settings import AgentSettings
 from mibo.engine import schedule_tool
 from mibo.feed import reactions as feed
-from mibo.feed import roam as roam_mod
 from mibo.feed import subjects
 from mibo.model.drafting import LANGUAGE_NAMES
 from mibo.safety import answered, cardwait
@@ -142,18 +140,3 @@ def test_a_video_site_is_named_as_its_brand_is_written_for_the_reader(monkeypatc
     assert pagefacts.site_name("https://www.iesdouyin.com/share/video/1") == douyin
     assert pagefacts.site_name("https://b23.tv/abc") == bilibili
     assert pagefacts.site_name("https://www.example.org/a") == "example.org"
-
-
-class _Agent:
-    def __init__(self, lang: str) -> None:
-        self.settings = AgentSettings(api_key="k", roam_enabled=True)
-        self.agent_lang = self.chat_lang = lang
-
-
-@pytest.mark.parametrize("lang", ["ja", "ru"])
-def test_a_walk_with_no_topic_searches_an_offered_subject_named_in_the_readers_language(tmp_path, lang):
-    walker = roam_mod.Roam(_Agent(lang), home=tmp_path / "home", runtime=tmp_path / "runtime")
-    plan = walker._plan()
-    words = {words for _, _, intent, words in plan.sources if intent in ("web", "search")}
-    offered = {subjects.name(k, lang) for key in subjects.OFFERED for k in subjects.under(key)}
-    assert plan.topic == "" and len(words) == 1 and words <= offered

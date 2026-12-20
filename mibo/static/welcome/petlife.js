@@ -137,8 +137,7 @@ function petQuiet(on) {
 }
 document.addEventListener("visibilitychange", settle);
 
-// ---- what the character is doing, as the service tells it: leaving for a
-// walk and coming back are acted out.
+// ---- what the character is doing, as the service tells it.
 async function loadHome() {
   let state = "home";
   try {
@@ -153,16 +152,8 @@ async function loadHome() {
     // The service is not answering: it stays as it is at home.
   }
   showKept();
-  const was = pet.dataset.state;
-  if (state === was) return;
-  const here = pose === "standing" && !hushed && !carry;
-  if (state === "out" && here) await play("leave");
-  const back = was === "out" && here;
-  // Back from a walk, it comes in from outside its window; back while it was not to be seen, it is just there.
-  if (back) actor.style.opacity = "0";
-  else if (was === "out") actor.style.transform = actor.style.opacity = "";
+  if (state === pet.dataset.state) return;
   pet.dataset.state = state;
-  if (back) play("back");
   if (!scene) rested(400);
   liveOn();
 }

@@ -31,6 +31,7 @@ from mibo.engine.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_
 from mibo.feed import today
 from mibo.model import context, turnctx
 from mibo.recall import memtool, pastchats, person, personview
+from mibo.store import paths
 from mibo.store.library import Item, Library
 from mibo.text.channels import chat_key
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN
@@ -406,15 +407,15 @@ def test_a_second_compact_now_after_a_failed_one_says_it_cut_the_turns_without_a
     assert pastchats.NAME in app.get("/api/chat/history").json()["summary"]["text"]
 
 
-def test_the_day_block_takes_no_more_than_the_tokens_it_is_given_when_its_titles_carry_markup(tmp_path):
+def test_the_day_block_takes_no_more_than_the_tokens_it_is_given_when_its_titles_carry_markup():
     # Titles, addresses and excerpts with &, < and >, which the block escapes where it places them.
-    library = Library(tmp_path / "runtime")
+    library = Library(paths.runtime_dir())
     now = time.time()
     for n in range(30):
         library.add(Item(url=f"https://lab.example/notes?a=1&b=2&n={n}", site="lab.example", kind="article",
                          title=f"R&D <b>&</b> Q&A & <notes> {n}", description="A & B <i>&</i> " * 20,
                          picture="cover.jpg", seen_at=int(now - 3600 - n)))
-    day = today.Day(SimpleNamespace(roam=SimpleNamespace(library=library), agent_lang="en", dm_history={},
+    day = today.Day(SimpleNamespace(agent_lang="en", dm_history={},
                                     vectors=SimpleNamespace(query=lambda text: None)), "R&D Q&A notes", now)
     assert day.found
     for budget in range(int(day.least) + 20, 3000, 37):

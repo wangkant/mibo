@@ -107,14 +107,6 @@ class Settings(BaseModel):
     VISION_BASE_URL: str | None = Field(None, description="The vision model's endpoint; it has no default")
     VISION_MAX_IMAGE_BYTES: int | None = Field(None, description="The largest picture accepted, in bytes. Blank = 5000000")
 
-    # ---- walks --------------------------------------------------------------------------------------
-    ROAM_ENABLED: bool | None = Field(None, description="The character goes out on its own as a visitor. Blank = true")
-    ROAM_WALKS_A_DAY: int | None = Field(None, description="Walks a day it starts itself, 0 to 6. Blank = 3")
-    ROAM_AT: str | None = Field(None, description="HH:MM before which the day's first walk does not leave")
-    ROAM_GAP_HOURS: float | None = Field(None, description="Least hours between two walks, 1 to 24. Blank = 3")
-    ROAM_PAGES_PER_WALK: int | None = Field(None, description="Most pages read in one walk, 3 to 12. Blank = 8")
-    ROAM_SITE_PAGES_A_DAY: int | None = Field(None, description="Most pages a day on one site, 1 to 60. Blank = 30")
-
     # ---- retrieval by meaning -----------------------------------------------------------------------
     EMBEDDING_MODEL: str | None = Field(None, description=(
         "An OpenAI-compatible /embeddings model; blank turns retrieval by meaning off"))
@@ -123,8 +115,10 @@ class Settings(BaseModel):
 
 
 FIELDS = frozenset(Settings.model_fields)
-#: Settings that did nothing and are gone: never reported as unknown, and dropped from the file on its next write.
-RETIRED = frozenset({"MEMORY_MAX_PER_CONVERSATION", "MEMORY_TIDY_EVERY", "MEMORY_EPISODES_MAX"})
+#: Settings that are gone, the walks' ROAM_* among them: never reported as unknown, and dropped from the file on its
+#: next write.
+RETIRED = frozenset({"MEMORY_MAX_PER_CONVERSATION", "MEMORY_TIDY_EVERY", "MEMORY_EPISODES_MAX", "ROAM_ENABLED",
+                     "ROAM_WALKS_A_DAY", "ROAM_AT", "ROAM_GAP_HOURS", "ROAM_PAGES_PER_WALK", "ROAM_SITE_PAGES_A_DAY"})
 #: MEMORY_LOG's name while it was a number of days: 0 kept no record, any other number kept one.
 OLD_LOG = "MEMORY_LOG_DAYS"
 #: The settings that are keys: read back from the credential store with the rest.

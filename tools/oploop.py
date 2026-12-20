@@ -74,15 +74,14 @@ class Run:
         async def idle(*args, **kwargs) -> None:
             return None
         # Nothing of the app's own beside the turn: no probe of public sites, no measure of the model, no feed
-        # rounds or their judging, no sharing, remarks, walks or memory folds; every call counted is the turn's.
+        # rounds or their judging, no sharing, remarks or memory folds; every call counted is the turn's.
         situation.probe = idle
         modelbar.check_at_start = lambda workspace: None
-        from mibo.feed import roam
         from mibo.feed.sources import catalog as sources
         from mibo.panels import remarks
         from mibo.recall import consolidate
         sources.Rounds.loop = remarks.Remarks.loop = idle
-        roam.Roam.loop = consolidate.Consolidation.loop_memory = idle
+        consolidate.Consolidation.loop_memory = idle
         no_windows()
         self.app = welcome.create_app(home, TOKEN, workspace=welcome.Workspace(home))
         self.server = welcome.page_server(self.app, port)

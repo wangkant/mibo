@@ -48,7 +48,7 @@ def main() -> None:
             card = why.of(shaped, item)
             chip = (card["why"] or {}).get("text", "")
             kinds[(bool(shaped["reason_term"]), chip.split(" ")[0] if chip else "")] += 1
-            lines.append(f"#{len(named)} [{shaped['kind']}] {shaped['site']} ({item.source or 'walk'}) | {shaped['title']}\n"
+            lines.append(f"#{len(named)} [{shaped['kind']}] {shaped['site']} ({item.source or item.via or 'no source'}) | {shaped['title']}\n"
                          f"   summary: {' '.join(shaped['text'].split())[:220]}\n"
                          f"   ranking: {shaped['reason_term'] or '-'}\n"
                          f"   chip:    {chip or '-'}   | topic for a no: {(card['topic'] or {}).get('name', '-')}")

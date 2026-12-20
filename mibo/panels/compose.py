@@ -2,12 +2,8 @@
 
 GET /api/compose says what can work now: a screenshot (snip.py, on this computer's app window), the page open
 in the app's browser and the pages read there lately, what the clipboard holds, operating the app's browser
-and other programs, a walk to look something up. The rest are the entries' own: the screenshot taken, the
-clipboard read, the recent pages listed, one find brought now, a walk sent out now to look something up.
-
-A lookup joins the walks' one queue (today.wonder) and wakes the walk loop (roam.Roam.request); when that
-walk is back, the main chat gets a line on what it read, what it brought and where it could not read
-(today.wondered), with the things it brought as cards.
+and other programs. The rest are the entries' own: the screenshot taken, the clipboard read, the recent pages
+listed, one find brought now.
 """
 from __future__ import annotations
 
@@ -26,25 +22,18 @@ from pathlib import Path
 
 from fastapi import Request
 
-from mibo.feed import reactions, today
-from mibo.feed.roam import LIMIT, WALKS_OFF, WEB
 from mibo.panels.feedpage import Feed
 from mibo.safety.acting import Modes
 from mibo.text import i18n, langs
 from mibo.web import browsed
 
-ERRORS: frozenset[str] = frozenset({"compose_unavailable", "compose_invalid"})
+ERRORS: frozenset[str] = frozenset({"compose_unavailable"})
 # The pages offered under "recent", and how long a screenshot may wait for the person's drag or click.
 RECENT_SHOWN = 6
 SNIP_S = 300
 # Clipboard text up to this many characters is offered whole.
 CLIP_MAX = 20_000
 DWMWA_CLOAK = 13
-# Why a place could not be read (roam.Roam.walk's `missed`) with words of its own in panels.lookup.why; any other
-# reason is said as "other" (could not be opened).
-WHY = ("sign_in", "verification", "paywall", "robots", "none")
-# Reasons named in one report, each with at most this many places.
-WHY_SHOWN, PLACES_SHOWN = 3, 3
 
 
 def _own_windows() -> list[int]:
@@ -170,44 +159,8 @@ def recent_pages(desktop: Path) -> list[dict]:
     return rows
 
 
-def report(row: dict, lang: str) -> str:
-    """The main chat's line on a lookup's walk (a today.wondered row), in `lang` (panels.lookup)."""
-    places: dict[str, list[str]] = {}
-    for site, why in row["missed"]:
-        names = places.setdefault(why if why in WHY else "other", [])
-        if site not in names:
-            names.append(site)
-    join = i18n.t("panels.listJoin", lang)
-    parts = [i18n.t("panels.lookup.missed", lang, why=i18n.t(f"panels.lookup.why.{why}", lang), places=join.join(
-        i18n.t("panels.lookup.web", lang) if site == WEB else site for site in names[:PLACES_SHOWN]))
-        for why, names in list(places.items())[:WHY_SHOWN]]
-    why = i18n.t("panels.lookup.whyList", lang, list=i18n.t("panels.lookup.whySep", lang).join(parts)) if parts else ""
-    shape = "kept" if row["kept"] else "none" if row["read"] else "unread"
-    return i18n.t(f"panels.lookup.{shape}", lang, w=row["w"], why=why,
-                  pages=i18n.t("panels.lookup.pages", lang, count=row["read"]),
-                  items=i18n.t("panels.lookup.items", lang, count=row["kept"]))
-
-
 def mount(app, workspace, body) -> None:
     desktop = Path(workspace.home) / "runtime" / "desktop"
-    reports: set = set()
-
-    def roam():
-        agent = workspace.character.agent
-        return agent.roam if agent is not None else None
-
-    async def tell(row: dict) -> None:
-        """A lookup's walk is back: its line in the main chat, then what it brought as cards (no errands)."""
-        library = workspace.library()
-        items = [item for item in (library.get(ident) for ident in row["ids"])
-                 if item is not None and not reactions.errand(item.url)]
-        await workspace.tell_finds(lambda: report(row, i18n.lang(workspace.config())), items)
-
-    def back(row: dict) -> None:
-        task = asyncio.get_running_loop().create_task(tell(row))
-        reports.add(task)
-        task.add_done_callback(reports.discard)
-    today.report_to(back)
 
     def own_window(request: Request):
         return getattr(app.state, "window", None)
@@ -215,7 +168,7 @@ def mount(app, workspace, body) -> None:
     def computer() -> bool:
         return Modes(desktop).mode() != "off"
 
-    def facts(request: Request, walker) -> dict:
+    def facts(request: Request) -> dict:
         window = own_window(request)
         windows = os.name == "nt" and window is not None
         return {
@@ -225,15 +178,11 @@ def mount(app, workspace, body) -> None:
             "clipboard": clipboard_kind() if os.name == "nt" else "",
             "browser": windows and getattr(window, "pane", None) is not None,
             "computer": computer(),
-            # A lookup is offered only where a walk can leave for it; else the entry says why not (walks
-            # switched off, no browser or no driver).
-            "walks": walker is not None and walker.settings.roam_enabled and not walker.available(),
-            "walkWhy": (walker.available() or ("" if walker.settings.roam_enabled else WALKS_OFF)) if walker else "",
         }
 
     @app.get("/api/compose")
     async def compose_facts(request: Request):
-        found = await asyncio.to_thread(facts, request, roam())
+        found = await asyncio.to_thread(facts, request)
         # Asked as the menu opens: the screenshot gets ready meanwhile.
         if found["capture"] and request.query_params.get("warm"):
             await asyncio.to_thread(warm)
@@ -264,24 +213,6 @@ def mount(app, workspace, body) -> None:
         if own_window(request) is None:
             raise ValueError("compose_unavailable")
         return {"pages": await asyncio.to_thread(recent_pages, desktop)}
-
-    @app.post("/api/compose/wonder")
-    async def compose_wonder(request: Request):
-        """Words to look up: queued for the walk the loop sends out at once. `held` is why that walk cannot leave
-        now (roam's reason, "" when it can): right after the one out, with today's walks all taken the first walk
-        of tomorrow (`later`), with walks off once they are turned on. `typed`: the page says the words are the
-        person's own typing (the chat's "+"), which a find kept for them may later be told by (feed/foryou.py)."""
-        payload = await body(request)
-        words = payload.get("words")
-        walker = roam()
-        if not isinstance(words, str) or not words.strip():
-            raise ValueError("compose_invalid")
-        if walker is None:
-            raise ValueError("compose_unavailable")
-        words = today.wonder(walker.library.root.parent, words, time.time(), asked=True,
-                             typed=payload.get("typed") is True)
-        held = walker.request()
-        return {"words": words, "later": held == LIMIT, "held": held}
 
     @app.post("/api/compose/recommend")
     async def compose_recommend(request: Request):

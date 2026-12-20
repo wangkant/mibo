@@ -16,7 +16,7 @@ from harness.finds import Shelf
 from harness.model import call, fail, say
 
 from mibo.engine import loop
-from mibo.feed import profile, roam
+from mibo.feed import profile
 from mibo.recall import memtool, person
 
 NEWS = "我不喜欢新闻网站"  # copy: voice
@@ -95,7 +95,7 @@ def test_a_kind_the_catalogue_cannot_tell_is_kept_and_read_where_finds_are_judge
     said = done.result_of(done.calls()[0]["id"])
     assert said.startswith("(kept: [") and "Recommendations: counted from now." in said and "applied now" not in said
     # The judging of a find and the picking of one read their words first.
-    assert "不喜欢小网站的" in roam.knowing(shelf.runtime, time.time())  # copy: voice
+    assert "不喜欢小网站的" in profile.knowing(shelf.runtime, time.time())  # copy: voice
     assert _rules(shelf) == [{"kind": "source_class", "key": "other", "topic": None, "words": "不喜欢小网站的"}]  # copy: voice
     assert profile.hidden_sources(shelf.runtime) == set() and profile.avoided(shelf.runtime) == []
     assert [[item.id for item in shelf.ranked(seed=seed)] for seed in SEEDS] == before

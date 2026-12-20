@@ -17,7 +17,7 @@ from harness.finds import Shelf
 from harness.model import text
 from harness.reader import MODEL, FindReader
 
-from mibo.feed import foryou, profile, recommend, today
+from mibo.feed import foryou, profile, recommend
 from mibo.feed import reactions as feed
 from mibo.panels.feedpage import Feed
 from mibo.recall import chatlog, person
@@ -29,7 +29,6 @@ FOOD = "Cooking the dish at home: the recipe, the kitchen tools, the chef's note
 PORK = "Braised pork: a recipe for the slow cooker"
 BREAD = "Sourdough bread: a home recipe"
 KEYS = "Mechanical keyboard switches compared"
-STARTER = "Feeding a starter through the winter"
 ZARNAK = "The zarnak explained"
 
 
@@ -41,11 +40,6 @@ def said(shelf: Shelf, *lines: str) -> None:
     store = person.Person(shelf.runtime / person.FILE)
     store.data["fold"].setdefault("upto", {})[CHAT] = len(lines)
     store.save()
-
-
-def wonder(shelf: Shelf, reader: FindReader) -> None:
-    item = shelf.add(STARTER, site="bakery.example")
-    today.wondered(shelf.runtime, "sourdough starter", [item.id], shelf.clock.now, asked=True, typed=True)
 
 
 def mentioned(shelf: Shelf, reader: FindReader) -> None:
@@ -90,7 +84,6 @@ def told(shelf: Shelf, lang: str) -> dict:
 
 
 @pytest.mark.parametrize("fact, reason, chip, key", [
-    (wonder, "You asked Mibo to look into “sourdough starter”", "You asked about sourdough starter", ""),
     (mentioned, "You mentioned “mechanical keyboard” in a chat", "You mentioned mechanical keyboard", ""),
     (like, "You said you like food", "Because you mentioned food", "like:food"),
     (memory, "Related to Mibo's memory of you: cooking at home", "From memory: cooking at home", "subj:food"),
@@ -115,26 +108,35 @@ def test_the_same_in_chinese(fact, reason, chip, tmp_path, monkeypatch):
     assert (got["reason"], got["why"]["text"]) == (reason, chip)
 
 
+def test_a_showing_kept_on_a_walk_they_sent_out_says_no_reason(tmp_path, monkeypatch):
+    shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
+    item = shelf.add(KEYS, site="keys.example")
+    why = recommend.Why(shelf.runtime, [], shelf.events(), NOW, "en")
+    # A reason a walk's find was shown with, as an earlier version kept it.
+    kept = {"k": "kept", "fact": {"k": "wonder", "ref": f"wonder:{NOW}", "at": NOW}}
+    assert why.told(kept, item, feed.shape(item, {}), "Mibo", lambda other: "") == ""
+
+
 @pytest.fixture
 def page(model, monkeypatch, request):
-    """The app and the shelf of its home, finds kept for the person: one on a word of theirs, one on a like,
-    one on a walk they sent out, one on another word of theirs. `request.param`: the model's name, "" for none,
-    and then only the walk's find is kept: which entry a find is about is the model's reading."""
+    """The app and the shelf of its home, finds kept for the person: one on a word of theirs, one on a like
+    (bread they liked earlier also bears it out), one on another word of theirs. `request.param`: the model's
+    name, "" for none, and then only the find on the earlier one is kept: which entry a find is about is the
+    model's reading."""
     quiet_start(monkeypatch)
     clock = Clock(monkeypatch, NOW)
     name = getattr(request, "param", "scripted")
     served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MODEL=name).open()
     shelf = Shelf(served.home / "runtime", clock, monkeypatch)
     reader = FindReader(monkeypatch)
-    # The walk is put on record here, not ended in this app: nothing is told to its chat.
-    monkeypatch.setitem(today._told, "tell", None)
-    wonder(shelf, reader)
-    like(shelf, reader)
+    took(shelf, reader)
+    profile.like(shelf.runtime, "food", shelf.clock.now)
+    reader.reads[PORK] = "food"
     shelf.add(KEYS, site="keys.example")
     shelf.add(ZARNAK, site="words.example")
     said(shelf, "I finally bought a mechanical keyboard yesterday", "someone showed me a zarnak this week")
     reader.reads.update({KEYS: "mechanical keyboard", ZARNAK: "zarnak"})
-    assert served.post("/api/foryou", {"on": True}).json()["count"] == (4 if name else 1)
+    assert served.post("/api/foryou", {"on": True}).json()["count"] == (3 if name else 1)
     yield served, shelf
     served.close()
 
@@ -165,7 +167,7 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
     served, shelf = page
     before = cards(served)
     assert {title: card["reason"] for title, card in before.items()} == {
-        STARTER: "You asked Mibo to look into “sourdough starter”", PORK: "You said you like food",
+        PORK: "You said you like food",
         KEYS: "You mentioned “mechanical keyboard” in a chat", ZARNAK: "You mentioned “zarnak” in a chat"}
     assert all(card["more"] and card["why"]["text"] for card in before.values())
     true = "You brought up a mechanical keyboard: this one sets the switches side by side."  # copy: voice
@@ -174,18 +176,18 @@ def test_the_characters_sentence_is_used_only_where_it_says_the_fact_and_nothing
         # Without the fact's word.
         {"id": before[PORK]["id"], "line": "A slow braise worth an evening."},
         # With a like of theirs that this find has nothing of.
-        {"id": before[STARTER]["id"], "line": "For your sourdough starter, and you love food too."},
+        {"id": before[ZARNAK]["id"], "line": "A zarnak for you, and you love food too."},
         {"id": "0123456789abcdef", "line": "A zarnak for someone else."}]})))
     assert look(served) == {before[KEYS]["id"]: true}
     system, user = (m["content"] for m in served.model.asked()[0]["body"]["messages"])
-    for word in ("sourdough starter", "food", "mechanical keyboard", "zarnak"):
+    for word in ("food", "mechanical keyboard", "zarnak"):
         assert f"word: {word}\n" in user + "\n"
     # Their line itself is not sent, only the words of it the find was read as about.
     assert "bought" not in system + user
     after = cards(served)
     assert after[KEYS]["reason"] == true
-    assert {title: after[title]["reason"] for title in (STARTER, PORK, ZARNAK)} == {
-        title: before[title]["reason"] for title in (STARTER, PORK, ZARNAK)}
+    assert {title: after[title]["reason"] for title in (PORK, ZARNAK)} == {
+        title: before[title]["reason"] for title in (PORK, ZARNAK)}
     assert not any(card["more"] for card in after.values())
     # Asked once: a second look is answered from what was written.
     assert look(served) == {before[KEYS]["id"]: true}
@@ -206,7 +208,7 @@ def test_a_find_asked_for_in_the_chat_is_one_kept_for_them_said_with_its_sentenc
     reason = true if first["title"] == KEYS else first["reason"]
     assert (message["card"]["id"], message["text"]) == (first["id"], reason)
     # Said in the chat, it waits no longer, and its showing keeps the reason about them.
-    assert first["title"] not in cards(served) and len(cards(served)) == 3
+    assert first["title"] not in cards(served) and len(cards(served)) == 2
     assert shown_reason(served, first["id"]) == reason
 
 
@@ -222,7 +224,7 @@ def test_a_blank_answer_is_asked_for_again_at_the_next_look_and_only_once(page):
 def test_an_answer_that_cannot_be_read_leaves_the_catalogs_sentences(page):
     served, _ = page
     before = cards(served)
-    served.model.script(text("Here are four lovely sentences for you!"))
+    served.model.script(text("Here are three lovely sentences for you!"))
     assert look(served) == {}
     assert {title: card["reason"] for title, card in cards(served).items()} == {
         title: card["reason"] for title, card in before.items()}
@@ -248,6 +250,6 @@ def test_a_word_of_two_parts_counts_where_the_sentence_writes_it_as_one():
 def test_with_no_model_the_catalogs_sentences_stand_and_nothing_is_asked(page):
     served, _ = page
     shown = cards(served)
-    assert list(shown) == [STARTER] and all(card["reason"] and not card["more"] for card in shown.values())
+    assert list(shown) == [PORK] and all(card["reason"] and not card["more"] for card in shown.values())
     assert look(served) == {}
     assert served.model.asked() == []

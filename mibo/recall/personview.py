@@ -436,7 +436,7 @@ def page_view(store: Person, notes: str = "") -> dict:
                             "at": _num(f.get("born") or f.get("at")), "said": _has_source(f)}
                            for f in sorted(store.background(), key=lambda f: -_num(f.get("moved"))) if f.get("id")],
             # The rest of what is kept about them (“Summary”): the talk's summary and topics every reply reads, the
-            # preferences mentioned once, and the character's notes for its finds and walks (profile.owner).
+            # preferences mentioned once, and the character's notes for its finds (profile.owner).
             "talk": {"summary": talk["summary"],
                      "topics": [{"day": str(t.get("day") or ""), "words": str(t.get("words") or "")}
                                 for t in talk["topics"]]},

@@ -3,8 +3,7 @@
 A source is one public place (a site's hot list, a feed, an open API) and a
 function that reads what is there now. Each module beside this one lists its
 own in `SOURCES`; the package gathers them into one catalogue, each round
-reads some of it (see `weights`), and what they bring goes into the library
-with the walks' finds.
+reads some of it (see `weights`), and what they bring goes into the library.
 """
 from __future__ import annotations
 

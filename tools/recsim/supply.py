@@ -5,8 +5,8 @@ starved interest shows before any simulation runs; with two snapshots, side by s
 
 For every person and every interest they care for (weight 0.5 or more, and the one that starts on day
 ten), the items whose labelled subjects give it 0.4 or more and that they can read (a person who reads
-no English is counted only Chinese items), with the three sources that brought most of them. A walk's
-find counts under "walk:<site>".
+no English is counted only Chinese items), with the three sources that brought most of them. A find
+no source brought counts under "site:<site>".
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def held(items: dict, labels: dict, subject: str, english: bool) -> Counter:
     for ident, label in labels.items():
         item = items.get(ident)
         if item and label["subjects"].get(subject, 0) >= ON and (english or label.get("lang") == "zh"):
-            found[item.get("source") or "walk:" + item.get("site", "")] += 1
+            found[item.get("source") or "site:" + item.get("site", "")] += 1
     return found
 
 

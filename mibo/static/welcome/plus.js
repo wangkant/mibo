@@ -2,9 +2,9 @@
 // The composer's "+": a menu, opening upward, of what can go with a message (pictures and files, a
 // screenshot, the page open in the app's browser or one read there lately, the clipboard), what the
 // character may do for this message (search the web, operate the browser, operate the computer), and
-// what to ask of it now (a find, a subject to look up on a walk now, what it remembers, a temporary chat). An entry shows only
-// when it can work (GET /api/compose, panels/compose.py). What is chosen for the message rides as a chip
-// beside the "+", sent with it; the chat (chat.js) makes one of these per chat view.
+// what to ask of it now (a find, a temporary chat). An entry shows only when it can work (GET /api/compose,
+// panels/compose.py). What is chosen for the message rides as a chip beside the "+", sent with it; the chat
+// (chat.js) makes one of these per chat view.
 window.paPlus = (() => {
   // Clipboard text up to this long goes into the box as a quote; longer, it is attached as a text file.
   const QUOTE_MAX = 600;
@@ -22,7 +22,6 @@ window.paPlus = (() => {
     pointer: '<path d="M14 4.1 12 6M5.1 8l-2.9-.8M6 12l-1.9 2M7.2 2.2 8 5.1"/><path d="M9.04 9.69a.5.5 0 0 1 .65-.65l11 4.5a.5.5 0 0 1-.07.95l-4.35 1.04a1 1 0 0 0-.74.74l-1.04 4.35a.5.5 0 0 1-.95.07z"/>',
     monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     spark: '<path d="M9.94 15.5a2 2 0 0 0-1.44-1.44l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z"/>',
-    compass: window.paKit.I.compass,
     check: window.paKit.I.seen,
     right: window.paKit.I.right,
     left: window.paKit.I.left,
@@ -54,9 +53,8 @@ window.paPlus = (() => {
     const { ctx } = env;
     const words = () => paI18n.words("plus");
     const say = (key) => words()[key];
-    // What is chosen for the next message, and whether the box holds a subject for a walk instead.
+    // What is chosen for the next message.
     const chosen = new Set();
-    let wondering = false;
     let facts = {};
     let open = false;
     let asking = null;
@@ -131,15 +129,6 @@ window.paPlus = (() => {
         : [];
       const ask = [];
       if (configured && env.main) ask.push(entry(I.spark, say("find"), () => (close(), bringFind())));
-      // Its result comes into the main chat, so it is asked there.
-      if (configured && env.main && facts.walks)
-        ask.push(entry(I.compass, say("wonder"), () => (close(), startWonder()), { hint: say("wonderHint") }));
-      // A walk cannot leave: the entry is there, not to be pressed, and says why.
-      else if (configured && env.main && say("walkWhy")[facts.walkWhy]) {
-        const held = entry(I.compass, say("wonder"), () => {}, { hint: say("walkWhy")[facts.walkWhy] });
-        held.disabled = true;
-        ask.push(held);
-      }
       // A chat that neither reads nor keeps memory, opened in this one's place; ticked in one, it goes back to the
       // main chat (chat.js).
       if (configured)
@@ -272,12 +261,6 @@ window.paPlus = (() => {
       paint();
       env.input.focus();
     }
-    function startWonder() {
-      wondering = true;
-      paint();
-      env.input.focus();
-    }
-
     // ---- The chips beside the "+": one row, each with its cross
     function chip(icon, label, remove) {
       const node = el("span", "plus-chip");
@@ -291,12 +274,10 @@ window.paPlus = (() => {
     }
     function paint() {
       const list = [];
-      if (wondering) list.push(chip(I.compass, say("wonder"), () => (wondering = false)));
       for (const [choice, [key, icon]] of Object.entries(CHOICES))
         if (chosen.has(choice)) list.push(chip(I[icon], say(key), () => chosen.delete(choice)));
       chips.replaceChildren(...list);
       chips.hidden = !list.length;
-      env.placeholder(wondering ? say("wonderPlaceholder") : "");
     }
 
     return {
@@ -314,20 +295,6 @@ window.paPlus = (() => {
         chosen.clear();
         paint();
         return list;
-      },
-      // The box held a subject to look up: sent out on a walk instead of as a message. True when it was.
-      wonder(text) {
-        if (!wondering || !text.trim()) return false;
-        wondering = false;
-        paint();
-        ctx
-          .api("compose/wonder", { words: text, typed: true })
-          .then((value) => {
-            const said = value.held === "walks_off" ? "plus.wonderOff" : value.later ? "plus.wonderQueued" : "plus.wonderGone";
-            env.flash(paI18n.t(said, { what: value.words }));
-          })
-          .catch(() => env.flash(say("failed")));
-        return true;
       },
       // A sent message's choices, quietly under it.
       sent(list) {

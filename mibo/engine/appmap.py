@@ -9,8 +9,8 @@ Settings opened at "setup/<page>/<key>" brings that item into view (setup.js). T
 
 Everything runs in the page's process (/api/settings, panels/appsettings.py): a value is read, and a change is made, through the same
 routes the page itself calls, so there is one way to each setting. A change the character may make goes ahead when
-the person asks for it; one that widens its permissions (acting on this computer, reading what is in front, going
-out on its own, reading a site's own feed...) first passes crossing.widening, which asks in the chat with the risk
+the person asks for it; one that widens its permissions (acting on this computer, reading what is in front,
+reading a site's own feed...) first passes crossing.widening, which asks in the chat with the risk
 "widen" after outside material, or when the person's own words do not name it; general background browsing and
 automatic sign-in are asked every time they are turned on (`Item.always`). A standing rule (safety/standing.py) is
 taken only as the person's own message of the turn as they typed it, whole, or one whole sentence of it, which is
@@ -58,7 +58,7 @@ TOOL = {"type": "function", "function": {
 # The pages of Settings, in the sidebar's order (setup.js ORDER).
 PAGES = ("character", "model", "connect", "language", "privacy", "abilities", "device", "about")
 # The areas the character keeps itself, with no page in Settings.
-OWN = ("recs", "walks", "memory")
+OWN = ("recs", "memory")
 
 
 def _name(page: str) -> str:
@@ -96,14 +96,6 @@ def _one_of(*choices: str) -> Callable[[str], str]:
         if text.strip() not in choices:
             raise ValueError(" or ".join(choices))
         return text.strip()
-    return parse
-
-
-def _count(low: int, high: int) -> Callable[[str], int]:
-    def parse(text: str) -> int:
-        if not text.strip().isdigit() or not low <= int(text) <= high:
-            raise ValueError(f"a whole number from {low} to {high}")
-        return int(text)
     return parse
 
 
@@ -239,11 +231,6 @@ def _turned_on(value: Any, was: Any) -> bool:
     return value is True
 
 
-def _from_none(value: Any, was: Any) -> bool:
-    """A count raised from none starts what was stopped."""
-    return not was and value > 0
-
-
 def _raises(value: str, was: Any) -> bool:
     """A mode above the one now (acting.MODES runs from off to auto); one that could not be read counts as raised."""
     return was not in acting.MODES or acting.MODES.index(value) > acting.MODES.index(was)
@@ -374,10 +361,6 @@ ITEMS = (
          "The languages they read, which recommendations and sources come in; yours to set when their words show one "
          "they read or cannot", field("/api/situation", "factors", "readable", "value"), "/api/situation",
          lambda v, now: {"name": "readable", "value": v}, _codes),
-    Item("walks", "walks-on", "appmap.items.walksOn", "Background browsing: visiting public sites on its own, as a visitor",
-         field("/api/walks", "on"), "/api/walks", lambda v, now: {"on": v}, _switch, _turned_on),
-    Item("walks", "walks-count", "appmap.items.walksCount", "Background browsing sessions per day, 0 to 6",
-         field("/api/walks", "walks"), "/api/walks", lambda v, now: {"walks": v}, _count(0, 6), _from_none),
     Item("memory", "memory-on", "appmap.items.memoryOn", "Memory of them used and kept",
          field("/api/person", "settings", "on"), "/api/person/settings", lambda v, now: {"on": v}, _switch,
          _turned_on),
@@ -489,7 +472,7 @@ def value_words(item: Item, value: Any, lang: str) -> str:
 
 def page_of(name: str) -> str:
     """`name` as an item's id or a page's or own area's, also by the name shown for it in any language
-    ("Memory", "Background browsing")."""
+    ("Memory", "Recommendations")."""
     if name in BY_ID or name in PAGES + OWN:
         return name
     said = name.casefold()

@@ -153,10 +153,7 @@
     "earlier": "Früher",
     "renameChat": "Chat umbenennen",
     "now": {
-      "out": "Hintergrund-Browsing · {where}",
-      "outSomewhere": "Hintergrund-Browsing",
       "answering": "Antwortet",
-      "back": "Zurück mit {count} Empfehlungen",
       "home": "Zu Hause"
     },
     "privateChat": "Temporärer Chat"
@@ -534,8 +531,7 @@
     "emptyMain": "Neben dem Chatten kann {name} Ihre Dateien ordnen, Dinge nachschlagen und Erinnerungen anlegen.",
     "ideas": [
       "Liste nach Typ auf, was in meinen Downloads liegt",
-      "Erinnere mich morgen um 8 an den Regenschirm",
-      "Was hast du heute draußen gesehen?"
+      "Erinnere mich morgen um 8 an den Regenschirm"
     ],
     "ideasPlain": [
       "Plaudere ein bisschen mit mir",
@@ -666,7 +662,6 @@
       "about": "Thema: {name}",
       "new": "Neu",
       "from": "Von {name}",
-      "wonder": "Sie fragten nach {name}",
       "mentioned": "Sie haben {name} erwähnt",
       "memory": "Aus dem Gedächtnis: {name}",
       "read": "Sie haben {name} gelesen"
@@ -683,7 +678,6 @@
     },
     "said": "{name}: {words}",
     "kept": {
-      "wonder": "Sie haben {name} gebeten, nach „{words}“ zu suchen",
       "mentioned": "Sie haben „{words}“ in einem Chat erwähnt",
       "like": "Sie haben gesagt, dass Sie {words} mögen",
       "memory": "Bezieht sich auf das Gedächtnis von {name} über Sie: {words}",
@@ -721,7 +715,6 @@
     "byUse": "Diesen Monat nach Verwendung",
     "groups": {
       "chat": "Chat",
-      "roam": "Hintergrund-Browsing",
       "memory": "Gedächtniskonsolidierung",
       "recommend": "Empfehlungen",
       "operate": "Computersteuerung",
@@ -742,11 +735,11 @@
     "console": "Konsole öffnen",
     "limit": "Monatliches Limit",
     "limitUsed": "{p} % genutzt",
-    "limitReached": "Das Limit für diesen Monat ist erreicht. Hintergrund-Browsing, Gedächtniskonsolidierung und proaktive Nachrichten sind pausiert.",
+    "limitReached": "Das Limit für diesen Monat ist erreicht. Gedächtniskonsolidierung und proaktive Nachrichten sind pausiert.",
     "limitNear": "{p} % des Limits für diesen Monat sind genutzt.",
     "settings": "Nutzungseinstellungen…",
     "confirmTitle": "Das Limit für diesen Monat ist erreicht",
-    "confirmText": "Hintergrund-Browsing, Gedächtniskonsolidierung und proaktive Nachrichten sind pausiert. Für Nachrichten, die diesen Monat gesendet werden, fallen weiterhin Kosten an.",
+    "confirmText": "Gedächtniskonsolidierung und proaktive Nachrichten sind pausiert. Für Nachrichten, die diesen Monat gesendet werden, fallen weiterhin Kosten an.",
     "confirmOk": "Trotzdem senden",
     "lostPictures": "Das neue Modell unterstützt keine Bildeingabe; Bilder in diesem Chat werden nur als Textbeschreibungen gesendet.",
     "lostTools": "Das neue Modell unterstützt keine Tool-Aufrufe; Browsersteuerung und Computersteuerung sind nicht verfügbar.",
@@ -785,7 +778,7 @@
     "measuredAt": "Geprüft {t}",
     "usageTitle": "Nutzung und Guthaben",
     "limitSwitch": "Monatliches Nutzungslimit",
-    "limitText": "Bei 80 % erscheint eine Benachrichtigung. Beim Erreichen des Limits werden Hintergrund-Browsing, Gedächtniskonsolidierung und proaktive Nachrichten pausiert, und die erste danach gesendete Nachricht erfordert eine einmalige Bestätigung.",
+    "limitText": "Bei 80 % erscheint eine Benachrichtigung. Beim Erreichen des Limits werden Gedächtniskonsolidierung und proaktive Nachrichten pausiert, und die erste danach gesendete Nachricht erfordert eine einmalige Bestätigung.",
     "limitAmount": "Limit",
     "limitKinds": {
       "cost": "US-Dollar",
@@ -834,10 +827,10 @@
       "Da sind wir. Wähl, wer dir Gesellschaft leistet; du kannst es später in den Einstellungen ändern.",
       "Zum Plaudern brauche ich ein Modell. Es nutzt deinen eigenen Schlüssel, der nur auf diesem Computer bleibt.",
       "Sag mir, was du gern liest und ansiehst, dann wähle ich danach aus.",
-      "Zum Schluss: Erzähl mir ein wenig von dir. Oder nicht, dann ziehen wir einfach los."
+      "Zum Schluss: Erzähl mir ein wenig von dir. Oder nicht, dann fangen wir gleich an."
     ],
     "sayingNoModel": "Ein letzter Blick: So schätze ich deine Umgebung ein. Ändere es, wenn es nicht stimmt.",
-    "bye": "Gut, ich schau mich mal um!",
+    "bye": "Alles ist bereit. Weiter geht es im Chat.",
     "langHint": "Die Figur verwendet diese Sprache mit Ihnen und bevorzugt Inhalte in dieser Sprache.",
     "later": {
       "2": "Sie können dies später in den Einstellungen einrichten. Der Chat ist erst verfügbar, wenn ein Modell verbunden ist.",
@@ -849,7 +842,7 @@
     "add": "Hinzufügen",
     "chosenTopics_zero": "Noch keine",
     "chosenTopics_other": "{count} ausgewählt",
-    "connectLater": "Die Figur ruft im Hintergrund öffentliche Webseiten auf und sendet Auszüge an das von Ihnen gewählte Modell. Um dies zu ändern oder auszuschalten, teilen Sie es der Figur im Chat mit.",
+    "connectLater": "Für Empfehlungen liest die Figur im Hintergrund öffentliche Quellen und sendet Titel und Auszüge an das von Ihnen gewählte Modell.",
     "findsSaying": "Ich habe schon ein paar Dinge gefunden. Schauen wir, was davon für dich ist.",
     "findsLooking": "Ich suche nach Inhalten zu den Themen, die du gewählt hast. Einen Moment.",
     "findsWait": "Das dauert bis zu 30 Sekunden.",
@@ -931,10 +924,8 @@
     "quiet": "Nicht stören",
     "unquiet": "„Nicht stören“ ausschalten",
     "shot": "Zu einem Screenshot fragen",
-    "wonder": "Ein Thema erkunden",
     "browser": "Browser öffnen",
     "settings": "Einstellungen",
-    "noWonder": "Hintergrund-Browsing ist ausgeschaltet",
     "shotName": "screenshot.png"
   },
   "petline": {
@@ -960,19 +951,8 @@
     "computer": "Computersteuerung",
     "computerHint": "Über andere Programme oder Befehle",
     "find": "Empfehlung abrufen",
-    "wonder": "Ein Thema erkunden…",
-    "wonderHint": "Startet sofort Hintergrund-Browsing zu einem Thema",
     "back": "Zurück",
     "remove": "{what} entfernen",
-    "wonderPlaceholder": "Geben Sie ein Thema ein",
-    "wonderQueued": "Die heutigen Hintergrund-Browsing-Sitzungen sind aufgebraucht. „{what}“ wurde gespeichert und wird in der ersten Sitzung morgen erkundet.",
-    "wonderGone": "„{what}“ wird im Hintergrund erkundet. Das Ergebnis erscheint hier.",
-    "wonderOff": "Hintergrund-Browsing ist ausgeschaltet. „{what}“ wurde gespeichert und wird erkundet, sobald Hintergrund-Browsing eingeschaltet ist.",
-    "walkWhy": {
-      "walks_off": "Hintergrund-Browsing ist aus; im Chat einschalten",
-      "no_browser": "Erfordert Edge oder Chrome",
-      "no_driver": "Erfordert die Komponente Playwright"
-    },
     "noFind": "Keine neuen Empfehlungen. Versuchen Sie es später erneut.",
     "shotFailed": "Screenshot fehlgeschlagen. Versuchen Sie es erneut.",
     "clipEmpty": "Die Zwischenablage enthält nichts zum Hinzufügen.",
@@ -1085,15 +1065,12 @@
     "keep": "Als Zulassungsregel in natürlicher Sprache hinzufügen? „{value}“",
     "areas": {
       "recs": "Empfehlungen",
-      "walks": "Hintergrund-Browsing",
       "memory": "Gedächtnis"
     },
     "items": {
       "recsKept": "Empfehlungen speichern",
       "platforms": "Plattformen",
       "readable": "Sprachen, die Sie lesen",
-      "walksOn": "Hintergrund-Browsing",
-      "walksCount": "Hintergrund-Browsing-Sitzungen pro Tag",
       "memoryOn": "Gespeicherte Erinnerungen nutzen",
       "memoryChats": "Chatverlauf nutzen",
       "memoryHealth": "Gesundheitsangaben speichern"
@@ -1191,7 +1168,7 @@
     "petTitle": "Desktop-Haustier anzeigen",
     "petText": "Wenn ausgeschaltet, wird die Figur nicht auf dem Desktop angezeigt: Empfehlungen kommen als Karte unten rechts auf dem Bildschirm, und ihre Nachrichten erscheinen nur im Chat. Über das Symbol im Infobereich wieder einschalten.",
     "quietTitle": "Im Vollbild oder bei Spielen ausblenden",
-    "quietText": "Solange ein Spiel, ein Vollbildvideo oder eine Präsentation im Vordergrund ist, wird das Desktop-Haustier ausgeblendet und das Hintergrund-Browsing pausiert.",
+    "quietText": "Solange ein Spiel, ein Vollbildvideo oder eine Präsentation im Vordergrund ist, wird das Desktop-Haustier ausgeblendet und die Aktualisierung der Empfehlungen pausiert.",
     "quietNow": {
       "game": "Gerade ausgeblendet: Ein Spiel ist im Vordergrund.",
       "presentation": "Gerade ausgeblendet: Präsentation läuft.",
@@ -2720,27 +2697,6 @@
   },
   "panels": {
     "listJoin": ", ",
-    "lookup": {
-      "kept": "„{w}“ erkundet: {pages} gelesen und {items} gefunden.",
-      "none": "„{w}“ erkundet: {pages} gelesen, keine relevanten Inhalte gefunden{why}. Versuchen Sie es mit anderen Suchbegriffen.",
-      "unread": "„{w}“ erkundet: Keine passende Seite konnte gelesen werden{why}. Versuchen Sie es mit anderen Suchbegriffen.",
-      "pages_one": "{count} Seite",
-      "pages_other": "{count} Seiten",
-      "items_one": "{count} Element",
-      "items_other": "{count} Elemente",
-      "web": "Websuche",
-      "missed": "{places}: {why}",
-      "whySep": "; ",
-      "whyList": " ({list})",
-      "why": {
-        "sign_in": "Anmeldung erforderlich",
-        "verification": "menschliche Überprüfung erforderlich",
-        "paywall": "hinter einer Bezahlschranke",
-        "robots": "lässt keine Crawler zu (robots.txt)",
-        "none": "keine relevanten Ergebnisse",
-        "other": "konnte nicht geöffnet werden"
-      }
-    },
     "schedule": {
       "quoted": "„{title}“",
       "lines": {

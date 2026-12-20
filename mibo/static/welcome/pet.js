@@ -85,8 +85,7 @@ let snoozed = 0;
 // The things it has brought a card for since it started.
 const told = new Set();
 const resting = () =>
-  hushed || pose !== "standing" || dragging || pet.dataset.state === "out" || card.open || Boolean(activity) ||
-  Boolean(window.petUx?.busy());
+  hushed || pose !== "standing" || dragging || card.open || Boolean(activity) || Boolean(window.petUx?.busy());
 
 // ---- the motion engine. The figure's parts as they are drawn: Mibo has
 // joints of its own; any other drawing moves only as a whole, and a painted
@@ -118,7 +117,6 @@ function rigOf(node) {
         gloss: part(".gloss"),
         magnifier: part(".magnifier"),
         book: part(".book"),
-        found: part(".found"),
         phones: part(".headphones"),
         shadow: node.querySelector(".shadow"),
       },

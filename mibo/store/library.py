@@ -1,20 +1,18 @@
-"""What the character has seen on its walks, kept on this computer.
+"""The finds the character has read or been brought, kept on this computer.
 
 One row per thing in the runtime database's `library` table (db.py), its cover
-(made small) in `<runtime>/library/pictures/`, and `outing.json` saying whether
-it is out now. The walk writes here; the home page and the days read from here.
+(made small) in `<runtime>/library/pictures/`. The sources, the chat and the
+person's own reading write here; the home page and the days read from here.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import time
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from mibo.store import db
-from mibo.store.storage import atomic_write_text
 
 KINDS = ("video", "article", "post", "page")
 # What became of an item: the owner's doing, never the character's.
@@ -28,7 +26,7 @@ PICTURE_MAX_BYTES = 200_000
 ITEMS_MAX = 2000
 # A thing the person opened, liked, played or read this recently is kept past the limit while older ones can go.
 REACTED_DAYS = 45
-# A walk's or a source's find nobody kept or opened retires this long after it came: the feed would not bring it now.
+# A source's find nobody kept or opened retires this long after it came: the feed would not bring it now.
 STALE_DAYS = 30
 # What the feed counts as the person taking a thing up; a showing or a skip is not.
 ENGAGED = ("open", "like", "play", "read")
@@ -51,13 +49,12 @@ class Item:
     embed: str = ""
     picture: str = ""                   # file name under pictures/, or ""
     seen_at: int = 0
-    outing: str = ""
     why: str = ""
     fits: bool = False
     told: bool = False
     state: str = NEW
     id: str = ""
-    source: str = ""                    # the public source that brought it, "" for a walk's find
+    source: str = ""                    # the public source that brought it
     # The character's own judgement: love 0-3 (-1 before it was asked), a few short English tags,
     # and whether it was asked at all, so "not asked" and "asked, said no" differ.
     love: int = -1
@@ -68,10 +65,8 @@ class Item:
     subjects: list = field(default_factory=list)
     labelled: bool = False
     # CHAT when the character read it during a chat, BROWSED when the person read it in the app's browser;
-    # "" for a walk's find or a source's.
+    # "" for a source's find.
     via: str = ""
-    # The words from a chat that sent a walk looking for it, "" when it went on its own.
-    wonder: str = ""
 
     def card(self) -> dict:
         """What the page draws: public facts, no file paths."""
@@ -85,26 +80,21 @@ def item_id(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
 
 
-@dataclass
-class Outing:
-    """Whether the character is out, and how its last walk ended."""
-    state: str = "home"                 # home | out
-    site: str = ""
-    since: int = 0
-    last_end: int = 0
-    last_count: int = 0
-    day: str = ""
-    today: int = 0                      # walks started today
-    sites: list = field(default_factory=list)   # every site ever visited, by name
-
-
 def row(item: Item) -> tuple:
     """The library row of `item`: the columns a query picks rows by, and the whole thing."""
     return item.id, item.seen_at, item.state, item.via, item.source, json.dumps(asdict(item), ensure_ascii=False)
 
 
+_FIELDS = {f.name for f in fields(Item)}
+
+
+def _known(saved: dict) -> Item:
+    # Rows an older version wrote may hold fields Item no longer has.
+    return Item(**{k: v for k, v in saved.items() if k in _FIELDS})
+
+
 def _item(saved: str) -> Item:
-    return Item(**json.loads(saved))
+    return _known(json.loads(saved))
 
 
 # Library writes in this process, per database: what `version` counts.
@@ -115,7 +105,6 @@ class Library:
     def __init__(self, runtime: Path):
         self.root = Path(runtime) / "library"
         self.pictures = self.root / "pictures"
-        self.outing_path = self.root / "outing.json"
         self.db = db.at(runtime)
 
     # -- items
@@ -147,7 +136,7 @@ class Library:
         order = "DESC" if newest_first else "ASC"
         found = self.db.read(f"SELECT item FROM library WHERE seen_at >= ? ORDER BY seen_at {order}, id {order}", (since,))
         # Every thing in one parse: far quicker than one parse a row.
-        return [Item(**saved) for saved in json.loads("[" + ",".join(saved for saved, in found) + "]")]
+        return [_known(saved) for saved in json.loads("[" + ",".join(saved for saved, in found) + "]")]
 
     def states(self) -> dict[str, tuple[str, int]]:
         """{id: (state, seen_at)} of every thing, without reading the things themselves."""
@@ -155,7 +144,7 @@ class Library:
         return {ident: (state, seen_at) for ident, state, seen_at in found}
 
     def sources(self) -> dict[str, str]:
-        """{id: the source that brought it} of every thing ("" for a walk's find)."""
+        """{id: the source that brought it} of every thing."""
         return dict(self.db.read("SELECT id, source FROM library"))
 
     def version(self) -> tuple[int, int]:
@@ -178,9 +167,6 @@ class Library:
             self._wrote()
         return item
 
-    def seen(self, url: str) -> bool:
-        return bool(self.db.read("SELECT 1 FROM library WHERE id = ?", (item_id(url),)))
-
     def _gone(self, ids: list[str]) -> None:
         """The things `ids` out of the library, with their pictures."""
         with self.db.write() as conn:
@@ -195,7 +181,7 @@ class Library:
             self._wrote()
 
     def compact(self) -> None:
-        """Retire the stale (a walk's or a source's find older than STALE_DAYS that nobody kept or took up). Past
+        """Retire the stale (a source's find older than STALE_DAYS that nobody kept or took up). Past
         the limit the dismissed go first, then the oldest shown and never taken up, then the oldest not taken up
         in REACTED_DAYS, then the oldest of the rest; a kept one never goes."""
         with self.db.write() as conn:
@@ -243,45 +229,3 @@ class Library:
             return None
         path = (self.pictures / item.picture).resolve()
         return path if path.is_file() and path.parent == self.pictures.resolve() else None
-
-    # -- the walk
-
-    def outing(self) -> Outing:
-        try:
-            saved = json.loads(self.outing_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return Outing()
-        known = set(Outing.__dataclass_fields__)
-        return Outing(**{k: v for k, v in saved.items() if k in known}) if isinstance(saved, dict) else Outing()
-
-    def _save_outing(self, outing: Outing) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(self.outing_path, json.dumps(asdict(outing), ensure_ascii=False))
-
-    def left(self, site: str = "", now: float | None = None) -> Outing:
-        now = int(time.time() if now is None else now)
-        outing = self.outing()
-        day = time.strftime("%Y-%m-%d", time.localtime(now))
-        if outing.day != day:
-            outing.day, outing.today = day, 0
-        outing.state, outing.site, outing.since, outing.today = "out", site, now, outing.today + 1
-        self._save_outing(outing)
-        return outing
-
-    def at(self, site: str) -> None:
-        outing = self.outing()
-        if outing.state == "out":
-            outing.site = site
-            if site and site not in outing.sites:
-                outing.sites.append(site)
-            self._save_outing(outing)
-
-    def returned(self, count: int, sites: Iterable[str] = (), now: float | None = None) -> Outing:
-        outing = self.outing()
-        outing.state, outing.site = "home", ""
-        outing.last_end, outing.last_count = int(time.time() if now is None else now), int(count)
-        for site in sites:
-            if site and site not in outing.sites:
-                outing.sites.append(site)
-        self._save_outing(outing)
-        return outing

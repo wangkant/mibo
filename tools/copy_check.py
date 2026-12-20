@@ -122,9 +122,8 @@ EXEMPT = {
     "setup_skills.viewOnly": "View only is the skill verdict",
     "setup_programs.tiers.view": "View only is the per-program tier",
 }
-# Keys the character or the person says besides VOICE_KEYS (the app.now lines that name a feature are read).
+# Keys the character or the person says besides VOICE_KEYS.
 RETIRED_VOICE = ("schedulechat.askText", "app.now.")
-FEATURE_LINES = ("app.now.back", "app.now.out", "app.now.outSomewhere")
 CJK = re.compile(r"[一-鿿]")
 VOICE = "copy: voice"
 RULES = [re.compile(p) for p in SPOKEN]
@@ -203,7 +202,7 @@ def retired(code: str) -> list[tuple[str, list[str], str]]:
     tree = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8"))
     out = []
     for key, text in catalog(tree):
-        if not interface(key) or key in EXEMPT or (key.startswith(RETIRED_VOICE) and key not in FEATURE_LINES):
+        if not interface(key) or key in EXEMPT or key.startswith(RETIRED_VOICE):
             continue
         found = [m.group(0) for rule in RETIRED[code] for m in [rule.search(text)] if m]
         if found:

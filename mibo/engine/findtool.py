@@ -1,7 +1,6 @@
 """The reply model's way to the person's finds in a chat. bring_find lists the finds on what they asked
 (recommend.matching), the model picks one for the card under its reply or none, and the last pick of the turn is the
-card (dm.py); a page read this turn can be the card instead, and a wish can wait for a walk when they said yes to
-that. react keeps what the person said of a find this chat showed, as the page records it in the feed
+card (dm.py); a page read this turn can be the card instead. react keeps what the person said of a find this chat showed, as the page records it in the feed
 (chatfinds.ChatFinds._chat_finds)."""
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ from mibo.feed import recommend, today
 from mibo.store.library import CHAT, Item, Library, item_id
 from mibo.text import i18n
 from mibo.text.textproc import fence_pages
-from mibo.web import browsed
 from mibo.web.players import player_for
 
 logger = logging.getLogger("agent")
@@ -49,9 +47,7 @@ TOOLS = [
                        "description": "only when they asked for a short or a long one"},
             "pick": {"type": "string", "description": "the id of a find the list gave, for the card; none for no card"},
             "url": {"type": "string", "description": "a page you read with read_page, or an item find_on_site gave, "
-                                                     "this turn, as the card"},
-            "later": {"type": "boolean", "description": "true only when they said yes to your looking for the wish "
-                                                        "later, on a walk"}},
+                                                     "this turn, as the card"}},
             "required": []}}},
     {"type": "function", "function": {
         "name": REACT,
@@ -69,16 +65,6 @@ TOOLS = [
             "required": ["id", "liked", "about"]}}},
 ]
 
-# How a walk for a wish stands, by roam's reason a walk cannot leave now ("" when it can).
-WALK_SAID = {
-    "": "A walk goes out for it now; its finds come as cards when it is back.",
-    "out": "A walk is out now; this one goes right after it, and its finds come as cards.",
-    "limit": "Today's walks are used up; it goes on tomorrow's first walk.",
-    "walks_off": "Walks are off (walks/walks-on, which the settings tool turns on when they ask), so "
-                 "nothing goes now; the wish waits until they turn walks on.",
-}
-
-
 async def use(agent, called: dict, args: dict, lookups) -> str:
     if called["name"] == REACT:
         return await asyncio.to_thread(react, agent, args, lookups)
@@ -86,21 +72,15 @@ async def use(agent, called: dict, args: dict, lookups) -> str:
 
 
 async def bring(agent, args: dict, lookups) -> str:
-    """bring_find: a list of finds for the wish, a pick of one of them (or none) for the card, a page read this
-    turn as the card, or the wish kept for a walk."""
+    """bring_find: a list of finds for the wish, a pick of one of them (or none) for the card, or a page read this
+    turn as the card."""
     runtime = today.runtime_of(agent)
     wish = " ".join(str(args.get("wish") or "").split())[:80]
     pick = str(args.get("pick") or "").strip()
     url = str(args.get("url") or "").strip()
-    # later, url and pick each make a different call: given together, none is picked for the model.
-    both = [name for name, on in (("later", args.get("later") is True), ("url", url), ("pick", pick)) if on]
-    if len(both) > 1:
-        return f"Error: invalid arguments: {' and '.join(both)} cannot go together; give one of them"
-    if args.get("later") is True:
-        if "web_search" in lookups.off:
-            # A walk searches the web for the wish, which they turned off for this message.
-            return OFF.format(name=f"{NAME} later")
-        return await _later(runtime, wish, lookups)
+    # url and pick each make a different call: given together, neither is picked for the model.
+    if url and pick:
+        return "Error: invalid arguments: url and pick cannot go together; give one of them"
     if url:
         # Only a page read this turn or an item found on a site: the library's own finds are picked from the list.
         read = next((s for s in lookups._read if s["url"] == url), None)
@@ -173,22 +153,6 @@ def _picked(item, chip: str) -> str:
     return ("The card under your reply is now this find. Write about it by its title, a sentence of your own on why "
             "it is for them, and no link. To change it, pick another or none.\n"
             + fence_pages(f"{facts}\n{' '.join((item.description or item.text).split())[:400]}"))
-
-
-async def _later(runtime, wish: str, lookups) -> str:
-    """The wish kept for a walk (the chat's "+" asks the same, panels/compose.py), and how that walk stands."""
-    if not wish:
-        return "Error: later needs the wish"
-    sent = await asyncio.to_thread(browsed._ask, runtime.parent, "POST", "/api/compose/wonder", 30, json={"words": wish})
-    lookups.doing("pick", wish)
-    if browsed.unanswered(sent):
-        # The wish may have been kept.
-        return browsed.unanswered(sent)
-    said = WALK_SAID.get(sent.get("held") or "")
-    if not sent.get("words") or said is None:
-        # No browser, no driver or no model for walks.
-        return "No walk can take it: walks cannot go out on this computer now. Tell them plainly."
-    return said + " Tell them in a sentence; name no find."
 
 
 def react(agent, args: dict, lookups) -> str:

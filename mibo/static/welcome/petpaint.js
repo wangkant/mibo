@@ -193,19 +193,18 @@ function glance(dx) {
 // the figure leans on over that foot a little, and the next pose stands it up
 // again. It turns toward where it goes first (its turning pose, else a cut),
 // and stops with a last step onto both feet and a turn back to the person.
-// In a hurry the same poses hold shorter. `move`, when given, takes each
-// step instead of its window (out of sight and back).
-function stride(c, { fast = false, ms = 0, start, stop = true, move }) {
+// In a hurry the same poses hold shorter.
+function stride(c, { fast = false, ms }) {
   return new Promise((resolve) => {
     const f = rig.layout.frames;
     const body = rig.parts.body;
     const dir = pet.classList.contains("left") ? -1 : 1;
     const hold = HOLD_MS * (fast ? HURRY : 1);
     const turn = has("turn");
-    const s = { phase: "in", closing: 0, n: -1, since: 0, begun: 0, x: screenX, at: screenX, gone: false };
+    const s = { phase: "in", closing: 0, n: -1, since: 0, begun: 0, x: screenX, at: screenX };
     s.end = () => s.closing || (s.closing = 1);
     going = s;
-    const step = (dx) => (move ? move(dx) : ms && placeWindow(s, s.x + dx));
+    const step = (dx) => placeWindow(s, s.x + dx);
     const lean = (name, k) => {
       if (!name) return (body.style.transform = "");
       // Far enough to take its head on by about a third of the next step.
@@ -217,12 +216,12 @@ function stride(c, { fast = false, ms = 0, start, stop = true, move }) {
     const finish = () => {
       going = null;
       walking = false;
-      if (ms) window.pywebview.api.rest();
+      window.pywebview.api.rest();
       body.style.transform = body.style.transformOrigin = "";
       resolve();
     };
     const frame = (now) => {
-      if (!c.alive() || s.gone) return finish();
+      if (!c.alive()) return finish();
       if (s.phase === "in") {
         if (s.n < 0) {
           s.n = 0;
@@ -233,16 +232,11 @@ function stride(c, { fast = false, ms = 0, start, stop = true, move }) {
           s.since = s.begun = now;
           setPose("walk1");
           walking = true;
-          const moving = ms ? null : start?.();
-          moving?.then(() => {
-            if (!stop) s.gone = true;
-            s.end();
-          });
         }
       } else if (s.phase === "go") {
         if (now - s.since >= hold) {
           const was = WALK[s.n % 4];
-          if (ms && !s.closing && now - s.begun > ms - hold * 2) s.end();
+          if (!s.closing && now - s.begun > ms - hold * 2) s.end();
           s.since = now;
           if (s.closing && f[was].stop !== undefined) {
             s.phase = "home";
@@ -264,28 +258,6 @@ function stride(c, { fast = false, ms = 0, start, stop = true, move }) {
     };
     requestAnimationFrame(frame);
   });
-}
-// The way out of sight beside its window, for a painted figure going out and
-// coming back: smaller and fainter the further it goes, out of sight after
-// six of its steps. `go` takes it a step on; `there` is when it is at the end.
-function distance(side, coming = false) {
-  const far = 6 * rig.speed * HOLD_MS;
-  let gone = 0;
-  let arrived = null;
-  const there = new Promise((resolve) => (arrived = resolve));
-  const put = (p) => {
-    actor.style.transform = `translate(${(side * 40 * p).toFixed(1)}px, ${(8 * p).toFixed(1)}px) scale(${(1 - 0.55 * p).toFixed(3)})`;
-    actor.style.opacity = String(1 - p * p);
-  };
-  put(coming ? 1 : 0);
-  return {
-    there,
-    go(dx) {
-      gone = Math.min(far, gone + Math.abs(dx));
-      put(coming ? 1 - gone / far : gone / far);
-      if (gone >= far) arrived();
-    },
-  };
 }
 // A painted jump: crouched, up in the air with its arms up, down onto its
 // feet and up again, the whole figure going up and down with the poses.
@@ -504,31 +476,4 @@ const PAINTED = {
     await c.wait(BLINK_SHUT);
   },
   async turn() {},
-  // Out on a walk: it walks off out of sight, and a small sign stays.
-  async leave(c) {
-    const left = Math.random() < 0.5;
-    went = left;
-    pet.classList.toggle("left", left);
-    const way = distance(left ? -1 : 1);
-    await travel(c, { stop: false, start: () => way.there, move: way.go });
-    if (c.alive()) pet.dataset.state = "out";
-  },
-  // Back from its walk: in from the side it went, and what it found held out to the person.
-  async back(c) {
-    const from = went ?? Math.random() < 0.5;
-    pet.classList.toggle("left", !from);
-    const way = distance(from ? -1 : 1, true);
-    try {
-      await travel(c, { start: () => way.there, move: way.go });
-      if (!c.alive()) return;
-      c.face("happy");
-      c.show(either("give"));
-      await c.go("body", [R, [0, -2, 0, 0.97, 1.04], R], 700, { at: [0, 0.3, 1], ease: OUT });
-      await c.wait(900);
-      c.show("rest");
-      await c.go("body", [[0, 0.6, 0, 1.015, 0.985], R], 300, { ease: OUT });
-    } finally {
-      actor.style.transform = actor.style.opacity = "";
-    }
-  },
 };

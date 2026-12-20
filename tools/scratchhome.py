@@ -31,7 +31,7 @@ from keyring.backend import KeyringBackend
 
 HERE = Path(__file__).resolve().parent
 FOLDERS = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
-DEFAULTS = {"UPDATE_CHECK_ENABLED": "false", "ROAM_ENABLED": "false"}
+DEFAULTS = {"UPDATE_CHECK_ENABLED": "false"}
 # The profile's variables, each with its folder in the stand-in computer.
 PROFILE = {"USERPROFILE": "", "APPDATA": "AppData/Roaming", "LOCALAPPDATA": "AppData/Local"}
 

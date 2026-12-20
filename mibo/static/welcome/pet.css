@@ -242,9 +242,6 @@ body.card-right .pet {
 .pet[data-state="answering"] .dots {
   display: inline;
 }
-.pet[data-state="out"] .figure-box {
-  visibility: hidden;
-}
 
 /* ---- dizzy, after being shaken: its eyes are spinning spirals, only while it lasts */
 [data-face="dizzy"] .e-open {
@@ -270,12 +267,10 @@ body.card-right .pet {
 }
 .pet[data-dnd] .headphones,
 .pet[data-holding="magnifier"] .magnifier,
-.pet[data-holding="book"] .book,
-.pet[data-holding="found"] .found {
+.pet[data-holding="book"] .book {
   display: inline;
 }
-[data-rig="mibo"] .magnifier,
-[data-rig="mibo"] .found {
+[data-rig="mibo"] .magnifier {
   transform-origin: 323px 300px;
 }
 [data-rig="mibo"] .book {
@@ -303,20 +298,6 @@ body.card-right .pet {
 }
 .dnd-badge rect {
   fill: var(--pet-accent);
-}
-
-/* ---- out on a walk: the sign where it stood */
-.away-sign {
-  display: none;
-}
-.away-sign rect {
-  fill: var(--pet-sign);
-}
-.away-sign .steps {
-  fill: #ffffff;
-}
-.pet[data-state="out"] .away-sign {
-  display: inline;
 }
 
 /* ---- its small actions: three round buttons in an arc by its head, in the

@@ -18,7 +18,7 @@ import time
 from _suite import Suite, Window, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
 
-NAMES = ["chat", "find", "quiet", "shot", "wonder", "browser", "settings"]
+NAMES = ["chat", "find", "quiet", "shot", "browser", "settings"]
 FIND = {"id": "sandbox-1", "url": "http://127.0.0.1:9/find", "site": "127.0.0.1", "title": "一篇用来验证卡片的文章",
         "line": "你最近在看桌面伴侣，这篇讲得很细。", "slot": "model", "liked": False,  # copy: voice
         "why": {"text": "你常看的话题：桌面伴侣", "key": "topic:desk", "lean": None}}
@@ -231,10 +231,10 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
                 {"took": took, "seen": pet_js("__ev"), "now": pet_js("[watching(), scene && scene.name || '', hovering]")})
     time.sleep(0.5)
     rest = {n: whole(f".quick-{n}") for n in NAMES}
-    suite.check("dial", "all 8 buttons whole at rest: inside the window and each corner takes the pointer",
+    suite.check("dial", "all 6 buttons whole at rest: inside the window and each corner takes the pointer",
                 all(r["inside"] and r["reached"] for r in rest.values()), rest)
     labels = pet_js("[...quick.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))")
-    suite.check("dial", "each button has a name", len(labels) == 8 and all(labels), labels)
+    suite.check("dial", "each button has a name", len(labels) == len(NAMES) and all(labels), labels)
     suite.shot("dial-rest")
     hovered, named = {}, {}
     for n in NAMES:
@@ -245,7 +245,7 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
             f"document.querySelector('.quick-{n}').getAttribute('aria-label')")
         if n == "settings":
             suite.shot("dial-hover")
-    suite.check("dial", "all 8 buttons whole under the pointer", all(r["inside"] and r["reached"] for r in hovered.values()),
+    suite.check("dial", "all 6 buttons whole under the pointer", all(r["inside"] and r["reached"] for r in hovered.values()),
                 hovered)
     suite.check("dial", "the pill names the button under the pointer", all(named.values()), named)
 
@@ -279,12 +279,6 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     chat_js("document.querySelectorAll('.chat-main .chat-tray button[aria-label]').forEach((b) => /移除|Remove/.test("
             "b.getAttribute('aria-label')) && b.click()); pywebview.api.away(); true")
     wait_for(away_now, 2)
-    press("wonder")
-    suite.check("dial", "外出浏览 says it is off where walks are off",
-                wait_for(lambda: pet_js("card.open && card.kind === 'panel' && cardBox.textContent.includes('外出浏览')"), 3)[0],
-                pet_js("[card.kind, cardBox.textContent.slice(0, 40)]"))
-    pet_js("card.close('seen'); true")
-    time.sleep(0.5)
     press("browser")
     suite.check("dial", "打开浏览器 brings the app window", wait_for(shown_main, 8)[0])
     home_again()

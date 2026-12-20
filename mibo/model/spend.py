@@ -30,13 +30,12 @@ logger = logging.getLogger("agent")
 FILE = "spend.json"
 # The groups the page shows, and the call purposes (usage.PURPOSES) in each.
 GROUPS = (("chat", ("reply", "gate", "search", "tools", "proactive")),
-          ("roam", ("roam",)),
           ("memory", ("memory", "learning")),
           ("recommend", ("recommend",)),
           ("operate", ("operate",)),
           ("other", ("check", "persona", "other")))
 # Spending without being asked: paused at the limit.
-UNASKED = ("memory", "learning", "roam", "proactive")
+UNASKED = ("memory", "learning", "proactive")
 NEAR = 0.8
 BALANCE_EVERY_S = 180
 STATE_EVERY_S = 30
@@ -358,7 +357,7 @@ def paused_for(caller, label: str) -> bool:
         return False
     if not caller.paused_said:
         caller.paused_said = True
-        logger.info("[Agent] the monthly limit set in Settings is reached; walks, memory folds and "
+        logger.info("[Agent] the monthly limit set in Settings is reached; memory folds and "
                     "remarks of its own wait until next month or a higher limit")
     return True
 

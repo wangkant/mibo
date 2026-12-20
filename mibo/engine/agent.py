@@ -124,9 +124,9 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
             logger.warning("[Agent] LLM_API_KEY is not set, so the agent answers "
                            "nothing; the app's model settings set it")
 
-        # Set by character.py once the agent is built: the walks, and the page's hooks for a fold's changes, a
-        # question in the chat, an agent of theirs launched or still pending, and the main chat's key.
-        self.roam = None
+        # Set by character.py once the agent is built: the visitor browser and the page's hooks for a
+        # fold's changes, a question in the chat, an agent of theirs launched or still pending, and the main chat's key.
+        self.visitor_keeper = None
         self.saved_told = None
         self.ask_in_chat = None
         self.launch_agent = None

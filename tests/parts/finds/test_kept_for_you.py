@@ -82,15 +82,20 @@ def test_a_ticked_topic_the_characters_own_liking_or_a_hot_list_keep_nothing(she
     assert (row["fact"]["k"], row["anchor"]) == ("like", "food")
 
 
-def test_a_walk_they_typed_the_words_for_keeps_what_it_found(shelf):
+def test_a_find_a_walk_kept_on_their_typed_words_leaves_the_list_and_nothing_is_kept_on_those_words(shelf):
     typed = shelf.add("Feeding a starter through the winter", site="bakery.example")
-    worded = shelf.add("Lanterns of the old harbour", site="harbour.example")
-    today.wondered(shelf.runtime, "sourdough starter", [typed.id], shelf.clock.now, asked=True, typed=True)
-    # A wish the reply model put into words is not the person's typing.
-    today.wondered(shelf.runtime, "harbour lanterns", [worded.id], shelf.clock.now, asked=True)
-    found = kept(shelf)
-    assert list(found) == [typed.title]
-    assert (found[typed.title]["fact"]["k"], found[typed.title]["anchor"]) == ("wonder", "sourdough starter")
+    # What a walk left on disk: its record of the typed words and a find kept on them.
+    (shelf.runtime / today.LOOKUP_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (shelf.runtime / today.LOOKUP_FILE).write_text(json.dumps({"queue": [], "done": [
+        {"w": "sourdough starter", "at": shelf.clock.now, "kept": 1, "ids": [typed.id], "asked": True, "typed": True}]}),
+        encoding="utf-8")
+    (shelf.runtime / foryou.FILE).write_text(json.dumps({"looked": 0, "items": [
+        {"id": typed.id, "kept_at": shelf.clock.now, "fact": {"k": "wonder", "ref": f"wonder:{shelf.clock.now}",
+                                                               "at": shelf.clock.now}}], "dropped": {}, "read": {}}),
+        encoding="utf-8")
+    assert waiting(shelf) == {} and kept(shelf) == {}
+    assert typed.id in json.loads((shelf.runtime / foryou.FILE).read_text(encoding="utf-8"))["dropped"]
+    assert shelf.library.get(typed.id) is not None, "the find itself stays in the library"
 
 
 def test_a_line_of_theirs_the_model_reads_a_find_as_about_keeps_it_on_the_words_of_that_line(shelf, reader):

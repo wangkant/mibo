@@ -25,7 +25,7 @@ window.paChat = (() => {
   const END_PX = 80;
   // A plain chat is named after the first message sent in it, cut to this many characters.
   const TITLE_CLIP = 40;
-  const IDEA_ICONS = { main: [I.file, I.calendar, I.compass], plain: [I.talk, I.calendar, I.help] };
+  const IDEA_ICONS = { main: [I.file, I.calendar], plain: [I.talk, I.calendar, I.help] };
   // Steps that may wait on the person's answer, the reply's own limit drawn out meanwhile: the browser (web/gate.py),
   // a command (shell/panel.py), turning a switched-off ability on (engine/turnon.py), a task in another program
   // (desk/panel.py), one of their MCP servers (connectors/mcp_hub.py) and a setting (engine/appmap.py).
@@ -126,7 +126,7 @@ window.paChat = (() => {
       finds.closeMenus();
     });
 
-    // No messages yet: the character's bust fading out, a greeting, the composer, three ideas.
+    // No messages yet: the character's bust fading out, a greeting, the composer, a few ideas.
     parts.empty = el("div", "chat-empty");
     const emptyCol = el("div", "chat-col");
     const hello = el("div", "chat-hello");
@@ -184,7 +184,6 @@ window.paChat = (() => {
       parts.picker.value = "";
     });
     // "+": a menu of what can go with a message and what to ask for (plus.js).
-    let held = "";
     const plus = window.paPlus.create({
       ctx, main, input: parts.input,
       name: () => displayName(),
@@ -200,10 +199,6 @@ window.paChat = (() => {
         parts.input.setRangeText(block, at, parts.input.selectionEnd ?? at, "end");
         grow();
         parts.input.focus();
-      },
-      placeholder(text) {
-        held = text;
-        paintPlaceholder(!parts.empty.hidden);
       },
     });
     parts.plus = plus.button;
@@ -338,7 +333,7 @@ window.paChat = (() => {
       // A plain chat needs no words of its own: the greeting and the ideas say it.
       parts.emptyText.hidden = !main && !own;
       parts.emptyText.textContent = own ? own.task : main ? say("emptyMain") : "";
-      // The main chat's ideas may point at its outings; a plain chat's do not.
+      // The main chat's ideas use what it can do on the computer; a plain chat's are only talk.
       const icons = IDEA_ICONS[main ? "main" : "plain"];
       parts.ideas.replaceChildren(
         ...(own ? [] : words()[main ? "ideas" : "ideasPlain"]).map((idea, index) => {
@@ -422,7 +417,7 @@ window.paChat = (() => {
     }
     // The box's words at rest: while a question waits on the person, that their reply answers it.
     function paintPlaceholder(empty) {
-      parts.input.placeholder = question ? say("confirmAsk") : held || say(empty ? "placeholderEmpty" : "placeholder");
+      parts.input.placeholder = question ? say("confirmAsk") : say(empty ? "placeholderEmpty" : "placeholder");
     }
     // While a reply is on its way the send button is the stop button with nothing in the box; with a message in it,
     // it queues the message, or sends the answer to a question waiting on the person.
@@ -640,12 +635,6 @@ window.paChat = (() => {
         return;
       }
       const text = parts.input.value;
-      // A subject for its next walk goes there, not into the chat.
-      if (plus.wonder(text)) {
-        parts.input.value = "";
-        grow();
-        return;
-      }
       if (!typed() || !state?.configured || !attached.ready()) return;
       if (!bar.allow(submit)) return;
       // Beside a page in the app's browser, the page it is about goes with it (browse.js).

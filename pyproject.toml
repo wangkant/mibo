@@ -117,8 +117,8 @@ dependencies = [
 # The window of its own on macOS and Linux; without it the page opens in the browser.
 # pywebview alone brings no toolkit on Linux, so Qt comes with it there.
 app = ["pywebview>=6,<7; sys_platform != 'linux'", "pywebview[qt]>=6,<7; sys_platform == 'linux'"]
-# Walks on the web: drives the Edge, Chrome or Chromium already installed, so
-# no browser is downloaded.
+# Reading dynamic pages for the chat: drives the Edge, Chrome or Chromium already
+# installed, so no browser is downloaded.
 web = ["playwright>=1.49,<2"]
 # What CI installs on top of the runtime dependencies.
 # ruff is pinned: a newer one may lint differently. Its formatter is not used: it unpacks the tables

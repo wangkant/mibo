@@ -57,7 +57,7 @@ PENDING = ("runtime", "desktop", "pending.json")
 RESTORED = ("runtime", "desktop", "restored.json")
 STAGING = ("runtime", "desktop", "restoring")
 # Never in an archive, and an archive holding one is refused, as no backup of this app writes it: the archives
-# themselves; the app page's own WebView2 storage and the walks' throwaway profile; what means something only
+# themselves; the app page's own WebView2 storage and the visitor browser's throwaway profile; what means something only
 # to the start that wrote it (its link and token, the restore or reset the next start is to do, what the last
 # one came to, a restore half unpacked, locks, logs, half-written files); the developers' record of tool calls, a log
 # too (recall/tooltrace.py); a .env, which every backup moves into the settings and the credential store first; the values

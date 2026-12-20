@@ -62,7 +62,6 @@ MOVED: dict[str, str] = {
     "mibo.prompt": "mibo.engine.prompt",
     "mibo.prompts": "mibo.config.prompts",
     "mibo.review": "mibo.safety.review",
-    "mibo.roam": "mibo.feed.roam",
     "mibo.rules": "mibo.safety.rules",
     "mibo.runtimes": "mibo.connectors.runtimes",
     "mibo.schedule": "mibo.engine.schedule",

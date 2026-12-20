@@ -1,6 +1,8 @@
 """The character's life: what it does now, and the finds it keeps."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from harness.clock import Clock
 
@@ -17,19 +19,20 @@ def clock_at_now(monkeypatch):
 
 # ------------------------------------------------------------------ now ----
 
-def test_the_now_line_follows_what_is_true(tmp_path):
-    library = Library(tmp_path)
-    assert life.now_state(library, NOW)["state"] == "home"
-    assert life.now_state(library, NOW, answering=True)["state"] == "answering"
-    library.left("Bilibili", now=NOW - 100)
-    out = life.now_state(library, NOW, answering=True)
-    assert (out["state"], out["where"], out["since"]) == ("out", "Bilibili", NOW - 100), "out comes first"
-    library.returned(3, now=NOW - 60)
-    back = life.now_state(library, NOW)
-    assert (back["state"], back["count"], back["until"]) == ("back", 3, NOW - 60 + life.BACK_S)
-    assert life.now_state(library, NOW + life.BACK_S)["state"] == "home", "back lasts ten minutes"
-    library.returned(0, now=NOW)
-    assert life.now_state(library, NOW + 1)["state"] == "home", "a walk with nothing is not news"
+def test_the_now_line_follows_what_is_true():
+    assert life.home(now=NOW)["now"]["state"] == "home"
+    answering = life.home(answering=True, now=NOW)["now"]
+    assert (answering["state"], answering["since"]) == ("answering", NOW)
+
+
+def test_an_outing_file_a_walk_left_out_keeps_the_character_at_home(app):
+    library = app.home / "runtime" / "library"
+    library.mkdir(parents=True, exist_ok=True)
+    (library / "outing.json").write_text(json.dumps(
+        {"state": "out", "site": "Bilibili", "since": NOW - 100, "last_end": NOW - 60, "last_count": 3}),
+        encoding="utf-8")
+    assert app.get("/api/home").json()["now"]["state"] == "home"
+    assert (library / "outing.json").is_file(), "the file stays as it was"
 
 
 def test_keeping_a_find_and_taking_it_back(tmp_path):

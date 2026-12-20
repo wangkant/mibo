@@ -2,8 +2,7 @@
 // One synchronous function expression with no site names in it, called as `(<this file>)(opts, Readability)`
 // with Mozilla's Readability in scope (read.py's READER puts the two together): WebView2 ExecuteScriptAsync
 // (which does not await promises) or playwright page.evaluate. Returns plain JSON.
-// opts: {maxRows: 120, maxText: 20000, article: false, debug: false}; `article` reads an item's article
-// whatever lists sit beside it.
+// opts: {maxRows: 120, maxText: 20000, debug: false}.
 //   kind   'list' | 'item' | 'page'
 //   wall   {kind: '' | 'verification' | 'sign_in' | 'sign_in_overlay' | 'empty', evidence, prompt?, suspect?, words?}:
 //          read from the page's structure; `prompt` the words of a box in front of a page that still reads, and
@@ -13,8 +12,7 @@
 //   main   {title, author, published, picture, video, duration, counts, site, type, lang, description, text}
 //   facts  JSON-LD types, top-level microdata, canonical / oEmbed / RSS links
 //   meta, ld, title, canonical, oembed, text: the page's own description of itself, as pagefacts.facts_from reads it
-//   discovery  where the site's search, feeds and pages are: OpenSearch links, a WebSite SearchAction template,
-//          searchable forms, feed links and its navigation links (`nav`, [{href, text}])
+//   discovery  where the site lets a visitor go: its navigation links (`nav`, [{href, text}])
 // Endless scroll and virtual lists: call again after each scroll and merge rows by link.
 // How it finds the list (no model, no site rules): sibling blocks with one signature (tag + classes) or one
 // tag are candidates, also when cut into columns or dated groups; scored by count, visible area, links, pictures
@@ -670,7 +668,7 @@
   else if (rows.length >= 5 || (listTyped && rows.length >= 3)) kind = 'list';
   else if (text.length >= 500) kind = 'item';
   else if (rows.length >= 3) kind = 'list';
-  if (kind !== 'list' || opts.article) {
+  if (kind !== 'list') {
     // Readability reads a copy, so the page itself is never changed; its HTML is turned back into paragraphs
     // in a parsed document, which loads nothing.
     const BLOCKS = /^(P|DIV|SECTION|ARTICLE|LI|UL|OL|H[1-6]|PRE|BLOCKQUOTE|FIGCAPTION|FIGURE|TABLE|TR|DL|DT|DD|HR|BR)$/;
@@ -716,30 +714,12 @@
     wall.suspect = true; wall.words = bodyText;
   }
 
-  // ---------- what the site offers a visitor: its search, its feeds and its navigation ----------
+  // ---------- where the site lets a visitor go ----------
   const sameSite = (u) => { try { const a = new URL(u).hostname.split('.').slice(-2).join('.'); return a === location.hostname.split('.').slice(-2).join('.'); } catch (e) { return false; } };
-  const discovery = {opensearch: [], searchaction: [], forms: [], feeds: links.feeds || [], nav: []};
-  for (const l of document.querySelectorAll('link[rel~="search" i][href]')) {
-    if (/opensearchdescription/i.test(l.getAttribute('type') || '')) discovery.opensearch.push(abs(l.getAttribute('href')));
-  }
-  for (const o of ld) {
-    if (!types(o).includes('WebSite')) continue;
-    for (const a of [].concat(o.potentialAction || [])) {
-      const t = a && ((a.target && (a.target.urlTemplate || a.target)) || a.urlTemplate);
-      if (typeof t === 'string') discovery.searchaction.push(t);
-    }
-  }
-  // Chromium's rule for a searchable form: GET, one text box, no password, text area or file.
-  for (const f of document.querySelectorAll('form')) {
-    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get' || f.querySelector('input[type=password],input[type=file],textarea')) continue;
-    const texts = [...f.querySelectorAll('input')].filter(i => ['', 'text', 'search'].includes((i.getAttribute('type') || '').toLowerCase()) && i.name);
-    if (texts.length !== 1) continue;
-    const hidden = [...f.querySelectorAll('input[type=hidden][name]')].slice(0, 8).map(i => [i.name, i.value || '']);
-    discovery.forms.push({action: abs(f.getAttribute('action') || here), input: texts[0].name, hidden});
-  }
-  // Where the site lets a visitor go: its own links inside navigation landmarks (WAI-ARIA 1.2 landmark and menu
-  // roles, https://www.w3.org/TR/wai-aria-1.2/#landmark_roles) and icon links named only by aria-label or title, in
-  // page order. Which leads where is for their reader to tell (the hot-list rung in sites.py, inbox.py's summing up).
+  const discovery = {nav: []};
+  // Its own links inside navigation landmarks (WAI-ARIA 1.2 landmark and menu roles,
+  // https://www.w3.org/TR/wai-aria-1.2/#landmark_roles) and icon links named only by aria-label or title, in page
+  // order. Which leads where is for their reader to tell (inbox.py's summing up).
   const NAV = 'nav,[role=navigation],[role=menubar],[role=tablist],[role=banner]';
   // A header is the page's banner only outside sectioning content (HTML-AAM, https://www.w3.org/TR/html-aam-1.0/#el-header).
   const SECTIONED = 'article,aside,main,section,[role=article],[role=complementary],[role=main],[role=region]';

@@ -192,11 +192,11 @@ async def plain(agent: Any, url: str, wide: bool = False) -> Fetched | None:
     return Fetched(result.status_code, html, title, text, result.url)
 
 
-async def _warm(roam: Any) -> None:
+async def _warm(keeper: Any) -> None:
     """The visitor browser started, while the plain fetch runs, so a rendered read after it begins at once."""
     try:
-        async with roam.visitor.lock:
-            await roam.visitor._open()
+        async with keeper.visitor.lock:
+            await keeper.visitor._open()
     except Exception as exc:
         logger.info("[Agent] the visitor browser did not start: %s", type(exc).__name__)
 
@@ -213,19 +213,19 @@ def _rows(rows: list) -> str:
     return "\n".join(lines)
 
 
-async def rendered(roam: Any, url: str, wants_list: bool) -> tuple[str, str, str, list[str]] | None:
+async def rendered(keeper: Any, url: str, wants_list: bool) -> tuple[str, str, str, list[str]] | None:
     """(title, text, final address, its rows' links) of `url` read in the visitor browser by RENDER_S; None for a
     wall, a private address or nothing read. A list asked for that shows few rows is scrolled a screen. A page
     the reader cannot tell is judged by the model of the agent the browser belongs to (read.read's `judge`)."""
-    if not await roam.public(url):
+    if not await keeper.public(url):
         return None
     until = asyncio.get_running_loop().time() + RENDER_S - 2
-    ask = reading.asker(roam.agent)
+    ask = reading.asker(keeper.agent)
 
     async def judge(system: str, messages: list) -> str:
         # Within the read's own time: a page not judged by then reads as its structure showed.
         return await asyncio.wait_for(ask(system, messages), max(0.0, until + 1.5 - asyncio.get_running_loop().time()))
-    async with roam.visitor.tab() as tab:
+    async with keeper.visitor.tab() as tab:
         page = await reading.read(tab, url, within_s=until - asyncio.get_running_loop().time(), judge=judge)
         if wants_list and page.kind == "list" and len(page.rows) < LIST_ROWS and not page.wall:
             more = await reading.read(tab, url, here=True, screens=LIST_SCREENS,
@@ -234,7 +234,7 @@ async def rendered(roam: Any, url: str, wants_list: bool) -> tuple[str, str, str
             reading.merge(rows, page.rows)
             reading.merge(rows, more.rows)
             page.rows = list(rows.values())
-    if not await roam.public(page.url):
+    if not await keeper.public(page.url):
         return None
     facts = facts_from(page.data, page.url)
     text = facts.get("text") or str(page.data.get("text") or "")
@@ -253,10 +253,10 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
     """(title, readable text, final address, the addresses its links go to) of a public page, or None when it
     cannot or may not be read: the plain fetch, else, when that is thin and a visitor browser is there (started
     while the fetch runs), the rendered read, and the fetch's text when that read is not to be had."""
-    roam = agent.roam
-    usable = roam is not None and not roam.available()
-    if usable and roam.visitor.context is None:
-        agent._spawn(_warm(roam))
+    keeper = agent.visitor_keeper
+    usable = keeper is not None and not keeper.available()
+    if usable and keeper.visitor.context is None:
+        agent._spawn(_warm(keeper))
     fetched = await plain(agent, url, wants_list)
     if fetched is not None and reading.wall_at(fetched.url):
         # Sent to a sign-in or a check: a browser is sent there too, and a wall is not got around.
@@ -267,8 +267,8 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
     if not why or not usable:
         return kept
     try:
-        await asyncio.wait_for(_warm(roam), START_S)
-        seen = await asyncio.wait_for(rendered(roam, url, wants_list), RENDER_S)
+        await asyncio.wait_for(_warm(keeper), START_S)
+        seen = await asyncio.wait_for(rendered(keeper, url, wants_list), RENDER_S)
     except asyncio.TimeoutError:
         seen = None
     except Exception as exc:

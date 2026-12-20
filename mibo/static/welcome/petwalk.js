@@ -19,8 +19,7 @@
 // within it by what is left, so it glides. Stopping, a last step, the back
 // foot brought up beside it, the weight settling with one small give, and it
 // turns back to face the person. Or it hops: a crouch, a push, a short low
-// arc with its window moving only while it is in the air (`leap` moves
-// something else instead), a landing. It hops when in a hurry or pleased,
+// arc with its window moving only while it is in the air, a landing. It hops when in a hurry or pleased,
 // now and then, never twice running (hopping). With reduced motion it walks
 // without the give, the lag, the roll, the surge and the differences.
 // One clock for every part, each frame, only while it goes.
@@ -87,14 +86,12 @@ function placeWindow(s, x) {
   const at = Math.round(x * devicePixelRatio) / devicePixelRatio;
   if (at !== s.at) window.pywebview.api.place((s.at = at), s.startAt);
 }
-// It turns, then goes once its window is set walking (for `ms`), or once
-// `start()` has set the figure moving within it, until that is over (and,
-// with `stop` false, gone the moment it is: out of sight). A painted figure
-// walks on its poses (stride).
+// It turns, then goes once its window is set walking, for `ms`. A painted
+// figure walks on its poses (stride).
 function travel(c, how) {
   if (rig.kind === "painted" && rig.walks) return stride(c, how);
-  const { fast = false, ms = 0, start, stop = true, hop = false, leap } = how;
-  if (rig.kind !== "mibo") return bounce(c, fast, ms, start);
+  const { fast = false, ms, hop = false } = how;
+  if (rig.kind !== "mibo") return bounce(c, fast, ms);
   hopped = hop;
   return new Promise((resolve) => {
     const p = rig.parts;
@@ -103,7 +100,7 @@ function travel(c, how) {
     const P = hop ? (fast ? 460 : 560) : fast ? 260 : 340;
     const lift = fast ? 5 : 4;
     const gait = fast ? "trot" : "walk";
-    const drive = ms && !hop;
+    const drive = !hop;
     // The give, the lag, the roll, the surge and the differences, unless motion is to be kept down.
     const soft = plain.matches ? 0 : 1;
     // Springs: the arms, the antenna and its dot; the body's rise, height and turn
@@ -146,7 +143,7 @@ function travel(c, how) {
     for (const el of [p.visor, p.eyes]) el.style.transition = "none";
     const set = (el, frame) => el && (el.style.transform = poseCss(frame, rig.k));
     const rest = () => {
-      if (!s.rested && ms) window.pywebview.api.rest();
+      if (!s.rested) window.pywebview.api.rest();
       s.rested = true;
       walking = false;
     };
@@ -165,7 +162,7 @@ function travel(c, how) {
     // How far a foot's heel or toe goes under the ground at `turn` degrees about its pivot: it is lifted that much.
     const under = (foot, turn) => Math.abs(Math.sin((turn * Math.PI) / 180)) * REACH[foot][turn > 0 ? 1 : 0];
     const frame = (now) => {
-      if (!c.alive() || s.phase === "gone") return finish();
+      if (!c.alive()) return finish();
       const t = now - s.t0;
       const dt = s.last ? Math.min(0.034, (now - s.last) / 1000) : 1 / 60;
       s.last = now;
@@ -210,13 +207,6 @@ function travel(c, how) {
           s.was = null;
           s.plant.L = s.plant.R = here.x;
           walking = true;
-          const moving = ms ? null : start();
-          moving?.then(() => {
-            if (!stop) s.phase = "gone";
-            if (!ms) s.v = 0;
-            s.rested = true;
-            s.end();
-          });
         }
       } else if (s.phase === "go") {
         if (s.step < 0 || now - s.begin >= s.len) {
@@ -226,7 +216,7 @@ function travel(c, how) {
             s.flat = s.roll;
             s.begin += s.len;
           } else s.begin = now;
-          if (ms && !s.closing && now - s.start > ms - P) s.end();
+          if (!s.closing && now - s.start > ms - P) s.end();
           if (s.closing === 3) {
             s.phase = "home";
             s.t0 = now;
@@ -244,12 +234,9 @@ function travel(c, how) {
             const ahead = s.closing ? 0 : (((drive ? s.top : s.v) * P) / 2) * (1 + vary(2));
             s.liftX = s.plant[s.swing];
             s.landX = here.x + dir * (v * s.len * (s.closing >= 2 ? 0.5 : 1) + ahead);
-            // A hop moves the window, or what `leap` moves, only while it is off the ground.
+            // A hop moves the window only while it is off the ground.
             if (hop && !s.closing)
-              setTimeout(
-                () => c.alive() && !s.closing && (leap ? leap(P * 0.36) : window.pywebview.api.walk(dir * px * 2.4, P * 0.36)),
-                P * 0.27,
-              );
+              setTimeout(() => c.alive() && !s.closing && window.pywebview.api.walk(dir * px * 2.4, P * 0.36), P * 0.27);
           }
         }
         if (s.phase === "go") {
@@ -363,11 +350,11 @@ function travel(c, how) {
   });
 }
 // A drawing with no joints bounces along as a whole, leaning the way it goes.
-async function bounce(c, fast, ms, start) {
+async function bounce(c, fast, ms) {
   c.go("body", [R, [0, fast ? -4 : -3, 2, 0.98, 1.03], R], fast ? 260 : 340, { loop: Infinity, ease: [OUT, IN] });
   walking = true;
   const px = (fast ? TROT_PX : STEP_PX) * (pet.classList.contains("left") ? -1 : 1);
-  await c.until(ms ? window.pywebview.api.walk(px, ms) : start());
+  await c.until(window.pywebview.api.walk(px, ms));
   walking = false;
 }
 // Up and down again: a crouch first, the push, time in the air, and a landing

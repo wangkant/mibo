@@ -1,4 +1,4 @@
-"""The feed: what the character found on its walks, ranked for its person by
+"""The feed: what the character found in its reading, ranked for its person by
 what they do with it.
 
 Every reaction from the pet's card, the chat or the first run is kept as an event in
@@ -190,12 +190,6 @@ def _taste(marks: dict) -> dict[str, float]:
     return {key: max(-TASTE_MAX, min(TASTE_MAX, value)) for key, value in points.items()}
 
 
-def site_taste(runtime: Path) -> dict[str, float]:
-    """Points per site from the person's reactions, for the walks to lean on."""
-    taste = _taste(_marks(events(runtime))[0])
-    return {key[5:]: value for key, value in taste.items() if key.startswith("site:")}
-
-
 def _by_source(marks: dict, sources: dict[str, str]) -> dict[str, dict]:
     """What `weights` learns of each source, read from these marks: the same points, as of the marks' moment."""
     rows: dict[str, dict] = {}
@@ -210,7 +204,7 @@ def _by_source(marks: dict, sources: dict[str, str]) -> dict[str, dict]:
 
 
 def source_points(row: dict | None) -> float:
-    """What was learned of the source that brought a thing, as points; 0 for a walk's find."""
+    """What was learned of the source that brought a thing, as points; 0 for a find no source brought."""
     return SOURCE * weights.learned(row) - SOURCE_HIDDEN * (row["hides"] if row else 0)
 
 
@@ -301,8 +295,8 @@ def topics_on(words: list[str], item: Item, said: dict) -> list[str]:
 
 
 class Veins:
-    """A thing's source (its site for a walk's find) and what it is about, its subjects and the person's
-    own topics: no two in a row share either where there is a choice."""
+    """A thing's source (its site for a find no source brought) and what it is about, its subjects and the
+    person's own topics: no two in a row share either where there is a choice."""
 
     def __init__(self, runtime: Path, topics: list[str]):
         # The person's own topics no subject stands for: found as themselves.
@@ -434,8 +428,8 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
     # else, whatever a draw gives them.
     avoid = [] if ranker else profile.avoided(runtime)
     away = {row[3] for row in rows if (ranker.info[row[3]]["away"] if ranker else topics_on(avoid, row[5], said))}
-    # A walk's finds have no source: their site stands in. A source the person asked to see less of
-    # goes after everything, so the cap never pulls its things up.
+    # A find read in a chat or kept from a link has no source: its site stands in. A source the person asked to
+    # see less of goes after everything, so the cap never pulls its things up.
     shown = spread([row for row in rows if row[5].source not in hidden and row[3] not in away],
                    lambda row: row[5].source or "site:" + row[4]["site"])
     chosen: set[str] = set()

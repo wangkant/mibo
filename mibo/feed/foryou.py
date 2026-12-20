@@ -5,7 +5,6 @@ A round (`look`, then `keep`) goes through the ranking's best unseen finds (reco
 one fact about this person bears out, KEEP_MAX waiting at most, no two from one source or on one topic. The facts,
 in the order they are looked for, the newest of a kind first:
 
-    wonder     they typed the words a walk went looking for, and the walk kept this find
     mentioned  a line of theirs in a chat of the last MENTION_DAYS is about it
     like       a like they said is about it
     memory     something remembered of them is about it
@@ -36,7 +35,7 @@ from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
 
-from mibo.feed import life, profile, recommend, taste, today
+from mibo.feed import life, profile, recommend, taste
 from mibo.feed import reactions as feed
 from mibo.model.answer import first_object
 from mibo.recall import person
@@ -58,7 +57,7 @@ SWITCH = "keep_finds"
 KEEP_MAX = 5
 MENTION_DAYS = 14
 TOOK_DAYS = 30
-ORDER = ("wonder", "mentioned", "like", "memory", "took", "read")
+ORDER = ("mentioned", "like", "memory", "took", "read")
 # The model's kinds, by the letter an entry's id starts with in the call.
 READ = {"L": "like", "F": "memory", "C": "mentioned"}
 # An earlier find's title as a fact's word, at most this many characters [own choice].
@@ -113,12 +112,6 @@ class Record:
     @cached_property
     def topics(self) -> list[str]:
         return feed.load_topics(self.runtime)
-
-    @cached_property
-    def wonders(self) -> list[dict]:
-        """The walks the person sent out with words they typed, newest first."""
-        rows = [row for row in today._wonders(self.runtime)["done"] if row.get("typed")]
-        return sorted(rows, key=lambda row: -row["at"])
 
     @cached_property
     def store(self) -> person.Person:
@@ -206,8 +199,8 @@ class Record:
     @cached_property
     def held(self) -> list[re.Pattern]:
         """A finder for every word on record of the person that a sentence could take for a reason: what they
-        said they like, the topics they ticked, what they sent a walk to look into."""
-        names = [str(row["topic"]) for row in self.likes] + [row["w"] for row in self.wonders]
+        said they like, the topics they ticked."""
+        names = [str(row["topic"]) for row in self.likes]
         names += [name for topic in self.topics for name in (topic, taste._topic_name(topic, self.lang))]
         return [_finder(name) for name in sorted({" ".join(name.split()) for name in names} - {""})]
 
@@ -216,11 +209,6 @@ class Record:
         return bool(feed.of(self.runtime, ident))
 
     # Each kind yields (ref, when, the word the fact rests on), newest first.
-
-    def _wonder(self, item: Item, own: str) -> Iterator[tuple]:
-        for row in self.wonders:
-            if item.id in row["ids"]:
-                yield f"wonder:{row['at']}", row["at"], row["w"]
 
     def _took(self, item: Item, own: str) -> Iterator[tuple]:
         for at, ident, title in self.taken.get(own, ()):
@@ -233,12 +221,9 @@ class Record:
                 yield f"item:{ident}", at, clip(title, TITLE_MAX)
 
     def fact(self, item: Item, judged: dict | None) -> dict | None:
-        """The first fact about the person that bears this find out, as the store keeps it: the walk it came
-        from, what the model read it as about (`judged`), an earlier find on its main subject; None for none."""
+        """The first fact about the person that bears this find out, as the store keeps it: what the model read it
+        as about (`judged`), an earlier find on its main subject; None for none."""
         own = recommend.own_subject(item)
-        first = next(self._wonder(item, own), None)
-        if first:
-            return {"k": "wonder", "ref": first[0], "at": first[1]}
         if judged:
             return judged
         for kind in ("took", "read"):
@@ -258,8 +243,12 @@ class Record:
             start, length = fact.get("span") or (0, 0)
             word = entry[2][start:start + length].strip()
             return word or None
+        # A kind no longer kept (a walk's "wonder") has no way to look its fact up: it no longer holds.
+        kind = getattr(self, "_" + fact["k"], None)
+        if kind is None:
+            return None
         own = recommend.own_subject(item)
-        return next((word for ref, _, word in getattr(self, "_" + fact["k"])(item, own) if ref == fact["ref"]), None)
+        return next((word for ref, _, word in kind(item, own) if ref == fact["ref"]), None)
 
 
 def _load(runtime: Path) -> dict:

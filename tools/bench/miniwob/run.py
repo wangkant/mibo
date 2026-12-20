@@ -1,7 +1,7 @@
 """MiniWoB++ as BrowserGym defines it (125 tasks, AgentLab's five seeds each), worked by Mibo as a person works a
 page with it: the task's page open in the app's own browser, the goal typed once in a private chat beside the page,
 and the app's reply loop doing the rest with its own tools (look, act) in one chat turn. Nothing of the app is
-changed; its background rounds (feeds, walks, remarks, memory folds, the public-site probe) are kept idle so every
+changed; its background rounds (feeds, remarks, memory folds, the public-site probe) are kept idle so every
 model call counted is the turn's.
 
     python -I tools/bench/miniwob/run.py --env <.env with LLM_API_KEY, LLM_BASE_URL> --data <miniwob/html>
@@ -217,7 +217,7 @@ class App:
         keyring.get_password = lambda service, name: os.environ.get(name) if name == "LLM_API_KEY" else None
         keyring.set_password = keyring.delete_password = lambda *args: None
         settingsfile.write(home, {"LLM_BASE_URL": base, "LLM_MODEL": model, "PERSONA_NAME": "Mibo", "AGENT_LANG": "zh",
-                                  "PERSONA_TZ_OFFSET_HOURS": "-8", "ROAM_ENABLED": "false",
+                                  "PERSONA_TZ_OFFSET_HOURS": "-8",
                                   "UPDATE_CHECK_ENABLED": "false", "PAGE_PORT": str(port)})
         paths.use_home(home)
         # The person's computer is an empty folder beside the home, the only one the app's file tools may read
@@ -236,15 +236,14 @@ class App:
         async def nothing(*args, **kwargs) -> None:
             return None
         # Nothing of the app's own beside the turn: no probe of public sites, no feed rounds or their judging, no
-        # sharing, remarks, walks or memory folds. The model's own check at the start stays, unless `measure` is
+        # sharing, remarks or memory folds. The model's own check at the start stays, unless `measure` is
         # False (a stand-in model whose record the caller writes).
-        from mibo.feed import roam
         from mibo.feed.sources import catalog as sources
         from mibo.panels import modelbar, remarks
         from mibo.recall import consolidate
         situation.probe = nothing
         sources.Rounds.loop = remarks.Remarks.loop = nothing
-        roam.Roam.loop = consolidate.Consolidation.loop_memory = nothing
+        consolidate.Consolidation.loop_memory = nothing
         if not measure:
             modelbar.check_at_start = lambda workspace: None
         no_windows()

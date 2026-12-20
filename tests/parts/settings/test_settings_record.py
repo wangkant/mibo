@@ -41,7 +41,7 @@ def test_plain_construction_ignores_the_settings_around_it() -> None:
     assert (plain.model, plain.base_url) == (KEY_ONLY_MODEL, KEY_ONLY_BASE_URL)
     assert (plain.llm_fallback_duration_s, plain.llm_rate_limit_cooldown_s) == (5, 5)
     empty = AgentSettings.from_env(env={}, api_key="k")
-    assert (empty.roam_walks_a_day, empty.llm_timeout_s) == (3, 120.0)
+    assert (empty.memory_calls_per_day, empty.llm_timeout_s) == (40, 120.0)
 
 
 def test_every_setting_is_read() -> None:
@@ -66,9 +66,9 @@ def test_an_out_of_range_setting_falls_back_rather_than_raising() -> None:
 
     assert (port("not-a-number"), port("70000"), port("9000")) == (8080, 8080, 9000)
     s = AgentSettings.from_env(env={
-        "LLM_API_KEY": "k", "ROAM_GAP_HOURS": "lots", "LLM_TIMEOUT_S": "0", "LLM_RATE_LIMIT_COOLDOWN_S": "0",
+        "LLM_API_KEY": "k", "LLM_TIMEOUT_S": "0", "LLM_RATE_LIMIT_COOLDOWN_S": "0",
         "MEMORY_CALLS_PER_DAY": "-1", "CONTEXT_WINDOW": "5"})
-    assert (s.roam_gap_h, s.llm_timeout_s, s.llm_rate_limit_cooldown_s) == (3.0, 120.0, 5)
+    assert (s.llm_timeout_s, s.llm_rate_limit_cooldown_s) == (120.0, 5)
     assert (s.memory_calls_per_day, s.context_window) == (40, 0)
 
 
@@ -91,7 +91,7 @@ def test_one_source_of_defaults(monkeypatch) -> None:
     fields = [f.name for f in dataclasses.fields(AgentSettings) if f.name != "lang"]
     assert {name: getattr(plain, name) for name in fields} == {name: getattr(env_defaults, name) for name in fields}
     assert {name: getattr(env_defaults, name) for name in fields} == {name: getattr(documented, name) for name in fields}
-    assert {"LLM_BASE_URL", "LLM_MODEL", "LLM_FALLBACK_DURATION_S", "ROAM_GAP_HOURS", "MEMORY_CALLS_PER_DAY"} <= set(template)
+    assert {"LLM_BASE_URL", "LLM_MODEL", "LLM_FALLBACK_DURATION_S", "LLM_TIMEOUT_S", "MEMORY_CALLS_PER_DAY"} <= set(template)
 
 
 def test_agent_lang_spellings_are_normalised() -> None:

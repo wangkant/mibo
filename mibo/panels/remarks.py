@@ -18,7 +18,6 @@ from datetime import datetime
 from fastapi import Request
 
 from mibo.feed import life, profile, remarks
-from mibo.store.library import Library
 from mibo.system import activity, quiet
 
 ERRORS: frozenset[str] = frozenset({"remarks_invalid"})
@@ -69,10 +68,6 @@ class Remarks:
         line, self.pending = self.pending, None
         return {"remark": line if line and life.clock() - line["at"] <= STALE_S else None}
 
-    def _quiet(self) -> bool:
-        """The character is out walking."""
-        return Library(self.ws.runtime()).outing().state == "out"
-
     async def step(self, now: float) -> None:
         runtime = self.ws.runtime()
         state = self.state or await asyncio.to_thread(self._state)
@@ -90,8 +85,6 @@ class Remarks:
         if due is None:
             return
         values = await asyncio.to_thread(self.ws.config)
-        if await asyncio.to_thread(self._quiet):
-            return
         # How the person asked to be treated holds for the pet's lines too.
         manner = await asyncio.to_thread(profile.manner_rule, runtime)
         text = await remarks.write(self.ws.home, values, due, now, manner)

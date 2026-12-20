@@ -4,7 +4,7 @@ One small Bayesian logistic regression per person (Chapelle and Li 2011,
 Algorithm 3): a Gaussian prior N(m0, 1/q0) on each weight, a fit by cyclic
 coordinate Newton on the person's reactions, a Laplace posterior N(m, 1/q) and
 Thompson-sampled scores. The features are few and sparse: where a thing came
-from (its source, or its site for a walk's find), what it is about (subjects.py, as the model filed it),
+from (its source, or its site for a find no source brought), what it is about (subjects.py, as the model filed it),
 its kind and length, its language (and whether the computer lists it as one
 the person reads), how fresh it
 is, how much on its subjects they were brought lately, what the character
@@ -748,7 +748,7 @@ class Ranker:
         when they stood lower."""
         unseen = sum(1 for row in rows if not row[0])
         # [own choice] A thing it judged not to fit its owner, a page of the lowest quality among them
-        # (roam.LOW_QUALITY), is not lifted for them however much it loves it; its love still counts in the score.
+        # (judge.LOW_QUALITY), is not lifted for them however much it loves it; its love still counts in the score.
         candidates = sorted((row for row in rows if not row[0] and row[-1].love >= PICK_LOVE and row[-1].fits),
                             key=lambda row: -row[-1].love)
         rows, chosen = list(rows), set()

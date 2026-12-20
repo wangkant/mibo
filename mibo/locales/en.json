@@ -153,10 +153,7 @@
     "earlier": "Earlier",
     "renameChat": "Rename chat",
     "now": {
-      "out": "Browsing in the background · {where}",
-      "outSomewhere": "Browsing in the background",
       "answering": "Replying to a message",
-      "back": "Back with {count} recommendations",
       "home": "At home"
     },
     "privateChat": "Temporary chat"
@@ -534,8 +531,7 @@
     "emptyMain": "Besides chatting, {name} can sort your files, look things up and set reminders.",
     "ideas": [
       "List what's in my Downloads folder by type",
-      "Remind me at 8 tomorrow morning to take an umbrella",
-      "What did you see out today?"
+      "Remind me at 8 tomorrow morning to take an umbrella"
     ],
     "ideasPlain": [
       "Just chat with me for a bit",
@@ -666,7 +662,6 @@
       "about": "Topic: {name}",
       "new": "New",
       "from": "From {name}",
-      "wonder": "You asked about {name}",
       "mentioned": "You mentioned {name}",
       "memory": "From memory: {name}",
       "read": "You read {name}"
@@ -683,7 +678,6 @@
     },
     "said": "{name}: {words}",
     "kept": {
-      "wonder": "You asked {name} to look into “{words}”",
       "mentioned": "You mentioned “{words}” in a chat",
       "like": "You said you like {words}",
       "memory": "Related to {name}'s memory of you: {words}",
@@ -721,7 +715,6 @@
     "byUse": "This month by use",
     "groups": {
       "chat": "Chat",
-      "roam": "Background browsing",
       "memory": "Memory consolidation",
       "recommend": "Recommendations",
       "operate": "Computer use",
@@ -742,11 +735,11 @@
     "console": "Open the console",
     "limit": "Monthly limit",
     "limitUsed": "{p}% used",
-    "limitReached": "This month's limit is reached. Background browsing, memory consolidation and proactive messages are paused.",
+    "limitReached": "This month's limit is reached. Memory consolidation and proactive messages are paused.",
     "limitNear": "{p}% of this month's limit is used.",
     "settings": "Usage settings…",
     "confirmTitle": "This month's limit is reached",
-    "confirmText": "Background browsing, memory consolidation and proactive messages are paused. Messages sent this month still incur costs.",
+    "confirmText": "Memory consolidation and proactive messages are paused. Messages sent this month still incur costs.",
     "confirmOk": "Send anyway",
     "lostPictures": "The new model does not support image input; images in this chat are sent as text descriptions only.",
     "lostTools": "The new model does not support tool calling; browser use and computer use are unavailable.",
@@ -785,7 +778,7 @@
     "measuredAt": "Checked {t}",
     "usageTitle": "Usage and balance",
     "limitSwitch": "Monthly usage limit",
-    "limitText": "A notification appears at 80%. At the limit, background browsing, memory consolidation and proactive messages pause, and the first message sent after that requires a one-time confirmation.",
+    "limitText": "A notification appears at 80%. At the limit, memory consolidation and proactive messages pause, and the first message sent after that requires a one-time confirmation.",
     "limitAmount": "Limit",
     "limitKinds": {
       "cost": "US dollars",
@@ -834,10 +827,10 @@
       "Here we are. Pick the one who keeps you company; you can switch later in settings.",
       "I need a model to chat with. It uses your own key, kept on this computer only.",
       "Tell me what you like to read and watch, and I'll pick with that in mind.",
-      "Last thing: tell me a little about you. Or don't, and we'll just head off."
+      "Last thing: tell me a little about you. Or skip it, and we'll get started."
     ],
     "sayingNoModel": "One last look: this is how I read where you are. Change it if it's wrong.",
-    "bye": "Right, I'm off to have a look!",
+    "bye": "All set. Let's continue in the chat.",
     "langHint": "The character uses this language with you and prioritizes content written in it.",
     "later": {
       "2": "You can set this up later in Settings. Chatting is unavailable until a model is connected.",
@@ -849,7 +842,7 @@
     "add": "Add",
     "chosenTopics_zero": "None yet",
     "chosenTopics_other": "{count} picked",
-    "connectLater": "The character browses public web pages in the background and sends excerpts to the model you chose. To change or turn this off, tell the character in the chat.",
+    "connectLater": "To prepare recommendations, the character reads public sources in the background and sends titles and excerpts to the model you chose.",
     "findsSaying": "I've found a few things already. Let's see which ones are for you.",
     "findsLooking": "I'm looking for things on the topics you picked. One moment.",
     "findsWait": "This takes up to 30 seconds.",
@@ -930,10 +923,8 @@
     "quiet": "Do not disturb",
     "unquiet": "Turn off do not disturb",
     "shot": "Ask about a screenshot",
-    "wonder": "Browse a topic",
     "browser": "Open the browser",
     "settings": "Settings",
-    "noWonder": "Background browsing is off",
     "shotName": "screenshot.png"
   },
   "petline": {
@@ -959,19 +950,8 @@
     "computer": "Computer use",
     "computerHint": "Through other programs or commands",
     "find": "Get a recommendation",
-    "wonder": "Browse a topic…",
-    "wonderHint": "Starts background browsing on a topic now",
     "back": "Back",
     "remove": "Remove {what}",
-    "wonderPlaceholder": "Enter a topic to browse",
-    "wonderQueued": "Today's background browsing sessions are used up. Saved “{what}”; it will be browsed in tomorrow's first session.",
-    "wonderGone": "Browsing “{what}” in the background. The result will appear here.",
-    "wonderOff": "Background browsing is off. Saved “{what}”; it will be browsed once background browsing is turned on.",
-    "walkWhy": {
-      "walks_off": "Background browsing is off; turn it on in the chat",
-      "no_browser": "Needs Edge or Chrome",
-      "no_driver": "Needs the Playwright component"
-    },
     "noFind": "No new recommendations. Try again later.",
     "shotFailed": "Screenshot failed. Try again.",
     "clipEmpty": "Nothing on the clipboard to add.",
@@ -1084,15 +1064,12 @@
     "keep": "Add this as a natural-language allow rule? “{value}”",
     "areas": {
       "recs": "Recommendations",
-      "walks": "Background browsing",
       "memory": "Memory"
     },
     "items": {
       "recsKept": "Save recommendations",
       "platforms": "Platforms",
       "readable": "Languages you read",
-      "walksOn": "Background browsing",
-      "walksCount": "Background browsing sessions per day",
       "memoryOn": "Reference saved memories",
       "memoryChats": "Reference chat history",
       "memoryHealth": "Keep health details"
@@ -1190,7 +1167,7 @@
     "petTitle": "Show the desktop pet",
     "petText": "When off, the character is not shown on the desktop: recommendations come as a card at the bottom right of the screen, and its messages appear in the chat only. Turn it on again from the notification-area icon.",
     "quietTitle": "Hide in full screen or games",
-    "quietText": "While a game, a full-screen video or a presentation is in the foreground, the desktop pet hides and background browsing pauses.",
+    "quietText": "While a game, a full-screen video or a presentation is in the foreground, the desktop pet hides and recommendation updates pause.",
     "quietNow": {
       "game": "Hidden now: a game is in front.",
       "presentation": "Hidden now: presenting.",
@@ -2711,27 +2688,6 @@
   },
   "panels": {
     "listJoin": ", ",
-    "lookup": {
-      "kept": "Browsed “{w}”: read {pages} and found {items}.",
-      "none": "Browsed “{w}”: read {pages}, no relevant content found{why}. Try other keywords.",
-      "unread": "Browsed “{w}”: no related page could be read{why}. Try other keywords.",
-      "pages_one": "{count} page",
-      "pages_other": "{count} pages",
-      "items_one": "{count} item",
-      "items_other": "{count} items",
-      "web": "the web search",
-      "missed": "{places} {why}",
-      "whySep": "; ",
-      "whyList": " ({list})",
-      "why": {
-        "sign_in": "asks to sign in",
-        "verification": "requires human verification",
-        "paywall": "is behind a paywall",
-        "robots": "disallows crawlers (robots.txt)",
-        "none": "returned no relevant results",
-        "other": "could not be opened"
-      }
-    },
     "schedule": {
       "quoted": "“{title}”",
       "lines": {

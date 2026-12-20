@@ -29,7 +29,7 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from mibo.feed import labels, profile, roam, subjects, taste
+from mibo.feed import labels, profile, subjects, taste
 from mibo.feed import reactions as feed_panel
 from mibo.feed.sources import base, judge, weights
 from mibo.feed.sources.base import Source
@@ -179,19 +179,42 @@ def weighed(runtime: Path, lang: str, sources: dict[str, Source], rng: random.Ra
 # that count as enough of it for now.
 YIELD_DAYS = 14
 ENOUGH = 10
+#: What counts as the library's supply of an interest: unseen things on it that came in this lately.
+SUPPLY_DAYS = 2
+
+
+def interests(runtime: Path) -> list[str]:
+    """What the person is interested in, as they put it: the topics they ticked or typed on the first run,
+    then those they said they like in the chat and the profile's search words; none they said they do not want."""
+    ticked = feed_panel.load_topics(runtime)
+    return [t for t in dict.fromkeys(ticked + profile.search_topics(runtime)) if not profile.unwanted(runtime, t)]
+
+
+def supply(runtime: Path, topics: list[str], now: float, unread: frozenset = frozenset()) -> dict[str, int]:
+    """For each topic, how many things on it came into the library in the last SUPPLY_DAYS and were not shown
+    yet: what the ranking can still bring of it. Things from the sources in `unread` (in a language the
+    person does not read) do not count."""
+    shown = feed_panel._marks(feed_panel.events(runtime))[0]
+    said = profile.said_subjects(runtime)
+    held = dict.fromkeys(topics, 0)
+    for item in Library(runtime).items(since=now - SUPPLY_DAYS * 86400):
+        if item.id not in shown and item.source not in unread:
+            for topic in feed_panel.topics_on(topics, item, said):
+                held[topic] += 1
+    return held
 
 
 def pulls(runtime: Path, sources: list[Source], now: float) -> dict[str, float] | None:
-    """Per source key, its pull toward the person's interests (roam.interests): over the interests, the
+    """Per source key, its pull toward the person's interests (`interests`): over the interests, the
     largest of how short the library is of it (1 with nothing fresh, unseen and readable on it, 1/2 with ENOUGH) times
     the share of its finds of YIELD_DAYS the model filed that are on it (feed/labels.py). The share starts from what the
     catalogue says the source brings (one thing on the interest when that is on it, a tenth when not) and moves
     with what it brings. None when the person named no interest."""
-    topics = roam.interests(runtime)
+    topics = interests(runtime)
     if not topics:
         return None
     reads = situation.readable(runtime)
-    held = roam.supply(runtime, topics, now, frozenset(s.key for s in sources if s.lang and s.lang not in reads))
+    held = supply(runtime, topics, now, frozenset(s.key for s in sources if s.lang and s.lang not in reads))
     need = {t: 1 / (1 + held[t] / ENOUGH) for t in topics}
     said = profile.said_subjects(runtime)
     brought: dict[str, list] = {}

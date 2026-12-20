@@ -28,7 +28,7 @@ HEADLESS_ENV = "PERSONA_BROWSER_HEADLESS"
 START_S = 30.0
 CLOSE_S = 8.0
 STEP_MS = 15_000
-# Why no walk can start: the codes the page explains.
+# Why the installed browser cannot be driven: the codes its errors and the visitor's readiness carry.
 NO_BROWSER, NO_DRIVER, NO_START = "browser_missing", "browser_support_missing", "browser_start_failed"
 
 _WINDOWS_PLACES = (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe")
@@ -67,7 +67,7 @@ def find_browser() -> Path | None:
 
 
 def visitor_profile(home: Path) -> Path:
-    """The profile the walks read with, never signed in to anything."""
+    """The visitor browser's profile, never signed in to anything."""
     return home / "runtime" / "visitor"
 
 

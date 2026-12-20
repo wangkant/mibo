@@ -1,4 +1,4 @@
-"""Small sites for the walks' tests: pages describing themselves in the
+"""Small sites for the page-reading tests: pages describing themselves in the
 standard ways (or not at all), walls, a redirect and a subrequest to an
 internal address, and a site's hot list, search and items."""
 from __future__ import annotations

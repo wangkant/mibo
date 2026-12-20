@@ -81,9 +81,8 @@ def use_home(home: Path) -> None:
 
 
 def runtime_of(agent) -> Path:
-    """The runtime folder the agent's walks keep their library in."""
-    roam = getattr(agent, "roam", None)
-    return roam.library.root.parent if roam is not None else runtime_dir()
+    """The runtime folder of the agent's home; `agent` stays for the callers that pass theirs."""
+    return runtime_dir()
 
 
 def spill_folder(home) -> Path:

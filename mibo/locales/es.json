@@ -155,10 +155,7 @@
     "earlier": "Anteriores",
     "renameChat": "Cambiar nombre del chat",
     "now": {
-      "out": "Navegando en segundo plano · {where}",
-      "outSomewhere": "Navegando en segundo plano",
       "answering": "Respondiendo",
-      "back": "De vuelta con {count} recomendaciones",
       "home": "En casa"
     },
     "privateChat": "Chat temporal"
@@ -542,8 +539,7 @@
     "emptyMain": "Además de conversar, {name} puede ordenar sus archivos, buscar información y crear recordatorios.",
     "ideas": [
       "Haz una lista por tipo de lo que hay en Descargas",
-      "Recuérdame mañana a las 8 llevar paraguas",
-      "¿Qué viste hoy por ahí?"
+      "Recuérdame mañana a las 8 llevar paraguas"
     ],
     "ideasPlain": [
       "Charla un rato conmigo",
@@ -674,7 +670,6 @@
       "about": "Tema: {name}",
       "new": "Nuevo",
       "from": "De {name}",
-      "wonder": "Pidió buscar: {name}",
       "mentioned": "Mencionó {name}",
       "memory": "De la memoria: {name}",
       "read": "Leyó {name}"
@@ -691,7 +686,6 @@
     },
     "said": "{name}: {words}",
     "kept": {
-      "wonder": "Pidió a {name} que buscara «{words}»",
       "mentioned": "Mencionó «{words}» en una conversación",
       "like": "Dijo que le gusta {words}",
       "memory": "Relacionado con la memoria de {name} sobre usted: {words}",
@@ -729,7 +723,6 @@
     "byUse": "Este mes por uso",
     "groups": {
       "chat": "Chat",
-      "roam": "Navegación en segundo plano",
       "memory": "Consolidación de memoria",
       "recommend": "Recomendaciones",
       "operate": "Uso del equipo",
@@ -750,11 +743,11 @@
     "console": "Abrir la consola",
     "limit": "Límite mensual",
     "limitUsed": "{p} % usado",
-    "limitReached": "Se alcanzó el límite de este mes. La navegación en segundo plano, la consolidación de memoria y los mensajes proactivos están en pausa.",
+    "limitReached": "Se alcanzó el límite de este mes. La consolidación de memoria y los mensajes proactivos están en pausa.",
     "limitNear": "Se ha usado el {p} % del límite de este mes.",
     "settings": "Configuración de uso…",
     "confirmTitle": "Se alcanzó el límite de este mes",
-    "confirmText": "La navegación en segundo plano, la consolidación de memoria y los mensajes proactivos están en pausa. Los mensajes enviados este mes siguen generando costes.",
+    "confirmText": "La consolidación de memoria y los mensajes proactivos están en pausa. Los mensajes enviados este mes siguen generando costes.",
     "confirmOk": "Enviar de todos modos",
     "lostPictures": "El nuevo modelo no admite entrada de imágenes; las imágenes de este chat se envían solo como descripciones de texto.",
     "lostTools": "El nuevo modelo no admite la llamada a herramientas; el uso del navegador y el uso del equipo no están disponibles.",
@@ -793,7 +786,7 @@
     "measuredAt": "Comprobado {t}",
     "usageTitle": "Uso y saldo",
     "limitSwitch": "Límite de uso mensual",
-    "limitText": "Aparece una notificación al 80 %. Al llegar al límite, la navegación en segundo plano, la consolidación de memoria y los mensajes proactivos se pausan, y el primer mensaje que se envíe después requiere una confirmación única.",
+    "limitText": "Aparece una notificación al 80 %. Al llegar al límite, la consolidación de memoria y los mensajes proactivos se pausan, y el primer mensaje que se envíe después requiere una confirmación única.",
     "limitAmount": "Límite",
     "limitKinds": {
       "cost": "Dólares estadounidenses",
@@ -842,10 +835,10 @@
       "Ya estamos. Elige quién te hará compañía; puedes cambiarlo después en la configuración.",
       "Necesito un modelo para conversar. Usa tu propia clave, guardada solo en este equipo.",
       "Cuéntame qué te gusta leer y ver, y elegiré pensando en ello.",
-      "Una última cosa: cuéntame un poco sobre ti. O no, y simplemente nos ponemos en marcha."
+      "Una última cosa: cuéntame un poco sobre ti. O no, y empezamos directamente."
     ],
     "sayingNoModel": "Un último vistazo: así es como interpreto dónde estás. Cámbialo si no es correcto.",
-    "bye": "¡Bien, me voy a echar un vistazo!",
+    "bye": "Todo listo. Continuamos en el chat.",
     "langHint": "El personaje usa este idioma con usted y prioriza los contenidos escritos en él.",
     "later": {
       "2": "Puede configurarlo más tarde en Configuración. El chat no está disponible hasta que se conecte un modelo.",
@@ -857,7 +850,7 @@
     "add": "Añadir",
     "chosenTopics_zero": "Ninguno aún",
     "chosenTopics_other": "{count} elegidos",
-    "connectLater": "El personaje navega por páginas web públicas en segundo plano y envía fragmentos al modelo que eligió. Para cambiarlo o desactivarlo, dígaselo al personaje en el chat.",
+    "connectLater": "Para preparar recomendaciones, el personaje lee fuentes públicas en segundo plano y envía títulos y fragmentos al modelo que eligió.",
     "findsSaying": "Ya he encontrado algunas cosas. Veamos cuáles son para ti.",
     "findsLooking": "Estoy buscando cosas sobre los temas que elegiste. Un momento.",
     "findsWait": "Tarda hasta 30 segundos.",
@@ -939,10 +932,8 @@
     "quiet": "No molestar",
     "unquiet": "Desactivar No molestar",
     "shot": "Preguntar sobre una captura",
-    "wonder": "Explorar un tema",
     "browser": "Abrir el navegador",
     "settings": "Configuración",
-    "noWonder": "La navegación en segundo plano está desactivada",
     "shotName": "captura.png"
   },
   "petline": {
@@ -968,19 +959,8 @@
     "computer": "Uso del equipo",
     "computerHint": "Mediante otros programas o comandos",
     "find": "Obtener una recomendación",
-    "wonder": "Explorar un tema…",
-    "wonderHint": "Inicia ahora la navegación en segundo plano sobre un tema",
     "back": "Atrás",
     "remove": "Quitar {what}",
-    "wonderPlaceholder": "Escriba un tema para explorar",
-    "wonderQueued": "Se han agotado las sesiones de navegación en segundo plano de hoy. Se guardó «{what}»; se explorará en la primera sesión de mañana.",
-    "wonderGone": "Explorando «{what}» en segundo plano. El resultado aparecerá aquí.",
-    "wonderOff": "La navegación en segundo plano está desactivada. Se guardó «{what}»; se explorará cuando se active la navegación en segundo plano.",
-    "walkWhy": {
-      "walks_off": "La navegación en segundo plano está desactivada; actívela en el chat",
-      "no_browser": "Requiere Edge o Chrome",
-      "no_driver": "Requiere el componente Playwright"
-    },
     "noFind": "No hay recomendaciones nuevas. Vuelva a intentarlo más tarde.",
     "shotFailed": "Error en la captura de pantalla. Vuelva a intentarlo.",
     "clipEmpty": "No hay nada en el portapapeles que añadir.",
@@ -1093,15 +1073,12 @@
     "keep": "¿Añadir esto como regla de permiso en lenguaje natural? «{value}»",
     "areas": {
       "recs": "Recomendaciones",
-      "walks": "Navegación en segundo plano",
       "memory": "Memoria"
     },
     "items": {
       "recsKept": "Guardar recomendaciones",
       "platforms": "Plataformas",
       "readable": "Idiomas que lee",
-      "walksOn": "Navegación en segundo plano",
-      "walksCount": "Sesiones de navegación en segundo plano al día",
       "memoryOn": "Consultar recuerdos guardados",
       "memoryChats": "Consultar historial de chats",
       "memoryHealth": "Guardar datos de salud"
@@ -1199,7 +1176,7 @@
     "petTitle": "Mostrar la mascota de escritorio",
     "petText": "Si se desactiva, el personaje no se muestra en el escritorio: las recomendaciones llegan como una tarjeta abajo a la derecha de la pantalla y sus mensajes solo aparecen en el chat. Vuelva a activarla desde el icono del área de notificación.",
     "quietTitle": "Ocultarse en pantalla completa o en juegos",
-    "quietText": "Mientras un juego, un vídeo a pantalla completa o una presentación esté en primer plano, la mascota de escritorio se oculta y la navegación en segundo plano se pausa.",
+    "quietText": "Mientras un juego, un vídeo a pantalla completa o una presentación esté en primer plano, la mascota de escritorio se oculta y la actualización de las recomendaciones se pausa.",
     "quietNow": {
       "game": "Oculta ahora: hay un juego en primer plano.",
       "presentation": "Oculta ahora: hay una presentación en curso.",
@@ -2728,27 +2705,6 @@
   },
   "panels": {
     "listJoin": ", ",
-    "lookup": {
-      "kept": "Exploración de «{w}»: {pages} leídas y {items} encontrados.",
-      "none": "Exploración de «{w}»: {pages} leídas, no se encontró contenido relevante{why}. Pruebe con otras palabras clave.",
-      "unread": "Exploración de «{w}»: no se pudo leer ninguna página relacionada{why}. Pruebe con otras palabras clave.",
-      "pages_one": "{count} página leída",
-      "pages_other": "{count} páginas leídas",
-      "items_one": "{count} elemento",
-      "items_other": "{count} elementos",
-      "web": "búsqueda web",
-      "missed": "{places}: {why}",
-      "whySep": "; ",
-      "whyList": " ({list})",
-      "why": {
-        "sign_in": "requiere iniciar sesión",
-        "verification": "requiere verificación humana",
-        "paywall": "contenido de pago",
-        "robots": "no permite rastreadores (robots.txt)",
-        "none": "no devolvió resultados relevantes",
-        "other": "no se pudo abrir"
-      }
-    },
     "schedule": {
       "quoted": "«{title}»",
       "lines": {

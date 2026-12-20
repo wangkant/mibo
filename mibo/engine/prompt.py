@@ -304,8 +304,8 @@ class PromptBuilder:
         # a scheduled run. Not charged to the share either.
         helpers = "" if follow_up or private or turns.run_of() is not None else self._beside(
             "helpers", lambda: kepthelpers.context(self.memory_file.parent))
-        # The day says what they did with each find; its head, the truth that it stayed in or where it went, is
-        # part of the frame.
+        # The day says what they did with each find; its head, the rule that the record is the whole truth, is part
+        # of the frame.
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
         least = day.least if day else 0
         left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + past

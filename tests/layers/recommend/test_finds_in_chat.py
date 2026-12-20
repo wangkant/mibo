@@ -1,21 +1,17 @@
 """A find in the chat, whole, through the page: bring_find lists the person's finds for what they asked and the
 model picks one for the card or none, the card is the last pick, a page read to answer a question is never offered,
 a reaction is kept only when the model reacts to a find this chat showed, why a card was shown (what the reply said
-of it) reaches the next turn, and a wish kept for a walk is told truthfully when walks are off."""
+of it) reaches the next turn."""
 from __future__ import annotations
 
 import json
 import time
-from types import SimpleNamespace
 
 import pytest
-from harness.character import agent_of
 from harness.clock import Clock
 from harness.finds import Shelf
 from harness.model import call, say
 
-from mibo.engine import findtool
-from mibo.feed import roam
 from mibo.store import db
 from mibo.store.library import CHAT, Item
 
@@ -110,17 +106,6 @@ def test_why_a_card_was_shown_reaches_the_next_turn(turn, shelf, app):
     (line,) = [one for one in context.splitlines() if f"id {shelf.bread.id}" in one]
     # The reason is what the reply said of it, not a reason the ranking never gave.
     assert "starts from flour and water" in line.partition("why shown: ")[2]
-
-
-def test_a_wish_kept_for_a_walk_says_walks_are_off_when_they_are(turn, shelf, app, monkeypatch):
-    agent = agent_of(app)
-    monkeypatch.setattr(agent, "roam", SimpleNamespace(library=shelf.library, request=lambda: roam.WALKS_OFF),
-                        raising=False)
-    done = turn("yes, go and look for volcano videos later", [call("bring_find", wish="volcano", later=True)],
-                say("Walks are off, so it waits."))
-    said = done.result_of(done.calls()[0]["id"])
-    assert said.startswith(findtool.WALK_SAID[roam.WALKS_OFF]) and findtool.WALK_SAID[""] not in said
-    assert _card(done) is None
 
 
 def test_a_find_on_what_they_asked_is_offered_beside_more_of_the_kind_they_named(turn, shelf):

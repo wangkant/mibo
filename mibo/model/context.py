@@ -60,9 +60,10 @@ _STATED_INPUT = re.compile(r"(\d[\d,]*) in the messages|messages resulted in (\d
 RESULT_TOKENS, SMALL_TOKENS, HEAD_SHARE = 12_500, 1250, 0.8
 # The turn context's share at least, so the facts they asked it to keep to reach the model at the smallest window that
 # works (dm._REFUSE_SHARE). [own choice] What it must hold, in estimated tokens (text_tokens): its frame, the clock and
-# the separators 52, the day's least 118 (today.Day), the memory block's frame with the search sentence 164, the count
-# of facts it leaves out 17, the always-kept head 25 and four always-kept lines of about 15 each 61, 437 in all; at
-# RATIO_FIRST that is 546, rounded up to 600. It binds below a window of about 9,950, where 0.15 of what is left is less.
+# the separators 52, the day's least 77 (today.Day), the memory block's frame with the search sentence 164, the count
+# of facts it leaves out 17, the always-kept head 25 and four always-kept lines of about 15 each 61, 396 in all; at
+# RATIO_FIRST that is 495; the 600 set when the day's head was longer is kept, so no window's shares change. It binds
+# below a window of about 9,950, where 0.15 of what is left is less.
 TURN_LEAST = 600
 CUT_MARK = ("\n\n[... {n} characters of this result left out to fit the model's window; to read them, ask for a "
             "smaller part, such as a file's lines by offset and limit ...]\n\n")

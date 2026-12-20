@@ -298,11 +298,7 @@
     if (doingLine) return doingLine;
     if (!now) return lastLine;
     const words = paI18n.words("app").now;
-    const where = String(now.where || "").trim();
-    if (now.state === "out") return where ? words.out.replace("{where}", where) : words.outSomewhere;
-    if (now.state === "answering") return words.answering;
-    if (now.state === "back") return Number(now.count) ? paI18n.t("app.now.back", { count: Number(now.count) }) : words.home;
-    return words.home;
+    return now.state === "answering" ? words.answering : words.home;
   }
   // The dot on its face: about (green), or none while it is not known.
   const liveState = () => (now ? "on" : "off");

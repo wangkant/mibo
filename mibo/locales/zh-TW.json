@@ -145,10 +145,7 @@
     "earlier": "更早",
     "renameChat": "重新命名對話",
     "now": {
-      "out": "正在背景瀏覽 · {where}",
-      "outSomewhere": "正在背景瀏覽",
       "answering": "正在回覆",
-      "back": "已返回 · {count} 條推薦",
       "home": "在家"
     },
     "privateChat": "臨時對話"
@@ -520,8 +517,7 @@
     "emptyMain": "除了聊天，也可以請 {name} 整理檔案、查資料、設定提醒。",
     "ideas": [
       "看看下載資料夾裡有什麼，按類型列個清單",
-      "明天早上八點提醒我帶傘",
-      "今天出去看到了什麼？"
+      "明天早上八點提醒我帶傘"
     ],
     "ideasPlain": [
       "陪我聊一會兒吧",
@@ -652,7 +648,6 @@
       "about": "主題：{name}",
       "new": "新內容",
       "from": "來源：{name}",
-      "wonder": "你請求查找：{name}",
       "mentioned": "你提到過：{name}",
       "memory": "來自記憶：{name}",
       "read": "你讀過：{name}"
@@ -669,7 +664,6 @@
     },
     "said": "{name}的推薦理由：{words}",
     "kept": {
-      "wonder": "你請{name}查找過「{words}」",
       "mentioned": "你在對話中提到過「{words}」",
       "like": "你表示過喜歡「{words}」",
       "memory": "與{name}對你的記憶相關：{words}",
@@ -707,7 +701,6 @@
     "byUse": "本月各用途用量",
     "groups": {
       "chat": "對話",
-      "roam": "背景瀏覽",
       "memory": "記憶",
       "recommend": "推薦",
       "operate": "電腦操作",
@@ -728,11 +721,11 @@
     "console": "開啟控制台",
     "limit": "每月上限",
     "limitUsed": "已使用 {p}%",
-    "limitReached": "已達到本月上限，背景瀏覽、記憶整理和主動訊息已暫停。",
+    "limitReached": "已達到本月上限，記憶整理和主動訊息已暫停。",
     "limitNear": "已使用本月上限的 {p}%。",
     "settings": "用量設定…",
     "confirmTitle": "已達本月上限",
-    "confirmText": "背景瀏覽、記憶整理和主動訊息已暫停。本月內繼續傳送訊息仍會產生費用。",
+    "confirmText": "記憶整理和主動訊息已暫停。本月內繼續傳送訊息仍會產生費用。",
     "confirmOk": "仍要傳送",
     "lostPictures": "新模型不支援圖片輸入，對話中的圖片將僅以文字描述傳送。",
     "lostTools": "新模型不支援工具呼叫，瀏覽器操作與電腦操作無法使用。",
@@ -771,7 +764,7 @@
     "measuredAt": "檢查於 {t}",
     "usageTitle": "用量與餘額",
     "limitSwitch": "每月用量上限",
-    "limitText": "達到 80% 時提示一次；達到上限後暫停背景瀏覽、記憶整理和主動訊息，此後首次傳送訊息前需確認一次。",
+    "limitText": "達到 80% 時提示一次；達到上限後暫停記憶整理和主動訊息，此後首次傳送訊息前需確認一次。",
     "limitAmount": "上限",
     "limitKinds": {
       "cost": "美元",
@@ -820,10 +813,10 @@
       "到了。選一位陪伴你的角色吧，之後可以在設定中更換。",
       "我需要一個模型才能聊天。它使用你自己的金鑰，只保存在本機。",
       "告訴我你喜歡讀什麼、看什麼，我會據此挑選內容。",
-      "最後一件事：簡單介紹一下你自己。不想說也沒關係，我們直接出發。"
+      "最後一件事：簡單介紹一下你自己。不想說也沒關係，我們直接開始。"
     ],
     "sayingNoModel": "最後確認一下：這是我判斷出的你所在的環境。如有不對，請修改。",
-    "bye": "好，我出去看看！",
+    "bye": "設定完成，我們在對話中繼續。",
     "langHint": "角色會用這種語言和你說話，並優先尋找以這種語言撰寫的內容。",
     "later": {
       "2": "可以先略過：等在設定中連接模型後就能聊天。",
@@ -835,7 +828,7 @@
     "add": "新增",
     "chosenTopics_zero": "尚未選擇",
     "chosenTopics_other": "已選 {count} 項",
-    "connectLater": "角色會在背景瀏覽公開網頁，並將網頁摘錄傳送至所選模型。如需調整或關閉，可在對話中告知角色。",
+    "connectLater": "為挑選推薦內容，角色會在背景讀取公開資訊來源，並將標題與摘錄傳送至所選模型。",
     "findsSaying": "我已經找到一些內容了，來看看哪些適合你。",
     "findsLooking": "我正在尋找你所選主題的內容，請稍候。",
     "findsWait": "最多需要 30 秒。",
@@ -915,10 +908,8 @@
     "quiet": "勿擾",
     "unquiet": "關閉勿擾",
     "shot": "截圖提問",
-    "wonder": "瀏覽指定主題",
     "browser": "開啟瀏覽器",
     "settings": "設定",
-    "noWonder": "背景瀏覽未開啟",
     "shotName": "螢幕截圖.png"
   },
   "petline": {
@@ -944,19 +935,8 @@
     "computer": "電腦操作",
     "computerHint": "在其他程式中或透過命令",
     "find": "取得推薦",
-    "wonder": "瀏覽指定主題…",
-    "wonderHint": "立即在背景瀏覽指定主題",
     "back": "返回",
     "remove": "移除 {what}",
-    "wonderPlaceholder": "輸入要瀏覽的主題",
-    "wonderQueued": "今日背景瀏覽次數已用完，已儲存：{what}。將在明天首次背景瀏覽時查看。",
-    "wonderGone": "正在背景瀏覽：{what}。完成後在此顯示結果。",
-    "wonderOff": "背景瀏覽已關閉，已儲存：{what}。開啟背景瀏覽後查看。",
-    "walkWhy": {
-      "walks_off": "背景瀏覽已關閉，可在對話中開啟",
-      "no_browser": "未找到 Edge 或 Chrome 瀏覽器",
-      "no_driver": "缺少瀏覽器元件 Playwright"
-    },
     "noFind": "暫無新推薦，請稍後重試。",
     "shotFailed": "螢幕截圖失敗，請重試。",
     "clipEmpty": "剪貼簿中沒有可新增的內容。",
@@ -1067,15 +1047,12 @@
     "keep": "是否將此句新增為自然語言允許規則？「{value}」",
     "areas": {
       "recs": "推薦",
-      "walks": "背景瀏覽",
       "memory": "記憶"
     },
     "items": {
       "recsKept": "儲存推薦",
       "platforms": "平台",
       "readable": "可閱讀的語言",
-      "walksOn": "背景瀏覽",
-      "walksCount": "每日背景瀏覽次數",
       "memoryOn": "參考已儲存的記憶",
       "memoryChats": "參考對話記錄",
       "memoryHealth": "保存健康資訊"
@@ -1173,7 +1150,7 @@
     "petTitle": "顯示桌寵",
     "petText": "關閉後，桌面上不再顯示角色形象：推薦內容以卡片形式出現在螢幕右下角，角色的訊息僅在對話中顯示。可從通知區域圖示重新開啟。",
     "quietTitle": "全螢幕或遊戲時隱藏",
-    "quietText": "遊戲、全螢幕影片或簡報在前景時，桌寵將隱藏，背景瀏覽也將暫停。",
+    "quietText": "遊戲、全螢幕影片或簡報在前景時，桌寵將隱藏，推薦內容的更新也將暫停。",
     "quietNow": {
       "game": "正在隱藏：遊戲在前景。",
       "presentation": "正在隱藏：正在簡報。",
@@ -2684,25 +2661,6 @@
   },
   "panels": {
     "listJoin": "、",
-    "lookup": {
-      "kept": "已瀏覽「{w}」：閱讀 {pages}，找到 {items}。",
-      "none": "已瀏覽「{w}」：閱讀 {pages}，未找到相關內容{why}。可更換關鍵字後重試。",
-      "unread": "已瀏覽「{w}」：未能讀取任何相關網頁{why}。可更換關鍵字後重試。",
-      "pages_other": "{count} 個網頁",
-      "items_other": "{count} 則內容",
-      "web": "網頁搜尋",
-      "missed": "{places}{why}",
-      "whySep": "；",
-      "whyList": "（{list}）",
-      "why": {
-        "sign_in": "需要登入",
-        "verification": "需要真人驗證",
-        "paywall": "需要付費訂閱",
-        "robots": "禁止程式存取（robots.txt）",
-        "none": "沒有相關結果",
-        "other": "無法開啟"
-      }
-    },
     "schedule": {
       "quoted": "「{title}」",
       "lines": {

@@ -1,7 +1,7 @@
 """The character's life as its home page shows it: what it is doing now, what
 it has gathered, and its days.
 
-Everything here is read from what already exists (the library of its walks,
+Everything here is read from what already exists (the library of its finds,
 what it knows of its person in person.json), so the page can show it while
 the service is stopped too. Nothing here ever goes down or punishes absence.
 """
@@ -22,8 +22,6 @@ from mibo.web import players
 # Replaced in tests: every "now" here comes from this.
 clock = time.time
 
-# How long "back from a walk" stays on the home after one that brought something.
-BACK_S = 600
 # What it kept for the owner and was never asked about stays in the days only after this.
 TELL_DAYS = 7
 # What the page's frame-src lists: the official players (web/players.py), on their paths where it can.
@@ -40,14 +38,6 @@ class Sources:
     runtime: Path
     # The facts it keeps about its person (person.json) that a model may read.
     facts: list = field(default_factory=list)
-
-    @property
-    def library(self) -> Library:
-        return Library(self.runtime)
-
-    @classmethod
-    def of_agent(cls, agent, runtime: Path) -> Sources:
-        return cls(Path(runtime), _in_use(agent.person_store))
 
     @classmethod
     def from_files(cls, runtime: Path) -> Sources:
@@ -79,22 +69,16 @@ def owner_notes(src: Sources) -> list[dict]:
 
 # ---------------------------------------------------------------------- now --
 
-def now_state(library: Library, now: float, *, answering: bool = False) -> dict:
-    outing = library.outing()
-    if outing.state == "out":
-        return {"state": "out", "where": outing.site, "since": int(outing.since), "until": None, "count": 0}
+def now_state(now: float, *, answering: bool = False) -> dict:
     if answering:
         return {"state": "answering", "where": "", "since": int(now), "until": None, "count": 0}
-    if outing.last_count > 0 and 0 <= now - outing.last_end < BACK_S:
-        return {"state": "back", "where": "", "since": int(outing.last_end),
-                "until": int(outing.last_end + BACK_S), "count": int(outing.last_count)}
-    return {"state": "home", "where": "", "since": int(outing.last_end or 0), "until": None, "count": 0}
+    return {"state": "home", "where": "", "since": 0, "until": None, "count": 0}
 
 
-def home(src: Sources, *, answering: bool = False, now: float | None = None) -> dict:
-    """What the character is doing now: out, answering, just back, or at home."""
+def home(*, answering: bool = False, now: float | None = None) -> dict:
+    """What the character is doing now: answering, or at home."""
     now = clock() if now is None else now
-    return {"now": now_state(src.library, now, answering=answering)}
+    return {"now": now_state(now, answering=answering)}
 
 
 # --------------------------------------------------------------------- days --

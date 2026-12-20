@@ -23,42 +23,44 @@ def saved(home) -> dict:
 
 
 def test_values_are_kept_typed_and_read_as_the_environment_spells_them(tmp_path):
-    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false", "ROAM_GAP_HOURS": "3", "PERSONA_TZ_OFFSET_HOURS": "5.5",
+    settingsfile.write(tmp_path, {"UPDATE_CHECK_ENABLED": "false", "LLM_MAX_RETRIES": "3", "PERSONA_TZ_OFFSET_HOURS": "5.5",
                                   "PERSONA_NAME": "Zed #1"})
-    assert saved(tmp_path) == {"ROAM_ENABLED": False, "ROAM_GAP_HOURS": 3, "PERSONA_TZ_OFFSET_HOURS": 5.5,
+    assert saved(tmp_path) == {"UPDATE_CHECK_ENABLED": False, "LLM_MAX_RETRIES": 3, "PERSONA_TZ_OFFSET_HOURS": 5.5,
                                "PERSONA_NAME": "Zed #1"}
-    assert settingsfile.values(tmp_path) == {"ROAM_ENABLED": "false", "ROAM_GAP_HOURS": "3",
+    assert settingsfile.values(tmp_path) == {"UPDATE_CHECK_ENABLED": "false", "LLM_MAX_RETRIES": "3",
                                              "PERSONA_TZ_OFFSET_HOURS": "5.5", "PERSONA_NAME": "Zed #1"}
     settingsfile.write(tmp_path, {"PERSONA_NAME": ""})
     assert "PERSONA_NAME" not in saved(tmp_path)
-    with pytest.raises(ValueError, match="ROAM_GAP_HOURS"):
-        settingsfile.write(tmp_path, {"ROAM_GAP_HOURS": "soon"})
+    with pytest.raises(ValueError, match="LLM_MAX_RETRIES"):
+        settingsfile.write(tmp_path, {"LLM_MAX_RETRIES": "soon"})
 
 
 def test_an_unknown_name_and_a_value_that_does_not_fit_are_kept_and_reported(tmp_path, caplog):
     settingsfile.path(tmp_path).write_text(json.dumps(
-        {"PERSONA_NAME": "Ann", "SERVER_PORT": 8000, "PAGE_PORT": "not a port", "ROAM_ENABLED": "maybe"}),
+        {"PERSONA_NAME": "Ann", "SERVER_PORT": 8000, "PAGE_PORT": "not a port", "UPDATE_CHECK_ENABLED": "maybe"}),
         encoding="utf-8")
     with caplog.at_level(logging.WARNING, logger="agent"):
         assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann"}
         settingsfile.values(tmp_path)
-    assert settingsfile.problems(tmp_path) == {"invalid": ["PAGE_PORT", "ROAM_ENABLED"], "unknown": ["SERVER_PORT"]}
+    assert settingsfile.problems(tmp_path) == {"invalid": ["PAGE_PORT", "UPDATE_CHECK_ENABLED"], "unknown": ["SERVER_PORT"]}
     told = [r.getMessage() for r in caplog.records]
     assert sum("SERVER_PORT" in line for line in told) == 1, "said once, not on every read"
     # A later save keeps what it does not use.
     settingsfile.write(tmp_path, {"ADMIN_NAME": "Kai"})
     assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "SERVER_PORT": 8000, "PAGE_PORT": "not a port",
-                               "ROAM_ENABLED": "maybe", "ADMIN_NAME": "Kai"}
+                               "UPDATE_CHECK_ENABLED": "maybe", "ADMIN_NAME": "Kai"}
 
 
 def test_a_setting_that_is_gone_is_not_reported_and_leaves_the_file_on_its_next_write(tmp_path, caplog):
     settingsfile.path(tmp_path).write_text(json.dumps(
-        {"PERSONA_NAME": "Ann", "MEMORY_TIDY_EVERY": 8, "MEMORY_MAX_PER_CONVERSATION": 50, "MEMORY_EPISODES_MAX": 120}))
+        {"PERSONA_NAME": "Ann", "MEMORY_TIDY_EVERY": 8, "MEMORY_MAX_PER_CONVERSATION": 50, "MEMORY_EPISODES_MAX": 120,
+         "ROAM_ENABLED": False, "ROAM_WALKS_A_DAY": 3, "ROAM_AT": "08:30", "ROAM_GAP_HOURS": 3.0,
+         "ROAM_PAGES_PER_WALK": 8, "ROAM_SITE_PAGES_A_DAY": 30}))
     with caplog.at_level(logging.WARNING, logger="agent"):
         assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann"}
     assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []} and not caplog.records
-    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
-    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "ROAM_ENABLED": False}
+    settingsfile.write(tmp_path, {"UPDATE_CHECK_ENABLED": "false"})
+    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "UPDATE_CHECK_ENABLED": False}
 
 
 @pytest.mark.parametrize("days, on", [(0, False), (30, True), ("0", False)])
@@ -66,8 +68,8 @@ def test_the_record_days_setting_reads_as_the_record_on_or_off_and_takes_its_new
     settingsfile.path(tmp_path).write_text(json.dumps({"PERSONA_NAME": "Ann", "MEMORY_LOG_DAYS": days}))
     assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": "true" if on else "false"}
     assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []}
-    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
-    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": on, "ROAM_ENABLED": False}
+    settingsfile.write(tmp_path, {"UPDATE_CHECK_ENABLED": "false"})
+    assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": on, "UPDATE_CHECK_ENABLED": False}
     # The new name wins where a file has both.
     settingsfile.path(tmp_path).write_text(json.dumps({"MEMORY_LOG": True, "MEMORY_LOG_DAYS": 0}))
     assert settingsfile.values(tmp_path) == {"MEMORY_LOG": "true"}
@@ -113,6 +115,7 @@ def test_a_env_from_before_is_moved_in_once_and_what_it_cannot_place_stays_besid
         "LLM_MODEL=m\n"
         "LLM_DM_MODEL=${LLM_MODEL}\n"
         "ROAM_ENABLED=false\n"
+        "ROAM_WALKS_A_DAY=3\n"
         "SERVER_PORT=8000\n"
         "this line is not a setting\n"
         "EMPTY=\n", encoding="utf-8")
@@ -123,9 +126,9 @@ def test_a_env_from_before_is_moved_in_once_and_what_it_cannot_place_stays_besid
         values = settingsfile.values(tmp_path)
     # As the app read the .env: quotes taken off, ${VAR} filled in, a blank value unset.
     assert values == {"LLM_API_KEY": key, "PERSONA_NAME": "Zed #1", "ADMIN_NAME": 'say "hi"',
-                      "LLM_BASE_URL": "https://api.example.com/v1", "LLM_MODEL": "m", "LLM_DM_MODEL": "m",
-                      "ROAM_ENABLED": "false"}
+                      "LLM_BASE_URL": "https://api.example.com/v1", "LLM_MODEL": "m", "LLM_DM_MODEL": "m"}
     assert saved(tmp_path)["SERVER_PORT"] == "8000", "an unknown name moves with the rest, kept and reported"
+    assert settingsfile.problems(tmp_path)["unknown"] == ["SERVER_PORT"], "a retired walks setting is not reported"
     assert key not in settingsfile.path(tmp_path).read_text(encoding="utf-8")
     assert secretstore.get(tmp_path, "LLM_API_KEY") == key
     assert sorted(p.name for p in tmp_path.iterdir() if "env" in p.name) == [".env.unmoved"]

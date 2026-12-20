@@ -29,9 +29,9 @@ def test_a_memory_change_with_no_words_asks_nothing_and_ends_nothing(app, turn):
 def test_bring_find_with_two_ways_to_a_card_says_so_and_brings_none(app, site, turn):
     page = f"{site.url}/og"
     done = turn("找个视频看看", call("read_page", url=page),  # copy: voice
-                call(findtool.NAME, pick="none", url=page, later=True), say("好。"))  # copy: voice
+                call(findtool.NAME, pick="none", url=page), say("好。"))  # copy: voice
     both = done.result_of(done.calls()[1]["id"])
-    assert both == "Error: invalid arguments: later and url and pick cannot go together; give one of them"
+    assert both == "Error: invalid arguments: url and pick cannot go together; give one of them"
     assert all("card" not in entry for entry in done.entries)
 
 
@@ -103,12 +103,6 @@ def test_two_calls_sent_together_under_one_id_each_get_their_own_result(app, sit
     first, second = (done.result_of(c["id"]) for c in done.calls())
     assert "tide pools" in first and second == "Error: invalid arguments: url is required"
     assert done.reply == "Read."
-
-
-def test_with_web_search_off_a_wish_is_not_handed_to_a_walk(app, turn):
-    done = turn("找个视频看看", call(findtool.NAME, later=True, wish="private words"), say("好。"),  # copy: voice
-                choices=["search_off"])
-    assert done.result_of(done.calls()[0]["id"]) == findtool.OFF.format(name="bring_find later")
 
 
 def test_an_action_the_schedule_route_does_not_have_is_refused_and_not_answered_as_done(app):

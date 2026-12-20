@@ -145,10 +145,7 @@
     "earlier": "更早",
     "renameChat": "重命名对话",
     "now": {
-      "out": "正在后台浏览 · {where}",
-      "outSomewhere": "正在后台浏览",
       "answering": "正在回复",
-      "back": "已返回 · {count} 条推荐",
       "home": "在家"
     },
     "privateChat": "临时对话"
@@ -520,8 +517,7 @@
     "emptyMain": "除了聊天，也可以请{name}整理文件、查找资料、设置提醒。",
     "ideas": [
       "看看下载文件夹里有什么，按类型列个清单",
-      "明天早上八点提醒我带伞",
-      "你今天出门看到了什么？"
+      "明天早上八点提醒我带伞"
     ],
     "ideasPlain": [
       "陪我随便聊聊",
@@ -652,7 +648,6 @@
       "about": "主题：{name}",
       "new": "新内容",
       "from": "来源：{name}",
-      "wonder": "你请求查找：{name}",
       "mentioned": "你提到过：{name}",
       "memory": "来自记忆：{name}",
       "read": "你读过：{name}"
@@ -669,7 +664,6 @@
     },
     "said": "{name}的推荐理由：{words}",
     "kept": {
-      "wonder": "你请{name}查找过“{words}”",
       "mentioned": "你在对话中提到过“{words}”",
       "like": "你表示过喜欢“{words}”",
       "memory": "与{name}对你的记忆相关：{words}",
@@ -707,7 +701,6 @@
     "byUse": "本月按用途",
     "groups": {
       "chat": "对话",
-      "roam": "后台浏览",
       "memory": "记忆整理",
       "recommend": "推荐",
       "operate": "电脑操作",
@@ -728,11 +721,11 @@
     "console": "前往控制台",
     "limit": "本月上限",
     "limitUsed": "已用 {p}%",
-    "limitReached": "已达到本月上限，后台浏览、记忆整理和主动消息已暂停。",
+    "limitReached": "已达到本月上限，记忆整理和主动消息已暂停。",
     "limitNear": "本月用量已达上限的 {p}%。",
     "settings": "用量设置…",
     "confirmTitle": "已达到本月用量上限",
-    "confirmText": "后台浏览、记忆整理和主动消息已暂停。本月内继续发送消息仍会产生费用。",
+    "confirmText": "记忆整理和主动消息已暂停。本月内继续发送消息仍会产生费用。",
     "confirmOk": "继续发送",
     "lostPictures": "新模型不支持图片输入，对话中的图片将仅以文字描述发送。",
     "lostTools": "新模型不支持工具调用，浏览器操作与电脑操作不可用。",
@@ -771,7 +764,7 @@
     "measuredAt": "{t}检测",
     "usageTitle": "用量与余额",
     "limitSwitch": "每月用量上限",
-    "limitText": "达到 80% 时提示一次；达到上限后暂停后台浏览、记忆整理和主动消息，此后首次发送消息前需确认一次。",
+    "limitText": "达到 80% 时提示一次；达到上限后暂停记忆整理和主动消息，此后首次发送消息前需确认一次。",
     "limitAmount": "上限",
     "limitKinds": {
       "cost": "美元",
@@ -819,11 +812,11 @@
       "你好！先选一个语言吧，我之后都用它和你说话。",
       "这是我们几个。选一个陪着你的，之后在设置里也能换。",
       "我得接上一个模型才能陪你聊天。用你自己的密钥，只保存在本机。",
-      "告诉我你平时爱看什么吧，我出门找东西的时候会照着挑。",
-      "最后，说说你自己吧。不想写也没关系，直接出发就行。"
+      "告诉我你平时爱看什么吧，我会据此为你挑选推荐内容。",
+      "最后，说说你自己吧。不想写也没关系，可以直接开始。"
     ],
     "sayingNoModel": "最后看一眼：我是这么理解你这边的，不对就改一下。",
-    "bye": "好嘞，我这就出门找找看！",
+    "bye": "设置完成，我们在对话中继续。",
     "langHint": "角色将使用此语言与你对话，并优先查找此语言的内容。",
     "later": {
       "2": "可稍后在设置中连接。连接前无法与角色对话。",
@@ -835,7 +828,7 @@
     "add": "添加",
     "chosenTopics_zero": "未选择",
     "chosenTopics_other": "已选 {count} 个",
-    "connectLater": "角色会在后台浏览公开网页，并将网页摘录发送至所选模型。如需调整或关闭，可在对话中告知角色。",
+    "connectLater": "为挑选推荐内容，角色会在后台读取公开信息源，并将标题和摘录发送至所选模型。",
     "findsSaying": "我已找到一些内容，请选出合你口味的。",
     "findsLooking": "我正按你选的主题查找内容，请稍候。",
     "findsWait": "最长约需 30 秒。",
@@ -915,10 +908,8 @@
     "quiet": "勿扰",
     "unquiet": "关闭勿扰",
     "shot": "截图提问",
-    "wonder": "浏览指定主题",
     "browser": "打开浏览器",
     "settings": "设置",
-    "noWonder": "后台浏览未开启",
     "shotName": "截图.png"
   },
   "petline": {
@@ -944,19 +935,8 @@
     "computer": "电脑操作",
     "computerHint": "通过其他程序或命令完成",
     "find": "获取推荐",
-    "wonder": "浏览指定主题…",
-    "wonderHint": "立即在后台浏览指定主题",
     "back": "返回",
     "remove": "移除 {what}",
-    "wonderPlaceholder": "输入要浏览的主题",
-    "wonderQueued": "今日后台浏览次数已用完，已保存：{what}。将在明天首次后台浏览时查看。",
-    "wonderGone": "正在后台浏览：{what}。完成后在此显示结果。",
-    "wonderOff": "后台浏览已关闭，已保存：{what}。开启后台浏览后查看。",
-    "walkWhy": {
-      "walks_off": "后台浏览已关闭，可在对话中开启",
-      "no_browser": "未找到 Edge 或 Chrome 浏览器",
-      "no_driver": "缺少浏览器组件 Playwright"
-    },
     "noFind": "暂无新推荐，请稍后重试。",
     "shotFailed": "截图失败，请重试。",
     "clipEmpty": "剪贴板中没有可用内容。",
@@ -1067,15 +1047,12 @@
     "keep": "是否将此句添加为自然语言允许规则？“{value}”",
     "areas": {
       "recs": "推荐",
-      "walks": "后台浏览",
       "memory": "记忆"
     },
     "items": {
       "recsKept": "保存推荐",
       "platforms": "平台",
       "readable": "可阅读的语言",
-      "walksOn": "后台浏览",
-      "walksCount": "每日后台浏览次数",
       "memoryOn": "引用已保存的记忆",
       "memoryChats": "引用对话记录",
       "memoryHealth": "保存健康信息"
@@ -1173,7 +1150,7 @@
     "petTitle": "显示桌宠",
     "petText": "关闭后，桌面上不再显示角色形象：推荐内容以卡片形式出现在屏幕右下角，角色的消息仅在对话中显示。可从通知区域图标重新开启。",
     "quietTitle": "全屏或游戏时隐藏",
-    "quietText": "游戏、全屏视频或演示在前台时，桌宠将隐藏，后台浏览也将暂停。",
+    "quietText": "游戏、全屏视频或演示在前台时，桌宠将隐藏，推荐内容的更新也将暂停。",
     "quietNow": {
       "game": "正在隐藏：游戏在前台。",
       "presentation": "正在隐藏：正在演示。",
@@ -2684,25 +2661,6 @@
   },
   "panels": {
     "listJoin": "、",
-    "lookup": {
-      "kept": "已浏览“{w}”：阅读 {pages}，找到 {items}。",
-      "none": "已浏览“{w}”：阅读 {pages}，未找到相关内容{why}。可更换关键词后重试。",
-      "unread": "已浏览“{w}”：未能读取任何相关网页{why}。可更换关键词后重试。",
-      "pages_other": "{count} 个网页",
-      "items_other": "{count} 条内容",
-      "web": "网页搜索",
-      "missed": "{places}{why}",
-      "whySep": "；",
-      "whyList": "（{list}）",
-      "why": {
-        "sign_in": "需要登录",
-        "verification": "需要人机验证",
-        "paywall": "需要付费订阅",
-        "robots": "禁止程序访问（robots.txt）",
-        "none": "无相关结果",
-        "other": "无法打开"
-      }
-    },
     "schedule": {
       "quoted": "“{title}”",
       "lines": {

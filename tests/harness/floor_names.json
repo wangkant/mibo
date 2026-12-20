@@ -200,6 +200,16 @@
   "embedding_endpoint",
   "embeddings_url"
  ],
+ "mibo.feed.profile": [
+  "like",
+  "manner"
+ ],
+ "mibo.feed.sources.judge": [
+  "LOW_QUALITY",
+  "judge_prompt",
+  "main_text",
+  "parse_choice"
+ ],
  "mibo.given": [
   "CREDENTIAL_NOT_OPENED",
   "FILE",
@@ -264,8 +274,6 @@
   "safe_fetch_url"
  ],
  "mibo.installed_browser": [
-  "NO_BROWSER",
-  "NO_DRIVER",
   "find_browser"
  ],
  "mibo.kepthelpers": [
@@ -275,8 +283,7 @@
  ],
  "mibo.library": [
   "Item",
-  "Library",
-  "PICTURE_MAX_BYTES"
+  "Library"
  ],
  "mibo.life": [
   "clock"
@@ -371,14 +378,6 @@
  "mibo.pagechat": [
   "PageChat"
  ],
- "mibo.pagefacts": [
-  "_seconds",
-  "allowed_player",
-  "facts_from",
-  "host_ok",
-  "public_address",
-  "small_picture"
- ],
  "mibo.panels.browser": [
   "Operating"
  ],
@@ -444,15 +443,7 @@
   "private"
  ],
  "mibo.players": [
-  "allowed",
-  "frame_sources",
-  "player_for"
- ],
- "mibo.profile": [
-  "dislike",
-  "like",
-  "manner",
-  "walk_topics"
+  "frame_sources"
  ],
  "mibo.prompt": [
   "_CHECKPOINT_OPEN"
@@ -493,15 +484,6 @@
   "parse",
   "policy",
   "precheck"
- ],
- "mibo.roam": [
-  "Item",
-  "LOW_QUALITY",
-  "Roam",
-  "_Read",
-  "importlib",
-  "main_text",
-  "parse_choice"
  ],
  "mibo.rules": [
   "FILE",
@@ -740,9 +722,6 @@
   "SUFFIXES",
   "site_of"
  ],
- "mibo.sources.judge": [
-  "judge_prompt"
- ],
  "mibo.spill": [
   "folder",
   "save"
@@ -756,6 +735,10 @@
  "mibo.storage": [
   "atomic_write_text"
  ],
+ "mibo.store.library": [
+  "Item",
+  "PICTURE_MAX_BYTES"
+ ],
  "mibo.suggest": [
   "SYSTEM",
   "said"
@@ -767,6 +750,9 @@
  "mibo.taste": [
   "fit"
  ],
+ "mibo.text.textproc": [
+  "WEB_DESC_CLOSE"
+ ],
  "mibo.textproc": [
   "WEB_DESC_CLOSE",
   "WEB_DESC_OPEN",
@@ -774,9 +760,7 @@
   "scrub_third_party_text"
  ],
  "mibo.today": [
-  "_walks_line",
-  "runtime_of",
-  "wonder"
+  "runtime_of"
  ],
  "mibo.tooltrace": [
   "files",
@@ -831,12 +815,16 @@
  "mibo.web.pageact": [
   "ACTION_S"
  ],
+ "mibo.web.pagefacts": [
+  "_seconds",
+  "facts_from",
+  "host_ok",
+  "small_picture"
+ ],
  "mibo.web.pageops": [
   "Page"
  ],
  "mibo.web.read": [
-  "POLL_S",
-  "SCROLL_PAUSE_S",
   "judged"
  ],
  "mibo.web.signin": [
@@ -852,9 +840,7 @@
   "set_general"
  ],
  "mibo.web.sites": [
-  "_change",
-  "card",
-  "held"
+  "_change"
  ],
  "mibo.web.tabs": [
   "PaneTab",

@@ -15,7 +15,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mibo.feed import life, profile, suggest
-from mibo.feed.roam import Roam
 from mibo.model import abilities
 from mibo.recall import person, personview
 from mibo.recall.memstore import MemoryFileDamaged
@@ -23,6 +22,7 @@ from mibo.store import paths, settingsfile
 from mibo.store.library import KEPT, Library
 from mibo.system import quiet
 from mibo.text.channels import chat_key
+from mibo.web.visitor import VisitorKeeper
 
 logger = logging.getLogger("agent")
 
@@ -103,8 +103,8 @@ class Character:
             logger.error("%s", self.problem)
             return
         agent._spawn(abilities.start_up(agent))
-        agent.roam = Roam(agent, home=self.home, runtime=paths.runtime_dir())
-        agent._spawn(agent.roam.loop())     # stays home without ROAM_ENABLED, a browser or a model
+        agent.visitor_keeper = VisitorKeeper(agent, self.home)
+        agent._spawn(agent.visitor_keeper.keep())
         agent._spawn(agent.loop_memory())   # folds self-guard on MEMORY_CALLS_PER_DAY
         # What a fold changes is shown in the chat it came from, as one quiet “Memory updated” line (activity.js).
         agent.saved_told = lambda conversation, update: self.said and self.said(
@@ -264,11 +264,8 @@ class Character:
     # ---- its day --------------------------------------------------------------
 
     def now(self) -> dict:
-        """What it is doing now: out, back, answering or at home."""
-        at = life.clock()
-        src = (life.Sources.of_agent(self.agent, self._runtime()) if self.agent is not None
-               else life.Sources.from_files(self._runtime()))
-        return life.home(src, answering=self.busy(), now=at)
+        """What it is doing now: answering or at home."""
+        return life.home(answering=self.busy(), now=life.clock())
 
     def mark(self, ident: str, action: str, kept: bool = True) -> bool | None:
         """Keep, dismiss or mark told one thing it saw; whether it is kept now, None when it is gone."""

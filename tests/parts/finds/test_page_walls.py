@@ -442,18 +442,23 @@ def test_a_bare_page_read_in_the_background_with_no_model_is_empty_and_its_site_
     page = asyncio.run(reading.read(_Tab(SHORT), HOME, runtime=tmp_path, background=True))
     assert (page.wall, page.evidence) == ("empty", reading.SUSPECT)
     assert sites.held(tmp_path, HOME, "signed_out") == "empty"
-    # Read as an item, a walk's, it is no content either, nor is one reader.js found empty, whatever its title.
-    item = f"{HOME}/item"
-    page = asyncio.run(reading.read(_Tab({**SHORT, "url": item}), item, runtime=tmp_path, background=True, item=True))
-    assert (page.wall, page.evidence) == ("empty", reading.SUSPECT)
-    assert sites.held(tmp_path, item, "signed_out") == "empty"
-    assert asyncio.run(reading.read(_Tab(BARE), HOME, background=True, item=True)).evidence == reading.SUSPECT
-    # An item page whose markup makes it one (a short video page) is content; read for the person with no model, a
-    # page is what its structure showed; with a model, the judge tells.
-    video = asyncio.run(reading.read(_Tab({**SHORT, "kind": "item"}), HOME, background=True, item=True))
-    assert (video.wall, video.evidence) == ("", "")
+    # Nor is one reader.js found empty, whatever its title.
+    assert asyncio.run(reading.read(_Tab(BARE), HOME, background=True)).evidence == reading.SUSPECT
+    # Read for the person with no model, a page is what its structure showed; with a model, the judge tells.
     assert asyncio.run(reading.read(_Tab(SHORT), HOME)).wall == ""
     assert asyncio.run(reading.read(_Tab(SHORT), HOME, background=True, judge=_judge("readable"))).wall == ""
+
+
+def test_a_site_card_walks_wrote_still_serves_what_they_learned(tmp_path):
+    from mibo.web import sites
+    hot = [{"url": "https://shop.example/hot", "how": "learned", "kind": "page"}]
+    search = {"template": "https://shop.example/s?q={q}", "how": "learned", "kind": "page"}
+    (tmp_path / sites.FILE).write_text(json.dumps({"shop.example": {
+        "hot": hot, "search": search, "steer": "avoid", "shape": "/item/{id}", "health": {"ok": 2}}}),
+        encoding="utf-8")
+    card = sites.card(tmp_path, HOME)
+    assert (card["hot"], card["search"]) == (hot, search)
+    assert "steer" not in card and "shape" not in card
 
 
 def test_the_judge_is_told_the_box_in_front_and_a_sign_in_address():
@@ -618,7 +623,7 @@ def test_a_bare_page_the_model_reads_as_a_page_comes_back_as_it_was_read(tmp_pat
     assert asyncio.run(search._read_signed(silent, tmp_path, HOME)) == read and silent.asked == []
 
 
-def _roam(data: dict, agent: _Agent):
+def _keeper(data: dict, agent: _Agent):
     @contextlib.asynccontextmanager
     async def tab():
         yield _Tab(data)
@@ -630,12 +635,12 @@ def _roam(data: dict, agent: _Agent):
 
 def test_a_page_rendered_for_the_chat_is_judged_by_the_turn_s_model_within_the_read_s_time(monkeypatch):
     read = ("Harbour office", "Open daily from nine.", HOME, [])
-    assert asyncio.run(fetch.rendered(_roam(SHORT, _Agent("readable")), HOME, False)) == read
-    assert asyncio.run(fetch.rendered(_roam({**SHORT, "title": "Sorry"}, _Agent("check")), HOME, False)) is None
+    assert asyncio.run(fetch.rendered(_keeper(SHORT, _Agent("readable")), HOME, False)) == read
+    assert asyncio.run(fetch.rendered(_keeper({**SHORT, "title": "Sorry"}, _Agent("check")), HOME, False)) is None
     # A model that does not answer in the read's time leaves the page as its structure showed.
     monkeypatch.setattr(fetch, "RENDER_S", 0.6)
     slow = _Agent(None)
-    assert asyncio.run(fetch.rendered(_roam({**SHORT, "title": "Slow"}, slow), HOME, False)) == (
+    assert asyncio.run(fetch.rendered(_keeper({**SHORT, "title": "Slow"}, slow), HOME, False)) == (
         "Slow", "Open daily from nine.", HOME, [])
     assert len(slow.asked) == 1
 

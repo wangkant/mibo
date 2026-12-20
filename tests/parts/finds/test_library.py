@@ -1,7 +1,9 @@
 """What the character has seen, kept for the home page and the days."""
 from __future__ import annotations
 
+import json
 import time
+from dataclasses import asdict
 
 from mibo.feed import reactions as feed
 from mibo.feed import taste
@@ -16,7 +18,7 @@ def test_an_item_is_kept_once_and_the_owner_s_choice_outlives_a_second_visit(tmp
     library = Library(tmp_path)
     first = library.add(Item(url="https://example.test/v/1", site="Example", kind="video", title="One",
                              fits=True, seen_at=NOW))
-    assert first.id == item_id("https://example.test/v/1") and library.seen(first.url)
+    assert first.id == item_id("https://example.test/v/1")
     library.change(first.id, state=KEPT, told=True)
     library.add(Item(url=first.url, site="Example", kind="video", title="One, renamed", seen_at=NOW + 5))
     again = Library(tmp_path).get(first.id)
@@ -48,18 +50,18 @@ def test_an_unknown_kind_is_a_page(tmp_path):
     assert [item.kind for item in Library(tmp_path).items()] == ["page"]
 
 
-def test_the_walk_is_out_then_home_and_counts_a_day(tmp_path):
+def test_a_row_holding_fields_a_walk_wrote_still_loads(tmp_path):
     library = Library(tmp_path)
-    assert library.outing().state == "home"
-    library.left("Example", now=NOW)
-    library.at("Other")
-    out = Library(tmp_path).outing()
-    assert (out.state, out.site, out.since, out.today) == ("out", "Other", NOW, 1)
-    back = library.returned(2, sites=["Example"], now=NOW + 60)
-    assert (back.state, back.last_count, back.last_end) == ("home", 2, NOW + 60)
-    assert back.sites == ["Other", "Example"]
-    assert library.left(now=NOW + 120).today == 2
-    assert library.left(now=NOW + 86400 * 2).today == 1, "a new day starts the count again"
+    item = Item(url="https://example.test/v/1", site="Example", title="One", seen_at=NOW, state=KEPT)
+    ident = item_id(item.url)
+    saved = {**asdict(item), "id": ident, "outing": "Example", "wonder": "sailing boats"}
+    with library.db.write() as conn:
+        conn.execute("INSERT INTO library VALUES (?,?,?,?,?,?)",
+                     (ident, NOW, KEPT, "", "", json.dumps(saved)))
+    again = Library(tmp_path)
+    assert (again.get(ident).title, again.get(ident).state) == ("One", KEPT)
+    assert [found.id for found in again.items()] == [ident]
+    assert again.drop(lambda found: found.id == ident) == [ident] and again.items() == []
 
 
 def test_a_find_nobody_kept_or_took_up_retires_with_its_cover_and_the_rest_stay(tmp_path, monkeypatch):

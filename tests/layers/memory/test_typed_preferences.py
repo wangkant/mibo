@@ -16,7 +16,7 @@ from harness.character import character
 from mibo.engine import dm
 from mibo.engine.agent import Agent
 from mibo.engine.loop import ChatLookups
-from mibo.feed import profile
+from mibo.feed import profile, today
 from mibo.recall import memory, memtool, person
 from mibo.store import paths
 from mibo.text.clock import env_tz
@@ -95,7 +95,7 @@ async def test_a_like_said_for_now_is_a_wish_until_the_end_of_the_last_day_the_m
         assert kept["walk_words"] == []
     else:
         # Without a last day, or with one before the day they said it (no day the model counted): a lasting like,
-        # and a walk's word.
+        # and a search word.
         assert [(x["topic"], "until" in x) for x in kept["likes"]] == [("F1", False)]
         assert kept["walk_words"] == ["F1"]
 
@@ -134,6 +134,20 @@ def test_a_forget_takes_from_the_profile_what_says_most_of_the_fact_in_other_wor
     assert profile.forget(runtime, [fact, person.topic_of(fact)], [fact]) == ["tarta de durián"]
     kept = profile.load(runtime, False)
     assert kept["rules"] == [] and [x["topic"] for x in kept["likes"]] == ["barcos pequeños"]
+
+
+def test_a_forget_takes_their_words_from_the_lookup_file_walks_left(tmp_path):
+    # Nothing writes wonder.json now, but one walks left still holds their typed words until a forget scrubs them.
+    runtime = tmp_path / "runtime"
+    left = runtime / today.LOOKUP_FILE
+    left.parent.mkdir(parents=True)
+    left.write_text(json.dumps({"queue": [{"w": "tarta de durián", "at": 1, "asked": True}], "done": [
+        {"w": "tarta de durián receta", "at": 2, "kept": 1, "ids": ["a"], "read": 3, "missed": [], "typed": True},
+        {"w": "barcos pequeños", "at": 3, "kept": 0, "ids": [], "read": 2, "missed": [["Web", "none"]]}]}),
+        encoding="utf-8")
+    assert profile.forget(runtime, ["tarta de durián"]) == ["tarta de durián", "tarta de durián receta"]
+    assert json.loads(left.read_text(encoding="utf-8")) == {"queue": [], "done": [
+        {"w": "barcos pequeños", "at": 3, "kept": 0, "ids": [], "read": 2, "missed": [["Web", "none"]]}]}
 
 
 def test_a_forget_reaches_the_thing_a_fact_names_first_where_another_verb_said_it(tmp_path):

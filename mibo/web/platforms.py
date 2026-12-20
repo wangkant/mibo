@@ -4,10 +4,10 @@ listening platforms (not mail, shopping, banks or search engines).
 A platform is named by its registrable host, the key web/seeds.json and web/signin_sites.json use for it
 ("bilibili.com"; Tencent Video is "qq.com", which WeRead, QQ Music and WeChat share, and seeds.json's card for it
 is WeChat's). `reach` is "open" when the app reads its lists without signing in (a catalogue source carries it, or
-seeds.json gives it a walkable hot list) and "signin" when its lists answer only a signed-in person. The person's
-chosen platforms (feed_platforms, feed/reactions.py) are a preference: the sources' prior, the first run's samples
-and the walks' order. A chosen "signin" platform's own feed is read once the person signed in to it, when they
-agreed to that on the page's notice (feed.read_chosen); its switch in Settings > Connections stays theirs.
+seeds.json gives it a hot list a visitor reads) and "signin" when its lists answer only a signed-in person. The
+person's chosen platforms (feed_platforms, feed/reactions.py) are a preference: the sources' prior and the first
+run's samples. A chosen "signin" platform's own feed is read once the person signed in to it, when they agreed to
+that on the page's notice (feed.read_chosen); its switch in Settings > Connections stays theirs.
 
 The catalogue's sources from before `Source.platform` get theirs from PREFIXES, by key.
 """

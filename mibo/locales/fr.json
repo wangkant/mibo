@@ -155,10 +155,7 @@
     "earlier": "Plus ancien",
     "renameChat": "Renommer la discussion",
     "now": {
-      "out": "Navigation en arrière-plan · {where}",
-      "outSomewhere": "Navigation en arrière-plan",
       "answering": "Répond",
-      "back": "De retour avec {count} recommandations",
       "home": "À la maison"
     },
     "privateChat": "Discussion temporaire"
@@ -542,8 +539,7 @@
     "emptyMain": "En plus de discuter, {name} peut ranger vos fichiers, faire des recherches et créer des rappels.",
     "ideas": [
       "Liste par type ce qu'il y a dans mes Téléchargements",
-      "Rappelle-moi demain à 8 h de prendre un parapluie",
-      "Qu'as-tu vu dehors aujourd'hui ?"
+      "Rappelle-moi demain à 8 h de prendre un parapluie"
     ],
     "ideasPlain": [
       "Discute un peu avec moi",
@@ -674,7 +670,6 @@
       "about": "Sujet : {name}",
       "new": "Nouveau",
       "from": "Source : {name}",
-      "wonder": "Vous avez demandé : {name}",
       "mentioned": "Vous avez mentionné {name}",
       "memory": "De la mémoire : {name}",
       "read": "Vous avez lu {name}"
@@ -691,7 +686,6 @@
     },
     "said": "{name} : {words}",
     "kept": {
-      "wonder": "Vous avez demandé à {name} de chercher « {words} »",
       "mentioned": "Vous avez mentionné « {words} » dans une conversation",
       "like": "Vous avez dit aimer {words}",
       "memory": "Lié à la mémoire de {name} à votre sujet : {words}",
@@ -729,7 +723,6 @@
     "byUse": "Ce mois-ci par usage",
     "groups": {
       "chat": "Discussion",
-      "roam": "Navigation en arrière-plan",
       "memory": "Consolidation de la mémoire",
       "recommend": "Recommandations",
       "operate": "Utilisation de l'ordinateur",
@@ -750,11 +743,11 @@
     "console": "Ouvrir la console",
     "limit": "Limite mensuelle",
     "limitUsed": "{p} % utilisés",
-    "limitReached": "La limite de ce mois est atteinte. La navigation en arrière-plan, la consolidation de la mémoire et les messages proactifs sont suspendus.",
+    "limitReached": "La limite de ce mois est atteinte. La consolidation de la mémoire et les messages proactifs sont suspendus.",
     "limitNear": "{p} % de la limite de ce mois sont utilisés.",
     "settings": "Paramètres d'utilisation…",
     "confirmTitle": "La limite de ce mois est atteinte",
-    "confirmText": "La navigation en arrière-plan, la consolidation de la mémoire et les messages proactifs sont suspendus. Les messages envoyés ce mois-ci restent facturés.",
+    "confirmText": "La consolidation de la mémoire et les messages proactifs sont suspendus. Les messages envoyés ce mois-ci restent facturés.",
     "confirmOk": "Envoyer quand même",
     "lostPictures": "Le nouveau modèle ne prend pas en charge l'entrée d'images ; les images de cette discussion ne sont envoyées que sous forme de descriptions textuelles.",
     "lostTools": "Le nouveau modèle ne prend pas en charge l'appel d'outils ; l'utilisation du navigateur et l'utilisation de l'ordinateur ne sont pas disponibles.",
@@ -793,7 +786,7 @@
     "measuredAt": "Vérifié {t}",
     "usageTitle": "Utilisation et solde",
     "limitSwitch": "Limite d'utilisation mensuelle",
-    "limitText": "Une notification s'affiche à 80 %. À la limite, la navigation en arrière-plan, la consolidation de la mémoire et les messages proactifs sont suspendus, et le premier message envoyé ensuite nécessite une confirmation unique.",
+    "limitText": "Une notification s'affiche à 80 %. À la limite, la consolidation de la mémoire et les messages proactifs sont suspendus, et le premier message envoyé ensuite nécessite une confirmation unique.",
     "limitAmount": "Limite",
     "limitKinds": {
       "cost": "Dollars US",
@@ -842,10 +835,10 @@
       "Nous y voilà. Choisis qui te tiendra compagnie ; tu pourras changer plus tard dans les paramètres.",
       "J'ai besoin d'un modèle pour discuter. Il utilise ta propre clé, conservée uniquement sur cet ordinateur.",
       "Dis-moi ce que tu aimes lire et regarder, et j'en tiendrai compte dans mes choix.",
-      "Dernière chose : parle-moi un peu de toi. Ou pas, et on part tout de suite."
+      "Dernière chose : parle-moi un peu de toi. Ou pas, et nous commençons tout de suite."
     ],
     "sayingNoModel": "Un dernier coup d'œil : voici comment je comprends où tu te trouves. Corrige si ce n'est pas juste.",
-    "bye": "Bon, je pars jeter un œil !",
+    "bye": "Tout est prêt. Poursuivons dans la discussion.",
     "langHint": "Le personnage utilise cette langue avec vous et privilégie les contenus rédigés dans celle-ci.",
     "later": {
       "2": "Vous pouvez configurer cela plus tard dans les Paramètres. La discussion n'est pas disponible tant qu'aucun modèle n'est connecté.",
@@ -857,7 +850,7 @@
     "add": "Ajouter",
     "chosenTopics_zero": "Aucun pour l'instant",
     "chosenTopics_other": "{count} choisis",
-    "connectLater": "Le personnage consulte des pages web publiques en arrière-plan et envoie des extraits au modèle que vous avez choisi. Pour modifier ou désactiver ce comportement, dites-le au personnage dans la discussion.",
+    "connectLater": "Pour préparer des recommandations, le personnage lit des sources publiques en arrière-plan et envoie des titres et des extraits au modèle que vous avez choisi.",
     "findsSaying": "J'ai déjà trouvé quelques contenus. Voyons lesquels te conviennent.",
     "findsLooking": "Je cherche des contenus sur les sujets que tu as choisis. Un instant.",
     "findsWait": "Cela prend jusqu'à 30 secondes.",
@@ -939,10 +932,8 @@
     "quiet": "Ne pas déranger",
     "unquiet": "Désactiver Ne pas déranger",
     "shot": "Poser une question sur une capture",
-    "wonder": "Explorer un sujet",
     "browser": "Ouvrir le navigateur",
     "settings": "Paramètres",
-    "noWonder": "La navigation en arrière-plan est désactivée",
     "shotName": "capture.png"
   },
   "petline": {
@@ -968,19 +959,8 @@
     "computer": "Utilisation de l'ordinateur",
     "computerHint": "Via d'autres programmes ou des commandes",
     "find": "Obtenir une recommandation",
-    "wonder": "Explorer un sujet…",
-    "wonderHint": "Lance immédiatement une navigation en arrière-plan sur un sujet",
     "back": "Retour",
     "remove": "Retirer {what}",
-    "wonderPlaceholder": "Saisissez un sujet à explorer",
-    "wonderQueued": "Les sessions de navigation en arrière-plan du jour sont épuisées. « {what} » est enregistré ; il sera exploré lors de la première session de demain.",
-    "wonderGone": "Exploration de « {what} » en arrière-plan. Le résultat s'affichera ici.",
-    "wonderOff": "La navigation en arrière-plan est désactivée. « {what} » est enregistré ; il sera exploré dès que la navigation en arrière-plan sera activée.",
-    "walkWhy": {
-      "walks_off": "La navigation en arrière-plan est désactivée ; activez-la dans la discussion",
-      "no_browser": "Nécessite Edge ou Chrome",
-      "no_driver": "Nécessite le composant Playwright"
-    },
     "noFind": "Aucune nouvelle recommandation. Réessayez plus tard.",
     "shotFailed": "La capture d'écran a échoué. Réessayez.",
     "clipEmpty": "Le presse-papiers ne contient rien à ajouter.",
@@ -1093,15 +1073,12 @@
     "keep": "Ajouter ceci comme règle d'autorisation en langage naturel ? « {value} »",
     "areas": {
       "recs": "Recommandations",
-      "walks": "Navigation en arrière-plan",
       "memory": "Mémoire"
     },
     "items": {
       "recsKept": "Enregistrer les recommandations",
       "platforms": "Plateformes",
       "readable": "Langues que vous lisez",
-      "walksOn": "Navigation en arrière-plan",
-      "walksCount": "Sessions de navigation en arrière-plan par jour",
       "memoryOn": "Utiliser les souvenirs enregistrés",
       "memoryChats": "Utiliser l'historique des discussions",
       "memoryHealth": "Conserver les informations de santé"
@@ -1199,7 +1176,7 @@
     "petTitle": "Afficher le compagnon de bureau",
     "petText": "Une fois désactivé, le personnage n'est plus affiché sur le bureau : les recommandations arrivent sous forme de carte en bas à droite de l'écran et ses messages n'apparaissent que dans la discussion. Réactivez-le depuis l'icône de la zone de notification.",
     "quietTitle": "Se cacher en plein écran ou pendant un jeu",
-    "quietText": "Tant qu'un jeu, une vidéo en plein écran ou une présentation est au premier plan, le compagnon de bureau est masqué et la navigation en arrière-plan est suspendue.",
+    "quietText": "Tant qu'un jeu, une vidéo en plein écran ou une présentation est au premier plan, le compagnon de bureau est masqué et la mise à jour des recommandations est suspendue.",
     "quietNow": {
       "game": "Caché pour le moment : un jeu est au premier plan.",
       "presentation": "Caché pour le moment : présentation en cours.",
@@ -2728,27 +2705,6 @@
   },
   "panels": {
     "listJoin": ", ",
-    "lookup": {
-      "kept": "Exploration de « {w} » : {pages} lues et {items} trouvés.",
-      "none": "Exploration de « {w} » : {pages} lues, aucun contenu pertinent trouvé{why}. Essayez d'autres mots-clés.",
-      "unread": "Exploration de « {w} » : aucune page liée n'a pu être lue{why}. Essayez d'autres mots-clés.",
-      "pages_one": "{count} page lue",
-      "pages_other": "{count} pages lues",
-      "items_one": "{count} élément",
-      "items_other": "{count} éléments",
-      "web": "recherche web",
-      "missed": "{places} : {why}",
-      "whySep": "; ",
-      "whyList": " ({list})",
-      "why": {
-        "sign_in": "connexion requise",
-        "verification": "vérification humaine requise",
-        "paywall": "accès payant",
-        "robots": "interdit les robots d'exploration (robots.txt)",
-        "none": "aucun résultat pertinent",
-        "other": "ouverture impossible"
-      }
-    },
     "schedule": {
       "quoted": "« {title} »",
       "lines": {

@@ -317,40 +317,28 @@ def test_forgetting_a_site_keeps_the_persons_off_and_a_walls_stop(client, worksp
 
 
 def test_a_page_is_found_by_the_name_settings_shows_for_it_and_a_sentence_alone_is_a_rule_to_add():
-    assert [appmap.page_of(name) for name in ("记忆", "Background browsing", "memory", "walks/walks-on", "no such")] == [
-        "memory", "walks", "memory", "walks/walks-on", "no such"]
+    assert [appmap.page_of(name) for name in ("记忆", "Recommendations", "memory", "memory/memory-on", "no such")] == [
+        "memory", "recs", "memory", "memory/memory-on", "no such"]
     assert appmap._rule("Tidy the downloads folder without asking") == appmap._rule(
         "add Tidy the downloads folder without asking") == {"add": "Tidy the downloads folder without asking"}
-    assert "background browsing" in appmap.TOOL["function"]["description"]
+    assert "recommendations" in appmap.TOOL["function"]["description"]
 
 
 def test_the_model_reads_that_an_area_with_no_page_is_set_in_the_chat_and_never_a_place_to_send_them():
     # A stand-in that read only "no page" told the person memory had no switch; one that read a place sent them to it.
-    assert "Not in Settings, with no page to send them to: recommendations, background browsing, memory; you list and change "            "their switches with this tool" in appmap.TOOL["function"]["description"]
+    assert "Not in Settings, with no page to send them to: recommendations, memory; you list and change "            "their switches with this tool" in appmap.TOOL["function"]["description"]
     assert appmap._found({"id": "memory/memory-on", "where": "记忆 › 使用已保存的记忆"}) == (
         "no page, set by you in the chat: 记忆 › 使用已保存的记忆")
     assert appmap._found({"id": "device/pet-shown", "where": "设置 › 本机 › 显示桌宠"}) == "设置 › 本机 › 显示桌宠"
 
 
-def test_the_day_block_says_whether_going_out_is_on_by_the_settings_id(tmp_path):
-    from mibo import settingsfile, today
-    runtime = tmp_path / "runtime"
-    runtime.mkdir()
-    assert today._walks_line(runtime).endswith("walks/walks-on, now on.")
-    settingsfile.write(tmp_path, {"ROAM_ENABLED": "false"})
-    assert today._walks_line(runtime).endswith("walks/walks-on, now off.")
-
-
-def test_keeping_health_details_is_always_asked_and_keeping_finds_or_walks_from_none_widen(
+def test_keeping_health_details_is_always_asked_and_keeping_finds_from_none_widens(
         client, workspace, asked, monkeypatch):
-    # Their message names neither: turning either on is asked, where both were changed with no question.
+    # Their message does not name it: turning it on is asked, where it was changed with no question.
     monkeypatch.setattr(crossing, "widening_in",
                         lambda workspace, change: crossing.widening(change, ["今天有点累"], {}))  # copy: voice
     # Health details kept is asked whatever their words name, as the signed-in reads are.
     assert appmap.BY_ID["memory/memory-health"].always and appmap.BY_ID["memory/memory-health"].widening(True, False)
     client.post("/api/foryou", headers=HEADERS, json={"on": False})
     assert _settings(client, do="change", item="recs/recs-kept", value="on")["status"] == "declined"
-    client.post("/api/walks", headers=HEADERS, json={"walks": 0})
-    assert _settings(client, do="change", item="walks/walks-count", value="3")["status"] == "declined"
-    assert client.get("/api/walks", headers=HEADERS).json()["walks"] == 0
-    assert [row["risk"] for row in asked] == ["widen"] * 2
+    assert [row["risk"] for row in asked] == ["widen"]
