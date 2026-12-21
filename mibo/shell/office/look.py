@@ -61,7 +61,8 @@ else window.paFileView.pages(view, out, () => {});
 def page(kind: str, view: dict) -> str:
     """The viewer's page for one file's preview, nothing in it fetched: the app's own styles, kit.js and fileview.js
     inline, the preview as JSON (every "<" escaped, so no text in it ends the script)."""
-    css = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in ("tokens.css", "app.css", "fileview.css"))
+    sheets = ("tokens.css", "controls.css", "app.css", "fileview.css")
+    css = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in sheets)
     kit, viewer = ((STATIC / name).read_text(encoding="utf-8") for name in ("kit.js", "fileview.js"))
     data = json.dumps(view, ensure_ascii=False).replace("<", "\\u003c")
     return _PAGE % {"css": css, "width": WIDTH, "kit": kit, "viewer": viewer, "view": data, "kind": json.dumps(kind)}

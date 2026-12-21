@@ -3,7 +3,7 @@
    colour scheme) would reach the pet's transparent window too: those stay in app.css.
 
    Every page (chats, settings, onboarding) draws
-   with these tokens and the shared controls of app.css, so the app reads as one:
+   with these tokens and the shared controls of controls.css, so the app reads as one:
    a neutral white canvas, type that carries it, primary actions in ink, and one
    accent of the interface's own (links, focus, a switch that is on, a selected
    mark, a "new" tag) that stays the same whichever character is chosen. The

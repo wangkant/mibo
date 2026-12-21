@@ -1,4 +1,5 @@
-/* The app's shared look: the canvas, the frame and the shared controls, drawn with the tokens of tokens.css. */
+/* The app's shared look: the canvas and the frame, drawn with the tokens of tokens.css and the controls of
+   controls.css. */
 :root {
   font-size: var(--pa-fs-md);
   line-height: var(--pa-lh);
@@ -58,285 +59,6 @@ button {
   background: var(--pa-a200);
   color: var(--pa-ink);
 }
-:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
-/* Scrollbars that stay out of the way: a rounded thumb on no track, with no arrow buttons. Chromium draws its own
-   bar, arrows and all, once scrollbar-width or scrollbar-color is set, so those go only to an engine without the
-   ::-webkit-scrollbar parts. */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-::-webkit-scrollbar-button {
-  display: none;
-}
-::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
-  border-radius: 10px;
-  background: var(--pa-line-strong) padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--pa-faint) padding-box;
-}
-@supports not selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--pa-line-strong) transparent;
-  }
-}
-/* A stroked icon, lucide-style, sized by its class. */
-svg.i {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* ---- Shared controls: every page's buttons, fields and checks. */
-.pa-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid transparent;
-  border-radius: var(--pa-r-sm);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-  line-height: 1;
-  white-space: nowrap;
-  text-decoration: none;
-  user-select: none;
-  transition:
-    background var(--pa-t-fast),
-    border-color var(--pa-t-fast),
-    color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast),
-    transform var(--pa-t-fast);
-}
-.pa-btn:active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.985);
-}
-.pa-btn:disabled {
-  cursor: not-allowed;
-}
-.pa-btn svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.pa-btn-primary {
-  background: var(--pa-primary);
-  color: var(--pa-on-primary);
-  box-shadow: var(--pa-shadow-raise);
-}
-.pa-btn-primary:hover:not(:disabled) {
-  background: var(--pa-primary-hover);
-}
-.pa-btn-primary:disabled {
-  background: var(--pa-n150);
-  color: var(--pa-n400);
-  box-shadow: none;
-}
-.pa-btn-secondary {
-  background: var(--pa-surface);
-  border-color: var(--pa-line-strong);
-  color: var(--pa-text);
-  box-shadow: var(--pa-shadow-raise);
-}
-.pa-btn-secondary:hover:not(:disabled) {
-  background: var(--pa-sunken);
-  border-color: var(--pa-n300);
-  color: var(--pa-ink);
-}
-.pa-btn-secondary:disabled {
-  color: var(--pa-n400);
-  box-shadow: none;
-}
-.pa-btn-ghost {
-  background: transparent;
-  color: var(--pa-muted);
-  font-weight: 500;
-}
-.pa-btn-ghost:hover:not(:disabled) {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-.pa-btn-ghost:disabled {
-  color: var(--pa-n300);
-}
-.pa-btn-link {
-  height: auto;
-  padding: 2px 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--pa-accent);
-  font-weight: var(--pa-fw-label);
-}
-.pa-btn-link:hover:not(:disabled) {
-  color: var(--pa-accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.pa-btn-sm {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--pa-r-sm);
-  font-size: var(--pa-fs-sm);
-}
-.pa-btn-lg {
-  height: 42px;
-  padding: 0 22px;
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-lg);
-}
-
-.pa-input,
-.pa-select {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  box-shadow: var(--pa-shadow-inset);
-  transition:
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
-}
-textarea.pa-input {
-  height: auto;
-  min-height: 80px;
-  padding: 9px 12px;
-  line-height: var(--pa-lh);
-  resize: vertical;
-}
-.pa-input::placeholder {
-  color: var(--pa-placeholder);
-}
-.pa-input:hover:not(:disabled),
-.pa-select:hover:not(:disabled) {
-  border-color: var(--pa-n300);
-}
-.pa-input:focus,
-.pa-select:focus {
-  outline: none;
-  border-color: var(--pa-a500);
-  box-shadow: var(--pa-ring);
-}
-.pa-input:disabled,
-.pa-select:disabled {
-  background: var(--pa-sunken);
-  color: var(--pa-n400);
-  cursor: not-allowed;
-}
-.pa-input[aria-invalid="true"] {
-  border-color: var(--pa-error);
-}
-.pa-select {
-  padding-right: 34px;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2386868d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px;
-  cursor: pointer;
-}
-
-/* A check mark: an <input type="checkbox" class="pa-check">. */
-.pa-check {
-  appearance: none;
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  border: 1.5px solid var(--pa-n300);
-  border-radius: 5px;
-  background: var(--pa-surface) center / 12px no-repeat;
-  cursor: pointer;
-  transition:
-    background-color var(--pa-t-fast),
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
-}
-.pa-check:hover:not(:disabled) {
-  border-color: var(--pa-a500);
-}
-.pa-check:checked {
-  border-color: var(--pa-accent);
-  background-color: var(--pa-accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-.pa-check:focus-visible {
-  outline: none;
-  box-shadow: var(--pa-ring);
-  border-color: var(--pa-a500);
-}
-.pa-check:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-/* A switch: an <input type="checkbox" class="pa-switch">. */
-.pa-switch {
-  appearance: none;
-  position: relative;
-  flex: none;
-  width: 34px;
-  height: 20px;
-  margin: 0;
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-n300);
-  cursor: pointer;
-  transition: background var(--pa-t);
-}
-.pa-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pa-white);
-  box-shadow: var(--pa-shadow-knob);
-  transition: transform var(--pa-t) var(--pa-ease);
-}
-.pa-switch:hover:not(:disabled) {
-  background: var(--pa-n400);
-}
-.pa-switch:checked {
-  background: var(--pa-accent);
-}
-.pa-switch:checked:hover:not(:disabled) {
-  background: var(--pa-accent-hover);
-}
-.pa-switch:checked::after {
-  transform: translateX(14px);
-}
-.pa-switch:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* A key on the keyboard, in a hint. */
 .pa-kbd {
   display: inline-block;
@@ -442,20 +164,6 @@ textarea.pa-input {
 .pac-own .pac-card:hover:not(:disabled) .pac-stage:has(.pac-plus) {
   border-color: var(--pa-n300);
   background: var(--pa-sunken);
-}
-/* A quiet loading shimmer any page can put on a placeholder block. */
-.pa-shimmer {
-  background: linear-gradient(90deg, var(--pa-sunken) 30%, var(--pa-n50) 50%, var(--pa-sunken) 70%);
-  background-size: 300% 100%;
-  animation: pa-shimmer 1.6s ease-in-out infinite;
-}
-@keyframes pa-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
 }
 
 /* ---- The character's colour as one hairline along the window's top edge,
@@ -965,11 +673,6 @@ body.starting .side {
   position: fixed;
   z-index: var(--pa-z40);
   width: 148px;
-  padding: var(--pa-s1);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-pop);
   animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
 }
 @keyframes side-menu-in {
@@ -979,19 +682,7 @@ body.starting .side {
   }
 }
 .side-menu-item {
-  width: 100%;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-  padding: 0 var(--pa-s2);
-  border: 0;
-  border-radius: var(--pa-r-xs);
   background: transparent;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
-  text-align: left;
-  white-space: nowrap;
 }
 .side-menu-item svg {
   width: 16px;
@@ -1003,12 +694,6 @@ body.starting .side {
   stroke-linecap: round;
   stroke-linejoin: round;
   color: var(--pa-muted);
-}
-.side-menu-item:hover,
-.side-menu-item:focus-visible {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-  outline: none;
 }
 .side-menu-danger,
 .side-menu-danger svg {
@@ -1024,15 +709,7 @@ body.starting .side {
 .confirm {
   width: min(360px, calc(100vw - 48px));
   padding: var(--pa-s5);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
   color: var(--pa-text);
-  box-shadow: var(--pa-shadow-pop);
-}
-.confirm::backdrop {
-  /* A literal: older engines give ::backdrop none of the root's custom properties. */
-  background: rgba(0, 0, 0, 0.45);
 }
 .confirm-title {
   margin: 0;

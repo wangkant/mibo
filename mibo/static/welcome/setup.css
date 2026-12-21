@@ -199,11 +199,7 @@
   width: 18px;
   height: 18px;
   flex: none;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .setup-icon-sm {
   width: 14px;
@@ -213,27 +209,7 @@
 /* ---- Buttons. */
 .setup-button {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 var(--pa-s4);
-  border: 1px solid transparent;
-  border-radius: var(--pa-r-sm);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-  line-height: 1;
-  white-space: nowrap;
-  text-decoration: none;
-  user-select: none;
   cursor: pointer;
-  transition:
-    background var(--pa-t-fast),
-    border-color var(--pa-t-fast),
-    color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast),
-    transform var(--pa-t-fast);
 }
 .setup-button .setup-icon {
   width: 16px;
@@ -243,66 +219,10 @@
   outline: var(--pa-focus);
   outline-offset: 2px;
 }
-.setup-button:active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.985);
-}
-.setup-button:disabled {
-  cursor: not-allowed;
-}
-.setup-button-primary {
-  background: var(--pa-primary);
-  color: var(--pa-on-primary);
-  box-shadow: var(--pa-shadow-raise);
-}
-.setup-button-primary:hover:not(:disabled) {
-  background: var(--pa-primary-hover);
-}
-.setup-button-primary:disabled {
-  background: var(--pa-n150);
-  color: var(--pa-n400);
-  box-shadow: none;
-}
 .setup-button-secondary {
-  background: var(--pa-surface);
-  border-color: var(--pa-line-strong);
   color: var(--pa-text);
-  box-shadow: var(--pa-shadow-raise);
-}
-.setup-button-secondary:hover:not(:disabled) {
-  background: var(--pa-sunken);
-  border-color: var(--pa-n300);
-  color: var(--pa-ink);
-}
-.setup-button-secondary:disabled {
-  color: var(--pa-n400);
-  box-shadow: none;
-}
-.setup-button-ghost {
-  background: transparent;
-  color: var(--pa-muted);
-  font-weight: 500;
-}
-.setup-button-ghost:hover:not(:disabled) {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .setup-button-link {
-  height: auto;
-  padding: 2px 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--pa-accent);
-  font-size: var(--pa-fs-sm);
-}
-.setup-button-link:hover:not(:disabled) {
-  color: var(--pa-accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.setup-button-sm {
-  height: 30px;
-  padding: 0 var(--pa-s3);
   font-size: var(--pa-fs-sm);
 }
 /* Busy: a spinner before the words, and the button keeps its colour so it reads as working. */
@@ -410,31 +330,14 @@
 .setup-input {
   width: 100%;
   height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-surface);
-  color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  box-shadow: var(--pa-shadow-inset);
   transition:
     border-color var(--pa-t-fast),
     box-shadow var(--pa-t-fast),
     background var(--pa-t-fast);
 }
-.setup-input::placeholder {
-  color: var(--pa-placeholder);
-}
-.setup-input:hover:not(:disabled):not(:focus) {
-  border-color: var(--pa-n300);
-}
 .setup-input:focus {
   outline: none;
-  border-color: var(--pa-a500);
-  box-shadow: var(--pa-ring);
-}
-.setup-input[aria-invalid="true"] {
-  border-color: var(--pa-error);
 }
 .setup-input[aria-invalid="true"]:focus {
   box-shadow: var(--setup-ring-error);
@@ -442,8 +345,6 @@
 /* Colour only: a select keeps its chevron. */
 .setup-input:disabled {
   background-color: var(--pa-sunken);
-  color: var(--pa-n400);
-  cursor: not-allowed;
 }
 .setup-input:read-only:not(:disabled):not(select) {
   background: var(--pa-n25);
@@ -451,12 +352,7 @@
 }
 .setup-select {
   padding-right: 38px;
-  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238d877e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px;
-  cursor: pointer;
 }
 .setup-textarea {
   height: auto;
@@ -645,43 +541,9 @@
 }
 /* A switch, drawn from a tick box, the size of the app's own. */
 .setup-switch {
-  flex: none;
-  position: relative;
-  appearance: none;
-  width: 34px;
-  height: 20px;
   margin: 2px 0 0;
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-n300);
-  cursor: pointer;
-  transition: background var(--pa-t);
-}
-.setup-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pa-white);
-  box-shadow: var(--pa-shadow-knob);
-  transition: transform var(--pa-t) var(--pa-ease);
-}
-.setup-switch:hover:not(:disabled) {
-  background: var(--pa-n400);
-}
-.setup-switch:checked {
-  background: var(--pa-accent);
-}
-.setup-switch:checked:hover:not(:disabled) {
-  background: var(--pa-accent-hover);
-}
-.setup-switch:checked::after {
-  transform: translateX(14px);
 }
 .setup-switch:disabled {
-  cursor: not-allowed;
   opacity: 0.55;
 }
 .setup-switch:focus-visible {

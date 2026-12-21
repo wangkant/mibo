@@ -421,11 +421,7 @@
 .skm-installed-icon {
   width: 15px;
   height: 15px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .skm-empty {
   grid-column: 1 / -1;
@@ -522,11 +518,7 @@
 .skm-back-icon {
   width: 16px;
   height: 16px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .skm-detail-top {
   display: flex;

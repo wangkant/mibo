@@ -1,5 +1,6 @@
 """The design tokens as one sheet (tokens.css): custom properties alone, linked before any other sheet wherever the
-app's sheets are, and the window's own copies of its canvas and the card's corner equal to it."""
+app's sheets are, the shared controls (controls.css) right after it on the app's page, and the window's own copies of
+its canvas and the card's corner equal to it."""
 from __future__ import annotations
 
 import re
@@ -57,8 +58,14 @@ def test_every_page_links_the_tokens_before_its_other_sheets():
     pages = {name: (STATIC / name).read_text(encoding="utf-8") for name in ("app.html", "pet.html")}
     pages["sign-in result"] = signin.result_page("en", "Signed in", "<p>Done</p>", False)
     assert {name: SHEET.findall(text)[0] for name, text in pages.items()} == dict.fromkeys(pages, "tokens.css")
+    # The shared controls come second on the app's page; the pet and the sign-in result draw none of them.
+    assert {name: SHEET.findall(text)[1] for name, text in pages.items()} == {
+        "app.html": "controls.css", "pet.html": "pet.css", "sign-in result": "signin.css"}
+    assert {name: SHEET.findall(text).count("controls.css") for name, text in pages.items()} == {
+        "app.html": 1, "pet.html": 0, "sign-in result": 0}
     preview = look.page("deck", {"slides": []})
-    assert TOKENS in preview and preview.index(TOKENS) < preview.index((STATIC / "app.css").read_text(encoding="utf-8"))
+    controls, app = ((STATIC / name).read_text(encoding="utf-8") for name in ("controls.css", "app.css"))
+    assert TOKENS in preview and preview.index(TOKENS) < preview.index(controls) < preview.index(app)
 
 
 def test_the_window_draws_the_canvas_and_the_card_corner_of_the_tokens():

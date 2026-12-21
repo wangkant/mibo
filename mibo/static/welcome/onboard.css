@@ -219,11 +219,7 @@
   flex: none;
   width: 15px;
   height: 15px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .onboard-loading {
   height: 220px;
@@ -269,11 +265,7 @@
   width: 14px;
   height: 14px;
   margin-left: -4px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .onboard-chip[aria-pressed="true"] {
   border-color: var(--pa-accent);
@@ -545,11 +537,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
   opacity: 0;
 }
 .onboard-lang[aria-pressed="true"] {
@@ -649,14 +637,6 @@
 }
 .onboard-where-unknown .onboard-icon {
   color: var(--pa-faint);
-}
-.onboard-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 .onboard-tell {
   display: flex;
