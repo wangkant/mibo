@@ -113,7 +113,7 @@ TASKS = [
     {"id": "P4", "kind": "text the page quotes once it is selected", "start": "/t/t46-quote.html",
      "ask": "把老王说的“周末去爬山”这几个字选中，然后点引用所选", "cards": 1},
 ]
-# Long pages on real sites a visitor reads signed out (tools/oploop.py only): the answer is in the reply.
+# Long pages on real sites a visitor reads signed out (tools/measure/oploop.py only): the answer is in the reply.
 REAL = [
     {"id": "L1", "kind": "real: a table of 240 rows, the row at 78 percent",
      "start": "https://en.wikipedia.org/wiki/List_of_countries_and_dependencies_by_population",

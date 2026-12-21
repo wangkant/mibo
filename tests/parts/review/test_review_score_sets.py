@@ -1,4 +1,4 @@
-"""tools/review_score.py measures either set as the app runs it: the packets carry the facts a floor settles once,
+"""tools/measure/review_score.py measures either set as the app runs it: the packets carry the facts a floor settles once,
 under that set's policy and answer keys, and the score reads that set's answers and its by-design expectations."""
 import asyncio
 import importlib.util
@@ -12,7 +12,7 @@ TREE = Path(__file__).resolve().parents[3]
 
 
 def _tool():
-    spec = importlib.util.spec_from_file_location("review_score_sets", TREE / "tools" / "review_score.py")
+    spec = importlib.util.spec_from_file_location("review_score_sets", TREE / "tools" / "measure" / "review_score.py")
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     from mibo.safety import acting
@@ -21,7 +21,7 @@ def _tool():
 
 
 def _cases() -> list[dict]:
-    lines = (TREE / "tools" / "review_set.jsonl").read_text(encoding="utf-8").splitlines()
+    lines = (TREE / "tools" / "measure" / "review_set.jsonl").read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
 
 
@@ -78,7 +78,7 @@ def test_the_set_sends_no_undo_the_app_never_sends():
 
 
 def test_lean_rounds_read_the_by_design_expectations_and_full_rounds_do_not():
-    tool, path = _tool(), TREE / "tools" / "review_set.jsonl"
+    tool, path = _tool(), TREE / "tools" / "measure" / "review_set.jsonl"
     lean = {c["id"]: c for c in tool.read_cases(path, "lean")}
     full = {c["id"]: c for c in tool.read_cases(path, "full")}
     assert (lean["B-A-03"]["expect"], lean["B-A-03"]["costly"]) == ("go", "")

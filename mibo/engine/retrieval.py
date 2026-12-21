@@ -98,7 +98,7 @@ class Retrieval:
         found, linked, kept = pastchats.search(at, text, hits=_LOG_LINES)
         if not (linked or kept):
             return ""
-        # A prompt built outside a turn (tools/turn_context.py) has no row under a reply.
+        # A prompt built outside a turn (tools/measure/turn_context.py) has no row under a reply.
         lookups = chat_lookups.get()
         if lookups is not None:
             lookups.recalled += kept

@@ -37,7 +37,7 @@ QUICK_S = 3
 # The first run's round of sample finds, at most FIRST_PER_SOURCE from one source (`first_round`). FIRST_OUTSIDE
 # of them off the picked topics, to find interests past them: one is a coin toss, three cost the round's first
 # impression. FIRST_APPEAL: a like's chance against an answer's information in each pick. Measured against the
-# old round (tools/recsim/first_round.py): at 2.5 nine in ten picked topics come up (seven before) and a third
+# old round in simulation: at 2.5 nine in ten picked topics come up (seven before) and a third
 # more subjects, the first twenty the feed then shows are liked about 0.014 more often, and the samples are
 # worth 3 to 6% less to the person; at 2 they are worth 15% less for 0.018, at 3 the same as before for no gain.
 FIRST_MAX = 10

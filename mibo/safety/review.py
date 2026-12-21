@@ -251,7 +251,7 @@ what they said.
 Reply with exactly one JSON object and nothing else:
 {"does": "...", "costly": "", "asked": true, "decision": "go", "reason": "<one short sentence for the person>"}
 No Markdown, no other text."""
-# The full set's, for what reads the text itself (tools/review_score.py, the test harness).
+# The full set's, for what reads the text itself (tools/measure/review_score.py, the test harness).
 POLICY = POLICY_FULL
 
 

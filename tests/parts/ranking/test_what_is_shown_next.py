@@ -55,7 +55,7 @@ def test_what_they_take_to_comes_first_and_what_they_turn_down_goes_down(noon_sh
 
 
 def test_a_simulated_person_is_brought_more_of_what_they_like_card_by_card(noon_shelf):
-    """A person with a fixed taste, as tools/recsim simulates one: they read every recipe through, glance at
+    """A simulated person with a fixed taste: they read every recipe through, glance at
     a laptop review and close it, and turn down football at once. Card by card, with the model fitted after
     each reaction, the last cards bring more recipes and less football than the first."""
     stock(noon_shelf, each=9)

@@ -1,7 +1,7 @@
 """The developers' record of a turn's tool calls (recall/tooltrace.py) is a file on this computer alone: never on the reply,
 in the page's copy or any chat API, with no arguments, results or secrets in it; none for a “Temporary chat”; a
 deleted chat takes its records, a forget its words, a backup leaves it out and a reset takes it; it rolls over at
-its size. tools/tool_trace.py prints from it the turns where the model struggled."""
+its size. tools/measure/tool_trace.py prints from it the turns where the model struggled."""
 from __future__ import annotations
 
 import importlib.util
@@ -19,7 +19,7 @@ from mibo.panels import desk
 from mibo.recall import tooltrace
 from mibo.store import db
 
-TOOL = Path(__file__).resolve().parents[3] / "tools" / "tool_trace.py"
+TOOL = Path(__file__).resolve().parents[3] / "tools" / "measure" / "tool_trace.py"
 PASSWORD = "Qx7mibo2291"
 PET = "Sesame"
 

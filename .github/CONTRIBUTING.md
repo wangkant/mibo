@@ -48,7 +48,7 @@ python tools/welcome_smoke.py --mibo /tmp/smoke-env/bin/mibo
 
 ### Real-model benches
 
-The scripts under `tools/` that call a real model (`tools/everyday.py`, `tools/review_score.py`, `tools/memory_life.py`, `tools/recsim/` and the rest) run only on your own computer, by hand, never in CI. Give each run a scratch home of its own made by `tools/scratchhome.py`: its `settings.json` holds `LLM_BASE_URL` and `LLM_MODEL`, the API key reaches the app only through its environment (`LLM_API_KEY`), never through a file of the home or this device's credential store, and the user's folders are stood in by an empty one beside the home (`MIBO_USER_DIRS`). `python tools/scratchhome.py check DIR` lists what a run left behind. Never commit an API key. Pass `--budget` where a script takes one. `tools/sandbox/everyday.py` reads its key from `SANDBOX_MODEL_KEY` and reports itself as not run without one.
+The scripts under `tools/` that call a real model (`tools/everyday.py`, `tools/measure/review_score.py`, `tools/measure/memory_life.py` and the rest) run only on your own computer, by hand, never in CI. Give each run a scratch home of its own made by `tools/scratchhome.py`: its `settings.json` holds `LLM_BASE_URL` and `LLM_MODEL`, the API key reaches the app only through its environment (`LLM_API_KEY`), never through a file of the home or this device's credential store, and the user's folders are stood in by an empty one beside the home (`MIBO_USER_DIRS`). `python tools/scratchhome.py check DIR` lists what a run left behind. Never commit an API key. Pass `--budget` where a script takes one. `tools/sandbox/everyday.py` reads its key from `SANDBOX_MODEL_KEY` and reports itself as not run without one.
 
 ### Tests
 
@@ -94,7 +94,7 @@ Paths are under `mibo/` unless noted. Each row is a package or a root module, lo
 | `snip.py` | The screenshot the person takes for the chat's "+", run as a process of its own | |
 | `__main__.py` | `python -m mibo` | |
 
-The page's scripts and styles are in `static/welcome/`, the interface's catalogs in `locales/`, the bundled datasets in `data/` and the Electron shell in `electron/`. Where things are on disk starts at `home.py`, `store/paths.py` and `store/appfiles.py`. At the repository root, `packaging/windows/` builds the installers and `tools/` holds measurements and checks that are not shipped.
+The page's scripts and styles are in `static/welcome/`, the interface's catalogs in `locales/`, the bundled datasets in `data/` and the Electron shell in `electron/`. Where things are on disk starts at `home.py`, `store/paths.py` and `store/appfiles.py`. At the repository root, `packaging/windows/` builds the installers and `tools/` holds measurements and checks that are not shipped: what CI, the build and the tests run and what builds shipped data and pictures sit in `tools/` itself, the scripts a person runs to measure the app in `tools/measure/`, and the stand-ins the tests import in `tools/fixtures/`.
 
 To add a setting, add it to `AgentSettings` in `config/settings.py`, read it with the `config_env` helpers and declare and describe it on `Settings` in `store/settingsfile.py`. `tests/parts/settings/test_settings_model.py` fails when a setting the code reads is missing there.
 
@@ -122,7 +122,7 @@ A standard-library import, or one the module already loads at its top, goes at t
 
 The interface ships in ten languages: English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Portuguese (Brazil) and Russian.
 
-- Catalogs: `mibo/locales/<code>.json`, in i18next's JSON layout. `tools/locale_gaps.py` lists what a catalog lacks; `tests/parts/catalogs/test_locales.py` fails on a gap.
+- Catalogs: `mibo/locales/<code>.json`, in i18next's JSON layout. `tools/measure/locale_gaps.py` lists what a catalog lacks; `tests/parts/catalogs/test_locales.py` fails on a gap.
 - Chinese interface text is written, formal Chinese. `tools/copy_check.py` lists spoken forms; a line that is the character's or the user's own words carries a `copy: voice` comment.
 - Documents: the README is translated into every language (`README.md`, `README.zh-CN.md`, `docs/readme/README.<code>.md`), each with its own Disclaimer section; English is the source, and a change of fact goes into every translation. Every other document, the changelog and commit messages are English only.
 

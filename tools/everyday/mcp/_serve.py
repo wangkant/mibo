@@ -1,4 +1,4 @@
-"""The stdio loop the MCP stand-ins of tools/mcpbench.py share: one JSON-RPC message a line, each tools/call written
+"""The stdio loop the MCP stand-ins of tools/measure/mcpbench.py share: one JSON-RPC message a line, each tools/call written
 to the call log before it is answered."""
 import json
 import sys

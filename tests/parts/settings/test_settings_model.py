@@ -35,11 +35,10 @@ NOT_SETTINGS = {
 # Switches the measuring scripts and benches set, kept out of the settings model until the author
 # decides otherwise.
 SWITCHES = {
-    "SHELL_OPEN_DRY",  # tools/computer_tasks.py: report what would open, open nothing
+    "SHELL_OPEN_DRY",  # tools/measure/computer_tasks.py: report what would open, open nothing
     "TOOL_CALLS",  # =written: written tool calls for an endpoint whose own are poor
-    "RECSIM_TIRE", "RECSIM_CURIOUS", "RECSIM_BAIT",  # tools/recsim's simulated people
     "SANDBOX_MODEL_KEY", "SANDBOX_BUDGET",  # the sandbox workflow's real-model run and its spending cap
-    "BENCH_DAY", "BENCH_WEB",  # tools/offline.py: a benchmark's own day, and the bridge that holds its own web
+    "BENCH_DAY", "BENCH_WEB",  # tools/measure/offline.py: a benchmark's own day, and the bridge that holds its own web
 }
 
 

@@ -275,7 +275,7 @@ def prepare(op: str, args: dict, base: str, grants: Grants) -> dict:
 
 def _open(path: str, home) -> str:
     if os.environ.get("SHELL_OPEN_DRY"):
-        # The measuring script (tools/computer_tasks.py) checks what would open without a window.
+        # The measuring script (tools/measure/computer_tasks.py) checks what would open without a window.
         return f"Opened {path} (not shown: SHELL_OPEN_DRY is set)."
     if _WEB.match(path):
         # A page for them to see: in the app's own browser; their default browser only when the app window is

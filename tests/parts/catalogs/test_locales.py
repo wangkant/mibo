@@ -6,7 +6,7 @@ import pytest
 
 from mibo.store import settingsfile
 from mibo.text import i18n, langs
-from tools import locale_gaps
+from tools.measure import locale_gaps
 
 
 @pytest.mark.parametrize("code", [code for code in langs.CODES if code != "en"])

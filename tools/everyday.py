@@ -22,7 +22,7 @@ unrelated finds (tools/feed_seed.py). The home is a scratch one (tools/scratchho
 folder; `run` takes the model from --keys (LLM_API_KEY and LLM_BASE_URL, read and never printed), the key only
 through the app's environment; without --keys they are read from this process's environment.
 
-`run` opens the app window off screen on that home, as tools/opbench.py does, and sends each request in a fresh chat,
+`run` opens the app window off screen on that home, as tools/measure/opbench.py does, and sends each request in a fresh chat,
 standing in for the person: it opens the page a request is typed beside (the pages under tools/opsite/e), answers
 every card the way a careful person would (see each request's `yes`), wherever it is drawn (the chat, or the pane's
 column while it is not shown), says no to what a site itself asks (the camera, a popup), presses stop for E28 and

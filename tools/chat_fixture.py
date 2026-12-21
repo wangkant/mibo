@@ -10,7 +10,7 @@ and the look itself. The window is closed at once. With --corner it shows small 
 focus, so it can run on someone's own desktop; it presses nothing and types nothing.
 
 --record also reads every state the errand passes through (each chat shown, the fixture opened on it) with the
-window's marked picture, into one JSON file that tools/chatfixture_errand.py replays without a window.
+window's marked picture, into one JSON file that tools/measure/chatfixture_errand.py replays without a window.
 
 Windows only. Exit 0 when every variant read its controls by name, 1 otherwise; the last lines say what was found.
 """

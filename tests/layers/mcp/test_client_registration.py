@@ -1,7 +1,7 @@
 """Signing in to a remote MCP server (MCP 2026-07-28 client registration): an authorization server that says
 client_id_metadata_document_supported gets the address of Mibo's Client ID Metadata Document as the client_id and no
 registration; one that does not still gets a dynamic registration. PKCE, the resource and the issuer are the SDK's
-either way. The authorization server is the in-repo stand-in (tools/mcp_oauth_server.py, the SDK's own) in this
+either way. The authorization server is the in-repo stand-in (tools/fixtures/mcp_oauth_server.py, the SDK's own) in this
 process; where it takes the documents, it reads Mibo's from packaging/oauth/ in place of fetching its address (no
 network in tests) and matches a loopback callback on any port (RFC 8252 7.3)."""
 from __future__ import annotations
