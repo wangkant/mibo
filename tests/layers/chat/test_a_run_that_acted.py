@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -18,7 +19,6 @@ from harness.wait import until
 
 from mibo.connectors import mcp_hub, mcp_tools
 from mibo.connectors.mcp_client import ToolResult
-from mibo.desk import panel as desk
 from mibo.engine import loop
 from mibo.engine import schedule as sd
 from mibo.panels import schedule
@@ -27,6 +27,7 @@ from mibo.safety import acting
 from mibo.web import gate, opoutside
 from mibo.web.operate import Hands
 
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 LOG = {"title": "Log", "kind": "task", "request": "Append today's row to log.txt",
        "rule": {"repeat": "daily", "time": "08:00"}}
 
@@ -221,7 +222,10 @@ async def test_a_connectors_write_marks_the_run_and_its_read_does_not(tmp_path):
     assert seen == [("list_notes", 0), ("add_note", 1)]
 
 
+@WINDOWS
 async def test_a_step_in_a_program_marks_the_run_and_a_look_or_a_scroll_does_not(tmp_path, monkeypatch):
+    from mibo.desk import panel as desk
+
     marks, done = Marks(), []
     monkeypatch.setattr(desk, "serve", lambda hands, op, payload: done.append(marks.count) or {"status": "ok"})
     one = SimpleNamespace(hands=object(), conversation="c1", turn_on=lambda conversation: True, pictured=None,
@@ -237,9 +241,12 @@ async def test_a_step_in_a_program_marks_the_run_and_a_look_or_a_scroll_does_not
     assert done == [0, 0, 1, 2]
 
 
+@WINDOWS
 @pytest.mark.parametrize(("result", "marked"), [({"status": "done", "line": "[done] opened"}, 1), ({"status": "unfound"}, 0)])
 @pytest.mark.parametrize("way", ["use", "open"])
 async def test_a_shortcut_that_opened_what_is_no_program_marks_the_run(tmp_path, result, marked, way):
+    from mibo.desk import panel as desk
+
     marks = Marks()
     made = desk.Desk(SimpleNamespace(state=SimpleNamespace()), SimpleNamespace(
         home=tmp_path, schedule=marks, config=lambda: {"UI_LANG": "en"}))

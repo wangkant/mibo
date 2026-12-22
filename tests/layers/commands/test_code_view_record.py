@@ -131,6 +131,7 @@ def test_the_end_of_a_long_output_is_kept_and_how_a_command_was_stopped():
     assert (kept["bin_gone"], kept["bin_left"]) == (1, 2)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="a command's PowerShell is Windows' own")
 def test_a_command_may_run_for_as_long_as_the_work_needs_and_one_ended_says_what_may_be_left(turn, folder, monkeypatch):
     limits: list = []
 

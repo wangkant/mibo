@@ -21,7 +21,6 @@ from mibo import home as homes
 from mibo.app import running, welcome
 from mibo.store.appfiles import page_info
 from mibo.store.storage import FileLock
-from mibo.text import i18n
 from mibo.window import app as window
 from mibo.window import autostart
 
@@ -243,7 +242,7 @@ def test_closing_says_once_that_tasks_run_only_while_the_app_is_open_and_only_wh
     assert parting() == ""
     started.app.state.schedule.make({"title": "Water", "kind": "remind", "request": "Drink water",
                                      "rule": {"repeat": "daily", "time": "08:00"}}, "settings", time.time())
-    assert parting() == i18n.t("tray.ends", "zh") and parting() == ""
+    assert parting() == made[0].options["words"]()["ends"] != "" and parting() == ""
 
 
 def test_a_first_start_takes_the_lock_once_and_the_app_keeps_it(tmp_path, monkeypatch, capsys) -> None:
