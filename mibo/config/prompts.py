@@ -417,13 +417,17 @@ RECOMMEND = "Recommend only through bring_find, which lists your finds to pick f
 RECOMMEND_FOUND = ("Recommend only through bring_find, which lists your finds to pick from and which find_tools loads "
                    "when it is not in your list.")
 
+# What commands are for, or that there are none (shell/tool.py offers use_computer on Windows alone).
+_COMMANDS = ("Reserve use_computer for gaps." if sys.platform == "win32" else
+             "Commands and scripts cannot run on this system: say so when a task needs one.")
+
 OWNER_TOOL_GUIDE = (
     "<tools>\n"
     "Choose the direct tool for each step. Talk and answer from this chat or memory yourself.\n"
     "Connected services: use their server tools.\n"
     "Files: read_file by path, list_files for a folder, search_files for text. Create with write_file in scratch, "
     "then present_files. Only use their desktop when requested. Reading a source never selects a save folder. "
-    "Reserve use_computer for gaps.\n"
+    f"{_COMMANDS}\n"
     "Web: find_on_site for things on a site they name; web_search for anything "
     "current or unfamiliar; read_page for a link; read_with_their_session for their own feed or orders on a site.\n"
     "Places: open what they name, with show true when they want "

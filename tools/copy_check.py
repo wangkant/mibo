@@ -53,8 +53,7 @@ SPOKEN = (
 )
 CATALOG = ROOT / "locales" / "zh.json"
 # Catalog keys the character or the person says, and the namespaces of the command line, which is not interface text here.
-VOICE_KEYS = ("activity.goOnSaid", "chat.ideas", "chat.ideasPlain", "onboard.saying", "onboard.sayingNoModel",
-              "onboard.bye", "onboard.findsSaying", "onboard.findsLooking", "onboard.heard", "petbox.asks")
+VOICE_KEYS = ("activity.goOnSaid", "chat.ideas", "chat.ideasPlain", "petbox.asks")
 NOT_PAGES = ("cli", "start", "tray", "petshot", "catalog")
 # Retired shorthand: coined plain words where an established term exists (auto-review, Awaiting approval, block list,
 # command sandbox, subagent, recommendation, background browsing, model provider, API key...).
@@ -118,7 +117,6 @@ RETIRED_LOCALE = {
 # Wording that is correct in its own sense.
 EXEMPT = {
     "setup_skills.subs.code": "编码与审查 is code review",
-    "chat.emptyMain": "查找资料 means looking up information",
     "setup_skills.viewOnly": "View only is the skill verdict",
     "setup_programs.tiers.view": "View only is the per-program tier",
 }

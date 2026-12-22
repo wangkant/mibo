@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from mibo.store.storage import atomic_write_text
+from mibo.system.spelling import one_path
 
 logger = logging.getLogger("mibo.rules")
 
@@ -61,7 +62,7 @@ def wider(new: str, old: str) -> bool:
 
 
 def fold(path: str) -> str:
-    return os.path.normcase(os.path.normpath(path))
+    return one_path(os.path.normpath(path))
 
 
 def _key(row: dict) -> tuple:

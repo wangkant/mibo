@@ -106,7 +106,7 @@ def test_a_file_kept_online_only_is_matched_by_its_name_and_never_opened(tmp_pat
     away = folder / "needle report.txt"
     away.write_text("the needle is in here\n", encoding="utf-8")
     (folder / "here.txt").write_text("a needle on this computer\n", encoding="utf-8")
-    monkeypatch.setattr(files, "_online_only", lambda stat: stat.st_size == away.stat().st_size)
+    monkeypatch.setattr(files, "online_only", lambda stat: stat.st_size == away.stat().st_size)
     opened = builtins.open
 
     def guarded(path, *args, **kwargs):
@@ -125,21 +125,24 @@ def test_a_search_that_found_nothing_beside_an_online_only_file_still_reads_as_n
     folder = tmp_path / "onedrive"
     folder.mkdir()
     (folder / "report.txt").write_text("the needle is in here\n", encoding="utf-8")
-    monkeypatch.setattr(files, "_online_only", lambda stat: True)
+    monkeypatch.setattr(files, "online_only", lambda stat: True)
     out = files.search(str(folder), "needle", places)
     assert out == f"Searched 0 files under {folder} (1 online-only files by name only) for 'needle': 0 files hold it"
     # So the person's MCP servers are still offered after it (tool._elsewhere).
     assert files.nothing(out)
 
 
-def test_the_marks_windows_gives_a_cloud_placeholder_are_what_online_only_reads(tmp_path):
+def test_the_marks_a_system_gives_a_cloud_placeholder_are_what_online_only_reads(tmp_path):
     here = tmp_path / "here.txt"
     here.write_text("x", encoding="utf-8")
-    assert not files._online_only(os.stat(here))
+    assert not files.online_only(os.stat(here))
     for mark, away in ((0x1000, True), (0x400000, True), (0x20, False), (0x200, False)):
-        assert files._online_only(type("Stat", (), {"st_file_attributes": mark})()) is away
-    # Off Windows a stat carries no such marks.
-    assert not files._online_only(type("Stat", (), {})())
+        assert files.online_only(type("Stat", (), {"st_file_attributes": mark})()) is away
+    # On a Mac iCloud's mark is a file flag (SF_DATALESS); beside it, one that only hides a file.
+    for flags, away in ((0x40000000, True), (0x40000020, True), (0x8000, False)):
+        assert files.online_only(type("Stat", (), {"st_flags": flags})()) is away
+    # On Linux a stat carries no such marks.
+    assert not files.online_only(type("Stat", (), {})())
 
 
 def test_a_search_past_its_time_stops_and_says_how_to_narrow_it(tmp_path, places, clock, monkeypatch):

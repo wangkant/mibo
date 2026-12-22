@@ -206,7 +206,7 @@ def _ink(b: Bitmap, s: float) -> None:
 
 
 def _band(b: Bitmap) -> None:
-    """Light that gathers toward its leading edge, the README picture's scan."""
+    """Light that gathers toward its leading edge."""
     brush = _gradient(-1, b.wide + 1, [(0.0, argb(LINE, 0.0)), (0.85, argb(LINE, 0.10)), (0.975, argb(GLOW, 0.28)),
                                        (1.0, argb(LINE, 0.0))])
     gdiplus.GdipFillRectangle(b.g, brush, 0, 0, b.wide, b.high)

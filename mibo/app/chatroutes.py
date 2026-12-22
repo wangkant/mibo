@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -34,20 +35,34 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
     async def chat(request: Request):
         # Room for what is attached: pictures go as base64.
         payload = await body(request, MAX_BODY + ATTACH_ROOM)
-        workspace.busy("thinking")
+        mark = str(payload.get("mark") or "") or secrets.token_hex(8)
+
+        async def work():
+            workspace.busy("thinking")
+            try:
+                return await workspace.chat(str(payload.get("text") or ""), _number(payload.get("after")),
+                                            _number(payload.get("retry")), str(payload.get("chat") or MAIN_CHAT),
+                                            str(payload.get("reply_to") or ""), payload.get("attachments"),
+                                            **({"choices": payload["choices"]} if payload.get("choices") else {}),
+                                            answering=_number(payload.get("answering")), mark=mark)
+            finally:
+                workspace.busy("")
+        job = workspace.send(mark, work())
+        # The page asks to be told when the message has to wait, and asks for the answer itself once it need not.
+        return await answered(workspace.answer(mark) if payload.get("wait") is False else job)
+
+    async def answered(waiting):
         try:
-            return await workspace.chat(str(payload.get("text") or ""), _number(payload.get("after")),
-                                        _number(payload.get("retry")), str(payload.get("chat") or MAIN_CHAT),
-                                        str(payload.get("reply_to") or ""), payload.get("attachments"),
-                                        **({"choices": payload["choices"]} if payload.get("choices") else {}),
-                                        answering=_number(payload.get("answering")),
-                                        mark=str(payload.get("mark") or ""))
+            return await waiting
         except ValueError:
             raise
         except Exception as error:
             return JSONResponse({"error": chat_failure(error)}, status_code=502)
-        finally:
-            workspace.busy("")
+
+    @app.get("/api/chat/answer")
+    async def chat_answer(mark: str):
+        # A message sent before, by this page or by the one it was before it was loaded again.
+        return await answered(workspace.answer(mark))
 
     @app.get("/api/chat/doing")
     async def chat_doing(after: int | None = None):
@@ -169,7 +184,7 @@ def _mount_finds(app: FastAPI, workspace: Workspace) -> None:
     async def home_now():
         # With how many finds were kept for the person since they last looked: the app's and the pet's own
         # polls of this carry it, so the entry and the mark need none of their own.
-        return await asyncio.to_thread(lambda: {**workspace.character.now(), "foryou": workspace.kept()["count"]})
+        return await asyncio.to_thread(lambda: {**workspace.now(), "foryou": workspace.kept()["count"]})
 
     @app.get("/api/library/picture/{ident}")
     async def library_picture(ident: str):

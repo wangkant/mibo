@@ -4,8 +4,8 @@ written in their language, the spread over subjects, and text against video.
     python tools/measure/supplycheck.py --runtime <empty folder> --topics food,travel,history [--lang zh] [--out r.json]
     python tools/measure/supplycheck.py --draws 2000 --topics food,travel,history [--lang zh]
 
-The first form saves the topics as the first run does, starts the first start's host check, waits as the
-app waits before its first round (catalog.FIRST_ROUND_S), and runs catalog.run_round twice. Every new
+The first form saves the topics as the character does when asked in the chat, starts the first start's
+host check, waits as the app waits before its first round (catalog.FIRST_ROUND_S), and runs catalog.run_round twice. Every new
 library thing is counted: written in the person's language (for zh: Han characters and no kana in its
 title), its subjects (the model's labels, else what the catalogue says its source brings), video or not,
 bearing on a topic (subjects.bears on those subjects), with a picture.

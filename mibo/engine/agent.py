@@ -380,8 +380,8 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         # outside material in.
         self._answering: dict = {}
         self._page_turns: dict = {}
-        # The chats whose checkpoint is being written after a reply (dm._compact_after).
-        self._compacting: set[str] = set()
+        # The chats whose checkpoint is being written after a reply (dm._compact_after), each with what came of it.
+        self._compacting: dict[str, asyncio.Future] = {}
         self._dm_heard_at: dict[str, float] = {}
         self._dm_pictures: dict[str, list] = {}
         self._page_rehydrated: set[str] = set()

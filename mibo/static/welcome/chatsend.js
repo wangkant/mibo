@@ -12,13 +12,13 @@ window.paChatSend = (() => {
   const TITLE_CLIP = 40;
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), id (the chat's), main, ctx (the
-  // shell's), hooks (the shell's), parts (the chat's named nodes), thread (chatthread.js), links (what the link cards
-  // and the steps take from the chat); of the chat: say(key), visible(), free(), history(after), turnMs(), displayName(),
-  // settingsButton(className), keepEnd(), toBottom(), showMessage(item), reveal(items), stopReveal(),
-  // showHistory(value), renderSetup(), refreshState(), lost(error); of the composer: suggestion, attached, plus, bar,
+  // shell's), hooks (the shell's), parts (the chat's named nodes), thread (chatthread.js); of the chat: say(key),
+  // visible(), free(), history(after), turnMs(), settingsButton(className), keepEnd(), toBottom(), showMessage(item),
+  // reveal(items), stopReveal(), showHistory(value), renderSetup(), refreshState(), lost(error); of the composer:
+  // suggestion, attached, plus, bar,
   // typed(), grow(), syncSend(), setReply(card), restore(message); of the questions: answer(text), asked(ask); and poll().
   function create(env) {
-    const { view, id, main, ctx, hooks, parts, thread, links, say, visible, free, history, turnMs, displayName, settingsButton,
+    const { view, id, main, ctx, hooks, parts, thread, say, visible, free, history, turnMs, settingsButton,
       keepEnd, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
       suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, poll } = env;
     // Ends the wait for the reply (the stop button, or past turnMs), and the stop's own request.
@@ -28,8 +28,9 @@ window.paChatSend = (() => {
       reasoning = null,
       // Its stream, while one is open.
       following = null,
-      // Whether the message on its way still waited for its turn at the last look.
+      // Whether the message on its way still waited for its turn at the last look; ends the wait for that (`turnComes`).
       behind = false,
+      turnCame = null,
       // The last reply was stopped or failed: the rows wait for the person, and a message they send goes first.
       paused = false,
       // Send now stopped the reply: the stop does not hold the queue, and the stopped words stay out of the box.
@@ -76,21 +77,14 @@ window.paChatSend = (() => {
       return !item ? "missing" : item.failed ? "failed" : item.pending ? "pending" : "answered";
     }
     // The chat's end, from that message on, read again at the poll's pace until the service has settled it, for one
-    // turn's wait at most (turnMs); then the chat whole, null once the service cannot be reached. A waiting `row`
-    // shows the turn's card for the app's browser meanwhile (browsechip.js), and its reasoning.
-    async function settled(text, after, seq, row = null) {
-      // A message sent meanwhile has a mark of its own.
-      const mark = view.mark;
+    // turn's wait at most (turnMs); then the chat whole, null once the service cannot be reached.
+    async function settled(text, after, seq) {
       let until = Date.now() + turnMs();
       let value = null;
       do {
         await new Promise((done) => setTimeout(done, window.paChatPoll.POLL_MS));
-        value = await history((seq || after) - 1, mark).catch(() => null);
+        value = await history((seq || after) - 1, view.mark).catch(() => null);
         if (value?.waiting) until = Date.now() + turnMs();
-        if (value && row?.isConnected) {
-          window.paBrowseChip.live(row, value.browsing, displayName(), links);
-          follow(() => row);
-        }
       } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
       return value && history().catch(() => null);
     }
@@ -124,6 +118,7 @@ window.paChatSend = (() => {
     function waits(turn) {
       behind = Boolean(turn);
       if (turn) unfollow();
+      else turnCame?.();
       const row = view.waiting;
       const key = turn ? JSON.stringify([turn, paI18n.lang]) : "";
       if (!row || (row.dataset.waits || "") === key) return;
@@ -144,20 +139,27 @@ window.paChatSend = (() => {
       });
       label.after(stop);
     }
-    // After a reload, a message of theirs the service still answers: the typing row until it is settled, then the
-    // chat as kept.
-    async function awaitKept(value) {
-      const item = value.messages.findLast((one) => one.role === "user" && !one.answers);
-      if (!item?.pending || view.sending) return;
-      const row = (view.kept = thread.typingRow());
-      reasoning = null;
-      window.paBrowseChip.live(row, value.browsing, displayName(), links);
-      follow(() => row);
-      const kept = await settled(item.text, 0, item.seq, row);
-      if (view.sending) return;
-      unfollow();
-      if (view.kept) view.kept = thread.unline(view.kept);
-      if (kept) showHistory(kept);
+    // Once the looks find that the message's turn has come; refused as `signal` ends the wait.
+    const turnComes = (signal) => new Promise((done, refuse) => {
+      turnCame = done;
+      signal.addEventListener("abort", () => refuse(signal.reason), { once: true });
+    });
+    // The messages the service has on their way here besides this page's own (sent before the page was loaded again, or in
+    // another window): in the queue, to be waited for and stopped as ones sent here. `value` is the whole chat as just
+    // drawn, with what the service says of them (workspace._on_way).
+    function onWay({ messages, sent = [] }) {
+      const known = sent.filter((one) => one.mark !== view.mark).map((one) => {
+        const { mark, seq = null, retry = null } = one;
+        const kept = messages.find((item) => item.seq === (seq ?? retry));
+        const node = kept && parts.messages.querySelector(`[data-seq="${kept.seq}"]`);
+        // The chat numbers it anew when its turn comes.
+        if (node && !seq) node.dataset.seq = "";
+        const { text, quote, answers, choices = [] } = seq ? kept : one;
+        const files = kept ? kept.attachments || [] : one.attachments.map(window.paAttach.asTaken);
+        return { text, quote, files, choices, mark, node, ...(answers ? { seq } : { own: seq, retry: seq ?? retry }) };
+      });
+      view.queue = [...known, ...view.queue.filter((entry) => !entry.mark)];
+      paintQueue();
     }
 
     // ---- Sending
@@ -227,13 +229,16 @@ window.paChatSend = (() => {
     // A row taken away goes back to an empty composer whole; else its pictures are let go.
     function unqueue(entry) {
       view.queue = view.queue.filter((other) => other !== entry);
+      // One the service has already (onWay) is not carried out.
+      if (entry.mark) ctx.api("chat/stop", { chat: id, mark: entry.mark }).catch(() => null);
       if (!restore(entry))
         for (const item of entry.files) if (item.url && item.kind !== "page") URL.revokeObjectURL(item.url);
       paintQueue();
       parts.input.focus();
     }
     // `held`: words drawn already, {node}; with `seq`, an answer that was not a yes, answered where it stands
-    // (workspace.chat `answering`).
+    // (workspace.chat `answering`); with `mark`, a message sent before (onWay), which the chat may hold already as
+    // number `own`.
     async function send(text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
       view.sending = true;
       suggestion.clear();
@@ -243,11 +248,11 @@ window.paChatSend = (() => {
       view.mine = held.node || showMessage({ role: "user", text, quote, attachments: files, choices, at: new Date().toISOString() });
       renderSetup();
       // The looks for what it sends on its own say meanwhile what it is looking up.
-      view.waiting = thread.typingRow();
+      view.waiting = held.mark && view.question ? null : thread.typingRow();
       reasoning = null;
       // A question waiting already is of a turn this message waits behind.
       behind = Boolean(view.question);
-      view.mark = `${Date.now()}-${Math.random()}`;
+      view.mark = held.mark || `${Date.now()}-${Math.random()}`;
       cut = new AbortController();
       view.turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
       poll();
@@ -258,20 +263,31 @@ window.paChatSend = (() => {
       let ended = false;
       // This message is numbered after everything the chat held when it was sent.
       const after = view.seen;
+      const outcome = () => ctx.api(`chat/answer?mark=${view.mark}`, undefined, { signal: cut.signal });
       try {
         // A message sent again after a reload has only its stored attachments: the chat sends those again.
         const attachments = files.filter((item) => item.data).map(({ kind, file, data, url, seconds, frames }) =>
           kind === "page" ? { kind, url, title: file } : kind === "video" ? { kind, name: file, seconds, frames } : { kind, name: file, data });
-        const value = await ctx.api("chat", { text, after: view.seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices, mark: view.mark,
-          ...(held.seq ? { answering: held.seq } : {}) }, { signal: cut.signal });
-        ended = true;
+        let value = await (held.mark ? outcome() : ctx.api("chat", { text, after: view.seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices, mark: view.mark,
+          wait: false, ...(held.seq ? { answering: held.seq } : {}) }, { signal: cut.signal }));
+        // In line behind another turn, it holds no connection: its answer is asked for once its turn has come.
+        while (value.waiting) {
+          waits(value.waiting);
+          await turnComes(cut.signal);
+          value = await outcome();
+        }
+        // Stopped from another window or the sidebar: marked as the chat keeps it, and the queue waits for the person.
+        ended = !value.stopped;
         for (const item of files) if (item.url) URL.revokeObjectURL(item.url);
         // The chat as recorded: anything sent meanwhile, this message and the reply. Words the chat numbered
         // already stay where they are.
         if (!view.mine.dataset.seq) view.mine.remove();
         if (view.waiting) thread.unline(view.waiting);
-        if (value.forgotLines || value.chat !== view.tag) showHistory(value.forgotLines ? value : await history());
-        else {
+        if (value.forgotLines || value.stopped || value.chat !== view.tag) {
+          const whole = await history();
+          showHistory(whole);
+          onWay(whole);
+        } else {
           reveal(value.messages);
           thread.mark(value.summary);
         }
@@ -284,13 +300,14 @@ window.paChatSend = (() => {
         // The message as the chat kept it (not reachable: null, and the notice below still offers to send it again).
         // One the service still answers, its answer lost on the way or not yet come, is read again until it is
         // settled: sent again meanwhile, it would be asked for and acted on twice.
+        const seq = held.seq || held.own;
         let kept = await history(undefined, view.mark).catch(() => null);
-        if (kept && keptAs(kept, text, after, held.seq) === "pending") {
+        if (kept && keptAs(kept, text, after, seq) === "pending") {
           view.waiting = typing();
-          kept = await settled(text, after, held.seq);
+          kept = await settled(text, after, seq);
           if (view.waiting) thread.unline(view.waiting);
         }
-        const as = kept ? keptAs(kept, text, after, held.seq) : "missing";
+        const as = kept ? keptAs(kept, text, after, seq) : "missing";
         // Stopped: the words go back in the box, to edit and send again. Only now, with nothing left to wait for
         // before this send ends: put back sooner, an Enter on them would queue them behind the reply that was
         // stopped, and a stopped reply holds the queue.
@@ -303,8 +320,9 @@ window.paChatSend = (() => {
         } else {
           if (kept) reveal(kept.messages);
           failed(view.mine, as === "pending" ? "timeout" : why || (error instanceof TypeError ? "network" : error.message),
-            text, retrySeq, quote, files, choices, held);
+            text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : {});
         }
+        if (kept) onWay(kept);
         if (error.message === "chat_failed") refreshState();
       } finally {
         unfollow();
@@ -312,8 +330,8 @@ window.paChatSend = (() => {
         window.paToolCard.show(null, null);
         // A question of this reply no longer waits once the reply has ended; that of a turn it waited behind still does.
         if (view.question && (ended || !behind)) asked({ ...view.question, state: "unanswered" });
-        cut = stopping = null;
-        hooks.doing("");
+        cut = stopping = turnCame = null;
+        hooks.doing(id, "");
         view.sending = false;
         view.waiting = view.mine = null;
         view.mark = "";
@@ -337,15 +355,15 @@ window.paChatSend = (() => {
         });
       }
     }
-    // Once a reply has ended: words under its question that were not a yes, answered as the message they are; else,
-    // unless the reply was stopped or failed, the first queued message.
+    // Once a reply has ended: words under its question that were not a yes, answered as the message they are, or a message
+    // the service has already; else, unless the reply was stopped or failed, the first queued message.
     function sendQueued() {
       if (view.sending) return;
-      const next = view.queue.find((entry) => entry.node) || (!paused && view.queue[0]);
+      const next = view.queue.find((entry) => entry.node || entry.mark) || (!paused && view.queue[0]);
       if (!next) return;
       view.queue = view.queue.filter((entry) => entry !== next);
       paintQueue();
-      send(next.text, null, next.quote, next.files, next.choices, next);
+      send(next.text, next.retry, next.quote, next.files, next.choices, next);
     }
     // The stop button, Esc, or the wait running past turnMs: the service cancels the reply, the page stops waiting.
     function stopReply(why) {
@@ -354,7 +372,7 @@ window.paChatSend = (() => {
       cut.abort(why);
     }
 
-    return { failed, awaitKept, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits };
+    return { failed, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits };
   }
 
   return { create };

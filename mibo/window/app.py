@@ -20,7 +20,7 @@ import httpx
 
 from mibo.store import appfiles
 from mibo.web import browsed, signin
-from mibo.window import native, notifier, winforms
+from mibo.window import cocoa, native, notifier, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER
 from mibo.window.pet import PetWindow
@@ -67,6 +67,8 @@ def alert(text: str) -> None:
     if sys.platform == "win32":
         import ctypes  # noqa: PLC0415 platform
         ctypes.windll.user32.MessageBoxW(None, text, TITLE, 0x30)
+    elif sys.platform == "darwin":
+        notifier.ask_to_read(TITLE, text)
 
 
 @contextlib.contextmanager
@@ -106,7 +108,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
                  figures: Callable[[], list[tuple[str, str]]] = list,
                  choose: Callable[[str], object] = lambda key: None,
                  links: Callable[[], str] = lambda: "app", find: Callable[[str], str] = lambda address: "",
-                 address: Callable[[str], str] = lambda ident: "", parting: Callable[[], str] = lambda: ""):
+                 address: Callable[[str], str] = lambda ident: "", parting: Callable[[], str] = lambda: "",
+                 still: Callable[[], str] = lambda: ""):
         self.url = url
         self.storage = storage
         self.background = background
@@ -122,6 +125,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self.address = address
         # What closing ends that the person is told of where the app cannot stay behind an icon; "" for nothing.
         self.parting = parting
+        # What is said when closing leaves the app running behind its icon; "" once it was.
+        self.still = still
         self._browser = self._reader = self._feeds = None
         self._full = None
         self._init_pet()
@@ -143,7 +148,6 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._window = None
         self._leaving = False
         self._tray = None
-        self._told = False
         # A window started for the background is created minimized.
         self._minimized = start_hidden
         #: The window has no title bar of its own: the page draws the bar and its buttons.
@@ -203,21 +207,18 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """Leave the window for the notification area; False when it cannot."""
         if self._tray is None or not self.opened or self._leaving:
             return False
-        words = {"still": "", **self.words()}
-
-        def away() -> None:
-            self._told = True
-            self._tray.ShowBalloonTip(5000, TITLE, words["still"], self._tray_info)
-
         try:
             self._away(True)
             self._window.hide()
             self.hidden = True
-            if not self._told and words["still"]:
-                self._on_ui(away)
         except Exception:
             return False
         return True
+
+    def _tell_still(self) -> None:
+        """From the notification-area icon, once: the window the person closed is gone and the app is not."""
+        if self._tray is not None and (words := self.still()):
+            self._on_ui(lambda: self._tray.ShowBalloonTip(5000, TITLE, words, self._tray_info))
 
     def open_at(self, target: str) -> bool:
         """Show the window with its page asked to go to `target` ("feed/<id>", "feed" or "chat")."""
@@ -255,8 +256,9 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """Whether its page should rest now: the window is out of sight and the page came up (it asked for the
         frame, and pywebview's own script is in it), so it rests with its bar drawn and never before it loaded. A
         page that rests sooner never finishes pywebview's script, and everything it is told waits out pywebview's
-        twenty seconds and is lost."""
-        return self._out and self._frame_seen.is_set() and self._window.events.loaded.is_set()
+        twenty seconds and is lost. Only WebView2's pages rest (winforms.rest)."""
+        return (sys.platform == "win32" and self._out and self._frame_seen.is_set()
+                and self._window.events.loaded.is_set())
 
     def _page_loaded(self) -> None:
         """pywebview's script is in the page: one that asked for the frame while out of sight may rest now.
@@ -310,9 +312,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         if self._compact is not None and self._compact.out:
             self._tell(self._compact.window, "window.paChats && paChats()")
 
-    def notify(self, text: str) -> None:
+    def notify(self, text: str, front: bool = False) -> None:
         """A scheduled task's message (panels/schedule.py) or a card waiting on the person (safety/cardwait.py), as a
-        system notification when the app window is not in front; on macOS and Linux whether it is in front or not."""
+        system notification when the app window is not in front; with `front` (a reminder), and on macOS and Linux
+        always, whether it is in front or not."""
         if not self.opened or self._leaving:
             return
         if self._tray is None:
@@ -321,7 +324,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         from System.Windows.Forms import Form  # noqa: PLC0415 platform
 
         def tell() -> None:
-            if not self.hidden and Form.ActiveForm is not None and Form.ActiveForm == self._window.native:
+            if (not front and not self.hidden and Form.ActiveForm is not None
+                    and Form.ActiveForm == self._window.native):
                 return
             self._tray.ShowBalloonTip(8000, TITLE, " ".join(text.split())[:200], self._tray_info)
 
@@ -343,7 +347,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         place chosen, or "" when cancelled. Windows asks there before a file is replaced."""
         import webview  # noqa: PLC0415 heavy
         picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
-        return picked[0] if picked else ""
+        # On macOS pywebview gives the path itself, elsewhere a tuple of one.
+        return (picked if isinstance(picked, str) else picked[0]) if picked else ""
 
     def take_goto(self) -> str:
         """Where the page was asked to go, once."""
@@ -543,18 +548,27 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def _closing(self):
         if self._leaving:
             return None
+        if self._pet is not None and not self.background():
+            # The pet and the small chat go too, or their windows would keep the app running.
+            threading.Thread(target=self.close, name="mibo-close", daemon=True).start()
+            return False
         if self._pet is not None:
-            # The pet is still there: the window only goes away until asked for
-            # again, after the pet's head has gone down behind its edge.
-            threading.Thread(target=self._go_out, args=("hide",), name="mibo-pet", daemon=True).start()
+            # The pet is still there: the window only goes away until asked for again.
+            threading.Thread(target=self._stay_with_pet, name="mibo-pet", daemon=True).start()
             return False
         if self._tray is not None and self.background():
             self.hide()
+            self._tell_still()
             return False
         self._leaving = True
         if self._tray is None and (words := self.parting()):
             notifier.tell(TITLE, words)
         return None
+
+    def _stay_with_pet(self) -> None:
+        """The window gone behind the pet, after its head has sunk behind the edge."""
+        self._go_out("hide")
+        self._tell_still()
 
     def _sized(self, minimized: bool, maximized: bool | None = None) -> Callable[[], None]:
         def note() -> None:
@@ -642,6 +656,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         # A file:// page could read any file beside it, ~/mibo/settings.json among them.
         webview.settings["ALLOW_FILE_URLS"] = False
         try:
+            if sys.platform == "darwin":
+                cocoa.text_menus()
             self._create(webview, windows)
             with _interrupt(self.close):
                 # Private: nothing the page stores outlives the window.
@@ -668,8 +684,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._window = webview.create_window(
             TITLE, None if windows else self.page_url, width=SIZE[0], height=SIZE[1],
             min_size=MIN_SIZE, text_select=True, zoomable=True,
-            # Started for the background: no window flashes up before it hides.
-            minimized=self.start_hidden and windows, hidden=self.pet)
+            # Started for the background: no window flashes up before it hides; on macOS it waits in the Dock.
+            minimized=self.start_hidden, hidden=self.pet)
         if self.pet:
             self._make_pet(webview, TITLE)
         events = self._window.events

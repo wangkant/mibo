@@ -5,6 +5,7 @@ import asyncio
 import threading
 from contextlib import contextmanager
 
+from harness.home import restarted
 from harness.model import call, hang, held, reading, say
 from harness.wait import until
 
@@ -105,7 +106,7 @@ def test_stopping_an_assignment_targets_only_the_job_that_was_on_screen(app, tur
     until(lambda: listed()["runState"] == "stopped", 5, 0.05, "the stopped job")
     assert listed()["runState"] == "stopped" and not stop(second)
     history = app.get("/api/chat/history?chat=" + listed()["chat"]).json()["messages"]
-    assert len(history) == 1 and history[0]["failed"] == "stopped"
+    assert len(history) == 1 and history[0]["failed"] == "stopped" and _launches(app) == []
     app.model.check()
 
 
@@ -120,8 +121,55 @@ def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app
     assert agent["runState"] == "finished" and agent["readsOnly"]
     messages = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
     assert [m["text"] for m in messages] == ["Review item A.", "Independent report."]
-    assert "Independent report." not in app.get("/api/chat/history").text
+    assert "Independent report." not in app.get("/api/chat/history").text and _launches(app) == []
     app.model.check()
+
+
+def _launches(app) -> list:
+    """The assignments kept for the next start."""
+    return app.workspace.db.read("SELECT body FROM page_messages WHERE kind = 'launch'")
+
+
+def test_an_agent_the_app_closed_on_before_its_turn_is_told_at_the_next_start_and_can_be_sent_again(app, turn, monkeypatch):
+    with _hold_assignments(app, monkeypatch):
+        turn("Start a separate review.", _launch(), say("Queued."), cards="yes")
+        (agent,) = app.get("/api/agents").json()["agents"]
+        # Nothing of it is in its chat before its turn.
+        assert agent["runState"] == "queued" and app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"] == []
+        again = restarted(app)
+    try:
+        def told() -> tuple:
+            messages = again.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
+            return (again.get("/api/agents").json()["agents"][0].get("runState"),
+                    [(m["text"], m.get("failed")) for m in messages], _launches(again))
+        assert told() == ("failed", [("Review item A.", "interrupted")], [])
+        again.model.script(say("Independent report."))
+        sent = again.post("/api/chat", {"text": "Review item A.", "chat": agent["chat"], "retry": 1}).json()
+        assert sent["reply"] == "Independent report."
+        assert told() == (None, [("Review item A.", None), ("Independent report.", None)], [])
+    finally:
+        again.close()
+
+
+def test_an_agent_deleted_before_its_turn_never_runs(app, turn):
+    gate = threading.Event()
+    asked = threading.Thread(target=lambda: turn("Start a separate review.", _launch(), held(gate, say("Queued.")),
+                                                 cards="yes"), daemon=True)
+    asked.start()
+    try:
+        agent = until(lambda: next((a for a in app.get("/api/agents").json()["agents"] if a.get("runState") == "queued"),
+                                   None), 10, 0.02, "the queued agent")
+        deleting = threading.Thread(target=lambda: app.post("/api/agents/delete", {"id": agent["id"]}, own_page=True),
+                                    daemon=True)
+        deleting.start()
+        until(lambda: app.workspace.agent_runs.get(agent["id"]) != "queued", 10, 0.02, "the assignment taken back")
+    finally:
+        gate.set()
+    asked.join(30)
+    deleting.join(30)
+    assert not any("Review item A." in str(m["content"]) for body in app.model.asked()
+                   for m in body["body"]["messages"] if m["role"] == "user")
+    assert app.get("/api/agents").json()["agents"] == [] and _launches(app) == []
 
 
 def test_using_the_agent_by_name_after_its_launch_leaves_the_approved_run_in_place(app, turn, monkeypatch):

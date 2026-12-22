@@ -24,6 +24,7 @@ from mibo.panels.page import error_response, own_page
 from mibo.safety import acting, crossing
 from mibo.safety.cardwait import Card
 from mibo.safety.crossing import AREAS, scope_given
+from mibo.system.waits import woken
 from mibo.text import clock, i18n
 from mibo.text.chatlangs import CODES
 from mibo.text.textproc import one_line
@@ -117,9 +118,9 @@ class Board:
         self.card = Card(workspace)
         # Before a change made in the chat, to take it back: the task as it was, or None for a new one.
         self.before: dict[str, dict | None] = {}
-        # Set by mount: the pet looks now, and a system notification when the window is not in front.
+        # Set by mount: the pet looks now, and a system notification: with `front` also when the window is in front.
         self.said = lambda: None
-        self.notify = lambda text: None
+        self.notify = lambda text, front=False: None
         # Titles of tasks paused when the store was read (`_check`), said once in the chat.
         self.held: list[str] = []
         # The latest clock seen, so that a clock set back is noticed (`_reclock`).
@@ -280,6 +281,8 @@ class Board:
         _name, tz = self.zone(now)
         if action == "delete":
             store.tasks.remove(task)
+            # Its run that waits for the chat, its time come during this reply, sees this and ends (`run`).
+            task.pop("running", None)
             self._save()
             return None
         if action not in ("update", "pause", "resume"):
@@ -312,6 +315,12 @@ class Board:
             # Asked for in the chat, a change that makes it run more or act waits on a card too, and so does any
             # change of one that acts: its run reads its words as theirs (acting.asked).
             edited["offer"], edited["active"] = True, False
+        if action == "pause" or edited["offer"]:
+            edited.pop("now", None)
+        moved = edited["rule"] != task["rule"] and (task.get("running") or {}).get("by") == "time"
+        if action == "pause" or edited["offer"] or moved:
+            # As above. `active` cannot tell: a one-time task that was only renamed is off by then too.
+            edited.pop("running", None)
         edited["next"] = sd.next_after(edited["rule"], now, tz)
         if not edited["active"]:
             edited.pop("retry", None)
@@ -344,7 +353,11 @@ class Board:
         task = store.get(ident)
         if task is not None:
             store.tasks.remove(task)
+            if self.running != ident:
+                task.pop("running", None)
         if was is not None:
+            # A time pending as it was copied has no run any more.
+            was.pop("running", None)
             # Its next time from now: a time that went by while it was deleted or changed is not run late.
             now = life.clock()
             was["next"] = sd.next_after(was["rule"], now, self.zone(now)[1])
@@ -721,13 +734,13 @@ class Board:
         self._record(task, run)
         self._save()
 
-    def _tell(self, words: str) -> None:
+    def _tell(self, words: str, front: bool = False) -> None:
         remarks = getattr(self.app.state, "remarks", None)
         if remarks is not None:
             now = life.clock()
             remarks.pending = {"id": f"task{int(now * 1000)}", "text": words[:200], "activity": "", "at": int(now)}
         self.said()
-        self.notify(words)
+        self.notify(words, front)
 
     async def _turn(self, task: dict, text: str) -> tuple[list, dict]:
         """The run as a turn of the character in the main chat, the chat's lock held; its reply items and
@@ -784,6 +797,7 @@ class Board:
         if not (limit and limit["state"] == "reached"):
             return False
         run.update(state="stopped", text="", tokens=0, cost=0.0)
+        task.pop("running", None)
         self._record(task, run)
         self._save()
         month, told = spend.month_of(now), self._store().data["told"]
@@ -803,13 +817,14 @@ class Board:
         Called with the chat's lock held."""
         self._after_run(task, tz)
         # A run that already acted is not tried again: the act would be done twice.
-        again = tries < 1 and not task["running"].get("acted") and not any(r["inside"] for r in self.acted)
+        acted = bool(task["running"].get("acted")) or any(r["inside"] for r in self.acted)
+        again = tries < 1 and not acted
         run.update(state="retry" if again else "failed", text=type(error).__name__, tokens=0, cost=None)
         if again:
             task["retry"] = {"at": life.clock() + sd.RETRY_S, "due": due, "tries": tries + 1}
             self._deliver(task, run, [])
             return
-        line = " ".join(filter(None, [self._said("failed" if tries else "acted", title=task["title"]),
+        line = " ".join(filter(None, [self._said("acted" if acted else "failed", title=task["title"]),
                                       self._why(error), self._acted_line(task)]))
         self._deliver(task, run, [{"role": "assistant", "text": line,
                                    "task": self._mark(task, due, late, missed, failed=True, quote=True)}])
@@ -829,12 +844,15 @@ class Board:
             return
         run, missed, retry, tz = self._taken(task, now)
         due, late, tries = run["due"], run["late"], retry.get("tries", 0)
-        if await self._over_limit(task, run, now, due, late, missed):
-            return
         task["running"] = {**run, "tries": tries}
         self._save()
+        if await self._over_limit(task, run, now, due, late, missed):
+            return
         # The person's own turns wait meanwhile, so the run's reply sits where it was asked for.
         async with self.ws._chat_lock:
+            if "running" not in task:
+                # Deleted, paused, undone or moved to another time while it waited.
+                return
             self.running, self.title, self.acted, self.waits = task["id"], task["title"], [], []
             try:
                 items, spent = await self._turn(task, self._frame(task, due, late, missed, tz))
@@ -856,10 +874,11 @@ class Board:
         task["running"] = {**run, "tries": retry.get("tries", 0), "told": True}
         self._save()
         run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
+        # Notified with the window in front too: the line may wait long for the chat, or come in a chat they do not see.
         # A pet or a notification that fails does not keep the line from the chat.
         if not retry.get("told"):
             with contextlib.suppress(Exception):
-                self._tell(task["request"])
+                self._tell(task["request"], front=True)
         return self._once_free(task, run, {"role": "assistant", "text": task["request"],
                                       "task": self._mark(task, run["due"], run["late"], missed, quote=True)})
 
@@ -971,12 +990,7 @@ class Board:
                 traceback.print_exc()
                 wait = TICK_S
             self.wake.clear()
-            # Not wait_for: before Python 3.12 it loses a cancel that comes as the event is set.
-            woken = asyncio.ensure_future(self.wake.wait())
-            try:
-                await asyncio.wait({woken}, timeout=wait)
-            finally:
-                woken.cancel()
+            await woken(self.wake, wait)
 
 
 def mount(app, workspace, body) -> None:
@@ -990,10 +1004,10 @@ def mount(app, workspace, body) -> None:
         if window is not None:
             window.pet_look()
 
-    def notify(text: str) -> None:
+    def notify(text: str, front: bool = False) -> None:
         window = getattr(app.state, "window", None)
         if window is not None and hasattr(window, "notify"):
-            window.notify(text)
+            window.notify(text, front)
 
     board.said, board.notify = said, notify
     board.card.window = lambda: getattr(app.state, "window", None)

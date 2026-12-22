@@ -9,10 +9,19 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Added
 
+- A new installation opens on the chat itself. Where the message box will stand, one button connects a model: a sign-in with OpenRouter, or in mainland China a key from the provider there that stays free, with the way to other providers, to an API key found on this device and to a model running in Ollama or LM Studio beside it. The daily limit and where data is sent are shown next to the button. The character and the display language can be changed on the same screen, and a first task chosen there waits in the message box.
+- Topics for recommendations can be changed by asking in the chat, as platforms and languages already could.
+- The first time closing the window leaves Mibo running, a notification from its icon says so.
 - Six more models are supported for Standard protection, each by its score on the leaderboard the list cites: GPT-6.3 Astra, Muse Wonder, Muse Ember 1.1, Step 5, Tencent Hy4 and Ling 3.2 Flash.
 
 ### Changed
 
+- The empty chat shows the character standing on the message box, one's own 3D character included, and the message box is a white surface without a border.
+- The empty chat offers three first tasks, for files, the web and a daily summary, and says what always requires approval. With a model that cannot call tools it says so and offers only the task that model can do.
+- Without a connected model, earlier messages can still be read, and the way to connect one is under them. The line under the character's name says that no model is connected.
+- After you approve a sign-in with OpenRouter in the browser, Mibo's window comes to the front.
+- Settings › Model marks the four providers whose suggested model stays free, and shows the limits of OpenRouter's free models under its sign-in button.
+- Turning on background browsing for one site in Settings › Connections first shows what the site's terms may forbid, as the switch for all sites does.
 - A command may run for up to 30 minutes, and up to an hour under Standard protection (before, 5 and 10 minutes), so converting a film or backing up a folder can finish. Stop ends it as before.
 - With a web page open, the chat keeps the middle of the window and the page comes at its right, with its bar over it; before, the page was at the left and the chat in a column at the window's right edge. In a window too narrow for both, the chat lies over the page's left side.
 - The sidebar no longer collapses by itself when a web page opens, and the switch for it in Settings › This computer is gone; its own button still folds it.
@@ -26,10 +35,14 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Removed
 
+- The five steps of the first start. Interests and platforms are changed by asking in the chat; reading your own feed on a site is agreed to for each site in Settings › Connections.
 - Background browsing (earlier called walks or going out), in which the character went out by itself a few times a day to read public sites and brought back what it found, is gone, with everything that started or showed it: the pet leaving and coming back, “Browse a topic” on the pet's dial and in the chat's “+” menu, the character's offer to look something up later, the status line while it was out, its row in model usage and its settings. Recommendations still come from the sources the app reads, the signed-in sites you allow to be browsed in the background, and the pages read in the chat. Old settings, finds and usage records still load, and nothing on disk is deleted.
 
 ### Fixed
 
+- **Keep running after the window closes** now has an effect while the desktop pet is there: turned off, closing the window quits Mibo. It is shown as on until you turn it off, which is how closing has worked.
+- A local model program that runs without any model installed is no longer described as not running.
+- The face of an imported 3D character shows its head; before, it showed a quarter of the picture.
 - A file found by listing or searching a folder, or written in the same reply, can be given to a web page's file field; before, it was refused unless the message named its full path.
 - Moving several files goes item by item: one that is open in another program stays where it was, whole, the others are moved, and the reply says which is which. A move to another drive deletes the original only after the copy is complete, and one that fails leaves nothing behind. A copy of a folder with a file that cannot be read takes the rest and names that file.
 - After a file step that failed, the later changes the model sent with it wait, so originals are no longer deleted after a copy that did not succeed.

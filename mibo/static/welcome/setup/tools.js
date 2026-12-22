@@ -433,8 +433,12 @@
       const label = updateAll.querySelector(".setup-button-label").textContent;
       kit.busy(updateAll, true, t.updating);
       try {
-        took(await ctx.api("mcp/market", { update_all: true }));
-        said(t.updated);
+        const value = await ctx.api("mcp/market", { update_all: true });
+        took(value);
+        if (value.updates.updated.length) said(t.updated);
+        const failed = Object.keys(value.updates.failed);
+        listError.textContent = kit.fill(t.updatesFailed, { names: paI18n.list(failed) });
+        listError.hidden = !failed.length;
       } catch (error) {
         kit.failed(listError, error, t);
       } finally {

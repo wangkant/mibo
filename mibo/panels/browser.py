@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import re
 import sys
 import time
+import webbrowser
 from urllib.parse import quote_plus, urlsplit
 
 from fastapi import Request
@@ -93,6 +95,8 @@ class Operating:
         # its answer kept for the next turn; one card at a time.
         self.kept: dict = {}
         self.left: dict | None = None
+        # The turn an answer was kept for (`keep`): that turn alone acts on it.
+        self.kept_for: tuple | None = None
         self.one = asyncio.Lock()
         # The pages looked at and acted in, one per tab, so refs hold between looks and acts; the page words the
         # model was shown from each (no address to another site carries them, opcarry.words_carried); the turn's Hands.
@@ -192,6 +196,10 @@ class Operating:
         async with self.busy:
             self.lang = langs.normalize(lang) or "en"
             self.answered = None
+            if self.kept_for is not None and self.kept_for != cardwait.turn_of(self.workspace):
+                # Kept for a turn that did nothing here: a yes of then is no yes to a press of now.
+                self.kept.clear()
+            self.kept_for = None
             hands = self.places.get(tab["id"])
             if hands is None:
                 loop = asyncio.get_running_loop()
@@ -326,12 +334,15 @@ class Operating:
     def keep(self, yes: bool) -> bool:
         """The person's answer to the question a turn ended waiting on, from their next message in the chat beside
         the page (a yes as safety/answered.py read it, or a no), kept for its act. A yes to a costly act is marked so: it is
-        spent on the next try of that act alone, and any later one is asked again (cardwait.reaches); a no stands."""
+        spent on the next try of that act alone, and any later one is asked again (cardwait.reaches). With neither the
+        step nor a live answer in it, it is known as one typed later (operate.Hands._answer_to)."""
         left = self.left
         if left is None:
             return False
         self.left = None
-        self.kept[left["act"]] = {"yes": yes, **({"costly": True} if costly(str(left.get("kind") or "")) else {})}
+        self.kept_for = cardwait.turn_of(self.workspace)
+        self.kept[left["act"]] = {"yes": yes, **({"costly": True} if costly(str(left.get("kind") or "")) else {}),
+                                  **({"shown": left["shown"], "kind": left["kind"]} if "shown" in left else {})}
         # Their message itself is the answer in the chat; the question is marked with it.
         self.workspace.answer_said(left["id"], "yes" if yes else "no")
         if self.window.pane is not None:
@@ -501,11 +512,28 @@ def mount(app, workspace, body) -> None:
         await asyncio.to_thread(window.pane.go, url)
         return {"ok": True}
 
+    async def show_page(url) -> dict:
+        """A page the character opens for the person to see (surface.py, a shell open of a web address in shell/panel.py):
+        in the pane, in a new tab when the one in front has a page, with the window brought out; in their default
+        browser where the app has no pane (macOS, Linux, the page in a browser tab)."""
+        if not address(url):
+            raise ValueError("browse_invalid")
+        window = getattr(app.state, "window", None)
+        if window is None or window.pane is None:
+            opened = os.environ.get("SHELL_OPEN_DRY") or await asyncio.to_thread(webbrowser.open, url)
+            return {"status": "ok", "where": "system"} if opened else {"status": "no_app"}
+        await asyncio.to_thread(window.show)
+        await asyncio.to_thread(window.pane.open, url)
+        return {"status": "ok"}
+
     @app.post("/api/browser/op")
     async def browser_op(request: Request):
         """One step of the character's run in the pane, from the service's loop."""
         payload = await body(request)
-        op, run = payload.get("op"), operating()
+        op = payload.get("op")
+        if op == "show":
+            return await show_page(payload.get("url"))
+        run = operating()
         if op == "keep":
             # The person's own message in the chat, typed beside the page, answers the question a turn ended waiting
             # on (loop._beside_page): read against it by the reviewer's model (safety/answered.py), a yes only when read so.
@@ -519,18 +547,6 @@ def mount(app, workspace, body) -> None:
             return {"status": "ok", "said": left["said"]} if run.left is left and run.keep(yes) else {"status": "none"}
         if op == "place_done":
             await run.place_done(payload.get("stopped") is True)
-            return {"status": "ok"}
-        if op == "show":
-            # A page the character opens for the person to see (a shell open of a web address, shell/panel.py): in the pane, in
-            # a new tab when the one in front has a page, with the window brought out.
-            url = payload.get("url")
-            window = window_or_none()
-            if not address(url):
-                raise ValueError("browse_invalid")
-            if window.pane is None:
-                return {"status": "no_app"}
-            await asyncio.to_thread(window.show)
-            await asyncio.to_thread(window.pane.open, url)
             return {"status": "ok"}
         if op == "where":
             # The address in the pane's bar, which a message may name: "" for none, in private or with

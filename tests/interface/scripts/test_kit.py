@@ -15,7 +15,7 @@ pytestmark = pytest.mark.browser
 KIT = Path(mibo.__file__).parent / "static" / "welcome" / "kit.js"
 PROBE = ("<!doctype html><meta charset=utf-8><body><script src=/assets/i18n.js></script>"
          "<script src=/locale.js></script><script src=/assets/kit.js></script>")
-MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "anchor", "placeAbove", "placeBelow", "rove", "debounce",
+MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "anchor", "placeAbove", "placeBelow", "rove", "radios", "debounce",
            "motion", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing", "api", "file", "files"}
 SVG_NS = "http://www.w3.org/2000/svg"
 HTML_NS = "http://www.w3.org/1999/xhtml"
@@ -41,6 +41,8 @@ ICONS = {
     "seen": '<path d="M20 6 9 17l-5-5"/>',
     "alert": '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
     "talk": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+    "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    "alarm": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
     "calendar": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     "help": '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
     "ghost": '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
@@ -155,6 +157,11 @@ def test_fill_and_host_of(app, browser):
       paKit.fill("{n}", { n: null }), paKit.fill("{a-b} {} {_x}", { _x: "y" }), paKit.fill("{a}", { a: "$&$1" }),
       paKit.fill("no keys", {})]""")
     assert filled == ["1  1", "0", "", "{a-b} {} y", "$&$1", "no keys"]
+    # Chinese sets a Latin word apart with a space, and no Han character from the next.
+    named = page.page.evaluate("""() => ["OpenRouter", "智谱 GLM", "通义千问", "谱"].map((name) =>
+      paKit.fill("前往 {name} 获取 API 密钥", { name }))""")
+    assert named == ["前往 OpenRouter 获取 API 密钥", "前往智谱 GLM 获取 API 密钥", "前往通义千问获取 API 密钥", "前往谱获取 API 密钥"]
+    assert page.page.evaluate("""() => paKit.fill("Use {name} here", { name: "智谱" })""") == "Use 智谱 here"
     hosts = page.page.evaluate("""(urls) => urls.map(paKit.hostOf)""", [
         "https://www.example.com/x", "example.com", "bad url", "http://WWW.Example.COM:8080/", "https://www2.x.com",
         "https://sub.www.x.com", "file:///C:/x", "mailto:a@b.c", "https://www.bücher.de", "", "https://127.0.0.1:3/x"])
@@ -315,6 +322,23 @@ ROVE = """async ({ keys, start, hide }) => {
 def test_the_arrow_keys_walk_a_menu_and_wrap_at_its_ends(app, browser, keys, start, hide, seen):
     page = kit_page(app, browser)
     assert page.page.evaluate(ROVE, {"keys": keys, "start": start, "hide": hide}) == seen
+
+
+def test_the_arrow_keys_choose_in_a_group_of_radio_buttons_and_wrap_at_its_ends(app, browser):
+    page = kit_page(app, browser)
+    assert page.page.evaluate("""(keys) => {
+      const host = document.createElement("div");
+      const all = [0, 1, 2].map((i) => Object.assign(document.createElement("button"), { textContent: String(i) }));
+      host.append(...all);
+      document.body.append(host);
+      const chosen = [];
+      paKit.radios(host, () => all, (one) => (chosen.push(one.textContent), one.focus()));
+      all[0].focus();
+      for (const key of keys)
+        document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      host.remove();
+      return chosen;
+    }""", ["ArrowRight", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "Enter"]) == ["1", "2", "0", "2", "1"]
 
 
 def test_debounce_runs_once_after_a_burst_with_its_last_arguments(app, browser):

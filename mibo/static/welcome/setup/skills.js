@@ -13,6 +13,8 @@
 // do is decided by the app (mibo/skills): it is guidance only, and every action is still asked in the chat.
 (() => {
   const MAX_UPLOAD = 64 * 1024 * 1024;
+  // Commands and scripts run on Windows only (shell/tool.py).
+  const WINDOWS = /Windows/.test(navigator.userAgent);
 
   window.paSetup.part("skills", (kit) => {
     const { el, icon, link, fact } = kit;
@@ -279,14 +281,25 @@
       const label = updateAll.querySelector(".setup-button-label").textContent;
       kit.busy(updateAll, true, t.updating);
       try {
-        took(await ctx.api("skills/market", { update_all: true }));
-        said(t.updated);
+        const value = await ctx.api("skills/market", { update_all: true });
+        took(value);
+        if (value.updates.updated.length) said(t.updated);
+        notDone(listError, t.updatesFailed, value.updates.failed);
       } catch (error) {
         kit.failed(listError, error, t);
       } finally {
         kit.busy(updateAll, false, label);
         if (view) renderInstalled();
       }
+    }
+
+    // What of several did not go through, each with why.
+    function notDone(line, lead, failed) {
+      const rows = Object.entries(failed);
+      line.textContent = [lead, ...rows.map(([id, code]) => kit.fill(t.packageFailedOne,
+        { name: title(skillOf(id)), why: t.errors[code] || t.errors.generic }))].join("\n");
+      line.classList.add("skm-failed");
+      line.hidden = !rows.length;
     }
 
     // The market's answer carries both views as they now are.
@@ -777,14 +790,7 @@
         took(value);
         const done = value.package.installed.length;
         if (done) flash(paI18n.t("setup_skills.packageDone", { name: title(pack), count: done }));
-        const failed = Object.entries(value.package.failed);
-        if (failed.length) {
-          const line = detail.hidden ? marketError : detailError;
-          line.textContent = [t.packageFailed, ...failed.map(([id, code]) => kit.fill(t.packageFailedOne,
-            { name: title(skillOf(id)), why: t.errors[code] || t.errors.generic }))].join("\n");
-          line.classList.add("skm-failed");
-          line.hidden = false;
-        }
+        notDone(detail.hidden ? marketError : detailError, t.packageFailed, value.package.failed);
       } catch (error) {
         kit.busy(button, false, label);
         kit.failed(detail.hidden ? marketError : detailError, error, t);
@@ -831,10 +837,13 @@
       return connectors.find((server) => server.match.some((word) => text.includes(word))) || null;
     }
 
+    const runsCommands = (one) => one.needs.scripts
+      || one.needs.tools.some((name) => ["bash", "shell", "use_computer"].includes(name.toLowerCase()));
+
     function cardsFor(one) {
       const used = one.needs.tools.map((name) => name.toLowerCase());
       const out = [];
-      if (one.needs.scripts || used.some((name) => ["bash", "shell", "use_computer"].includes(name))) out.push(t.cardCommand);
+      if (WINDOWS && runsCommands(one)) out.push(t.cardCommand);
       if (used.some((name) => ["write", "edit", "multiedit", "write_file", "edit_file"].includes(name))) out.push(t.cardFiles);
       return out;
     }
@@ -847,7 +856,7 @@
       for (const note of one.scan.notes) {
         const [code, ...rest] = String(note).split(":");
         const file = rest.join(":");
-        notes.append(el("li", "", t.notes[code] ? t.notes[code] + (file ? kit.fill(t.noteIn, { file }) : "") : note));
+        notes.append(el("li", "", t.notes[code] ? (code === "scripts" && !WINDOWS ? t.badgeScripts : t.notes[code]) + (file ? kit.fill(t.noteIn, { file }) : "") : note));
       }
       if (notes.childElementCount) box.append(notes);
       return box;
@@ -903,8 +912,9 @@
       const runtimes = one.needs.runtimes.map((name) => t.runtimes[name] || name);
       fact(dl, t.needs, runtimes.length ? paI18n.list(runtimes) : t.needsNothing);
       const cards = cardsFor(one);
-      fact(dl, t.cards, cards.length ? paI18n.list(cards) : t.cardsNone);
-      fact(dl, t.fit, one.fit === "ready" ? t.fitReady : one.fit_note || t.badgePartial);
+      const stuck = !WINDOWS && runsCommands(one);
+      if (cards.length || !stuck) fact(dl, t.cards, cards.length ? paI18n.list(cards) : t.cardsNone);
+      fact(dl, t.fit, stuck ? t.noCommand : one.fit === "ready" ? t.fitReady : one.fit_note || t.badgePartial);
       const server = connectorOf(one);
       if (server) {
         const name = paI18n.pick(server.title);

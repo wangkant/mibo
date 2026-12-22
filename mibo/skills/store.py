@@ -356,9 +356,10 @@ def _roots(files: _Members, within: str) -> list[PurePosixPath]:
 
 
 def _plans(archive: zipfile.ZipFile, files: _Members, chosen: list[PurePosixPath], target_root: Path,
-           sources: dict, source: str) -> list[tuple[PurePosixPath, str]]:
+           sources: dict, source: str, market: dict | None) -> list[tuple[PurePosixPath, str]]:
     """Each skill with the folder it goes in, named as its skill, else as it was in the archive; ValueError when
-    that folder is a built-in skill's name or holds a skill from elsewhere."""
+    that folder is a built-in skill's name or holds a skill from elsewhere. A market entry is told by its id, as its
+    address names a commit and so changes with each version."""
     plans = []
     for root in chosen:
         try:
@@ -372,9 +373,10 @@ def _plans(archive: zipfile.ZipFile, files: _Members, chosen: list[PurePosixPath
         folder = folder[:MAX_NAME] or "skill"
         if (BUILTIN / folder).is_dir() and not (target_root / folder).exists():
             raise ValueError("skill_builtin_name")
-        row = sources.get(folder) if isinstance(sources.get(folder), dict) else None
-        if (target_root / folder).exists() and not (row and row.get("source") == source
-                                                    and row.get("within", "") == str(root)):
+        row = sources.get(folder) if isinstance(sources.get(folder), dict) else {}
+        same = (row.get("source") == source and row.get("within", "") == str(root)) or bool(
+            market and row.get("market") and row["market"]["id"] == market["id"])
+        if (target_root / folder).exists() and not same:
             raise ValueError("skill_exists")
         plans.append((root, folder))
     return plans
@@ -426,7 +428,7 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
     target_root.mkdir(parents=True, exist_ok=True)
     kept = records(home)
     sources = kept.setdefault("sources", {})
-    plans = _plans(archive, files, chosen, target_root, sources, source)
+    plans = _plans(archive, files, chosen, target_root, sources, source, market)
     incoming = _unpack(archive, taken, plans, target_root)
     _scanned(incoming, ask)
     added: list[str] = []

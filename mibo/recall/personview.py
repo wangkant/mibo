@@ -280,13 +280,13 @@ READ = 10
 
 
 def _kept_line(row: dict, tz) -> str:
-    """One kept item as a call reads it: a fact's id, which names it from then on (LangMem's manage tool names a
+    """One kept item as a call reads it: its id, which names it from then on (LangMem's manage tool names a
     memory by its id), its words, its kind, the day it was kept, the day it was last said when that is a later one,
-    and whether it still holds; a plan's words and day."""
+    and whether it still holds; a plan's id, words and day."""
     text = json.dumps(shown(row), ensure_ascii=False)
     if "due" in row:
         until = f" to {row['until']}" if row.get("until") and row["until"] != row["due"] else ""
-        return f"- {text} (plan, for {row['due']}{until})"
+        return f"- [{row['id']}] {text} (plan, for {row['due']}{until})"
 
     def day(stamp) -> str:
         return datetime.fromtimestamp(_num(stamp), tz).date().isoformat()
@@ -317,9 +317,10 @@ def kept_found(store: Person, query: str, lang: str, now: float, tz, hits: int) 
 
 
 def kept_one(store: Person, ident: str, now: float, tz) -> str:
-    """The kept fact with the id `ident`, true now or past, as a read hands it over; "" when there is none."""
-    row = next((f for part in (*_known(store, now, tz), _background(store, now, tz)) for f in part
-                if f["id"] == ident), None)
+    """The kept fact with the id `ident`, true now or past, or the open plan, as a read hands it over; "" when there
+    is none."""
+    row = next((f for part in (*_known(store, now, tz), _background(store, now, tz), store.plans("open", "asked"))
+                for f in part if f["id"] == ident), None)
     return _KEPT_HEAD + "\n" + _kept_line(row, tz) if row is not None else ""
 
 

@@ -27,6 +27,8 @@ window.paKit = (() => {
     seen: '<path d="M20 6 9 17l-5-5"/>',
     alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
     talk: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
     // A ghost: the temporary chat.
@@ -127,6 +129,17 @@ window.paKit = (() => {
       shown[(shown.indexOf(document.activeElement) + step + shown.length) % shown.length].focus();
     });
   }
+  // One choice of a group, as the ARIA radio pattern has it: the arrow keys choose the next or the one before, round.
+  function radios(box, items, choose) {
+    box.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      const all = items();
+      const at = all.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      event.preventDefault();
+      choose(all[(at + step + all.length) % all.length]);
+    });
+  }
   function debounce(fn, ms) {
     let timer = 0;
     return (...args) => {
@@ -141,7 +154,14 @@ window.paKit = (() => {
       return "";
     }
   };
-  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
+  // The space Chinese and Japanese put between a Han character and a Latin word goes where the value put in begins or
+  // ends with a Han character itself ("前往 {name}" with 智谱 GLM).
+  const HAN = /^\p{sc=Han}$/u;
+  const fill = (text, values) =>
+    text.replace(/(?:(?<=\p{sc=Han})( ))?\{(\w+)\}(?:( )(?=\p{sc=Han}))?/gu, (_, before = "", key, after = "") => {
+      const value = [...String(values[key] ?? "")];
+      return (HAN.test(value[0]) ? "" : before) + value.join("") + (HAN.test(value.at(-1)) ? "" : after);
+    });
   const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   // A key an input method took: WebKit sends the key that ends a composition after compositionend, with isComposing
   // false and keyCode 229 (MDN, Element: keydown event).
@@ -237,7 +257,7 @@ window.paKit = (() => {
   const files = { LIMITS, PICTURES, TEXT_KINDS, charsOf, extOf, base64Of, sendable };
 
   return {
-    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, debounce, hostOf, fill, motion,
+    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, radios, debounce, hostOf, fill, motion,
     composing, pressHeaders, token, frame, api, file, dayLabel, files,
   };
 })();

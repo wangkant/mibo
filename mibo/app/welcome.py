@@ -27,6 +27,7 @@ from urllib.parse import urlsplit
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from keyring.errors import KeyringError
 
 from mibo import __version__, guards, updates
 from mibo import home as homes
@@ -58,7 +59,7 @@ from mibo.system import quiet
 from mibo.text import i18n, langs
 from mibo.text.clock import DESKTOP_ENV
 from mibo.window import app as appwindow
-from mibo.window import autostart
+from mibo.window import autostart, cocoa, notifier
 
 # Parts of the page beyond its four first views. Each is a module in
 # mibo/panels with `mount(app, workspace, body)`, drawn by the app
@@ -152,6 +153,7 @@ def _lifespan(workspace: Workspace):
         try:
             yield
         finally:
+            await workspace.character.end_jobs()
             for task in later:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -256,7 +258,10 @@ def _mount_setup(app: FastAPI, workspace: Workspace) -> None:
         words = i18n.words("catalog", i18n.lang(values))["providers"]
         return {"providers": [{"id": p.key, "name": words[p.key]["name"], "baseUrl": p.base_url,
                                "model": p.model, "keyUrl": p.key_url, "note": words[p.key].get("note", ""),
-                               "local": not p.needs_key} for p in sw.providers_for(lang)],
+                               "local": not p.needs_key, "free": p.key in sw.STANDING_FREE}
+                              for p in sw.providers_for(lang)],
+                # What the start screen opens on (start.js).
+                "start": sw.start_for(lang),
                 "characters": [{"id": c.key,
                                 # By the character's language; ownNames adds the names it had before.
                                 "defaultNames": {code: c.name_in(code) for code in sw.LANGS} if c.stem else None,
@@ -320,7 +325,7 @@ def _mount_controls(app: FastAPI) -> None:
 
 
 def settle_keeping(desktop: Path) -> None:
-    """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home whose first run was done
+    """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home that had a model connected
     before the switch existed, where finds came by themselves; off on a new install."""
     settings = app_settings(desktop)
     if foryou.SWITCH not in settings:
@@ -349,18 +354,26 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         save_app_settings(desktop, endsTold=True)
         return words()["ends"]
 
+    def still() -> str:
+        # Closing leaves the app running: said the first time.
+        if app_settings(desktop).get("told_still"):
+            return ""
+        save_app_settings(desktop, told_still=True)
+        return words()["still"]
+
     window = appwindow.AppWindow(
         url, storage=desktop / "webview", words=words,
-        background=lambda: bool(app_settings(desktop).get("background")),
-        # Hidden only makes sense where closing can hide too.
-        start_hidden=hidden and bool(app_settings(desktop).get("background")),
+        background=lambda: app_settings(desktop).get("background") is not False,
+        # Hidden only makes sense where closing can hide too; on macOS it waits in the Dock.
+        start_hidden=hidden and (sys.platform == "darwin" or (
+            sys.platform == "win32" and app_settings(desktop).get("background") is not False)),
         pet=True, figure=lambda: pet_figure(desktop, workspace.config()), figures=figures,
         choose=choose,
         # Links open in the browser inside the app window unless the person chose the system's
         # (panels/browser.py), where a find's reading is timed: the library knows a find by its address.
         links=lambda: app_settings(desktop).get("links", "app"),
         find=lambda address: getattr(workspace.library().get(item_id(address)), "id", ""),
-        address=lambda ident: getattr(workspace.library().get(ident), "url", ""), parting=parting)
+        address=lambda ident: getattr(workspace.library().get(ident), "url", ""), parting=parting, still=still)
     # The window's pages are told of a chat or a figure that changed, or of something found, and need not keep asking.
     workspace.chat_changed = lambda: window.chats_changed()
     workspace.figure_changed = lambda: window.refigure()
@@ -394,6 +407,16 @@ def _serve_in_window(app: FastAPI, server, sockets: list, url: str, desktop: Pat
     app.state.shutdown = stop
     app.state.show = window.bring
     serving = threading.Thread(target=serve, name="mibo-page")
+
+    def quit_by_system() -> None:
+        # The process ends as this returns: what the character still holds is written first, after a reply under way
+        # (the server's STOP_S) and the connectors' programs (as long again at most) have ended.
+        server.should_exit = True
+        notifier.handed_over(STOP_S)
+        serving.join(2 * STOP_S)
+
+    if sys.platform == "darwin":
+        cocoa.on_quit(quit_by_system)
     serving.start()
     try:
         # No error and no window: it was closed before it finished opening.
@@ -433,6 +456,7 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
            lock: FileLock | None = None) -> int:
     # The desktop app keeps this computer's clock (clock.default_tz_offset).
     os.environ[DESKTOP_ENV] = "1"
+    i18n.speak_here()
     info = page_info(home)
     lang = i18n.lang()
     if lock is None:
@@ -454,6 +478,11 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
             if args.port:
                 return refuse(i18n.t("start.portFlagBusy", lang, port=args.port))
             return refuse(i18n.t("start.portBusy", lang, port=port))
+        try:
+            # The system may ask the person before it gives the keys: here once, before any window.
+            settingsfile.values(home)
+        except KeyringError as error:
+            return refuse(i18n.t("start.keysRefused", lang) + f" ({error})")
         return _serve(args, home, sockets, info, lang)
     finally:
         for sock in sockets:

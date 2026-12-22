@@ -35,6 +35,8 @@ When two of these conflict, the later one gives way.
 - Sorting and working on the files and documents on this device.
 - Watching something on a schedule and telling you when it changes.
 
+The starters in the empty chat and the examples in the README come from these three; the two change together.
+
 Benchmarks and tuning go to these three first. Everything else keeps working and gets no priority.
 
 ## What it is not

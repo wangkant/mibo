@@ -78,6 +78,7 @@ window.paPlus = (() => {
     async function readFacts(opening = false) {
       try {
         facts = await ctx.api(opening ? "compose?warm=1" : "compose");
+        env.told(facts);
       } catch {
         // Not answering: the menu offers what needs nothing from the app.
       }
@@ -130,7 +131,7 @@ window.paPlus = (() => {
           ]
         : [];
       const ask = [];
-      if (configured && env.main) ask.push(entry(I.spark, say("find"), () => (close(), bringFind())));
+      if (configured && env.main) ask.push(entry(I.spark, say("find"), () => (close(), bringFind()), { hint: say("findHint") }));
       // A chat that neither reads nor keeps memory, opened in this one's place; ticked in one, it goes back to the
       // main chat (chat.js).
       if (configured)
@@ -291,6 +292,8 @@ window.paPlus = (() => {
         paint();
         if (open) draw(groups());
       },
+      // Read again: Settings may have changed the permission mode.
+      refresh: readFacts,
       // The choices for the message being sent; the chips go with it.
       take() {
         const list = [...chosen];

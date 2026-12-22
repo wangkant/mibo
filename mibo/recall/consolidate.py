@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from mibo import guards
 from mibo.model import context
 from mibo.model.answer import first_object
-from mibo.model.llm import purpose
+from mibo.model.llm import purpose, withheld
 from mibo.recall import memgate, memstate, person
 from mibo.recall.memory import _SENTENCE_END
 from mibo.safety import older
@@ -92,12 +92,12 @@ Answer with one JSON object:
 {"facts": [...], "plans": [...], "summary": "...", "topics": ["..."], "health": ["L2"]}
 
 facts (lines with "who": "them" are theirs; "you" lines are the character's and never a source):
-- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do. Their full name is a who fact with slot "name", what they want to be called one with slot "call_me", each with "name": the name alone ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words, not opening with "I" or "the user", 60 characters at most; a day of it written as its date ("$today"), with "day": that date as YYYY-MM-DD, counted from its line's "when". like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. Typed fields, when they hold: on a form fact "short": true or false (they want short things, or long ones) and "media": "video" or "text" (the one they want); on a dislike of a length or a medium the same fields for the one they do not want; on a manner fact "fewer": true when they ask for fewer messages; on a like said only for now (this week, these days) "until": its last day as YYYY-MM-DD. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"); for manner, their whole sentence. from: the lines of theirs that say it.
+- {"op": "add", "kind": "...", "slot": "...", "text": "...", "quote": "...", "from": ["L3"]} a fact they said about themselves that no kept fact says. kind: who, like, dislike (what they hate, fear or avoid), form, life, people, health, manner (how they want you to talk to them, the language, form and length of your replies too), other. slot: the one thing it is about in short English dot words ("job", "home.city", "brother.grade"), naming who it is about ("roommate", "partner") as they do; a person, a pet or a thing they name carries that name in its slot ("cat.momo", "sister.lily"), so another of its kind stands beside it. Their full name is a who fact with slot "name", what they want to be called one with slot "call_me", each with "name": the name alone ("name" in the data is what is kept of both; empty when not yet). text: one short fact in their words, not opening with "I" or "the user", 60 characters at most; a day of it written as its date ("$today"), with "day": that date as YYYY-MM-DD, counted from its line's "when". like, dislike, form and manner are preferences: the thing first, then in which situation or how much ("$like"); never a bare label, never one thing they did once. Typed fields, when they hold: on a form fact "short": true or false (they want short things, or long ones) and "media": "video" or "text" (the one they want); on a dislike of a length or a medium the same fields for the one they do not want; on a manner fact "fewer": true when they ask for fewer messages; on a like said only for now (this week, these days) "until": its last day as YYYY-MM-DD. quote: the words of theirs that say it, copied exactly from one line of theirs ("$quote"); for manner, their whole sentence. from: the lines of theirs that say it.
 - {"op": "update", "id": "F2", "text": "...", "quote": "...", "from": ["L5"], "merges": ["F4"]} a kept fact their lines change or say more of: the new words keep what still holds of it ("$changed" for a kept "$kept" they corrected, "$like" for a kept "$bare"), and the old ones are kept as past. kind only when it changes (a like they now avoid is a dislike); the typed fields as for an add. merges, when any: kept facts of the same kind the new words also say, which go too.
 - {"op": "end", "id": "F3", "from": ["L8"]} a kept fact their lines say is no longer true, with no new value (a cold that is better, a habit they gave up, someone who left, a preference they took back).
 Before each add, look for a kept fact about the same thing, broader or older: update or end that one instead, never add beside it. Never update or end a fact marked "own": the person wrote it. A preference they showed once in passing (watched, ate or played something once) is an add with "once": true, kept aside until it comes up again; a kept fact marked "once" that comes up again is an update. Said outright ("I like", "from now on", "stop"), it needs no "once".
 plans (something they will do or that will happen to them, with a day):
-- {"op": "add", "text": "...", "due": "YYYY-MM-DD", "quote": "...", "from": ["L7"]} also when a kept fact mentions it. text and quote as for a fact, but the text carries no day: due carries it. due: the day their words name ($when), counted from that line's "when"; for a span (a weekend, early December) its first day, with "until": its last; "yearly": true for a day that comes round every year (a birthday); "kind": "health" for one about their health.
+- {"op": "add", "text": "...", "due": "YYYY-MM-DD", "quote": "...", "from": ["L7"]} also when a kept fact mentions it; a plan already kept is not added again, and one whose day changed is a move. text and quote as for a fact, but the text carries no day: due carries it. due: the day their words name ($when), counted from that line's "when"; for a span (a weekend, early December) its first day, with "until": its last; "yearly": true for a day that comes round every year (a birthday); "kind": "health" for one about their health.
 - {"op": "move", "id": "P1", "due": "...", "from": ["L9"]} a kept plan whose day they changed or corrected, with the new day.
 - {"op": "done", "id": "P2", "from": ["L4"]} or {"op": "cancel", "id": "P2", "from": ["L4"]} a plan their lines say happened or is off.
 summary: what the two of them have been talking about lately, at most 600 characters; keep what still matters of the old summary.
@@ -200,15 +200,15 @@ def _t(row) -> float:
         return 0.0
 
 
-def _chunk(log, cursors: dict[str, int]) -> tuple[list[dict], dict[str, int], bool]:
-    """The oldest unread lines of every chat after its cursor, both sides, by time: PERSON_CHUNK_LINES lines and
+def _chunk(log, cursors: dict[str, int], most: int) -> tuple[list[dict], dict[str, int], bool]:
+    """The oldest unread lines of every chat after its cursor, both sides, by time: `most` lines and
     PERSON_CHUNK_CHARS characters at most, one line at least; the newest number taken from each chat; whether lines
     are left. Reads the database only, off the event loop."""
     rows = sorted((dict(row, conv=conv) for conv, seq in cursors.items()
-                   for row in log.since(conv, seq, PERSON_CHUNK_LINES + 1)), key=lambda r: (_t(r), r["seq"]))
+                   for row in log.since(conv, seq, most + 1)), key=lambda r: (_t(r), r["seq"]))
     taken, size = [], 0
     for row in rows:
-        if len(taken) == PERSON_CHUNK_LINES or (taken and size + len(row["text"]) > PERSON_CHUNK_CHARS):
+        if len(taken) == most or (taken and size + len(row["text"]) > PERSON_CHUNK_CHARS):
             break
         taken.append(row)
         size += len(row["text"])
@@ -291,6 +291,11 @@ class _FoldAnswer:
         """Words a forget since the first of their lines `src` took."""
         return self.store.tombed(text, min(_t(r) for r in src))
 
+    @staticmethod
+    def undone(row: dict, src: list) -> bool:
+        """Whether “Undo” brought `row` back after their lines `src` were said: they do not end or move it again."""
+        return max((_t(r) for r in src), default=0.0) <= _num(row.get("back"))
+
     def source(self, op: dict, ok: Callable[[str], bool]) -> list:
         """The cited lines when they say it; else the one line of theirs that does, newest first, for a
         model that cites the wrong line."""
@@ -362,12 +367,9 @@ class _FoldAnswer:
             op.update(kind=op.get("kind") or row.get("kind", "other"), slot=row.get("slot", ""), changes=row)
             self.add_fact(op)
         elif kind == "end" and row is not None and row.get("status", "active") in ("active", person.BACKGROUND):
-            said = self.theirs(op)
             # Only on a cited line of theirs; whether it says the fact is over is the model's (mem0's DELETE, arXiv
             # 2504.19413), and it may name the thing in other words ("I quit coffee" for "an Americano every morning").
-            # Brought back by “Undo” after those lines were said: they do not end it again.
-            undone = said and max(_t(r) for r in self.cited(op)) <= _num(row.get("back"))
-            if said and not undone:
+            if self.theirs(op) and not self.undone(row, self.cited(op)):
                 self.store.end_fact(row, self.now)
                 self.changed("end", row, self.cited(op))
                 self.done["end"] += 1
@@ -468,7 +470,7 @@ class _FoldAnswer:
         put, old = store.put_fact(str(op.get("kind") or "other"), str(op.get("slot") or ""), text, at,
                                   src=self.src, conv=src[-1]["conv"], refs=[_seq(r) for r in src],
                                   day=day.isoformat() if day else "", once=op.get("once") is True, revises=changed,
-                                  name=self.name_of(op, said), fields=fields)
+                                  name=self.name_of(op, said), line=said, fields=fields)
         if put.get("status") == "seen":
             self.done["once"] += 1
             return
@@ -509,11 +511,13 @@ class _FoldAnswer:
         kind, row = str(op.get("op") or ("add" if op.get("text") else "")), self.plans.get(str(op.get("id") or ""))
         self.of_health(op, row)
         if kind in ("done", "cancel") and row is not None:
-            # Only on lines of theirs about it, as for an ended fact; and done only from its day on.
+            # Only on lines of theirs about it, in a turn the one the reply model read as about it (as for an ended
+            # fact); and done only from its day on.
             said_on = max((datetime.fromtimestamp(_t(r), self.tz).date().isoformat() for r in self.cited(op)),
                           default="")
-            if person._share(row["text"], self.theirs(op)) > 0 \
-                    and (kind == "cancel" or str(row.get("due") or "") <= said_on):
+            if (self.src == "turn" or person._share(row["text"], self.theirs(op)) > 0) \
+                    and (kind == "cancel" or str(row.get("due") or "") <= said_on) \
+                    and not self.undone(row, self.cited(op)):
                 self.changed("end", row, self.cited(op), due=row.get("due"), **{"from": row.get("status", "open")})
                 row["status"] = "done" if kind == "done" else "cancelled"
                 self.done[kind] += 1
@@ -548,25 +552,27 @@ class _FoldAnswer:
         if said_on is None or due is None or not said_on <= due <= said_on + timedelta(days=PLAN_AHEAD_DAYS):
             self.refuse("when", op)
             return
+        if kind == "move" and self.undone(row, [said]):
+            self.refuse("plan")
+            return
         if kind == "add" and self.forgotten(text, [said]):
             self.refuse("forgotten")
             return
         until = until.isoformat() if until is not None and until > due else ""
-        plans, trash = {p["id"] for p in self.store.plans()}, len(self.store.data["trash"])
+        if kind == "move" and (due.isoformat(), until) == (row.get("due"), row.get("until") or ""):
+            # Moved already, in the turn it was said in.
+            return
+        # Each change with its day as this left it, for “Undo” to see whether it was moved since.
         if kind == "move" and row is not None:
-            self.store._trash("plan", row, "replaced", self.now)
-            row.update(due=due.isoformat(), due_kind="range" if until else "exact", until=until, said="",
-                       said_at=_t(said), status="open", asked_at=0.0)
+            was = self.store.move_plan(row, due.isoformat(), self.now, until=until, said_at=_t(said), src=self.src)
+            self.changed("change", row, [said], was=was, due=row["due"])
         else:
+            plans = {p["id"] for p in self.store.plans()}
             row = self.store.put_plan(text, due.isoformat(), _t(said), until=until, conv=said["conv"],
                                       refs=[_seq(said)], yearly=op.get("yearly") is True,
-                                      kind=str(op.get("kind") or ""))
-        # A plan said again on another day is a change, its old day in the trash. Its day as this fold left it, for
-        # “Undo” to see whether it was moved since.
-        if row["id"] not in plans:
-            self.changed("add", row, [said], due=row["due"])
-        elif len(self.store.data["trash"]) > trash:
-            self.changed("change", row, [said], was=self.store.data["trash"][-1]["id"], due=row["due"])
+                                      kind=str(op.get("kind") or ""), src=self.src, line=said["text"])
+            if row["id"] not in plans:
+                self.changed("add", row, [said], due=row["due"])
         self.done[kind] += 1
 
     def summary(self, summary) -> None:
@@ -885,13 +891,16 @@ class Consolidation:
         fold = store.data["fold"]
         try:
             gens = {c: self._memory_gen(c) for c in ["", *cursors]}
-            taken, newest, more = await asyncio.to_thread(_chunk, self.chat_log, cursors)
+            # Lines the service refused together are asked by halves until the one it refuses is alone (`_fold_refused`).
+            near = int(fold.get("near") or 0)
+            most = max(1, near // 2) if near else PERSON_CHUNK_LINES
+            taken, newest, more = await asyncio.to_thread(_chunk, self.chat_log, cursors, most)
             # A quoted card or page is the character's or the web's words, not theirs; a line forgotten since it was
             # said is never read.
             rows = [r for r in (dict(r, text=strip_web_desc(r["text"])) for r in taken)
                     if r["text"].strip() and not store.tombed(r["text"], _t(r))]
             if not rows:
-                self._fold_read(fold, newest, more)
+                self._fold_read(fold, len(taken), newest, more)
                 self._save_person()
                 return
             now = time.time()
@@ -910,7 +919,10 @@ class Consolidation:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                self._fold_failed(budget, fold, reason, e, asked_at)
+                if withheld(e):
+                    await self._fold_refused(budget, store, taken, rows, newest, more, reason)
+                else:
+                    self._fold_failed(budget, fold, reason, e, asked_at)
                 return
             # Their lines and what is kept, as each op is checked against (`_FoldAnswer`).
             theirs = [r["text"] for r in rows if not self._own_line(r)] + [r["text"] for r in [*facts.values(),
@@ -922,7 +934,7 @@ class Consolidation:
             now = time.time()
             done, changes = self._apply_person_fold(store, plan, lines, facts, plans, now)
             uid = store.told([{k: v for k, v in c.items() if k != "conv"} for c in changes], now) if changes else ""
-            self._fold_read(fold, newest, more)
+            self._fold_read(fold, len(taken), newest, more)
             fold.update(day=memstate._day(now), failed=0, why="", at=now)
             self._save_person()
             # What it changed: one “Memory updated” line under the chat each change came from, each row with “Undo”.
@@ -934,9 +946,12 @@ class Consolidation:
         finally:
             self._folding.discard(PERSON_KEY)
 
-    def _fold_read(self, fold: dict, newest: dict[str, int], more: bool) -> None:
-        """The cursors past the lines a fold read; with lines left over, the next fold is due at once and the memory
-        loop looks for it at its next tick."""
+    def _fold_read(self, fold: dict, count: int, newest: dict[str, int], more: bool) -> None:
+        """The cursors past the `count` lines a fold read; with lines left over, the next fold is due at once and the
+        memory loop looks for it at its next tick. The line the service refuses is among as many fewer."""
+        near = int(fold.pop("near", 0) or 0) - count
+        if near > 0:
+            fold["near"] = near
         upto = fold.setdefault("upto", {})
         for conv, seq in newest.items():
             upto[conv] = max(int(upto.get(conv) or 0), seq)
@@ -964,6 +979,41 @@ class Consolidation:
         self._save_memory_state(force=False)
         logger.warning("[Agent] person fold failed (%s): %s; next try in %d min",
                        reason, fold["why"], max(0, int((next_at - time.time()) // 60)))
+
+    async def _fold_refused(self, budget: memstate.CallBudget, store, taken: list[dict], rows: list[dict],
+                            newest: dict[str, int], more: bool, reason: str) -> None:
+        """A fold whose request the service refused for what it says: half as many lines next, at once, until the line
+        it refuses is alone. That one is passed over, once the same request without it is answered; refused too, it is
+        no line's fault, and the lines wait as after any failure."""
+        fold = store.data["fold"]
+        fold.update(near=len(taken), more=True)
+        self._person_heard = True
+        self._save_person()
+        if len(rows) > 1:
+            logger.info("[Agent] person fold (%s): the service refuses %d lines together; fewer next", reason, len(rows))
+            return
+        if budget.allowed(PERSON_KEY, time.time(), int(self.settings.memory_calls_per_day), min_gap_s=0.0):
+            return
+        now = time.time()
+        payload, *_none = await asyncio.to_thread(self._person_payload, store, [], now)
+        budget.record_call(PERSON_KEY, now)
+        try:
+            await self._ask_fold([{"role": "user", "content": _person_prompt()
+                                   + fence_user_data(json.dumps(payload, ensure_ascii=False))}])
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self._fold_failed(budget, fold, reason, e, now)
+            return
+        [line] = rows
+        # No model said whether it speaks of their health, so it is never told back to them (person.Person.tellable).
+        store.health_said([(line["conv"], _seq(line))])
+        self._fold_read(fold, len(taken), newest, more)
+        self._save_person()
+        budget.succeeded(PERSON_KEY)
+        self._save_memory_state(force=False)
+        logger.warning("[Agent] person fold: the service refuses line %d of %s; passed over unread", _seq(line),
+                       line["conv"])
 
     async def _fold_again(self, budget: memstate.CallBudget, asked: list[dict], raw: str, plan: dict,
                           theirs: list[str]) -> dict:
@@ -1029,14 +1079,20 @@ class Consolidation:
 
     def _turn_fact(self, store, op: dict, line: dict, now: float, wrote: list[str] | None = None, own: str = "",
                    typed: str = "", steered: bool = False) -> tuple[Counter, list[dict]]:
-        """One fact op (or a plan's add with `due`) the reply model asked for in a turn, applied as a fold's but standing
-        on the one `line` only; returns (counts, what changed). A fold in flight then reads its lines again."""
-        answer = _FoldAnswer(self, store, {"L1": line}, {"F1": op["row"]} if op.get("row") else {}, {}, now)
+        """One fact op (a plan's add with `due`, or the move or cancel of the kept plan `row`) the reply model asked for
+        in a turn, applied as a fold's but standing on the one `line` only; returns (counts, what changed). A fold in
+        flight then reads its lines again."""
+        row = op.get("row")
+        plan = row is not None and "due" in row
+        answer = _FoldAnswer(self, store, {"L1": line}, {"F1": row} if row and not plan else {},
+                             {"P1": row} if plan else {}, now)
         answer.src, answer.steered = "turn", steered
         answer.beside = list(wrote or [])
         answer.own, answer.typed = own, typed or line["text"]
         held = store.held()
-        if op.get("due"):
+        if plan:
+            answer.plan_op({"op": op["op"], "id": "P1", "due": op.get("due"), "from": ["L1"]})
+        elif op.get("due"):
             # A plan: their line names a day ahead (memtool.py's `day`).
             answer.plan_op({**op, "op": "add", "from": ["L1"]})
         else:

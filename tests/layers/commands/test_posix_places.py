@@ -40,8 +40,9 @@ def test_the_profile_a_mounted_volume_and_the_temporary_folders_are_open_and_not
                  "/Applications/Notes.app", "/private/var/folders/ab/xyz/C/cache.db", "/run/user/1000/keyring/control",
                  "/", "/srv/www/index.html"):
         assert not is_open(path), path
-    # By the path as written: another case is not the profile, and is asked for.
-    assert not is_open("/users/lin/Documents/a.txt")
+    # By the paths as grants.norm gives them: on Linux another case is another folder, and is asked for; on macOS
+    # every spelling is folded first, the volumes' folder too.
+    assert not is_open("/users/lin/Documents/a.txt") and is_open("/volumes/backup/a.txt")
 
 
 def test_the_systems_own_trees_are_the_systems_and_its_key_places_are_secrets():

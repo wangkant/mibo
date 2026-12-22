@@ -4,8 +4,6 @@ opened to a sign-in until they are signed in there, a hidden source last, nothin
 new, something on a home that knows nothing yet, and the same order for the same seed."""
 from __future__ import annotations
 
-from itertools import pairwise
-
 from harness.finds import Shelf
 
 from mibo.feed import profile
@@ -159,17 +157,6 @@ def test_a_home_that_knows_nothing_yet_still_brings_something(noon_shelf):
     made = stock(noon_shelf, each=3)
     every = {item.id for things in made.values() for item in things}
     assert {item.id for item in noon_shelf.ranked()} == every
-
-
-def test_the_first_run_offers_samples_from_many_sites_never_two_in_a_row_from_one(noon_shelf):
-    for n in range(3):
-        for site in ("kitchen", "pitch", "gadget", "harbour", "garden", "studio"):
-            noon_shelf.add(f"A story from the {site} number {n}", site=f"{site}.example",
-                      text="A summary long enough to say what the story is about, and then some more of it.")
-    shown = feed.first_round(noon_shelf.library, [], noon_shelf.clock.now, ["food"])
-    sites = [row["site"] for row in shown]
-    assert len(shown) == feed.FIRST_MAX and max(sites.count(site) for site in sites) <= feed.FIRST_PER_SOURCE
-    assert all(a != b for a, b in pairwise(sites)), sites
 
 
 def test_the_same_seed_brings_the_same_order_and_another_seed_may_explore(noon_shelf):

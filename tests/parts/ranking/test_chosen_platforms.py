@@ -1,11 +1,8 @@
 """The platforms the person chose (“Recommendation preferences”) as a preference, not a filter: a lift in the sources' prior shared
-among a platform's lists that the person reads, a place in the first run's samples for each chosen platform that
-has a find. A chosen platform read only signed in has its own feed read once the person agreed and is signed in to
+among a platform's lists that the person reads. A chosen platform read only signed in has its own feed read once the person agreed and is signed in to
 it, never a feed they turned off or a wall stopped, and only the feeds a choice turned on go with that choice; a
 video from that feed plays on its card."""
 from __future__ import annotations
-
-from itertools import pairwise
 
 import pytest
 
@@ -36,28 +33,6 @@ def test_a_chosen_platform_is_shared_only_among_the_lists_in_languages_the_perso
     listed = [source("apple-zh", "apple.com"), source("apple-de", "apple.com", "de"), source("apple-fr", "apple.com", "fr")]
     prior = {row["source"].key: row["prior"] for row in weights.weigh(listed, {}, "zh", platforms={"apple.com"})}
     assert prior == {"apple-zh": 1 + weights.PLATFORM, "apple-de": weights.OTHER_LANG, "apple-fr": weights.OTHER_LANG}
-
-
-def test_the_first_run_keeps_a_place_for_each_chosen_platform_with_a_find(noon_shelf):
-    for n in range(4):
-        for site in ("kitchen", "pitch", "gadget", "harbour", "garden", "studio", "market", "orchard"):
-            noon_shelf.add(f"A story from the {site} number {n}", site=f"{site}.example", hours_ago=0.5,
-                      text="A summary long enough to say what the story is about, and then some more of it.")
-    # Older than all of the above, and a live room says little more than its title: a video platform's need not.
-    live = noon_shelf.add("今晚的围棋直播", site="www.douyu.com", kind="video", text="直播", hours_ago=30)
-    show = noon_shelf.add("A drama, episode one", site="v.qq.com", kind="video", hours_ago=30,
-                     text="A summary long enough to say what the story is about, and then some more of it.")
-    # A WeRead book is on qq.com too, but not Tencent Video: no platform of the catalogue's own, none by its address.
-    book = noon_shelf.add("A novel on the rise", site="weread.qq.com", kind="video", text="", hours_ago=30,
-                     source="weread-rising")
-    for chosen in (["douyu.com", "qq.com", "tiktok.com"], []):
-        shown = feed.first_round(noon_shelf.library, [], noon_shelf.clock.now, ["food"], chosen)
-        sites_ = [row["site"] for row in shown]
-        assert len(shown) == feed.FIRST_MAX and max(sites_.count(site) for site in sites_) <= feed.FIRST_PER_SOURCE
-        assert all(a != b for a, b in pairwise(sites_)), sites_
-        assert book.id not in {row["id"] for row in shown}
-        if chosen:
-            assert {live.id, show.id} <= {row["id"] for row in shown}, sites_
 
 
 def signed(runtime, *urls: str) -> None:
@@ -137,7 +112,6 @@ def test_a_saved_platform_the_registry_no_longer_knows_is_left_out(tmp_path):
     runtime = tmp_path / "runtime"
     feed.keep_platforms(runtime, ["bilibili.com", "gone.example"])
     assert feed.load_platforms(runtime) == ["bilibili.com"]
-    assert [row["key"] for row in feed.offered_platforms(runtime, "zh") if row["key"] == "gone.example"] == []
 
 
 def test_an_unknown_platform_is_refused_and_one_chosen_twice_is_kept_once():

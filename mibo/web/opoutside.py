@@ -189,11 +189,22 @@ class Outside:
                             f"never typed for them; it has the focus now, and they tell you once it is in"}
         card, typed = self._outside_card(kind, why, button, facts, url, element)
         kind = card["kind"]
-        kept = self.kept.get(card["act"])
+        kept, again = self._answer_to(card["act"])
         if kept is not None and not kept.get("yes"):
             return {"status": "declined", "kind": kind, "line": f"[declined] the person said no to {kind} "
                                                                 f"({button[:40]}) before in this turn; nothing was pressed"}
-        skipped, decision, passed = await self._decide_outside(card, kept, why, facts, typed, noted.get("facts", []))
+        late = None
+        if kept is not None and "step" not in kept:
+            # A yes typed after its turn ended (Operating.keep): spent on this one press, if it shows what was asked.
+            late, kept = self.kept.pop(card["act"]), None
+            again = late.get("shown") != card["shown"] or bool(typed)
+        if late and not again and not self._never(card["site"]):
+            card["kind"] = late["kind"]
+            skipped, decision, passed = False, "kept", ""
+        else:
+            skipped, decision, passed = await self._decide_outside(card, kept, why, facts, typed, noted.get("facts", []))
+            if again and (skipped or decision == "go"):
+                skipped, decision = False, "ask"
         kind = card["kind"]
         if decision == "turned":
             return {"status": "declined", "kind": kind, "line": f"[declined] {kind} ({button[:40]}): {passed}; "
@@ -283,6 +294,9 @@ class Outside:
             card["kind"], card["skippable"] = "grant", False
         # The act, for its one question in this turn: the person's answer to it before stands.
         card["act"] = ("outside", card["kind"], site, button[:120], said, card["to"])
+        # What else the act is, for a yes typed after its turn ended to be held to (Operating.keep): its page, fields,
+        # item and amount to the last digit, as two orders or invoices differ in a number alone.
+        card["shown"] = [url, fields, str(facts.get("row") or ""), str(facts.get("money") or "")]
         return card, typed
 
     async def _decide_outside(self, card: dict, kept: dict | None, why: str, facts: dict,
@@ -339,7 +353,8 @@ class Outside:
             return {"status": "waiting", "kind": kind, "result": answer["waiting"],
                     "line": f"[waiting] the card for {kind} ({button[:40]}) waits for the person's answer; "
                             f"nothing was pressed"}, ident
-        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly()}
+        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly(),
+                                  "step": self._step}
         if not answer.get("yes"):
             # What was typed for it stays unsent: the run puts it back when it ends.
             for t in self.typed:

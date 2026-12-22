@@ -2,14 +2,19 @@
 error a model can fix comes back at once with no question; then done in Python once the gate let it through."""
 from __future__ import annotations
 
+import errno
 import os
 import re
 import time
+import webbrowser
 
 from mibo.shell import checkpoint, files, office, read, words
 from mibo.shell.grants import Grants, norm, under
 from mibo.shell.office import deck_media
 from mibo.shell.run import _junction
+from mibo.system.shown import open_path
+from mibo.system.spelling import composed, on_disk, one_name, one_path
+from mibo.text import i18n
 
 # Items looked at in the granted folders when finding a file the model named badly.
 FIND_MOST = 20000
@@ -24,7 +29,7 @@ def _found(raw: str, grants: Grants) -> str:
     """The one item in the granted folders named as a badly built path ends ("t27 in budget.xlsx" finds
     t27/budget.xlsx), as coding agents point a missing path to the file that is there; "" for none or several.
     Folder names written before the name pick among several. Nothing outside the granted folders is looked at."""
-    parts = [w.lower() for w in re.split(r"[\\/\s]+", raw) if w]
+    parts = [one_name(w) for w in re.split(r"[\\/\s]+", raw) if w]
     hits: dict[str, str] = {}
     seen = 0
     for root in grants.folders():
@@ -36,13 +41,13 @@ def _found(raw: str, grants: Grants) -> str:
                 continue
             for entry in entries:
                 seen += 1
-                if entry.name.lower() == parts[-1]:
+                if one_name(entry.name) == parts[-1]:
                     hits[norm(entry.path)] = entry.path
                 if entry.is_dir(follow_symlinks=False) and not entry.is_symlink() and not _junction(entry.path):
                     stack.append(entry.path)
     found = list(hits.values())
     if len(found) > 1:
-        found = [p for p in found if os.path.basename(os.path.dirname(p)).lower() in parts[:-1]]
+        found = [p for p in found if one_name(os.path.basename(os.path.dirname(p))) in parts[:-1]]
     return found[0] if len(found) == 1 else ""
 
 
@@ -51,6 +56,9 @@ def _place(raw: str, base: str, grants: Grants, find: bool = False) -> str:
     `find`, one that is not there is looked for in the granted folders by its name (_found)."""
     text = os.path.expandvars(os.path.expanduser(str(raw or "").strip().strip('"')))
     place = os.path.normpath(os.path.join(base, text)) if text else base
+    if not place.isascii():
+        # Listings show a name composed; the disk may hold it decomposed.
+        place = on_disk(place, composed)
     return (_found(text, grants) or place) if find and text and not os.path.exists(place) else place
 
 
@@ -228,11 +236,11 @@ def _move(args: dict, base: str, grants: Grants) -> dict:
         dest = _place(raw_to, base, grants)
         into = raw_to.endswith(("\\", "/")) or os.path.isdir(dest)
         target = os.path.join(dest, os.path.basename(src.rstrip("\\/"))) if into else dest
-        if os.path.exists(target) and os.path.normcase(target) != os.path.normcase(src):
+        if os.path.exists(target) and one_path(target) != one_path(src):
             raise ValueError(f"{target} is already there; nothing is replaced this way. Choose another name, or "
                              "delete that one first with delete_files.")
         # Two moves landing on one name: the second would replace the first (shutil.move copies over a file).
-        if any(os.path.normcase(m["to"]) == os.path.normcase(target) for m in moves):
+        if any(one_path(m["to"]) == one_path(target) for m in moves):
             raise ValueError(f"Two of the moves land on {target}, so one would replace the other; nothing was "
                              "moved. To move them into a folder, end `to` with \\.")
         moves.append({"from": src, "to": target, "folder": dest if into and not os.path.isdir(dest) else (
@@ -281,11 +289,13 @@ def _open(path: str, home) -> str:
         # A page for them to see: in the app's own browser; their default browser only when the app window is
         # not open.
         from mibo.web import browsed  # noqa: PLC0415 start
-        if browsed._ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path}).get("status") == "ok":
+        out = browsed._ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path})
+        if out.get("status") == "ok" and out.get("where") != "system":
             return f"Opened {path} in the app's browser, in front of them."
-        os.startfile(path)
+        if out.get("status") != "ok" and not webbrowser.open(path):
+            raise OSError(errno.ENOEXEC, "no browser on this computer opens it", path)
         return f"Opened {path} in their default browser: the app's own browser is not open."
-    os.startfile(path)
+    open_path(path)
     return f"Opened {path} with its default program."
 
 
@@ -379,10 +389,10 @@ def perform(job: dict, grants: Grants, home) -> str:
     if op == "move":
         return _moved(job)
     if op == "delete":
-        started = time.time()
+        started, bin_ = time.time(), i18n.bin_name()
         if files.recycle(job["paths"]):
             job["recycled"] = list(job["paths"])
-            return "Moved to the Recycle Bin: " + ", ".join(job["paths"])
+            return f"Moved to the {bin_}: " + ", ".join(job["paths"])
         # What the bin cannot take (no bin on its volume, or larger than the bin holds) is left where it was
         # (files.recycle) and the person is asked about it next (shell/panel.py `_past_bin`). What was not moved for
         # another reason (in use, no access) stays with no question, as Windows asks only about the first; what is
@@ -396,8 +406,8 @@ def perform(job: dict, grants: Grants, home) -> str:
             p != r and under(norm(p), norm(r)) for r in job["recycled"])]
         stuck = [p for p in left if p not in job["unbinned"]]
         return "\n".join(line for line in (
-            f"Moved to the Recycle Bin: {', '.join(job['recycled'])}" if job["recycled"] else "",
-            f"Deleted for good by Windows, not moved to the Recycle Bin: {', '.join(lost)}" if lost else "",
-            f"Not moved: the Recycle Bin cannot take {', '.join(job['unbinned'])}." if job["unbinned"] else "",
+            f"Moved to the {bin_}: {', '.join(job['recycled'])}" if job["recycled"] else "",
+            f"Deleted for good by the system, not moved to the {bin_}: {', '.join(lost)}" if lost else "",
+            f"Not moved: the {bin_} cannot take {', '.join(job['unbinned'])}." if job["unbinned"] else "",
             f"Not moved, and still there (in use, or no access): {', '.join(stuck)}" if stuck else "") if line)
     raise ValueError(op)

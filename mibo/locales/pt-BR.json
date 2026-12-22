@@ -157,7 +157,8 @@
     "renameChat": "Renomear conversa",
     "now": {
       "answering": "Respondendo",
-      "home": "Em casa"
+      "home": "Pronto",
+      "noModel": "Nenhum modelo conectado"
     },
     "privateChat": "Conversa temporária"
   },
@@ -531,24 +532,29 @@
     "placeholderEmpty": "Mensagem para {name}…",
     "send": "Enviar",
     "greet": {
-      "night": "Acordado até tarde? No que você está pensando?",
-      "morning": "Bom dia. No que você está pensando?",
-      "noon": "Boa tarde. No que você está pensando?",
-      "afternoon": "Boa tarde. No que você está pensando?",
-      "evening": "Boa noite. No que você está pensando?"
+      "night": "Boa noite. Do que você precisa?",
+      "morning": "Bom dia. Do que você precisa?",
+      "noon": "Boa tarde. Do que você precisa?",
+      "afternoon": "Boa tarde. Do que você precisa?",
+      "evening": "Boa noite. Do que você precisa?"
     },
-    "emptyMain": "Além de conversar, {name} pode organizar seus arquivos, pesquisar e criar lembretes.",
+    "emptyMain": "Pagamentos e exclusões permanentes sempre exigem sua aprovação.",
+    "noTools": "Este modelo não oferece suporte à chamada de ferramentas. Ele pode conversar e responder com base em pesquisas na web; arquivos, uso do navegador, uso do computador e tarefas agendadas exigem outro modelo.",
+    "ideaNames": [
+      "Arquivos",
+      "Web",
+      "Tarefas agendadas"
+    ],
     "ideas": [
-      "Liste por tipo o que há na minha pasta Downloads",
-      "Me lembre amanhã às 8 de levar guarda-chuva"
+      "Mostre quais arquivos ocupam mais espaço na minha pasta Downloads",
+      "Encontre as principais notícias de tecnologia de hoje, com links para as fontes",
+      "Todas as manhãs às 8, resuma as últimas notícias para mim"
     ],
     "ideasPlain": [
       "Converse um pouco comigo",
       "Me ajude a organizar amanhã",
       "Tenho uma pergunta para você"
     ],
-    "offTitle": "Nenhum modelo conectado ainda",
-    "offText": "Adicione uma chave de API para começar a conversar com {name}.",
     "unreachable": "O provedor de modelos não está acessível. Tente mais tarde ou teste a conexão nas Configurações.",
     "settings": "Abrir configurações",
     "retry": "Enviar novamente",
@@ -662,6 +668,20 @@
   "compact": {
     "full": "Abrir na janela principal",
     "away": "Ocultar"
+  },
+  "start_screen": {
+    "title": "Conecte um modelo para começar",
+    "text": "{name} usa um modelo de IA de sua escolha para trabalhar com seus arquivos, a web e tarefas agendadas neste dispositivo. Pagamentos e exclusões permanentes sempre exigem sua aprovação.",
+    "signinNote": "Usa os modelos gratuitos do OpenRouter: 50 solicitações por dia até que você tenha comprado 10 créditos. Uma tarefa pode usar várias solicitações. Alguns provedores gratuitos retêm os dados que recebem.",
+    "wayKey": "Usar uma chave de API",
+    "wayLocal": "Usar um modelo neste dispositivo",
+    "useLocal": "Usar {model} com {name}",
+    "useEnv": "Usar a chave de API em {variable}",
+    "offline": "Este dispositivo está offline. Conecte-se à internet ou inicie o Ollama ou o LM Studio para usar um modelo neste dispositivo.",
+    "tasks": "Primeira tarefa (opcional)",
+    "tasksHelp": "Colocada na caixa de mensagem após a conexão. Arquivos e tarefas agendadas exigem um modelo com suporte à chamada de ferramentas.",
+    "connected": "Conectado a {name}.",
+    "dockText": "Nenhum modelo está conectado. As mensagens anteriores continuam disponíveis."
   },
   "reasons": {
     "chip": {
@@ -821,91 +841,6 @@
       "recent": "Mensagens recentes"
     }
   },
-  "onboard": {
-    "steps": [
-      "Idioma",
-      "Personagem",
-      "Modelo",
-      "Interesses",
-      "Você"
-    ],
-    "skip": "Pular",
-    "back": "Voltar",
-    "next": "Avançar",
-    "finish": "Concluído",
-    "saying": [
-      "Oi! Primeiro escolha um idioma. É nele que vou falar com você.",
-      "Chegamos. Escolha quem vai te fazer companhia; dá para trocar depois nas configurações.",
-      "Preciso de um modelo para conversar. Ele usa sua própria chave, guardada só neste computador.",
-      "Me conte o que você gosta de ler e assistir, e vou escolher pensando nisso.",
-      "Última coisa: me conte um pouco sobre você. Ou não, e começamos agora mesmo."
-    ],
-    "sayingNoModel": "Uma última olhada: é assim que entendo onde você está. Mude se não estiver certo.",
-    "bye": "Tudo pronto. Continuamos no chat.",
-    "langHint": "O personagem usa este idioma com você e prioriza conteúdos escritos nele.",
-    "later": {
-      "2": "Você pode configurar isso mais tarde nas Configurações. A conversa fica indisponível até que um modelo seja conectado.",
-      "3": "Opcional. As recomendações se adaptam ao que você abre."
-    },
-    "connected": "Conectado",
-    "change": "Trocar",
-    "addTopic": "Adicione o seu, como fotografia ou café",
-    "add": "Adicionar",
-    "chosenTopics_zero": "Nenhum ainda",
-    "chosenTopics_other": "{count} escolhidos",
-    "connectLater": "Para preparar recomendações, o personagem lê fontes públicas em segundo plano e envia títulos e trechos ao modelo escolhido.",
-    "findsSaying": "Já encontrei algumas coisas. Vamos ver quais são para você.",
-    "findsLooking": "Estou procurando coisas sobre os assuntos que você escolheu. Só um momento.",
-    "findsWait": "Isso leva até 30 segundos.",
-    "video": "Vídeo",
-    "want": "Quero ver",
-    "notWant": "Não é para mim",
-    "whereHint": "Usado para escolher quais sites navegar e quais idiomas de conteúdo incluir.",
-    "reads": "lê {names}",
-    "platform": {
-      "up": "acessível",
-      "down": "inacessível",
-      "unknown": "ainda não verificado"
-    },
-    "tellLabel": "Conte a {name} do que você gosta e com o que anda ocupado ultimamente",
-    "tellPlaceholder": "Por exemplo: aprendendo a cozinhar, curto ficção científica e documentários, faço trilha quase todo fim de semana.",
-    "tell": "Contar a {name}",
-    "telling": "{name} está lendo…",
-    "told": "Anotado",
-    "toldLater": "Salvo. Será usado na próxima consolidação da memória.",
-    "tellAgain": "Editar",
-    "heard": "Entendi, obrigado por me contar!",
-    "tellLater": "Depois que um modelo estiver conectado, você pode completar isso na conversa.",
-    "it": "o personagem",
-    "errors": {
-      "profile_invalid": "Escreva entre 1 e 1000 caracteres.",
-      "busy": "A última etapa ainda está em andamento. Tente novamente em instantes.",
-      "offline": "Não foi possível conectar ao Mibo. Verifique se ele está em execução.",
-      "generic": "Algo deu errado. Tente novamente.",
-      "finish": "Não foi possível salvar as configurações. Tente novamente."
-    },
-    "platforms": {
-      "bilibili": "Bilibili",
-      "youtube": "YouTube"
-    },
-    "chosenTopics_one": "{count} escolhido",
-    "platformsHead": "Plataformas que você usa",
-    "platformsMore": "Mais",
-    "platformLocked": "Requer login",
-    "platformsSignin": "Nas plataformas com cadeado, seu próprio feed é lido depois que você entra nelas no navegador integrado. O consentimento é solicitado uma vez, quando você seleciona a primeira.",
-    "feedNotice": {
-      "title": "Ler seu próprio feed nessas plataformas?",
-      "text": "Depois que você entrar em uma plataforma com cadeado no navegador integrado, o personagem lê seu feed lá em segundo plano e recomenda itens dele. Ele apenas lê: nunca publica, curte nem realiza qualquer outra ação lá, lê no máximo 24 vezes por dia e para em qualquer verificação humana.",
-      "warn": "Os termos desses sites podem proibir leitura automatizada, e sua conta pode ser solicitada a fazer uma verificação ou ser limitada.",
-      "stop": "Para parar, desative para o site em Configurações › Conexões ou diga ao personagem.",
-      "agree": "Concordar",
-      "decline": "Agora não"
-    },
-    "connectNext": "Conectar e continuar",
-    "connectSkip": "Conectar depois",
-    "saveFinish": "Salvar e concluir",
-    "dontSave": "Não salvar"
-  },
   "petbox": {
     "shut": "Fechar",
     "pictures_one": "{count} imagem",
@@ -962,6 +897,7 @@
     "computer": "Uso do computador",
     "computerHint": "Por meio de outros programas ou comandos",
     "find": "Obter uma recomendação",
+    "findHint": "De fontes lidas em segundo plano",
     "back": "Voltar",
     "remove": "Remover {what}",
     "noFind": "Nenhuma recomendação nova. Tente novamente mais tarde.",
@@ -1080,6 +1016,7 @@
     },
     "items": {
       "recsKept": "Salvar recomendações",
+      "topics": "Temas",
       "platforms": "Plataformas",
       "readable": "Idiomas que você lê",
       "memoryOn": "Consultar memórias salvas",
@@ -1151,7 +1088,8 @@
       "update_badsig": "A assinatura desta versão não é válida; nada foi instalado.",
       "update_blocked": "Uma proteção do Windows (Controle Inteligente de Aplicativos ou o antivírus) bloqueou o instalador. Nada mudou: baixe o instalador na página da versão e execute-o, ou permita-o na Segurança do Windows.",
       "update_failed": "Não foi possível iniciar o instalador. Nada mudou: baixe-o na página da versão."
-    }
+    },
+    "macKeys": "Após uma atualização, o macOS pode perguntar se o Mibo pode usar as chaves de API salvas. Digite sua senha de login e selecione “Permitir Sempre”."
   },
   "setup_device": {
     "startTitle": "Iniciar ao entrar no sistema",
@@ -1245,7 +1183,8 @@
       "background_unavailable": "O ícone da área de notificação não está disponível aqui.",
       "pet_unavailable": "Isso só pode ser alterado no dispositivo que executa o Mibo.",
       "quiet_invalid": "O botão não foi alterado. Atualize a página e tente novamente."
-    }
+    },
+    "startTextMac": "O Mibo inicia minimizado no Dock quando você entra neste dispositivo."
   },
   "setup_language": {
     "errors": {
@@ -1323,7 +1262,7 @@
     "cancel": "Cancelar",
     "localRunning": "{name} está em execução neste dispositivo. Nenhuma chave de API é necessária, e as conversas ficam neste dispositivo.",
     "localModel": "Modelo",
-    "localMissing": "{name} não está em execução. Inicie o {name} e verifique de novo.",
+    "localMissing": "{name} não está em execução ou não tem nenhum modelo instalado. Instale um modelo, inicie o {name} e verifique de novo.",
     "localRetry": "Verificar de novo",
     "localGet": "Baixar {name}",
     "advanced": "Avançado",
@@ -1429,7 +1368,7 @@
       },
       "openrouter": {
         "name": "OpenRouter",
-        "sub": "Modelos gratuitos"
+        "sub": ""
       },
       "openai": {
         "name": "OpenAI",
@@ -1570,7 +1509,9 @@
     },
     "recordFold": "Log de atividades",
     "recordCommands": "Comandos e arquivos",
-    "recordPrograms": "Outros programas"
+    "recordPrograms": "Outros programas",
+    "onlyWindows": "Os comandos, a operação de outros programas e o navegador integrado só estão disponíveis no Windows.",
+    "recordFiles": "Arquivos"
   },
   "setup_programs": {
     "pictures": "Controle por capturas de tela",
@@ -1712,7 +1653,8 @@
       "folder_wide": "Essa pasta é ampla demais (contém a pasta do usuário ou pastas do sistema). Escolha uma subpasta.",
       "hardening_cancelled": "A aprovação do administrador foi recusada. Nada mudou.",
       "hardening_failed": "Não foi possível ativar ou desativar a área restrita reforçada. Tente novamente."
-    }
+    },
+    "logNoneFiles": "Nenhuma operação com arquivos ainda."
   },
   "setup_skills": {
     "hint": "Uma habilidade é um pacote de instruções para um tipo específico de tarefa. O personagem carrega uma habilidade somente quando o seu pedido corresponde a ela e usa apenas as capacidades que já tem; uma habilidade não concede nenhuma permissão.",
@@ -2010,7 +1952,9 @@
       "market_gone": "O catálogo não a lista mais."
     },
     "listSep": ", ",
-    "importGo_one": "Importar a seleção ({count})"
+    "importGo_one": "Importar a seleção ({count})",
+    "updatesFailed": "Não atualizadas:",
+    "noCommand": "Os scripts e os comandos só são executados no Windows, não neste dispositivo"
   },
   "setup_tools": {
     "hint": "Os conectores (servidores MCP) dão ao personagem mais ferramentas, como consultar mapas, ler documentos ou gerenciar tarefas. Por padrão, cada chamada requer aprovação em um cartão no chat; o que uma ferramenta retorna é tratado como conteúdo externo não confiável, nunca como instruções suas.",
@@ -2248,7 +2192,8 @@
       "file_too_large": "O arquivo é grande demais."
     },
     "fieldNeed": "{name} ({need})",
-    "sentenceSep": " "
+    "sentenceSep": " ",
+    "updatesFailed": "Não atualizados: {names}"
   },
   "sites": {
     "title": "Sites conectados",
@@ -2429,13 +2374,15 @@
     "inWindow": "Mibo {version}\n\n  {url}\n\nFeche a janela do Mibo para encerrá-lo.",
     "inTerminal": "Mibo {version}\n\n  {url}\n\nMantenha esta janela aberta. Pressione Ctrl+C para encerrar.",
     "noWindow": "Nenhuma janela foi aberta; por isso, a página foi aberta no navegador.",
-    "update": "O Mibo {version} está disponível: {url}. Consulte Configurações › Sobre para saber como atualizar esta instalação."
+    "update": "O Mibo {version} está disponível: {url}. Consulte Configurações › Sobre para saber como atualizar esta instalação.",
+    "backgroundMac": "inicia minimizado no Dock",
+    "keysRefused": "O Mibo não conseguiu ler as chaves de API salvas porque o acesso não foi permitido. Abra o Mibo novamente e permita o acesso; no macOS, selecione “Permitir Sempre”."
   },
   "tray": {
     "open": "Abrir o Mibo",
     "quit": "Sair",
     "pet": "Mostrar o mascote de área de trabalho",
-    "still": "O Mibo continua em execução em segundo plano, e o personagem continua respondendo.",
+    "still": "O Mibo continua em execução aqui para que lembretes e tarefas agendadas sejam executados na hora certa. Você pode sair por este ícone.",
     "ends": "As tarefas agendadas e os lembretes só são executados enquanto o Mibo está aberto.",
     "settings": "Configurações",
     "bring": "Obter uma recomendação agora",
@@ -3251,7 +3198,8 @@
       "write": "Permitir que o Mibo crie e organize arquivos em {name}?",
       "read": "Permitir que o Mibo leia os arquivos em {name}?",
       "note": "Excluir arquivos, fazer pagamentos e alterar uma conta continuam exigindo aprovação separada. Você pode mudar isso em {settings} › {page}.",
-      "mode": "Isso também define “{setting}” como “{value}”."
+      "mode": "Isso também define “{setting}” como “{value}”.",
+      "turnOnFiles": "Permitir que o Mibo trabalhe com os arquivos deste dispositivo?"
     },
     "readOnly": "Modo somente leitura: nada foi alterado",
     "cardEdit": "Alterar o texto de {name}",
@@ -3272,6 +3220,11 @@
       "secrets": "Ler senhas salvas, perfis de navegador, arquivos de chaves, dados de outros programas ou a chave de API e as configurações de permissão do Mibo",
       "hidden": "Comandos ofuscados ou codificados, e executar código baixado",
       "power": "Desligar, reiniciar ou encerrar a sessão"
+    },
+    "bin": {
+      "win32": "Lixeira",
+      "darwin": "Lixeira",
+      "linux": "Lixeira"
     }
   },
   "memory": {

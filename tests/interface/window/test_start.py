@@ -19,10 +19,12 @@ import mibo.app
 from mibo import cli
 from mibo import home as homes
 from mibo.app import running, welcome
+from mibo.connectors import mcp_client
+from mibo.store import settingsfile
 from mibo.store.appfiles import page_info
 from mibo.store.storage import FileLock
 from mibo.window import app as window
-from mibo.window import autostart
+from mibo.window import autostart, cocoa, notifier
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 
@@ -96,18 +98,88 @@ def test_ctrl_c_before_or_after_the_window_still_stops_the_server(started, monke
         assert server.should_exit and started.opened == []
 
 
-def test_the_window_hides_instead_of_closing_only_when_the_person_chose_that(started, monkeypatch) -> None:
+def test_the_window_hides_instead_of_closing_unless_the_person_turned_that_off(started, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
     made = fake_window(monkeypatch, lambda fake: True)
     welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=True)
     options = made[0].options
-    assert options["background"]() is False and options["start_hidden"] is False
-    welcome.save_app_settings(started.home, background=True)
-    assert options["background"]() is True, "read at the moment of closing, not at start"
+    assert options["background"]() is True and options["start_hidden"] is True
+    welcome.save_app_settings(started.home, background=False)
+    assert options["background"]() is False, "read at the moment of closing, not at start"
     assert set(options["words"]()) == {"open", "quit", "pet", "still", "settings", "bring", "snooze", "unsnooze", "ends",
                                        "characters", "hide"}
     made = fake_window(monkeypatch, lambda fake: True)
     welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=True)
-    assert made[0].options["start_hidden"] is True
+    assert made[0].options["start_hidden"] is False, "with nowhere to hide it opens"
+
+
+def test_on_macos_a_start_at_sign_in_waits_in_the_dock_and_any_other_opens(started, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    for hidden in (True, False):
+        made = fake_window(monkeypatch, lambda fake: True)
+        welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=hidden)
+        assert made[0].options["start_hidden"] is hidden
+
+
+@pytest.mark.parametrize("system", ["darwin", "win32"])
+def test_when_macos_ends_the_app_what_it_holds_is_written_before_the_process_goes(started, monkeypatch, system) -> None:
+    monkeypatch.setattr(sys, "platform", system)
+    written, parted, quits, waited = [], [], [], []
+    join = threading.Thread.join
+
+    class Closing(Server):
+        def run(self, sockets=None) -> None:
+            super().run(sockets)
+            written.append(True)
+
+    def joined(thread, timeout=None) -> None:
+        waited.append(timeout)
+        join(thread, timeout)
+
+    def run(fake) -> bool:
+        if system == "darwin":
+            assert server.ran.wait(5)
+            [ends] = quits
+            # Command-Q: the process is gone as this returns, whatever is still to come here.
+            ends()
+            assert written == [True] and parted == ["told"]
+            # Long enough for a reply under way and then for every connector's program to end before the writes.
+            assert waited[0] > welcome.STOP_S + 2 * mcp_client.STOP_S
+        return True
+
+    fake_window(monkeypatch, run)
+    monkeypatch.setattr(threading.Thread, "join", joined)
+    monkeypatch.setattr(cocoa, "on_quit", quits.append)
+    monkeypatch.setattr(notifier, "handed_over", lambda within: parted.append("told"))
+    server = Closing()
+    welcome._serve_in_window(started.app, server, None, "http://127.0.0.1:1/", started.home)
+    assert len(quits) == (system == "darwin") and len(written) == 1
+
+
+def test_keys_the_system_does_not_give_end_the_start_in_plain_words(tmp_path, monkeypatch) -> None:
+    from keyring.errors import KeyringLocked
+
+    def locked(home, name) -> str:
+        raise KeyringLocked("the person chose Deny")
+
+    monkeypatch.setenv("AGENT_HOME", str(tmp_path))
+    monkeypatch.setattr(settingsfile.secretstore, "get", locked)
+    said: list[str] = []
+    monkeypatch.setattr(window, "alert", said.append)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    try:
+        assert cli.main(["start", "--no-browser"]) == 1
+        log = sys.stdout
+    finally:
+        monkeypatch.undo()
+    log.close()
+    [words] = said
+    assert "“Always Allow”" in words and "saved API keys" in words
+    assert "Traceback" not in (tmp_path / "runtime" / "desktop" / "app.log").read_text(encoding="utf-8")
+    again = running.take(tmp_path, restart=False)
+    assert again is not None, "the lock is let go"
+    again.release()
 
 
 def test_show_needs_the_capability_and_reports_whether_a_window_came_forward(client) -> None:
@@ -231,6 +303,16 @@ def test_a_start_that_waits_for_one_that_gives_up_takes_the_home_itself(tmp_path
     mine = running.take_or_wait(tmp_path, restart=False)
     assert mine is not None
     mine.release()
+
+
+def test_that_it_goes_on_running_is_said_once_for_a_home(started, monkeypatch) -> None:
+    made = fake_window(monkeypatch, lambda fake: True)
+    desktop = started.home / "runtime" / "desktop"
+    for said in (True, False):
+        # The second is the app started again.
+        welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", desktop)
+        still, words = made[-1].options["still"], made[-1].options["words"]()["still"]
+        assert words and still() == (words if said else "") and still() == ""
 
 
 def test_closing_says_once_that_tasks_run_only_while_the_app_is_open_and_only_when_some_are_on(

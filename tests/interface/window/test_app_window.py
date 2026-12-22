@@ -5,14 +5,16 @@ import importlib.util
 import signal
 import sys
 import threading
+import types
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from harness.wait import until
 from harness.window import stand_in_webview
 
 from mibo.window import app as window
-from mibo.window import native, notifier, winforms
+from mibo.window import cocoa, native, notifier, winforms
 
 
 @pytest.fixture
@@ -210,6 +212,79 @@ def test_closing_goes_to_the_background_icon_when_there_is_one(webview, tmp_path
     assert outcomes == [False, 1, True], "hidden while the switch is on, closed once it is off"
 
 
+class _Tray:
+    """The notification-area icon, which keeps what it was asked to say."""
+
+    def __init__(self) -> None:
+        self.said: list[str] = []
+
+    def ShowBalloonTip(self, wait: int, title: str, text: str, icon) -> None:
+        self.said.append(text)
+
+
+def _closed_by_hand(app, monkeypatch) -> _Tray:
+    """A window that stands as on Windows, its icon in the notification area; what runs on its thread runs here."""
+    tray = _Tray()
+    app._tray, app._tray_info = tray, None
+    app.opened = True
+    monkeypatch.setattr(app, "_on_ui", lambda action: action())
+    return tray
+
+
+@pytest.mark.parametrize("pet", [False, True])
+def test_the_first_close_that_leaves_the_app_running_says_so_and_no_later_one_does(webview, tmp_path, monkeypatch, pet) -> None:
+    told = ["Mibo is still running here."]
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, background=lambda: True,
+                           still=lambda: told.pop() if told else "")
+    tray = _closed_by_hand(app, monkeypatch)
+    gone = []
+    monkeypatch.setattr(app, "hide", lambda: gone.append("hide"))
+    monkeypatch.setattr(app, "_go_out", gone.append)
+    app._pet = object() if pet else None
+    for times in (1, 2):
+        assert app._closing() is False
+        until(lambda times=times: len(gone) == times, 5, 0.01, "the window gone")
+        until(lambda: not any(thread.name == "mibo-pet" for thread in threading.enumerate()), 5, 0.01, "the pet settled")
+    assert tray.said == ["Mibo is still running here."]
+
+
+def test_a_window_hidden_as_the_app_starts_says_nothing(webview, tmp_path, monkeypatch) -> None:
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, still=lambda: pytest.fail("told at a start"))
+    tray = _closed_by_hand(app, monkeypatch)
+    app._window = types.SimpleNamespace(hide=lambda: None)
+    monkeypatch.setattr(app, "_away", lambda out: None)
+    assert app.hide() is True and tray.said == []
+
+
+def test_with_the_switch_off_closing_quits_the_pet_and_all(webview, tmp_path, monkeypatch) -> None:
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, background=lambda: False,
+                           still=lambda: pytest.fail("told while quitting"))
+    _closed_by_hand(app, monkeypatch)
+    app._pet, quit_ = object(), threading.Event()
+    monkeypatch.setattr(app, "_go_out", lambda how: pytest.fail("kept running behind the pet"))
+    monkeypatch.setattr(app, "close", quit_.set)
+    assert app._closing() is False and quit_.wait(5)
+
+
+@pytest.mark.parametrize(("in_front", "front", "shown"), [(True, False, 0), (True, True, 1), (False, False, 1)])
+def test_a_reminder_is_shown_by_the_icon_with_the_window_in_front_too(
+        webview, tmp_path, monkeypatch, in_front, front, shown) -> None:
+    balloons = []
+
+    def person(up) -> None:
+        app._window.native = object()
+        forms = SimpleNamespace(Form=SimpleNamespace(ActiveForm=app._window.native if in_front else None))
+        monkeypatch.setitem(sys.modules, "System.Windows.Forms", forms)
+        app._tray = SimpleNamespace(ShowBalloonTip=lambda *args: balloons.append(args[1:3]))
+        app._tray_info, app._on_ui = None, lambda action: action()
+        app.notify("Take the pill", front)
+        app._tray = None
+        up.press_close()
+    webview.person = person
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    assert app.run() is True and balloons == [("Mibo", "Take the pill")] * shown
+
+
 # -- with no notification-area icon (macOS, Linux) --------------------------------
 
 @pytest.mark.parametrize("system", ["darwin", "linux"])
@@ -251,6 +326,38 @@ def test_with_no_notifier_or_nothing_that_ends_nothing_is_run(webview, tmp_path,
     app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
     webview.person = lambda shown: (app.notify("x"), shown.press_close())
     assert app.run() is True and notifier.command("Mibo", "x") == []
+
+
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_a_start_at_sign_in_waits_minimized_where_there_is_no_icon(webview, tmp_path, monkeypatch, system) -> None:
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr(winforms, "on_thread", lambda form, action: pytest.fail("WebView2's own resting"))
+    menus = []
+    monkeypatch.setattr(cocoa, "text_menus", lambda: menus.append(webview.window if hasattr(webview, "window") else None))
+
+    def person(shown) -> None:
+        app.frame_seen()
+        shown.events.minimized.fire()
+        assert app.attended() is False
+        # A press on the Dock's icon, or a second start.
+        assert app.show() is True
+        shown.press_close()
+    webview.person = person
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, start_hidden=True)
+    assert app.run() is True and webview.created[1]["minimized"] is True and webview.window.calls == ["restore", "show"]
+    # The page's right-click menu is set before there is a window, on macOS alone.
+    assert menus == ([None] if system == "darwin" else [])
+
+
+@pytest.mark.parametrize(("given", "place"), [
+    ("/Users/me/Desktop/report.docx", "/Users/me/Desktop/report.docx"), (("/home/me/report.docx",), "/home/me/report.docx"),
+    (None, ""), ((), "")])
+def test_the_place_picked_to_save_is_read_whole_on_every_system(tmp_path, webview, given, place) -> None:
+    webview.FileDialog = SimpleNamespace(SAVE=1)
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    # pywebview gives the path alone on macOS, a tuple elsewhere, nothing when cancelled.
+    app._window = SimpleNamespace(create_file_dialog=lambda kind, save_filename: given)
+    assert app.pick_save("report.docx") == place
 
 
 # -- the title bar the page draws on Windows --------------------------------------

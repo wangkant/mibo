@@ -449,6 +449,8 @@ class _Rounds:
         self.in_writing = self.reasked = False
         self.made: dict[str, tuple] = {}
         self.overflowed = False
+        # The seconds the round's last request was given: a whole call's, or what was left of the turn.
+        self.given = agent.llm_timeout_s
         lookups.requests = self
 
     def planned(self) -> context.Budget:
@@ -460,6 +462,8 @@ class _Rounds:
 
     async def run(self, started: float) -> str:
         """Round after round until an answer with no call, or a ceiling of rounds, time or refusals."""
+        import openai  # noqa: PLC0415 heavy
+
         agent, lookups = self.agent, self.lookups
         if lookups.parent is None:
             await agent._before_rounds(self.convo, self.schemas, lookups)
@@ -467,13 +471,19 @@ class _Rounds:
             # Read each round: the set is that of the model that answered the last one.
             limits = guards.limits("mind")
             left = (min(lookups.most, UNBOUNDED_S if limits.within_s is None else lookups.within)
-                    - (time.monotonic() - started - lookups.away()))
+                    - (time.monotonic() - started - lookups.waited()))
             if count >= limits.rounds or left < 5 or lookups.refused():
                 break
             if not await self.fitted():
                 return await self.last_word()
             lookups.doing("write")
-            fits, message = await self.answered(left)
+            try:
+                fits, message = await self.answered(left)
+            except openai.APITimeoutError:
+                # A service silent for a whole call's time has failed; one given less met the turn's own limit.
+                if self.given >= agent.llm_timeout_s or not lookups.activity:
+                    raise
+                break
             if not fits:
                 return await self.last_word()
             reply = await self.taken(message)
@@ -512,11 +522,12 @@ class _Rounds:
     async def asked(self, left: float) -> dict | None:
         agent, lookups, system, model = self.agent, self.lookups, self.system, self.model
         tools = lookups.tools
+        self.given = min(agent.llm_timeout_s, left)
         with purpose("reply"):
             if not self.in_writing and not _written.wanted(agent, model):
                 lookups.sent = (system, tools)
                 message = await agent.models.tool_round(system, self.convo, model, tools,
-                                                        timeout=min(agent.llm_timeout_s, left))
+                                                        timeout=self.given)
                 if message is not None:
                     return message
                 # The model that answered, this one or its backup, has just refused tool calls
@@ -524,8 +535,7 @@ class _Rounds:
                 self.in_writing = True
             # An endpoint without tool calls: the same tools, called in writing (shell/written.py).
             lookups.sent = (_written.system_of(system, tools), None)
-            return await _written.ask(agent, system, self.convo, model, tools,
-                                      timeout=min(agent.llm_timeout_s, left))
+            return await _written.ask(agent, system, self.convo, model, tools, timeout=self.given)
 
     async def reached(self, left: float) -> dict | None:
         """`asked`, and asked again while the service cannot be reached (UNREACHED_S), once the turn has made calls:

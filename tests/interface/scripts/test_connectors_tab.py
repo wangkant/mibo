@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 
 import pytest
 from harness.page import measured
 from harness.wait import until
 
-from mibo.connectors import mcp_market
+from mibo.connectors import mcp_market, mcp_tools
 from mibo.skills import market
 from mibo.text import langs
 
@@ -228,6 +229,34 @@ def test_a_key_being_typed_stays_while_the_connectors_are_asked_for_again(app, b
         p.clock.run_for(2000)
     p.wait_for_function("(row) => !row.isConnected", arg=was)
     assert p.evaluate("(tools) => document.querySelector(tools).contains(document.activeElement)", TOOLS)
+    assert page.errors == []
+
+
+def test_updating_every_connector_goes_on_past_one_that_fails_and_names_it(app, browser, monkeypatch):
+    kinds = {name: {"command": "npx", "args": ["-y", f"{name}-mcp@1.0.0"]} for name in ("tide", "shore")}
+    app.post("/api/mcp", {"add": json.dumps(kinds)})
+    latest = mcp_market._latest_path(app.home)
+    latest.parent.mkdir(parents=True, exist_ok=True)
+    latest.write_text(json.dumps({f"npm:{name}-mcp": {"version": "2.0.0", "at": time.time()} for name in kinds}),
+                      encoding="utf-8")
+    writes = mcp_tools.write_servers
+
+    def written(home, servers, *rest, **named):
+        if "tide" in servers:
+            raise mcp_tools.ToolsError("tools_unknown_server")
+        return writes(home, servers, *rest, **named)
+
+    monkeypatch.setattr(mcp_tools, "write_servers", written)
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, lang="en", settle=False)
+    _connectors(page)
+    p = page.page
+    p.locator(TOOLS).get_by_role("button", name="Update all (2)").click()
+    p.locator(TOOLS).get_by_text("Not updated: tide", exact=True).wait_for()
+    p.locator(TOOLS).get_by_role("button", name="Update all (1)").wait_for()
+    pins = {name: spec["args"][-1] for name, spec in mcp_tools.load_config(app.home)["mcpServers"].items()}
+    assert pins == {"tide": "tide-mcp@1.0.0", "shore": "shore-mcp@2.0.0"}
     assert page.errors == []
 
 

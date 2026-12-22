@@ -304,16 +304,18 @@
     for (const [name, item] of Object.entries(items)) choice(item, name, false, (box) => setGeneral(name, box));
     return items;
   }
-  // Turning background browsing on for every site says the sites' terms first, as a site's own switch does in
-  // Settings › Privacy.
+  // Turning background browsing on says the sites' terms first, for every site or for one, as a site's own switch does
+  // in Settings › Privacy; until the yes the switch stays off.
+  async function agreed(name, box, title) {
+    if (!box.checked || name !== "background") return true;
+    box.checked = false;
+    const sure = await ctx.confirm({ title, text: paI18n.t("setup_privacy.feedWarn"), ok: paI18n.t("setup_privacy.feedYes") });
+    box.checked = Boolean(sure);
+    return box.checked;
+  }
   async function setGeneral(name, box) {
+    if (!(await agreed(name, box, t.backgroundAsk))) return;
     const on = box.checked;
-    if (on && name === "background") {
-      box.checked = false;
-      const sure = await ctx.confirm({ title: t.backgroundAsk, text: paI18n.t("setup_privacy.feedWarn"), ok: paI18n.t("setup_privacy.feedYes") });
-      if (!sure) return;
-      box.checked = true;
-    }
     if (!(await change({ name, on }, null, "signins/general"))) box.checked = !on;
   }
 
@@ -360,6 +362,7 @@
         }
         more.push(source);
         group.append(choice(el("label", "sites-choice"), name, on, async (box) => {
+          if (!(await agreed(name, box, paI18n.t("setup_privacy.feedAsk")))) return;
           if (!(await change({ op: "choose", site: row.site, name, on: box.checked }))) box.checked = !box.checked;
         }, more));
       }

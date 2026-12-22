@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -24,6 +23,7 @@ from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.grants import norm
 from mibo.shell.panel import LIMITS, Shell, set_limits
+from mibo.system import shown as shown_to_them
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
 TURN = re.compile(r"[\w-]{1,64}")
@@ -34,6 +34,16 @@ CMD_KEPT = 4000
 def _batch(payload: dict) -> int:
     value = payload.get("batch")
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+async def _reveal(place: str) -> None:
+    if os.environ.get("SHELL_OPEN_DRY"):
+        return
+    try:
+        await asyncio.to_thread(shown_to_them.reveal, place)
+    except OSError:
+        # The page says that it did not go through.
+        raise ValueError("generic") from None
 
 
 def mount(app, workspace, body) -> None:
@@ -227,7 +237,7 @@ def changes(app, workspace, shell, body) -> None:
 
     @app.post("/api/shell/reveal")
     async def shell_reveal(request: Request):
-        """A changed file shown in its folder in File Explorer, from the fold; the person's own click."""
+        """A changed file shown in its folder in the file manager, from the fold; the person's own click."""
         if not own_page(request):
             return error_response("local_only", 403)
         payload = await body(request)
@@ -241,8 +251,7 @@ def changes(app, workspace, shell, body) -> None:
         place = items[n].get("dest") or items[n]["path"]
         if not os.path.lexists(place):
             return error_response("gone", 404)
-        if not os.environ.get("SHELL_OPEN_DRY"):
-            subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(place)])
+        await _reveal(place)
         return {"ok": True}
 
 
@@ -285,16 +294,15 @@ def made_files(app, shell, body) -> None:
 
     @app.post("/api/shell/made/reveal")
     async def shell_made_reveal(request: Request):
-        """“Show in folder” for a file given where it is, in File Explorer; the person's own click. A library copy
-        has no folder of theirs to show."""
+        """“Show in folder” for a file given where it is, in the file manager; the person's own click. A library
+        copy has no folder of theirs to show."""
         pressed = await made_pressed(request)
         if isinstance(pressed, JSONResponse):
             return pressed
         real, _, kept = pressed[1]
         if kept:
             return error_response("generic", 403)
-        if not os.environ.get("SHELL_OPEN_DRY"):
-            subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(real)])
+        await _reveal(real)
         return {"ok": True}
 
     @app.get("/api/shell/made/picture")

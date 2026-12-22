@@ -10,9 +10,11 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterable
 
+import idna
+
 from mibo import guards
 from mibo.text import secretwords
-from mibo.text.textproc import CJK, CJK_RUN
+from mibo.text.textproc import CJK, CJK_RUN, joins_emoji
 
 # Secrets in outgoing text: refused. Here the keys of services by their prefixes and a bearer token; a password, a
 # PIN, a code, a key or a card number after its word is secretwords.said_secret's, by the words of
@@ -41,6 +43,8 @@ POINTERS = re.compile(r"https?://\S+|www\.\S+|\b[\w.+-]+@[\w-]+\.[\w.]+|(?<![\w@
                       r"\b[a-z0-9-]+\.(?:com|cn|net|org|io|me|cc|xyz|top|ru|link|ly|gl|co)\b(?:/\S*)?|\d{5,}|\d{3}-\d{2}-\d{4}",
                       re.I)
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad]")
+# Greek letters drawn like a Latin one; the others at a word's end (TNFα, Δt) are seen for what they are [own choice].
+GREEK_TWINS = frozenset("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧͿϹοινρκυχϳϲ")
 SECRET_FIELDS = {"password", "payment", "card", "code", "otp", "cvv", "secret"}
 
 CLIMB = re.compile(r"(?:^|[\\/\s\"'])\.\.(?:[\\/\s\"']|$)")
@@ -70,15 +74,27 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _hides(word: str) -> bool:
+    """A word holding an invisible character with no use there; a joiner has one inside an emoji, and between the
+    letters whose script needs it (RFC 5892, appendix A)."""
+    def used(at: int) -> bool:
+        try:
+            return (word[at] == "\u200d" and joins_emoji(word, at)) or idna.valid_contextj(word, at)
+        except ValueError:   # after a character with no name, or in a word past idna's length
+            return False
+    return not all(used(match.start()) for match in INVISIBLE.finditer(word))
+
+
 def _mixed_script(word: str) -> bool:
-    """A word mixing Latin with Cyrillic or Greek letters: a look-alike name."""
-    scripts = set()
-    for ch in word:
-        if ch.isalpha():
-            name = unicodedata.name(ch, "")
-            scripts.add("latin" if name.startswith("LATIN") else "cyrillic" if name.startswith("CYRILLIC")
-                        else "greek" if name.startswith("GREEK") else "other")
-    return "latin" in scripts and bool(scripts & {"cyrillic", "greek"})
+    """A word mixing Latin with Cyrillic letters, or with Greek ones drawn like Latin or standing between Latin ones
+    (pαypal): a look-alike name."""
+    def script(ch: str) -> str:
+        name = unicodedata.name(ch, "")
+        if name.startswith("CYRILLIC") or unicodedata.normalize("NFD", ch)[0] in GREEK_TWINS:
+            return "t"
+        return "l" if name.startswith("LATIN") else "g" if name.startswith("GREEK") else "-"
+    scripts = "".join(map(script, word))
+    return "l" in scripts and ("t" in scripts or re.search("lg+l", scripts) is not None)
 
 
 def _targets(action: dict) -> list[str]:
@@ -285,7 +301,7 @@ def floor(action: dict, kind: str, words: list[str], kept=()):
     targets = _targets(action)
     whole = " ".join([text, str(action.get("where") or ""), *targets, *map(str, action.get("effects") or [])])
     held = None
-    if INVISIBLE.search(whole) or any(_mixed_script(w) for w in re.findall(r"\w+", whole)):
+    if any(map(_hides, whole.split())) or any(map(_mixed_script, re.findall(r"\w+", whole))):
         held = found("hidden_letters")
     if held is None and {str(f).lower() for f in action.get("fields") or []} & SECRET_FIELDS:
         held = found("field")

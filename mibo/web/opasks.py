@@ -5,6 +5,7 @@ their yes. A mixin of operate.Hands: its state is set in Hands.__init__."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import secrets
 from pathlib import Path
 
@@ -83,10 +84,14 @@ class PageAsks:
         never = self._never(card["site"])
         if never:
             return {"turned": never}
-        kept = self.kept.get(act)
+        kept, again = self._answer_to(act)
         if kept is not None and kept.get("yes") and kept.get("costly"):
-            # A yes typed for this costly act after its turn ended (Operating.keep): spent on this one try.
-            return self.kept.pop(act)
+            # A yes typed for this costly act after its turn ended (Operating.keep): spent on this one try, when the
+            # page asks it of the same thing ("Are you sure?" is asked of every row).
+            late = self.kept.pop(act)
+            if late.get("shown") == card.get("shown") or "shown" not in late:
+                return late
+            kept, again = None, True
         if kept is not None:
             return kept
         if review is not None:
@@ -96,7 +101,7 @@ class PageAsks:
                 return {"turned": "the person set the browser to read only, so nothing the page asks is answered OK"}
             if decision == "down":
                 return {"down": passed}
-            if decision in ("go", "turned"):
+            if decision == "turned" or (decision == "go" and not again):
                 self.kept[act] = {"yes": True, "passed": passed} if decision == "go" else {"turned": passed}
                 return self.kept[act]
         try:
@@ -106,7 +111,7 @@ class PageAsks:
         answer = await self.ask(card)
         if answer is not None and not answer.get("waiting") and not (answer.get("yes")
                                                                      and card["kind"] in guards.costly()):
-            self.kept[act] = answer
+            self.kept[act] = {**answer, "step": self._step}
         return answer
 
     async def _answered(self, action: dict, result: dict) -> dict:
@@ -115,9 +120,14 @@ class PageAsks:
         asked, self._asked = self._asked, None
         said = quote(asked["words"]) if asked["words"] else "whether to leave the page"
         text = asked["words"] or (SAID[self.lang]["leave"] if asked["type"] == "beforeunload" else "")
+        pressed = {}
+        if "id" in action:
+            with contextlib.suppress(Exception):
+                pressed = await self.page.facts(int(action["id"]))
         # The page's own question is what the person answers, so it stays in sight (asked.question).
         answer = await self._card(asked["kind"], "", "", text, f"the page's own {asked['type']}",
-                                  review={"text": text, "page_says": asked["words"]}, sends=bool(asked["words"]))
+                                  review={"text": text, "page_says": asked["words"]}, sends=bool(asked["words"]),
+                                  shown=[await self._url(), str(pressed.get("row") or "")])
         if answer and answer.get("turned"):
             return {**result, "status": "declined", "kind": asked["kind"],
                     "line": f"{result.get('line', '')}\n[declined] the page asked {said}; it was answered Cancel. "
@@ -217,6 +227,12 @@ class PageAsks:
             yes = bool(answer and answer.get("yes"))
             await asyncio.to_thread(want["answer"], yes)
             self.confirmed = self.confirmed or yes
+            if answer and answer.get("waiting"):
+                # Dropped with the call: a later yes goes to the same file saved again.
+                self._turned = {"status": "waiting", "kind": "download", "result": answer["waiting"]}
+                lines.append(f"[waiting] the page wanted to save {name}{size}; the person has not answered yet, so it "
+                             f"was not saved. On their yes, start the download again")
+                continue
             lines.append(f"[download] {name}{size}: the person said yes on a card; it is saved as {want['path']}"
                          if yes else f"[declined] the page wanted to save {name}{size}; {answer['turned']}"
                          if answer and answer.get("turned") else

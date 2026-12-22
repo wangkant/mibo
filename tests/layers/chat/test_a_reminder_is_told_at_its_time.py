@@ -1,18 +1,24 @@
 """A reminder is told at its time: the pet's line and the system's notification come when it is due, whoever holds
 the main chat then (a turn of the person's, an agent's assignment, a run waiting on a question), and its line goes
-into the chat once the chat is free, once. A notification that fails keeps no line from the chat; the app closed
-while the line waits, the next start says the line and does not notify again. A task's run under way, or another
-reminder whose line waits, holds back no reminder."""
+into the chat once the chat is free, once. It is notified with the app window in front too, where its line may not be
+seen for long. A notification that fails keeps no line from the chat; the app closed while the line waits, the next
+start says the line and does not notify again. A task's run under way, or another reminder whose line waits, holds
+back no reminder. A task deleted, paused, undone or moved to another time while its run waits for the chat is not run
+then."""
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import json
+import threading
 from datetime import datetime
 from types import SimpleNamespace
 
+import pytest
 from harness.clock import Clock
-from harness.wait import until_async
+from harness.model import call, held, say
+from harness.wait import until, until_async
 
 from mibo.engine import schedule as sd
 from mibo.panels.schedule import Board
@@ -36,7 +42,7 @@ def board(runtime, saved: list, told: list, notify=None) -> Board:
                                  chat_entries=lambda items: [{"role": "assistant", "text": i["text"]} for i in items]))
     made.app = SimpleNamespace(state=SimpleNamespace(remarks=SimpleNamespace(pending=None)))
     made.said = lambda: told.append("pet")
-    made.notify = notify or told.append
+    made.notify = notify or (lambda words, front=False: told.append(words))
     return made
 
 
@@ -68,7 +74,7 @@ async def test_a_reminder_due_while_the_chat_is_held_is_notified_then_and_said_o
 async def test_a_reminder_whose_notification_fails_is_still_said_in_the_chat(tmp_path, monkeypatch):
     clock, saved, told = Clock(monkeypatch, NOW), [], []
 
-    def notify(words: str) -> None:
+    def notify(words: str, front: bool) -> None:
         raise OSError("no notification could be shown")
     made = board(tmp_path, saved, told, notify)
     made.make(DRINK, "settings", NOW)
@@ -199,3 +205,158 @@ async def test_two_tasks_due_together_run_one_after_the_other(tmp_path, monkeypa
         made.wake.set()
         await until_async(lambda: len(saved) == 2, step=0.01, what="both runs")
     assert under_way == ids and [line["text"] for line in saved] == ids
+
+
+async def test_a_reminder_is_notified_with_the_window_in_front_too_and_a_tasks_result_is_not(tmp_path, monkeypatch):
+    clock, notified = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, [], [], lambda words, front=False: notified.append((words, front)))
+
+    async def reply(conversation, parts, run):
+        return [{"type": "text", "text": "Nothing new."}]
+    made.ws.character = SimpleNamespace(reply=reply)
+    made.make(DRINK, "settings", NOW)
+    made.make(DIGEST, "settings", NOW)
+    clock.move(90 * 60)
+    for _ in range(2):
+        await made.run(made._due(clock.now), clock.now)
+    assert sorted(notified) == [("Nothing new.", False), (DRINK["request"], True)]
+
+
+def test_the_page_hands_a_reminder_to_its_window_as_one_to_show_in_front(app):
+    told = []
+    app.app.state.window = SimpleNamespace(notify=lambda *args: told.append(args), pet_look=lambda: None)
+    app.workspace.schedule._tell("Take the pill", front=True)
+    app.workspace.schedule._tell("Nothing new.")
+    assert told == [("Take the pill", True), ("Nothing new.", False)]
+
+
+async def _changed_while_its_run_waits(made: Board, clock: Clock, fields: dict, change) -> tuple[dict, list]:
+    """A task whose time comes while a reply holds the chat, and what that reply does to it (`change`): the task and
+    the runs that reached the model once the chat was free."""
+    asked = []
+
+    async def reply(conversation, parts, run):
+        asked.append(run["id"])
+        return [{"type": "text", "text": "Posted."}]
+    made.ws.character = SimpleNamespace(reply=reply)
+    task = made.make(fields, "settings", NOW)
+    clock.move(90 * 60)
+    async with made.ws._chat_lock:
+        waiting = asyncio.ensure_future(made.run(made._due(clock.now), clock.now))
+        await until_async(lambda: "running" in task, step=0.01, what="the run waiting for the chat")
+        change(task)
+    await waiting
+    return task, asked
+
+
+@pytest.mark.parametrize("action", ["delete", "pause"])
+async def test_a_task_deleted_or_paused_while_its_run_waits_for_the_chat_is_not_run(tmp_path, monkeypatch, action):
+    clock, saved, told = Clock(monkeypatch, NOW), [], []
+    made = board(tmp_path, saved, told)
+    task, asked = await _changed_while_its_run_waits(
+        made, clock, DIGEST, lambda task: made.change(task["id"], action, {}, clock.now))
+    assert (asked, saved, told, task["runs"]) == ([], [], [], []) and made.running is None
+    # Nor at the next start, as a time the app closed on.
+    started = board(tmp_path, [], [])
+    assert started.recover(clock.now) == [] and started._due(clock.now) is None
+
+
+async def test_a_task_that_acts_and_is_rewritten_while_its_run_waits_is_an_offer_and_not_run(tmp_path, monkeypatch):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved, [])
+
+    def rewritten(task: dict) -> None:
+        task["acts"] = ["browser"]
+        made.change(task["id"], "update", {"request": "Post the news"}, clock.now)
+    task, asked = await _changed_while_its_run_waits(made, clock, DIGEST, rewritten)
+    assert task["offer"] and asked == [] and saved == []
+
+
+async def test_a_run_they_pressed_for_that_is_not_taken_up_yet_goes_with_the_pause(tmp_path, monkeypatch):
+    clock = Clock(monkeypatch, NOW)
+    made = board(tmp_path, [], [])
+    task = made.make(DIGEST, "settings", NOW)
+    made.run_now(task["id"])
+    made.change(task["id"], "pause", {}, NOW)
+    assert made._due(clock.now) is None
+
+
+async def test_a_task_undone_while_its_run_waits_is_not_run_and_a_deletion_undone_brings_no_run_back(tmp_path, monkeypatch):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved, [])
+
+    def undone(task: dict) -> None:
+        # As a task a reply made: its Undo takes it away.
+        made.before[task["id"]] = None
+        made.take_back(task["id"])
+    _task, asked = await _changed_while_its_run_waits(made, clock, DIGEST, undone)
+    assert asked == [] and made.store.tasks == []
+
+    def deleted_and_undone(task: dict) -> None:
+        made.before[task["id"]] = copy.deepcopy(task)
+        made.change(task["id"], "delete", {}, clock.now)
+        made.take_back(task["id"])
+    clock.move(-90 * 60)
+    _task, asked = await _changed_while_its_run_waits(made, clock, DIGEST, deleted_and_undone)
+    assert asked == [] and saved == []
+    started = board(tmp_path, [], [])
+    assert started.recover(clock.now) == [] and started._due(clock.now) is None
+    (back,) = started.store.tasks
+    assert back["active"] and back["next"] > clock.now and "running" not in back
+
+
+async def test_a_one_time_task_renamed_while_its_run_waits_is_run(tmp_path, monkeypatch):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved, [])
+    task, asked = await _changed_while_its_run_waits(
+        made, clock, {**DIGEST, "rule": DRINK["rule"]},
+        lambda task: made.change(task["id"], "update", {"title": "Morning news"}, clock.now))
+    assert asked == [task["id"]] and [line["text"] for line in saved] == ["Posted."]
+    assert not task["active"] and [run["state"] for run in task["runs"]] == ["done"]
+
+
+@pytest.mark.parametrize("rule", [DIGEST["rule"], DRINK["rule"]])
+async def test_a_task_moved_to_another_time_while_its_run_waits_runs_at_the_new_time_alone(tmp_path, monkeypatch, rule):
+    clock, saved = Clock(monkeypatch, NOW), []
+    made = board(tmp_path, saved, [])
+    later = {"repeat": rule["repeat"], "time": "12:00"} if rule["repeat"] != "once" else {"repeat": "once", "in": 60}
+    task, asked = await _changed_while_its_run_waits(
+        made, clock, {**DIGEST, "rule": rule}, lambda task: made.change(task["id"], "update", {"rule": later}, clock.now))
+    assert asked == [] and saved == [] and task["active"] and made._due(clock.now) is None
+    clock.move(task["next"] - clock.now)
+    await made.run(made._due(clock.now), clock.now)
+    assert asked == [task["id"]] and len(saved) == 1
+
+
+async def test_a_run_they_pressed_for_goes_ahead_when_the_task_is_moved_to_another_time(tmp_path, monkeypatch):
+    clock = Clock(monkeypatch, NOW)
+    made = board(tmp_path, [], [])
+
+    def pressed(task: dict) -> None:
+        task["running"]["by"] = "hand"
+        made.change(task["id"], "update", {"rule": {"repeat": "daily", "time": "23:00"}}, clock.now)
+    task, asked = await _changed_while_its_run_waits(made, clock, DIGEST, pressed)
+    assert asked == [task["id"]]
+
+
+def test_a_task_the_chat_deletes_as_its_time_comes_is_deleted_and_not_run(app):
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": DIGEST}).json()["tasks"]
+    board, gate, answered = app.workspace.schedule, threading.Event(), []
+    app.model.script(held(gate, call("schedule_edit", id=task["id"], action="delete")), say("It is deleted."))
+    sent = threading.Thread(target=lambda: answered.append(app.post("/api/chat", {
+        "text": "No news in the morning any more", "chat": "main", "attachments": []}).json()))
+    sent.start()
+    try:
+        until(lambda: app.model.asked(), 10, 0.02, "the reply under way")
+        app.post("/api/schedule", {"action": "run", "id": task["id"]})
+        until(lambda: "running" in board.store.tasks[0], 10, 0.02, "the run waiting for the chat")
+    finally:
+        gate.set()
+        sent.join(30)
+    until(lambda: board.work is None, 10, 0.02, "the run let go")
+    assert answered[0]["reply"] == "It is deleted." and app.get("/api/schedule").json()["tasks"] == []
+    # The reply's two rounds and no run's; its deletion undone brings back the task, not the run.
+    assert len(app.model.asked()) == 2
+    app.post("/api/schedule/undo", {"id": task["id"]})
+    (back,) = board.store.tasks
+    assert back["active"] and "running" not in back and back["runs"] == []

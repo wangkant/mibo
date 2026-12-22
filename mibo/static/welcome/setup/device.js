@@ -5,6 +5,8 @@
 // (/api/quiet/settings), suggesting the next message after each reply (/api/suggest/settings), and backing up, restoring and resetting the home (/api/desk/data,
 // backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
+  // On a Mac the app starts at sign-in in the Dock (window/app.py).
+  const MAC = /Macintosh/.test(navigator.userAgent);
 
   window.paSetup.part("device", (kit) => {
     const { el } = kit;
@@ -26,7 +28,7 @@
 
     // ---- Start at sign-in.
     function buildStart() {
-      const { row, box: on, about } = kit.switchRow("start", t.startTitle, t.startText, (node) => setStart(node.checked));
+      const { row, box: on, about } = kit.switchRow("start", t.startTitle, MAC ? t.startTextMac : t.startText, (node) => setStart(node.checked));
       row.hidden = true;
       const other = el("div", "setup-option-other");
       other.hidden = true;
@@ -47,7 +49,7 @@
       mine.disabled = saving;
     }
 
-    // Read each time Settings opens: the first run may have changed it since.
+    // Read each time Settings opens: the character may have changed it since.
     async function loadStart() {
       if (start.saving) return;
       try {

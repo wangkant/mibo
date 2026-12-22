@@ -45,10 +45,12 @@
       meter.setAttribute("aria-valuemax", "100");
       const detail = el("p", "setup-option-text");
       const command = el("code", "setup-command");
+      const keys = el("p", "setup-option-text", t.macKeys);
+      keys.hidden = true;
       const notes = kit.link(t.notes, "", true);
       const error = kit.errorLine();
-      about.after(meter, detail, command, notes, error);
-      return { row, about, meter, detail, command, notes, go, check, error };
+      about.after(meter, detail, command, keys, notes, error);
+      return { row, about, meter, detail, command, keys, notes, go, check, error };
     }
 
     // The licences of the software this copy carries, read the first time the fold opens. The text comes through
@@ -103,6 +105,7 @@
       up.detail.hidden = !up.detail.textContent;
       up.command.textContent = offer ? info.command : "";
       up.command.hidden = !up.command.textContent;
+      up.keys.hidden = info.how !== "macos";
       // The release page: its notes, or the installer by hand when the update did not go through.
       const failedJob = job?.state === "failed";
       const page = found?.url || (info.updated && !info.updated.ok ? info.updated.url : "");

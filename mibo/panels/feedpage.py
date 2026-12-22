@@ -1,5 +1,5 @@
-"""The feed's routes: the finds kept for the person, the pet's card, the first run's topics,
-platforms and sample finds, the person's reactions and their undo, and the situation table's view (feed/reactions.py holds
+"""The feed's routes: the finds kept for the person, the pet's card, the topics and platforms they
+named, the person's reactions and their undo, and the situation table's view (feed/reactions.py holds
 the events and the ranking)."""
 from __future__ import annotations
 
@@ -13,14 +13,10 @@ from mibo.feed import taste as model
 from mibo.store import situation
 from mibo.store.appfiles import save_app_settings
 from mibo.system import activity
-from mibo.text import langs
 
 ERRORS: frozenset[str] = frozenset({"feed_action", "feed_topics", "feed_platforms", "feed_no_source",
                                     "situation_invalid", "feed_format"})
 PLAY_MAX_S = 24 * 3600
-# How long the first run's round of sample finds waits for a sources round still out (onboard.js says so while
-# it waits).
-FIRST_WAIT_S = 30
 
 
 class Feed:
@@ -88,18 +84,11 @@ class Feed:
         situation.set_value(self.ws.runtime(), name, payload.get("value"))
         return self.situation()
 
-    def first(self) -> dict:
+    def interests(self) -> dict:
+        """The topics and platforms chosen, and whether the person agreed that a chosen platform read only signed in
+        is read (feed.agreed)."""
         runtime = self.ws.runtime()
-        return {"items": feed.first_round(self.ws.library(), self._events(), life.clock(), feed.load_topics(runtime),
-                                          feed.load_platforms(runtime))}
-
-    def interests(self, lang: str) -> dict:
-        """The topics and platforms chosen, those offered in `lang` (platformsOffered: feed.offered_platforms), and
-        whether the person agreed that a chosen platform read only signed in is read (feed.agreed)."""
-        runtime = self.ws.runtime()
-        lang = langs.normalize(lang) or langs.normalize(self.ws.config().get("AGENT_LANG")) or "en"
-        return {"topics": feed.load_topics(runtime), "suggested": feed.suggested(lang),
-                "platforms": feed.load_platforms(runtime), "platformsOffered": feed.offered_platforms(runtime, lang),
+        return {"topics": feed.load_topics(runtime), "platforms": feed.load_platforms(runtime),
                 "agreed": feed.agreed(runtime)}
 
     def choose(self, payload: dict) -> dict:
@@ -114,7 +103,7 @@ class Feed:
         feed.keep_topics(runtime, topics)
         if chosen is not None or agree:
             feed.keep_platforms(runtime, feed.load_platforms(runtime) if chosen is None else chosen)
-        return self.interests(payload.get("lang") or "")
+        return self.interests()
 
     async def react(self, payload: dict) -> dict:
         action = payload.get("action")
@@ -202,16 +191,6 @@ def mount(app, workspace, body) -> None:
     async def feed_next(now: bool = False):
         return await panel.next(now)
 
-    # The first run's round of sample finds, shown one at a time. On a fresh install the library is still
-    # empty, or holds only the first round's language defaults, when the topics are chosen: while a sources
-    # round is out (one was asked for as the topics were saved) its finds are waited for, FIRST_WAIT_S at most.
-    @app.get("/api/feed/first")
-    async def feed_first():
-        started = life.clock()
-        while app.state.sources.busy and life.clock() - started < FIRST_WAIT_S:
-            await asyncio.sleep(1)
-        return await asyncio.to_thread(panel.first)
-
     # The situation table's view and the person's corrections (see `situation`).
     @app.get("/api/situation")
     async def situation_view():
@@ -260,13 +239,12 @@ def mount(app, workspace, body) -> None:
         return workspace.chooser.line(id)
 
     @app.get("/api/feed/interests")
-    async def feed_interests(lang: str = ""):
-        return await asyncio.to_thread(panel.interests, lang)
+    async def feed_interests():
+        return await asyncio.to_thread(panel.interests)
 
     @app.post("/api/feed/interests")
     async def feed_interests_choose(request: Request):
         chosen = await asyncio.to_thread(panel.choose, await body(request))
-        # The sources go out for the topics at once, not at the next half hour: the first run's finds and
-        # the first day's cards come from this round (catalog.pulls weighs the sources by the topics).
+        # The sources go out for the topics at once, not at the next half hour (catalog.pulls weighs them by the topics).
         app.state.sources.ask(even_if_running=True)
         return chosen

@@ -16,7 +16,7 @@ Names change, contents never.
    final ones.
 5. Report how many were renamed from the tool's result.
 
-Many hundreds of files may go in one use_computer command instead, without -Force, for example
+Where you have use_computer, many hundreds of files may go in one command instead, without -Force, for example
 `Get-ChildItem -Filter *.jpg | Rename-Item -NewName { 'trip_' + $_.Name }`. Its new names are made as it runs, so
 the Undo button under the reply cannot take them back: say so before running it, and prefer move_files when they may want to undo.
 Report the errors in its output as the files left unrenamed.

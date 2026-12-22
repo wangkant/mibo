@@ -155,7 +155,8 @@
     "renameChat": "Rename chat",
     "now": {
       "answering": "Replying to a message",
-      "home": "At home"
+      "home": "Ready",
+      "noModel": "No model connected"
     },
     "privateChat": "Temporary chat"
   },
@@ -523,24 +524,29 @@
     "placeholderEmpty": "Message {name}…",
     "send": "Send",
     "greet": {
-      "night": "Up late? What's on your mind?",
-      "morning": "Good morning. What's on your mind?",
-      "noon": "Good afternoon. What's on your mind?",
-      "afternoon": "Good afternoon. What's on your mind?",
-      "evening": "Good evening. What's on your mind?"
+      "night": "Good evening. What would you like done?",
+      "morning": "Good morning. What would you like done?",
+      "noon": "Good afternoon. What would you like done?",
+      "afternoon": "Good afternoon. What would you like done?",
+      "evening": "Good evening. What would you like done?"
     },
-    "emptyMain": "Besides chatting, {name} can sort your files, look things up and set reminders.",
+    "emptyMain": "Payments and permanent deletions always require your approval.",
+    "noTools": "This model does not support tool calling. It can chat and answer from web searches; files, browser use, computer use and scheduled tasks require another model.",
+    "ideaNames": [
+      "Files",
+      "Web",
+      "Schedules"
+    ],
     "ideas": [
-      "List what's in my Downloads folder by type",
-      "Remind me at 8 tomorrow morning to take an umbrella"
+      "Show which files take up the most space in my Downloads folder",
+      "Find today's main technology news and link to the sources",
+      "Every morning at 8, summarize the latest news for me"
     ],
     "ideasPlain": [
       "Just chat with me for a bit",
       "Help me sort out tomorrow",
       "I have a question for you"
     ],
-    "offTitle": "No model connected yet",
-    "offText": "Add an API key to start chatting with {name}.",
     "unreachable": "The model provider cannot be reached. Try again later, or test the connection in Settings.",
     "settings": "Open settings",
     "retry": "Send again",
@@ -654,6 +660,20 @@
   "compact": {
     "full": "Open in the main window",
     "away": "Hide"
+  },
+  "start_screen": {
+    "title": "Connect a model to start",
+    "text": "{name} uses an AI model of your choice to work with your files, the web and schedules on this device. Payments and permanent deletions always require your approval.",
+    "signinNote": "Uses OpenRouter's free models: 50 requests a day until you have purchased 10 credits. One task can use several requests. Some free providers retain the data they receive.",
+    "wayKey": "Use an API key",
+    "wayLocal": "Use a model on this device",
+    "useLocal": "Use {model} with {name}",
+    "useEnv": "Use the API key in {variable}",
+    "offline": "This device is offline. Connect to the internet, or start Ollama or LM Studio to use a model on this device.",
+    "tasks": "First task (optional)",
+    "tasksHelp": "Placed in the message box after the connection. Files and schedules require a model that supports tool calling.",
+    "connected": "Connected to {name}.",
+    "dockText": "No model is connected. Earlier messages remain readable."
   },
   "reasons": {
     "chip": {
@@ -813,90 +833,6 @@
       "recent": "Recent messages"
     }
   },
-  "onboard": {
-    "steps": [
-      "Language",
-      "Character",
-      "Model",
-      "Interests",
-      "You"
-    ],
-    "skip": "Skip this",
-    "back": "Back",
-    "next": "Next",
-    "finish": "Done",
-    "saying": [
-      "Hi! Pick a language first. It's the one I'll talk to you in.",
-      "Here we are. Pick the one who keeps you company; you can switch later in settings.",
-      "I need a model to chat with. It uses your own key, kept on this computer only.",
-      "Tell me what you like to read and watch, and I'll pick with that in mind.",
-      "Last thing: tell me a little about you. Or skip it, and we'll get started."
-    ],
-    "sayingNoModel": "One last look: this is how I read where you are. Change it if it's wrong.",
-    "bye": "All set. Let's continue in the chat.",
-    "langHint": "The character uses this language with you and prioritizes content written in it.",
-    "later": {
-      "2": "You can set this up later in Settings. Chatting is unavailable until a model is connected.",
-      "3": "Optional. Recommendations adapt to what you open."
-    },
-    "connected": "Connected",
-    "change": "Change",
-    "addTopic": "Add your own, like photography or coffee",
-    "add": "Add",
-    "chosenTopics_zero": "None yet",
-    "chosenTopics_other": "{count} picked",
-    "connectLater": "To prepare recommendations, the character reads public sources in the background and sends titles and excerpts to the model you chose.",
-    "findsSaying": "I've found a few things already. Let's see which ones are for you.",
-    "findsLooking": "I'm looking for things on the topics you picked. One moment.",
-    "findsWait": "This takes up to 30 seconds.",
-    "video": "Video",
-    "want": "Want to see",
-    "notWant": "Not for me",
-    "whereHint": "Used to choose which sites to browse and which content languages to include.",
-    "reads": "reads {names}",
-    "platform": {
-      "up": "reachable",
-      "down": "unreachable",
-      "unknown": "not checked yet"
-    },
-    "tellLabel": "Tell {name} what you like and what you're busy with lately",
-    "tellPlaceholder": "For example: learning to cook lately, into sci-fi and documentaries, hiking most weekends.",
-    "tell": "Tell {name}",
-    "telling": "{name} is reading…",
-    "told": "Noted",
-    "toldLater": "Saved. It will be used at the next memory consolidation.",
-    "tellAgain": "Edit",
-    "heard": "Got it, thanks for telling me!",
-    "tellLater": "Once a model is connected, you can add this in the chat.",
-    "it": "it",
-    "errors": {
-      "profile_invalid": "Write between 1 and 1000 characters.",
-      "busy": "The last step is still running. Try again in a moment.",
-      "offline": "Cannot connect to Mibo. Make sure it is running.",
-      "generic": "Something went wrong. Try again.",
-      "finish": "Your choices could not be saved. Try again."
-    },
-    "platforms": {
-      "bilibili": "Bilibili",
-      "youtube": "YouTube"
-    },
-    "platformsHead": "Platforms you use",
-    "platformsMore": "More",
-    "platformLocked": "Requires sign-in",
-    "platformsSignin": "For platforms with a lock, your own feed is read after you sign in to them in the built-in browser. Consent is requested once, when you select the first one.",
-    "feedNotice": {
-      "title": "Read your own feed on these platforms?",
-      "text": "After you sign in to a locked platform in the built-in browser, the character reads your feed there in the background and recommends items from it. It only reads: it never posts, likes or takes any other action there, reads at most 24 times a day, and stops at any human verification.",
-      "warn": "These sites' terms may forbid automated reading, and your account may be asked to verify or be limited.",
-      "stop": "To stop, turn it off for the site under Settings › Connections, or tell the character.",
-      "agree": "Agree",
-      "decline": "Not now"
-    },
-    "connectNext": "Connect and continue",
-    "connectSkip": "Connect later",
-    "saveFinish": "Save and finish",
-    "dontSave": "Don't save"
-  },
   "petbox": {
     "shut": "Close",
     "pictures_one": "{count} image",
@@ -953,6 +889,7 @@
     "computer": "Computer use",
     "computerHint": "Through other programs or commands",
     "find": "Get a recommendation",
+    "findHint": "From sources read in the background",
     "back": "Back",
     "remove": "Remove {what}",
     "noFind": "No new recommendations. Try again later.",
@@ -1071,6 +1008,7 @@
     },
     "items": {
       "recsKept": "Save recommendations",
+      "topics": "Topics",
       "platforms": "Platforms",
       "readable": "Languages you read",
       "memoryOn": "Reference saved memories",
@@ -1142,7 +1080,8 @@
       "update_badsig": "This release's signature is not valid, so nothing was installed.",
       "update_blocked": "Windows protection (Smart App Control or antivirus) blocked the installer. Nothing changed: download the installer from the release page and run it, or allow it in Windows Security.",
       "update_failed": "The installer could not be started. Nothing changed: download it from the release page."
-    }
+    },
+    "macKeys": "After an update, macOS may ask whether Mibo can use its saved API keys. Enter your login password and select “Always Allow”."
   },
   "setup_device": {
     "startTitle": "Start at sign-in",
@@ -1236,7 +1175,8 @@
       "background_unavailable": "The notification-area icon is not available here.",
       "pet_unavailable": "This can be changed only on the device running Mibo.",
       "quiet_invalid": "The switch was not changed. Refresh and try again."
-    }
+    },
+    "startTextMac": "Mibo starts minimized in the Dock when you sign in to this device."
   },
   "setup_language": {
     "errors": {
@@ -1314,7 +1254,7 @@
     "cancel": "Cancel",
     "localRunning": "{name} is running on this device. No API key is required, and chats stay on this device.",
     "localModel": "Model",
-    "localMissing": "{name} is not running. Start {name}, then check again.",
+    "localMissing": "{name} is not running or has no model installed. Install a model, start {name}, then check again.",
     "localRetry": "Check again",
     "localGet": "Download {name}",
     "advanced": "Advanced",
@@ -1420,7 +1360,7 @@
       },
       "openrouter": {
         "name": "OpenRouter",
-        "sub": "Free models"
+        "sub": ""
       },
       "openai": {
         "name": "OpenAI",
@@ -1558,7 +1498,9 @@
     },
     "recordFold": "Activity log",
     "recordCommands": "Commands and files",
-    "recordPrograms": "Other programs"
+    "recordPrograms": "Other programs",
+    "onlyWindows": "Commands, control of other programs and the built-in browser are available on Windows only.",
+    "recordFiles": "Files"
   },
   "setup_programs": {
     "pictures": "Screenshot-based control",
@@ -1700,7 +1642,8 @@
       "folder_wide": "That folder is too broad (it contains the user folder or system folders). Choose a subfolder.",
       "hardening_cancelled": "Administrator approval was declined. Nothing changed.",
       "hardening_failed": "The enhanced sandbox could not be enabled or disabled. Try again."
-    }
+    },
+    "logNoneFiles": "No file operations yet."
   },
   "setup_skills": {
     "hint": "A skill is a package of instructions for a specific type of task. The character loads a skill only when your request matches it and uses only the capabilities it already has; a skill grants no permissions.",
@@ -1997,7 +1940,9 @@
       "market_unlicensed": "It states no license; it installs only after you confirm.",
       "market_gone": "The catalog no longer lists it."
     },
-    "listSep": ", "
+    "listSep": ", ",
+    "updatesFailed": "Not updated:",
+    "noCommand": "Scripts and commands run on Windows only, not on this device"
   },
   "setup_tools": {
     "hint": "Connectors (MCP servers) give the character more tools, such as looking up maps, reading documents or managing tasks. By default, each call requires approval on a card in the chat; what a tool returns is treated as untrusted external content, never as your instructions.",
@@ -2233,7 +2178,8 @@
       "file_too_large": "The file is too large."
     },
     "fieldNeed": "{name} ({need})",
-    "sentenceSep": " "
+    "sentenceSep": " ",
+    "updatesFailed": "Not updated: {names}"
   },
   "sites": {
     "title": "Signed-in sites",
@@ -2413,13 +2359,15 @@
     "inWindow": "Mibo {version}\n\n  {url}\n\nClose the Mibo window to stop.",
     "inTerminal": "Mibo {version}\n\n  {url}\n\nKeep this window open. Press Ctrl+C to stop.",
     "noWindow": "No window was opened, so the page opened in your browser.",
-    "update": "Mibo {version} is available: {url}. See Settings › About to update this installation."
+    "update": "Mibo {version} is available: {url}. See Settings › About to update this installation.",
+    "backgroundMac": "start minimized in the Dock",
+    "keysRefused": "Mibo could not read its saved API keys because access to them was not allowed. Open Mibo again and allow access; on macOS, select “Always Allow”."
   },
   "tray": {
     "open": "Open Mibo",
     "quit": "Quit",
     "pet": "Show desktop pet",
-    "still": "Mibo is still running in the background, and the character continues to reply.",
+    "still": "Mibo is still running here, so reminders and scheduled tasks run on time. Quit it from this icon.",
     "ends": "Scheduled tasks and reminders run only while Mibo is open.",
     "settings": "Settings",
     "bring": "Get a recommendation now",
@@ -3234,7 +3182,8 @@
       "write": "Allow Mibo to create and organize files in {name}?",
       "read": "Allow Mibo to read the files in {name}?",
       "note": "Deleting files, paying and changing an account still require separate approval. You can change this in {settings} › {page}.",
-      "mode": "This also sets “{setting}” to “{value}”."
+      "mode": "This also sets “{setting}” to “{value}”.",
+      "turnOnFiles": "Allow Mibo to work with the files on this device?"
     },
     "readOnly": "Read-only mode: nothing was changed",
     "cardEdit": "Change the text of {name}",
@@ -3255,6 +3204,11 @@
       "secrets": "Reading saved passwords, browser profiles, key files, other programs' data, or Mibo's API key and permission settings",
       "hidden": "Obfuscated or encoded commands, and running downloaded code",
       "power": "Shutting down, restarting or signing out"
+    },
+    "bin": {
+      "win32": "Recycle Bin",
+      "darwin": "Trash",
+      "linux": "Trash"
     }
   },
   "memory": {

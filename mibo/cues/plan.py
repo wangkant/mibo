@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-# The README top picture's pointer, and its lighter line for rings, outlines and the band (tools/readme_hero.py).
+# The pointer, and its lighter line for rings, outlines and the band.
 POINTER = (0x2F, 0x6F, 0xD8)
 LINE = (0x4F, 0x8E, 0xF7)
 GLOW = (0x9C, 0xC8, 0xFF)
@@ -59,7 +59,7 @@ class Sprite:
 
 
 def ease(t: float) -> float:
-    """cubic-bezier(.45, 0, .2, 1), the README picture's curve for the pointer: y at time t."""
+    """cubic-bezier(.45, 0, .2, 1), the pointer's curve: y at time t."""
     t = min(1.0, max(0.0, t))
     x1, y1, x2, y2 = 0.45, 0.0, 0.2, 1.0
     u = t
@@ -79,7 +79,7 @@ def glide_s(dist: float, scale: float = 1.0) -> float:
 
 def rest(x: float, y: float, box: tuple, scale: float = 1.0) -> tuple[float, float]:
     """Where the pointer comes to rest for a press at (x, y) on a control: toward the control's right and a little
-    low, past its words, as the README picture's pointer lands; never off the control, and never left of the press."""
+    low, past its words; never off the control, and never left of the press."""
     bx, by, wide, high = box[:4]
     return max(x, bx + wide - max(REST_IN * scale, min(0.2 * wide, 2.6 * REST_IN * scale))), max(y, by + 0.6 * high)
 

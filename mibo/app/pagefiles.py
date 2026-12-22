@@ -7,7 +7,7 @@ import functools
 import json
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from mibo.app.workspace import Workspace
 from mibo.config import setup_wizard as sw
@@ -53,8 +53,8 @@ def _stamp(lang: str) -> tuple[int, int]:
 
 def locale_script(lang: str) -> bytes:
     """/locale.js for `lang`: its catalog, English's and the language menu (langs.NAMES), built again only when a
-    catalog file changes, so a developer's edit shows on reload."""
-    stamp = (_stamp(lang), _stamp("en"))
+    catalog file (a developer's edit shows on reload) or the name for the Recycle Bin (i18n.bin_name) changes."""
+    stamp = (_stamp(lang), _stamp("en"), i18n.bin_name(lang), i18n.bin_name("en"))
     kept = _locale_scripts.get(lang)
     if kept is None or kept[0] != stamp:
         data = json.dumps([lang, i18n.read_catalog(lang), i18n.read_catalog("en"), list(langs.NAMES.items())],
@@ -95,7 +95,7 @@ def _mount_pages(app: FastAPI, workspace: Workspace) -> None:
         # A language's catalog, for a page that changes to it.
         if name.removesuffix(".json") not in langs.CODES or not name.endswith(".json"):
             raise HTTPException(404)
-        return FileResponse(i18n.LOCALES / name, media_type="application/json")
+        return JSONResponse(await asyncio.to_thread(i18n.read_catalog, name.removesuffix(".json")))
 
     @app.get("/health")
     async def health():

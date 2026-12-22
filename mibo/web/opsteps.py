@@ -277,16 +277,20 @@ class Steps:
         card = {"id": secrets.token_urlsafe(8), "kind": "leave", "site": site, "url": await self._url(), "button": "",
                 "to": "", "text": clip(url, 300), "label": "", "skippable": False,
                 "why": "going to a site that is not one of this run's and that the person did not name",
-                "act": ("go", "leave", site)}
-        kept = self.kept.get(card["act"])
+                "act": ("go", "leave", site), "shown": [url]}
+        kept, again = self._answer_to(card["act"])
         if kept is not None and not kept.get("yes"):
             return {"status": "declined", "kind": "leave",
                     "line": f"[declined] the person said no to going to {site} before in this turn; nothing was opened"}
         if kept is not None and not kept.get("costly") and self.allowed.decision(site) != "ask":
             return None
+        if kept is not None and "step" not in kept and kept.get("shown") == card["shown"]:
+            # A yes typed after its turn ended (Operating.keep): spent on this one address.
+            del self.kept[card["act"]]
+            return None
         decision, passed, read = await self._decided("leave", site, {**leaving(url), "facts": list(facts)})
         costly_read(card, read)
-        if decision == "go":
+        if decision == "go" and not again:
             return None
         if decision == "turned":
             return {"status": "declined", "kind": card["kind"],
@@ -305,7 +309,8 @@ class Steps:
         if answer.get("waiting"):
             return {"status": "waiting", "kind": card["kind"], "result": answer["waiting"],
                     "line": f"[waiting] the card for going to {site} waits for the person's answer; nothing was opened"}
-        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly()}
+        self.kept[card["act"]] = {"yes": bool(answer.get("yes")), "costly": card["kind"] in guards.costly(),
+                                  "step": self._step}
         if not answer.get("yes"):
             return {"status": "declined", "kind": card["kind"],
                     "line": f"[declined] the person said no to going to {site}; nothing was opened"}

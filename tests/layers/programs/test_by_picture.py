@@ -298,3 +298,66 @@ def test_a_send_in_a_program_is_asked_as_the_cost_the_reviewer_read_or_alone_whe
     gate = Pressing(desk)
     assert gate.send()["status"] == "declined" and gate.pressed == 0
     assert [(card["type"], card["risk"]) for card in desk.cards_seen] == [("desk_action", risk)]
+
+
+class Drawing(Window):
+    """A stand-in window that changes while a question waits: a black square drawn with its corner at `drawn`, and
+    `named`, what the structure names at any point, the `row`-th of that name."""
+
+    def __init__(self, named: str = ""):
+        super().__init__()
+        self.drawn: tuple[int, int] | None = None
+        self.named, self.row = named, 1
+
+    async def capture(self, long_edge: int) -> frame.Frame:
+        picture = await super().capture(long_edge)
+        if self.drawn:
+            picture.image.paste("black", (*self.drawn, self.drawn[0] + 20, self.drawn[1] + 20))
+        return picture
+
+    async def at(self, x: float, y: float) -> dict:
+        return {"known": bool(self.named), "role": "button", "name": self.named, "what": f"button {self.named}",
+                "ident": [42, self.row]}
+
+    async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
+        return "send", "a button that sends"
+
+
+@pytest.mark.parametrize("named, meanwhile, status", [
+    ("", {"drawn": (110, 90)}, "failed"),           # drawn where it points
+    ("", {"drawn": (320, 240)}, "ok"),              # drawn far from it
+    ("Send", {"named": "Delete all"}, "failed"),    # another button there
+    ("Delete", {"row": 2}, "failed"),               # the same button of the next row
+    ("Send", {"drawn": (110, 90)}, "ok"),           # the same button, its picture live
+])
+def test_a_press_by_picture_lands_only_on_what_its_question_showed(named, meanwhile, status):
+    window = Drawing(named)
+
+    async def ask(card: dict) -> dict:
+        for what, value in meanwhile.items():
+            setattr(window, what, value)
+        return {"yes": True}
+
+    async def doubted(kind: str, action: dict):
+        return None
+
+    seen = act.Sight(window, profile.Profile(), ask=ask, task=ASKED, review=doubted)
+    (done,) = run(seen, {"do": "click", "at": (120, 100)})
+    assert (done["status"], window.sent) == (status, [("click", 1)] if status == "ok" else [])
+    assert ("[changed]" in done["line"] and "look again" in done["line"]) == (status == "failed")
+
+
+def test_a_key_answered_after_the_window_moved_is_not_pressed(monkeypatch):
+    window, moved = Drawing(), []
+    monkeypatch.setattr(act.capture, "stale", lambda picture: "the window moved" if moved else "")
+
+    async def ask(card: dict) -> dict:
+        moved.append(card)
+        return {"yes": True}
+
+    async def doubted(kind: str, action: dict):
+        return None
+
+    seen = act.Sight(window, profile.Profile(), ask=ask, task=ASKED, review=doubted)
+    (done,) = run(seen, {"do": "key", "key": "Enter"})
+    assert (done["status"], window.sent, len(moved)) == ("failed", [], 1) and "[changed]" in done["line"]

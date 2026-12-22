@@ -1,11 +1,13 @@
 """Secrets in the system's credential store through keyring, under a service name per home (Mibo/<hash of its path>).
 Windows keeps at most 1280 characters an entry, so a longer value is kept in parts. Only where there is no store at
 all (NoKeyringError) do they go to credentials.json in the home; a store that refuses (locked, prompt dismissed)
-still raises and nothing goes to the file."""
+still raises and nothing goes to the file. A value read stays in memory until the app closes: macOS may ask the person
+at every read."""
 from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from pathlib import Path
 
 import keyring
@@ -19,6 +21,9 @@ PART = 1200
 _PARTS = "\x01"
 #: The home's file of values on a system with no credential store.
 FILE = "credentials.json"
+# {(service, name): value} as this process last read it, by one thread at a time so that the person is asked once.
+_known: dict[tuple[str, str], str] = {}
+_reading = threading.RLock()
 
 
 def service(home) -> str:
@@ -49,10 +54,17 @@ def store_name() -> str:
 def get(home, name: str) -> str:
     """The value kept under `name`, or "" when there is none."""
     where = service(home)
-    try:
-        first = keyring.get_password(where, name) or ""
-    except NoKeyringError:
-        return _held(home).get(name, "")
+    with _reading:
+        if (where, name) not in _known:
+            try:
+                _known[where, name] = _stored(where, name)
+            except NoKeyringError:
+                return _held(home).get(name, "")
+        return _known[where, name]
+
+
+def _stored(where: str, name: str) -> str:
+    first = keyring.get_password(where, name) or ""
     if not first.startswith(_PARTS):
         return first
     count, _, text = first[1:].partition(_PARTS)
@@ -62,13 +74,24 @@ def get(home, name: str) -> str:
 def put(home, name: str, value: str) -> None:
     """Keeps `value` under `name`; an empty value removes it."""
     where = service(home)
-    try:
-        _remove(where, name)
-    except NoKeyringError:
-        _hold(home, name, value)
-        return
-    if not value:
-        return
+    with _reading:
+        # Read from the store again next: a move reads back what the store holds (settingsfile.move_in).
+        _known.pop((where, name), None)
+        try:
+            _remove(where, name)
+        except NoKeyringError:
+            _hold(home, name, value)
+            return
+        if value:
+            _keep(where, name, value)
+
+
+def forget() -> None:
+    """What was read is read from the store again (a test that changes the store behind this module)."""
+    _known.clear()
+
+
+def _keep(where: str, name: str, value: str) -> None:
     parts = [value[i:i + PART] for i in range(0, len(value), PART)]
     if len(parts) == 1:
         keyring.set_password(where, name, value)

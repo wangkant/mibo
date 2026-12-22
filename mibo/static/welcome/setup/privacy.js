@@ -25,7 +25,7 @@
   // The acting modes (acting.MODES) and Windows' limits (shell/panel.py LIMITS), weakest first.
   const MODES = ["off", "read", "auto"];
   const LIMITS = ["off", "standard", "strong"];
-  // Other programs' windows are worked on Windows only (mibo/desk is Windows UI Automation).
+  // Other programs' windows are worked, and commands run, on Windows only (mibo/desk, shell/tool.py).
   const DESK = /Windows/.test(navigator.userAgent);
 
   window.paSetup.part("privacy", (kit) => {
@@ -72,7 +72,7 @@
       const elevated = el("p", "setup-error", sh.elevated);
       elevated.hidden = true;
       const error = kit.errorLine();
-      about.after(elevated, error);
+      about.after(...(DESK ? [] : [el("p", "setup-option-text", t.onlyWindows)]), elevated, error);
       Object.assign(act, { mode: select, elevated, modeError: error });
       return row;
     }
@@ -404,7 +404,7 @@
       const clear = kit.button("setup-button-secondary setup-button-sm", pr.logClear, clearRecord);
       clear.hidden = true;
       const error = kit.errorLine();
-      fold.body.append(el("p", "setup-option-name", t.recordCommands), commands, programsPart, clear, error);
+      fold.body.append(el("p", "setup-option-name", DESK ? t.recordCommands : t.recordFiles), commands, programsPart, clear, error);
       fold.node.addEventListener("toggle", () => fold.node.open && loadRecord());
       Object.assign(act, { record: fold, commandLog: commands, programLog: programs, programsPart, recordClear: clear, recordError: error });
       return fold.node;
@@ -455,7 +455,7 @@
       try {
         const [commands, programs] = await Promise.all([ctx.api("shell/log?n=40"),
           act.desk ? ctx.api("programs/log?n=60") : { rows: null }]);
-        act.commandLog.replaceChildren(...(commands.rows.length ? commands.rows.map(commandEntry) : [el("p", "setup-help", sh.logNone)]));
+        act.commandLog.replaceChildren(...(commands.rows.length ? commands.rows.map(commandEntry) : [el("p", "setup-help", DESK ? sh.logNone : sh.logNoneFiles)]));
         act.programsPart.hidden = programs.rows === null;
         if (programs.rows) {
           act.programLog.replaceChildren(...(programs.rows.length ? programs.rows.map(programEntry) : [el("p", "setup-help", pr.logNone)]));

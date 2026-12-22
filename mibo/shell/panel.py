@@ -36,6 +36,7 @@ from mibo.shell.code import words as code_words
 from mibo.shell.grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from mibo.shell.office import look
 from mibo.skills.store import FROM_SKILL
+from mibo.system.spelling import one_path
 from mibo.text import i18n
 
 LOG_OUT = 1500
@@ -200,7 +201,7 @@ def _plain(path: str) -> str:
         long_ = ctypes.create_unicode_buffer(32768)
         if ctypes.windll.kernel32.GetLongPathNameW(full, long_, len(long_)):
             full = long_.value
-    return os.path.normcase(full).rstrip("\\/")
+    return one_path(full).rstrip("\\/")
 
 
 def _taken(item: dict, bounded: bool = False) -> str:
@@ -987,7 +988,7 @@ class Shell:
             return ""
         place = scratch.folder(self.home, conversation)
         root = norm(place)
-        if not place.is_dir() or root != os.path.normcase(os.path.abspath(place)) or not scratch.inside(
+        if not place.is_dir() or root != one_path(os.path.abspath(place)) or not scratch.inside(
                 norm(cwd), root, False) or scratch.survey(str(place)) is None:
             return ""
         for act in read_.acts:

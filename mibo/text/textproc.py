@@ -183,7 +183,7 @@ def _renderable_with_index(text: str) -> tuple[str, list[int]]:
     return "".join(kept), index
 
 
-def _joins_emoji(text: str, idx: int) -> bool:
+def joins_emoji(text: str, idx: int) -> bool:
     """True when the zero-width joiner at `text[idx]` is inside an emoji: a symbol before it
     (through one variation selector or skin tone) and a symbol after it."""
     before = idx - 1
@@ -201,7 +201,7 @@ def scrub_third_party_text(value: object) -> str:
         text = text.replace(separator, "\n")
     kept: list[str] = []
     for i, ch in enumerate(text):
-        if (ch in "\t\n" or (ch == "\u200d" and _joins_emoji(text, i))
+        if (ch in "\t\n" or (ch == "\u200d" and joins_emoji(text, i))
                 or (unicodedata.category(ch) not in _STRIPPED_CATEGORIES and ch not in _RESERVED_DEFAULT_IGNORABLES)):
             kept.append(ch)
     return "".join(kept)

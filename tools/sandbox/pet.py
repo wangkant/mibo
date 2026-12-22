@@ -471,7 +471,7 @@ def main() -> int:
         return suite.finish()
     from mibo.store.appfiles import save_app_settings
 
-    # The first run walked already: the app window the dial opens shows the app, not the first run.
+    # A home set up before, where what it found is kept for the person (welcome.settle_keeping).
     desktop = home / "runtime" / "desktop"
     desktop.mkdir(parents=True)
     save_app_settings(desktop, toured=True)

@@ -175,7 +175,9 @@ def mount(app, workspace, body) -> None:
             "recent": windows and bool(browsed.recent(desktop, 1)),
             "clipboard": clipboard_kind() if os.name == "nt" else "",
             "browser": windows and getattr(window, "pane", None) is not None,
-            "computer": computer(),
+            # Its work on this computer: the person's files on every system, other programs and commands on Windows alone.
+            "files": computer(),
+            "computer": os.name == "nt" and computer(),
         }
 
     @app.get("/api/compose")

@@ -1,8 +1,8 @@
 """Replay a home's feed events and print, week by week, what the things
 shown led to: how many were shown, and the open, like and quick-close rates,
 overall, by format (text or video) and by surface (the pet's card, the Feed
-list, the main chat, the first run's round). Run it before and after a change
-to the model or the pacing to compare the two.
+list, the main chat, the sample finds an earlier first run showed). Run it
+before and after a change to the model or the pacing to compare the two.
 
 A thing counts once, in the week it was first shown, where it was first shown.
 Opened means opened, played or read in the app; a quick close is a card closed

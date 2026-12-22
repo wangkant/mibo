@@ -38,14 +38,14 @@ TOOL = {"type": "function", "function": {
                                                    "thing first. forget: a few of its "
                                                    "words as kept or said, \"*\" all, empty: their message now, not "
                                                    "to be kept"},
-        "id": {"type": "string", "description": "the fact's id, or its kept words exactly"},
+        "id": {"type": "string", "description": "the fact's or plan's id, or its kept words exactly"},
         # For an add; a change keeps its fact's kind.
         "kind": {"type": "string", "enum": list(person.KINDS)},
         # Typed fields of the fact, as LangMem's profile schemas have (person.SOURCE_CLASSES, person.NAME_SLOTS).
         "slot": {"type": "string", "enum": ["name", "call_me"]},
         "name": {"type": "string", "description": "the name alone"},
-        "day": {"type": "string", "description": "YYYY-MM-DD it names, from today; ahead: a plan; like for now: last "
-                                                 "day"},
+        "day": {"type": "string", "description": "YYYY-MM-DD it names, from today; ahead: a plan, or a kept plan's "
+                                                 "new day; like for now: last day"},
         "source_class": {"type": "string", "enum": list(person.SOURCE_CLASSES),
                          "description": "dislike: kind of source, not a subject"},
         "quote": {"type": "string", "description": "add, change, end: their words, as typed"},
@@ -98,6 +98,9 @@ REFUSED = {
     "manner": "this turn read outside material; how they want your replies written is read after the chat from "
               "their own messages",
     "when": "that day is not one their message names from the day they said it: give the day as YYYY-MM-DD",
+    "plan": "of a kept plan only its day changes, or it ends, and on their own words for it: give `day`, the new day, "
+            "and their words in `quote`",
+    "undone": "they took that change of the plan back after they wrote those words: only a later message changes it",
     "left": "this turn read outside material and their message does not name that fact; it is read after the chat "
             "in its place",
     "many": f"{person.OPS_MAX} changes to what is kept were made this turn; the rest is read after the chat",
@@ -148,11 +151,14 @@ def _quoted(lines: list[dict], quote: str) -> tuple[dict | None, str]:
 
 
 def _named(store, ident: str) -> dict | None:
-    """The one fact true now that `ident` names, a background one too: by its id, or by its kept words exactly."""
-    facts = store.held()
-    hit = ([f for f in facts if f["id"] == ident]
-           or [f for f in facts if person._plain(f["text"]) == person._plain(ident)])
-    return hit[0] if len(hit) == 1 else None
+    """The one fact true now that `ident` names, a background one too, else the one open plan: by its id, or by its
+    kept words exactly."""
+    for rows in (store.held(), store.plans("open", "asked")):
+        hit = ([r for r in rows if r["id"] == ident]
+               or [r for r in rows if person._plain(ident) in map(person._plain, (r["text"], personview.shown(r)))])
+        if hit:
+            return hit[0] if len(hit) == 1 else None
+    return None
 
 
 def _own(agent, conv: str) -> str:
@@ -171,7 +177,10 @@ def _told(store, changes: list[dict], filed: bool = False) -> str:
         return json.dumps(row["text"] if row else "", ensure_ascii=False)
     out = []
     for c in changes:
-        if c["op"] == "end":
+        if "due" in c:
+            out.append(f"called off: {words(c['id'])}" if c["op"] == "end"
+                       else f"kept: [{c['id']}] {words(c['id'])}, for {c['due']}")
+        elif c["op"] == "end":
             out.append(f"no longer true: {words(c['id'])}")
         else:
             was = ", ".join(words(i) for i in c.get("was") or [])
@@ -201,6 +210,8 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
     if not quote:
         if row is None:
             return f"(not kept: {REFUSED['unquoted']})"
+        if "due" in row:
+            return f"(nothing changed: {REFUSED['plan']})"
         return await _ask(agent, row, str(args.get("words") or "") if action == "change" else "", conv, lookups)
     steered = crossing.steered(lookups.crossing.summary())
     # Their words alone make a fact in the full set, and in both after outside material; else the lean set takes the
@@ -221,7 +232,13 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         return f"(not kept now: {REFUSED['manner']})"
     day = _day(args.get("day"))
     said_on = datetime.fromtimestamp(float(line.get("t") or now), agent._prompt_tz()).date()
-    if day is not None and day >= said_on and (row or op).get("kind") == "like":
+    if row is not None and "due" in row:
+        if action == "change" and day is None:
+            return f"(nothing changed: {REFUSED['plan']})"
+        if action == "change" and day.isoformat() == row["due"]:
+            return "(kept already: nothing changed)"
+        op.update(op="move" if action == "change" else "cancel", due=day.isoformat() if day else "")
+    elif day is not None and day >= said_on and (row or op).get("kind") == "like":
         # A like said for now: the day is its last (person.typed_fields), not a plan's.
         op.update(until=day.isoformat())
     elif action == "add" and day is not None and day > said_on:
@@ -234,7 +251,7 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         # After outside material, a kept fact ends only on a line of theirs that names it: one a page talked the
         # model into ending stays, and the fold, which reads only chat lines, decides (crossing.steered).
         named = person._share(row["text"], line["text"]) > 0 or not crossing.steered(lookups.crossing.summary())
-        if not named and action == "end":
+        if not named and (action == "end" or "due" in row):
             return f"(nothing changed: {REFUSED['left']})"
         if named:
             op.update(row=row, kind="")
@@ -259,6 +276,8 @@ async def _write(agent, action: str, args: dict, lookups) -> str:
         kept = " ".join((store.get(c["id"]) or {}).get("text", "") for c in changes if c["op"] != "end").casefold()
         return _told(store, changes, not steered and any(f.casefold() in kept for f in lookups.files)) + left + applied
     refused = next((k.split(".", 1)[1] for k in done if k.startswith("refused.")), "")
+    if refused == "plan":
+        return f"(nothing changed: {REFUSED['undone']})"
     if refused in ("unsaid", "sentence", "place"):
         guards.mark("mind.memory_words", "refused")
     if refused in ("unsaid", "rule") and retold and lookups.files and not steered:

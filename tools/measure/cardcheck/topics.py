@@ -3,7 +3,7 @@
     python tools/measure/cardcheck/topics.py --runtime <runtime folder with mibo.db> [--labels labels.json]
                                      [--sample 60] [--seed 1] [--out sheet.txt]
 
-For each topic the first run offers, as if it were the only one ticked: every thing in the library the
+For each broad topic, as if it were the only one the person named: every thing in the library the
 ranking would put under it (the taste model's snapshot names the topic, from the thing's own words) and
 whether the card's chip says so too (recommend.Why, which asks more of the thing's words). With
 `--labels` (a JSON object of a model's one to three subjects per thing) it counts how often

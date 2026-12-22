@@ -4,7 +4,7 @@
 
 For the platforms tools/window_driver.py cannot reach (macOS, and Linux with
 `mibo[app]`), and for Windows too: it runs `mibo start` in this
-process against a stand-in model, walks the first run, chats and opens
+process against a stand-in model, connects it on the start screen as a person does, chats and opens
 Settings through the window's own JavaScript bridge, then closes the window. The exit status is the
 number of failed checks. Nothing leaves this machine.
 
@@ -34,15 +34,31 @@ from package_smoke import _SCRUBBED_PREFIXES, REPLY, FakeModel
 # A window that never opens must not hold a CI job until its own timeout.
 LIMIT_S = 300
 VISIBLE = "(id => { const s = document.getElementById(id); return !!s && !s.hidden && s.getClientRects().length > 0; })"
+SHOWN = "(s => { const e = document.querySelector(s); return !!e && !e.closest('[hidden]') && e.getClientRects().length > 0; })"
 SET = ("((selector, value) => { const e = document.querySelector(selector); e.value = value;"
        " e.dispatchEvent(new Event('input', {bubbles: true}));"
        " e.dispatchEvent(new Event('change', {bubbles: true})); return true; })")
-# The model is connected through the page's own API: the bridge cannot wait for a promise.
-CONNECT = ("(body => { window.smokeConnected = null; fetch('/api/config', {method: 'POST', headers: {"
-           " 'Content-Type': 'application/json', 'X-Mibo-Setup-Token':"
-           " sessionStorage.getItem('mibo-setup-token') || ''}, body: JSON.stringify(body)})"
-           ".then(r => r.json()).then(v => { window.smokeConnected = v; }); return true; })")
-SKIP = "(() => { const b = document.querySelector('#onboard-view .onboard-skip'); if (b && !b.disabled) b.click(); return true; })()"
+# A press on what is shown; false while it is not there, for `until` to try again.
+PRESS = "(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return false; e.click(); return true; })"
+START = "#chat-view .chat-start .start-main"
+BOX = "#chat-view .chat-empty .chat-input"
+
+
+def connecting(model_url: str, model: str = "fake-model", key: str = "fake-local-key") -> list[str]:
+    """The start screen's presses that connect a model at an address of one's own, in order: the key way, the custom
+    provider among all of them, its fields, the button. Each is an expression that is true once done."""
+    field = "#chat-view .start-block .mp-open .setup-field:nth-child({}) input"
+    return [
+        # Where the start screen opens on the sign-in, the key way is behind its link.
+        f"{SHOWN}('#chat-view .start-block .mp-tile-more') || ([...document.querySelectorAll('#chat-view .start-links button')]"
+        ".find(b => b.textContent === paI18n.t('start_screen.wayKey'))?.click(), false)",
+        f"{PRESS}('#chat-view .start-block .mp-tile-more')",
+        f"{PRESS}('#chat-view .start-block .mp-tile[data-id=\"other\"]')",
+        f"{SHOWN}('{field.format(1)}') && {SET}('{field.format(1)}', {json.dumps(model_url)})",
+        f"{SET}('{field.format(2)}', {json.dumps(model)})",
+        f"{SET}('#chat-view .start-block .setup-secret-input', {json.dumps(key)})",
+        f"{PRESS}('{START}')",
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -185,10 +201,10 @@ def main(argv: list[str] | None = None) -> int:
                 seen["app"]._window.load_url(seen["app"].page_url.replace("#", "?policy=widened#", 1))
                 print("      (the bridge needs eval here: policy widened for this run)", flush=True)
                 time.sleep(2)
-            loaded = until("document.readyState === 'complete' && typeof window.paOnboard === 'object'"
+            loaded = until("document.readyState === 'complete' && typeof window.paStart === 'object'"
                            " && typeof window.paSetup === 'object'", 60)
             check("the page loaded in the window and its own script ran", loaded is True, loaded)
-            check("a new home opens on the first run", until(f"{VISIBLE}('onboard-view')", 30) is True)
+            check("a new home opens on the start screen", until(f"{SHOWN}('{START}')", 30) is True)
             bar = "document.body.classList.contains('frameless') && !document.getElementById('window-controls').hidden"
             if sys.platform == "win32":
                 # On Windows the window has no title bar: the page is the bar and holds its buttons.
@@ -203,18 +219,10 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 check("elsewhere the window keeps the system's title bar",
                       seen["app"].frameless is False and js(bar) is False, js(bar))
-            body = {"provider": "other", "apiKey": "fake-local-key", "baseUrl": model_url, "model": "fake-model",
-                    "lang": "en"}
-            js(f"{CONNECT}({json.dumps(body)})")
-            connected = until("!!window.smokeConnected && window.smokeConnected.configured === true", 90)
-            check("the page connects the stand-in model", connected is True, js("JSON.stringify(window.smokeConnected)"))
-            deadline = time.time() + 120
-            while time.time() < deadline and js(f"{VISIBLE}('onboard-view')") is True:
-                js(SKIP)
-                time.sleep(1)
-            chat = until(f"!{VISIBLE}('onboard-view') && {VISIBLE}('chat-view')", 60)
-            check("walking the first run opens the chat", chat is True, chat)
-            until("!!document.querySelector('#chat-view .chat-input')", 30)
+            pressed = [until(step, 20) is True for step in connecting(model_url)]
+            chat = until(f"{SHOWN}('{BOX}')", 90)
+            check("the start screen connects the stand-in model and becomes the message box", all(pressed) and chat is True,
+                  f"{pressed} " + str(js("document.querySelector('#chat-view .chat-empty')?.innerText")))
             js(f"{SET}('#chat-view .chat-input', 'hello')")
             js("document.querySelector('#chat-view .chat-composer').requestSubmit()")
             messages = "document.querySelector('#chat-view .chat-messages').innerText"

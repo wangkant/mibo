@@ -1,6 +1,6 @@
 """The look panel: the character, chosen whole (its personality, its name and
-its figure on the desktop at once), the first run's tour, and a check that the
-saved model still answers."""
+its figure on the desktop at once), that a model was once connected, and a check that
+the saved model still answers."""
 from __future__ import annotations
 
 import asyncio
@@ -170,6 +170,19 @@ def choose(workspace, payload: dict) -> dict:
     return characters(workspace, str(payload.get("lang") or ""))
 
 
+def speak(workspace, lang: str) -> None:
+    """The character's language chosen before a model is connected; the screens speak it too, until Settings › Language
+    picks another for them. A character under its own name takes the one it has in that language."""
+    with workspace.setup_lock:
+        values = workspace.config()
+        now = chosen(workspace, values)
+        named = (now != CUSTOM and (workspace.home / "persona.txt").is_file()
+                 and values.get("PERSONA_NAME", "").strip() in sw.character_for(now).own_names)
+        settingsfile.write(workspace.home, {"AGENT_LANG": lang, "UI_LANG": lang, **({"PERSONA_NAME": ""} if named else {})})
+        if named:
+            choose(workspace, {"key": now})
+
+
 def names(workspace, lang: str) -> list[dict]:
     """The characters as the pet's own menu names them, in `lang`. The one in use is
     keyed by its figure, which the menu ticks; the others "character:<key>"."""
@@ -222,22 +235,21 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/look/toured")
     async def toured(request: Request):
-        # The first run was walked or skipped: it is not shown again.
+        # A model was connected: the start is over (app.js; read by welcome.settle_keeping at the next start).
         await body(request)
         await asyncio.to_thread(save_app_settings, desktop, toured=True)
-        # Sharing what it found waits for the tour: it may start now.
+        # Sharing what it found waits for that: it may start now.
         workspace.found()
         return {"toured": True}
 
     @app.post("/api/look/lang")
     async def choose_lang(request: Request):
-        # The first step of the first run: kept before any model is connected.
+        # The start screen's choice (start.js): kept before any model is connected.
         payload = await body(request)
         lang = langs.normalize(payload.get("lang"))
         if not lang:
             raise ValueError("invalid_lang")
-        # The screens speak it too, until Settings › Language picks another for them.
-        await asyncio.to_thread(settingsfile.write, workspace.home, {"AGENT_LANG": lang, "UI_LANG": lang})
+        await asyncio.to_thread(speak, workspace, lang)
         os.environ["UI_LANG"] = lang
         return {"lang": lang}
 

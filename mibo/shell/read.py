@@ -20,11 +20,12 @@ from mibo.safety.crossing import downloaded
 from mibo.shell import run as running
 from mibo.shell.acts import ASK_KINDS, COMMAND_MAX, NEVER_KINDS, UNREAD_RUNS, Act, Reading, download_run, never
 from mibo.shell.code import scripts
-from mibo.shell.grants import PROJECT_FILES, RUNS_LATER, Grants, known_folders, norm, under
+from mibo.shell.grants import PROJECT_FILES, RUNS_LATER, Grants, keynote, known_folders, norm, under
 from mibo.shell.paths import LIST_MOST, _base, _matches, _walk, _wild
 from mibo.shell.psnodes import _items
 from mibo.shell.pssort import Sorter
 from mibo.shell.pstables import CONTENT_READS
+from mibo.system.spelling import one_path
 
 READ_TIMEOUT_S = 20
 # What Places.blocked says is never touched; its "system" is asked every time instead.
@@ -187,7 +188,7 @@ def _escaping_links(folder: str, inside, most: int = 20000) -> list[str]:
 
 def _pattern_reaches(pattern: str, root: str, deep: bool) -> bool:
     """A wildcard path matches `root` or something inside it (or, with `deep`, a folder above it)."""
-    p = [c for c in re.split(r"[\\/]", os.path.normcase(pattern)) if c]
+    p = [c for c in re.split(r"[\\/]", one_path(pattern)) if c]
     r = [c for c in re.split(r"[\\/]", root) if c]
     n = min(len(p), len(r))
     if not all(fnmatch.fnmatch(r[i], p[i]) for i in range(n)):
@@ -227,7 +228,7 @@ def _pattern_protected(glob: str, write: bool, deep: bool, content: bool, places
             continue
         if _pattern_reaches(glob, root, deep):
             return root
-    p = [c for c in re.split(r"[\\/]", os.path.normcase(glob)) if c]
+    p = [c for c in re.split(r"[\\/]", one_path(glob)) if c]
     r = [c for c in re.split(r"[\\/]", places.profile) if c]
     # A dot folder in the profile (.ssh, .aws), named by a pattern that could match one.
     if len(p) > len(r) and _pattern_reaches(glob, places.profile, False) and (
@@ -243,7 +244,7 @@ def _inside_protected(folder: str, write: bool, places, kept: bool = False) -> s
     found = _walk(folder)
     if found is None:
         return "?"
-    return next((place for place in found if places.blocked(os.path.normcase(place), write, kept=kept) in NEVER_PLACES),
+    return next((place for place in found if places.blocked(one_path(place), write, kept=kept) in NEVER_PLACES),
                 "")
 
 
@@ -264,7 +265,7 @@ def _reaches_system(act: Act, places) -> str:
         reached = next((p for p in found if places.blocked(p, True, receives=receives) == "system"), "")
         if not reached and act.recurse and os.path.isdir(_base(glob)[0]):
             reached = next((p for p in _walk(_base(glob)[0]) or [] if places.blocked(
-                os.path.normcase(p), True, receives=receives) == "system"), "")
+                one_path(p), True, receives=receives) == "system"), "")
         if reached:
             return reached
     return ""
@@ -306,6 +307,16 @@ def _names(act: Act) -> str:
     return "look" if act.what != "list" else "deep" if act.recurse else "shallow"
 
 
+def _placed(act: Act, path: str) -> str:
+    """The `norm`ed place a path of `act` is judged by. A Keynote presentation's new name does not exist yet, so its
+    .key, which would make it a key file, is left off."""
+    place = norm(path)
+    stem, ext = os.path.splitext(place)
+    if path == act.dest and ext == ".key" and act.paths and all(map(keynote, act.paths)) and not os.path.lexists(path):
+        return stem
+    return place
+
+
 def _refused_places(act: Act, cwd: str, places) -> list[Act]:
     """What `act` may never do by its places: run a file from the web, or touch the app's own or a secret place. A
     change to Windows', a program's or a drive's own files, or one that would run by itself later, is asked every
@@ -317,7 +328,7 @@ def _refused_places(act: Act, cwd: str, places) -> list[Act]:
                     for path in dict.fromkeys(act.paths + [os.path.join(cwd, a) for a in act.args or []])
                     if downloaded(path)]
     for path in act.paths + ([act.dest] if act.dest else []):
-        why = places.blocked(norm(path), act.write or path == act.dest, _names(act), kept=act.tool)
+        why = places.blocked(_placed(act, path), act.write or path == act.dest, _names(act), kept=act.tool)
         # A program's own file (user installs live in AppData) is run, not read: only the app's own refuse.
         if why in ("", "system") or (why != "app" and act.args is not None and path == act.paths[0]):
             continue
@@ -334,7 +345,7 @@ def _system_places(act: Act, places) -> list[Act]:
     asks = []
     for path in act.paths + ([act.dest] if act.dest else []):
         write = act.write or path == act.dest
-        if write and places.blocked(norm(path), True, receives=_receives(act, path)) == "system":
+        if write and places.blocked(_placed(act, path), True, receives=_receives(act, path)) == "system":
             asks.append(Act("unknown", "runs_later", f"{act.why}; {places.runs_later(norm(path), _receives(act, path)) or 'it changes a system or program file'}",
                             paths=[path], write=True))
     return asks
@@ -374,7 +385,7 @@ def _replaced(found: list[str], dest: str) -> list[str]:
     out = []
     for src in found:
         target = os.path.join(dest, os.path.basename(src)) if os.path.isdir(dest) else dest
-        if os.path.isfile(target) and os.path.normcase(target) != os.path.normcase(src):
+        if os.path.isfile(target) and one_path(target) != one_path(src):
             out.append(target)
     return out
 

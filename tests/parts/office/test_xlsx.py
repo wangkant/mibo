@@ -265,6 +265,60 @@ def test_a_workbook_with_a_chart_is_not_saved_over() -> None:
         xlsx.replaced(b"not a zip", "a", "b", False)
 
 
+_X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+_XM = "http://schemas.microsoft.com/office/excel/2006/main"
+_XR = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+_LIST = ('<x14:dataValidations count="1"><x14:dataValidation type="list" allowBlank="1" xr:uid="{0-1}">'
+         "<x14:formula1><xm:f>选项!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B2:B9</xm:sqref></x14:dataValidation>"
+         "</x14:dataValidations>")
+_BARS = ('<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{0-2}"/>'
+         "<xm:sqref>C2:C9</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>")
+
+
+def _as_excel_saves(extension: str) -> bytes:
+    """A workbook whose second sheet, kept in a part out of the sheets' order, holds `extension` in its extension
+    part, its namespaces declared on the sheet as Excel does."""
+    book = Workbook()
+    choices, table = book.active, book.create_sheet("名单")
+    choices.title = "选项"
+    for word in ("是", "否", "待定"):
+        choices.append([word])
+    table.append(["姓名", "参加", "工号"])
+    table.append(["张三", "是", "0012"])
+    out, saved = io.BytesIO(), io.BytesIO()
+    book.save(out)
+    with zipfile.ZipFile(out) as source, zipfile.ZipFile(saved, "w") as target:
+        for item in source.infolist():
+            part, name = source.read(item).decode(), item.filename
+            if name == "xl/worksheets/sheet2.xml":
+                part = part.replace("<worksheet ", f'<worksheet xmlns:xm="{_XM}" xmlns:xr="{_XR}" ', 1).replace(
+                    "</worksheet>", f'<extLst><ext uri="{{CCE6A557}}" xmlns:x14="{_X14}">{extension}</ext></extLst>'
+                                    "</worksheet>")
+                name = "xl/worksheets/sheet7.xml"
+            target.writestr(name, part.replace("worksheets/sheet2.xml", "worksheets/sheet7.xml"))
+    return saved.getvalue()
+
+
+def test_a_dropdown_list_with_its_choices_on_another_sheet_outlives_an_edit() -> None:
+    data = _as_excel_saves(_LIST)
+    for old, new in (("姓名", "名字"), ("名字", "称呼")):   # a file saved here once is read again as well
+        data = xlsx.replaced(data, old, new, False)
+    assert _book(data)["名单"]["A1"].value == "称呼"
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        first, second = (ElementTree.fromstring(z.read(f"xl/worksheets/sheet{n}.xml")) for n in (1, 2))
+    assert not first.findall(f".//{{{_X14}}}dataValidation")
+    (kept,) = second[-1].findall(f".//{{{_X14}}}dataValidation")
+    assert second[-1].tag.endswith("}extLst")
+    assert (kept.get("type"), kept.get("allowBlank")) == ("list", "1")
+    assert kept.findtext(f".//{{{_XM}}}f") == "选项!$A$1:$A$3" and kept.findtext(f"{{{_XM}}}sqref") == "B2:B9"
+    assert not kept.get(f"{{{_XR}}}uid")
+
+
+def test_a_workbook_with_a_newer_excels_formatting_is_not_saved_over() -> None:
+    with pytest.raises(ValueError, match="conditional formatting"):
+        xlsx.replaced(_as_excel_saves(_BARS), "姓名", "名字", False)
+
+
 def test_summary_names_the_sheets_and_their_rows() -> None:
     assert xlsx.summary(xlsx.make(BUDGET)) == "an Excel workbook with 收支 (6 rows), 汇总 (3 rows)"
     assert xlsx.summary(xlsx.make("a\n1")) == "an Excel workbook with Sheet1 (2 rows)"

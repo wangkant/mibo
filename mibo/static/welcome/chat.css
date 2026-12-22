@@ -1173,21 +1173,16 @@ button.find-why:hover,
 }
 .chat-composer {
   position: relative;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-2xl);
+  /* The hairline is the shadow's; this edge shows in a contrast theme. */
+  border: 1px solid transparent;
+  border-radius: 22px;
   background: var(--pa-surface);
   box-shadow: var(--pa-shadow-composer);
   cursor: text;
-  transition:
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
+  transition: box-shadow var(--pa-t-fast);
 }
-.chat-composer:hover {
-  border-color: color-mix(in srgb, var(--pa-line-strong) 75%, var(--pa-muted));
-}
-/* Focus is said by the border alone; the shadow stays the resting one. */
-.chat-composer:focus-within {
-  border-color: var(--pa-n300);
+.chat-composer:is(:hover, :focus-within) {
+  box-shadow: var(--pa-shadow-composer-on);
 }
 .chat-composer-quote {
   display: flex;
@@ -1641,96 +1636,187 @@ button.find-why:hover,
   color: var(--pa-ink);
 }
 
-/* ---- Nothing yet: the character's bust fading out, a greeting, the composer, three ideas */
-.chat-empty,
-.chat-off {
+/* ---- Nothing yet: a greeting, the character on the composer's edge, first things to ask for */
+.chat-empty {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: var(--pa-s6) 0 10vh;
+  padding: var(--pa-s6) 0 18px;
 }
-.chat-empty > .chat-col,
-.chat-off > .chat-col {
+.chat-empty > .chat-col {
   margin: auto;
 }
-.chat-hello,
-.chat-off-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
+/* The heading at the left and the character at the right, whole, its feet on the upper edge of what is under it. */
 .chat-hello {
-  margin-bottom: var(--pa-s8);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pa-s5);
 }
-.chat-bust {
-  position: relative;
-  width: 168px;
-  margin-bottom: var(--pa-s2);
+.chat-lead {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 var(--pa-s5) 4px;
 }
-.chat-bust::before {
-  content: "";
-  position: absolute;
-  inset: 18px 14px 6px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--pa-char-soft), transparent);
-}
-.chat-hello h1,
-.chat-off h1 {
+.chat-hello h1 {
   margin: 0;
   color: var(--pa-ink);
+  font-family: var(--pa-font-display);
   font-size: var(--pa-fs-4xl);
-  font-weight: 400;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: calc(0.01em * var(--pa-track));
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
-.chat-hello p,
-.chat-off p {
-  max-width: 480px;
+.chat-clause {
+  display: inline-block;
+}
+.chat-hello p {
   margin: var(--pa-s2) 0 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-md);
   line-height: var(--pa-lh);
+  text-wrap: pretty;
 }
-.chat-off .pa-btn {
-  margin-top: var(--pa-s6);
+.chat-hello .pa-btn-link {
+  display: inline;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
+.chat-figure {
+  flex: none;
+  width: 126px;
+  margin: 0 28px -8px 0;
+}
+/* Mibo's feet are near black: light on the floor keeps them seen. */
+@media (prefers-color-scheme: dark) {
+  .chat-figure {
+    background: radial-gradient(ellipse 44% 16% at 50% 92%, color-mix(in srgb, var(--pa-ink) 26%, transparent), transparent);
+  }
+}
+/* Over the feet, so the character stands on it. */
+.chat-empty-slot {
+  position: relative;
+  z-index: var(--pa-z1);
+}
+/* Three things to ask for, as wide as the box together. */
 .chat-ideas {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--pa-s2);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pa-s3);
   margin-top: var(--pa-s4);
 }
+/* The hint line under the box is there already. */
+.chat-empty:not(.chat-start) .chat-ideas {
+  margin-top: 0;
+}
+.chat-ideas:empty {
+  display: none;
+}
 .chat-idea {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pa-s2);
-  height: 36px;
-  padding: 0 14px 0 12px;
-  border: 1px solid var(--pa-line);
-  border-radius: 18px;
-  background: var(--pa-surface);
-  color: var(--pa-text);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+  padding: var(--pa-s4);
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-lg);
+  background: var(--pa-sunken);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  transition:
-    border-color var(--pa-t-fast),
-    color var(--pa-t-fast);
+  line-height: 19px;
+  text-align: left;
+  transition: background var(--pa-t-fast);
+}
+.chat-idea-words > span {
+  display: block;
+  text-wrap: balance;
+}
+/* The one that is left when the model does less: a line across. */
+.chat-idea:only-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+.chat-idea strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+  line-height: 20px;
 }
 .chat-idea .i {
-  width: 16px;
-  height: 16px;
-  color: var(--pa-muted);
-  transition: color var(--pa-t-fast);
+  width: 22px;
+  height: 22px;
+  color: var(--idea, var(--pa-accent));
+}
+.chat-idea[data-of="web"] {
+  --idea: var(--pa-green600);
+}
+.chat-idea[data-of="time"] {
+  --idea: var(--pa-amber700);
 }
 .chat-idea:hover {
-  border-color: var(--pa-line-strong);
-  color: var(--pa-ink);
+  background: var(--pa-n150);
 }
-.chat-idea:hover .i {
+.chat-idea[aria-pressed="true"] {
+  background: var(--pa-accent-soft);
+}
+.chat-idea .chat-idea-tick {
+  display: none;
+  position: absolute;
+  top: var(--pa-s4);
+  right: var(--pa-s4);
+  width: 18px;
+  height: 18px;
   color: var(--pa-accent);
+}
+.chat-idea[aria-pressed="true"] .chat-idea-tick {
+  display: block;
+}
+.chat-foot {
+  flex: none;
+  margin: var(--pa-s6) var(--pa-s6) 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-align: center;
+}
+.chat-foot:empty {
+  display: none;
+}
+/* Which model was just connected: a line over the box, gone with the first message. It is always there, so a screen
+   reader says what comes into it. */
+.chat-connected {
+  margin: 0 4px var(--pa-s2);
+  color: var(--pa-green600);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.chat-connected:empty {
+  margin: 0;
+}
+/* Beside the character's feet, which stay on the box. */
+.chat-empty .chat-connected {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+}
+.chat-empty .chat-hello:has(+ .chat-empty-slot .chat-connected:not(:empty)) .chat-lead {
+  padding-bottom: 36px;
+}
+.chat-compose.arrived {
+  animation: pa-fade-in 160ms var(--pa-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-compose.arrived {
+    animation: none;
+  }
 }
 
 @container chat (max-width: 760px) {
@@ -1755,9 +1841,27 @@ button.find-why:hover,
   .me {
     margin-left: var(--pa-s6);
   }
-  .chat-hello h1,
-  .chat-off h1 {
+  .chat-hello h1 {
     font-size: var(--pa-fs-3xl);
+  }
+  /* The box is in sight in the smallest window, and its ideas are lines under it. */
+  .chat-figure {
+    width: 76px;
+    margin: 0 12px -5px 0;
+  }
+  .chat-ideas {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--pa-s2);
+    margin-top: var(--pa-s3);
+  }
+  .chat-idea {
+    flex-direction: row;
+    padding: 10px 14px;
+  }
+  .chat-idea .i {
+    flex: none;
+    width: 20px;
+    height: 20px;
   }
 }
 /* A very important step's question (chatthread.js, cardwait.ALONE): the app's sentence with the decisive facts, the

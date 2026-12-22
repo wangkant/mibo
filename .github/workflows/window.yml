@@ -12,6 +12,7 @@ on:
       - mibo/feed/reactions.py
       - mibo/static/**
       - tools/window_smoke.py
+      - tools/mac_window_smoke.py
       - tools/package_smoke.py
       - pyproject.toml
       - .github/workflows/window.yml
@@ -63,3 +64,6 @@ jobs:
       - name: Open the window and use the page in it
         if: runner.os != 'Linux'
         run: python tools/window_smoke.py
+      - name: Start in the Dock, right-click and Command-Q (macOS)
+        if: runner.os == 'macOS'
+        run: python tools/mac_window_smoke.py

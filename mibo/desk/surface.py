@@ -102,6 +102,7 @@ class WindowSurface:
                             rect=(r.X, r.Y, r.Width, r.Height), hwnd=c.NativeWindowHandle, patterns=[],
                             readonly=False, top=self.hwnd, parent=None, cells=[])
             return {"known": known, "role": role, "name": name, "node": node, "size": (r.Width, r.Height),
+                    "ident": list(el.GetRuntimeId() or ()),
                     "what": f'{role} "{name}"' if known else f"a drawn area ({role}{' ' + repr(name) if name else ''})"}
 
     async def at(self, x: float, y: float) -> dict:

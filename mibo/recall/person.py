@@ -125,8 +125,11 @@ ALWAYS_KINDS = ("manner", "health", "dislike", "form", "who")
 GROUND_SHARE = 0.6
 #: A fact holding this many pairs of CJK characters in a row that are not in what they said is not grounded.
 NEW_RUN = 3
-#: A new fact without a slot replaces an old one whose words it carries.
+#: Two facts are much the same words when one carries this share of the other's: one read again from its line, or put
+#: back where another stands.
 SAME_FACT = 0.6
+#: The same for a plan read again from its line ([own choice]: a plan is two or three words, one of them reworded).
+SAME_PLAN = 0.5
 #: New words that overlap a forgotten thing this much are refused.
 TOMB_SHARE = 0.5
 
@@ -343,6 +346,16 @@ def _share(a: str, b: str) -> float:
     return len(ta & _tokens(b)) / len(ta) if ta else 0.0
 
 
+def _reworded(kept: dict, text: str, conv: str, refs: Iterable[int], line: str) -> bool:
+    """Whether `text`, read from their `line` (the chat `conv`'s lines `refs`), says again what `kept` says of that
+    line in other words. Two that each hold a word of the line the other leaves out are two things ("math exam and
+    physics exam on the 5th"), whatever else they share."""
+    if not line or kept.get("conv") != conv or not {r for r in refs if r} & set(kept.get("refs") or ()):
+        return False
+    said, old, new = _tokens(line), _tokens(kept["text"]), _tokens(text)
+    return not ((old - new) & said and (new - old) & said)
+
+
 def _day(t: float, tz) -> date:
     return datetime.fromtimestamp(t, tz).date()
 
@@ -383,6 +396,12 @@ def _back(f: dict) -> None:
     f["status"] = "active"
     f.pop("until", None)
     f.pop("why", None)
+
+
+def _names_kept(raw: dict) -> dict:
+    """The names of a who fact ({"name" or "call_me": the name alone}) as its row keeps them."""
+    names = raw.get("names") if isinstance(raw.get("names"), dict) else {}
+    return {key: str(names[key]) for key in ("name", "call_me") if names.get(key)}
 
 
 def _holds_place(active: dict, past: dict) -> bool:
@@ -476,6 +495,10 @@ class Person:
             "migrated": bool(raw.get("migrated")),
             "bak_day": str(raw.get("bak_day") or ""),
         }
+        # A name kept before facts carried theirs is the fact's that says it.
+        for key, name in self._data["name"].items():
+            if name and (row := next((f for f in self._naming(key) if holds(f["text"], name)), None)) is not None:
+                row.setdefault("names", {}).setdefault(key, name)
         return self._data
 
     def save(self) -> None:
@@ -634,42 +657,57 @@ class Person:
         self.data["trash"].append({"id": memstore.new_id("t", self._ids()), "kind": kind,
                                    "item": dict(item), "why": why, "at": now})
 
-    def _set_name(self, slot: str, name: str) -> None:
-        """A who fact in one of NAME_SLOTS also names them, with the name alone as the model gave it (`put_fact`'s
-        `name`): their full name, or what they want to be called."""
-        self.data["name"][NAME_SLOTS[slot]] = name
+    def _naming(self, key: str) -> list[dict]:
+        """The facts true now that may say their full name, or what they want to be called (`key`), the newest first."""
+        rows = [f for f in self.held() if key in _names_kept(f) or NAME_SLOTS.get(slot_key(f.get("slot"))) == key]
+        return sorted(rows, key=lambda f: _num(f.get("at")))[::-1]
+
+    def _name_again(self, *rows: dict) -> None:
+        """Their name as the facts true now say it, after `rows` came, went or changed: a name goes with its fact, and
+        the one before it is back with its own."""
+        for key in {k for f in rows for k in (*_names_kept(f), NAME_SLOTS.get(slot_key(f.get("slot")))) if k}:
+            self.data["name"][key] = next((n[key] for f in self._naming(key) if key in (n := _names_kept(f))), "")
 
     def put_fact(self, kind: str, slot: str, text: str, now: float, *, src: str = "fold", conv: str = "",
                  refs: Iterable[int] = (), imp: int = 3, day: str = "", once: bool = False,
-                 revises: dict | None = None, name: str = "",
+                 revises: dict | None = None, name: str = "", line: str = "",
                  fields: dict | None = None) -> tuple[dict, list[dict]]:
-        """Keep one fact, ending the one it replaces (kept as past); returns (its row, the facts it ended). A preference
-        seen `once` waits as a hint until it recurs; a fold never ends a preference the person wrote themselves."""
+        """Keep one fact, ending the one in its slot (kept as past); returns (its row, the facts it ended). A preference
+        seen `once` waits as a hint until it recurs; a fold never ends a preference the person wrote themselves. A who
+        fact in one of NAME_SLOTS also names them, `name` alone as the model gave it."""
         kind = kind if kind in KINDS else "other"
         typed = typed_fields(kind, fields or {})
         slot, text = slot_key(slot), one_line(text)
-        if name and slot in NAME_SLOTS:
-            self._set_name(slot, one_line(name))
+        key = NAME_SLOTS.get(slot, "")
+        called = self.data["name"].get(key, "")
+        # New words with no name of their own keep the one they still say.
+        name = one_line(name) or (called if called and holds(text, called) else "")
+        names = {"names": {key: name}} if key and name else {}
+
+        def said_again(row: dict) -> tuple[dict, list[dict]]:
+            self._said_again(row, now)
+            if names:
+                row["names"] = {**_names_kept(row), **names["names"]}
+                self._name_again(row)
+            return row, []
         facts = [f for f in self.held() if f is not revises]
         # The same words, or fewer of them in the same slot ("second-year master student" beside "second-year master student at ECNU"): nothing new. Said again,
         # a background fact is front.
         same = next((f for f in self.held() if f["text"] == text or (f is not revises and slot and text in f["text"]
                      and _same_slot(slot_key(f.get("slot")), slot))), None)
         if same is not None:
-            self._said_again(same, now)
             if slot and not same.get("slot"):
                 same["slot"] = slot
             same.update(typed if same.get("kind") == kind else {})
-            return same, []
+            return said_again(same)
         # Its words already kept as the same kind in another slot ("orange cat" beside "Niangao, the orange cat kept at home"): nothing new,
         # every character and word of it there in any order, a Chinese negation or a "not" too. Words that change a kept fact are
         # the model's update, not an add.
         held = next((f for f in facts if f.get("kind") == kind and _every_unit(text) <= _every_unit(f["text"])
                      and not (slot and _same_slot(slot_key(f.get("slot")), slot))), None)
         if held is not None:
-            self._said_again(held, now)
             held.update(typed)
-            return held, []
+            return said_again(held)
         hint = None
         if src in JUDGED_SRCS and kind in PREFERENCE_KINDS:
             hint = revises if revises is not None and revises.get("status") == "seen" else next(
@@ -679,18 +717,22 @@ class Person:
             if once and (hint is None or (hint.get("conv") == conv and now - _num(hint.get("born")) < SEEN_APART_S)):
                 return self._hint(hint, kind, slot, text, now, conv, refs), []
         if slot:
-            # "cat" and "cat.health" are one thing only in much the same words, and never for what happened
-            # on one day ("mother" and "mother.visit"). A reply's fact of another kind in the slot is the
-            # fold's to file again.
+            # "cat" and "cat.health" are one thing only as their own words put back, in much the same ones, and never
+            # for what happened on one day ("mother" and "mother.visit"): "cat.kiki" is another cat than the "cat"
+            # before it. A reply's fact of another kind in the slot is the fold's to file again.
             # A bare preference ("music") in the slot or above it is sharpened by one with its qualifier.
             old = [f for f in self.held() if (f.get("kind") in (kind, "other") or f.get("src") == "turn") and (
-                slot_key(f.get("slot")) == slot or (_same_slot(slot_key(f.get("slot")), slot)
+                slot_key(f.get("slot")) == slot or (src == "edit" and _same_slot(slot_key(f.get("slot")), slot)
                 and not (day or f.get("day")) and _share(f["text"], text) >= 0.3)
                 or (kind in PREFERENCE_KINDS and f.get("kind") == kind and slot.startswith(slot_key(f.get("slot")) + ".")
                     and not _CLAUSE.search(f["text"])))]
         else:
+            # A second cat in the words of the first is another fact: whether one is no longer true is the model's to
+            # say (its update, `revises`). Only words put back, or read again from the line a fact stands on, take the
+            # place of much the same ones.
             old = [f for f in self.held() if not f.get("slot") and f.get("kind") in (kind, "other")
-                   and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT]
+                   and _tokens(f["text"]) and _share(f["text"], text) >= SAME_FACT
+                   and (src == "edit" or (f.get("src") in JUDGED_SRCS and _reworded(f, text, conv, refs, line)))]
         old = [f for f in old if not (src in JUDGED_SRCS and own(f))]
         # The fact these words are a new version of leaves too (the fold ends it): it makes no room and gives none.
         leaves = [f for f in [revises] if f is not None and f.get("status", "active") in ("active", BACKGROUND)
@@ -705,12 +747,13 @@ class Person:
         row = {"id": memstore.new_id("f", self._ids()), "kind": kind, "slot": slot, "text": text,
                "at": now, "born": _num(hint.get("born")) if hint else now, "src": src, "imp": imp,
                "status": "active", "conv": conv, "refs": list(refs)[-REFS_MAX:], **({"day": day} if day else {}),
-               **typed, "times": said_before + 1}
+               **typed, **names, "times": said_before + 1}
         self.data["facts"].append(row)
         # Something new for the day's tidy to read (consolidate.py).
         self.data["fold"]["untidy"] = True
         self._settle(now, going=leaves, new=row, by_model=src in JUDGED_SRCS)
         self._cap(now)
+        self._name_again(row, *old)
         return row, old
 
     def _hint(self, hint: dict | None, kind: str, slot: str, text: str, now: float, conv: str,
@@ -730,6 +773,7 @@ class Person:
         """No longer true from `now`: kept as past, with why ("replaced" by a newer value, MERGED into one that
         says it too, else "ended")."""
         row.update(status="past", until=now, why=why)
+        self._name_again(row)
 
     def merge(self, rows: list[dict], text: str, now: float) -> dict:
         """The tidy's merge: held facts about one thing become one fact of `text`, with the kind and slot of the one
@@ -739,47 +783,80 @@ class Person:
         last = max(rows, key=lambda f: _num(f.get("at")))
         front = any(f.get("status", "active") == "active" for f in rows)
         typed = _merged_fields(last.get("kind", "other"), rows)
+        names = {k: v for f in sorted(rows, key=lambda f: _num(f.get("at"))) for k, v in _names_kept(f).items()}
         row = {"id": memstore.new_id("f", self._ids()), "kind": last.get("kind", "other"),
                "slot": last.get("slot", ""), "text": one_line(text), "at": _num(last.get("at")),
                "born": min(_num(f.get("born") or f.get("at")) for f in rows), "src": "fold",
                "imp": max(f.get("imp", 3) for f in rows), "conv": last.get("conv", ""),
                "refs": list(last.get("refs") or ()), "times": sum(map(times, rows)), **typed,
+               **({"names": names} if names else {}),
                **({"status": "active"} if front else {"status": BACKGROUND,
                                                       "moved": max(_num(f.get("moved")) for f in rows)})}
         for f in rows:
             self.end_fact(f, now, MERGED)
         self.data["facts"].append(row)
+        self._name_again(row)
         return row
 
+    def _same_plan(self, text: str, due: str, but: dict | None = None) -> dict | None:
+        """The open plan on the day `due`, not `but`, that says what `text` does: the same words, else one of the two
+        holding every word of the other."""
+        there = [p for p in self.plans("open", "asked") if p.get("due") == due and p is not but]
+        units = _every_unit(text)
+        return next((p for p in there if _plain(p["text"]) == _plain(text)), None) or next(
+            (p for p in there if (held := _every_unit(p["text"])) and units and (units <= held or held <= units)), None)
+
     def put_plan(self, text: str, due: str, now: float, *, until: str = "", conv: str = "",
-                 refs: Iterable[int] = (), yearly: bool = False, kind: str = "") -> dict:
+                 refs: Iterable[int] = (), yearly: bool = False, kind: str = "", src: str = "fold",
+                 line: str = "") -> dict:
         """Keep a plan on the day `due` (YYYY-MM-DD, its first day, with `until` its last for a span), as the model
         counted it from their words; `yearly` when it comes round every year (a birthday), the model's too, as is
-        `kind`, kept when it is "health" (`tellable`). One already open that says the same thing gets the new day and
-        words instead."""
+        `kind`, kept when it is "health" (`tellable`); `src` who kept it, as a fact's. One already open that says the
+        same thing for the same day is that plan, in the fuller words; another day is another plan (`move_plan`)."""
         text = one_line(_without_days(text, due, until)) or one_line(text)
         typed = {"kind": kind} if health(kind) else {}
-        # Said again on the same day: some words in common beyond the day's own.
-        same = next((p for p in self.plans("open", "asked")
-                     if _tokens(p["text"]) and (_share(p["text"], text) >= 0.5
-                                                or _share(text, p["text"]) >= 0.5
-                                                or (p.get("due") == due and _share(
-                                                    text, p["text"].replace(str(p.get("said") or "\0"), "")) > 0))),
-                    None)
-        fields = {"due": due, "due_kind": "range" if until else "exact", "until": until, "said": "", "said_at": now}
+        refs = list(refs)
+        same = self._same_plan(text, due)
+        if same is None:
+            # The line a turn kept it from, read again by the fold in words of its own.
+            again = [(max(_share(p["text"], text), _share(text, p["text"])), p) for p in self.plans("open", "asked")
+                     if p.get("due") == due and _reworded(p, text, conv, refs, line)]
+            share, best = max(again, key=lambda a: a[0], default=(0.0, None))
+            same = best if share >= SAME_PLAN else None
         if same is not None:
-            if same.get("due") != due:
-                self._trash("plan", same, "replaced", now)
-                same.update(fields, status="open", asked_at=0.0)
-            same["text"] = text if len(text) >= len(same["text"]) else same["text"]
+            self._fuller(same, text)
             same.update(typed)
             return same
-        row = {"id": memstore.new_id("p", self._ids()), "text": text, **fields, **typed,
-               "status": "open", "asked_at": 0.0, "yearly": yearly,
-               "conv": conv, "refs": list(refs)[-REFS_MAX:], "born": now}
+        row = {"id": memstore.new_id("p", self._ids()), "text": text, "due": due,
+               "due_kind": "range" if until else "exact", "until": until, "said": "", "said_at": now, **typed,
+               "status": "open", "asked_at": 0.0, "yearly": yearly, "src": src,
+               "conv": conv, "refs": refs[-REFS_MAX:], "born": now}
         self.data["plans"].append(row)
         self._cap(now)
         return row
+
+    @staticmethod
+    def _fuller(plan: dict, text: str) -> None:
+        """`text` for the words of `plan` when it says more, never over the person's own."""
+        if plan.get("src") != "edit" and len(text) > len(plan["text"]):
+            plan["text"] = text
+
+    def move_plan(self, row: dict, due: str, now: float, *, until: str = "", said_at: float = 0.0,
+                  src: str = "fold") -> str:
+        """A kept plan on another day, open again, moved by `src`; the plan as it was goes to the trash (the id of
+        its row there). The same plan already kept on that day, not in their own words, is that one plan."""
+        self._trash("plan", row, "replaced", now)
+        was, took = self.data["trash"][-1]["id"], ""
+        same = self._same_plan(row["text"], due, but=row)
+        if same is not None and same.get("src") != "edit":
+            self._trash("plan", same, "replaced", now)
+            self.data["plans"].remove(same)
+            took = self.data["trash"][-1]["id"]
+            self._fuller(row, same["text"])
+            row.update({"kind": same["kind"]} if health(same.get("kind", "")) else {})
+        row.update(due=due, due_kind="range" if until else "exact", until=until, said="", said_at=said_at or now,
+                   status="open", asked_at=0.0, src=src, took=took)
+        return was
 
     def mark_asked(self, row: dict, now: float) -> None:
         row["status"], row["asked_at"] = "asked", now
@@ -849,10 +926,18 @@ class Person:
                               if hit(str(r.get("text") or "")) else r for r in update["rows"]]
         for row in gone:
             self.tomb(row["text"], now)
-            if row.get("kind") in ("who", "manner"):
-                for key in ("name", "call_me"):
-                    if data["name"][key] and data["name"][key] in row["text"]:
-                        data["name"][key] = ""
+        named = [r["text"] for r in gone if r.get("kind") in ("who", "manner")]
+
+        def went(name: str) -> bool:
+            return bool(name) and (hit(name) or any(name in text for text in named))
+        # A forgotten name leaves the facts that say it in other words too.
+        for row in [*data["facts"], *(t["item"] for t in data["trash"] if isinstance(t.get("item"), dict))]:
+            if names := _names_kept(row):
+                row["names"] = {k: n for k, n in names.items() if not went(n)}
+        self._name_again(*(r for r in gone if "due" not in r))
+        for key, name in data["name"].items():
+            if went(name):
+                data["name"][key] = ""
         return gone
 
     def forget_topic(self, words: str) -> bool:
@@ -892,6 +977,7 @@ class Person:
             # put_fact's own room-making may have let it go already (PAST_MAX).
             self.data["facts"] = [f for f in self.data["facts"] if f is not past]
             put.update(born=_num(past.get("born")) or put["born"], times=max(times(put), times(past)))
+            self._named_again(put, past)
             return put, old
         row = next((t for t in self.data["trash"] if t.get("id") == tid), None)
         if row is None:
@@ -906,6 +992,7 @@ class Person:
             now_row.update(item)
             # The person's own words now, a plan's too (no fold's “Undo” takes them).
             now_row.update(src="edit", **({} if "due" in item else {"at": now}))
+            self._name_again(now_row, *gone)
             item = now_row
         elif row["kind"] == "plan":
             self.data["plans"].append(item)
@@ -914,8 +1001,15 @@ class Person:
                                        src="edit", conv=item.get("conv", ""), refs=item.get("refs") or (),
                                        fields=row["item"])
             item.update(born=_num(row["item"].get("born")) or item["born"], times=max(times(item), times(row["item"])))
+            self._named_again(item, row["item"])
         self.data["trash"].remove(row)
         return item, gone
+
+    def _named_again(self, put: dict, before: dict) -> None:
+        """The names of the fact `before` with its words put back as `put`."""
+        if names := _names_kept(before):
+            put["names"] = {**_names_kept(put), **names}
+            self._name_again(put)
 
     # ---- what a fold changed, told with “Undo” ----------------------------------------
 
@@ -944,7 +1038,7 @@ class Person:
             return None
         op, done = row.get("op"), None
         if "due" in item:
-            done = ([], []) if self._undo_plan(row, item) else None
+            done = ([], []) if self._undo_plan(row, item, now) else None
         elif (op in ("add", "change") and item.get("status", "active") in ("active", BACKGROUND)
               and item.get("src") in JUDGED_SRCS):
             was = [f for f in self.data["facts"] if f.get("id") in (row.get("was") or []) and f.get("status") == "past"]
@@ -969,26 +1063,37 @@ class Person:
             done = [item], []
         if done is not None:
             row["undone"] = True
+            self._name_again(*done[0], *done[1])
         return done
 
-    def _undo_plan(self, row: dict, plan: dict) -> bool:
+    def _undo_plan(self, row: dict, plan: dict, now: float) -> bool:
         """“Undo” of a fold's plan row: an added plan goes, a moved one gets its day back from the trash, a done or
         cancelled one is open (or asked) again. Whether it was: never once the person rewrote or restored it, or its
-        day moved since, so their words and a later move are not undone with it."""
+        day moved since, so their words and a later move are not undone with it. What a turn did, its line still unread
+        by the fold, is not done again from what was said before now (as `undo` has it for a fact)."""
         op = row.get("op")
         if plan.get("src") == "edit" or ("due" in row and plan.get("due") != row["due"]):
             return False
         before = next((t for t in self.data["trash"] if t.get("id") == row.get("was")), None)
+        text, turns = plan["text"], plan.get("src") == "turn"
         if op == "add" and plan.get("status") in ("open", "asked"):
             self.data["plans"].remove(plan)
         elif op == "change" and before is not None:
             self.data["trash"].remove(before)
+            # The plan already kept on that day, which the move made one with this.
+            took = next((t for t in self.data["trash"] if t.get("id") == plan.get("took")), None)
+            if took is not None:
+                self.data["trash"].remove(took)
+                self.data["plans"].append(took["item"])
             plan.clear()
-            plan.update(before["item"])
+            plan.update(before["item"], back=now)
         elif op == "end" and plan.get("status") in ("done", "cancelled"):
-            plan["status"] = row.get("from") or "open"
+            plan.update(status=row.get("from") or "open", back=now)
+            return True
         else:
             return False
+        if turns:
+            self.tomb(text, now)
         return True
 
     def migrate(self, now: float) -> list[dict]:
@@ -1034,6 +1139,9 @@ class Person:
             row.update({"day": day} if day else {})
             for key in TYPED if text != before["text"] else ():
                 row.pop(key, None)
+            if names := _names_kept(row):
+                row["names"] = {k: n for k, n in names.items() if holds(text, n)}
+            self._name_again(row)
         return row, before
 
     # ---- the daily tidy, code only -----------------------------------------------

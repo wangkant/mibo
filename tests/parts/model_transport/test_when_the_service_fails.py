@@ -53,8 +53,8 @@ def no_backoff(monkeypatch) -> None:
 @pytest.fixture
 def clock(monkeypatch) -> list[float]:
     """The clock a model's stay out is counted on (llm._now), moved forward by adding to [0]."""
-    shift = [0.0]
-    monkeypatch.setattr(llm, "_now", lambda: time.time() + shift[0])
+    start, shift = time.time(), [0.0]
+    monkeypatch.setattr(llm, "_now", lambda: start + shift[0])
     return shift
 
 

@@ -52,6 +52,7 @@ class Character:
         self._tasks: dict = {}
         self.launch_agent = None
         self.agent_pending = None
+        # The agents' assignments and the messages being answered, which no request may be waiting on (`end_jobs`).
         self.agent_jobs: set[asyncio.Task] = set()
 
     # ---- its life with the page -------------------------------------------
@@ -63,11 +64,15 @@ class Character:
         if self.agent is None:
             self._build()
 
-    async def close(self) -> None:
+    async def end_jobs(self) -> None:
+        """What this loop still answers is cut off, before what those turns work with stops."""
         jobs = [job for job in self.agent_jobs if job.get_loop() is asyncio.get_running_loop()]
         for job in jobs:
             job.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
+
+    async def close(self) -> None:
+        await self.end_jobs()
         task = self._tasks.pop(asyncio.get_running_loop())
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

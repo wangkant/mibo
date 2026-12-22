@@ -36,9 +36,6 @@
 svg.i,
 .pa-btn svg,
 .places-icon,
-.onboard-icon,
-.onboard-lang-tick,
-.onboard-chip-tick,
 .pac-edit-icon,
 .setup-icon,
 .skm-installed-icon,
@@ -384,7 +381,7 @@ textarea.pa-input {
 }
 /* Read aloud, never drawn. */
 .suggest-sr,
-.onboard-sr {
+.start-sr {
   position: absolute;
   width: 1px;
   height: 1px;

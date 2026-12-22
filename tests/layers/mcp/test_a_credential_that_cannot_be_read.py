@@ -102,6 +102,7 @@ def test_a_sign_in_record_cut_short_reads_as_signed_out(tmp_path):
     parts = len(record) // secretstore.PART + 1
     for i in range(1, parts):
         keyring.delete_password(where, f"MIBO_OAUTH_notes#{i}")
+    secretstore.forget()
     assert secretstore.get(tmp_path, "MIBO_OAUTH_notes") == record[:secretstore.PART]
     assert store.read() == {} and not store.signed_in()
     # Neither does a record that is no object.

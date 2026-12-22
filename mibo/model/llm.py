@@ -220,13 +220,16 @@ def classify_error(e: BaseException) -> str:
     msg = _error_text(e)
     # Before the 429 check: OpenAI, Kimi and Zhipu answer an exhausted
     # quota with a 429; a wrong Gemini key is a 400.
-    if status == 402 or model_problem(status, msg) in ("no_balance", "key") or any(k in msg for k in (
+    problem = model_problem(status, msg)
+    if status == 402 or problem in ("no_balance", "key") or any(k in msg for k in (
             "payment required", "insufficient_quota", "insufficient balance",
             "exceeded your current quota")):
         return "fatal_auth"
     if status in (429, 529) or any(k in msg for k in (
             "rate limit", "rate_limit", "too many requests", "overloaded")):
         return "rate_limit"
+    if problem == "refused":
+        return "fatal_request"
     if status in (401, 403) or any(k in msg for k in (
             "invalid api key", "authentication", "insufficient",
             "balance", "quota", "billing")):
@@ -235,6 +238,13 @@ def classify_error(e: BaseException) -> str:
             "model not found", "bad request", "invalid request", "unprocessable")):
         return "fatal_request"
     return "transient"
+
+
+def withheld(e: BaseException) -> bool:
+    """Whether a service refused a request for what it says: its content review, or a refusal in words of its own that
+    name neither the model nor the room."""
+    return classify_error(e) == "fatal_request" and model_problem(
+        getattr(e, "status_code", None), _error_text(e)) not in ("context", "not_found")
 
 
 class UsageTally:

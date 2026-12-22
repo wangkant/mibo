@@ -8,7 +8,7 @@ import time
 import types
 
 from mibo.app import welcome
-from mibo.window import native, winforms
+from mibo.window import cocoa, native, winforms
 
 
 class Event:
@@ -108,6 +108,8 @@ def stand_in_webview(monkeypatch) -> types.ModuleType:
     # WebView2's own events, which the stand-in has none of, and a form on a screen.
     monkeypatch.setattr(winforms, "own_pages", lambda shown, origin, open_link: None)
     monkeypatch.setattr(native, "fit_screen", lambda shown: None)
+    # And WebKit's menu, on a Mac.
+    monkeypatch.setattr(cocoa, "text_menus", lambda: None)
     return module
 
 
@@ -145,4 +147,5 @@ def fake_window(monkeypatch, run) -> list:
             return run(self)
 
     monkeypatch.setattr(welcome.appwindow, "AppWindow", Fake)
+    monkeypatch.setattr(cocoa, "on_quit", lambda done: None)
     return made

@@ -80,6 +80,30 @@ class PageChat:
             if (message.get("ask") or {}).get("state") in ("waiting", "left"):
                 message["ask"]["state"] = "unanswered"
 
+    def launch(self, assignment: str) -> None:
+        """An approved assignment still waiting for its turn, "" once it has it: kept apart from the chat, which holds
+        nothing of it yet, for the next start should the app close first (`tell_launch`)."""
+        said = {"role": "user", "text": assignment, "at": now_iso()}
+        self._mask([said])
+        with self.store.write() as conn:
+            conn.execute("DELETE FROM page_messages WHERE chat = ? AND kind = 'launch'", (self.id,))
+            if assignment:
+                conn.execute("INSERT INTO page_messages(chat, seq, kind, body) VALUES (?, -1, 'launch', ?)",
+                             (self.id, json.dumps(said, ensure_ascii=False)))
+
+    def tell_launch(self) -> None:
+        """An assignment the app closed on before its turn: shown as not answered, to send again."""
+        rows = self.store.read("SELECT body FROM page_messages WHERE chat = ? AND kind = 'launch'", (self.id,))
+        if rows:
+            self.append([{**json.loads(rows[0][0]), "failed": "interrupted"}])
+            with self.store.write():
+                self.save()
+                self.launch("")
+
+    def cut_off(self) -> bool:
+        """Whether the app closed on the newest message of theirs."""
+        return next((m.get("failed") for m in reversed(self.history) if m.get("role") == "user"), "") == "interrupted"
+
     def tag(self) -> str:
         return hashlib.sha256(self.conversation.encode()).hexdigest()[:12]
 

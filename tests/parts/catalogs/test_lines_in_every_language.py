@@ -50,9 +50,8 @@ def test_a_subject_is_found_by_its_name_in_any_language_and_each_name_stands_for
     assert subjects.name("food", "ja") == "グルメ" and subjects.name("food", "zh") == "美食"
 
 
-def test_the_first_run_offers_its_topics_named_in_the_pages_language():
-    assert [row["name"] for row in feed.suggested("de")][:3] == ["Technik", "KI", "Spiele"]
-    assert [row["key"] for row in feed.suggested("ko")] == list(subjects.OFFERED)
+def test_the_broad_topics_are_named_in_the_languages_a_card_is_written_in():
+    assert list(feed.SUGGESTED) == list(subjects.OFFERED)
     assert feed.SUGGESTED["science"] == ("Science", "科学")
 
 

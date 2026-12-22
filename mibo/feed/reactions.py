@@ -1,12 +1,12 @@
 """The feed: the character's finds ranked for its person by what they do with them. Each reaction is a `feed_events`
-row [at, id, action, site, kind, extra], extra the taste model's snapshot then; first-run topics and platforms count
-before any behaviour. `taste` ranks; `score`, the point sum, ranks while the FEED_MODEL switch is off. No source fills
+row [at, id, action, site, kind, extra], extra the taste model's snapshot then; the topics and platforms they named
+count before any behaviour. `taste` ranks; `score`, the point sum, ranks while the FEED_MODEL switch is off. No source fills
 more than SOURCE_CAP of PAGE_WINDOW in a row, and a thing whose host cannot be reached is never shown."""
 from __future__ import annotations
 
 import json
 import re
-from collections import Counter, deque
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -34,23 +34,8 @@ ENDS = ("open", "like", "close", "timeout", "hushed", "next", "known")
 # feature leans to less, profile "leans"). "Less from this source" is the action "hide_source".
 SAID_ABOUT = ("thing", "topic")
 QUICK_S = 3
-# The first run's round of sample finds, at most FIRST_PER_SOURCE from one source (`first_round`). FIRST_OUTSIDE
-# of them off the picked topics, to find interests past them: one is a coin toss, three cost the round's first
-# impression. FIRST_APPEAL: a like's chance against an answer's information in each pick. Measured against the
-# old round in simulation: at 2.5 nine in ten picked topics come up (seven before) and a third
-# more subjects, the first twenty the feed then shows are liked about 0.014 more often, and the samples are
-# worth 3 to 6% less to the person; at 2 they are worth 15% less for 0.018, at 3 the same as before for no gain.
-FIRST_MAX = 10
-FIRST_PER_SOURCE = 2
-FIRST_OUTSIDE = 2
-FIRST_APPEAL = 2.5
-# A sample find's summary is at least this wide, a Chinese character counting two (one of a video platform needs
-# none: its title and cover say what it is).
-SUMMARY_MIN = 60
 # Where the person's agreement to `read_chosen` is kept: the desktop folder, beside the app's other notices.
 AGREED_FILE = "ownfeeds.json"
-# A title that is only a name and a version number ("llm-gemini 0.38"): a release, not a thing to read.
-RELEASE = re.compile(r"[\w.-]+ v?\d+(\.\d+)+[a-z]*\d*", re.I)
 # Shops and booking sites by their name: their pages are for buying and booking, not for reading.
 ERRAND_SITES = frozenset({"taobao", "tmall", "jd", "pinduoduo", "yangkeduo", "suning", "amazon", "ebay", "aliexpress",
                           "etsy", "temu", "shein", "walmart", "bestbuy", "rakuten", "mercari", "coupang", "ozon",
@@ -80,8 +65,8 @@ SOURCE_HIDDEN = 12.0
 # At most this many things from one source in any this many in a row.
 SOURCE_CAP, PAGE_WINDOW = 3, 20
 
-# The topics offered on the first run, subjects of subjects.py each with the finer subjects under it, and their
-# (English, Chinese) names, the pair taste._topic_name reads.
+# The broad topics, subjects of subjects.py each with the finer subjects under it, and their (English, Chinese)
+# names, the pair taste._topic_name reads.
 SUGGESTED = {key: (subjects.name(key, "en"), subjects.name(key, "zh")) for key in subjects.OFFERED}
 
 # ------------------------------------------------------------------ events --
@@ -222,10 +207,6 @@ def spread(rows: list, origin) -> list:
 
 # ------------------------------------------------------------------ topics --
 
-def suggested(lang: str) -> list[dict]:
-    return [{"key": key, "name": subjects.name(key, lang)} for key in SUGGESTED]
-
-
 def clean_topics(raw) -> list[str]:
     if not isinstance(raw, list):
         raise ValueError("feed_topics")
@@ -244,16 +225,6 @@ def clean_platforms(raw) -> list[str]:
     if not isinstance(raw, list) or not all(isinstance(key, str) and platforms.known(key) for key in raw):
         raise ValueError("feed_platforms")
     return list(dict.fromkeys(raw))
-
-
-def offered_platforms(runtime: Path, lang: str) -> list[dict]:
-    """The platforms to choose from for a reader of `lang` (platforms.offered), then any chosen that is not among
-    them: {key, name, reach, connected}, connected when the person is signed in to it in the app's browser."""
-    shown = platforms.offered([lang, *sorted(situation.readable(runtime))], situation.value(runtime, "region"))
-    shown += [platforms.PLATFORMS[key] for key in load_platforms(runtime) if platforms.PLATFORMS[key] not in shown]
-    saved = signin.load(runtime / "desktop")
-    return [{"key": p.key, "name": p.name(lang), "reach": p.reach, "connected": _signed_in(saved, p.key)}
-            for p in shown]
 
 
 def _signed_in(saved: dict, key: str) -> bool:
@@ -336,15 +307,6 @@ def errand(url: str) -> bool:
             or browsed.secret(url) or situation.site_of(url).split(".")[0] in ERRAND_SITES)
 
 
-def presentable(shaped: dict, video: bool = False) -> bool:
-    """A sample find for the first run: a real title, a summary that says something (not for one of a `video`
-    platform) and a picture."""
-    title = shaped["title"].strip()
-    width = sum(2 if ord(c) > 0x2E80 else 1 for c in shaped["text"])
-    return bool(title and title != shaped["site"] and not RELEASE.fullmatch(title)
-                and (video or width >= SUMMARY_MIN) and shaped["picture"])
-
-
 def ranked(library: Library, events: list, at: float, topics: list[str] = (), *, seed: int | None = None,
            picks: bool = True, since: float = 0) -> list[tuple[dict, Item]]:
     """Everything showable found by `at`, unseen first, then by the model's draw seeded by `seed` (or the point sum),
@@ -420,64 +382,6 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
             ranker.finish(row[4], rank, row[3] in chosen)
             row[4]["reason_term"] = ranker.info[row[3]]["term"]
     return [(row[4], row[5]) for row in rows]
-
-
-def first_round(library: Library, events: list, now: float, topics: list[str], chosen: list[str] = ()) -> list[dict]:
-    """The first run's sample finds: a greedy batch design over the taste model (MacKay 1992) that learns most from likes
-    and skips yet stays likeable; needed strata first, FIRST_PER_SOURCE a site, never one site twice running."""
-    from mibo.feed.sources import catalog  # noqa: PLC0415 cycle
-    runtime = library.root.parent
-    carried = {key: source.platform for key, source in catalog.all_sources([]).items()}
-    hidden = {key for key, row in _by_source(_marks(events, now)[0], library.sources()).items() if row["hides"]}
-    reader, read = model.Reader(runtime, list(topics), events, now), model.readable(runtime)
-    pool = []
-    # In the ranking's order, so a tie goes to the thing it places first; its draw plays no part.
-    for shaped, item in ranked(library, events, now, topics, seed=0, picks=False):
-        platform = carried[item.source] if item.source in carried else platforms.of_url(item.url)
-        if shaped["seen"] or item.source in hidden or not presentable(
-                shaped, bool(platform) and platforms.PLATFORMS[platform].kind == "video"):
-            continue
-        snap = reader.snapshot(item, shaped, now)
-        if snap["avoid"]:
-            continue
-        strata = {"topic:" + t for t in snap["topics"]} | {"form:video" if is_video(item, shaped) else "form:text"}
-        if platform in chosen:
-            strata.add("platform:" + platform)
-        if topics and not snap["topics"]:
-            strata.add("outside")
-        pool.append({"shaped": shaped, "site": shaped["site"] or item.source,
-                     "x": model.vector(snap, read), "strata": strata})
-    need = Counter({s: FIRST_OUTSIDE if s == "outside" else 1 for c in pool for s in c["strata"]})
-    belief = model.Belief(model.load(runtime), model.Priors(runtime))
-    shown, taken, per = [], set(), Counter()
-
-    def value(c: dict) -> float:
-        return belief.gain(c["x"]) + FIRST_APPEAL * belief.chance(c["x"])[0]
-
-    while len(shown) < FIRST_MAX:
-        last = shown[-1]["site"] if shown else None
-        untaken = [c for c in pool if c["shaped"]["id"] not in taken]
-        left = [c for c in untaken if c["site"] != last]
-        per_site = Counter(c["site"] for c in untaken)
-        busiest, most = per_site.most_common(1)[0] if per_site else (None, 0)
-        rest = len(untaken) - most
-        # A site with more left than all the others together, which they cannot fill the round without, goes
-        # now, or the round runs out of other sites to put between its things (the standard greedy for a row
-        # with no two neighbours alike).
-        if most > rest and busiest != last and rest + max(FIRST_PER_SOURCE - per[busiest], 0) < FIRST_MAX - len(shown):
-            left = [c for c in left if c["site"] == busiest]
-        else:
-            left = [c for c in left if per[c["site"]] < FIRST_PER_SOURCE] or left
-        if not left:
-            break
-        left = [c for c in left if any(need[s] for s in c["strata"])] or left
-        pick = max(left, key=value)
-        shown.append(pick)
-        taken.add(pick["shaped"]["id"])
-        per[pick["site"]] += 1
-        belief.asked(pick["x"])
-        need.subtract({s: 1 for s in pick["strata"] if need[s]})
-    return [c["shaped"] for c in shown]
 
 
 # What the pet's card was handed, by id, so a find it opens in the chat keeps the character's line and slot.
@@ -643,7 +547,7 @@ def agreed(runtime: Path) -> bool:
 
 
 def agree(runtime: Path) -> None:
-    """Their yes on the page's notice, asked once (onboard.js)."""
+    """Their yes to reading the feeds of the platforms they chose; an earlier first run asked it."""
     path = Path(runtime) / "desktop" / AGREED_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps({"agreed": True}))

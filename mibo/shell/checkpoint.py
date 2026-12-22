@@ -11,14 +11,16 @@ import os
 import shutil
 import stat
 import struct
+import sys
 import time
 import zipfile
 from pathlib import Path
 
-from mibo.shell import files, office
+from mibo.shell import files, office, trash
 from mibo.shell.grants import under
 from mibo.shell.library import NAME_SURROGATE
 from mibo.shell.paths import _matches
+from mibo.system.spelling import one_path
 
 # A file larger than this is listed but not copied, so it cannot be put back [own choice: no mature source found].
 KEEP_MAX = 20 * 1024 * 1024
@@ -86,7 +88,7 @@ def _listing(folder: str) -> str:
 
 def _within(path: str, folder: str) -> bool:
     """Whether `path` is `folder` or inside it, by name (a link is not followed)."""
-    return under(os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder)))
+    return under(one_path(os.path.abspath(path)), one_path(os.path.abspath(folder)))
 
 
 def _as_left(item: dict) -> bool:
@@ -131,14 +133,28 @@ def _bin_entries(path: str) -> list[tuple[Path, float]]:
 
 
 def in_bin(path: str, since: float = 0.0) -> Path | None:
-    """The bin's record of `path` deleted at or after `since` (the latest), or None."""
+    """The bin's record of `path` deleted at or after `since` (the latest), or None. Off Windows, where trash.move has
+    just put it."""
+    if sys.platform != "win32":
+        return Path(trash.PLACED[path]["place"]) if path in trash.PLACED else None
     entries = [e for e in _bin_entries(path) if e[1] >= since - 2]
     return max(entries, key=lambda e: e[1])[0] if entries else None
 
 
-def unrecycle(path: str, since: float = 0.0) -> bool:
+def unrecycle(path: str, since: float = 0.0, place: str = "", mark: str = "") -> bool:
     """Puts `path` back from the Recycle Bin as Explorer's Restore does: its $R item moved back to where it was,
-    its $I record removed. False when it is not in the bin or something is at `path` now."""
+    its $I record removed. Off Windows from `place`, where it lies in the Trash, told by its `mark` (trash.mark).
+    False when it is not in the bin, something is at `path` now, or macOS keeps its Trash closed to the app."""
+    if sys.platform != "win32":
+        if not place or trash.mark(place) != mark or os.path.lexists(path):
+            return False
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            files.relocate(place, path)
+        except OSError:
+            return False
+        trash.restored(place)
+        return True
     info = in_bin(path, since)
     if info is None or os.path.lexists(path):
         return False
@@ -259,18 +275,18 @@ class Turn:
             to = inside if os.path.isdir(to) and os.path.lexists(inside) else to
             if not os.path.lexists(src) and os.path.lexists(to):
                 moved.append({"op": "moved", "path": src, "dest": to})
-        moved_to = {os.path.normcase(item["dest"]) for item in moved}
+        moved_to = {one_path(item["dest"]) for item in moved}
         # A folder moved or renamed to a new name was not made: its move is what undo takes back.
         made = [p for p, (kind, _, _) in self.pending.items()
-                if kind == "none" and os.path.isdir(p) and os.path.normcase(p) not in moved_to]
+                if kind == "none" and os.path.isdir(p) and one_path(p) not in moved_to]
         items += [{"op": "created", "path": p, "dir": True} for p in made] + moved
         for path in recycled:
-            items.append({"op": "deleted", "path": path, "at": self.began})
+            items.append({"op": "deleted", "path": path, "at": self.began, **trash.PLACED.pop(path, {})})
         for path in destroyed:
             kind, _, copy = self.pending.get(path, ("none", "", ""))
             items.append({"op": "removed", "path": path, "before": copy if kind == "file" else ""})
         for path, (kind, digest, copy) in self.pending.items():
-            if os.path.normcase(path) in moved_to or path in made or path in destroyed:
+            if one_path(path) in moved_to or path in made or path in destroyed:
                 continue
             if kind == "none" and os.path.lexists(path):
                 item = {"op": "created", "path": path, "dir": False}
@@ -377,7 +393,7 @@ class Turn:
                     except OSError:
                         ok = False
             elif op == "deleted":
-                ok = unrecycle(path, item["at"])
+                ok = unrecycle(path, item["at"], *((item["place"], item["mark"]) if "place" in item else ()))
                 back = path if ok else ""
             elif op == "removed":
                 # Deleted for good: a plain file comes back from its copy; a folder or a file too large to keep

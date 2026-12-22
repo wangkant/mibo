@@ -262,30 +262,36 @@ class DirectMessages:
         turn stays after the checkpoint. One summary of a chat at a time."""
         if pkey in self._compacting:
             return
-        self._compacting.add(pkey)
+        under_way = self._compacting[pkey] = asyncio.get_running_loop().create_future()
+        done = {}
         try:
-            await self._compact(user_id, pkey, sent)
+            done = await self._compact(user_id, pkey, sent)
         finally:
-            self._compacting.discard(pkey)
+            del self._compacting[pkey]
+            under_way.set_result(done)
 
-    async def _compact(self, user_id: str, pkey: str, sent: tuple) -> None:
+    async def _compact(self, user_id: str, pkey: str, sent: tuple) -> dict:
+        """What `compact_now` answers of it, {} when nothing was condensed."""
         async with self.locks[pkey]:
             rows = self.dm_history.get(user_id)
             if not rows:
-                return
+                return {}
             plan, ratio = self._history_plan(sent)
             held = ratio * context.rows_tokens(rows)
             if held <= plan.history:
-                return
+                return {}
             # The next request with this history and a full turn context would pass the ceiling T.
             over = plan.limit - plan.available + held + plan.turn > plan.ceiling
             start = context.tail_from(rows, plan.tail / ratio)
         done = await self._compacted(user_id, rows, start, sent, plan, now=over, grown=True)
-        if done is not None:
-            # Nothing was awaited since `_compacted` read the chat.
-            self.dm_history[user_id] = done[0]
-            self._recent_dirty.add(pkey)
-            self._maybe_flush_recent()
+        # Nothing was awaited since `_compacted` read the chat.
+        return {} if done is None else self._condensed(user_id, pkey, done)
+
+    def _condensed(self, user_id: str, pkey: str, done: tuple[list[dict], bool]) -> dict:
+        self.dm_history[user_id] = done[0]
+        self._recent_dirty.add(pkey)
+        self._maybe_flush_recent()
+        return {"compacted": True, **({"cut": True} if done[1] else {})}
 
     async def _fit_history(self, system: str, tools: list | None, convo: list[dict], fit: context.Fit,
                            lookups: ChatLookups) -> bool:
@@ -627,7 +633,7 @@ class DirectMessages:
     def turn_away(self, conversation: str) -> float:
         """The seconds the reply under way in `conversation` has spent waiting on the person; 0 with none."""
         lookups = self._page_turns.get(conversation)
-        return lookups.away() if lookups is not None else 0.0
+        return lookups.waited() if lookups is not None else 0.0
 
     def stop_turn(self, conversation: str) -> bool:
         """Cancel the reply under way in the chat `conversation`: its model
@@ -756,8 +762,11 @@ class DirectMessages:
         """“Summarize now”: the chat's turns before its newest exchange made one checkpoint now, on the prefix of its last
         request (dsh's manual compaction, its retained tail none but the newest turn). {"compacted": bool};
         {"failed": True} when nothing was written, and {"cut": True} when the turns went without a summary (after
-        a failed one, `_compacted`)."""
+        a failed one, `_compacted`). One already being written after a reply is waited for, and is the answer unless
+        it came to nothing."""
         user_id, pkey = chat_key(conversation)
+        if (under_way := self._compacting.get(pkey)) is not None and (done := await asyncio.shield(under_way)):
+            return done
         async with self.turn_locks[pkey], self.locks[pkey]:
             self._rehydrate_page(user_id, pkey)
             rows = self.dm_history.get(user_id) or []
@@ -769,10 +778,7 @@ class DirectMessages:
             done = await self._compacted(user_id, rows, start, sent, self._history_plan(sent)[0], now=False)
             if done is None:
                 return {"compacted": False, "failed": True}
-            self.dm_history[user_id] = done[0]
-            self._recent_dirty.add(pkey)
-            self._maybe_flush_recent()
-            return {"compacted": True, **({"cut": True} if done[1] else {})}
+            return self._condensed(user_id, pkey, done)
 
     async def clear_context(self, conversation: str) -> dict:
         """“Clear context”: the model no longer reads the chat's turns or checkpoint; the page's copy, the chat's record

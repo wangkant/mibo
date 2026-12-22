@@ -85,10 +85,12 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/mcp/market")
     async def market_change(request: Request):
         """Install an entry, update one server or all, list or bring over other apps' servers, sync ModelScope.
-        The answer carries Settings' rows and the market as they now are, and the names added."""
+        The answer carries Settings' rows and the market as they now are, the names added, and for an update of all
+        which went through and why any did not."""
         payload = await body(request)
         home = workspace.home
         added: list[str] = []
+        together = {}
         keep, kept = keeping()
         if isinstance(payload.get("install"), str):
             values = payload.get("values") if isinstance(payload.get("values"), dict) else {}
@@ -97,9 +99,15 @@ def mount(app, workspace, body) -> None:
         elif isinstance(payload.get("update"), str):
             await asyncio.to_thread(mcp_market.update, home, payload["update"], keep)
         elif payload.get("update_all") is True:
+            done, failed = [], {}
             for row in (await asyncio.to_thread(seen))["servers"]:
                 if row["latest"]:
-                    await asyncio.to_thread(mcp_market.update, home, row["name"], keep)
+                    try:
+                        await asyncio.to_thread(mcp_market.update, home, row["name"], keep)
+                        done.append(row["name"])
+                    except mt.ToolsError as why:
+                        failed[row["name"]] = str(why)
+            together["updates"] = {"updated": done, "failed": failed}
         elif payload.get("apps") is True:
             # Other apps' files, read on the person's press only.
             return {"found": await asyncio.to_thread(mcp_market.other_apps, home)}
@@ -113,7 +121,7 @@ def mount(app, workspace, body) -> None:
             await asyncio.to_thread(hub.bind, added, kept)
         hub.reconcile()
         view, market = await asyncio.gather(asyncio.to_thread(seen), asyncio.to_thread(mcp_market.view, home))
-        return {"view": view, "market": market, "added": added}
+        return {"view": view, "market": market, "added": added, **together}
 
     @app.post("/api/mcp")
     async def mcp_change(request: Request):

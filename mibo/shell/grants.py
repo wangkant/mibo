@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 import threading
 import time
@@ -20,6 +21,7 @@ from mibo.shell import posixplaces, scratch
 from mibo.shell.pstables import OPEN_RISKY
 from mibo.store.paths import spill_folder
 from mibo.store.storage import atomic_write_text
+from mibo.system.spelling import on_disk, one_path, online_only
 
 WINDOWS = sys.platform == "win32"
 
@@ -117,8 +119,14 @@ KNOWN = (
 
 
 def norm(path: str | Path) -> str:
-    """A path as compared: absolute, links and junctions followed, `..` gone, case folded."""
-    return os.path.normcase(os.path.realpath(os.path.abspath(str(path))))
+    """A path as compared: absolute, links and junctions followed, `..` gone, one spelling for each file
+    (spelling.one_path)."""
+    return one_path(os.path.realpath(os.path.abspath(str(path))))
+
+
+def _there(path: str) -> str:
+    """A `norm`ed path to look at on the disk: a Mac volume that keeps case apart does not find it as folded."""
+    return on_disk(path) if sys.platform == "darwin" else path
 
 
 def parts_of(path: str) -> list[str]:
@@ -181,6 +189,29 @@ def key_name(name: str) -> bool:
     return name in SECRET_NAMES or name.startswith(SECRET_STARTS) or name.endswith(SECRET_SUFFIXES)
 
 
+def keynote(path: str) -> bool:
+    """A Keynote presentation, which shares the key files' .key: a folder, or a file that begins as the zip archive
+    it is, with no other mark of a key in its name. One kept online only is not opened to tell, and counts as a key."""
+    stem, ext = os.path.splitext(os.path.basename(path).lower())
+    if ext != ".key" or key_name(stem):
+        return False
+    try:
+        info = os.stat(path)
+        if stat.S_ISDIR(info.st_mode):
+            return True
+        if not stat.S_ISREG(info.st_mode) or online_only(info):
+            return False
+        with open(path, "rb") as f:
+            return f.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
+
+
+def key_file(path: str) -> bool:
+    """A file whose name says it holds keys or passwords (`key_name`), and that is no presentation."""
+    return key_name(os.path.basename(path).lower()) and not keynote(path)
+
+
 def holds(parts: list[str], run: tuple) -> int:
     """Where `run` (a few names in a row) begins among `parts`, or -1."""
     return next((i for i in range(len(parts) - len(run) + 1) if tuple(parts[i:i + len(run)]) == run), -1)
@@ -198,7 +229,7 @@ def git_credentials(path: str) -> bool:
     """A Git repository's settings that hold a sign-in: a password or token in a remote's address, or an
     Authorization header Git sends."""
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(_there(path), encoding="utf-8", errors="replace") as f:
             text = f.read(65536)
     except OSError:
         return False
@@ -373,7 +404,7 @@ class Places:
         if not write and names and not self.secret(path, parts, SECRET_DIRS[:-1]):
             if any(holds(parts, run) >= 0 for run in FINDABLE):
                 return ""
-            if names == "look" and top >= 0 and len(parts) - top <= APPDATA_LOOK and not os.path.isfile(path):
+            if names == "look" and top >= 0 and len(parts) - top <= APPDATA_LOOK and not os.path.isfile(_there(path)):
                 return ""
         if write and top >= 0 and not any(holds(parts, d) >= 0 for d in SECRET_DIRS[:-1]) and (
                 WINDOWS or not self.secret(path, parts, SECRET_DIRS[:-1])):
@@ -399,7 +430,7 @@ class Places:
             return True
         if any(parts[i] in PROFILE_TOPS and parts[i + 2].startswith(".") for i in range(len(parts) - 2)):
             return True
-        if key_name(name):
+        if key_name(name) and not keynote(_there(path)):
             return True
         return len(parts) >= 2 and parts[-2:] == [".git", "config"] and git_credentials(path)
 
@@ -437,15 +468,15 @@ class Places:
             return "Windows' own folder runs what is written there"
         if any(under(path, p) for p in self.startup) or os.path.dirname(path) in self.path_dirs:
             return "a folder on PATH or PowerShell's own profile runs what is written there"
-        if os.path.isfile(path) and os.path.splitext(path)[1] in RUNS_LATER and parts[-1] not in PROJECT_FILES:
+        if os.path.splitext(path)[1] in RUNS_LATER and parts[-1] not in PROJECT_FILES and os.path.isfile(_there(path)):
             return "it replaces a file that runs"
-        if os.path.splitext(path)[1] in RUNS_LATER and _program_folder(os.path.dirname(path)):
+        if os.path.splitext(path)[1] in RUNS_LATER and _program_folder(_there(os.path.dirname(path))):
             return "a program's own folder loads what is written beside it"
         return ""
 
     def grantable(self, path: str) -> str:
         """Why this `norm`ed folder cannot be granted ("missing", "root", "app", "secrets", "system", "wide"), or ""."""
-        if not os.path.isdir(path):
+        if not os.path.isdir(_there(path)):
             return "missing"
         if under(path, self.scratch):
             return "app"
@@ -618,7 +649,7 @@ class Grants:
 
     def allowed(self, program: str, root: str) -> bool:
         """`program` (a `norm`ed file) is always allowed in the `norm`ed granted folder `root`."""
-        return any(r["program"] == program and norm(r["folder"]) == root for r in self.rules())
+        return any(one_path(r["program"]) == program and norm(r["folder"]) == root for r in self.rules())
 
     def allow(self, program: str, shown: str, root: str, by: str = "question") -> None:
         """Keeps “Always allow for this program in this folder” as a row, which Settings lists and can take back."""

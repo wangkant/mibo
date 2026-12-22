@@ -157,6 +157,22 @@ async def test_a_run_past_its_time_ends_says_so_and_waits_on_the_person_do_not_c
     assert made.ws._main.history[-1]["text"] == "Written."
 
 
+@pytest.mark.parametrize(("acted", "said"), [(True, "may already have performed actions"),
+                                             (False, "did not finish after two tries")])
+async def test_a_second_try_that_failed_says_whether_it_may_have_acted(tmp_path, acted, said):
+    async def reply(parts):
+        if acted:
+            acting.did(made.ws)
+        return [{"type": "text", "text": "The model did not reply.", "reason": "excuse"}]
+    made = board(tmp_path, reply)
+    task = made.make(LOG, "settings", sd.life.clock())
+    task["retry"] = {"at": 0.0, "due": 1.0, "tries": 1}
+    await made.run(task, sd.life.clock())
+    (line,) = made.ws._main.history
+    assert said in line["text"] and "The model did not respond." in line["text"]
+    assert [run["state"] for run in task["runs"]] == ["failed"] and not task.get("retry")
+
+
 @pytest.mark.parametrize(("own", "named"), [({}, True), ({"fault": True}, False)])
 async def test_a_run_that_failed_in_the_app_itself_is_not_laid_on_the_model(tmp_path, own, named):
     async def reply(parts):

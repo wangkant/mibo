@@ -133,11 +133,17 @@ def test_ranges_read_before_the_file_changed_do_not_add_up(turn, folder):
 
 # ---------------------------------------------------------------- encodings
 
+@pytest.fixture
+def windows(monkeypatch):
+    """Windows' way with an older file: its one ANSI code page, whichever system the tests run on."""
+    monkeypatch.setattr(files.sys, "platform", "win32")
+
+
 def _job(op: str, path, **args) -> dict:
     return filejob._text_change(op, str(path), args)[0]
 
 
-def test_a_file_in_the_ansi_code_page_is_changed_in_it_byte_for_byte(tmp_path, monkeypatch):
+def test_a_file_in_the_ansi_code_page_is_changed_in_it_byte_for_byte(tmp_path, monkeypatch, windows):
     monkeypatch.setattr(files, "ansi", lambda: "shift_jis")
     memo = tmp_path / "memo.txt"
     memo.write_bytes("会議、明日\r\n".encode("shift_jis"))
@@ -149,7 +155,7 @@ def test_a_file_in_the_ansi_code_page_is_changed_in_it_byte_for_byte(tmp_path, m
         _job("edit", memo, old_string="明日", new_string="내일")
 
 
-def test_bytes_the_code_page_does_not_hold_are_never_changed(tmp_path, monkeypatch):
+def test_bytes_the_code_page_does_not_hold_are_never_changed(tmp_path, monkeypatch, windows):
     monkeypatch.setattr(files, "ansi", lambda: "cp1252")
     menu = tmp_path / "menu.txt"
     # 0x81 is not a cp1252 character: shown as U+FFFD, and the file is never written back.
@@ -188,7 +194,7 @@ def test_a_utf16_big_endian_file_is_changed_in_its_own_byte_order(tmp_path):
         codecs.BOM_UTF16_LE + "b\r\n".encode("utf-16-le")
 
 
-def test_a_file_not_in_utf8_is_read_in_the_systems_own_code_page(tmp_path, monkeypatch):
+def test_a_file_not_in_utf8_is_read_in_the_systems_own_code_page(tmp_path, monkeypatch, windows):
     monkeypatch.setattr(files, "ansi", lambda: "cp1252")
     assert files.decode("中文".encode("gbk"))[1] == "cp1252"
     assert "gb18030" not in Path(files.__file__).read_text(encoding="utf-8").lower()

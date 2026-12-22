@@ -10,9 +10,9 @@ window.paChatCompose = (() => {
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes; the
   // composer adds its own), ctx (the shell's), main, id (the chat's), say(key), displayName(),
-  // quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on).
+  // quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on), learned({tools, computer}: what can be asked of it).
   function create(env) {
-    const { view, parts, ctx, main, id, say, displayName, quoteNode, keepEnd, poll, setPrivate } = env;
+    const { view, parts, ctx, main, id, say, displayName, quoteNode, keepEnd, poll, setPrivate, learned } = env;
 
     // The composer: two rows at rest, growing with the text; + and send on a row below.
     parts.compose = el("div", "chat-compose");
@@ -60,6 +60,7 @@ window.paChatCompose = (() => {
       refresh: () => poll(),
       private: () => view.privateChat,
       setPrivate,
+      told: (facts) => learned({ computer: facts.files }),
       quote(text) {
         const block = `${text.trim().split(/\r?\n/).map((line) => `> ${line}`).join("\n")}\n\n`;
         const at = parts.input.selectionStart ?? parts.input.value.length;
@@ -72,6 +73,7 @@ window.paChatCompose = (() => {
     // Beside it, the model's short name, its thinking level and the usage (modelbar.js).
     const bar = window.paModelBar.create({
       ctx, flash,
+      told: (info) => learned({ tools: info.checking ? "" : info.abilities?.tools || "" }),
       pictures: () => Boolean(parts.messages.querySelector(".me-att .pic")),
       tools: () => Boolean(parts.messages.querySelector(".act, .me-choice")),
       // Its context gauge is this chat's.

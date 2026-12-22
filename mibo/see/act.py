@@ -376,6 +376,7 @@ class Sight:
         hit = await self.surface.at(*real) if real else None
         if hit and hit.get("obscured"):
             return {"status": "refused", "line": f"[refused] that point is on {hit['obscured']}; nothing was done"}
+        asked = len(self.cards)
         status, line = await self._allowed(a, hit, at)
         if status:
             return {"status": status, "line": line}
@@ -385,10 +386,32 @@ class Sight:
         if not_ready:
             # Held (paused while the person kept using the computer), or no way to the window.
             return {"status": self.held() or "refused", "line": f"[{self.held() or 'refused'}] {not_ready}"}
+        if len(self.cards) > asked:
+            moved = await self._moved(a, before, real, hit)
+            if moved:
+                return {"status": "failed", "line": f"[changed] {moved}; nothing was done, look again"}
         refused = await self._send(a, real, before)
         if refused:
             return {"status": "refused", "line": refused}
         return await self._after(a, before, real, hit)
+
+    async def _moved(self, a: dict, before: Frame, real: tuple[float, float] | None, hit: dict | None) -> str:
+        """Why the act no longer lands on what the question showed, after the minutes the answer may have taken, or "".
+        A part the structure names is told by its name, and by which one of that name it is (every row has a Delete);
+        never by its picture, which a caret or a live row changes all the time."""
+        old = capture.stale(before)
+        if old or real is None:
+            return old
+        if hit and hit.get("known"):
+            now = await self.surface.at(*real)
+            if (now.get("what"), now.get("ident")) == (hit["what"], hit.get("ident")):
+                return ""
+            return f"{now.get('what') or 'something else'} is at that point since the question"
+        fresh = await self.surface.capture(self.profile.long_edge)
+        if not change(before, fresh, real, *([before.to_real(*a["to"])] if a["do"] == "drag" else []))["near"]:
+            return ""
+        self.frame = fresh
+        return "the picture changed at that point since the question"
 
     async def _send(self, a: dict, real: tuple[float, float] | None, before: Frame) -> str:
         """The action itself, through the surface: a refusal line when the keyboard focus forbids it, else ""."""

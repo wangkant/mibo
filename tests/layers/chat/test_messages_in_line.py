@@ -11,7 +11,7 @@ import time
 
 import pytest
 from harness.folders import Profile
-from harness.model import call, hang, held, say
+from harness.model import call, fail, hang, held, say
 from harness.wait import until
 
 from mibo.app import workspace
@@ -98,6 +98,56 @@ def test_a_message_stopped_while_it_waits_is_never_carried_out_and_its_chat_hold
     assert first.ended()["reply"] == "The report is written." and right.ended()["reply"] == "The new folder is gone."
     assert [m["text"] for m in _messages(app, side)] == ["Delete the new folder", "The new folder is gone."]
     assert len(app.model.asked()) == 2 and not any("old folder" in said for said in _asked(app))
+
+
+def test_a_page_that_asks_not_to_wait_is_told_at_once_what_its_message_waits_for_and_fetches_the_answer(app, gate):
+    first = _busy(app, gate)
+    side = _plain(app)
+    sent = Sent(app, "Hello?", side, wait=False)
+    turn = {"chat": "main", "name": "", "turn": "1"}
+    assert sent.ended() == {"waiting": turn} and first.is_alive()
+    # Asked for before its turn, the answer holds no connection either; the chat still holds nothing of the message.
+    assert app.get(f"/api/chat/answer?mark={sent.mark}").json() == {"waiting": turn} and _messages(app, side) == []
+    app.model.script(say("Hello."))
+    gate.set()
+    first.ended()
+    until(lambda: sent.waiting() is None, 10, 0.02, "its turn")
+    answer = app.get(f"/api/chat/answer?mark={sent.mark}").json()
+    assert answer["reply"] == "Hello." and [m["text"] for m in answer["messages"]] == ["Hello?", "Hello."]
+    assert app.get("/api/chat/answer?mark=another").json() == {"error": "generic"}
+
+
+def test_what_went_wrong_with_a_message_that_waited_is_told_to_the_page_that_fetches_its_answer(app, gate):
+    first = _busy(app, gate)
+    sent = Sent(app, "Hello?", _plain(app), wait=False)
+    sent.ended()
+    app.model.script(fail(500))
+    gate.set()
+    first.ended()
+    until(lambda: sent.waiting() is None, 10, 0.02, "its turn")
+    answer = app.get(f"/api/chat/answer?mark={sent.mark}")
+    assert (answer.status_code, answer.json()) == (502, {"error": "chat_failed"})
+    # A message that needs no line is answered by the request that brought it.
+    app.model.script(say("Hello again."))
+    assert Sent(app, "Hello once more?", wait=False).ended()["reply"] == "Hello again."
+
+
+def test_a_page_opened_meanwhile_is_given_the_messages_on_their_way_apart_from_the_chat(app, gate):
+    first = _busy(app, gate)
+    note = {"kind": "file", "name": "tides.txt", "data": "bG93IHdhdGVy"}
+    sent = Sent(app, "Hello?", attachments=[note], choices=["browser"])
+    sent.in_line()
+
+    def on_way(query: str = "") -> list | None:
+        return app.get(f"/api/chat/history?chat=main{query}").json().get("sent")
+    assert on_way() == [{"mark": first.mark, "seq": 1},
+                        {"mark": sent.mark, "text": "Hello?", "attachments": [note], "choices": ["browser"], "retry": None,
+                         "quote": None}]
+    assert on_way("&after=0") is None and [m["text"] for m in _messages(app)] == ["Write the long report"]
+    assert sent.stop() == {"stopped": True} and on_way() == [{"mark": first.mark, "seq": 1}]
+    gate.set()
+    first.ended()
+    assert on_way() is None
 
 
 def test_a_message_waiting_behind_a_scheduled_run_is_never_read_as_what_the_run_was_asked(app, gate):

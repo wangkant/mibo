@@ -177,7 +177,7 @@ _PROBLEM_WORDS = (
     ("context", r"context[ _](?:length|window)|maximum context|input token length too long|prompt is too long"
                 r"|range of input length|tokens? exceeds?|exceeds? the (?:maximum|context)"),
     ("refused", r"content[ _]?filter|content[ _]policy|data_inspection_failed|inappropriate content"
-                r"|considered high risk|sensitive ?content|不安全|敏感内容"),
+                r"|considered high risk|content exists risk|requires moderation|sensitive ?content|不安全|敏感内容"),
 )
 
 # One sentence for each, telling the person what to do.
@@ -208,7 +208,8 @@ def model_problem(status, text: str) -> str:
     if status == 402 or found == "no_balance":
         return "no_balance"
     if status in (401, 403):
-        return "key"
+        # OpenRouter answers a flagged message with a 403.
+        return "refused" if status == 403 and found == "refused" else "key"
     if status == 429:
         return "limited"
     if status == 404:

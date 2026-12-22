@@ -7,6 +7,7 @@ import functools
 import json
 import os
 import re
+import sys
 
 from mibo.home import PACKAGE_DIR, find_home
 from mibo.text.chatlangs import CODES
@@ -15,15 +16,43 @@ LOCALES = PACKAGE_DIR / "locales"
 _SLOT = re.compile(r"\{(\w+)\}")
 
 
+# The system whose name for the Recycle Bin the words use: Windows', as the catalogs are written, until the app
+# starts (`speak_here`).
+_system = "win32"
+
+
+def speak_here() -> None:
+    """From here on the interface calls the Recycle Bin what this system calls it (each catalog's steps.bin)."""
+    global _system
+    _system = sys.platform if sys.platform in ("win32", "darwin") else "linux"
+
+
+def bin_name(lang: str = "en") -> str:
+    """The Recycle Bin by the name the interface uses for it."""
+    return t(f"steps.bin.{_system}", lang)
+
+
 def read_catalog(lang: str) -> dict:
-    """`lang`'s catalog as its file holds it now; `catalog` keeps the first read."""
+    """`lang`'s catalog as its file holds it now, with this system's name for the Recycle Bin; `catalog` keeps the
+    first read."""
     path = LOCALES / f"{lang}.json"
-    return json.loads(path.read_text(encoding="utf-8")) if lang in CODES and path.is_file() else {}
+    if lang not in CODES or not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    tree = json.loads(text)
+    named = tree["steps"]["bin"] if _system != "win32" else {}
+    if not named or named[_system] == named["win32"]:
+        return tree
+    return json.loads(re.sub(re.escape(named["win32"]), named[_system], text, flags=re.IGNORECASE))
 
 
 @functools.cache
-def catalog(lang: str) -> dict:
+def _kept(lang: str, system: str) -> dict:
     return read_catalog(lang)
+
+
+def catalog(lang: str) -> dict:
+    return _kept(lang, _system)
 
 
 def plural(lang: str, count: float) -> str:

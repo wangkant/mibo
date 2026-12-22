@@ -6,7 +6,6 @@ questions wait for the person's own chat turn. A password, code, key or card num
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import re
@@ -39,6 +38,7 @@ from mibo.safety.reviewfloor import carries_secret
 from mibo.shell import confine, guards, run
 from mibo.store import secretstore
 from mibo.store.storage import file_stamp
+from mibo.system.waits import woken
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 from mibo.text.textproc import scrub_third_party_text
@@ -293,8 +293,7 @@ class Hub:
             self._set(runner, "failed", code, detail)
             runner.retry_at = time.time() + delay
             logger.warning("[Tools] %s stopped (%s); trying again in %.0f s", runner.name, code, delay)
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(runner.wake.wait(), delay)
+            await woken(runner.wake, delay)
             runner.retry_at = 0.0
 
     async def _startable(self, runner: Runner) -> dict | None:

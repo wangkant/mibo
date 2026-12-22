@@ -1,6 +1,6 @@
-"""The first-run suite: a new home's first run walked in the app's real window, step by step as a person walks it
-(a language picked, the character, the model already connected, a topic of their own, a line about themselves),
-then the chat it opens on and one turn with the stand-in model. A picture of the screen at each step.
+"""The first-run suite: a new home's start screen walked in the app's real window as a person walks it (a language, a
+character, a first task, a model of their own connected), then the chat it becomes and one turn with the stand-in
+model. A picture of the screen at each step.
 
     python tools/sandbox/firstrun.py --out <folder>
 
@@ -14,87 +14,60 @@ import time
 
 from _suite import Suite, Window, api, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
+from window_smoke import BOX, PRESS, SET, SHOWN, START, connecting
 
 F = "first run"
-VISIBLE = "(s => { const e = document.querySelector(s); return !!e && !e.closest('[hidden]') && e.getClientRects().length > 0; })"
-STEP = "[...document.querySelectorAll('.onboard-dot')].findIndex(d => d.classList.contains('onboard-dot-now'))"
-SET = ("((s, v) => { const e = document.querySelector(s); e.value = v;"
-       " e.dispatchEvent(new Event('input', {bubbles: true})); return true; })")
-TOPIC = "沙盒测试"  # copy: voice
 
 
-def walk(w: Window, suite: Suite) -> None:
+def walk(w: Window, suite: Suite, model_url: str) -> None:
 
     def press(selector):
-        return w.js(f"(() => {{ const b = document.querySelector({json.dumps(selector)}); if (!b || b.disabled) return false; b.click(); return true; }})()")
+        return w.until(f"{PRESS}({json.dumps(selector)})", 10) is True
 
     def shown(selector, seconds=20):
-        return w.until(f"{VISIBLE}({json.dumps(selector)})", seconds) is True
-
-    def at(n, seconds=20):
-        return w.until(f"{STEP} === {n}", seconds) is True
+        return w.until(f"{SHOWN}({json.dumps(selector)})", seconds) is True
 
     if sys.platform == "win32":
         # The app starts as the figure alone; opening the window is what its double-click does.
         w.app.show()
-    suite.check(F, "a new home opens on the first run", shown("#onboard-view", 30))
-    suite.check(F, "it starts on the language step", at(0), w.js(STEP))
-    suite.shot("1-language")
-    press(".onboard-lang[lang='en']")
-    suite.check(F, "picking English turns the screens to English", w.until("paI18n.lang === 'en'", 15) is True,
-                w.js("paI18n.lang"))
-    press(".onboard-next")
-    suite.check(F, "Next goes to the character", at(1))
-    suite.check(F, "the characters are offered", w.until("document.querySelectorAll('.onboard-characters button').length > 0", 20) is True)
-    suite.shot("2-character")
-    press(".onboard-next")
-    suite.check(F, "Next goes to the model", at(2))
-    suite.check(F, "the model from the home's settings shows as connected", shown(".onboard-connected"))
-    suite.shot("3-model")
-    press(".onboard-next")
-    suite.check(F, "Next goes to the topics", at(3))
-    w.js(f"{SET}('.onboard-add .onboard-field', {json.dumps(TOPIC)})")
-    w.js("document.querySelector('.onboard-add').requestSubmit()")
-    suite.check(F, "a topic of their own is added and picked",
-                w.until(f"[...document.querySelectorAll('.onboard-chip')].some(c => c.dataset.name === {json.dumps(TOPIC)}"
-                        " && c.getAttribute('aria-pressed') === 'true')", 10) is True)
-    suite.shot("4-topics")
-    press(".onboard-next")
-    # The round of finds goes out to the web for the topic; its wait is skipped as a person may.
-    deadline = time.time() + 60
-    while time.time() < deadline and w.js(STEP) != 4:
-        if w.js(f"{VISIBLE}('.onboard-skip')"):
-            press(".onboard-skip")
-        time.sleep(2)
-    suite.check(F, "the topics step goes on to the last look", at(4, 5))
-    saved = api(w.home, "feed/interests?lang=en")
-    suite.check(F, "the topic was saved", TOPIC in json.dumps(saved, ensure_ascii=False), saved)
-    if shown(".onboard-tell-field", 10):
-        w.js(f"{SET}('.onboard-tell-field', 'I like quiet mornings and long walks.')")  # copy: voice
-        press(".onboard-tell-button")
-        suite.check(F, "their own words are told and kept", shown(".onboard-told", 60))
-    else:
-        suite.check(F, "the last look asks for their own words", False)
-    suite.shot("5-about")
-    press(".onboard-next")
-    suite.check(F, "Finish opens the chat", w.until(f"!{VISIBLE}('#onboard-view') && {VISIBLE}('#chat-view')", 30) is True,
-                w.views())
-    suite.check(F, "the first run is kept as walked", api(w.home, "look").get("toured") is True)
-    w.until("!!document.querySelector('#chat-view .chat-input')", 20)
-    w.js(f"{SET}('#chat-view .chat-input', 'hello')")
+    suite.check(F, "a new home opens on the start screen", shown(START, 30), w.views())
+    suite.shot("1-start")
+    w.js(f"{SET}('.start-language select', 'en')")
+    suite.check(F, "picking English turns the screen to English",
+                w.until("paI18n.lang === 'en' && document.querySelector('.chat-start h1').innerText === paI18n.t('start_screen.title')",
+                        15) is True, w.js("paI18n.lang"))
+    press(".start-figures .start-face:nth-child(2)")
+    suite.check(F, "a press on a face puts the character on",
+                w.until("document.querySelector('.start-face:nth-child(2)').getAttribute('aria-checked') === 'true'"
+                        " && document.querySelector('.start-face:nth-child(2)').getAttribute('aria-busy') === 'false'", 30) is True)
+    press(".chat-ideas .chat-idea")
+    task = w.js("document.querySelector('.chat-ideas .chat-idea').dataset.idea")
+    suite.shot("2-chosen")
+    for step in connecting(model_url):
+        w.until(step, 20)
+    suite.shot("3-connecting")
+    suite.check(F, "the model connects and the message box takes its place", shown(BOX, 90), w.views())
+    suite.check(F, "the box holds the task chosen before", w.js(f"document.querySelector('{BOX}').value") == task, task)
+    deadline = time.time() + 20
+    while time.time() < deadline and api(w.home, "look").get("toured") is not True:
+        time.sleep(0.5)
+    suite.check(F, "the home is kept as set up", api(w.home, "look").get("toured") is True)
+    suite.shot("4-chat")
+    w.js(f"{SET}('{BOX}', 'hello')")
     w.js("document.querySelector('#chat-view .chat-composer').requestSubmit()")
     answered = w.until(f"document.querySelector('#chat-view .chat-messages').innerText.includes({json.dumps(REPLY)})", 90)
     suite.check(F, "the character answers its first message", answered is True)
-    suite.shot("6-chat")
+    suite.shot("5-reply")
     suite.check(F, "nothing was sent to the system browser", not w.sent_to_browser, w.sent_to_browser)
 
 
 def main() -> int:
     suite = Suite("firstrun", __doc__.split("\n\n")[0])
     scrub_env()
-    home = scratch_home(stand_in_model(), lang="zh")
+    model_url = stand_in_model()
+    home = scratch_home("", lang="")
     window = Window(suite, home)
-    code = window.run(lambda w: walk(w, suite))
+    code = window.run(lambda w: walk(w, suite, model_url))
     suite.check("window", "mibo start returns 0 once the window closes", code == 0, code)
     return suite.finish()
 

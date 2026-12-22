@@ -1,16 +1,13 @@
 "use strict";
-// The character picker, the same on the first run and in Settings: Mibo, GPT, DeepSeek and
-// Claude, and a fifth of the person's own. A character is its name, its personality and its
-// figure at once: choosing one sets all three (POST /api/character) and the sidebar follows.
+// The character picker of Settings: Mibo, GPT, DeepSeek and Claude, and a fifth of the person's own. A character is
+// its name, its personality and its figure at once: choosing one sets all three (POST /api/character) and the sidebar
+// follows.
 // The fifth opens a small form: a name, the personality in the person's own words, a
 // picture that is its face in the chat, and a 3D model from a VRM file (POST /api/vrm, panels/vrm.py), shown with
 // what its file says of it; without one, on the desktop it is Mibo.
 //
-//   const picker = paCharacters.mount(node, ctx, { speaks, onLoad(value) {}, onChange(value) {} });
-//   speaks: the character's language, for the names (the saved one by default); both callbacks get the
-//   GET /api/characters answer ({ chosen, set, name, figure, characters, custom, ... }).
-//   picker.value     that answer as last read
-//   picker.choose(key)   choose one from code (the first run's skip goes back with it)
+//   const picker = paCharacters.mount(node, ctx);
+//   picker.value     the GET /api/characters answer as last read ({ chosen, set, name, figure, characters, custom, ... })
 // It needs characters.css and app.js's ctx (api, bodyOf, picture, bytes, setFigure, refreshFigure, changed).
 window.paCharacters = (() => {
   const CUSTOM = "custom";
@@ -22,7 +19,7 @@ window.paCharacters = (() => {
 
   const { el, strokes } = paKit;
 
-  function mount(node, ctx, options = {}) {
+  function mount(node, ctx) {
     const t = paI18n.words("characters");
     const say = (error) => t.errors[error?.message] || t.errors.generic;
     const root = el("div", "pac");
@@ -40,17 +37,14 @@ window.paCharacters = (() => {
     let form = null;
     let pictureUrl = "";
 
-    const query = () => (options.speaks ? `?lang=${encodeURIComponent(options.speaks)}` : "");
-
     async function load() {
       try {
-        value = await ctx.api(`characters${query()}`);
+        value = await ctx.api("characters");
       } catch (failure) {
         return fail(failure);
       }
       await loadPicture();
       draw();
-      options.onLoad?.(value);
     }
 
     // The picture there is, as a blob: it is behind the page's token.
@@ -70,7 +64,6 @@ window.paCharacters = (() => {
       value = answer;
       ctx.setFigure?.(answer.figure);
       await ctx.changed?.();
-      options.onChange?.(answer);
     }
 
     async function choose(key) {
@@ -79,7 +72,7 @@ window.paCharacters = (() => {
       busy = key;
       draw();
       try {
-        await changed(await ctx.api("character", { key, lang: options.speaks || "" }));
+        await changed(await ctx.api("character", { key }));
         form = null;
       } catch (failure) {
         fail(failure);
@@ -314,18 +307,18 @@ window.paCharacters = (() => {
         save.textContent = t.saving;
         try {
           let answer = await ctx.api("character", {
-            key: CUSTOM, name: form.name.trim(), about: form.about.trim(), lang: options.speaks || "",
+            key: CUSTOM, name: form.name.trim(), about: form.about.trim(),
           });
           // The picture after: it is the face of the character now in use.
           if (form.picture === "remove") await ctx.api("avatar/remove", {});
           else if (form.picture) await ctx.api("avatar", form.picture);
-          if (form.picture) answer = await ctx.api(`characters${query()}`);
+          if (form.picture) answer = await ctx.api("characters");
           // The model last: its answer is the list as it is then.
-          if (form.model === "remove") answer = await ctx.api("vrm/remove", { lang: options.speaks || "" });
+          if (form.model === "remove") answer = await ctx.api("vrm/remove", {});
           else if (form.model) {
-            await ctx.api(`vrm${query()}`, form.model);
+            await ctx.api("vrm", form.model);
             await modelFace();
-            answer = await ctx.api(`characters${query()}`);
+            answer = await ctx.api("characters");
           }
           if (form.model) ctx.refreshFigure?.();
           form = null;
@@ -347,7 +340,6 @@ window.paCharacters = (() => {
       get value() {
         return value;
       },
-      choose,
       reload: load,
     };
   }

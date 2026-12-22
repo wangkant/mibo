@@ -155,6 +155,8 @@ class ChatLookups:
         self.system = ""
         self.parent: ChatLookups | None = None
         self.name = ""
+        # The helpers of this turn at work now.
+        self.helping: list[ChatLookups] = []
         self.without: frozenset = frozenset()
         self.reads_only = False
         self.within = WITHIN_S
@@ -170,6 +172,10 @@ class ChatLookups:
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
         return self.away_s + (time.monotonic() - self.away_since if self.away_since is not None else 0.0)
+
+    def waited(self) -> float:
+        """What the turn's limit leaves out: `away`, and the same of the helpers at work now."""
+        return self.away() + sum(helper.waited() for helper in self.helping)
 
     @property
     def sources(self) -> list[dict]:
@@ -277,8 +283,9 @@ class ChatLookups:
         # No helper of its own, as Claude Code's ("subagents cannot spawn other subagents"), and no find card: the
         # chat's cards are the turn's.
         child.without = self.without | {subagent.NAME, *(t["function"]["name"] for t in findtool.TOOLS)}
-        spent = time.monotonic() - self.began - self.away()
+        spent = time.monotonic() - self.began - self.waited()
         child.within, child.most = max(0.0, self.within - spent), max(0.0, self.most - spent)
+        self.helping.append(child)
         return child
 
     def merge(self, helper: ChatLookups, status: str) -> None:
@@ -292,7 +299,8 @@ class ChatLookups:
                 self.browsed(step["what"], step["title"])
         self._read += helper._read
         self._found += helper._found
-        self.away_s += helper.away()
+        self.helping.remove(helper)
+        self.away_s += helper.waited()
         self.errand_held = self.errand_held or helper.errand_held
         self.kept_asked = self.kept_asked or helper.kept_asked
         self.unsaid = self.unsaid or helper.unsaid

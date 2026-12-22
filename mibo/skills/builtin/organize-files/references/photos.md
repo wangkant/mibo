@@ -6,7 +6,7 @@ Nothing is moved before they have seen the plan, and nothing is deleted.
    subfolders are included, and the grouping: `2025\2025-03` by month unless they ask for year only.
 2. list_files sort date, recursive only when subfolders are included, once per kind with a pattern (*.jpg,
    *.jpeg, *.png, *.heic, *.webp, *.gif, *.mp4, *.mov). A listing shows at most 300 rows; for a larger set list
-   by month with a pattern such as `IMG_202503*`, or count first with use_computer
+   by month with a pattern such as `IMG_202503*`, or, where you have use_computer, count first with
    `Get-ChildItem -File -Recurse | Group-Object { $_.LastWriteTime.ToString('yyyy-MM') } | Select-Object Name, Count`.
 3. Take each file's date from its name when it carries one (IMG_20250312_..., IMG-20250312-WA0001 (WhatsApp),
    Screenshot_2025-03-12, VID_20250312), else from the modified date. Tell them in one line that the modified date

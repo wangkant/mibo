@@ -361,6 +361,16 @@ class Hands(Holding, PageAsks, Steps, Outside):
             return ""
         return f"the person's rule never allows acting on {site}; nothing was done there"
 
+    def _answer_to(self, act: tuple) -> tuple[dict | None, bool]:
+        """(the answer kept for `act`, whether it is put to the person whatever the reviewer says). An answer given
+        during the turn names its step. One without was typed after its turn ended (Operating.keep), and when that was
+        no yes it may be a change to the act ("make it two, then order"): the act is asked again, however often it is
+        tried, until an answer given in the turn takes its place."""
+        kept = self.kept.get(act)
+        if kept is not None and kept.get("yes") is False and "step" not in kept:
+            return None, True
+        return kept, False
+
     async def _decided(self, kind: str, site: str, action: dict, key: str = "") -> tuple[str, str, dict]:
         """(decision, reviewer's line, its reading {"does", "costly", "by", "complete", "unread"} or {}) for an outside
         action before any card; decision is "read", "go", "turned", "down" (first outage, not kept) or "ask"."""

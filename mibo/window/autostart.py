@@ -1,7 +1,7 @@
 """Start at sign-in, on by default: the first time the app opens it turns
 itself on, and remembers that it did, so turning it off later stays off.
 Windows: the Startup shortcut (shortcut.py). macOS: a LaunchAgent that opens
-the app behind its icon."""
+the app in the Dock."""
 from __future__ import annotations
 
 import hashlib
@@ -31,7 +31,7 @@ def supported() -> bool:
 
 
 def command(home: Path) -> list[str]:
-    """What opens the app for `home` behind its icon."""
+    """What opens the app for `home` behind its icon, on macOS in the Dock."""
     if frozen():
         return [sys.executable, "start", "--home", str(home), "--background"]
     return [sys.executable, "-m", "mibo", "start", "--home", str(home), "--background"]

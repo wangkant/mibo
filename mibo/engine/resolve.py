@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
 from mibo.shell import grants
+from mibo.system.spelling import one_path
 from mibo.text import i18n
 from mibo.text.fuzzy import CLOSE, FOUND, score
 from mibo.web import signin
@@ -67,7 +68,7 @@ def known_site(name: str) -> tuple[str, str]:
 
 def inside(path: str, folder: str) -> bool:
     """Whether `path` lies in `folder` or under it."""
-    path, folder = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder))
+    path, folder = one_path(os.path.abspath(path)), one_path(os.path.abspath(folder))
     return path.startswith(folder.rstrip("\\/") + os.sep)
 
 

@@ -8,7 +8,7 @@
 }
 .setup-page {
   --setup-ok-soft: color-mix(in srgb, var(--pa-green600) 11%, var(--pa-surface));
-  /* Set on this page alone: its fields also draw in the first run's model chooser, where both stay unset. */
+  /* Set on this page alone; the start screen's chooser sets its own (start.css). */
   --setup-ring-error: var(--pa-ring-error);
   /* A mark on a solid green, red or accent: white in light, dark in dark. */
   --setup-on-solid: var(--pa-on-accent);
@@ -694,8 +694,8 @@
   color: var(--pa-error);
 }
 
-/* ---- The model (setup/model.js): what is in use, and the chooser the first run shares. */
-/* The first run has no .setup-page around it to reset these. */
+/* ---- The model (setup/model.js): what is in use, and the chooser, which the start screen has too. */
+/* The start screen has no .setup-page around it to reset these. */
 .mp p {
   margin: 0;
 }

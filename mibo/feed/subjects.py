@@ -1,5 +1,5 @@
 """The subjects the feed files things under: a fixed taxonomy, as IAB's, each finer subject under one of the fifteen
-first-run topics, so "Science" covers astronomy and the taste model learns which the person opens. Labelling is the
+broad ones (OFFERED), so "Science" covers astronomy and the taste model learns which the person opens. Labelling is the
 model's (labels.py); nothing here reads a thing's words."""
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ SUBJECTS = {
     "cars": ("",), "education": ("",), "parenting": ("",), "humor": ("",), "celebrity": ("",), "diy": ("",),
 }
 
-# The fifteen offered on the first run, in the order the page shows them.
+# The fifteen broad ones, each standing for the finer ones under it (taste._topic_name).
 OFFERED = ("tech", "ai", "games", "anime", "music", "film", "science", "finance", "design", "food", "sports",
            "history", "programming", "travel", "books")
 # At most this many subjects per thing or per word, the main one first.

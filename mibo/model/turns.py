@@ -151,8 +151,10 @@ async def within_turn_budget(model_work, timeout_s: float):
 
     def budget() -> float:
         # A turn with tools: what its tool loop allows itself, not counting the time spent
-        # waiting on the person, ahead of the answer's own time.
-        return answer + (within_s(lookups.sets) + lookups.away() if lookups is not None else 0.0)
+        # waiting on the person, ahead of the answer's own time; a scheduled run's own limit and one call after it.
+        if lookups is None:
+            return answer
+        return min(answer + within_s(lookups.sets), lookups.most + timeout_s) + lookups.waited()
 
     # The work's task copies the context here, so its model calls see what is left (ModelClient._retry_wait).
     token = _time_left.set(lambda: began + budget() - loop.time())

@@ -199,7 +199,7 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/skills/market")
     async def market_change(request: Request):
         """Install, update or remove an entry, install the skills of a package, or update every one with an update;
-        every check is market.py's. A package's answer says which of its skills were installed and why any was not."""
+        every check is market.py's. The answer for several says which went through and why any did not."""
         payload = await body(request)
         together = {}
         try:
@@ -209,9 +209,7 @@ def mount(app, workspace, body) -> None:
                 together["package"] = await market.install_package(home, payload["install_package"], ask,
                                                                    payload.get("unlicensed_ok") is True)
             elif payload.get("update_all") is True:
-                waiting = [s["id"] for s in (await asyncio.to_thread(market.view, home))["skills"] if s["update"]]
-                for ident in waiting:
-                    await market.install(home, ident, ask)
+                together["updates"] = await market.update_all(home, ask)
             elif isinstance(payload.get("remove"), str):
                 await asyncio.to_thread(market.remove, home, payload["remove"])
             else:

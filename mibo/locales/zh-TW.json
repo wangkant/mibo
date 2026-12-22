@@ -147,7 +147,8 @@
     "renameChat": "重新命名對話",
     "now": {
       "answering": "正在回覆",
-      "home": "在家"
+      "home": "就緒",
+      "noModel": "未連接模型"
     },
     "privateChat": "臨時對話"
   },
@@ -509,24 +510,29 @@
     "placeholderEmpty": "對 {name} 說點什麼…",
     "send": "傳送",
     "greet": {
-      "night": "這麼晚還沒睡？在想什麼呢？",
-      "morning": "早安。在想什麼呢？",
-      "noon": "午安。在想什麼呢？",
-      "afternoon": "午安。在想什麼呢？",
-      "evening": "晚安。在想什麼呢？"
+      "night": "夜深了，需要我做些什麼？",
+      "morning": "早安，需要我做些什麼？",
+      "noon": "午安，需要我做些什麼？",
+      "afternoon": "午安，需要我做些什麼？",
+      "evening": "晚安，需要我做些什麼？"
     },
-    "emptyMain": "除了聊天，也可以請 {name} 整理檔案、查資料、設定提醒。",
+    "emptyMain": "付款和永久刪除一律需要你確認。",
+    "noTools": "目前的模型不支援工具呼叫：可以對話，並根據連網搜尋結果作答；檔案處理、瀏覽器操作、電腦操作和排程任務需更換模型。",
+    "ideaNames": [
+      "處理檔案",
+      "查閱網頁",
+      "排程任務"
+    ],
     "ideas": [
-      "看看下載資料夾裡有什麼，按類型列個清單",
-      "明天早上八點提醒我帶傘"
+      "找出下載資料夾中占用空間最大的檔案",
+      "尋找今天的主要科技新聞，並附上來源連結",
+      "每天早上 8 點為我彙整最新要聞"
     ],
     "ideasPlain": [
       "陪我聊一會兒吧",
       "幫我安排一下明天",
       "我有個問題想問你"
     ],
-    "offTitle": "尚未連接模型",
-    "offText": "設定 API 金鑰後，即可與{name}對話。",
     "unreachable": "暫時無法存取模型供應商。請稍後重試，或在設定中測試連線。",
     "settings": "開啟設定",
     "retry": "重新傳送",
@@ -640,6 +646,20 @@
   "compact": {
     "full": "在主視窗中開啟",
     "away": "隱藏"
+  },
+  "start_screen": {
+    "title": "連接模型後即可開始",
+    "text": "{name} 使用你選擇的 AI 模型，在本機處理檔案、查閱網頁、執行排程任務。付款和永久刪除一律需要你確認。",
+    "signinNote": "使用 OpenRouter 的免費模型：累計購買滿 10 點數前，每天限 50 次請求，一項任務可能使用多次請求。部分免費供應商會保留收到的資料。",
+    "wayKey": "使用 API 金鑰",
+    "wayLocal": "使用本機模型",
+    "useLocal": "使用 {name} 中的 {model}",
+    "useEnv": "使用環境變數 {variable} 中的 API 金鑰",
+    "offline": "本機未連上網路。請連接網路，或啟動 Ollama 或 LM Studio 以使用本機模型。",
+    "tasks": "第一個任務（可選）",
+    "tasksHelp": "連接後填入訊息框。處理檔案和排程任務需要支援工具呼叫的模型。",
+    "connected": "已連接 {name}。",
+    "dockText": "尚未連接模型，現有訊息仍可檢視。"
   },
   "reasons": {
     "chip": {
@@ -799,90 +819,6 @@
       "recent": "近期對話"
     }
   },
-  "onboard": {
-    "steps": [
-      "語言",
-      "角色",
-      "模型",
-      "興趣",
-      "關於你"
-    ],
-    "skip": "略過",
-    "back": "返回",
-    "next": "下一步",
-    "finish": "完成，出發吧",
-    "saying": [
-      "你好！先選擇一種語言，我會用它和你說話。",
-      "到了。選一位陪伴你的角色吧，之後可以在設定中更換。",
-      "我需要一個模型才能聊天。它使用你自己的金鑰，只保存在本機。",
-      "告訴我你喜歡讀什麼、看什麼，我會據此挑選內容。",
-      "最後一件事：簡單介紹一下你自己。不想說也沒關係，我們直接開始。"
-    ],
-    "sayingNoModel": "最後確認一下：這是我判斷出的你所在的環境。如有不對，請修改。",
-    "bye": "設定完成，我們在對話中繼續。",
-    "langHint": "角色會用這種語言和你說話，並優先尋找以這種語言撰寫的內容。",
-    "later": {
-      "2": "可以先略過：等在設定中連接模型後就能聊天。",
-      "3": "可不選擇，推薦將根據你開啟的內容調整。"
-    },
-    "connected": "已連接",
-    "change": "更換",
-    "addTopic": "新增自訂主題，例如攝影或咖啡",
-    "add": "新增",
-    "chosenTopics_zero": "尚未選擇",
-    "chosenTopics_other": "已選 {count} 項",
-    "connectLater": "為挑選推薦內容，角色會在背景讀取公開資訊來源，並將標題與摘錄傳送至所選模型。",
-    "findsSaying": "我已經找到一些內容了，來看看哪些適合你。",
-    "findsLooking": "我正在尋找你所選主題的內容，請稍候。",
-    "findsWait": "最多需要 30 秒。",
-    "video": "影片",
-    "want": "想看",
-    "notWant": "不感興趣",
-    "whereHint": "據此決定瀏覽哪些網站、尋找哪些語言的內容。",
-    "reads": "閱讀 {names}",
-    "platform": {
-      "up": "可連線",
-      "down": "無法連線",
-      "unknown": "尚未檢查"
-    },
-    "tellLabel": "告訴 {name} 你喜歡什麼、最近在忙什麼",
-    "tellPlaceholder": "例如：最近在學做菜，喜歡科幻和紀錄片，週末常去健行。",
-    "tell": "告訴 {name}",
-    "telling": "{name} 正在閱讀…",
-    "told": "已記錄",
-    "toldLater": "已儲存，將在下次記憶整理時使用。",
-    "tellAgain": "編輯",
-    "heard": "收到，謝謝你告訴我！",
-    "tellLater": "連接模型後，可在對話中補充。",
-    "it": "它",
-    "errors": {
-      "profile_invalid": "請輸入 1 至 1000 個字元。",
-      "busy": "上一步仍在處理中，請稍後再試。",
-      "offline": "無法連線至應用程式，請確認它仍在執行。",
-      "generic": "操作失敗，請再試一次。",
-      "finish": "設定未能儲存。請再試一次。"
-    },
-    "platforms": {
-      "bilibili": "嗶哩嗶哩",
-      "youtube": "YouTube"
-    },
-    "platformsHead": "常看的平台",
-    "platformsMore": "更多",
-    "platformLocked": "需登入",
-    "platformsSignin": "帶鎖的平台在內建瀏覽器中登入後，將讀取你在該平台的推薦流；首次選擇時會徵求同意。",
-    "feedNotice": {
-      "title": "是否讀取你在所選平台的推薦流？",
-      "text": "在內建瀏覽器中登入帶鎖的平台後，角色將在背景讀取你在該平台的推薦流，並從中挑選推薦。僅讀取，不發布、不按讚，也不執行其他操作；每天最多 24 次，遇到人機驗證即停止。",
-      "warn": "這些網站的條款可能禁止自動讀取，帳號可能被要求驗證或受到限制。",
-      "stop": "如需停止，可在 設定 › 連接 中關閉對應網站的背景讀取，或直接告知角色。",
-      "agree": "同意",
-      "decline": "暫不"
-    },
-    "connectNext": "連線並繼續",
-    "connectSkip": "稍後連線",
-    "saveFinish": "儲存並完成",
-    "dontSave": "不儲存"
-  },
   "petbox": {
     "shut": "關閉",
     "pictures_other": "{count} 張圖片",
@@ -938,6 +874,7 @@
     "computer": "電腦操作",
     "computerHint": "在其他程式中或透過命令",
     "find": "取得推薦",
+    "findHint": "來自背景讀取的資訊來源",
     "back": "返回",
     "remove": "移除 {what}",
     "noFind": "暫無新推薦，請稍後重試。",
@@ -1054,6 +991,7 @@
     },
     "items": {
       "recsKept": "儲存推薦",
+      "topics": "主題",
       "platforms": "平台",
       "readable": "可閱讀的語言",
       "memoryOn": "參考已儲存的記憶",
@@ -1125,7 +1063,8 @@
       "update_badsig": "此版本的簽章無效，未安裝任何內容。",
       "update_blocked": "Windows 的保護功能（智慧型應用程式控制或防毒軟體）封鎖了安裝程式，目前版本未變更。請從發布頁面下載安裝程式後手動執行，或在「Windows 安全性」中允許。",
       "update_failed": "無法啟動安裝程式，目前版本未變更。請從發布頁面下載安裝程式。"
-    }
+    },
+    "macKeys": "更新後，macOS 可能會詢問是否允許 Mibo 使用已儲存的 API 金鑰。請輸入登入密碼並選擇「永遠允許」。"
   },
   "setup_device": {
     "startTitle": "開機時啟動",
@@ -1219,7 +1158,8 @@
       "background_unavailable": "目前環境不支援通知區域圖示。",
       "pet_unavailable": "此項僅可在執行 Mibo 的裝置上變更。",
       "quiet_invalid": "無法變更此開關。請重新整理後重試。"
-    }
+    },
+    "startTextMac": "登入本機後，Mibo 會自動啟動並縮到 Dock。"
   },
   "setup_language": {
     "errors": {
@@ -1297,7 +1237,7 @@
     "cancel": "取消",
     "localRunning": "{name} 正在本機執行，無需 API 金鑰，對話內容不會離開本機。",
     "localModel": "模型",
-    "localMissing": "未偵測到 {name}。請先啟動 {name}，再重新偵測。",
+    "localMissing": "{name} 未執行或沒有可用的模型。請安裝模型並啟動 {name}，再重新偵測。",
     "localRetry": "重新偵測",
     "localGet": "下載 {name}",
     "advanced": "進階設定",
@@ -1403,7 +1343,7 @@
       },
       "openrouter": {
         "name": "OpenRouter",
-        "sub": "含免費模型"
+        "sub": ""
       },
       "openai": {
         "name": "OpenAI",
@@ -1541,7 +1481,9 @@
     },
     "recordFold": "操作記錄",
     "recordCommands": "命令和檔案",
-    "recordPrograms": "其他程式"
+    "recordPrograms": "其他程式",
+    "onlyWindows": "命令、對其他程式的操作和內建瀏覽器僅在 Windows 上可用。",
+    "recordFiles": "檔案"
   },
   "setup_programs": {
     "pictures": "以螢幕擷取畫面操作",
@@ -1683,7 +1625,8 @@
       "folder_wide": "此資料夾範圍過大（包含使用者資料夾或系統資料夾）。請選擇其中的子資料夾。",
       "hardening_cancelled": "系統管理員核准已被拒絕，未進行任何變更。",
       "hardening_failed": "無法啟用或停用強化沙箱，請重試。"
-    }
+    },
+    "logNoneFiles": "尚無檔案操作記錄。"
   },
   "setup_skills": {
     "hint": "技能是針對某類任務編寫的說明包。僅當請求與某個技能相符時，角色才會載入該技能，且僅使用已有能力；技能不授予任何權限。",
@@ -1975,7 +1918,9 @@
       "market_unlicensed": "此技能未聲明授權，需要你確認後才能安裝。",
       "market_gone": "目錄中已沒有此技能。"
     },
-    "listSep": "、"
+    "listSep": "、",
+    "updatesFailed": "以下技能未更新：",
+    "noCommand": "指令碼和命令僅可在 Windows 上執行，在本機上不會執行"
   },
   "setup_tools": {
     "hint": "連接器（MCP 伺服器）為角色提供更多工具，例如查詢地圖、讀取文件或管理任務。呼叫工具前預設需要你在對話中的卡片上確認；工具傳回的內容視為不受信任的外部內容，不會視為你的指令。",
@@ -2206,7 +2151,8 @@
       "file_too_large": "檔案過大。"
     },
     "fieldNeed": "{name}（{need}）",
-    "sentenceSep": ""
+    "sentenceSep": "",
+    "updatesFailed": "未更新：{names}"
   },
   "sites": {
     "title": "已登入的網站",
@@ -2386,13 +2332,15 @@
     "inWindow": "Mibo {version}\n\n  {url}\n\n關閉 Mibo 視窗即可停止。",
     "inTerminal": "Mibo {version}\n\n  {url}\n\n請保持此視窗開啟。按 Ctrl+C 即可停止。",
     "noWindow": "未能開啟視窗，因此已在瀏覽器中開啟頁面。",
-    "update": "Mibo {version} 已發布：{url}。更新方式請見「設定 › 關於」。"
+    "update": "Mibo {version} 已發布：{url}。更新方式請見「設定 › 關於」。",
+    "backgroundMac": "啟動後縮到 Dock",
+    "keysRefused": "由於未取得存取權限，Mibo 無法讀取已儲存的 API 金鑰。請重新開啟 Mibo 並允許存取；在 macOS 上，請選擇「永遠允許」。"
   },
   "tray": {
     "open": "開啟 Mibo",
     "quit": "結束",
     "pet": "顯示桌寵",
-    "still": "Mibo 仍在此處執行，角色會繼續回覆訊息。",
+    "still": "Mibo 仍在此處執行，提醒和排程任務將準時執行。可透過此圖示結束。",
     "ends": "排程任務和提醒僅在 Mibo 開啟時執行。",
     "settings": "設定",
     "bring": "立即推薦",
@@ -3186,7 +3134,8 @@
       "write": "允許 Mibo 在{name}中新增和整理檔案？",
       "read": "允許 Mibo 讀取{name}中的檔案？",
       "note": "刪除檔案、付款和變更帳號時仍需另行確認。可隨時在 {settings} › {page} 中變更。",
-      "mode": "此操作將同時把「{setting}」設為「{value}」。"
+      "mode": "此操作將同時把「{setting}」設為「{value}」。",
+      "turnOnFiles": "允許 Mibo 處理本機上的檔案？"
     },
     "readOnly": "目前為唯讀模式，未進行任何變更",
     "cardEdit": "修改{name}的內容",
@@ -3204,6 +3153,11 @@
       "secrets": "讀取儲存的密碼、瀏覽器資料、金鑰檔案、其他程式的資料，以及 Mibo 的 API 金鑰和權限設定",
       "hidden": "混淆或編碼的命令，以及執行下載的程式碼",
       "power": "關機、重新啟動或登出"
+    },
+    "bin": {
+      "win32": "資源回收筒",
+      "darwin": "垃圾桶",
+      "linux": "垃圾桶"
     }
   },
   "memory": {

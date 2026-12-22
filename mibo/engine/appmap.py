@@ -58,7 +58,7 @@ TOOL["function"]["description"] += " Its pages: " + ", ".join(
     i18n.t(_name(area), "en").lower() for area in OWN) + ("; you list and change their switches with this tool when "
                                                           "they ask, and recs/readable, the languages they read, once "
                                                           "their words show one.")
-# The languages a person may read, as the first run names them (onboard.js AUTONYMS).
+# The languages a person may read, which recs/readable takes.
 READABLE = ("zh", "en", "ja", "ko", "ru", "pt", "es", "fr", "de")
 # A value the page could not read (a part this computer lacks).
 UNREAD = "unknown"
@@ -104,6 +104,13 @@ def _platforms(text: str) -> list[str]:
     if not keys or not all(platforms.known(k) for k in keys):
         raise ValueError("the platforms' keys, as douyin.com, bilibili.com, or none")
     return list(dict.fromkeys(keys))
+
+
+def _topics(text: str) -> list[str]:
+    names = [name for name in (part.strip() for part in re.split(r"[,，、;；\n]", text)) if name]
+    if not names:
+        raise ValueError("the topics, separated by commas, or none")
+    return [] if [name.lower() for name in names] == ["none"] else names
 
 
 def _rule(text: str) -> dict:
@@ -335,6 +342,10 @@ ITEMS = (
          "Saving recommendations that relate to them, each with a reason about them, for when they look; nothing is "
          "pushed; off on a new install", field("/api/foryou", "on"), "/api/foryou", lambda v, now: {"on": v}, _switch,
          _turned_on),
+    Item("recs", "topics", "appmap.items.topics",
+         "The topics they want recommendations on, in their own words, separated by commas, or none; the list given "
+         "replaces it", field("/api/feed/interests", "topics"), "/api/feed/interests",
+         lambda v, now: {"topics": v}, _topics),
     Item("recs", "platforms", "appmap.items.platforms",
          "The platforms they use, as keys (douyin.com, bilibili.com) or none; the list given replaces it. One read "
          "only signed in is read from their own feed in the background once they agreed and signed in to it",
@@ -355,8 +366,8 @@ ITEMS = (
          field("/api/person", "settings", "health"), "/api/person/settings", lambda v, now: {"health": v}, _switch,
          _turned_on, always=True),
     Item("privacy", "mode", "setup_privacy.modeName",
-         "Permission mode: how much it does by itself when it acts in the app's browser, other programs, and commands "
-         "and files: off (Off), read (Read-only: look only) or auto (Auto-review)",
+         "Permission mode: how much it does by itself when it acts in the app's browser, other programs and "
+         "commands (on Windows only), and files: off (Off), read (Read-only: look only) or auto (Auto-review)",
          field("/api/shell", "mode"), "/api/shell", lambda v, now: {"mode": v}, _one_of(*acting.MODES), _raises,
          "setup_privacy.modes", named=_mode_names),
     Item("privacy", "guards", "guards.name",

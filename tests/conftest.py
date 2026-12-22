@@ -9,6 +9,7 @@ import ipaddress
 import json
 import os
 import socket
+import webbrowser
 from asyncio import proactor_events
 from collections.abc import Iterator
 from pathlib import Path
@@ -30,6 +31,8 @@ from mibo.store import db as _db
 from mibo.store import paths as _paths
 from mibo.store import settingsfile as _settingsfile
 from mibo.system import quiet as _quiet
+from mibo.system import shown as _shown
+from mibo.text import i18n as _i18n
 
 SUITE = Path(__file__).resolve().parent
 # The shared harness's fixtures (model, app, turn) for every folder.
@@ -79,6 +82,12 @@ def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
 def _small_model_catalogue(monkeypatch):
     """Tests read the small model catalogue in data/, not the snapshot a release refreshes."""
     monkeypatch.setattr(_modelcatalog, "PATH", SUITE / "data" / "modelcatalog.json")
+
+
+@pytest.fixture(autouse=True)
+def _the_catalogs_own_words(monkeypatch):
+    """A page a test starts names the Recycle Bin as this system does (i18n.speak_here), in that test alone."""
+    monkeypatch.setattr(_i18n, "_system", "win32")
 
 
 # The floors that run under both guardrail sets (guards.py): their folders, and the manifest's lists of those floors.
@@ -256,6 +265,14 @@ def _own_folders_of_the_test(tmp_path_factory, monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.fixture(autouse=True)
+def _nothing_opened_on_the_desk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test opens a page in this computer's browser, nor on macOS and Linux a file in its program: it finds none
+    there. On Windows a test stands in for os.startfile itself."""
+    monkeypatch.setattr(webbrowser, "open", lambda *args, **named: False)
+    monkeypatch.setattr(_shown, "_run", lambda *command: False)
+
+
+@pytest.fixture(autouse=True)
 def _no_pictures_of_documents(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test starts the installed browser to draw a deck or a document it made (shell/office/look.py); the browser
     tests of those pictures put the drawing back."""
@@ -277,7 +294,10 @@ def _scratch_in_the_runs_folder(tmp_path_factory):
 def _no_credential_store(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test writes to this computer's credential store (store/secretstore.py): a dictionary stands in."""
     import keyring
+
+    from mibo.store import secretstore
     held: dict = {}
+    monkeypatch.setattr(secretstore, "_known", {})
     monkeypatch.setattr(keyring, "get_password", lambda service, name: held.get((service, name)))
     monkeypatch.setattr(keyring, "set_password", lambda service, name, value: held.__setitem__((service, name), value))
     monkeypatch.setattr(keyring, "delete_password", lambda service, name: held.pop((service, name)))

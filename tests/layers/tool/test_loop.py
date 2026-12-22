@@ -463,6 +463,9 @@ def test_closing_the_app_with_a_reply_under_way_ends_within_the_stop_time(app):
     began = time.monotonic()
     app.close()
     assert welcome.STOP_S <= time.monotonic() - began < welcome.STOP_S + 10
+    # Nothing was wrong with the model: the message says the app closed on it.
+    (said,) = app.workspace.main_chat.history
+    assert said["failed"] == "interrupted"
 
 
 def test_a_stop_that_arrives_before_its_message_waits_for_the_reply_and_stops_it(app):

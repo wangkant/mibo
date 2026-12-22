@@ -26,7 +26,7 @@ COMMANDS = {
 
 
 def _broken_without_a_terminal() -> int:
-    """pythonw, as the shortcut starts it, has nowhere to print an install
+    """pythonw, as the shortcut starts it, and the macOS app have nowhere to print an install
     that does not import: it goes to the log, and a dialog names the log."""
     from mibo.window import app  # noqa: PLC0415 start
 
@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         func = getattr(importlib.import_module(module_name), func_name)
     except Exception:
-        if sys.stderr is not None:
+        if not langs.unheard():
             raise
         return _broken_without_a_terminal()
     try:

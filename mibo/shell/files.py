@@ -1,7 +1,8 @@
 """The file tools' own work, done in the page server after the gate let it through (panel.Shell.file).
 
 A file tool's paths become the acts a command doing the same would be (`acts`), judged by read.judge alone. The work
-is Python, not PowerShell 5.1: it reads any encoding, never follows links, and deletes to the Recycle Bin."""
+is Python, not PowerShell 5.1: it reads any encoding, never follows links, and deletes to the Recycle Bin (trash.py off
+Windows)."""
 from __future__ import annotations
 
 import base64
@@ -31,14 +32,18 @@ from xml.etree import ElementTree
 
 from mibo import guards
 from mibo.model import context
-from mibo.shell import office
+from mibo.shell import office, trash
 from mibo.shell.acts import Act
-from mibo.shell.grants import key_name, norm
+from mibo.shell.bashtables import PACKAGES, open_risky
+from mibo.shell.grants import key_file, norm
 from mibo.shell.office import design
 from mibo.shell.paths import _base, _copy_overwrites, _local_host
 from mibo.shell.pssort import Sorter
-from mibo.shell.pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, OPEN_RISKY, POWERSHELL_FILES, VERBED
+from mibo.shell.pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, POWERSHELL_FILES, VERBED
 from mibo.shell.run import _junction
+from mibo.store import situation
+from mibo.system.spelling import composed, one_name, one_path, online_only
+from mibo.text import i18n, langs
 
 # Lines a read returns when no limit is given, and the most it may ask for; characters kept of one line (dsh's read:
 # 2000 lines, 2000 characters a line); tokens of one read by context.text_tokens' estimate (Claude Code's tools
@@ -70,10 +75,6 @@ WALK_MOST = 50000
 # so, and the model narrows the call [own choice: a search the person waits on; a listing is a quick look].
 SEARCH_S = 20
 TOTALS_S = 2.0
-# Windows marks a cloud file kept online only with FILE_ATTRIBUTE_OFFLINE (0x1000) or
-# FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS (0x400000): opening one makes OneDrive download it
-# (learn.microsoft.com, "File Attribute Constants").
-_ONLINE_ONLY = 0x401000
 # Documents whose extracted text is kept between the parts of one long read, and the most characters of one kept
 # [own choice: the few a chat reads at a time; a larger one is extracted again].
 DOCS_KEPT = 4
@@ -82,6 +83,11 @@ DOC_KEPT_CHARS = 4_000_000
 MISSING, EMPTY, NO_HITS = "There is no ", "(empty)", ": 0 files hold it"
 # Files larger than this are not searched, nor read whole for an edit.
 TEXT_MAX = 10 * 1024 * 1024
+# Bytes of a text file its encoding is found by when none of the usual ones holds it [own choice: a page or more].
+GUESS_FROM = 1 << 16
+# Characters beyond ASCII that must be whole UTF-8 for each damaged one [own choice: about one in five pairs of GB 18030's
+# bytes happen to be valid UTF-8, so a short text in it reads as half damaged].
+WHOLE_PER_DAMAGED = 8
 # Lines of a difference shown on a card and in the list of a turn's changes.
 DIFF_LINES = 1500
 # Kinds Windows opens with a program that cannot run code of its own.
@@ -104,6 +110,13 @@ def call(job: dict) -> str:
     if op == "delete":
         return "delete_files " + "; ".join(job["paths"])
     return f"{TOOL_NAMES[op]} {job['path']}" + (f" “{job['text']}”" if op == "search" else "")
+
+
+def _marked_to_run(path: str) -> bool:
+    """A file marked as a program and of no known kind: macOS runs one in Terminal. A document keeps its own program
+    whatever its marks, which every file of an exFAT or a network disk has."""
+    return os.path.isfile(path) and os.access(path, os.X_OK) and os.path.splitext(path)[1].lower() not in DOC_KINDS \
+        and mimetypes.guess_type(path)[0] is None
 
 
 def acts(job: dict, cwd: str) -> list[Act]:
@@ -153,17 +166,19 @@ def acts(job: dict, cwd: str) -> list[Act]:
                        sends=True)
     elif op == "open":
         # Opened as a double-click would: a program, a script or an installer runs code, a document only shows.
-        target = job["path"]
+        target, windows = job["path"], sys.platform == "win32"
         base, ext = os.path.splitext(os.path.basename(target))[0].lower(), os.path.splitext(target)[1].lower()
+        # macOS and Linux open what a link leads to, Windows what its own name says.
+        exts = {ext} if windows else {ext, os.path.splitext(os.path.realpath(target))[1].lower()}
         place = sorter.paths.place(target)[1]
         exists = os.path.exists(place)
         if base in EXE_NEVER:
             sorter.add(EXE_NEVER[base], EXE_NEVER[base], f"starts {base}")
-        elif ext in INSTALLERS:
+        elif exts.intersection(INSTALLERS if windows else PACKAGES):
             sorter.add("install", "install", f"starts the installer {target}", name=target, paths=[place] if exists else [])
-        elif (ext in OPEN_RISKY or (not exists and not ext)) and base in EXE_OPEN:
+        elif windows and (ext in open_risky() or (not exists and not ext)) and base in EXE_OPEN:
             sorter.add("read", "open", f"opens {base}", name=base)
-        elif ext in OPEN_RISKY or (not exists and not ext):
+        elif exts.intersection(open_risky()) or (not exists and not ext) or (not windows and _marked_to_run(target)):
             sorter.add("program", "program", f"starts {target}"[:160], name=target[:160], paths=[place] if exists else [])
         else:
             sorter.add("read", "open", f"opens {place} in its own program", paths=[place], name=os.path.basename(place))
@@ -187,7 +202,7 @@ def acts(job: dict, cwd: str) -> list[Act]:
             for src in paths if not wild else []:
                 target = os.path.join(dest, os.path.basename(src)) if os.path.isdir(dest) and what != "rename" else dest
                 overwrite = overwrite or (what == "copy" and os.path.isfile(target)
-                                          and os.path.normcase(target) != os.path.normcase(src)) or (
+                                          and one_path(target) != one_path(src)) or (
                     recurse and os.path.isdir(src) and _copy_overwrites(src, target))
             sorter.add("overwrite" if overwrite else "change", what,
                        f"{VERBED.get(what, what + 's')} {', '.join(paths) or 'items'} to {dest}", paths=paths, dest=dest,
@@ -207,14 +222,45 @@ def acts(job: dict, cwd: str) -> list[Act]:
 
 def ansi() -> str:
     """The system's ANSI code page (GetACP on Windows), which a text file with no BOM that is not UTF-8 is in: "The
-    ANSI code pages can be different on different computers" (learn.microsoft.com, GetACP)."""
-    return locale.getencoding()
+    ANSI code pages can be different on different computers" (learn.microsoft.com, GetACP). Off Windows the locale's
+    encoding, nearly always UTF-8. locale.getencoding is new in Python 3.11."""
+    return locale.getencoding() if hasattr(locale, "getencoding") else locale.getpreferredencoding(False)
+
+
+def _usual() -> list[str]:
+    """The encodings an older text file is likely in where the system names none (macOS, Linux): the locale's own when
+    it is an older one, then the usual one of the interface's language and of the system's languages. The one of the
+    Western languages goes last, as almost any bytes are text in it."""
+    spoken = [i18n.lang(), langs.detect(), *map(langs.normalize, sorted(situation.os_languages()))]
+    usual = [langs.OLDER_ENCODINGS.get(lang, langs.WESTERN) for lang in spoken]
+    own = [ansi()] if codecs.lookup(ansi()).name not in ("utf-8", "ascii") else []
+    return list(dict.fromkeys([*own, *(e for e in usual if e != langs.WESTERN), langs.WESTERN]))
+
+
+def _older(data: bytes) -> tuple[str, str]:
+    """(text, encoding name) of text bytes that are not whole UTF-8: in Windows' ANSI code page there; elsewhere UTF-8
+    all the same when only a few of its characters are damaged, else the first usual encoding that holds every
+    byte, else the one charset-normalizer finds."""
+    if sys.platform != "win32":
+        shown = data.decode("utf-8", errors="replace")
+        damaged = shown.count("\ufffd")
+        if len(shown) - len(shown.encode("ascii", "ignore")) > WHOLE_PER_DAMAGED * damaged:
+            return shown, "utf-8"
+        for encoding in _usual():
+            with contextlib.suppress(UnicodeDecodeError):
+                return data.decode(encoding), encoding
+        from charset_normalizer import from_bytes  # noqa: PLC0415 heavy
+        # A sample cut at a line's end, so that no character is cut in two.
+        best = from_bytes(data[:data.rfind(b"\n", 0, GUESS_FROM) + 1 or GUESS_FROM]).best()
+        if best is not None:
+            return data.decode(best.encoding, errors="replace"), best.encoding
+    return data.decode(ansi(), errors="replace"), ansi()
 
 
 def decode(data: bytes) -> tuple[str, str] | None:
     """(text, encoding name) for text bytes, or None for a binary file: UTF-8 with or without a BOM, UTF-16 with a
-    BOM or without one (by its zero bytes), then the ANSI code page. Bytes the encoding does not hold become U+FFFD,
-    for showing only: `read_for_change` refuses to change such a file."""
+    BOM or without one (by its zero bytes), then an older one (`_older`). Bytes the encoding does not hold become
+    U+FFFD, for showing only: `read_for_change` refuses to change such a file."""
     if data.startswith(codecs.BOM_UTF8):
         return data[3:].decode("utf-8", errors="replace"), "utf-8-sig"
     if data.startswith(codecs.BOM_UTF16_LE):
@@ -229,7 +275,7 @@ def decode(data: bytes) -> tuple[str, str] | None:
     try:
         return data.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
-        return data.decode(ansi(), errors="replace"), ansi()
+        return _older(data)
 
 
 def written_as(path: str, text: str, encoding: str) -> str:
@@ -708,20 +754,42 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
 
-def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False, until: float | None = None):
+def closed(path: str) -> str:
+    """Why nothing can be said of the folder at `path`: the system does not let the app open it; "" when it does."""
+    try:
+        os.scandir(path).close()
+    except OSError as e:
+        # EPERM, not EACCES: what macOS answers for a folder its privacy settings keep from an app.
+        return f"{path} could not be opened ({e.strerror})." + (
+            " macOS keeps this folder closed to Mibo; the person can allow it in System Settings > Privacy & Security > "
+            "Files and Folders." if sys.platform == "darwin" and e.errno == errno.EPERM else "")
+    return ""
+
+
+def _shut(folders: list[str]) -> str:
+    """How many folders inside could not be opened, for the head of a listing or a search."""
+    return f"{len(folders)} folder{'s' if len(folders) != 1 else ''} could not be opened" if folders else ""
+
+
+def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False, until: float | None = None,
+          shut: list[str] | None = None):
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
     skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents); (None, False)
-    last when it stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed."""
+    last when it stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed. Folders that
+    could not be opened are added to `shut`."""
     stack, seen = [root], 0
     while stack and seen < most and (until is None or time.monotonic() <= until):
+        folder = stack.pop()
         try:
-            entries = sorted(os.scandir(stack.pop()), key=lambda e: e.name.lower())
+            entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
         except OSError:
+            if shut is not None:
+                shut.append(folder)
             continue
         for entry in entries:
             seen += 1
             if places.blocked(norm(entry.path), False, kept=True):
-                if keys and key_name(entry.name.lower()) and entry.is_file(follow_symlinks=False):
+                if keys and key_file(entry.path) and entry.is_file(follow_symlinks=False):
                     yield entry, False
                 continue
             link = entry.is_symlink() or (entry.is_dir(follow_symlinks=False) and _junction(entry.path))
@@ -732,10 +800,11 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
         yield None, False
 
 
-def _folder_total(path: str, places, most: int, until: float | None = None) -> tuple[int, int, bool]:
+def _folder_total(path: str, places, most: int, until: float | None = None,
+                  shut: list[str] | None = None) -> tuple[int, int, bool]:
     """(files, bytes, whether it stopped at `most` entries or at the time `until`) of everything in a folder."""
     files = total = 0
-    for entry, link in _walk(path, places, True, most, until=until):
+    for entry, link in _walk(path, places, True, most, until=until, shut=shut):
         if entry is None:
             return files, total, True
         if not link and entry.is_file(follow_symlinks=False):
@@ -747,27 +816,22 @@ def _folder_total(path: str, places, most: int, until: float | None = None) -> t
 def _named(name: str, pattern: str) -> bool:
     """Whether a file's name matches `pattern`: the whole of it as one wildcard pattern, or any of the patterns it
     lists with ; or , between them ("*.jpg;*.png"), as a file dialog's filter lists them."""
-    name, pattern = name.lower(), pattern.lower()
+    name, pattern = one_name(name), one_name(pattern)
     return fnmatch.fnmatch(name, pattern) or any(
         fnmatch.fnmatch(name, part.strip()) for part in re.split(r"[;,]", pattern) if part.strip())
-
-
-def _online_only(info: os.stat_result) -> bool:
-    """Whether a file is a cloud placeholder whose contents are not on this computer (_ONLINE_ONLY)."""
-    return bool(getattr(info, "st_file_attributes", 0) & _ONLINE_ONLY)
 
 
 def _givable(path: str) -> bool:
     """Whether a file a listing or a search shows counts as found for an upload (engine/surface.py): a key file's name
     may be shown, its contents never go anywhere."""
-    return not key_name(os.path.basename(path).lower())
+    return not key_file(path)
 
 
 def _listed_file(path: str, places, keys: bool, found: list[str]) -> str:
     """A file given where a folder was meant, as its folder's listing shows it: its date, its size and its name,
     and nothing of what it holds. One a listing leaves out (a protected place) is only said to be a file."""
     name = os.path.basename(path)
-    if places.blocked(norm(path), False, kept=True) and not (keys and key_name(name.lower())):
+    if places.blocked(norm(path), False, kept=True) and not (keys and key_file(path)):
         return f"{path} is a file: read it with read_file."
     if _givable(path):
         found.append(path)
@@ -785,12 +849,15 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
         return _listed_file(path, places, not guards.older("shell").key_names(), found)
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}." if not os.path.exists(path) else f"{path} is a file: read it with read_file."
-    rows, cut, budget, unsized, partly = [], False, WALK_MOST, 0, 0
+    refused = closed(path)
+    if refused:
+        return refused
+    rows, cut, budget, unsized, partly, shut = [], False, WALK_MOST, 0, 0, []
     # The subfolders' totals share one stretch of time; the entries of `path` itself are always all listed.
     until = time.monotonic() + TOTALS_S
     # The lean set names key files in a listing (design 3.4, L9); the full set leaves them out (shell/older.py).
     keys = not guards.older("shell").key_names()
-    for entry, link in _walk(path, places, recursive, keys=keys):
+    for entry, link in _walk(path, places, recursive, keys=keys, shut=shut):
         if entry is None:
             cut = True
             break
@@ -810,7 +877,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             rows.append((entry.path, None, info.st_mtime, "folder, size not counted"))
         elif is_dir:
             # Each folder's total, walked within what is left of one budget for the whole listing.
-            count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until)
+            count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until, shut)
             budget -= count + 1
             partly += cut_here
             rows.append((entry.path, total, info.st_mtime,
@@ -829,11 +896,12 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             + (f" matching {pattern}" if pattern else "") + (", everything inside" if recursive else "")
             + f", sorted by {sort if sort in ('size', 'date') else 'name'}"
             + (f"; stopped after {WALK_MOST} entries" if cut else "")
+            + (f"; {_shut(shut)}" if shut else "")
             + (f"; totals stopped early: {short}" if short else ""))
     lines = []
     found += [full for full, _, _, what in rows[:LIST_ROWS] if not what and _givable(full)]
     for full, n, mtime, what in rows[:LIST_ROWS]:
-        rel = os.path.relpath(full, path)
+        rel = composed(os.path.relpath(full, path))
         shown = "" if what == "link" or n is None else size(n) if (not what or not recursive) else ""
         lines.append(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(mtime))}  {shown:>9}  {rel}"
                      + (f"  [{what}]" if what else ""))
@@ -850,7 +918,7 @@ def nothing(out: str) -> bool:
 def _one_file_lines(path: str, info: os.stat_result) -> list[str] | str:
     """The lines of the one file a search was given, as `read` takes them (a PDF's and a document's text, kept by
     `_document_text`); or why it has none to search, for the model. A file kept online only is never opened."""
-    if _online_only(info):
+    if online_only(info):
         return "it is kept online only, not on this computer, so only its name was looked at."
     lines = _document_text(path, info)
     if isinstance(lines, str):
@@ -876,8 +944,11 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
     matched by its name and never opened. The full path of each file shown is added to `found`."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
+    refused = closed(path)
+    if refused:
+        return refused
     found = [] if found is None else found
-    rows, files, hits, away, unsearched = [], 0, set(), 0, ""
+    rows, files, hits, away, unsearched, shut = [], 0, set(), 0, "", []
 
     def show(entry, line: str) -> None:
         hits.add(entry.path)
@@ -885,9 +956,9 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             rows.append(line)
             if entry.path not in found and _givable(entry.path):
                 found.append(entry.path)
-    needle = text.lower()
+    needle = one_name(text)
     until = time.monotonic() + SEARCH_S
-    for entry, link in _walk(path, places, not only):
+    for entry, link in _walk(path, places, not only, shut=shut):
         if entry is None:
             rows.append(f"[stopped after {WALK_MOST} entries]")
             break
@@ -896,13 +967,14 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             break
         if link or not entry.is_file(follow_symlinks=False):
             continue
-        if only and os.path.normcase(entry.name) != os.path.normcase(only):
+        if only and one_path(entry.name) != one_path(only):
             continue
         if pattern and not _named(entry.name, pattern):
             continue
         # The name is matched first, so a binary or a large file is found by it too.
-        if needle in entry.name.lower():
-            show(entry, f"{os.path.relpath(entry.path, path)}: (the name holds it)")
+        rel = composed(os.path.relpath(entry.path, path))
+        if needle in one_name(entry.name):
+            show(entry, f"{rel}: (the name holds it)")
         info = entry.stat(follow_symlinks=False)
         if only:
             lines = _one_file_lines(entry.path, info)
@@ -910,7 +982,7 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
                 unsearched = lines
                 continue
             files += 1
-        elif _online_only(info):
+        elif online_only(info):
             away += 1
             continue
         elif info.st_size > TEXT_MAX:
@@ -928,14 +1000,15 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
                 continue
             lines = decoded[0].splitlines()
         for n, line in enumerate(lines, 1):
-            if needle in line.lower():
-                show(entry, f"{os.path.relpath(entry.path, path)}:{n}: {line.strip()[:300]}")
+            if needle in one_name(line):
+                show(entry, f"{rel}:{n}: {line.strip()[:300]}")
     if unsearched:
         # Not a search that found nothing (`nothing`): the text may well be in it.
         return (f"{os.path.join(path, only)} was not searched for {text!r}: {unsearched}"
                 + ("\n" + "\n".join(rows) if rows else ""))
     # What was not opened is said inside the head, which still ends as `nothing` reads a search with no hits.
-    head = (f"Searched {files} files under {path}" + (f" ({away} online-only files by name only)" if away else "")
+    aside = "; ".join(filter(None, (f"{away} online-only files by name only" if away else "", _shut(shut))))
+    head = (f"Searched {files} files under {path}" + (f" ({aside})" if aside else "")
             + f" for {text!r}: {len(hits)} files hold it")
     return head + ("\n" + "\n".join(rows) if rows else "") + (
         "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "")
@@ -1042,9 +1115,9 @@ _E_ABORT, _E_NOINTERFACE, _E_INVALIDARG = (h - (1 << 32) for h in (0x80004004, 0
 
 
 def recycle(paths: list[str]) -> bool:
-    """Moves files and folders to the Recycle Bin, each on its own; True when Windows moved every path to the Recycle
-    Bin. An item on a volume without a bin, or larger than its bin holds (`bin_room`), is left where it is, untouched,
-    and the others still go."""
+    """Moves files and folders to the Recycle Bin (the Trash off Windows, trash.move), each on its own; True when every
+    path was moved there. An item on a volume without a bin, or larger than its bin holds (`bin_room`), is left where
+    it is, untouched, and the others still go."""
     full = [os.path.abspath(p) for p in paths]
     fits = []
     for path in full:
@@ -1054,6 +1127,12 @@ def recycle(paths: list[str]) -> bool:
             fits.append(bin_takes(path))
         except OSError:
             fits.append(False)
+    if sys.platform != "win32":
+        moved = []
+        for path, ok in zip(full, fits):
+            with contextlib.suppress(OSError):
+                moved.append(ok and trash.move(path))
+        return len(moved) == len(full) and all(moved)
     # IFileOperation works only in a single-threaded apartment: a thread of its own is made one, as Electron hands
     # it to a COM STA thread. A path without its full path is not recycled (SHFILEOPSTRUCT's documentation).
     with ThreadPoolExecutor(1) as pool:
@@ -1167,6 +1246,8 @@ def destroy(paths: list[str], stop=None) -> None:
         try:
             remove(path)
         except PermissionError:
+            if sys.platform != "win32":
+                raise
             # Windows will not delete what is read-only: the attribute is cleared and the step tried once more.
             os.chmod(path, stat.S_IWRITE)
             remove(path)
@@ -1188,7 +1269,9 @@ NO_BIN_POLICY = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
 def bin_room(path: str) -> int:
     """How many bytes the Recycle Bin of `path`'s volume holds; 0 where Windows deletes for good: a policy keeps
     deletes out of the bin, the volume is not a fixed drive of this computer, or its bin is set to delete at once.
-    run.py's BIN reads it the same way (Mibo.Room.Of)."""
+    run.py's BIN reads it the same way (Mibo.Room.Of). A Trash off Windows has no size of its own: it is there or not."""
+    if sys.platform != "win32":
+        return sys.maxsize if trash.takes(path) else 0
     import ctypes  # noqa: PLC0415 platform
     import winreg  # noqa: PLC0415 platform
     for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
@@ -1227,7 +1310,7 @@ def bin_takes(path: str) -> bool:
     """Whether the Recycle Bin of `path`'s volume takes it whole: there is one, and the item is no larger than it
     holds. OSError when its size cannot be read."""
     room = bin_room(path)
-    return bool(room) and not _larger(path, room)
+    return bool(room) and (sys.platform != "win32" or not _larger(path, room))
 
 
 def bin_refuses(path: str) -> bool:
@@ -1243,8 +1326,6 @@ def bin_keeps(paths: list[str], size: int) -> bool:
     """Whether the Recycle Bin takes these `size` bytes back whole: each path on a volume with a bin (`bin_room`)
     and the bytes within what that bin holds. Past that Windows deletes for good, so such a delete is costly
     (cardwait.COSTLY); `recycle` leaves such an item where it is."""
-    if sys.platform != "win32":
-        return True
     return all(room and size <= room for room in map(bin_room, paths))
 
 

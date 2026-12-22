@@ -13,13 +13,13 @@ window.paChatPoll = (() => {
   // (desk/panel.py), one of their MCP servers (connectors/mcp_hub.py) and a setting (engine/appmap.py).
   const ASKING_TOOLS = new Set(["operate", "shell", "turn_on", "desk", "mcp", "settings"]);
 
-  // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes), ctx
-  // (the shell's), hooks (the shell's), thread (chatthread.js), links (what the link cards and the steps take from the
-  // chat); of the chat: history(after), asking(), turnMs(), displayName(), keepEnd(), showHistory(value),
+  // `env`: view (what the chat's files share of the chat as it stands, chat.js), id (the chat's), parts (the chat's named
+  // nodes), ctx (the shell's), hooks (the shell's), thread (chatthread.js), links (what the link cards and the steps take
+  // from the chat); of the chat: history(after), asking(), turnMs(), displayName(), keepEnd(), showHistory(value),
   // reveal(items), renderSetup(), lost(error); of the questions: during(items, own); of sending: stopReply(why),
   // follow(row), waits(turn).
   function create(env) {
-    const { view, parts, ctx, hooks, thread, links, history, asking, turnMs, displayName, keepEnd, showHistory, reveal,
+    const { view, id, parts, ctx, hooks, thread, links, history, asking, turnMs, displayName, keepEnd, showHistory, reveal,
       renderSetup, lost, during, stopReply, follow, waits } = env;
 
     // ---- Looking for what the character sent on its own, and while a reply is on its way, what it is doing
@@ -52,9 +52,8 @@ window.paChatPoll = (() => {
         const card = (await ctx.api("mcp/card")).card;
         window.paToolCard.show(view.waiting, card?.typed === false ? card : null, keepEnd);
       }
-      // The sidebar's line under the character's name says it too (app.js); while a question waits on the person,
-      // that it does.
-      if (view.sending) hooks.doing(view.question ? paI18n.words("activity").status.asked : line);
+      // The chat's line in the sidebar says it too (app.js); while a question waits on the person, that it does.
+      if (view.sending) hooks.doing(id, view.question ? paI18n.words("activity").status.asked : line);
     }
     // Otherwise: what the character sent on its own.
     async function pollMessages() {
@@ -66,10 +65,7 @@ window.paChatPoll = (() => {
           const was = parts.empty.hidden;
           if (value.chat !== view.tag) showHistory(await history());
           else {
-            const fresh = value.messages.filter((item) => item.seq > view.seen);
-            // The answer to a message sent before the page opened is among them: its waiting row goes as it comes.
-            if (fresh.length && !value.doing && view.kept) view.kept = thread.unline(view.kept);
-            reveal(fresh);
+            reveal(value.messages.filter((item) => item.seq > view.seen));
             thread.mark(value.summary);
           }
           if (was !== parts.empty.hidden || !parts.empty.hidden) renderSetup();
@@ -85,7 +81,8 @@ window.paChatPoll = (() => {
         try {
           await pollStep();
         } catch {
-          // The waiting row keeps its dots.
+          // The waiting row keeps its dots; a message in line asks for its answer, which says whether it is still there.
+          waits(null);
         }
       } else if (!view.sending && !view.polling) {
         try {

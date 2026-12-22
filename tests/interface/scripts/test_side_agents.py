@@ -11,8 +11,10 @@ import time
 
 import pytest
 from harness.folders import Profile
-from harness.model import call, reading, say
+from harness.home import restarted
+from harness.model import call, held, reading, say
 from harness.page import measured
+from harness.wait import until
 
 from mibo.engine import agentchats, kepthelpers
 from mibo.safety.acting import Modes
@@ -282,3 +284,73 @@ def test_a_question_waiting_in_another_chat_is_said_on_its_row_which_opens_it(ap
     row.wait_for(state="detached")
     p.get_by_text("Two files.").wait_for()
     assert page.errors == [] and page.missing_words("en") == []
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["agent", "temporary"])
+def test_a_step_of_a_reply_is_said_under_its_own_chats_name_and_not_the_characters(app, model, browser, own):
+    gate = threading.Event()
+    if own:
+        _make(app, "Planner")
+    page = _page(browser, app)
+    p = page.page
+    if own:
+        p.locator(".side-agent .side-chat-open").click()
+    else:
+        p.locator(".chat-attach:visible").click()
+        p.locator(".plus-menu:visible .plus-item").get_by_text(i18n.t("plus.private", "en"), exact=True).click()
+    p.locator(".chat-plain:visible .chat-empty .chat-input").wait_for()
+    before = p.locator("#side-main-sub").inner_text()
+    model.script(call("update_plan", steps=[{"step": "Pick a beach", "status": "in_progress"}]), held(gate, say("Done.")))
+    page.type("Plan the weekend")
+    try:
+        row = p.locator(".side-chat[data-run='running'] .side-agent-state")
+        row.wait_for()
+        assert row.inner_text() == p.locator(".chat:visible .line.typing .act-live-head").inner_text()
+        # It changes with every step: seen, and not read out each time.
+        assert row.get_attribute("aria-live") == "off" and p.locator("#side-main-sub").inner_text() == before
+    finally:
+        gate.set()
+    p.locator(".chat-send:visible:not(.stopping)").wait_for()
+    row.wait_for(state="detached")
+    assert page.errors == [] and page.missing_words("en") == []
+
+
+def test_a_reply_in_an_agents_chat_not_opened_here_is_not_said_to_be_the_characters(app, model, browser):
+    gate = threading.Event()
+    chat = app.post("/api/agents/chat", {"id": _make(app, "Reviewer")}).json()["chat"]["id"]
+    model.script(held(gate, say("The evidence holds.")))
+    worker = threading.Thread(target=lambda: app.post("/api/chat", {"text": "Review item A", "chat": chat,
+                                                                    "attachments": []}), daemon=True)
+    worker.start()
+    try:
+        until(model.asked, 30, 0.02, "the agent under way")
+        now = app.get("/api/home").json()["now"]
+        assert (now["state"], now["chat"]) == ("answering", chat)
+        page = _page(browser, app)
+        page.page.locator("#side-main-sub:not(:empty)").wait_for()
+        assert page.page.locator("#side-main-sub").inner_text() == i18n.t("app.now.home", "en")
+    finally:
+        gate.set()
+        worker.join(30)
+    assert page.errors == []
+
+
+def test_an_agent_that_never_had_its_turn_before_the_app_closed_is_told_on_its_row_and_started_from_its_chat(app, browser):
+    chat = app.post("/api/agents/chat", {"id": _make(app, "Reviewer")}).json()["chat"]["id"]
+    app.workspace.room(chat).launch("Review item A.")
+    again = restarted(app)
+    try:
+        page = _page(browser, again)
+        p = page.page
+        row = p.locator(".side-agent[data-run='failed']")
+        assert row.locator(".side-agent-state").inner_text() == i18n.t("agents.failed", "en")
+        row.locator(".side-chat-open").click()
+        assert p.locator(".chat:visible .me").inner_text().startswith("Review item A.")
+        assert p.locator(".chat:visible .notice p").inner_text() == i18n.t("chat.interrupted", "en")
+        again.model.script(say("The evidence holds."))
+        p.get_by_role("button", name=i18n.t("chat.retry", "en"), exact=True).click()
+        p.get_by_text("The evidence holds.").wait_for()
+        row.wait_for(state="detached")
+        assert page.errors == []
+    finally:
+        again.close()

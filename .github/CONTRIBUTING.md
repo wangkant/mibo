@@ -5,9 +5,13 @@
 ```bash
 git clone https://github.com/wangkant/mibo
 cd mibo
+python3 -m venv .venv
+. .venv/bin/activate          # Windows: py -m venv .venv, then .venv\Scripts\activate
 python -m pip install -e ".[dev]"
 mibo
 ```
+
+On macOS and Linux, `.[app,dev]` adds the app's own window; the [README](../README.md#run-from-source) names what Debian and Ubuntu need for it.
 
 Run from a clone, the clone is the home folder: `settings.json`, `persona.txt` and `runtime/` sit beside `mibo/` and are gitignored. `mibo --home DIR` uses another folder.
 
@@ -26,7 +30,7 @@ The suite stubs the model and needs no key. The suite runs one process per core.
 | Workflow | Runs |
 |---|---|
 | `ci.yml` | The suite on Linux x64 (Python 3.10–3.14), Linux arm64 and macOS (3.12) and Windows (3.12 and 3.14), with `--durations=25`; a browser test that skips fails there (`MIBO_REQUIRE_BROWSER=1`). Builds the wheel and sdist on Linux, Windows and macOS, installs each into a clean venv and runs the two smoke scripts. The suite's jobs stop at 25 minutes (30 on Windows), the package jobs at 15. These jobs gate a push |
-| `window.yml` | Opens the app window on Linux, macOS and Windows with a stand-in model (`tools/window_smoke.py`) |
+| `window.yml` | Opens the app window on Linux, macOS and Windows with a stand-in model (`tools/window_smoke.py`), and on macOS a start in the Dock and the system ending the app (`tools/mac_window_smoke.py`) |
 | `sandbox.yml` | The checks that need a real window, pointer or keys (`tools/sandbox/`), each system on a hosted runner of its own; reports, does not gate |
 | `xplat.yml` | The cross-system checks of `tools/xplat/` on Windows, macOS, Linux X11 and Linux Wayland: bash reading, the Electron pane and Cua Driver; reports, does not gate |
 | `release.yml` | See [Releasing](#releasing) |
@@ -69,7 +73,7 @@ Paths are under `mibo/` unless noted. Each row is a package or a root module, lo
 | `notices.py` | The licences of what a packaged Mibo carries, for Settings › About | |
 | `store/` | The home on disk: its paths, `settings.json`, the credential store, the runtime database, the library, locks and atomic writes | `store/paths.py`, `store/settingsfile.py`, `store/config_env.py`, `store/secretstore.py`, `store/db.py` (`runtime/mibo.db`), `store/storage.py`, `store/appfiles.py` (the app's own files), `store/library.py` |
 | `text/` | Languages, the interface's words and pure text helpers | `text/i18n.py`, `text/langs.py`, `text/chatlangs.py`, `text/textproc.py`, `text/channels.py`, `text/fuzzy.py` (how well a said name matches) |
-| `system/` | This computer: the Win32 and UI Automation bindings, what the person is doing at it, hiding during games | `system/win32.py`, `system/uia.py`, `system/activity.py`, `system/quiet.py` |
+| `system/` | This computer: the Win32 and UI Automation bindings, what the person is doing at it, one spelling for each file's path, what is opened or shown to them in its own programs, hiding during games | `system/win32.py`, `system/uia.py`, `system/spelling.py`, `system/shown.py`, `system/activity.py`, `system/waits.py`, `system/quiet.py` |
 | `cues/` | The pointer, outline and band shown over a page or a program while Mibo works in it | `cues/plan.py`, `cues/layer.py`, `cues/paint.py` |
 | `model/` | Every model call and what the app knows of each model: endpoints, vendor rules, capabilities, the context budget, cost and use | `model/llm.py`, `model/transport.py` (on the OpenAI SDK), `model/endpoints.py`, `model/dialects.py`, `model/abilities.py` (measured by probes), `model/modelcatalog.py` (the bundled models.dev snapshot), `model/context.py`, `model/turns.py`, `model/spend.py`, `model/usage.py` |
 | `toolcounts.py` | How the reply model uses each tool, per day and model, kept on this computer | |
@@ -79,7 +83,7 @@ Paths are under `mibo/` unless noted. Each row is a package or a root module, lo
 | `web/` | The web: pages fetched, read and acted on, the gate, sign-ins, sites and platforms, what the person read | `web/fetch.py`, `web/ingestion.py` (links and pictures in a message, through the SSRF guard), `web/read.py`, `web/pageops.py`, `web/operate.py`, `web/gate.py`, `web/signin.py`, `web/sites.py`, `web/browsed.py`, `web/feeds.py` |
 | `see/` | Seeing by picture, where no structure can be read | `see/run.py`, `see/act.py`, `see/when.py`, `see/profile.py` |
 | `skills/` | Agent Skills folders: where they live, their market, the tool that loads them | `skills/store.py`, `skills/market.py`, `skills/tool.py` |
-| `shell/` | Commands and files: a command read before it runs, the person's grants, running it, the file tools, Office files | `shell/read.py` with `shell/pssort.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `shell/bash*.py` modules, `shell/panel.py`, `shell/grants.py`, `shell/run.py`, `shell/files.py`, `shell/tool.py`, `shell/office/` |
+| `shell/` | Commands and files: a command read before it runs, the person's grants, running it, the file tools, Office files | `shell/read.py` with `shell/pssort.py` and the `shell/ps*.py` modules, `shell/bashread.py` with the `shell/bash*.py` modules, `shell/panel.py`, `shell/grants.py`, `shell/run.py`, `shell/files.py`, `shell/trash.py`, `shell/tool.py`, `shell/office/` |
 | `desk/` | Other programs' windows on Windows, through UI Automation | `desk/hands.py`, `desk/gate.py`, `desk/grants.py`, `desk/looking.py`, `desk/tool.py` |
 | `recall/` | What is kept of the person and the chats | `recall/person.py`, `recall/consolidate.py` (the fold), `recall/memory.py`, `recall/memtool.py` (the reply model's memory tool), `recall/memstore.py`, `recall/chatlog.py`, `recall/pastchats.py` |
 | `feed/` | What the character finds and brings: the sources, the person's taste, recommendations, remarks, its day | `feed/recommend.py`, `feed/taste.py`, `feed/reactions.py`, `feed/today.py`, `feed/remarks.py`, `feed/sources/` |
@@ -124,7 +128,7 @@ The interface ships in ten languages: English, Simplified Chinese, Traditional C
 
 - Catalogs: `mibo/locales/<code>.json`, in i18next's JSON layout. `tools/measure/locale_gaps.py` lists what a catalog lacks; `tests/parts/catalogs/test_locales.py` fails on a gap.
 - Chinese interface text is written, formal Chinese. `tools/copy_check.py` lists spoken forms; a line that is the character's or the user's own words carries a `copy: voice` comment.
-- Documents: the README is translated into every language (`README.md`, `README.zh-CN.md`, `docs/readme/README.<code>.md`), each with its own Disclaimer section; English is the source, and a change of fact goes into every translation. Every other document, the changelog and commit messages are English only.
+- Documents: the README is translated into every language (`README.md`, `README.zh-CN.md`, `docs/readme/README.<code>.md`), each with its own Disclaimer section; English is the source, and a change of fact goes into every translation. Its pictures of the app are taken again with `python tools/readme_pictures.py` when what they show has changed. Every other document, the changelog and commit messages are English only.
 
 ## Style
 

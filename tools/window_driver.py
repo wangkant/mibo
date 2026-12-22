@@ -224,16 +224,13 @@ class Driver:
         time.sleep(0.4)
 
     def configure(self) -> bool:
-        """Connect the stand-in model through the page's own API, walk the first run, and wait for the chat."""
+        """Connect the stand-in model through the page's own API, and wait for the chat to notice it."""
         self.js(CONNECT % json.dumps({"provider": "other", "apiKey": "fake-local-key", "baseUrl": self.model_url,
                                       "model": "fake-model", "lang": "en"}))
         self.until("!!window.smokeConnected && window.smokeConnected.configured === true", 90)
-        deadline = time.time() + 120
-        while time.time() < deadline and "onboard-view" in self.views():
-            # The language step has no skip: it goes on with the language shown.
-            _ = self.click("#onboard-view .onboard-skip") or self.click("#onboard-view .onboard-next")
-            time.sleep(0.6)
-        ready = self.until(f"({VIEWS}).includes('chat-view')", 60)
+        # The start screen looks again when the window comes to the front.
+        ready = self.until("(() => { window.dispatchEvent(new Event('focus'));"
+                           " return !!document.querySelector('#chat-view .chat-empty:not([hidden]) .chat-input'); })()", 60)
         time.sleep(2.5)
         return bool(ready)
 

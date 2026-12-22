@@ -304,7 +304,7 @@ class Holding:
             await drop()
             return {"status": "declined", "kind": card["kind"],
                     "line": f"[declined] {would}; the person said no to this press, so it was dropped"}
-        kept = self.kept.get(act)
+        kept, again = self._answer_to(act)
         if kept and kept.get("yes") and kept.get("costly"):
             # A costly yes goes with the step it was given in (`_held_card`).
             if "step" not in kept:
@@ -323,6 +323,8 @@ class Holding:
                     c.get("choice") for c in entries) else []) + list(dict.fromkeys(also)),
                 "facts": [f for c, _ in cards for f in c.get("facts", [])] + list(self._facts.get("facts", []))})
         costly_read(card, read)
+        if again and decision in ("go", "ask"):
+            decision, passed = "ask", ""
         if decision == "read":
             await drop()
             return {"status": "failed", "kind": card["kind"], "line": f"[read-only] {would}; the person set the "
@@ -405,7 +407,7 @@ class Holding:
             return {"status": "declined", "kind": card["kind"],
                     "line": f"[declined] {what[1]}; the person said no to this press, so it was dropped"}
         act = card["act"]
-        kept = self.kept.get(act)
+        kept, again = self._answer_to(act)
         if kept and kept.get("yes") and kept.get("costly"):
             if "step" not in kept:
                 # A yes typed for it after its turn ended (Operating.keep): it goes with this step alone.
@@ -414,6 +416,8 @@ class Holding:
                 kept = None
         decision, passed, read = await self._held_decided(card, params.get("request") or {}, carried, kept)
         costly_read(card, read)
+        if again and decision in ("go", "ask"):
+            decision, passed = "ask", ""
         if decision == "read":
             await self._drop(params, top)
             return {"status": "failed", "kind": card["kind"], "line": f"[read-only] {what[1]}; the person set the "

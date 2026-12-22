@@ -1,5 +1,5 @@
 "use strict";
-// The character's figure on the app page: its face in a circle, its head and shoulders, or its whole figure, as a
+// The character's figure on the app page: its face in a circle or its whole figure, as a
 // painted sheet or a drawing, or the picture of its own a character may have. app.js mounts it with what it reads
 // the figure from: the character's state and the figure the window names.
 window.paFaces = ({ picture, state, windowFigure }) => {
@@ -7,14 +7,12 @@ window.paFaces = ({ picture, state, windowFigure }) => {
   // without one, one's own is Mibo.
   const OWN = "custom";
   const FIGURES = ["mibo", "chatgpt", "deepseek", "claude", OWN];
-  // A figure's frame is 320 by 380; its head sits in this square, as parts of the frame's width,
-  // and its head and shoulders in this larger one.
+  // A figure's frame is 320 by 380; its head sits in this square, as parts of the frame's width.
   const FRAME_TALL = 380 / 320;
   const HEAD = { size: 0.62, left: 0.19, top: 0.12 };
   // Mibo's drawing carries an antenna above its shell, so the same square shows its visor low: its square starts
   // lower, as far as the antenna's tip allows, and the visor sits nearer the middle.
   const HEAD_OF = { mibo: { size: 0.62, left: 0.19, top: 0.145 } };
-  const BUST = { size: 0.8, left: 0.1, top: 0.07 };
   // A painted figure is a sheet of four frames: in a row, two by two, or in a column.
   const SHEETS = [4, 2, 1];
 
@@ -35,9 +33,10 @@ window.paFaces = ({ picture, state, windowFigure }) => {
         new Promise((resolve) => {
           const probe = new Image();
           probe.addEventListener("load", () => {
-            // The grid whose shape is nearest the sheet's: four frames across, two by two, or one across.
+            // The grid whose shape is nearest the sheet's: four frames across, two by two, or one across. The still of
+            // one's own is a single frame, which has the shape of two by two.
             const shape = Math.log(probe.naturalWidth / probe.naturalHeight / (1 / FRAME_TALL));
-            const cols = SHEETS.reduce((best, n) =>
+            const cols = key === OWN ? 1 : SHEETS.reduce((best, n) =>
               Math.abs(shape - Math.log(n / (4 / n))) < Math.abs(shape - Math.log(best / (4 / best))) ? n : best,
             );
             resolve({ src: probe.src, cols });
@@ -65,7 +64,7 @@ window.paFaces = ({ picture, state, windowFigure }) => {
   // A character with a picture of its own (PERSONA_AVATAR "own") has it for a face; the whole figure stays.
   const owned = new Map();
   function wanted(box) {
-    // A box drawn for one named figure (a choice on the first run) keeps it.
+    // A box drawn for one named figure (a choice among the characters) keeps it.
     if (box.dataset.fixed) return box.dataset.fixed;
     const own = state()?.avatar === "own" && state().ownAvatar;
     return own && !box.classList.contains("pa-figure") ? `own:${state().ownAvatar}` : figure();
@@ -88,7 +87,7 @@ window.paFaces = ({ picture, state, windowFigure }) => {
     const { src, cols, own } = key.startsWith("own:") ? await ownSheet(key) : await sheet(key);
     if (box.dataset.figure !== key) return;
     const head = HEAD_OF[key] || HEAD;
-    const crop = own ? null : box.classList.contains("pa-face") ? head : box.classList.contains("pa-bust") ? BUST : null;
+    const crop = own ? null : box.classList.contains("pa-face") ? head : null;
     const width = crop ? 100 / crop.size : 100;
     let img = box.querySelector("img");
     if (!img) {
@@ -108,7 +107,7 @@ window.paFaces = ({ picture, state, windowFigure }) => {
       img.src = src;
     }
   }
-  // A box of `kind` (pa-face, pa-bust, pa-figure), sized by the caller's class; with `fixed`, one named figure.
+  // A box of `kind` (pa-face, pa-figure), sized by the caller's class; with `fixed`, one named figure.
   function node(kind, className = "", fixed = "") {
     const box = document.createElement("span");
     box.className = `${kind} ${className}`.trim();
@@ -120,7 +119,7 @@ window.paFaces = ({ picture, state, windowFigure }) => {
   // The figure changed: every face on the page follows, and the page takes its colour.
   function redraw() {
     document.documentElement.dataset.figure = figure();
-    for (const box of document.querySelectorAll(".pa-face, .pa-figure, .pa-bust"))
+    for (const box of document.querySelectorAll(".pa-face, .pa-figure"))
       if (box.dataset.figure !== wanted(box)) draw(box);
   }
   // One picked on this page; "" gives the window's back.

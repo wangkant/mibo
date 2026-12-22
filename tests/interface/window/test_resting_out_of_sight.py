@@ -44,6 +44,7 @@ class Shown:
 def log(monkeypatch) -> list:
     """What was done, in order: WebView2's rest and wake run on the window's thread, here at once."""
     done: list = []
+    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(winforms, "on_thread", lambda form, action: action())
     monkeypatch.setattr(winforms, "rest", lambda view: done.append(("rest", view)))
     monkeypatch.setattr(winforms, "wake", lambda view: done.append(("wake", view)))

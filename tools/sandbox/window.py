@@ -1,6 +1,6 @@
-"""The window suite: tools/window_smoke.py as it is (the app's real window opens on a scratch home, the first run is
-skipped through, a chat turn with the stand-in model, Settings, close), its lines read into checks, with pictures of
-the screen while it runs.
+"""The window suite: tools/window_smoke.py as it is (the app's real window opens on a scratch home, a model is
+connected on the start screen, a chat turn with the stand-in model, Settings, close), its lines read into checks, with
+pictures of the screen while it runs.
 
     python tools/sandbox/window.py --out <folder>
 """

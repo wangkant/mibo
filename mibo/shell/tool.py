@@ -22,6 +22,7 @@ from mibo.shell import grants, library, scratch
 from mibo.skills import tool as skill_tool
 from mibo.store.media import ATTACH_MAX
 from mibo.store.paths import runtime_of
+from mibo.system.spelling import one_path
 from mibo.text import i18n
 from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, neutralize_markup_tags, typed_part
 from mibo.web.browsed import NO_ANSWER, READ_NO_ANSWER, SENT_NO_ANSWER
@@ -96,7 +97,7 @@ FILE_TOOLS = [
           {"moves": {"type": "array", "items": {"type": "object", "properties": {
               "from": {"type": "string"}, "to": {"type": "string"}}, "required": ["from", "to"]}},
            "copy": {"type": "boolean", "description": "true to copy instead of move"}}, ["moves"]),
-    _tool("delete_files", "Move files or folders to the Recycle Bin.",
+    _tool("delete_files", f"Move files or folders to the {'Recycle Bin' if sys.platform == 'win32' else 'Trash'}.",
           {"paths": {"type": "array", "items": {"type": "string"}}}, ["paths"]),
 ]
 PRESENT_TOOL = _tool(
@@ -117,7 +118,14 @@ PLAN_TOOL = {"type": "function", "function": {
             "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
             "required": ["step", "status"]}}},
         "required": ["steps"]}}}
-TOOLS = [*FILE_TOOLS, PRESENT_TOOL, TOOL, PLAN_TOOL]
+
+
+def offered(system: str) -> list:
+    """The tools offered on `system`: commands run on Windows alone, under its own limits (confine.py)."""
+    return [*FILE_TOOLS, PRESENT_TOOL, *([TOOL] if system == "win32" else []), PLAN_TOOL]
+
+
+TOOLS = offered(sys.platform)
 # File tool name -> the panel's op; open (engine/surface.py) calls the panel's "open" by that name.
 OPS = {"read_file": "read", "list_files": "list", "search_files": "search", "write_file": "write",
        "edit_file": "edit", "move_files": "move", "delete_files": "delete"}
@@ -398,7 +406,7 @@ def _past_bin(past: dict | None) -> str:
     def named(paths: list) -> str:
         return ", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
 
-    said = f"\nThe Recycle Bin cannot take {named(past['asked'])}, so it was not deleted with the rest"
+    said = f"\nThe {i18n.bin_name()} cannot take {named(past['asked'])}, so it was not deleted with the rest"
     if past["answer"] is None:
         return said + ("; they were asked in the chat whether to delete it for good and gave no answer. It is still "
                        "there; tell them so.")
@@ -723,9 +731,8 @@ def _in_chat(op: str, args: dict, lookups, home) -> dict:
 
 
 def _norm(path: str) -> str:
-    """A path as two of them are compared: macOS keeps a name's case and finds it by any, as Windows does."""
-    path = os.path.normcase(os.path.normpath(path))
-    return path.lower() if sys.platform == "darwin" else path
+    """A path as two of them are compared (spelling.one_path)."""
+    return one_path(os.path.normpath(path))
 
 
 def _target(folder: str, path: str) -> str:

@@ -61,10 +61,16 @@ def test_a_trim_of_the_program_log_that_fails_keeps_every_line_and_frees_the_log
 def test_a_page_opened_for_the_person_goes_to_the_apps_browser_through_its_module(monkeypatch, tmp_path):
     sent, started = [], []
     monkeypatch.delenv("SHELL_OPEN_DRY", raising=False)
-    monkeypatch.setattr(filejob.os, "startfile", started.append, raising=False)
-    for answer, where in (({"status": "ok"}, "in the app's browser"), ({}, "in their default browser")):
+    monkeypatch.setattr(filejob.webbrowser, "open", lambda url: started.append(url) or len(started) == 1)
+    for answer, where in (({"status": "ok"}, "in the app's browser"), ({}, "in their default browser"),
+                          ({"status": "ok", "where": "system"}, "in their default browser")):
         monkeypatch.setattr(browsed, "_ask", lambda home, method, path, timeout, json=None, answer=answer: (
             sent.append((home, method, path, json)), answer)[1])
         assert filejob._open("https://example.com/a", tmp_path).startswith(f"Opened https://example.com/a {where}")
-    assert sent == [(tmp_path, "POST", "/api/browser/op", {"op": "show", "url": "https://example.com/a"})] * 2
+    assert sent == [(tmp_path, "POST", "/api/browser/op", {"op": "show", "url": "https://example.com/a"})] * 3
+    # The app opened the last one itself.
     assert started == ["https://example.com/a"]
+    # A browser that did not start is not said to have opened it.
+    monkeypatch.setattr(browsed, "_ask", lambda *args, **sent: {"status": "no_app"})
+    with pytest.raises(OSError, match="no browser"):
+        filejob._open("https://example.com/a", tmp_path)

@@ -408,3 +408,31 @@ def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn
     # The summary written from the chat as it was before that turn goes before it, not over it.
     until(lambda: agent.dm_history[user_id][0]["role"] == context.CHECKPOINT, what="the checkpoint's end")
     assert agent.dm_history[user_id][-1]["content"] == "去海边。"
+
+
+def _being_written(app, turn, *summaries) -> None:
+    """The main chat as its older turns are being condensed after a reply, the first of `summaries` held by its gate."""
+    _setup(app)
+    app.model.script(*summaries, purpose="compact")
+    agent = agent_of(app)
+    for n in range(40):
+        turn(_line(n, 12), say(_line(n, 12)))
+        until(lambda: app.model.asked("compact") or not agent._compacting, 15, what="the reply's compaction")
+        if app.model.asked("compact"):
+            return
+    raise AssertionError("the chat never passed its share")
+
+
+@pytest.mark.parametrize("written", [True, False], ids=["written", "failed"])
+def test_summarize_now_waits_for_the_summary_being_written_and_pays_for_no_second_one(app, turn, written):
+    gate = threading.Event()
+    _being_written(app, turn, held(gate, _summary(0) if written else fail(500)), *([] if written else [_summary(1)]))
+    answers: dict = {}
+    pressed = threading.Thread(target=lambda: answers.update(app.post("/api/chat/compact").json()), daemon=True)
+    pressed.start()
+    until(app.workspace.chat_lock.locked, 15, what="the press")
+    gate.set()
+    pressed.join(30)
+    # One that came to nothing leaves the press to write its own.
+    assert answers == {"compacted": True} and len(app.model.asked("compact")) == (1 if written else 2)
+    assert f"第{0 if written else 1}次" in _history(app)["summary"]["text"]

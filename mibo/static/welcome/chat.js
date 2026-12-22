@@ -6,7 +6,7 @@
 // This file is the view: the page, the messages it has drawn and counted as seen, and its pieces set to work
 // together. The composer is chatcompose.js, sending chatsend.js, the answers to the questions a reply waits on
 // chatask.js, the looks at what came chatpoll.js; the thread (the questions among it) is drawn by chatthread.js, a
-// find by findcard.js, what rides on a message by attach.js.
+// find by findcard.js, what rides on a message by attach.js, the way to a model while none is connected by start.js.
 window.paChat = (() => {
   const { I, el, button, svg, iconButton, anchor, fill, motion, composing, files: { LIMITS, charsOf } } = window.paKit;
   const MAIN = "main";
@@ -15,7 +15,9 @@ window.paChat = (() => {
   const TURN_MARGIN_S = 30;
   // Closer to the end than this, the chat counts as read to the end and stays there as it grows.
   const END_PX = 80;
-  const IDEA_ICONS = { main: [I.file, I.calendar], plain: [I.talk, I.calendar, I.help] };
+  const IDEA_ICONS = { main: [I.folder, I.globe, I.alarm], plain: [I.talk, I.calendar, I.help] };
+  // The one of the main chat's ideas a model that cannot call tools does too: the app searches for it.
+  const WEB_IDEA = 1;
 
   function create(id, ctx, hooks) {
     const main = id === MAIN;
@@ -35,8 +37,6 @@ window.paChat = (() => {
       // the reply answers, as drawn.
       waiting: null,
       mine: null,
-      // The typing row of a message sent before the page opened, until its answer is drawn.
-      kept: null,
       // The wait's own limit, drawn out while a step may wait on the person.
       turnLimit: null,
       // The question in the chat waiting on the person (safety/cardwait.py): its ask, with its sentence as `text`. Their
@@ -44,7 +44,8 @@ window.paChat = (() => {
       question: null,
       // Messages waiting for the reply on its way to end, in order: {text, quote, files, choices} typed meanwhile, each
       // a row above the box; or their words under a question that were not a yes, drawn already as `node` (with the
-      // chat's `seq`), which go first and have no row.
+      // chat's `seq`), which go first and have no row; or ones the service has already, by their `mark` (chatsend.js
+      // onWay).
       queue: [],
       polling: false,
       pollTimer: null,
@@ -58,6 +59,11 @@ window.paChat = (() => {
     let loaded = false,
       atEnd = true,
       dragDepth = 0;
+    // What a request can do here, as the model's check (modelbar.js) and the permission mode (plus.js) have it; until
+    // they are known nothing is held against it.
+    let can = { tools: "", computer: true };
+    // While no model is connected: what connects one, and the characters and the language on the start screen (start.js).
+    let start = null;
     // Pictures behind the page's token, fetched once per view.
     const blobs = new Map();
     const parts = {};
@@ -95,7 +101,7 @@ window.paChat = (() => {
     const links = { chat: id, api: ctx.api, picture: blob, findCard: (card) => finds.card(card), grew: () => keepEnd(),
       goOn: (text) => ask(text), go: ctx.go };
 
-    // ---- The page: the thread, or the empty and not-set-up states, and the composer
+    // ---- The page: the thread or the empty start, and the composer or, with no model, the way to one
     const root = el("div", `chat ${main ? "chat-main" : "chat-plain"}`);
     parts.scroll = el("div", "chat-scroll");
     const column = el("div", "chat-col chat-thread");
@@ -115,40 +121,50 @@ window.paChat = (() => {
       finds.closeMenus();
     });
 
-    // No messages yet: the character's bust fading out, a greeting, the composer, a few ideas.
+    // No messages yet: a greeting, the character standing on the composer's upper edge, a few ideas under it.
     parts.empty = el("div", "chat-empty");
     const emptyCol = el("div", "chat-col");
     const hello = el("div", "chat-hello");
     parts.greet = el("h1");
     parts.emptyText = el("p");
-    hello.append(ctx.bust("chat-bust"), parts.greet, parts.emptyText);
+    parts.lead = el("div", "chat-lead");
+    parts.lead.append(parts.greet, parts.emptyText);
+    hello.append(parts.lead, ctx.body("chat-figure"));
+    parts.foot = el("p", "chat-foot");
+    parts.tasks = el("p", "start-tasks");
+    parts.tasks.hidden = true;
     parts.ideas = el("div", "chat-ideas");
     parts.emptySlot = el("div", "chat-empty-slot");
     // A temporary chat's mark heads the chat; its empty start has the way back to the main chat.
     parts.privateToggle = button("chat-private-toggle", "", () => setPrivate(false));
     parts.mark = el("div", "chat-private");
     parts.mark.hidden = true;
-    emptyCol.append(hello, parts.emptySlot, parts.ideas, parts.privateToggle);
-    parts.empty.append(emptyCol);
+    emptyCol.append(hello, parts.emptySlot, parts.ideas, parts.tasks, parts.privateToggle);
+    parts.empty.append(emptyCol, parts.foot);
     parts.empty.hidden = true;
-
-    // No model yet: said in the middle of the page, with the way to set it up.
-    parts.off = el("div", "chat-off");
-    parts.off.hidden = true;
 
     // The composer (chatcompose.js), its nodes named in `parts` with the page's. The thread and the looks are made
     // after it: what it takes of them is called through here.
     const { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore } =
       window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName,
         quoteNode: (card) => thread.quoteNode(card),
-        keepEnd: () => keepEnd(), poll: () => poll(), setPrivate });
+        keepEnd: () => keepEnd(), poll: () => poll(), setPrivate, learned });
+    // Which model was just connected, over the box that takes the place of what connected it.
+    parts.connected = el("p", "chat-connected");
+    parts.connected.setAttribute("role", "status");
+    parts.form.before(parts.connected);
     parts.dock = el("div", "chat-dock");
     const dockCol = el("div", "chat-col");
+    // No model, under messages already there: said, with the way to one in the box's place.
+    parts.off = el("div", "chat-off");
+    parts.offText = el("p", "chat-off-text");
+    parts.off.append(parts.offText);
+    parts.off.hidden = true;
     parts.dock.append(dockCol);
-    dockCol.append(parts.compose);
+    dockCol.append(parts.off, parts.compose);
     // Files dragged over the chat: a frame saying they can be let go here.
     parts.dropZone = el("div", "chat-drop");
-    root.append(parts.scroll, parts.empty, parts.off, parts.dock, parts.dropZone);
+    root.append(parts.scroll, parts.empty, parts.dock, parts.dropZone);
 
     // A find as this chat draws one (findcard.js); its reply rides on this chat's composer.
     const finds = window.paFindCard.create({ api: ctx.api, picture: blob, say, reply: (card) => setReply(card),
@@ -197,7 +213,10 @@ window.paChat = (() => {
       attached.add(files);
     });
 
-    parts.input.addEventListener("input", grow);
+    parts.input.addEventListener("input", () => {
+      grow();
+      markIdeas();
+    });
     parts.input.addEventListener("keydown", (event) => {
       // A key an input method took picks or drops the word: it neither sends nor stops a reply.
       if (composing(event)) return;
@@ -224,6 +243,7 @@ window.paChat = (() => {
       visibilitychange: () => {
         if (!asking()) clearTimeout(view.pollTimer);
         else if (visible()) poll();
+        lookAgain();
       },
       // A look under way may have asked before this change: one more once it is done.
       "pa-chats": function told() {
@@ -243,6 +263,7 @@ window.paChat = (() => {
       },
     };
     for (const [type, run] of Object.entries(listeners)) document.addEventListener(type, run);
+    addEventListener("focus", lookAgain);
 
     function greeting() {
       const hour = new Date().getHours();
@@ -250,28 +271,92 @@ window.paChat = (() => {
       return words().greet[part];
     }
 
-    function renderText() {
-      root.lang = paI18n.locale;
-      // An agent's chat starts with its name and its instructions, and no ideas: it has a job of its own.
+    // A heading too long for one line breaks after its first clause before it breaks inside one.
+    const clauses = (text) => text.split(/(?<=[.,，、。])( ?)(?=.)/).map((part, i) => (i % 2 ? part : el("span", "chat-clause", part)));
+
+    // No model is connected, as the state read last says.
+    const off = () => Boolean(view.state) && !view.state.configured;
+    // The words under the heading: an agent's task, or that this model does less; at the page's foot what the character
+    // never does alone. None while the permission mode keeps it from doing any of it.
+    function paintAbout(own) {
+      const about = parts.emptyText;
+      about.textContent = own ? own.task
+        : !main || !can.computer ? ""
+          : off() ? (waiting() ? "" : fill(paI18n.t("start_screen.text"), { name: start.name() || displayName() }))
+            : can.tools === "no" ? words().noTools : "";
+      parts.foot.textContent = own || !main || !can.computer || (off() && !waiting()) || about.textContent ? "" : words().emptyMain;
+      if (!own && about.textContent && !off() && can.tools === "no")
+        about.append(paI18n.t("setup_device.join"),
+          button("pa-btn pa-btn-link", paI18n.t("setup_model.changeModel"), () => ctx.go("setup/model")));
+      about.hidden = !about.textContent;
+    }
+    // First things to ask for. A press fills the box, and the person sends it. The main chat's use what it can do on
+    // the computer, a plain chat's are only talk, an agent's chat has none: it has a job of its own. On the start
+    // screen they are switches, and the one on waits in the box for a model.
+    const waiting = () => Boolean(start?.whole);
+    function paintIdeas(own) {
+      const icons = IDEA_ICONS[main ? "main" : "plain"];
+      const able = (index) => !main || ((can.computer || index) && (off() || can.tools !== "no" || index === WEB_IDEA));
+      const ideas = own || (off() && !waiting()) ? [] : words()[main ? "ideas" : "ideasPlain"];
+      parts.ideas.replaceChildren(...ideas.flatMap((idea, index) => {
+        if (!able(index)) return [];
+        const chip = button("chat-idea", "", () => {
+          parts.input.value = waiting() && parts.input.value === idea ? "" : idea;
+          grow();
+          markIdeas();
+          if (!waiting()) parts.input.focus();
+        });
+        chip.dataset.idea = idea;
+        const said = el("span", "chat-idea-words");
+        if (main) {
+          said.append(el("strong", "", words().ideaNames[index]));
+          chip.dataset.of = ["files", "web", "time"][index];
+        }
+        said.append(el("span", "", idea));
+        chip.append(svg(icons[index]), said, svg(I.seen, "i chat-idea-tick"));
+        return [chip];
+      }));
+      markIdeas();
+      if (waiting()) {
+        parts.tasks.textContent = paI18n.t("start_screen.tasksHelp");
+        parts.ideas.setAttribute("role", "group");
+        parts.ideas.setAttribute("aria-label", paI18n.t("start_screen.tasks"));
+      } else for (const name of ["role", "aria-label"]) parts.ideas.removeAttribute(name);
+    }
+    function markIdeas() {
+      const chips = [...parts.ideas.children];
+      if (waiting()) for (const chip of chips) chip.setAttribute("aria-pressed", String(chip.dataset.idea === parts.input.value));
+      // What becomes of it, once one is chosen.
+      parts.tasks.hidden = !waiting();
+      parts.tasks.classList.toggle("none", !chips.some((chip) => chip.getAttribute("aria-pressed") === "true"));
+    }
+    // The model's check or the permission mode told something new of what it can do.
+    function learned(told) {
+      if (Object.keys(told).every((key) => can[key] === told[key])) return;
+      can = { ...can, ...told };
+      paintHello();
+    }
+    function paintHello() {
       const own = agent();
       root.classList.toggle("chat-agent", Boolean(own));
-      parts.greet.textContent = own ? own.name : greeting();
-      // A plain chat needs no words of its own: the greeting and the ideas say it.
-      parts.emptyText.hidden = !main && !own;
-      parts.emptyText.textContent = own ? own.task : main ? say("emptyMain") : "";
-      // The main chat's ideas use what it can do on the computer; a plain chat's are only talk.
-      const icons = IDEA_ICONS[main ? "main" : "plain"];
-      parts.ideas.replaceChildren(
-        ...(own ? [] : words()[main ? "ideas" : "ideasPlain"]).map((idea, index) => {
-          const chip = button("chat-idea", "", () => {
-            parts.input.value = idea;
-            grow();
-            parts.input.focus();
-          });
-          chip.append(svg(icons[index % icons.length]), el("span", "", idea));
-          return chip;
-        }),
-      );
+      parts.greet.replaceChildren(...(own ? [own.name] : clauses(off() && main ? paI18n.t("start_screen.title") : greeting())));
+      paintAbout(own);
+      paintIdeas(own);
+    }
+
+    function renderText() {
+      root.lang = paI18n.locale;
+      wantStart();
+      // Drawn in another language now: the task chosen on the start screen is said in it too.
+      if (start && start.lang !== paI18n.lang) {
+        const at = [...parts.ideas.children].findIndex((chip) => chip.getAttribute("aria-pressed") === "true");
+        start.load();
+        paintHello();
+        const chip = parts.ideas.children[at];
+        if (chip) parts.input.value = chip.dataset.idea;
+        markIdeas();
+      } else paintHello();
+      parts.offText.textContent = paI18n.t("start_screen.dockText");
       paintPlaceholder(!parts.empty.hidden);
       parts.input.setAttribute("aria-label", say("send"));
       parts.queue.setAttribute("aria-label", say("queuedList"));
@@ -287,25 +372,49 @@ window.paChat = (() => {
       parts.privateToggle.replaceChildren(svg(I.ghost), el("span", "", say("privateLeave")));
     }
 
-    // Which of the three the page shows: the thread, the empty start, or the way to set a model up.
+    // What connects a model, made when the state first says there is none and gone once there is one.
+    function wantStart() {
+      if (!off()) {
+        start?.drop();
+        start = null;
+        return;
+      }
+      if (start) return;
+      start = window.paStart.create({ ctx, whole: main,
+        connected: async () => {
+          await ctx.changed();
+          await refreshState();
+        },
+        redraw() {
+          renderText();
+          renderSetup();
+        } });
+      if (start.whole) {
+        parts.greet.after(start.faces, ...start.notes);
+        parts.empty.prepend(start.language);
+      }
+      start.load();
+    }
+
+    // Which the page shows: the thread, or the empty start. The composer is in one or the other; with no model what
+    // connects one stands in its place and it waits in the dock out of sight, its text kept.
     function renderSetup() {
       const configured = Boolean(view.state?.configured);
-      parts.off.hidden = configured || !view.state;
-      parts.off.replaceChildren();
-      if (!configured && view.state) {
-        const box = el("div", "chat-col chat-off-inner");
-        box.append(ctx.bust("chat-bust"), el("h1", "", say("offTitle")), el("p", "", say("offText")),
-          settingsButton("pa-btn pa-btn-primary"));
-        parts.off.append(box);
-      }
-      const empty = configured && loaded && !parts.messages.querySelector(".me, .ai, .aside, .chat-error");
+      wantStart();
+      const empty = loaded && !parts.messages.querySelector(".me, .ai, .aside, .chat-error") && (configured || Boolean(start?.ready));
       parts.empty.hidden = !empty;
-      parts.scroll.hidden = !parts.off.hidden || empty;
-      // The one composer moves between the empty start and the dock, text and all.
+      parts.empty.classList.toggle("chat-start", Boolean(start));
+      parts.scroll.hidden = empty;
       // Moved only when it changes place: moving a node takes the focus out of its box.
-      const place = empty ? parts.emptySlot : parts.dock.firstChild;
+      const place = empty && configured ? parts.emptySlot : dockCol;
       if (parts.compose.parentNode !== place) place.append(parts.compose);
-      parts.dock.hidden = !configured || empty;
+      parts.compose.hidden = Boolean(start);
+      parts.off.hidden = !start;
+      if (start) {
+        const at = empty ? parts.emptySlot : parts.off;
+        if (start.node.parentNode !== at) at.append(start.node);
+      }
+      parts.dock.hidden = empty || !(configured || start?.ready);
       parts.compose.classList.toggle("in-empty", empty);
       // The mark heads the empty start or the thread; the way back is a temporary chat's, before its first message.
       parts.mark.hidden = !view.privateChat;
@@ -358,11 +467,12 @@ window.paChat = (() => {
 
     // ---- Messages
     // `loading`: drawn as part of a whole history, which reports to the shell once at its end.
-    function showMessage(item, arrived = false, loading = false) {
+    // `sent`: on its way to an answer still, so not one to send again (chatsend.js onWay).
+    function showMessage(item, arrived = false, loading = false, sent = false) {
       const node = thread.draw(item);
       // An answer that was not a yes and got no reply (the app restarted, or the page closed before it was sent on) is
       // answered where it stands when sent again.
-      const lapsed = item.failed || (loading && !view.sending && item.answers && item.pending && "interrupted");
+      const lapsed = !sent && (item.failed || (loading && !view.sending && item.answers && item.pending && "interrupted"));
       if (item.role === "user" && lapsed)
         failed(node, lapsed, item.text, item.answers ? null : item.seq, item.quote, item.attachments || [],
           item.choices || [], item.answers ? { seq: item.seq, node } : {});
@@ -371,6 +481,7 @@ window.paChat = (() => {
       if (arrived) node.classList.add("arrived");
       view.seen = Math.max(view.seen, item.seq || 0);
       parts.empty.hidden = true;
+      parts.connected.textContent = "";
       if (loading) return node;
       // The main chat's last words from the character stand in when what it is doing is not known.
       if (main && item.role !== "user" && item.text) hooks.said?.(id, item.text);
@@ -404,7 +515,8 @@ window.paChat = (() => {
         view.privateChat = Boolean(value.private);
         renderText();
       }
-      for (const item of value.messages) showMessage(item, false, true);
+      const sent = new Set(value.sent?.map((one) => one.seq ?? one.retry));
+      for (const item of value.messages) showMessage(item, false, true, sent.has(item.seq));
       syncAsk();
       thread.mark(value.summary);
       const said = value.messages.findLast((item) => item.role !== "user" && item.text);
@@ -426,17 +538,43 @@ window.paChat = (() => {
     }
 
     async function refreshState() {
+      const before = start;
       try {
         view.state = await ctx.api("state");
       } catch {
         // Kept as it was: a failed send says what went wrong.
       }
       bar.refresh();
+      if (main) plus.refresh();
       // A notice above the composer takes room: the newest message stays in sight.
       const end = atEnd;
+      // The name of the model's provider, while what connected it is still there to say it.
+      const service = before && !off() ? before.service(view.state.provider) : "";
       renderText();
       renderSetup();
       if (end) toBottom();
+      if (service) arrived(service);
+    }
+    // A model was connected: the message box comes where the way to one stood, holding the task chosen meanwhile.
+    function arrived(service) {
+      parts.compose.classList.add("arrived");
+      parts.compose.addEventListener("animationend", () => parts.compose.classList.remove("arrived"), { once: true });
+      grow();
+      parts.empty.scrollTop = 0;
+      if (visible() && free()) {
+        parts.input.focus();
+        parts.input.setSelectionRange(parts.input.value.length, parts.input.value.length);
+      }
+      // Said once the line is on the page: a screen reader reads what changes in one it knows.
+      setTimeout(() => (parts.connected.textContent = fill(paI18n.t("start_screen.connected"), { name: service })), 100);
+    }
+    // The window came to the front with no model: one may have been connected in another window, or by the sign-in.
+    async function lookAgain() {
+      if (!start || !visible()) return;
+      const now = await ctx.api("state").catch(() => null);
+      if (!now?.configured) return;
+      await ctx.changed();
+      await refreshState();
     }
 
     async function loadHistory() {
@@ -444,7 +582,8 @@ window.paChat = (() => {
         const value = await history();
         showHistory(value);
         loaded = true;
-        awaitKept(value);
+        onWay(value);
+        sendQueued();
       } catch (error) {
         if (lost(error)) return;
         const note = el("div", "chat-error");
@@ -476,11 +615,11 @@ window.paChat = (() => {
     const { answer, asked, syncAsk, adopt, during } = window.paChatAsk.create({ view, parts, thread, visible, free,
       keepEnd, showMessage, plus, grow, paintPlaceholder, syncSend,
       typing: () => typing(), sendQueued: () => sendQueued() });
-    const { failed, awaitKept, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits } = window.paChatSend.create({
-      view, id, main, ctx, hooks, parts, thread, links, say, visible, free, history, turnMs, displayName, settingsButton,
+    const { failed, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits } = window.paChatSend.create({
+      view, id, main, ctx, hooks, parts, thread, say, visible, free, history, turnMs, settingsButton,
       keepEnd, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
       suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, poll: () => poll() });
-    const { poll } = window.paChatPoll.create({ view, parts, ctx, hooks, thread, links, history, asking, turnMs,
+    const { poll } = window.paChatPoll.create({ view, id, parts, ctx, hooks, thread, links, history, asking, turnMs,
       displayName, keepEnd, showHistory, reveal, renderSetup, lost, during, stopReply, follow, waits });
 
     renderText();
@@ -544,6 +683,8 @@ window.paChat = (() => {
       drop() {
         clearTimeout(view.pollTimer);
         for (const [type, run] of Object.entries(listeners)) document.removeEventListener(type, run);
+        removeEventListener("focus", lookAgain);
+        start?.drop();
         plus.drop();
         bar.drop();
         suggestion.drop();

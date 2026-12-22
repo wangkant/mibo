@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import pytest
 from harness.folders import granted, recycle_in_place
@@ -14,7 +15,8 @@ from harness.model import call, say, text
 from harness.page import measured
 
 from mibo.engine import subagent
-from mibo.model import context
+from mibo.engine.lookups import ChatLookups, within_s
+from mibo.model import context, turns
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
 NO_REVIEW = (text("no decision"), text("no decision"))
@@ -124,3 +126,37 @@ def test_the_reply_model_is_told_when_to_hand_work_on_and_what_to_do_when_a_tool
                  "a focused goal, the context it needs and a way to check its result",
                  "verify its report before using it", "The same permissions apply."):
         assert line in offered, line
+
+
+async def test_the_time_a_helper_waits_on_the_person_or_a_command_is_not_the_turns_while_it_still_waits():
+    lookups = ChatLookups()
+    token = turns.chat_lookups.set(lookups)
+    try:
+        async def left() -> float:
+            """What the turn has left, as its model calls read it."""
+            return turns._time_left.get()()
+
+        async def ended() -> float:
+            lookups.merge(helper, "done")
+            return await left()
+        helper = lookups.helper("Builder", reads_only=False)
+        helper.away_since = time.monotonic() - 600
+        limit = within_s(lookups.sets) + 600
+        assert await turns.within_turn_budget(left(), 1) > limit
+        # Counted once when it ends.
+        helper.away_s, helper.away_since = helper.away(), None
+        assert limit < await turns.within_turn_budget(ended(), 1) < limit + 300
+    finally:
+        turns.chat_lookups.reset(token)
+
+
+def test_a_step_of_the_turns_own_that_ends_while_a_helper_waits_does_not_count_the_helpers_time_twice():
+    lookups = ChatLookups()
+    helper = lookups.helper("Reader", reads_only=True)
+    helper.away_since = lookups.away_since = time.monotonic() - 600
+    # The turn's own read ends as every such step does.
+    lookups.away_s, lookups.away_since = lookups.away(), None
+    assert 1200 <= lookups.waited() < 1300
+    helper.away_s, helper.away_since = helper.away(), None
+    lookups.merge(helper, "done")
+    assert 1200 <= lookups.waited() < 1300

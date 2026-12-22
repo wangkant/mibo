@@ -144,5 +144,5 @@ window.paCompact = (() => {
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  return { arrive, shown, take };
+  return { arrive, shown, take, full: openFull };
 })();

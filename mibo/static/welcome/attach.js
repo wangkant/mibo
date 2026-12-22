@@ -79,6 +79,13 @@ window.paAttach = (() => {
     }
     return false;
   }
+  // An attachment as a message carried it to the service (chatsend.js send), as the tray held it.
+  function asTaken({ kind, name, title, url, data, seconds, frames }) {
+    if (kind === "page") return { kind, url, file: title || url, data: kind };
+    const bytes = Uint8Array.from(atob(kind === "video" ? frames[0] : data), (c) => c.charCodeAt(0));
+    const taken = { kind, file: name, size: bytes.length, url: kind === "file" ? "" : URL.createObjectURL(new Blob([bytes])), data };
+    return kind === "video" ? { ...taken, seconds, frames, data: kind } : taken;
+  }
   // A file's icon, name and size, as the tray and a sent message show it.
   function fileWords(item, say) {
     const icon = el("span", "att-icon");
@@ -236,5 +243,5 @@ window.paAttach = (() => {
     };
   }
 
-  return { create, fileWords, lengthOf, ACCEPT };
+  return { create, asTaken, fileWords, lengthOf, ACCEPT };
 })();

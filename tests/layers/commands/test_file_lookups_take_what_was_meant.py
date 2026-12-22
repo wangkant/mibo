@@ -131,7 +131,7 @@ def test_search_files_on_a_file_it_cannot_search_says_so_and_not_that_nothing_ho
 
 
 def test_search_files_on_a_file_kept_online_only_says_it_was_not_opened(app, folder, monkeypatch):
-    monkeypatch.setattr(files, "_online_only", lambda stat: True)
+    monkeypatch.setattr(files, "online_only", lambda stat: True)
     opened = open
 
     def guarded(path, *args, **kwargs):

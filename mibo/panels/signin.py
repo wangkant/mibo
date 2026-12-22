@@ -70,16 +70,21 @@ class SignIn:
                 return {"state": "idle", "error": "", "url": ""}
             return {"state": a.status, "error": a.error, "url": a.url if a.status == "waiting" else ""}
 
-    def start(self, payload: dict, port: int) -> dict:
-        if str(payload.get("provider") or "") != "openrouter":
-            raise ValueError("signin_provider")
+    @staticmethod
+    def _asked(payload: dict) -> tuple[dict, str]:
+        """What the page asks a sign-in to save, and the page's own language."""
         given = payload.get("form") if isinstance(payload.get("form"), dict) else {}
         form = {name: str(given[name]) for name in FORM_FIELDS if isinstance(given.get(name), str)}
         # The key works at openrouter.ai only; another address falls back to its own.
         known = sw.provider_for_base(form.get("baseUrl", ""))
         if not known or known.key != "openrouter":
             form.pop("baseUrl", None)
-        lang = str(payload.get("pageLang") or "en")[:8]
+        return form, str(payload.get("pageLang") or "en")[:8]
+
+    def start(self, payload: dict, port: int) -> dict:
+        if str(payload.get("provider") or "") != "openrouter":
+            raise ValueError("signin_provider")
+        form, lang = self._asked(payload)
         with self._lock:
             if self.attempt and self.attempt.status == "verifying":
                 raise ValueError("busy")
@@ -88,6 +93,13 @@ class SignIn:
             self.attempt = a
         opened = open_browser(a.url)
         return {**self.status(), "opened": opened}
+
+    def change(self, payload: dict) -> dict:
+        """The character or the language chosen while the browser waits: the attempt saves what stands then."""
+        with self._lock:
+            if self.attempt and self.attempt.status == "waiting":
+                self.attempt.form, self.attempt.lang = self._asked(payload)
+        return self.status()
 
     def cancel(self) -> dict:
         with self._lock:
@@ -196,10 +208,23 @@ def mount(app, workspace, body) -> None:
         port = (request.scope.get("server") or ("", 0))[1]
         return await asyncio.to_thread(signin.start, payload, port)
 
+    @app.post("/api/signin/change")
+    async def signin_change(request: Request):
+        return signin.change(await body(request))
+
     @app.post("/api/signin/cancel")
     async def signin_cancel(request: Request):
         await body(request)
         return signin.cancel()
+
+    @app.post("/api/signin/keypage")
+    async def key_page(request: Request):
+        """The page where a service gives its keys, in the system's browser: a key shown there stays out of the app's
+        own, which the character can read. The address is the catalog's, never the request's."""
+        provider = sw.provider_named(str((await body(request)).get("provider") or ""))
+        if not provider.key_url:
+            raise ValueError("invalid_provider")
+        return {"opened": await asyncio.to_thread(open_browser, provider.key_url)}
 
     @app.get(CALLBACK_PATH)
     async def signin_callback(request: Request, code: str = "", state: str = ""):
@@ -211,4 +236,7 @@ def mount(app, workspace, body) -> None:
         lang = (langs.normalize(shown.lang) if shown else "") or ui
         if a is not None and not error:
             error = await asyncio.to_thread(signin.finish, a, code)
+            # Approved: the person goes on in the app, not in this tab.
+            if not error and getattr(app.state, "show", None):
+                threading.Thread(target=app.state.show, name="mibo-signed-in", daemon=True).start()
         return HTMLResponse(page(lang, error), status_code=200 if not error else 400)

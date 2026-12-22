@@ -25,13 +25,15 @@ def mount(app, workspace, body) -> None:
 
     def summary() -> dict:
         window = getattr(app.state, "window", None)
+        can_hide = bool(window is not None and window.can_hide)
         last = updates._read(workspace.home)
         how = updates.way()
         checked = last.get("checked")
         return {
             "version": __version__,
-            "background": bool(app_settings(desktop).get("background")),
-            "canHide": bool(window is not None and window.can_hide),
+            # Where closing can leave the app running it does, unless the person turned that off.
+            "background": bool(app_settings(desktop).get("background", can_hide)),
+            "canHide": can_hide,
             "update": updates.notice(workspace.home, always=True),
             # How this copy is updated, the command for the ways it does not update itself, the update under way,
             # and what became of the one the last run began.

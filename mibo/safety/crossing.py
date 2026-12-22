@@ -8,10 +8,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 
 from mibo import guards
 from mibo.safety.reviewfloor import _compact, _fold
+from mibo.system.spelling import one_path
 from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source
 
 OUTSIDE, LOCAL = "outside", "local"
@@ -62,7 +64,8 @@ CAME_IN_PLACES = re.compile(r"^/downloads(?:/|$)|/inetcache/content\.outlook/|/o
 SENDS = {"browser": frozenset({"submit", "outward", "upload"}),
          "programs": frozenset({"send", "post", "submit", "outward"})}
 # Where a scope acts, as the reviewer and the run are told it.
-AREAS = {"browser": "in the app's browser", "commands": "with commands and files on this computer",
+AREAS = {"browser": "in the app's browser",
+         "commands": f"with {'commands and ' if sys.platform == 'win32' else ''}files on this computer",
          "programs": "in another program's window", "tools": "through a connector"}
 
 
@@ -144,8 +147,8 @@ def came_in(path: str) -> bool:
     lies where browsers save downloads and mail programs and messengers save what they receive (CAME_IN_PLACES)."""
     if from_web(path):
         return True
-    profile = os.path.normcase(os.environ.get("USERPROFILE") or os.path.expanduser("~")).rstrip("\\/")
-    place = os.path.normcase(os.path.abspath(str(path)))
+    profile = one_path(os.environ.get("USERPROFILE") or os.path.expanduser("~")).rstrip("\\/")
+    place = one_path(os.path.abspath(str(path)))
     rest = place[len(profile):] if place.startswith(profile + os.sep) else ""
     return bool(rest) and bool(CAME_IN_PLACES.search(rest.replace("\\", "/")))
 
@@ -309,10 +312,10 @@ def kinds_read(area: str, read: dict) -> list[str]:
 
 def downloaded(path: str) -> bool:
     """A program or a script that came from the web: a runnable file, or one that runs code or changes settings when
-    its own program opens it (a macro document, a .reg: pstables.OPEN_RISKY), whose Mark of the Web names the internet
+    its own program opens it (a macro document, a .reg: bashtables.open_risky), whose Mark of the Web names the internet
     zone (Windows' Zone.Identifier, the browsers' origin attribute elsewhere)."""
-    from mibo.shell.pstables import OPEN_RISKY  # noqa: PLC0415 up
-    return os.path.splitext(str(path))[1].lower() in RUNNABLE + OPEN_RISKY and from_web(path)
+    from mibo.shell.bashtables import open_risky  # noqa: PLC0415 up
+    return os.path.splitext(str(path))[1].lower() in RUNNABLE + open_risky() and from_web(path)
 
 
 def mark_from_web(path: str, host: str = "") -> None:

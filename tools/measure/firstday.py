@@ -1,17 +1,15 @@
-"""A new person's first minutes on a fresh home, timed with the real network and model: the first run's
-topics, its round of sample finds, and the first cards after it.
+"""A new person's first minutes on a fresh home, timed with the real network and model: the first cards after they
+named their topics.
 
     python tools/measure/firstday.py --home <fresh home> --keys <file> --port <page port> --topics food,history,astronomy
                              [--model deepseek/deepseek-v4.1-flash] [--after 60] [--cards 10] [--out first.json]
 
 The home is a fresh scratch one (tools/scratchhome.py) holding only its settings; <file> gives LLM_API_KEY and
 LLM_BASE_URL, read and never printed, and the key reaches the app only through its environment. The app
-starts headless (welcome.main --no-browser); --after seconds later (the time a person spends on the
-language, character and model steps) the topics are saved as the first run saves them, the round of
-sample finds is asked for (GET /api/feed/first) and answered by a stand-in person who wants what is on a
-topic and skips the rest; then the first run finishes (look/toured, sources/refresh, start) and the pet's
-card is asked for at once each time (GET /api/feed/next?now=true), as many times as --cards. A card or
-find "bears on" the topics by the feed's own reading (feed.topics_on); titles are printed to judge
+starts headless (welcome.main --no-browser); --after seconds later (the time a person spends before they
+name them) the topics are saved as the character saves them when asked in the chat, which sends the sources
+out, and the pet's card is asked for at once each time (GET /api/feed/next?now=true), as many times as
+--cards. A card "bears on" the topics by the feed's own reading (feed.topics_on); titles are printed to judge
 by eye. The app is stopped through /api/exit at the end. Keys are never printed.
 """
 from __future__ import annotations
@@ -92,23 +90,10 @@ def main() -> None:
                 page = None
         report["page_up_s"] = round(time.time() - started, 1)
         time.sleep(max(0.0, args.after - (time.time() - started)))
-        page.call("feed/interests", {"topics": topics, "lang": "zh"})
-        asked = time.time()
-        finds = page.call("feed/first?lang=zh")["items"]
-        report["first_round"] = {"after_page_s": round(asked - started, 1), "waited_s": round(time.time() - asked, 1),
-                                 "count": len(finds), "bearing": sum(map(bears, finds)),
-                                 "items": [{"title": f["title"][:70], "site": f["site"], "kind": f["kind"],
-                                            "source": f.get("source", ""), "bears": bears(f)} for f in finds]}
-        print(json.dumps({k: v for k, v in report["first_round"].items() if k != "items"}, ensure_ascii=False))
-        for n, find in enumerate(finds):
-            page.call("feed/react", {"id": find["id"], "action": "seen", "surface": "first", "rank": n})
-            page.call("feed/react", {"id": find["id"], "action": "like" if bears(find) else "skip",
-                                     "surface": "first", "rank": n})
         page.call("look/toured", {})
-        page.call("sources/refresh", {})
-        page.call("start", {})
+        page.call("feed/interests", {"topics": topics})
         finished = time.time()
-        report["finished_after_page_s"] = round(finished - started, 1)
+        report["named_after_page_s"] = round(finished - started, 1)
         cards = []
         while len(cards) < args.cards and time.time() - finished < 900:
             got = page.call("feed/next?now=true", timeout=180).get("item")
@@ -128,7 +113,7 @@ def main() -> None:
         first_good = next((c for c in cards if c["bears"]), None)
         report["first_good_card_s"] = first_good["at_s"] if first_good else None
         report["cards_bearing"] = sum(c["bears"] for c in cards)
-        print("first good card", report["first_good_card_s"], "s after the first run; bearing",
+        print("first good card", report["first_good_card_s"], "s after the topics; bearing",
               report["cards_bearing"], "of", len(cards))
     finally:
         with contextlib.suppress(OSError, ValueError, KeyError, urllib.error.URLError):

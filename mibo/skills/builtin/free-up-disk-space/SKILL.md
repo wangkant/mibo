@@ -8,9 +8,10 @@ license: Apache-2.0
 
 Measure first, change nothing until they pick. Windows, Program Files and the app's own folder are never touched.
 
-1. Free space per drive with use_computer:
+1. Free space per drive with use_computer, where you have that tool:
    `Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}`
-   and say which drive is short.
+   and say which drive is short. Without it (macOS, Linux), start with step 2 and leave out what needs the drive's
+   own figures; the system's storage settings show those.
 2. list_files with folder desktop, documents, downloads, pictures, videos and music in turn, sort size. Each
    subfolder comes with its total; the first line counts only the files directly inside, so a folder's size is
    that plus its subfolders. Go one level into the largest two or three. Then list_files recursive, sort size,
@@ -23,6 +24,6 @@ Measure first, change nothing until they pick. Windows, Program Files and the ap
 5. Wait for them to pick. Then delete_files only the items they named.
 6. Say plainly that the Recycle Bin still holds the space until it is emptied. Emptying it is a deletion nothing
    restores: ask in the chat every time, or suggest they empty it themselves.
-7. End with the space freed, taken from a second Get-PSDrive, not estimated.
+7. End with the space freed, taken from a second Get-PSDrive, or from the sizes listed before; never a guess.
 
-Never clear system caches or uninstall programs; point them to Windows' Storage settings or Disk Cleanup for those.
+Never clear system caches or uninstall programs; point them to the system's storage settings for those.

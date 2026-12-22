@@ -21,7 +21,7 @@ from mibo import home as homes
 from mibo.store.appfiles import TOKEN_HEADER, page_info, read_json
 from mibo.store.homeperms import secure_home
 from mibo.store.storage import FileLock, LockUnavailable
-from mibo.text import i18n
+from mibo.text import i18n, langs
 
 # Seconds a start after a restore or a reset waits for the app before it to close.
 RESTART_WAIT_S = 60
@@ -30,13 +30,16 @@ STARTING_S = 30.0
 STARTING_STEP_S = 0.2
 # Seconds the first start may take to have its window up (window/app.SHOWN_WITHIN) and answer.
 SHOW_WAIT_S = 35
+# What a macOS terminal's PATH is made from (path_helper(8)).
+PATHS, PATHS_D = Path("/etc/paths"), Path("/etc/paths.d")
 
 
 def parser(prog: str, lang: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog, description=i18n.t("start.about", lang))
     p.add_argument("--browser", action="store_true", help=i18n.t("start.browser", lang))
     p.add_argument("--no-browser", action="store_true", help=i18n.t("start.noBrowser", lang))
-    p.add_argument("--background", action="store_true", help=i18n.t("start.background", lang))
+    hidden = "start.backgroundMac" if sys.platform == "darwin" else "start.background"
+    p.add_argument("--background", action="store_true", help=i18n.t(hidden, lang))
     p.add_argument("--port", type=int, default=0, help=i18n.t("start.port", lang))
     # Started by the app itself after a restore or a reset: it waits for the one before to close.
     p.add_argument("--restart", action="store_true", help=argparse.SUPPRESS)
@@ -67,10 +70,10 @@ def take_or_wait(home: Path, restart: bool) -> FileLock | None:
 
 
 def output(desktop: Path) -> tuple[TextIO | None, Callable[[str], int]]:
-    """This start's log and its refusal. Started by pythonw, as the shortcut does, there is no terminal: sentences go
-    to app.log and a refusal to a dialog too."""
+    """This start's log and its refusal. Started by pythonw, as the shortcut does, or as the macOS app, there is no
+    terminal: sentences go to app.log and a refusal to a dialog too."""
     log = None
-    if sys.stdout is None or sys.stderr is None:
+    if langs.unheard():
         desktop.mkdir(parents=True, exist_ok=True)
         # Appended: a second start must not empty the log of the one running.
         log = sys.stdout = sys.stderr = (desktop / "app.log").open("a", encoding="utf-8", buffering=1)
@@ -109,6 +112,20 @@ def show(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lan
     return 0
 
 
+def terminal_path() -> None:
+    """The macOS app opened from Finder, the Dock or at sign-in gets the system's own four folders as its PATH: what a
+    terminal adds (path_helper(8)) and where Homebrew, Docker and uv put their programs go after them, so ffmpeg and a
+    connector's program are found."""
+    lists = [PATHS, *sorted(PATHS_D.glob("*"))]
+    named = [line.strip() for one in lists if one.is_file() for line in one.read_text(encoding="utf-8").splitlines()]
+    now = os.environ.get("PATH", "").split(os.pathsep)
+    for folder in (*named, "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin",
+                   str(Path.home() / ".local" / "bin")):
+        if folder and folder not in now and os.path.isdir(folder):
+            now.append(folder)
+    os.environ["PATH"] = os.pathsep.join(now)
+
+
 def _raise_window(url: str) -> bool:
     """Ask the mibo already running to bring its window to the front."""
     address = urlsplit(url)
@@ -127,6 +144,8 @@ def _raise_window(url: str) -> bool:
 
 
 def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        terminal_path()
     lang = i18n.lang()
     args = parser(prog, lang).parse_args(argv)
     home = homes.find_home()
@@ -144,7 +163,7 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
         if lock is not None:
             lock.release()
         # A lock that cannot be made or an install that does not import, which pythonw has nowhere to print.
-        if sys.stderr is not None:
+        if not langs.unheard():
             raise
         output(desktop)
         return broken(desktop, lang)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -285,6 +286,7 @@ def test_a_document_skill_brings_its_tools_on_a_small_window(app, turn):
     assert {"write_file", "read_file", "present_files"} <= second and "use_computer" not in second
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="commands are offered on Windows alone")
 def test_a_document_skill_leaves_commands_available_on_demand(app, turn):
     app.model.window = 131072
     measured(app, context=131072)

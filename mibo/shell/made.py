@@ -12,8 +12,8 @@ import struct
 import sys
 
 from mibo.shell import files, office
+from mibo.shell.bashtables import open_risky
 from mibo.shell.grants import norm
-from mibo.shell.pstables import OPEN_RISKY
 from mibo.store import media
 from mibo.text import secretwords
 
@@ -33,9 +33,9 @@ DROPEFFECT_COPY = 1
 
 def opens(name: str) -> bool:
     """Whether “Open” may start the file's own program: never for a file that runs code, installs or changes settings
-    when opened (pstables.OPEN_RISKY), nor for one with no extension, which Windows runs or asks a program for."""
+    when opened (bashtables.open_risky), nor for one with no extension, which Windows runs or asks a program for."""
     ext = os.path.splitext(name)[1].lower()
-    return bool(ext) and ext not in OPEN_RISKY
+    return bool(ext) and ext not in open_risky()
 
 
 def _text(lines: list[str] | None, cut: bool = False) -> dict:

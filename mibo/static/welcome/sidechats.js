@@ -1,8 +1,8 @@
 "use strict";
 // The sidebar's other chats under Today / Previous 7 days / Earlier: the plain chats earlier versions made, kept and opened as
 // before, and the temporary chat of this run; each one's menu: rename in place, delete after one question. app.js mounts
-// it with the list it keeps and draws it with the rest of the sidebar.
-window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
+// it with the list it keeps and draws it with the rest of the sidebar. `step(id)`: what a reply on its way there is doing.
+window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => {
   const $ = (id) => document.getElementById(id);
   const { I, el, button, svg, placeBelow, rove, composing } = window.paKit;
   const say = (key) => paI18n.t(`app.${key}`);
@@ -93,11 +93,13 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-chat-title").textContent = title;
     opener.title = title;
-    // A question in it waits for the person's answer, as an agent's row says it (sideagents.js).
+    // A question in it waits for the person's answer, or the reply there is at a step, as an agent's row says it
+    // (sideagents.js).
     const state = row.querySelector(".side-agent-state");
-    const status = chat.asking ? paI18n.t("petline.asked") : "";
+    const status = chat.asking ? paI18n.t("petline.asked") : step(chat.id);
+    state.setAttribute("aria-live", chat.asking ? "polite" : "off");
     if (state.textContent !== status) state.textContent = status;
-    if (status) row.dataset.run = "asking";
+    if (status) row.dataset.run = chat.asking ? "asking" : "running";
     else delete row.dataset.run;
     row.classList.toggle("active", on);
     row.classList.toggle("untitled", !chat.title);

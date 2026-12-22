@@ -37,9 +37,10 @@
   top: calc(50% - 13px);
 }
 .side-agent-state {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s1);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin-right: var(--pa-s6);
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
@@ -50,11 +51,13 @@
 }
 .side-agent-state::before {
   content: "";
-  flex: none;
+  display: inline-block;
   width: 6px;
   height: 6px;
+  margin-right: var(--pa-s1);
   border-radius: 50%;
   background: currentColor;
+  vertical-align: middle;
 }
 .side-chat:is([data-run="running"], [data-run="asking"]) .side-agent-state {
   color: var(--pa-accent-ink);
@@ -168,7 +171,6 @@
 .chat-agent .chat-hello p {
   display: -webkit-box;
   max-width: 520px;
-  margin-inline: auto;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;

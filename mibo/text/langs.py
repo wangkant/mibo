@@ -8,6 +8,7 @@ import contextlib
 import locale
 import logging
 import os
+import stat
 import sys
 import unicodedata
 from collections.abc import Iterator, Mapping
@@ -21,6 +22,12 @@ logger = logging.getLogger("agent")
 NAMES = {"zh": "简体中文", "en": "English", "zh-TW": "繁體中文", "ja": "日本語",
          "ko": "한국어", "es": "Español", "fr": "Français", "de": "Deutsch",
          "pt-BR": "Português (Brasil)", "ru": "Русский"}
+
+
+# The encoding a text file from before Unicode is usually in, by its language: Windows' ANSI code page of each
+# (learn.microsoft.com, "Code Page Identifiers"), with GB 18030, which holds all of 936, for simplified Chinese.
+WESTERN = "cp1252"
+OLDER_ENCODINGS = {"zh": "gb18030", "zh-TW": "cp950", "ja": "cp932", "ko": "cp949", "ru": "cp1251"}
 
 
 class _DefaultNames(Mapping):
@@ -130,6 +137,20 @@ def utf8_console() -> None:
     for stream in (sys.stdout, sys.stderr):
         with contextlib.suppress(AttributeError, OSError, ValueError):
             stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def unheard() -> bool:
+    """Nobody reads what this process prints: it has no output at all (pythonw), or it is the macOS app opened from
+    Finder, the Dock or at sign-in, whose output is no terminal, pipe or file but a device that drops it."""
+    if sys.stdout is None or sys.stderr is None:
+        return True
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return False
+    try:
+        kind = os.fstat(sys.stdout.fileno()).st_mode
+    except (OSError, ValueError):
+        return True
+    return not (sys.stdout.isatty() or stat.S_ISFIFO(kind) or stat.S_ISREG(kind))
 
 
 def interactive() -> bool:

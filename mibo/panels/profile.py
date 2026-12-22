@@ -1,7 +1,6 @@
 """The profile panel: what the character knows of its owner, for the owner to read and edit.
 
-An edit that changes a text, and the first run's free-text answer, are rewritten by the model at once, so a "not this"
-becomes a rule.
+An edit that changes a text is rewritten by the model at once, so a "not this" becomes a rule.
 """
 from __future__ import annotations
 
@@ -32,10 +31,6 @@ class Profile:
         rewritten = changed and await profile.rewrite(self.ws.runtime(), self.ws.home)
         return {**await asyncio.to_thread(self.view), "rewritten": rewritten}
 
-    async def answer(self, payload: dict) -> dict:
-        rewritten = await profile.answer(self.ws.runtime(), self.ws.home, (payload or {}).get("text"))
-        return {**await asyncio.to_thread(self.view), "rewritten": rewritten}
-
 
 def mount(app, workspace, body) -> None:
     panel = Profile(workspace)
@@ -47,7 +42,3 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/profile")
     async def profile_edit(request: Request):
         return await panel.edit(await body(request))
-
-    @app.post("/api/profile/answer")
-    async def profile_answer(request: Request):
-        return await panel.answer(await body(request))

@@ -5,8 +5,8 @@
 // sidebar: saving it is the person's own act on the app's own page, so nothing more is asked. Claude Code's custom
 // subagents (/agents: a name and instructions of their own), ChatGPT's GPTs (Create in the sidebar, each with its own
 // chats) and Grok's named Bots (each with a job, listed by name) are what this follows. app.js mounts it with the
-// list it keeps and draws it with the rest of the sidebar.
-window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
+// list it keeps and draws it with the rest of the sidebar. `step(id)`: what a reply on its way in that chat is doing.
+window.paSideAgents = ({ api, confirm, agents, step, open, reload }) => {
   const $ = (id) => document.getElementById(id);
   const say = (key) => paI18n.t(`agents.${key}`);
   const find = (id) => agents().find((agent) => agent.id === id);
@@ -85,8 +85,11 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
     const state = row.querySelector(".side-agent-state");
     // A question in its chat waits for the person: said over the run, which stands still until it is answered.
-    const run = agent.asking ? "asking" : agent.runState;
-    const status = run === "asking" ? paI18n.t("petline.asked") : run === "stopped" ? paI18n.t("chat.stopped") : run ? say(run) : "";
+    // The step changes too often to be read out.
+    const doing = !agent.asking && step(agent.chat);
+    const run = agent.asking ? "asking" : doing ? "running" : agent.runState;
+    const status = doing || (run === "asking" ? paI18n.t("petline.asked") : run === "stopped" ? paI18n.t("chat.stopped") : run ? say(run) : "");
+    state.setAttribute("aria-live", doing ? "off" : "polite");
     row.querySelector(".side-chat-title").textContent = agent.name;
     // The list polls even when nothing changed. Announce each transition only once.
     if (state.textContent !== status) state.textContent = status;

@@ -37,7 +37,7 @@ PINNED = frozenset({
     ("safety.acting", "recall.person"),
     ("safety.acting", "recall.personview"),
     ("safety.crossing", "engine.resolve"),
-    ("safety.crossing", "shell.pstables"),
+    ("safety.crossing", "shell.bashtables"),
     ("safety.crossing", "web.platforms"),
     ("safety.crossing", "web.signin"),
     ("safety.crossing", "web.sites"),

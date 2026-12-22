@@ -6,7 +6,7 @@
 // chat is made: a temporary chat is the only other chat, started from the composer's "+" (plus.js). Above those chats,
 // the agents of theirs, each with a chat of its own (sideagents.js).
 // chat.js draws the chats, setup.js Settings, faces.js the character's figure and sidechats.js the
-// list under the main chat; onboard.js, when present, takes the whole window on the first run.
+// list under the main chat.
 (() => {
   const $ = (id) => document.getElementById(id);
   const MAIN = "main";
@@ -60,7 +60,7 @@
 
   let state = null;
   let frame = { frameless: false, maximized: false, figure: "", goto: "" };
-  // Pages are shown once the language is known and the first run is over; a goto that comes sooner waits.
+  // Pages are shown once the state is read; a goto that comes sooner waits.
   let ready = false,
     waiting = "";
   // What is open: {page: "chat", chat: id} or {page: "setup"}.
@@ -77,10 +77,14 @@
   const say = (key) => paI18n.t(`app.${key}`);
 
   const faces = window.paFaces({ picture, state: () => state, windowFigure: () => frame.figure });
+  // What a reply on its way is doing, by chat ("Searching the web: …").
+  const doings = new Map();
+  const step = (id) => doings.get(id) || "";
   const sideChats = window.paSideChats({
     api,
     confirm: confirmBox,
     chats: () => chats,
+    step,
     open: (id) => openChat(id),
     reload: () => loadChats(),
     rerender: () => renderSide(),
@@ -89,6 +93,7 @@
     api,
     confirm: confirmBox,
     agents: () => agents,
+    step,
     open: (id) => openChat(id),
     reload: () => loadChats(),
   });
@@ -113,14 +118,14 @@
     // The character's head in a circle, and its whole figure; sized by the caller's class.
     face: (className) => faces.node("pa-face", className),
     body: (className) => faces.node("pa-figure", className),
-    bust: (className) => faces.node("pa-bust", className),
     // One named figure, whatever the character is now.
     bodyOf: (key, className) => faces.node("pa-figure", className, key),
+    faceOf: (key, className) => faces.node("pa-face", className, key),
     setFigure: (key) => faces.pick(key),
     // One's own figure imported again or removed (characters.js): drawn afresh where it shows.
     refreshFigure: () => faces.refresh(),
     bytes,
-    // The first run asks the language before anything else; the page follows at once.
+    // Another language on the start screen: the page follows at once.
     async setLang(code) {
       await paI18n.use(code);
       renderText();
@@ -144,6 +149,7 @@
         return;
       }
       faces.redraw();
+      settled();
       await loadChats();
     },
     // A place in the app: "chat", "chat/<id>", "feed/<id>", "setup/model" and so on.
@@ -176,10 +182,11 @@
       forget(id);
       loadChats();
     },
-    // What a reply on its way is doing ("Searching the web: …"), in the line under its name; "" when it is done.
-    doing(line) {
-      if (line === doingLine) return;
-      doingLine = line;
+    // What a reply on its way in chat `id` is doing, in the line under its name; "" when it is done.
+    doing(id, line) {
+      if (line === step(id)) return;
+      if (line) doings.set(id, line);
+      else doings.delete(id);
       renderSide();
     },
     // The main chat's last words from the character, for the card when what it does is not known.
@@ -287,16 +294,17 @@
     clearTimeout(nowTimer);
     if (!document.hidden) nowTimer = setTimeout(pollNow, NOW_MS);
   }
-  let doingLine = "";
   function nowWords() {
-    if (doingLine) return doingLine;
+    if (step(MAIN)) return step(MAIN);
     if (main.asking) return paI18n.t("petline.asked");
-    if (!now) return lastLine;
     const words = paI18n.words("app").now;
-    return now.state === "answering" ? words.answering : words.home;
+    if (state && !state.configured) return words.noModel;
+    if (!now) return lastLine;
+    // Another chat's reply is not the main chat's: it is said under its own name.
+    return now.state === "answering" && [MAIN, ""].includes(now.chat) ? words.answering : words.home;
   }
-  // The dot on its face: about (green), or none while it is not known.
-  const liveState = () => (now ? "on" : "off");
+  // The dot on its face: ready (green), or none with no model or while it is not known.
+  const liveState = () => (now && state?.configured ? "on" : "off");
 
   async function loadChats() {
     const told = new Map(agents.map((agent) => [agent.chat, JSON.stringify([agent.name, agent.task])]));
@@ -614,10 +622,21 @@
     document.dispatchEvent(new Event("visibilitychange"));
   };
 
-  // The app proper: the sidebar and its pages, opening on the main chat.
+  // A home with a model is set up: kept once, for what looks at it on the next start (welcome.settle_keeping).
+  let kept = false;
+  async function settled() {
+    if (kept || !state?.configured) return;
+    kept = true;
+    try {
+      if (!(await api("look")).toured) await api("look/toured", {});
+    } catch {
+      // Not kept: asked again at the next change.
+      kept = false;
+    }
+  }
+
+  // The sidebar and its pages, opening on the main chat, which connects a model where there is none (start.js).
   function enter() {
-    document.body.classList.remove("onboarding");
-    $("onboard-view").hidden = true;
     ready = true;
     $("side-avatar").prepend(ctx.face("who-face"));
     const goto = waiting;
@@ -625,6 +644,7 @@
     follow(goto);
     pollChats();
     pollNow();
+    settled();
   }
 
   (async () => {
@@ -646,25 +666,7 @@
     faces.redraw();
     renderText();
     renderFrame();
-    let first = false;
-    try {
-      first = Boolean(window.paOnboard) && (await window.paOnboard.needed(ctx));
-    } catch {
-      // Whether it is the first run could not be told: the app opens as usual.
-    }
     document.body.classList.remove("starting");
-    if (!first) return enter();
-    document.body.classList.add("onboarding");
-    $("onboard-view").hidden = false;
-    window.paOnboard.mount($("onboard-view"), ctx, async () => {
-      // The first run may have named the character or picked its figure.
-      try {
-        state = await api("state");
-      } catch {
-        // The pages ask again for what they need.
-      }
-      faces.redraw();
-      enter();
-    });
+    enter();
   })();
 })();

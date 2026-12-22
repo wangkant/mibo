@@ -200,9 +200,3 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/sources/opml")
     async def sources_opml(request: Request):
         return await panel.opml(await read(request, OPML_MAX))
-
-    @app.post("/api/sources/refresh")
-    async def sources_refresh(request: Request):
-        await read(request)
-        panel.rounds.ask()
-        return {"ok": True}

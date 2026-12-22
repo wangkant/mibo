@@ -130,22 +130,31 @@ def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app
     threading.Thread(target=lambda: app.post("/api/chat", {"text": "When is low tide?", "chat": "main",
                                                            "attachments": []}), daemon=True).start()
     until(model.asked, seconds=30, step=0.05, what="the reply asked for")
-    page = browser.open(app)
+    page = browser.open(app, settle=False)
     page.page.locator(".line.typing").wait_for()
-    # What became of it is asked from that message on, not with the whole chat read again each time.
-    page.page.wait_for_event("request", predicate=lambda request: request.url.endswith("/history?chat=main&after=0"))
-    # The answer is drawn as the page looks for what is new; the chat read whole again comes later.
-    whole: list = []
-    page.page.route(re.compile(r"/history\?chat=main$"), lambda route: whole.append(route))
+    # Its looks ask from that message on, not with the whole chat read again each time.
+    page.page.wait_for_event("request", predicate=lambda request: "/history?chat=main&after=1&mark=" in request.url)
     gate.set()
     page.page.locator(".chat-messages").get_by_text("Low tide is at six.").wait_for()
+    # The waiting row goes as the answer is drawn.
     assert page.page.locator(".line.typing").count() == 0
-    until(lambda: page.page.wait_for_timeout(20) or whole, seconds=30, what="the chat read whole")
-    whole[0].continue_()
-    page.settle()
-    assert page.page.locator(".chat-messages").get_by_text("Low tide is at six.").count() == 1
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert page.page.locator(".line.typing").count() == 0 and page.page.locator(".unanswered").count() == 0
-    assert page.errors == []
+    assert page.page.locator(".chat-messages .me").count() == 1 and page.errors == []
+
+
+def test_a_reply_under_way_when_the_page_is_loaded_again_can_be_stopped(app, model, browser):
+    page = _chat(browser, app)
+    model.script(hang())
+    page.type("Plan a week of dinners")
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
+    page.page.reload()
+    page.page.locator(".chat-send.stopping").click()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.page.locator(".chat-input:visible").input_value() == "Plan a week of dinners"
+    (said,) = app.get("/api/chat/history").json()["messages"]
+    assert said["failed"] == "stopped" and page.page.locator(".chat-messages .me.stopped").count() == 1
+    assert len(model.asked()) == 1 and page.errors == []
 
 
 def test_a_message_the_service_kept_unanswered_is_offered_again(app, model, browser):
@@ -221,7 +230,7 @@ def test_a_reply_already_reasoning_when_the_page_opens_shows_its_reasoning_on_th
     threading.Thread(target=lambda: app.post("/api/chat", {"text": "What is 17 times 23?", "chat": "main",
                                                            "attachments": []}), daemon=True).start()
     until(model.asked, seconds=30, step=0.05, what="the reply asked for")
-    page = browser.open(app)
+    page = browser.open(app, settle=False)
     try:
         page.page.locator(".line.typing .think-said", has_text="Seventeen twenties first.").wait_for()
     finally:

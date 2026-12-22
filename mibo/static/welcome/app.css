@@ -79,16 +79,14 @@ button {
   box-shadow: inset 0 0 0 1px rgba(30, 40, 70, 0.08);
 }
 .pa-face img,
-.pa-figure img,
-.pa-bust img {
+.pa-figure img {
   position: absolute;
   max-width: none;
   height: auto;
   visibility: hidden;
 }
 .pa-face img.ready,
-.pa-figure img.ready,
-.pa-bust img.ready {
+.pa-figure img.ready {
   visibility: visible;
 }
 /* The whole figure, its first frame. */
@@ -99,17 +97,6 @@ button {
   aspect-ratio: 320 / 380;
   overflow: hidden;
 }
-/* Head and shoulders in a square, fading out below. */
-.pa-bust {
-  position: relative;
-  display: inline-block;
-  width: 168px;
-  aspect-ratio: 1;
-  overflow: hidden;
-  -webkit-mask-image: radial-gradient(ellipse 50% 54% at 50% 42%, #000 64%, transparent 100%);
-  mask-image: radial-gradient(ellipse 50% 54% at 50% 42%, #000 64%, transparent 100%);
-}
-
 /* Nothing here yet, or no longer kept: a quiet filled panel with a hairline, never a dashed outline. The places
    below only add their own size and spacing. */
 .places-empty,
@@ -183,9 +170,6 @@ button {
   height: var(--pa-bar);
   display: flex;
   user-select: none;
-}
-body.onboarding .titlebar {
-  left: 0;
 }
 body.frameless .titlebar,
 body.frameless .side-top {
@@ -782,18 +766,6 @@ body.starting .side {
   margin-bottom: -16px;
   background: linear-gradient(to bottom, var(--pa-canvas), transparent);
   pointer-events: none;
-}
-
-/* ---- The first run: a page of its own instead of the sidebar and pages. */
-.onboard-view {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding-top: var(--pa-bar);
-  background: var(--pa-canvas);
-}
-body.onboarding .frame {
-  display: none;
 }
 
 /* ---- The rail: below 1000px, or when folded, the sidebar is a 60px strip of

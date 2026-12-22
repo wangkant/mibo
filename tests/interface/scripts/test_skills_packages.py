@@ -45,21 +45,22 @@ def _files(name: str) -> dict[str, bytes]:
     return {"SKILL.md": f"---\nname: {name}\ndescription: Does {name}.\n---\n\nSteps.\n".encode()}
 
 
-def _entry(name: str, zh: str, spdx: str = "MIT", risk: str = "none") -> dict:
+def _entry(name: str, zh: str, spdx: str = "MIT", risk: str = "none", commit: str = COMMIT) -> dict:
     listed = {path: hashlib.sha256(data).hexdigest() for path, data in _files(name).items()}
     return {"id": f"someone/{name}", "name": name, "title": {"zh": zh, "en": name},
             "about": {"zh": f"{zh}的说明。", "en": f"Does {name}."}, "publisher": "Someone",
-            "source": {"repo": "someone/skills", "path": f"skills/{name}", "commit": COMMIT,
-                       "url": f"https://github.com/someone/skills/tree/{COMMIT}/skills/{name}"},
+            "source": {"repo": "someone/skills", "path": f"skills/{name}", "commit": commit,
+                       "url": f"https://github.com/someone/skills/tree/{commit}/skills/{name}"},
             "licence": {"spdx": spdx, "installable": True}, "fit": "ready", "files": listed,
             "hash": market.listed_hash(listed), "scan": {"risk": risk, "notes": []},
             "category": CATEGORY, "sub": SUB, "popularity": {"stars": 40}, "updated": "2026-11-01"}
 
 
-def _catalog(home) -> None:
+def _catalog(home, commit: str = COMMIT) -> None:
     """A refreshed catalog newer than the shipped one: three skills of one plugin, and one skill on its own."""
-    skills = [_entry("tidy-notes", "整理笔记"), _entry("sort-mail", "分拣邮件", risk="low"),
-              _entry("plan-week", "安排一周", spdx="Apache-2.0"), _entry("loose-one", "单独技能")]
+    skills = [_entry("tidy-notes", "整理笔记", commit=commit), _entry("sort-mail", "分拣邮件", risk="low", commit=commit),
+              _entry("plan-week", "安排一周", spdx="Apache-2.0", commit=commit),
+              _entry("loose-one", "单独技能", commit=commit)]
     package = {"id": "someone/tidy-kit", "name": "tidy-kit", "title": {"zh": "整理工具", "en": "Tidy kit"},
                "about": {"zh": "整理笔记、邮件与日程。", "en": "Tidies notes, mail and plans."}, "publisher": "Someone",
                "source": {"repo": "someone/skills", "path": "", "commit": COMMIT,
@@ -170,6 +171,52 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     assert tile.locator(".skm-installed").inner_text() == "已全部安装"
     assert page.missing_words("zh") == []
     assert page.errors == [] and page.refused == []
+
+
+def test_updating_every_skill_goes_on_past_one_that_fails_and_names_it(app, browser, monkeypatch):
+    failing: set[str] = set()
+
+    async def fetched(home, one):
+        if one["id"] in failing:
+            raise ValueError("market_fetch_failed")
+        return _files(one["name"])
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    async def reviewer(system, messages):
+        return json.dumps({"turns_on_person": False, "sends_data": False, "why": ""})
+
+    monkeypatch.setattr(market, "fetch", fetched)
+    for name in ("refresh", "preview", "changed", "mark"):
+        monkeypatch.setattr(market, name, nothing)
+    monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
+    monkeypatch.setattr(market, "_answered", {})
+    _catalog(app.home)
+    for name in ("tidy-notes", "sort-mail", "plan-week"):
+        assert app.post("/api/skills/market", {"install": f"someone/{name}"}).status_code == 200
+    _catalog(app.home, "b" * 40)
+    failing.add("someone/tidy-notes")
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, lang="zh", width=1400, settle=False)
+    p = page.page
+    p.locator("#side-settings").click()
+    p.locator(".setup-nav-item[data-part=abilities]").click()
+    p.get_by_role("button", name="全部更新（3）").click()
+    named = p.locator(".setup-section-skills .skm-failed")
+    named.wait_for()
+    page.settle()
+    assert named.inner_text().splitlines() == ["以下技能未更新：", "整理笔记：无法从来源下载。请检查网络后重试。"]
+    assert {ident: mine["commit"][0] for ident, mine in market.installed(app.home).items()} == {
+        "someone/tidy-notes": "a", "someone/sort-mail": "b", "someone/plan-week": "b"}
+    # Once it can be fetched, the one left is updated and the line goes.
+    failing.clear()
+    p.get_by_role("button", name="全部更新（1）").click()
+    named.wait_for(state="hidden")
+    page.settle()
+    assert market.installed(app.home)["someone/tidy-notes"]["commit"] == "b" * 40
+    assert page.missing_words("zh") == [] and page.errors == []
 
 
 def test_a_market_search_waits_until_the_typing_stops(app, browser, monkeypatch):

@@ -32,7 +32,6 @@ CALLS_FILE = "character_calls.json"
 FIELDS = ("owner", "character_learned")
 LEARNED_LINES = 3
 LINE_MAX = 200
-FREE_MAX = 1000
 WORDS_MIN, WORDS_MAX, WORD_LEN = 3, 5, 40
 PINNED_MAX = 30
 RULES_MAX = 30
@@ -359,8 +358,8 @@ def keep_in_step(runtime: Path, facts: list[dict]) -> list[dict]:
 
 
 def forget_notes(runtime: Path) -> None:
-    """Forget everything: the character's notes about them, what it learned from what they showed it, their first-run
-    answer, and the lines of those they pinned, all drawn from them."""
+    """Forget everything: the character's notes about them, what it learned from what they showed it, what they
+    answered in an earlier first run, and the lines of those they pinned, all drawn from them."""
     state = _state(runtime)
     for field in ("owner", "character_learned", "free_text"):
         state.pop(field, None)
@@ -449,7 +448,7 @@ def search_topics(runtime: Path) -> list[str]:
 
 def said_words(runtime: Path) -> list[str]:
     """The person's own words for what they like or do not want, as subjects.plain spells them: the topics they
-    typed on the first run, the likes and the topics they said no to in the chat, the search words; none that is a
+    named, the likes and the topics they said no to in the chat, the search words; none that is a
     subject's own name. What the model reads into subjects (labels.py)."""
     from mibo.feed import reactions as feed  # noqa: PLC0415 cycle
     known = load(runtime, False)
@@ -821,18 +820,6 @@ async def refresh(runtime: Path, home: Path | None = None, now: float | None = N
 
 def _lines(text: str) -> list[str]:
     return _text(text, 10_000).splitlines()
-
-
-async def answer(runtime: Path, home: Path, text: str, now: float | None = None) -> bool:
-    """The first run's free-text answer: kept, and one rewrite at once."""
-    text = " ".join(str(text or "").split())
-    if not text or len(text) > FREE_MAX:
-        raise ValueError("profile_invalid")
-    state = _state(runtime)
-    _save(runtime, {**state, "free_text": text, "edits": [*(state.get("edits") or [])[-EDITS_MAX:],
-                                                          {"at": time.time() if now is None else now,
-                                                           "field": "free_text"}]})
-    return await rewrite(runtime, home, now)
 
 
 def _check(ok: bool) -> None:

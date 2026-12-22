@@ -13,10 +13,12 @@ import zipfile
 from collections import Counter
 from decimal import Decimal
 
+from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import TokenizerError
+from openpyxl.reader.excel import ExcelReader
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string, get_column_letter, quote_sheetname
 from openpyxl.utils.datetime import to_excel
@@ -310,23 +312,27 @@ def _sheet_names(said: list[str | None]) -> list[str]:
 
 # ---------------------------------------------------------------- making a workbook
 
-def _quiet(data: bytes, digits: dict[int, list[str]]) -> bytes:
-    """The workbook with Excel's "number stored as text" mark turned off on cells whose digits are a name.
-    openpyxl does not write ignoredErrors, so it goes into the sheet's XML in the place the schema gives it."""
-    if not any(digits.values()):
+def _finished(data: bytes, digits: dict[int, list[str]], lists: dict[int, str]) -> bytes:
+    """The workbook with Excel's "number stored as text" mark turned off on cells whose digits are a name, and each
+    sheet's `lists` (_lists) put back. openpyxl writes neither, so they go into the sheet's XML where the schema has
+    them."""
+    if not any(digits.values()) and not lists:
         return data
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
             part = source.read(item.filename)
             sheet = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", item.filename)
-            if sheet and digits.get(int(sheet[1]) - 1):
+            n = int(sheet[1]) - 1 if sheet else None
+            if digits.get(n):
                 xml = part.decode("utf-8")
                 after = re.search(r"<(smartTags|drawing|legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|"
                                   r"controls|webPublishItems|tableParts|extLst)\b|</worksheet>", xml)
-                block = ('<ignoredErrors><ignoredError sqref="' + " ".join(digits[int(sheet[1]) - 1])
+                block = ('<ignoredErrors><ignoredError sqref="' + " ".join(digits[n])
                          + '" numberStoredAsText="1"/></ignoredErrors>')
                 part = (xml[:after.start()] + block + xml[after.start():]).encode("utf-8")
+            if n in lists:
+                part = part.replace(b"</worksheet>", f"<extLst>{lists[n]}</extLst></worksheet>".encode())
             target.writestr(item, part)
     return out.getvalue()
 
@@ -556,7 +562,7 @@ def make(text: str) -> bytes:
     book.calculation.fullCalcOnLoad = True
     out = io.BytesIO()
     book.save(out)
-    return _quiet(out.getvalue(), digits)
+    return _finished(out.getvalue(), digits, {})
 
 
 # ---------------------------------------------------------------- changing a workbook
@@ -577,7 +583,31 @@ def _lost(z: zipfile.ZipFile) -> list[str]:
         lost.append("threaded comments")
     if any(n.startswith("xl/worksheets/sheet") and b"sparklineGroup" in z.read(n) for n in names):
         lost.append("sparklines")
+    if any(n.startswith("xl/worksheets/sheet") and b"conditionalFormattings" in z.read(n) for n in names):
+        lost.append("conditional formatting set by a newer Excel")
     return lost
+
+
+# Excel's edit marks, which mean nothing outside the file they were made in.
+_REVISION = "{http://schemas.microsoft.com/office/spreadsheetml/2014/revision}uid"
+
+
+def _lists(z: zipfile.ZipFile, places: list[str]) -> dict[int, str]:
+    """The dropdown lists each sheet keeps in its extension part, where Excel puts one whose choices are on another
+    sheet, as XML by the sheet's number; `places` are the sheets' parts in the workbook's order."""
+    kept = {}
+    for n, place in enumerate(places):
+        part = z.read(place)
+        if b"extLst" not in part or b"dataValidations" not in part:
+            continue
+        found = etree.fromstring(part).xpath(
+            "/*/*[local-name()='extLst']/*[*[local-name()='dataValidations']]")
+        for ext in found:
+            for one in ext.iter():
+                one.attrib.pop(_REVISION, None)
+        if found:
+            kept[n] = "".join(etree.tostring(ext, encoding="unicode", with_tail=False) for ext in found)
+    return kept
 
 
 def _hits(value, old: str) -> tuple[int, bool]:
@@ -627,7 +657,12 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             lost = _lost(z)
-        book = load_workbook(io.BytesIO(data), rich_text=True)
+            reader = ExcelReader(io.BytesIO(data), rich_text=True)
+            reader.read()
+            book = reader.wb
+            # The same sheets in the same order as openpyxl reads them, which is the order it saves them in.
+            lists = _lists(z, [rel.target for _, rel in reader.parser.find_sheets()
+                               if rel.target in reader.valid_files and "chartsheet" not in rel.Type])
     except (zipfile.BadZipFile, KeyError, OSError):
         raise ValueError("the file is not a readable Excel workbook (it may be damaged or protected by a password)") \
             from None
@@ -671,7 +706,7 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
     book.calculation.fullCalcOnLoad = True
     out = io.BytesIO()
     book.save(out)
-    return _quiet(out.getvalue(), digits)
+    return _finished(out.getvalue(), digits, lists)
 
 
 def _replace(ws, cell, whole: bool, old: str, new: str, every: bool, sheets: dict[str, str], names: set[str]) -> None:

@@ -3,6 +3,7 @@ read.py's (pstables.py). Anything not in them is "unknown" and asked."""
 from __future__ import annotations
 
 import re
+import sys
 
 from mibo.shell.pstables import EXE_INSTALL, INSTALLERS, INTERPRETERS, OPEN_RISKY, RUNNABLE
 
@@ -207,7 +208,15 @@ NOT_FILES = re.compile(r"^/dev/(null|stdout|stderr|stdin|tty|zero|u?random|fd/\d
 # What opening a file in its own program runs, beyond Windows' list.
 OPEN_RISKY_POSIX = (*OPEN_RISKY, ".app", ".command", ".tool", ".pkg", ".mpkg", ".dmg", ".desktop", ".appimage", ".deb",
                     ".rpm", ".run", ".terminal", ".workflow", ".scpt", ".applescript", ".scptd", ".prefpane", ".kext",
-                    ".mobileconfig", ".webloc", ".inetloc", ".bash", ".zsh", ".csh", ".ksh", ".pl", ".rb", ".php")
+                    ".mobileconfig", ".webloc", ".inetloc", ".fileloc", ".saver", ".action", ".osax", ".bash", ".zsh",
+                    ".csh", ".ksh", ".pl", ".rb", ".php", ".snap", ".flatpakref", ".flatpakrepo")
+
+
+def open_risky() -> tuple[str, ...]:
+    """What opening a file in its own program runs on this system, by its extension."""
+    return OPEN_RISKY if sys.platform == "win32" else OPEN_RISKY_POSIX
+
+
 SCRIPTS = (*RUNNABLE, ".bash", ".zsh", ".pl", ".rb", ".php", ".lua", ".r", ".command", ".tcl", ".awk", ".sed")
 PACKAGES = (*INSTALLERS, ".pkg", ".mpkg", ".deb", ".rpm", ".appimage", ".run", ".dmg", ".snap", ".flatpakref")
 # The folders whose programs are the system's own, so /bin/rm is rm.

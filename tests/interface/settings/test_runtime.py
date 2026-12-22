@@ -27,6 +27,8 @@ def test_background_can_be_chosen_only_where_a_window_can_hide(client, workspace
     refused = client.post("/api/runtime/background", json={"on": True}, headers=HEADERS)
     assert (refused.status_code, refused.json()) == (400, {"error": "background_unavailable"})
     client.app.state.window = types.SimpleNamespace(can_hide=True)
+    # Where a window can hide it does, as long as the person has not turned it off.
+    assert client.get("/api/runtime", headers=HEADERS).json()["background"] is True
     on = client.post("/api/runtime/background", json={"on": True}, headers=HEADERS).json()
     assert on["background"] is True and on["canHide"] is True
     assert welcome.app_settings(workspace.desktop) == {"background": True}

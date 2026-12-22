@@ -18,7 +18,7 @@ App arms (what differs from the app as shipped is the measurement, not the produ
   app_site     no source: every video is a find from one site, so origin carries nothing
   app_author   source = the uploader instead of the category
   app_topics   the person types the three categories they watch through most in the other half
-               of the videos as their first-run topics
+               of the videos as their topics
   app_tags     the second and third category levels as the character's tags, with the model's
                waiting "tags" family switched on
   app_open05   the reaction map with "opened" from watch ratio 0.5 (default: 1.0)

@@ -369,7 +369,7 @@ def folder_card(folder: str, lang: str, write: bool, turn_on: bool) -> dict:
     with `turn_on` the same yes also turns on commands and files, the first time. No folder: it only turns them
     on."""
     if not folder:
-        title = t("folderCard.turnOn", lang)
+        title = t("folderCard.turnOn" if sys.platform == "win32" else "folderCard.turnOnFiles", lang)
     else:
         title = t(f"folderCard.{'write' if write else 'read'}", lang, name=quote(folder_name(folder, lang), lang))
     lines = [t("folderCard.note", lang, settings=i18n.t("setup.title", lang), page=i18n.t("setup.names.privacy", lang))]

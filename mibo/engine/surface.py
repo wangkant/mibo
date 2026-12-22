@@ -17,6 +17,7 @@ from mibo.safety import given
 from mibo.shell import scratch
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import norm
+from mibo.system.spelling import one_path
 from mibo.text import i18n
 from mibo.text.textproc import fence_pages
 from mibo.web import browsed, signin
@@ -190,9 +191,16 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
         tab = await _browser(home, "place", 60, url=url)
         if unanswered(tab):
             return unanswered(tab)
+        if show and not tab.get("id"):
+            shown = await _browser(home, "show", 60, url=url)
+            if unanswered(shown):
+                return unanswered(shown)
+            if shown.get("where") == "system":
+                return (f"Opened {url} for them in their own browser: the app has none here, so you cannot read that "
+                        "page or act on it. For a public page, read_page reads it.")
     if not tab or not tab.get("id"):
         return ("Error: the app's browser is not open, so nothing was opened. For a public page, read_page reads it "
-                "without the browser.")
+                "without the browser." + ("" if show else " To open it for them to see, call open with show true."))
     url = str(tab.get("url") or found.target)
     lookups.took(url)
     place = places.add(lookups.conversation, "page", tab["id"], tab.get("title") or found.title,
@@ -280,8 +288,8 @@ def _made_now(home, turn: str, path: str) -> bool:
     kept = Checkpoints(home)
     if not turn or not kept.has(turn):
         return False
-    target = os.path.normcase(os.path.realpath(path))
-    return any(item["op"] in ("created", "changed", "moved") and os.path.normcase(os.path.realpath(item.get("dest") or item["path"])) == target
+    target = norm(path)
+    return any(item["op"] in ("created", "changed", "moved") and norm(item.get("dest") or item["path"]) == target
                for item in kept.turn(turn).state["items"])
 
 
@@ -410,10 +418,10 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
 def _named(path: str, lookups) -> bool:
     """A file the person named in their message, or that this turn's file tools showed or made: the only files an
     upload may give a page. No text a tool returned names one."""
-    want = os.path.normcase(os.path.normpath(path))
+    want = one_path(os.path.normpath(path))
     shown = [*getattr(lookups, "found", ()), *getattr(lookups, "files", ()), *getattr(lookups, "outputs", {}).values()]
-    return (want in os.path.normcase(lookups.said.replace("/", os.sep))
-            or want in {os.path.normcase(os.path.normpath(p)) for p in shown})
+    return (want in one_path(lookups.said.replace("/", os.sep))
+            or want in {one_path(os.path.normpath(p)) for p in shown})
 
 
 def file_floor(steps: list[dict], lookups) -> str:

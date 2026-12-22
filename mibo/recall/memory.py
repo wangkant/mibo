@@ -590,6 +590,7 @@ class Memory:
         filed = await self._file_items(words, conv, src, now)
         changes, withheld = (filed[1], filed[2]) if filed is not None else ([], set())
         rows = [row for c in changes if c["op"] != "end" and (row := store.get(c["id"])) is not None]
+        written = list(rows)
         kept = "\n".join(r["text"] for r in store.held() + store.plans("open", "asked"))
         refused = ""
         for text in words:
@@ -597,8 +598,10 @@ class Memory:
                 # Filed as what they keep none of (a health detail while those are off): not kept as typed either.
                 refused = "health_off"
                 continue
-            # Filed now (a row just written holds its words) or kept before: nothing is kept twice.
-            if any(person.grounded(r["text"], text) for r in rows) or person.grounded(text, kept):
+            # Filed now (a row the judge wrote holds its words) or kept before as it read them: nothing is kept twice.
+            # With no judge to say so, a second cat is not the first in much the same words.
+            if any(person.grounded(r["text"], text) for r in written) or (
+                    filed is not None and person.grounded(text, kept)):
                 continue
             row, _old = store.put_fact("other", "", text, now, src=src, conv=conv, imp=3)
             rows.append(row)

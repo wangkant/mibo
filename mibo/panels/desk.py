@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import sqlite3
-import subprocess
 import sys
 import time
 import zipfile
@@ -32,6 +31,7 @@ from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F
 from mibo.store import db, secretstore, settingsfile
 from mibo.store.appfiles import read_json
 from mibo.store.storage import atomic_write_text
+from mibo.system.shown import open_path
 from mibo.window import autostart
 
 ERRORS: frozenset[str] = frozenset({
@@ -94,15 +94,6 @@ DB = f"runtime/{db.FILE}"
 HELD = frozenset({"runtime/desktop/welcome.lock", "runtime/desktop/app.log"})
 MAX_MEMBERS = 50_000
 MAX_UNPACKED = 4 * 1024 ** 3
-
-
-def open_path(path: Path) -> None:
-    """Show `path` in the system's file manager or default app."""
-    if os.name == "nt":
-        os.startfile(str(path))  # type: ignore[attr-defined]
-    else:
-        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _known_folder(kind: str) -> Path | None:

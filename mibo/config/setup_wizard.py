@@ -130,16 +130,31 @@ _REACHES: dict[str, dict[str, bool]] = {
 # MiniMax, SiliconFlow's mainland site.
 _FREE = {"openrouter": True, "gemini": True, "groq": True, "moonshot": True, "zhipu": True, "ark": True,
          "qianfan": True, "hunyuan": True, "anthropic": False, "mistral": False, "bailian": False}
+# Of those, the ones whose model above stays free within the service's own limits, by the pages named above. A voucher
+# (Kimi) or an allowance of trial tokens (Ark, Qianfan, Tencent TokenHub) runs out, so it does not count.
+STANDING_FREE = frozenset({"openrouter", "gemini", "groq", "zhipu"})
+
+
+def _here(lang: str) -> tuple[str, str]:
+    """The interface language `lang` names and the region this computer is in."""
+    # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
+    code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
+    # Windows' "Country or region" (GetUserDefaultGeoName,
+    # https://learn.microsoft.com/windows/win32/api/winnls/nf-winnls-getuserdefaultgeoname), else the language's.
+    return code, situation.os_region() or _REGION[code]
+
+
+def start_for(lang: str) -> dict:
+    """The way to a model the start screen opens on, and its service: a sign-in with no key to paste; in mainland
+    China, a key of the service there whose model stays free."""
+    _, region = _here(lang)
+    return {"way": "key", "first": "zhipu"} if region == "CN" else {"way": "signin", "first": "openrouter"}
 
 
 def providers_for(lang: str) -> list[Provider]:
     """PROVIDERS in the order a person on this computer whose interface is in `lang` should see them (the rule
     above)."""
-    # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
-    code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
-    # Windows' "Country or region" (GetUserDefaultGeoName,
-    # https://learn.microsoft.com/windows/win32/api/winnls/nf-winnls-getuserdefaultgeoname), else the language's.
-    region = situation.os_region() or _REGION[code]
+    code, region = _here(lang)
     base = _ORDER_ZH if code.startswith("zh") else _ORDER
     known = [key for key in base if region in _REACHES.get(key, {}) and key in _FREE]
     ranked = iter(sorted(known, key=lambda key: (not _REACHES[key][region], not _FREE[key], key)))

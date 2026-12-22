@@ -698,6 +698,20 @@ async def install_package(home: Path, ident: str, ask: ASK, unlicensed_ok: bool 
     return {"installed": done, "failed": failed}
 
 
+async def update_all(home: Path, ask: ASK) -> dict:
+    """Updates every installed entry with an update, one after another, each exactly as install() does; one that
+    fails keeps its old version and is named with its reason. {"updated": [ids], "failed": {id: code}}."""
+    done, failed = [], {}
+    for one in (await asyncio.to_thread(view, home))["skills"]:
+        if one["update"]:
+            try:
+                await install(home, one["id"], ask)
+                done.append(one["id"])
+            except ValueError as why:
+                failed[one["id"]] = str(why)
+    return {"updated": done, "failed": failed}
+
+
 def remove(home: Path, ident: str) -> None:
     mine = installed(home).get(ident)
     if mine is None:

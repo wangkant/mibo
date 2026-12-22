@@ -6,7 +6,7 @@
 // {node, show}, built the first time the section opens, show() each time.
 (() => {
   const ORDER = ["character", "model", "connect", "language", "privacy", "abilities", "device", "about"];
-  // Older names for a place in Settings, as ctx.go, the first run and older links say them.
+  // Older names for a place in Settings, as ctx.go and older links say them.
   const ALIASES = {
     figure: "character",
     look: "character",
@@ -475,6 +475,6 @@
     return { node, show };
   });
 
-  // `kit` also serves the model chooser the first run shares (setup/modelpick.js), outside Settings.
+  // `kit` also serves the model chooser on the start screen (setup/modelpick.js), outside Settings.
   window.paSetup = { mount, show, part, kit };
 })();

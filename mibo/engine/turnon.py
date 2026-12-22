@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -19,10 +20,13 @@ from mibo.web import browsed
 NAME = "turn_on"
 # The abilities whose tools turn acting on, and what the model calls each; the person's words for them, the question
 # and its line are in panels.turnOn.
-FEATURES = {"computer": "Commands and files on this computer", "programs": "Operating other programs"}
+FEATURES = {"computer": "Commands and files on this computer" if sys.platform == "win32" else "Files on this computer",
+            "programs": "Operating other programs"}
 
 
 def _named(feature: str, lang: str) -> str:
+    if feature == "computer" and sys.platform != "win32":
+        return i18n.t("setup_privacy.recordFiles", lang)
     return i18n.t(f"panels.turnOn.features.{feature}", lang)
 
 

@@ -4,7 +4,6 @@ situation and reads through a recording transport, so an unreachable source stop
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import functools
 import importlib
 import json
@@ -27,6 +26,7 @@ from mibo.store import db, situation
 from mibo.store.library import Library, item_id
 from mibo.store.situation import host_of
 from mibo.system import quiet
+from mibo.system.waits import woken
 from mibo.web import feeds, fetch, platforms
 from mibo.web.feeds import Find
 from mibo.web.pagefacts import PICTURE_FETCH_MAX, public_address, small_picture
@@ -174,7 +174,7 @@ SUPPLY_DAYS = 2
 
 
 def interests(runtime: Path) -> list[str]:
-    """What the person is interested in, as they put it: the topics they ticked or typed on the first run,
+    """What the person is interested in, as they put it: the topics they named,
     then those they said they like in the chat and the profile's search words; none they said they do not want."""
     ticked = feed_panel.load_topics(runtime)
     return [t for t in dict.fromkeys(ticked + profile.search_topics(runtime)) if not profile.unwanted(runtime, t)]
@@ -447,7 +447,8 @@ async def run_round(runtime: Path, lang: str) -> tuple[int, list[str]]:
 # ---------------------------------------------------------------------- the loop --
 
 class Rounds:
-    """A round soon after start, then every ROUND_EVERY_S, and at once when asked.
+    """A round soon after start, then every ROUND_EVERY_S, and at once when asked; on a connection paid by use
+    only when asked.
     `runtime` and `lang` are read again for each round, so a changed setting counts. `home` is the folder
     whose settings name the character's model, the runtime's parent unless given."""
 
@@ -472,10 +473,23 @@ class Rounds:
         """A round is running or about to: what the page shows as reading."""
         return self.running or self._wake.is_set()
 
-    async def _wait(self, seconds: float) -> None:
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(self._wake.wait(), seconds)
+    async def _wait(self, seconds: float) -> bool:
+        """Waits for the clock or for ask(); whether it was ask()."""
+        await woken(self._wake, seconds)
+        asked = self._wake.is_set()
         self._wake.clear()
+        return asked
+
+    async def _spared(self) -> bool:
+        """The clock's round is left out while the connection is paid by use, once a round was ever read."""
+        runtime = self.runtime()
+        try:
+            # Inferred here, as with every round left out nothing else would notice the connection change back.
+            await asyncio.to_thread(situation.infer, runtime, self.lang())
+            return situation.value(runtime, "metered") and bool(load_choice(runtime)["last"])
+        except Exception:
+            logger.exception("sources: the connection could not be read")
+            return False
 
     async def _judge(self) -> None:
         try:
@@ -495,9 +509,12 @@ class Rounds:
         # The first start checks a few hosts, so the gate and the region exist before the first round.
         first = asyncio.create_task(situation.probe(self.runtime(), self.lang()))
         try:
-            await self._wait(FIRST_ROUND_S)
+            asked = await self._wait(FIRST_ROUND_S)
             while True:
                 await quiet.wait()
+                if not asked and await self._spared():
+                    asked = await self._wait(ROUND_EVERY_S)
+                    continue
                 self.running = True
                 try:
                     self.last_count, self.last_picked = await run_round(self.runtime(), self.lang())
@@ -510,6 +527,6 @@ class Rounds:
                 await self._judge()
                 if self.last_count:
                     self.found()
-                await self._wait(ROUND_EVERY_S)
+                asked = await self._wait(ROUND_EVERY_S)
         finally:
             first.cancel()

@@ -849,8 +849,6 @@ def headless(home: Path, steps, out: Path) -> None:
                 browser = p.chromium.launch_persistent_context(str(out / "edge-profile"), channel="msedge",
                                                                headless=True, viewport={"width": 1240, "height": 900})
                 driver.page = browser.pages[0] if browser.pages else browser.new_page()
-                # The first-run tour is done, so the page opens on the chat.
-                app_api(home, "look/toured", {})
                 driver.page.goto(json.loads(info.read_text(encoding="utf-8"))["url"])
                 driver.page.wait_for_selector(".chat-send", state="attached", timeout=60000)
                 time.sleep(2)

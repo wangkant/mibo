@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -313,6 +314,61 @@ def test_a_scheduled_run_near_its_limit_answers_from_what_it_has(app, monkeypatc
     assert row["runs"][0]["state"] == "done"
     last = app.model.asked()[-1]["body"]
     assert (last["tool_choice"], last["messages"][-1]["content"]) == ("none", loop.ANSWER_NOW)
+
+
+@pytest.fixture
+def run_with_left(app, monkeypatch):
+    """Runs a task whose first call leaves its loop `share` of a whole call's time, with a model that begins its answer
+    just within a whole call's (`silent`: from its second call on, in none) and is asked again after a failure as the
+    app asks; its row once the run is recorded, and the time each call was given, as a share of a whole call's."""
+    agent, turn, given = agent_of(app), [], []
+    whole, post = agent.llm_timeout_s, agent.models.post
+    monkeypatch.setattr(agent.models, "max_retries", 2)
+
+    def run(share: float, silent: bool = False) -> tuple[dict, list[float]]:
+        async def searched(agent, name, args, lookups):
+            lookups.most = time.monotonic() - lookups.began + share * whole
+            turn.append(lookups)
+            return "High water is at 06:12."
+
+        async def slow(*args, timeout, **how):
+            given.append(round(timeout / whole, 1))
+            if timeout >= whole and not (silent and turn):
+                return await post(*args, timeout=timeout, **how)
+            # The time it was given goes by.
+            turn[0].most -= timeout
+            raise openai.APITimeoutError(request=httpx.Request("POST", "http://127.0.0.1/v1"))
+        monkeypatch.setattr(search, "web_tool", searched)
+        monkeypatch.setattr(agent.models, "post", slow)
+        (task,) = app.post("/api/schedule", {"action": "create", "fields": {
+            "title": "Tides", "kind": "task", "request": "Look up the tides of every harbour",
+            "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
+        app.post("/api/schedule", {"action": "run", "id": task["id"]})
+        row = until(lambda: (r := app.get("/api/schedule").json()["tasks"][0])["runs"] and r, 30, 0.05, "the run")
+        return row, given
+    return run
+
+
+@pytest.mark.parametrize("placed", [guards.FULL, guards.LEAN])
+def test_a_scheduled_run_whose_time_ends_within_a_model_call_answers_from_what_it_has(
+        app, run_with_left, monkeypatch, placed):
+    monkeypatch.setattr(guards, "resolve", lambda *args, **kwargs: placed)
+    app.model.script(call("web_search", query="tides"), say("High water is at 06:12; the rest is not read."))
+    row, given = run_with_left(0.5)
+    app.model.check()
+    assert row["runs"][0]["state"] == "done" and row["runs"][0]["text"].startswith("High water is at 06:12")
+    # The call cut short is not tried again in the time kept for the last one.
+    assert given == [1.0, 0.5, 1.0]
+    last = app.model.asked()[-1]["body"]
+    assert (last["tool_choice"], last["messages"][-1]["content"]) == ("none", loop.ANSWER_NOW)
+    assert "High water is at 06:12." in _said(last)
+
+
+def test_a_scheduled_run_whose_model_is_silent_for_a_whole_call_is_left_to_its_own_retry(app, run_with_left):
+    app.model.script(call("web_search", query="tides"))
+    row, given = run_with_left(1.1, silent=True)
+    app.model.check()
+    assert row["runs"][0]["state"] == "retry" and row["retry"] and set(given) == {1.0}
 
 
 def test_a_scheduled_run_leaves_the_time_of_one_answer_before_its_board_ends_it(app):

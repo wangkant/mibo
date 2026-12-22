@@ -1,7 +1,8 @@
 """Where things are on macOS and Linux, for the places rule (grants.py).
 
 Off Windows no drive stands for "the system's", so each Windows place has its counterpart here. Pure functions over
-paths already normed and lower-cased (grants.norm, grants.parts_of), so they are tested on any system."""
+paths already normed (grants.norm, which folds them on macOS) and lower-cased (grants.parts_of), so they are tested on
+any system."""
 from __future__ import annotations
 
 from mibo.shell.bashtables import SECRET_PATTERNS, SECRET_PLACES, SYSTEM_PLACES
@@ -52,13 +53,13 @@ def _holds(parts: list[str], run: tuple) -> int:
 
 def mounted(path: str) -> bool:
     """Inside a volume mounted beside the system's own."""
-    return any(path.startswith(top + "/") for top in VOLUMES)
+    return any(path.startswith((top + "/", top.lower() + "/")) for top in VOLUMES)
 
 
 def open_place(path: str, profile: str, temps: list[str]) -> bool:
-    """A place used with no folder granted first: the person's profile, a mounted volume, a temporary folder.
-    By the path as it is written: one in another case is not the profile (on a Mac it may be, and is then asked
-    for, which is the safe side)."""
+    """A place used with no folder granted first: the person's profile, a mounted volume, a temporary folder. By the
+    paths as grants.norm gives them: on macOS every spelling of the profile is the profile, on Linux another case is
+    another folder."""
     return _under(path, profile) or mounted(path) or any(_under(path, t) for t in temps)
 
 

@@ -164,6 +164,7 @@ window.paModelBar = (() => {
         return;
       }
       paint();
+      env.told(info);
       if (open) draw();
       clearTimeout(pollTimer);
       if (info.checking) pollTimer = setTimeout(load, POLL_MS);
@@ -399,6 +400,7 @@ window.paModelBar = (() => {
       }
       busyWith = "";
       paint();
+      env.told(info);
       // What changed, said only for an ability the person was using.
       while (info.checking) {
         await new Promise((done) => setTimeout(done, POLL_MS));

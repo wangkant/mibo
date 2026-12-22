@@ -310,6 +310,33 @@ async def test_a_clean_entry_installs_its_files_and_nothing_in_them_runs(tmp_pat
     assert [label for label, _ in FENCED.findall(part)] == ["SKILL.md", "package.json"]
 
 
+async def test_an_entry_at_a_newer_commit_replaces_the_installed_one_and_no_skill_from_elsewhere(
+        tmp_path, monkeypatch) -> None:
+    def at(commit: str, body: str, ident: str = "someone/tidy-notes") -> dict:
+        source = {**_entry({})["source"], "commit": commit * 40}
+        source["url"] = f"https://github.com/{source['repo']}/tree/{source['commit']}/{source['path']}"
+        return market.entry(_entry(_skill(body=body), id=ident, source=source))
+
+    listed: dict[str, dict] = {}
+    bodies = {"a" * 40: "First.", "b" * 40: "Second.", "c" * 40: "Someone else's."}
+    monkeypatch.setattr(market, "by_id", lambda home, ident: listed[ident])
+
+    async def fetched(home, one):
+        return _skill(body=bodies[one["source"]["commit"]])
+
+    monkeypatch.setattr(market, "fetch", fetched)
+    file = store.skills_dir(tmp_path) / "tidy-notes" / "SKILL.md"
+    for commit in "ab":
+        listed["someone/tidy-notes"] = at(commit, bodies[commit * 40])
+        assert await market.install(tmp_path, "someone/tidy-notes", _reviewer()) == "tidy-notes"
+        assert bodies[commit * 40] in file.read_text(encoding="utf-8")
+        assert market.installed(tmp_path)["someone/tidy-notes"]["commit"] == commit * 40
+    listed["other/tidy-notes"] = at("c", bodies["c" * 40], "other/tidy-notes")
+    with pytest.raises(ValueError, match="skill_exists"):
+        await market.install(tmp_path, "other/tidy-notes", _reviewer())
+    assert "Second." in file.read_text(encoding="utf-8")
+
+
 async def test_a_skill_from_the_market_is_listed_with_the_catalogs_chinese_title(tmp_path, monkeypatch) -> None:
     one = market.entry(_entry(_skill()))
     monkeypatch.setattr(market, "by_id", lambda home, ident: one)
