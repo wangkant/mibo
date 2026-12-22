@@ -2391,6 +2391,7 @@
     "quit": "退出",
     "pet": "显示桌宠",
     "still": "Mibo 仍在后台运行，角色会继续回复消息。",
+    "ends": "定时任务和提醒仅在 Mibo 打开时运行。",
     "settings": "设置",
     "bring": "立即推荐",
     "snooze": "勿扰 1 小时",
@@ -2666,7 +2667,10 @@
       "quoted": "“{title}”",
       "lines": {
         "failed": "定时任务“{title}”两次运行均未完成。",
-        "acted": "定时任务“{title}”未能完成。由于运行中已执行过操作，未重试。",
+        "acted": "定时任务“{title}”未能完成。由于运行中可能已执行过操作，未重试。",
+        "outOfTime": "本次运行已达到 {minutes} 分钟的时间上限。",
+        "noAnswer": "模型未响应。",
+        "closed": "运行期间 Mibo 已关闭。",
         "limit": "已达到本月用量上限，需要模型的定时任务暂停运行，下月或调高上限后恢复。",
         "held": "定时任务文件中的{titles}无法读取或间隔短于 {minutes} 分钟，已暂停，可在对话中修改。",
         "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"

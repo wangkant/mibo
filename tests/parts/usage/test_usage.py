@@ -7,6 +7,7 @@ import json
 import os
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from harness.model import say
@@ -40,7 +41,7 @@ def test_each_answer_is_counted_under_its_model_day_and_purpose(tmp_path) -> Non
     assert [(m["model"], m["calls"]) for m in shown["models"]] == [("fallback", 2), ("primary", 2)]
 
 
-def test_the_tally_is_written_at_most_once_a_minute_and_keeps_eight_days(tmp_path) -> None:
+def test_the_tally_is_written_at_most_once_a_minute_and_keeps_a_month_of_days(tmp_path) -> None:
     book = usage.UsageBook(tmp_path / usage.USAGE_FILE)
     book.add("m", {"prompt_tokens": 5}, 1000.0)
     assert book.due(1000.0) == 0, "the first count may be written at once"
@@ -53,10 +54,24 @@ def test_the_tally_is_written_at_most_once_a_minute_and_keeps_eight_days(tmp_pat
     (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
     assert usage.load(tmp_path / "broken.json") == {}, "a damaged file reads as empty"
     long = usage.UsageBook(tmp_path / "long.json")
-    for back in range(12):
-        long.add("m", {}, 1_000_000.0 + 86400 * back)
-    long.flush(2_000_000.0)
-    assert len(usage.load(tmp_path / "long.json")) == usage.KEEP_DAYS
+    for day in range(usage.KEEP_DAYS + 4):
+        long.add("m", {}, 1_000_000.0 + 86400 * day)
+    long.flush(5_000_000.0)
+    kept = usage.load(tmp_path / "long.json")
+    assert len(kept) == usage.KEEP_DAYS and usage.day_of(1_000_000.0 + 86400 * (usage.KEEP_DAYS + 3)) in kept
+
+
+def test_a_monthly_limit_counts_every_day_of_the_month(tmp_path) -> None:
+    # A thousand tokens on each day of December, the tally written each day.
+    spend.set_limit(tmp_path, {"kind": "tokens", "value": 20_000})
+    book, states = usage.UsageBook(tmp_path / usage.USAGE_FILE), {}
+    for day in range(1, 32):
+        noon = datetime(2026, 12, day, 12).timestamp()
+        book.add("m", {"prompt_tokens": 1000}, noon, "reply")
+        book.flush(noon)
+        assert spend.month_view(tmp_path, {}, noon)["month"]["tokens"] == 1000 * day
+        states[day] = spend.limit_state(tmp_path, now=noon)["state"]
+    assert (states[15], states[16], states[19], states[20], states[31]) == ("ok", "near", "near", "reached", "reached")
 
 
 def test_a_tally_walks_left_is_still_counted_under_other(tmp_path) -> None:

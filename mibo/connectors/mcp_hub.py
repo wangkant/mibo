@@ -22,6 +22,7 @@ import idna
 from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_client import (
+    CALL_MOST_S,
     Connection,
     KeptTokens,
     McpError,
@@ -33,7 +34,7 @@ from mibo.connectors.mcp_client import (
 )
 from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
 from mibo.safety import acting, cardwait, crossing, review, standing
-from mibo.safety.cardwait import RULE, UNREAD, Card, risk_of
+from mibo.safety.cardwait import RULE, TICK_S, UNREAD, Card, risk_of
 from mibo.safety.reviewfloor import carries_secret
 from mibo.shell import confine, guards, run
 from mibo.store import secretstore
@@ -54,8 +55,9 @@ SIGNIN_S = 600.0
 SIGNIN_RESULT_S = 30.0
 #: Seconds a tool list may take to read. [own choice]
 LIST_TIMEOUT_S = 30.0
-#: Codex's `tool_timeout_sec`, "Default: 60".
-CALL_TIMEOUT_S = 60.0
+#: Seconds a call may go with neither an answer nor a progress notice. [own choice] between Claude Code's 5 minutes for
+#: a remote server and 30 for a local one (code.claude.com/docs/en/mcp).
+CALL_TIMEOUT_S = 600.0
 #: How often mcp.json is looked at for a change made by hand. [own choice]
 WATCH_S = 5.0
 #: Claude Code's reconnection (code.claude.com/docs/en/mcp): a dropped remote server is tried again "up to five times
@@ -709,16 +711,18 @@ class Hub:
         """The call itself, logged. Only a "read_only" call whose connection closed is made once more on the next
         connection, as Claude Code repeats a readOnlyHint call; no other is, since what it did is not known."""
         server, tool_name = runner.name, tool["name"]
+        if group_of(tool) != "read":
+            acting.did(self.workspace)
         runner.calling = {"conversation": conversation, "name": tool_name, "tool": tool["title"] or tool_name}
         try:
             conn = runner.conn
             try:
-                result = await conn.call_tool(tool_name, arguments, CALL_TIMEOUT_S)
+                result = await self._answer(runner, tool_name, arguments, conversation)
             except McpError as e:
                 if not (how == "read_only" and conn.closed.is_set() and await self._reconnected(runner, conn, tool)):
                     raise
                 self._log(server, tool_name, arguments, "failed", how, e.code)
-                result = await runner.conn.call_tool(tool_name, arguments, CALL_TIMEOUT_S)
+                result = await self._answer(runner, tool_name, arguments, conversation)
         except McpError as e:
             self._log(server, tool_name, arguments, "failed", how, e.code)
             return {"status": "failed", "error": e.code}
@@ -728,6 +732,20 @@ class Hub:
         return {"status": "done", "how": how, "is_error": result.is_error, "left_out": result.left_out,
                 "pictures": result.pictures, "text": result.text[: mcp_schema.RESULT_CHARS + 1],
                 "title": tool["title"] or tool["name"]}
+
+    async def _answer(self, runner: Runner, tool: str, arguments: dict, conversation: str):
+        """What the server answers, waited for until the person's turn ends or the call's time does: the `timeout` its
+        entry in mcp.json gives, for the whole call as in Claude Code, else CALL_TIMEOUT_S without a sign of life."""
+        own = min(runner.spec["timeout"] / 1000, CALL_MOST_S) if runner.spec.get("timeout") else 0
+        call = asyncio.ensure_future(runner.conn.call_tool(
+            tool, arguments, own or CALL_TIMEOUT_S, most=own or CALL_MOST_S))
+        try:
+            while not (await asyncio.wait({call}, timeout=TICK_S))[0]:
+                if not self.turn_on(conversation):
+                    raise McpError("closed", "the turn ended")
+            return call.result()
+        finally:
+            call.cancel()
 
     async def _reconnected(self, runner: Runner, dropped: Connection, tool: dict) -> bool:
         """Whether the server is connected again after `dropped` closed, within RECALL_S, with `tool` as it was. Only

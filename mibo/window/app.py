@@ -20,7 +20,7 @@ import httpx
 
 from mibo.store import appfiles
 from mibo.web import browsed, signin
-from mibo.window import native, winforms
+from mibo.window import native, notifier, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER
 from mibo.window.pet import PetWindow
@@ -106,7 +106,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
                  figures: Callable[[], list[tuple[str, str]]] = list,
                  choose: Callable[[str], object] = lambda key: None,
                  links: Callable[[], str] = lambda: "app", find: Callable[[str], str] = lambda address: "",
-                 address: Callable[[str], str] = lambda ident: ""):
+                 address: Callable[[str], str] = lambda ident: "", parting: Callable[[], str] = lambda: ""):
         self.url = url
         self.storage = storage
         self.background = background
@@ -120,6 +120,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self.links = links
         self.find = find
         self.address = address
+        # What closing ends that the person is told of where the app cannot stay behind an icon; "" for nothing.
+        self.parting = parting
         self._browser = self._reader = self._feeds = None
         self._full = None
         self._init_pet()
@@ -133,6 +135,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._open_click = lambda sender, event: self.show()
         self._quit_click = lambda sender, event: self.close()
         self.opened = False
+        # Set once the window is up and its pet stands, or no window came (`bring`).
+        self._settled = threading.Event()
         # Why no window opened, for the log.
         self.error = ""
         self.hidden = False
@@ -184,6 +188,13 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         except Exception:
             return False
         return True
+
+    def bring(self) -> bool:
+        """`show` for another start of the app (/api/show): one that comes while this one is still opening is waited
+        for, and brings up a window that was started for the background."""
+        self.start_hidden = False
+        self._settled.wait(SHOWN_WITHIN)
+        return self.show()
 
     def hide(self) -> bool:
         """Leave the window for the notification area; False when it cannot."""
@@ -298,8 +309,11 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def notify(self, text: str) -> None:
         """A scheduled task's message (panels/schedule.py) or a card waiting on the person (safety/cardwait.py), as a
-        system notification when the app window is not in front."""
-        if not self.opened or self._tray is None or self._leaving:
+        system notification when the app window is not in front; on macOS and Linux whether it is in front or not."""
+        if not self.opened or self._leaving:
+            return
+        if self._tray is None:
+            notifier.tell(TITLE, " ".join(text.split())[:200])
             return
         from System.Windows.Forms import Form  # noqa: PLC0415 platform
 
@@ -535,6 +549,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self.hide()
             return False
         self._leaving = True
+        if self._tray is None and (words := self.parting()):
+            notifier.tell(TITLE, words)
         return None
 
     def _sized(self, minimized: bool, maximized: bool | None = None) -> Callable[[], None]:
@@ -632,6 +648,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self.error = repr(error)
             return False
         finally:
+            self._settled.set()
             if not self.opened:
                 # No window after all: the browser that takes over draws no window bar.
                 self.frameless = False
@@ -685,6 +702,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self._start_pet(origin, SHOWN_WITHIN)
         elif self.start_hidden:
             self.hide()
+        self._settled.set()
 
     def _dress(self, origin: str) -> None:
         """On Windows, before the window counts as opened: its menus, tray, pane and watches, and its real page."""

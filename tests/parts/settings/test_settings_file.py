@@ -3,6 +3,7 @@ not know or a value that does not fit kept in the file and reported rather than 
 file, and a .env from before moved in once with what it could not place kept beside."""
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -10,6 +11,7 @@ import os
 import pytest
 
 from mibo.store import secretstore, settingsfile
+from mibo.web import ingestion
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +35,19 @@ def test_values_are_kept_typed_and_read_as_the_environment_spells_them(tmp_path)
     assert "PERSONA_NAME" not in saved(tmp_path)
     with pytest.raises(ValueError, match="LLM_MAX_RETRIES"):
         settingsfile.write(tmp_path, {"LLM_MAX_RETRIES": "soon"})
+
+
+def test_the_largest_picture_accepted_follows_the_homes_setting_once_it_is_loaded(tmp_path, monkeypatch):
+    monkeypatch.delenv("VISION_MAX_IMAGE_BYTES", raising=False)
+    picture = b"\x89PNG\r\n\x1a\n" + bytes(3000)
+    link = "base64://" + base64.b64encode(picture).decode()
+    assert ingestion.fetch_image_bytes(link) == picture
+    settingsfile.write(tmp_path, {"VISION_MAX_IMAGE_BYTES": "2000"})
+    settingsfile.load(tmp_path)
+    try:
+        assert ingestion.fetch_image_bytes(link) is None
+    finally:
+        os.environ.pop("VISION_MAX_IMAGE_BYTES")
 
 
 def test_an_unknown_name_and_a_value_that_does_not_fit_are_kept_and_reported(tmp_path, caplog):

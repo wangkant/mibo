@@ -7,6 +7,7 @@ import argparse
 import logging
 import os
 import sys
+import time
 import traceback
 import webbrowser
 from collections.abc import Callable
@@ -24,6 +25,11 @@ from mibo.text import i18n
 
 # Seconds a start after a restore or a reset waits for the app before it to close.
 RESTART_WAIT_S = 60
+# Seconds a second start waits for the first, still opening, to have its page's address, and how often it looks.
+STARTING_S = 30.0
+STARTING_STEP_S = 0.2
+# Seconds the first start may take to have its window up (window/app.SHOWN_WITHIN) and answer.
+SHOW_WAIT_S = 35
 
 
 def parser(prog: str, lang: str) -> argparse.ArgumentParser:
@@ -38,12 +44,25 @@ def parser(prog: str, lang: str) -> argparse.ArgumentParser:
 
 
 def take(home: Path, restart: bool) -> FileLock | None:
-    """The home's lock, held from here on; None when another start holds it."""
+    """The home's lock, held from here on; None when another start holds it. An address left by a run that was ended
+    goes, so that one on disk is always that of the start holding the lock."""
     lock = FileLock(page_info(home).with_suffix(".lock"), timeout=RESTART_WAIT_S if restart else 0)
     try:
         lock.acquire()
     except LockUnavailable:
         return None
+    page_info(home).unlink(missing_ok=True)
+    return lock
+
+
+def take_or_wait(home: Path, restart: bool) -> FileLock | None:
+    """`take`, where another start holds the home but has no address yet: waited for until it has one, or until it
+    gives the home up and this start takes it."""
+    lock = take(home, restart)
+    end = time.monotonic() + STARTING_S
+    while lock is None and not read_json(page_info(home)).get("url") and time.monotonic() < end:
+        time.sleep(STARTING_STEP_S)
+        lock = take(home, restart=False)
     return lock
 
 
@@ -99,7 +118,7 @@ def _raise_window(url: str) -> bool:
         # person just started says it may.
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
     try:
-        answer = httpx.post(f"{address.scheme}://{address.netloc}/api/show", json={}, timeout=5,
+        answer = httpx.post(f"{address.scheme}://{address.netloc}/api/show", json={}, timeout=SHOW_WAIT_S,
                             trust_env=False,
                             headers={TOKEN_HEADER: address.fragment.partition("token=")[2]})
         return bool(answer.json().get("window"))
@@ -118,7 +137,7 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
     login = "--no-browser" not in (argv or [])
     lock = None
     try:
-        lock = take(home, args.restart)
+        lock = take_or_wait(home, args.restart)
         if lock is not None:
             from mibo.app import welcome  # noqa: PLC0415 start
     except Exception:

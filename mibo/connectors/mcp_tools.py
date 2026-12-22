@@ -152,10 +152,15 @@ def _pairs(value, name_re: re.Pattern) -> dict:
 
 def normalize(spec) -> dict:
     """One server as it is stored: a program (`command`, `args`, `env`, `cwd`) or an address (`url`,
-    `headers`, and `type` "sse" for the older transport). Raises ToolsError."""
+    `headers`, and `type` "sse" for the older transport), with its calls' `timeout` where it has one. Raises
+    ToolsError."""
     if not isinstance(spec, dict):
         raise ToolsError("tools_bad_snippet")
     kind = str(spec.get("type") or spec.get("transport") or "").lower().replace("_", "-")
+    # Claude Code's per-server `timeout` for its tool calls, in milliseconds and at least 1000.
+    # https://code.claude.com/docs/en/mcp
+    wait = spec.get("timeout")
+    limits = {"timeout": wait} if isinstance(wait, int) and wait >= 1000 else {}
     url = spec.get("url") or spec.get("serverUrl") or spec.get("httpUrl")
     if spec.get("command"):
         command = _text(spec["command"], 1024).strip()
@@ -168,7 +173,7 @@ def normalize(spec) -> dict:
             out["env"] = env
         if spec.get("cwd"):
             out["cwd"] = _text(spec["cwd"], 1024)
-        return out
+        return {**out, **limits}
     if url:
         url = _text(url, 2048).strip()
         parts = urlsplit(url.replace("${", "").replace("}", ""))
@@ -180,7 +185,7 @@ def normalize(spec) -> dict:
         headers = _pairs(spec.get("headers"), HEADER_NAME_RE)
         if headers:
             out["headers"] = headers
-        return out
+        return {**out, **limits}
     raise ToolsError("tools_bad_snippet")
 
 

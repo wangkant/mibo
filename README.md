@@ -77,6 +77,7 @@ Everything else stays in one folder, `~/mibo` (or `mibo --home DIR`). On Windows
 | **Install** | Installer | Disk image | From source |
 | **System** | Windows 10 or 11, x64 | Apple silicon | Python 3.10–3.14 |
 | **Built-in browser, other programs, desktop pet** | Yes | No | No |
+| **Reminders and scheduled tasks** | While Mibo runs, including in the background | While the Mibo window is open | While the Mibo window is open |
 | **Reading dynamic pages and viewing documents** | Edge (preinstalled) | Edge, Chrome or Chromium | Edge, Chrome or Chromium |
 | **Model** | An OpenAI-compatible provider and its API key, or a local model server | Same | Same |
 

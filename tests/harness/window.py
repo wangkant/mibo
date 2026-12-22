@@ -135,7 +135,7 @@ def fake_window(monkeypatch, run) -> list:
             self.closed = 0
             made.append(self)
 
-        def show(self) -> bool:
+        def bring(self) -> bool:
             return True
 
         def close(self) -> None:

@@ -77,6 +77,7 @@ Alles Übrige liegt in einem einzigen Ordner, `~/mibo` (oder dem mit `mibo --hom
 | **Installation** | Installationsprogramm | Disk-Image | Aus dem Quellcode |
 | **System** | Windows 10 oder 11, x64 | Apple Silicon | Python 3.10–3.14 |
 | **Integrierter Browser, andere Programme, Desktop-Haustier** | Ja | Nein | Nein |
+| **Erinnerungen und geplante Aufgaben** | Solange Mibo läuft, auch im Hintergrund | Solange das Mibo-Fenster geöffnet ist | Solange das Mibo-Fenster geöffnet ist |
 | **Lesen dynamischer Seiten und Ansehen von Dokumenten** | Edge, bereits installiert | Edge, Chrome oder Chromium | Edge, Chrome oder Chromium |
 | **Modell** | Ein OpenAI-kompatibler Anbieter mit Ihrem API-Schlüssel oder ein lokaler Modellserver | Ebenso | Ebenso |
 

@@ -10,10 +10,12 @@ import sys
 import threading
 from pathlib import Path
 
-from mibo.model.usage import KEEP_DAYS, day_of, load
+from mibo.model.usage import day_of, load
 from mibo.store.storage import atomic_write_text
 
 FILE = "tool_counts.json"
+# A week and a day.
+KEEP_DAYS = 8
 FIELDS = ("calls", "errors", "invalid", "unknown", "repeated", "seconds", "chars")
 _lock = threading.Lock()
 

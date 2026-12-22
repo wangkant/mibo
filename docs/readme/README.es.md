@@ -77,6 +77,7 @@ Todo lo demás se guarda en una sola carpeta, `~/mibo` (o la indicada con `mibo 
 | **Instalación** | Instalador | Imagen de disco | Código fuente |
 | **Sistema** | Windows 10 u 11, x64 | Apple silicon | Python 3.10–3.14 |
 | **Navegador integrado, otros programas, mascota de escritorio** | Sí | No | No |
+| **Recordatorios y tareas programadas** | Mientras Mibo se ejecuta, también en segundo plano | Mientras la ventana de Mibo está abierta | Mientras la ventana de Mibo está abierta |
 | **Lectura de páginas dinámicas y visualización de documentos** | Edge, ya instalado | Edge, Chrome o Chromium | Edge, Chrome o Chromium |
 | **Modelo** | Un proveedor compatible con OpenAI y su clave de API, o un servidor de modelos local | Igual | Igual |
 

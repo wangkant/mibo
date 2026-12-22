@@ -2418,6 +2418,7 @@
     "quit": "Quit",
     "pet": "Show desktop pet",
     "still": "Mibo is still running in the background, and the character continues to reply.",
+    "ends": "Scheduled tasks and reminders run only while Mibo is open.",
     "settings": "Settings",
     "bring": "Get a recommendation now",
     "snooze": "Do not disturb for 1 hour",
@@ -2693,7 +2694,10 @@
       "quoted": "“{title}”",
       "lines": {
         "failed": "The scheduled task “{title}” did not finish after two tries.",
-        "acted": "The scheduled task “{title}” did not finish. It had already performed actions, so it was not retried.",
+        "acted": "The scheduled task “{title}” did not finish. It may already have performed actions, so it was not retried.",
+        "outOfTime": "The run reached its time limit of {minutes} minutes.",
+        "noAnswer": "The model did not respond.",
+        "closed": "Mibo was closed during the run.",
         "limit": "This month's spending limit is reached: scheduled tasks that need the model wait until next month or a higher limit.",
         "held": "In the scheduled tasks file, {titles} could not be read or runs more often than every {minutes} minutes, so it is paused; you can change it in the chat.",
         "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the list starts empty."

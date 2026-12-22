@@ -2391,6 +2391,7 @@
     "quit": "結束",
     "pet": "顯示桌寵",
     "still": "Mibo 仍在此處執行，角色會繼續回覆訊息。",
+    "ends": "排程任務和提醒僅在 Mibo 開啟時執行。",
     "settings": "設定",
     "bring": "立即推薦",
     "snooze": "勿擾 1 小時",
@@ -2666,7 +2667,10 @@
       "quoted": "「{title}」",
       "lines": {
         "failed": "排程任務「{title}」兩次執行均未完成。",
-        "acted": "排程任務「{title}」未能完成。由於執行中已執行過操作，未重試。",
+        "acted": "排程任務「{title}」未能完成。由於執行中可能已執行過操作，未重試。",
+        "outOfTime": "本次執行已達到 {minutes} 分鐘的時間上限。",
+        "noAnswer": "模型未回應。",
+        "closed": "執行期間 Mibo 已關閉。",
         "limit": "本月用量已達到設定的上限，需要模型的排程任務暫停執行，下個月或調高上限後恢復。",
         "held": "排程任務檔案中的{titles}無法讀取或間隔短於 {minutes} 分鐘，已暫停，可在對話中修改。",
         "unreadable": "排程任務檔案無法讀取，已另存為 schedule.unreadable.json，任務清單從空白開始。"

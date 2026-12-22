@@ -206,6 +206,7 @@ class Outside:
             if ended:
                 return ended
         seen_before = await self._count(said)
+        self.acted()
         line = await self._let_out(press, ident, url, said, kind)
         if not line.startswith("[ok]"):
             return {"status": "failed", "kind": kind, "line": line}

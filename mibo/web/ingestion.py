@@ -32,9 +32,6 @@ from mibo.web.bilibili import cap_cache, format_line
 
 logger = logging.getLogger("agent")
 
-# Hard ceiling on any image the bot decodes or forwards.
-VISION_MAX_IMAGE_BYTES = env_int("VISION_MAX_IMAGE_BYTES", 5_000_000, minimum=1)
-
 # A reading of a picture takes this many tokens at most: a screenshot's or a receipt's text, whole.
 VISION_READ_TOKENS = 1500
 # A busy vision model or a dropped connection is asked again this many times, by the SDK (transport.client).
@@ -384,11 +381,18 @@ _URL_SKIP_EXT = (".zip", ".rar", ".7z", ".tar", ".gz", ".exe", ".msi", ".dmg",
                  ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
 
 
+def max_image_bytes() -> int:
+    """The most bytes a picture decoded or passed on may hold, read when used: the home's settings reach the
+    environment after this module is loaded."""
+    return env_int("VISION_MAX_IMAGE_BYTES", 5_000_000, minimum=1)
+
+
 def fetch_image_bytes(url: str) -> bytes | None:
     """The bytes of a picture the person attached, from its base64:// form; None when they are not a
-    picture within VISION_MAX_IMAGE_BYTES."""
+    picture within max_image_bytes()."""
+    most = max_image_bytes()
     encoded = url.removeprefix("base64://")
-    if len(encoded) > ((VISION_MAX_IMAGE_BYTES + 2) // 3) * 4 + 4:
+    if len(encoded) > ((most + 2) // 3) * 4 + 4:
         logger.warning("[Agent] base64 image exceeds size limit")
         return None
     try:
@@ -396,7 +400,7 @@ def fetch_image_bytes(url: str) -> bytes | None:
     except Exception as e:
         logger.debug("[Agent] base64 image decode failed: %s", e)
         return None
-    if len(data) > VISION_MAX_IMAGE_BYTES or not detect_image_mime(data):
+    if len(data) > most or not detect_image_mime(data):
         return None
     return data
 
@@ -511,9 +515,11 @@ def _image_cache_key(url: str) -> str:
 
 def _gif_first_frame_png(gif_bytes: bytes) -> bytes:
     """A GIF's first frame as PNG, or b"" so the caller falls back to OCR."""
+    most = max_image_bytes()
+
     class _BoundedBuffer(io.BytesIO):
         def write(self, data) -> int:
-            if self.tell() + len(data) > VISION_MAX_IMAGE_BYTES:
+            if self.tell() + len(data) > most:
                 raise ValueError("converted image exceeds byte limit")
             return super().write(data)
 

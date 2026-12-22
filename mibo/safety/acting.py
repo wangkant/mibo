@@ -51,6 +51,14 @@ def decide(mode: str, kind: str, area: str = "browser") -> str:
     return "ask"
 
 
+def did(workspace) -> None:
+    """Called by a gate once a step that changes something is let through, before it is done: a scheduled run that has
+    acted is not run again (panels/schedule.Board.did)."""
+    board = getattr(workspace, "schedule", None)
+    if board is not None and board.running:
+        board.did()
+
+
 class Modes:
     """The person's one mode, in the desktop folder's acting.json: {"mode": "off" | "read" | "auto"}."""
 

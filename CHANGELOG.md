@@ -46,6 +46,14 @@ It is kept in English; the README describes the app in all ten interface languag
   whose internal name read like a card number and was masked with the rest of the chat.
 - The page shown after signing in to a connector is now styled; it linked stylesheets the app does not serve.
 - The window opens in the middle of its screen and no larger than it. On a screen whose scaled size is lower than the window's own (1920 × 1080 at 150%), its lower edge, with the chat's box, lay under the taskbar.
+- The monthly spending limit and "This month" count the whole month. Only the last eight days used were kept, so from the ninth day of use the total stopped growing and the limit might never be reached. Days already dropped cannot be brought back, so the total is right from the next month on.
+- A scheduled run that already did something (wrote a file, sent through a connector, pressed a button in a page or a program) is not run again when it then fails or Mibo closes in the middle of it; before, the same act could be done twice. The chat says so, with the reason: the time limit, a model that did not respond, or Mibo having been closed.
+- A reminder is told at its time while a scheduled task runs or a long reply is under way, not after it.
+- A scheduled run may take 30 minutes instead of 10, and the time it waits for your answer is not counted.
+- A connector's tool may take up to 10 minutes without a word, and up to 30 while its server reports progress, instead of one minute; a server's `timeout` in `mcp.json` (milliseconds) is respected, and Stop ends the wait.
+- Opening Mibo while it is still starting waits for its window and brings it up, instead of opening a dead browser page or saying to try again.
+- On macOS and Linux, reminders and approval requests are shown as system notifications, and the first time you close the window with tasks scheduled, Mibo says that they run only while it is open.
+- `VISION_MAX_IMAGE_BYTES` in `settings.json` takes effect.
 - The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.
 
 ### Development

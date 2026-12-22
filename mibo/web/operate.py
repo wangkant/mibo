@@ -80,10 +80,12 @@ class Hands(Holding, PageAsks, Steps, Outside):
                  downloads: Callable[[], list[dict]] = list, mode: Callable[[], str] = lambda: "auto",
                  review: Callable[[dict], Awaitable] | None = None, kept: dict | None = None,
                  said: Callable[[], str] = lambda: "", page: Page | None = None,
-                 judge: Callable[[], ASK | None] = lambda: None):
+                 judge: Callable[[], ASK | None] = lambda: None, acted: Callable[[], None] = lambda: None):
         self.page = page or Page(tab)
         self.said = said
         self.judge = judge
+        # Told just before what was let through goes out.
+        self.acted = acted
         self.kept = {} if kept is None else kept
         self.tab = tab
         # Every card carries the step's own line of what it does.

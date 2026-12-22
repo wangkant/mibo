@@ -362,6 +362,7 @@ class Holding:
                     "line": f"[waiting] {would}; the card waits for the person's answer, so it was held back"}
         if answer and answer.get("yes"):
             self.confirmed = True
+            self.acted()
             for params, carried in mine:
                 # A bare submission the person let out took all that was typed for it.
                 for t in self.typed if carried[0].get("watch") else carried:
@@ -455,6 +456,7 @@ class Holding:
                 self._follow_until = time.monotonic() + FOLLOW_S
             else:
                 self.confirmed = True
+                self.acted()
             # A bare submission the person let out took all that was typed for it.
             for t in self.typed if first.get("watch") else carried:
                 t["out"] = True

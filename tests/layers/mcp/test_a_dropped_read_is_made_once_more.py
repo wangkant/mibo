@@ -114,14 +114,14 @@ class Closes:
     def __init__(self) -> None:
         self.closed, self.calls = asyncio.Event(), 0
 
-    async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
+    async def call_tool(self, name: str, arguments: dict, timeout: float, most: float) -> ToolResult:
         self.calls += 1
         self.closed.set()
         raise McpError("closed", "Connection closed")
 
 
 class Answers(Closes):
-    async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
+    async def call_tool(self, name: str, arguments: dict, timeout: float, most: float) -> ToolResult:
         self.calls += 1
         return ToolResult("shopping; ideas")
 
@@ -129,7 +129,7 @@ class Answers(Closes):
 class TimesOut(Closes):
     """A connection that stays open and does not answer in time."""
 
-    async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
+    async def call_tool(self, name: str, arguments: dict, timeout: float, most: float) -> ToolResult:
         self.calls += 1
         raise McpError("timeout", "60 s")
 

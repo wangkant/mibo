@@ -137,6 +137,13 @@ def worded(action: dict, result: dict) -> dict:
     return result
 
 
+def acts(payload: dict) -> bool:
+    """Whether an op's actions do more than look, wait and scroll."""
+    from mibo.desk.hands import READS  # noqa: PLC0415 start
+    return any(a.get("do") not in READS for a in (payload.get("action"), *(payload.get("actions") or ()))
+               if isinstance(a, dict))
+
+
 def serve(hands, op: str, payload: dict) -> dict:
     """One op of the loop on the Hands, on the thread that owns them."""
     if op == "look":
@@ -254,7 +261,7 @@ class Desk:
         if self.hands is not None:
             await self.end("replaced", "")
         self.conversation, self.lang = conversation, lang
-        result = await self._on(self._begin, task, program, sight, also)
+        result = self._told(await self._on(self._begin, task, program, sight, also))
         if result.get("status") == "ok":
             self.watch = asyncio.create_task(self._watch())
         return result
@@ -411,6 +418,8 @@ class Desk:
         if op == "see_allow":
             return await self._on(self._pictures, hands, payload.get("look") is True)
         if op in ("look", "picture", "act", "batch", "step", "see_look", "see_act"):
+            if op in ("act", "batch", "see_act") and acts(payload):
+                acting.did(self.workspace)
             out = await self._on(serve, hands, op, payload)
             if op == "see_look" and self.pictured is hands and hands.sight is not None:
                 hands.sight.lease = hands.sight.surface.place()
@@ -424,7 +433,14 @@ class Desk:
         if not self.turn_on(str(payload.get("conversation") or "")):
             return {"status": "unwatched", "line": "the chat turn ended"}
         self.lang = normalize(payload.get("lang")) or i18n.lang(self.workspace.config())
-        return await self._on(self._open_place if op == "place_open" else self._peek, payload)
+        return self._told(await self._on(self._open_place if op == "place_open" else self._peek, payload))
+
+    def _told(self, result: dict) -> dict:
+        """A shortcut that opened a script, a file or a page (`_launch`) has acted: on the event loop, where the schedule's
+        store is changed."""
+        if result.get("status") == "done":
+            acting.did(self.workspace)
+        return result
 
     def _open_place(self, payload: dict) -> dict:
         from mibo.desk.hands import Hands  # noqa: PLC0415 start

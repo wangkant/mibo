@@ -1130,6 +1130,8 @@ class Shell:
                                                  batch=batch)
             if outcome:
                 return outcome
+            if context["tier"] != "read" and not context.get("scratch"):
+                acting.did(self.workspace)
             # The files its reading names are kept first; what Remove-Item moved to the bin is listed as it runs.
             kept = self.checkpoints.turn(turn, conversation)
             paths, moves = checkpoint.targets(context["read"])
@@ -1322,6 +1324,8 @@ class Shell:
             mark("judged")
             if outcome:
                 return {**outcome, "took": took}
+            if job["op"] not in ("read", "list", "search") and not context.get("scratch"):
+                acting.did(self.workspace)
             kept = self.checkpoints.turn(turn, conversation)
             await asyncio.to_thread(kept.before, [job["path"]] if job["op"] == "write" else
                                     [m["to"] for m in job["moves"]] if job["op"] == "move" else [])

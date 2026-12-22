@@ -205,7 +205,7 @@ class Operating:
                               attended=self.window.attended, held=self.held, tell=tell, lang=self.lang,
                               downloads=lambda: (pane.op or {}).pop("downloads", []) if self.showing else [],
                               mode=self.modes.mode, review=self.review, kept=self.kept, page=page,
-                              judge=self.judge)
+                              judge=self.judge, acted=lambda: acting.did(self.workspace))
                 hands.read = self.seen.setdefault(tab["id"], [])
                 self.places[tab["id"]] = hands
             hands.said = lambda: words

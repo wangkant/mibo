@@ -2426,6 +2426,7 @@
     "quit": "Beenden",
     "pet": "Desktop-Haustier anzeigen",
     "still": "Mibo läuft im Hintergrund weiter, und die Figur antwortet weiterhin.",
+    "ends": "Geplante Aufgaben und Erinnerungen werden nur ausgeführt, solange Mibo geöffnet ist.",
     "settings": "Einstellungen",
     "bring": "Jetzt eine Empfehlung erhalten",
     "snooze": "1 Stunde nicht stören",
@@ -2702,7 +2703,10 @@
       "quoted": "„{title}“",
       "lines": {
         "failed": "Die geplante Aufgabe „{title}“ wurde nach zwei Versuchen nicht abgeschlossen.",
-        "acted": "Die geplante Aufgabe „{title}“ wurde nicht abgeschlossen. Da sie bereits Aktionen ausgeführt hatte, wurde sie nicht wiederholt.",
+        "acted": "Die geplante Aufgabe „{title}“ wurde nicht abgeschlossen. Da sie möglicherweise bereits Aktionen ausgeführt hatte, wurde sie nicht wiederholt.",
+        "outOfTime": "Die Ausführung hat das Zeitlimit von {minutes} Minuten erreicht.",
+        "noAnswer": "Das Modell hat nicht geantwortet.",
+        "closed": "Mibo wurde während der Ausführung geschlossen.",
         "limit": "Das Ausgabenlimit dieses Monats ist erreicht: Geplante Aufgaben, die das Modell benötigen, pausieren bis zum nächsten Monat oder bis zu einem höheren Limit.",
         "held": "In der Datei der geplanten Aufgaben konnte {titles} nicht gelesen werden oder wird häufiger als alle {minutes} Minuten ausgeführt; die Aufgabe ist daher pausiert, und Sie können sie im Chat ändern.",
         "unreadable": "Die Datei der geplanten Aufgaben konnte nicht gelesen werden; sie wurde als schedule.unreadable.json gesichert, und die Liste beginnt leer."

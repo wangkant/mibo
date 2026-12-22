@@ -2434,6 +2434,7 @@
     "quit": "Sair",
     "pet": "Mostrar o mascote de área de trabalho",
     "still": "O Mibo continua em execução em segundo plano, e o personagem continua respondendo.",
+    "ends": "As tarefas agendadas e os lembretes só são executados enquanto o Mibo está aberto.",
     "settings": "Configurações",
     "bring": "Obter uma recomendação agora",
     "snooze": "Não perturbe por 1 hora",
@@ -2710,7 +2711,10 @@
       "quoted": "“{title}”",
       "lines": {
         "failed": "A tarefa agendada “{title}” não foi concluída após duas tentativas.",
-        "acted": "A tarefa agendada “{title}” não foi concluída. Como já havia realizado ações, não foi repetida.",
+        "acted": "A tarefa agendada “{title}” não foi concluída. Como pode já ter realizado ações, não foi repetida.",
+        "outOfTime": "A execução atingiu o limite de {minutes} minutos.",
+        "noAnswer": "O modelo não respondeu.",
+        "closed": "O Mibo foi fechado durante a execução.",
         "limit": "O limite de gastos deste mês foi atingido: as tarefas agendadas que precisam do modelo ficam pausadas até o próximo mês ou até que o limite seja aumentado.",
         "held": "No arquivo de tarefas agendadas, {titles} não pôde ser lido ou é executado com mais frequência do que a cada {minutes} minutos, por isso está pausado; você pode alterá-lo no chat.",
         "unreadable": "Não foi possível ler o arquivo de tarefas agendadas; ele foi guardado como schedule.unreadable.json e a lista começa vazia."

@@ -29,11 +29,10 @@ print({MARK!r} + json.dumps({{"code": code, "loaded": loaded, "opened": opened}}
 def test_a_second_start_hands_over_without_loading_the_app(tmp_path: Path) -> None:
     url = "http://127.0.0.1:4321/#token=abc"
     info = tmp_path / "runtime" / "desktop" / "welcome.json"
-    info.parent.mkdir(parents=True)
-    info.write_text(json.dumps({"url": url}), encoding="utf-8")
     # The first start's lock, held from this process as the running app holds it.
     lock = running.take(tmp_path, restart=False)
     assert lock is not None
+    info.write_text(json.dumps({"url": url}), encoding="utf-8")
     # PAGE_PORT is read only by the app (welcome._page_port): a start that wrongly got the lock refuses at once
     # instead of serving until the timeout.
     env = {**os.environ, "AGENT_HOME": str(tmp_path), "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8",

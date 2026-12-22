@@ -8,10 +8,11 @@ import threading
 from pathlib import Path
 
 import pytest
+from harness.wait import until
 from harness.window import stand_in_webview
 
 from mibo.window import app as window
-from mibo.window import native, winforms
+from mibo.window import native, notifier, winforms
 
 
 @pytest.fixture
@@ -71,6 +72,39 @@ def test_a_second_start_restores_only_a_minimized_window(webview, tmp_path) -> N
     app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
     assert app.run() is True
     assert webview.window.calls == ["show", "restore", "show", "show"], "a maximized window stays maximized"
+
+
+def test_a_second_start_while_the_window_opens_waits_and_brings_up_one_started_for_the_background(
+        webview, tmp_path) -> None:
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, start_hidden=True)
+    hidden, brought = [], []
+    app.hide = lambda: hidden.append(True)
+    asking = threading.Thread(target=lambda: brought.append(app.bring()))
+
+    def person(shown) -> None:
+        asking.join(5)
+        shown.press_close()
+    webview.person = person
+    create = webview.create_window
+
+    def creating(*args, **options):
+        # Asked for before there is a window at all.
+        asking.start()
+        asking.join(0.05)
+        assert brought == []
+        return create(*args, **options)
+    webview.create_window = creating
+    assert app.run() is True
+    assert brought == [True] and hidden == [] and webview.window.calls == ["restore", "show"]
+
+
+def test_a_second_start_learns_that_no_window_came(webview, tmp_path) -> None:
+    def start(func, **options):
+        raise RuntimeError("no display")
+
+    webview.start = start
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    assert app.run() is False and app.bring() is False
 
 
 def test_asked_to_close_before_it_exists_it_closes_once_it_does(webview, tmp_path) -> None:
@@ -174,6 +208,49 @@ def test_closing_goes_to_the_background_icon_when_there_is_one(webview, tmp_path
     app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, background=lambda: keep["on"])
     assert app.run() is True
     assert outcomes == [False, 1, True], "hidden while the switch is on, closed once it is off"
+
+
+# -- with no notification-area icon (macOS, Linux) --------------------------------
+
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_a_reminder_and_what_closing_ends_are_told_by_the_systems_own_notification(
+        webview, tmp_path, monkeypatch, system) -> None:
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr(notifier.shutil, "which", lambda name: f"/usr/bin/{name}")
+    ran, shown_by = [], []
+
+    def run(argv, **options) -> None:
+        shown_by.append(threading.current_thread())
+        ran.append((argv, options.get("shell")))
+    monkeypatch.setattr(notifier.subprocess, "run", run)
+    text = "-e do shell script\n\"take the pill\"; $(id)"
+
+    def person(shown) -> None:
+        app.notify(text)
+        shown.press_close()
+    webview.person = person
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path, parting=lambda: "Only while Mibo is open.")
+    assert app.run() is True
+    until(lambda: len(ran) == 2, 5, 0.01, "both notifications")
+    said = {argv[-1]: argv for argv, _shell in ran}
+    assert set(said) == {'-e do shell script "take the pill"; $(id)', "Only while Mibo is open."}
+    for argv, shell in ran:
+        assert not shell and argv[-2] == "Mibo"
+        # The words come after the point where the program stops reading options, and are in no script.
+        if system == "darwin":
+            assert argv[0] == "osascript" and argv[1:-2:2] == ["-e"] * 3 and not any("pill" in part for part in argv[:-1])
+        else:
+            assert argv[0] == "notify-send" and argv[-3] == "--"
+    assert all(thread is not threading.main_thread() for thread in shown_by)
+
+
+def test_with_no_notifier_or_nothing_that_ends_nothing_is_run(webview, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(notifier.shutil, "which", lambda name: None)
+    monkeypatch.setattr(notifier.subprocess, "run", lambda argv, **options: pytest.fail(str(argv)))
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    webview.person = lambda shown: (app.notify("x"), shown.press_close())
+    assert app.run() is True and notifier.command("Mibo", "x") == []
 
 
 # -- the title bar the page draws on Windows --------------------------------------

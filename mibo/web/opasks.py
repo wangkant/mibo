@@ -135,6 +135,9 @@ class PageAsks:
                     "line": f"{result.get('line', '')}\n[declined] the page asked {said}; the person "
                             f"{'said no' if answer else 'did not answer'}, so it was answered Cancel".strip()}
         self._again = (asked["type"], asked["words"])
+        if asked["type"] != "beforeunload":
+            # What the step now sends is not held (opoutside.Outside), so no later gate tells of it.
+            self.acted()
         try:
             again = await self._act(action)
         finally:
@@ -180,6 +183,7 @@ class PageAsks:
                             f"{'did not answer' if answer is None else 'gave none'}, so nothing was chosen"}
         files = files if many else files[:1]
         before = await self._seen(None)
+        self.acted()
         await self.page.cdp("DOM.setFileInputFiles", files=files, backendNodeId=ident)
         await asyncio.sleep(HEAR_S)
         self.confirmed = True

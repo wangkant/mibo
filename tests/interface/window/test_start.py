@@ -6,6 +6,7 @@ import json
 import re
 import sys
 import threading
+import time
 import types
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from mibo import home as homes
 from mibo.app import running, welcome
 from mibo.store.appfiles import page_info
 from mibo.store.storage import FileLock
+from mibo.text import i18n
 from mibo.window import app as window
 from mibo.window import autostart
 
@@ -102,7 +104,7 @@ def test_the_window_hides_instead_of_closing_only_when_the_person_chose_that(sta
     assert options["background"]() is False and options["start_hidden"] is False
     welcome.save_app_settings(started.home, background=True)
     assert options["background"]() is True, "read at the moment of closing, not at start"
-    assert set(options["words"]()) == {"open", "quit", "pet", "still", "settings", "bring", "snooze", "unsnooze",
+    assert set(options["words"]()) == {"open", "quit", "pet", "still", "settings", "bring", "snooze", "unsnooze", "ends",
                                        "characters", "hide"}
     made = fake_window(monkeypatch, lambda fake: True)
     welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=True)
@@ -137,12 +139,11 @@ def test_a_second_start_asks_the_first_for_its_window(monkeypatch) -> None:
 
 
 def _held_start(home: Path, url: str = ""):
-    """The lock a running mibo holds, with the link it left."""
-    info = home / "runtime" / "desktop" / "welcome.json"
-    info.parent.mkdir(parents=True, exist_ok=True)
+    """The lock a running mibo holds, with the link it wrote."""
+    lock = running.take(home, restart=False)
     if url:
-        info.write_text(json.dumps({"url": url}), encoding="utf-8")
-    return running.take(home, restart=False)
+        page_info(home).write_text(json.dumps({"url": url}), encoding="utf-8")
+    return lock
 
 
 # The command's entry, which decides before the app loads, and the app's own, which tools call.
@@ -178,6 +179,7 @@ def test_started_without_a_terminal_it_logs_and_says_refusals_in_a_dialog(tmp_pa
     earlier.write_text("what the running one logged\n", encoding="utf-8")
     said: list[str] = []
     monkeypatch.setattr(window, "alert", said.append)
+    monkeypatch.setattr(running, "STARTING_S", 0.1)
     # pythonw leaves both streams unset.
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
@@ -191,6 +193,57 @@ def test_started_without_a_terminal_it_logs_and_says_refusals_in_a_dialog(tmp_pa
     assert len(said) == 1 and said[0] in earlier.read_text(encoding="utf-8")
     assert earlier.read_text(encoding="utf-8").startswith("what the running one logged"), \
         "its log is not this start's to empty"
+
+
+@ENTRIES
+def test_a_start_while_the_first_is_still_opening_waits_for_its_page_and_brings_its_window(
+        tmp_path, monkeypatch, capsys, entry) -> None:
+    monkeypatch.setenv("AGENT_HOME", str(tmp_path))
+    info = page_info(tmp_path)
+    info.parent.mkdir(parents=True)
+    # What a run that was killed left behind: nothing listens there.
+    info.write_text(json.dumps({"url": "http://127.0.0.1:59999/#token=old"}), encoding="utf-8")
+    lock = running.take(tmp_path, restart=False)
+    url = "http://127.0.0.1:4321/#token=abc"
+    raised: list[str] = []
+    monkeypatch.setattr(running, "_raise_window", lambda link: raised.append(link) or True)
+    opened: list[str] = []
+    monkeypatch.setattr(running.webbrowser, "open", opened.append)
+    looks = []
+
+    def step(seconds: float) -> None:
+        # The first start's page comes up at the second start's third look.
+        looks.append(seconds)
+        if len(looks) == 3:
+            info.write_text(json.dumps({"url": url}), encoding="utf-8")
+    monkeypatch.setattr(running, "time", types.SimpleNamespace(sleep=step, monotonic=time.monotonic))
+    try:
+        assert entry([]) == 0
+    finally:
+        lock.release()
+    assert raised == [url] and opened == [] and len(looks) == 3
+    assert capsys.readouterr().out.strip() == url
+
+
+def test_a_start_that_waits_for_one_that_gives_up_takes_the_home_itself(tmp_path, monkeypatch) -> None:
+    lock = running.take(tmp_path, restart=False)
+    monkeypatch.setattr(running, "time", types.SimpleNamespace(sleep=lambda seconds: lock.release(),
+                                                               monotonic=time.monotonic))
+    mine = running.take_or_wait(tmp_path, restart=False)
+    assert mine is not None
+    mine.release()
+
+
+def test_closing_says_once_that_tasks_run_only_while_the_app_is_open_and_only_when_some_are_on(
+        started, monkeypatch) -> None:
+    made = fake_window(monkeypatch, lambda fake: True)
+    desktop = started.home / "runtime" / "desktop"
+    welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", desktop)
+    parting = made[0].options["parting"]
+    assert parting() == ""
+    started.app.state.schedule.make({"title": "Water", "kind": "remind", "request": "Drink water",
+                                     "rule": {"repeat": "daily", "time": "08:00"}}, "settings", time.time())
+    assert parting() == i18n.t("tray.ends", "zh") and parting() == ""
 
 
 def test_a_first_start_takes_the_lock_once_and_the_app_keeps_it(tmp_path, monkeypatch, capsys) -> None:

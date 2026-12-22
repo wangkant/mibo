@@ -1,14 +1,15 @@
-"""The scheduled tasks panel: the store, the loop that runs what is due one at a time, oldest first, and the routes.
-A reminder is said in the main chat without a model; a task or watch is a turn of the character there, marked as a run
-nobody watches. A due time is pending until its words are in the chat, so one the app closed on is taken up at the next
-start and nothing is said twice. A failed run that has not acted is tried once more RETRY_S later; model runs stop at
-the monthly spending limit (model/spend.py)."""
+"""The scheduled tasks panel: the store, the loop that takes up what is due, and the routes. A reminder is told at its
+time and said in the main chat without a model; a task or watch is a turn of the character there, one at a time, oldest
+first, marked as a run nobody watches. A due time is pending until its words are in the chat, so one the app closed on
+is taken up at the next start and nothing is said twice. A failed run that has not acted is tried once more RETRY_S
+later; model runs stop at the monthly spending limit (model/spend.py)."""
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import copy
 import traceback
+from collections.abc import Coroutine
 from datetime import datetime
 
 from fastapi import Request
@@ -18,7 +19,7 @@ from mibo import guards
 from mibo.engine import schedule as sd
 from mibo.engine.schedule_tool import recent, standing
 from mibo.feed import life
-from mibo.model import spend, usage
+from mibo.model import spend, turns, usage
 from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import acting, crossing
 from mibo.safety.cardwait import Card
@@ -32,8 +33,8 @@ ERRORS: frozenset[str] = frozenset({
     "schedule_too_many", "schedule_day_full", "schedule_gone", "schedule_in_run"})
 # The longest the loop sleeps between looks.
 TICK_S = 30
-# Seconds a run may take: a task may read several pages.
-RUN_S = 600
+# The longest a run may take, by which the engine ends its own work too.
+RUN_S = turns.RUN_S
 # The chats whose used ask the store keeps (`tool`), the latest.
 USED_CHATS = 20
 _PROBLEMS = {"past": "schedule_past", "too_often": "schedule_too_often", "none": "schedule_no_time"}
@@ -90,6 +91,10 @@ RUN_RULES = {
 }
 
 
+class NoAnswer(RuntimeError):
+    """The run's model did not answer."""
+
+
 class Board:
     def __init__(self, workspace):
         self.ws = workspace
@@ -97,6 +102,9 @@ class Board:
         self.wake = asyncio.Event()
         # The task whose run is under way: its turn may not make or change tasks.
         self.running: str | None = None
+        # The model run the loop started, with its wait for the chat, and the lines waiting for the chat (`_aside`).
+        self.work: asyncio.Task | None = None
+        self.lines: set[asyncio.Task] = set()
         # The run's acts the scope decided (`standing`): {"inside", "site", "kind", "to"}, said after the run.
         self.acted: list[dict] = []
         # The questions the run under way would have asked, held for the person as proposals (cardwait.Card.ask).
@@ -491,6 +499,14 @@ class Board:
                                "to": " ".join(map(str, action.get("target") or []))})
         return verdict
 
+    def did(self) -> None:
+        """A step of the run under way was let through and is about to be done (acting.did): kept with its pending
+        time first, so that neither a failure nor the app closing runs the task again (`_failed`, `recover`)."""
+        pending = (self._store().get(self.running) or {}).get("running")
+        if pending is not None and not pending.get("acted"):
+            pending["acted"] = True
+            self._save()
+
     def _acted_line(self, task: dict) -> str:
         """After a run, what the scope let through and what it stopped: where, the act as the reviewer read it (none
         when code stopped it first) and to whom; "" for none."""
@@ -510,6 +526,9 @@ class Board:
         texts = [e for e in entries if e.get("text")]
         if notes and texts:
             texts[-1]["schedule"] = notes
+
+    def active(self) -> bool:
+        return any(task["active"] for task in self._store().tasks)
 
     # ---- the list (GET /api/schedule)
 
@@ -538,8 +557,9 @@ class Board:
     def recover(self, now: float) -> list[tuple[dict, dict]]:
         """A due time the app closed on while it was pending (`run`). Its words already in the chat (a message marked
         with its task and due time), it is recorded as done and never said twice; else a reminder is said again now
-        and a model run runs again now as its retry. A run closed in the middle of that retry too is recorded as
-        failed and waits for its next time, once its line is in the chat: (task, run) of each, for `loop`."""
+        and a model run runs again now as its retry. A run closed in the middle of that retry too, or one that had
+        acted (`did`), is recorded as failed and waits for its next time, once its line is in the chat: (task, run) of
+        each, for `loop`."""
         changed, lost = False, []
         for task in self._store().tasks:
             running = task.get("running")
@@ -555,7 +575,7 @@ class Board:
                                     "state": "failed" if any(m["task"].get("failed") for m in said) else "done",
                                     "text": "\n".join(m.get("text") or "" for m in said)[:140], "tokens": 0,
                                     "cost": None})
-            elif task["kind"] != "remind" and running.get("tries", 0) >= 1:
+            elif task["kind"] != "remind" and (running.get("tries", 0) >= 1 or running.get("acted")):
                 lost.append((task, {"at": now, "due": running["due"], "late": True, "missed": 0, "by": "time",
                                     "state": "failed", "text": "closed", "tokens": 0, "cost": None}))
                 continue
@@ -612,9 +632,13 @@ class Board:
         store.data["zone"] = name
         self._save()
 
+    def _open(self) -> list[dict]:
+        """The tasks the loop may take up: while a model run is under way, the reminders alone."""
+        return [t for t in self._store().tasks if self.work is None or t["kind"] == "remind"]
+
     def _due(self, now: float) -> dict | None:
         ready = []
-        for task in self._store().tasks:
+        for task in self._open():
             if task.get("now"):
                 ready.append((0, task))
             elif task.get("retry") and task["retry"]["at"] <= now:
@@ -624,7 +648,7 @@ class Board:
         return min(ready, key=lambda r: r[0])[1] if ready else None
 
     def _wait(self, now: float) -> float:
-        times = [t["retry"]["at"] if t.get("retry") else t["next"] for t in self._store().tasks
+        times = [t["retry"]["at"] if t.get("retry") else t["next"] for t in self._open()
                  if t.get("retry") or (t["active"] and t.get("next"))]
         return max(0.2, min([TICK_S, *(at - now for at in times)]))
 
@@ -689,7 +713,9 @@ class Board:
         task's record, the time no longer pending: closed between the two, `recover` finds its words in the chat."""
         if entries:
             self._write(entries)
-        task.pop("running", None)
+        # A reminder that came again while this line waited keeps its own pending time.
+        if (task.get("running") or {}).get("due") == run["due"]:
+            task.pop("running")
         self._record(task, run)
         self._save()
 
@@ -704,16 +730,25 @@ class Board:
     async def _turn(self, task: dict, text: str) -> tuple[list, dict]:
         """The run as a turn of the character in the main chat, the chat's lock held; its reply items and
         its model use."""
-        items = await asyncio.wait_for(self.ws.character.reply(
-            self.ws._main.conversation, [{"type": "text", "text": text}],
+        character, conversation = self.ws.character, self.ws._main.conversation
+        away = getattr(character, "away", lambda conversation: 0.0)
+        reply = asyncio.ensure_future(character.reply(
+            conversation, [{"type": "text", "text": text}],
             run={"id": task["id"], "kind": task["kind"], "acts": task.get("acts") or [],
                  "words": f"{task['request']} {task['condition']}",
                  # The scope they said yes to, as the reviewer is told it (review.decide).
                  "scope": _scope_text(task["scope"]) if task.get("scope") else "",
-                 "area": (task.get("scope") or {}).get("area", "")}), RUN_S)
+                 "area": (task.get("scope") or {}).get("area", "")}))
+        try:
+            items = await turns.within(reply, lambda: RUN_S + away(conversation))
+        finally:
+            # Past its time or the app closing, the chat is let go only once the reply has ended.
+            await asyncio.wait({reply})
         spent = next((i.get("spent") for i in items if i.get("type") == "spent"), None) or {}
+        if any(i.get("fault") for i in items):
+            raise RuntimeError("the run failed in the app")
         if any(i.get("reason") == "excuse" for i in items):
-            raise RuntimeError("the model did not answer")
+            raise NoAnswer
         return [i for i in items if i.get("type") != "spent"], spent
 
     def _due_time(self, task: dict, retry: dict | None, by_hand: bool, now: float, tz) -> tuple[float, dict]:
@@ -728,6 +763,17 @@ class Board:
         if task["next"] is None:
             task["active"] = False
         return due, ({"missed": count - 1} if count > 1 else {}) | ({} if exact else {"missedMore": True})
+
+    def _taken(self, task: dict, now: float) -> tuple[dict, dict, dict, object]:
+        """A due time taken up: its run's record, the times missed before it, what a retry kept ({} for none) and the
+        zone."""
+        _name, tz = self.zone(now)
+        retry = task.pop("retry", None)
+        by_hand = task.pop("now", False)
+        due, missed = self._due_time(task, retry, by_hand, now, tz)
+        run = {"at": now, "due": due, "late": now - due > sd.LATE_S, "missed": 0, **missed,
+               "by": "hand" if by_hand else "time"}
+        return run, missed, retry or {}, tz
 
     async def _over_limit(self, task: dict, run: dict, now: float, due: float, late: bool, missed: dict) -> bool:
         """The monthly spending limit is reached: the run is recorded as stopped, said once a month, and kept as said
@@ -755,45 +801,32 @@ class Board:
         Called with the chat's lock held."""
         self._after_run(task, tz)
         # A run that already acted is not tried again: the act would be done twice.
-        again = tries < 1 and not self.acted
+        again = tries < 1 and not task["running"].get("acted") and not any(r["inside"] for r in self.acted)
         run.update(state="retry" if again else "failed", text=type(error).__name__, tokens=0, cost=None)
         if again:
             task["retry"] = {"at": life.clock() + sd.RETRY_S, "due": due, "tries": tries + 1}
             self._deliver(task, run, [])
             return
         line = " ".join(filter(None, [self._said("failed" if tries else "acted", title=task["title"]),
-                                      self._acted_line(task)]))
+                                      self._why(error), self._acted_line(task)]))
         self._deliver(task, run, [{"role": "assistant", "text": line,
                                    "task": self._mark(task, due, late, missed, failed=True, quote=True)}])
         self._tell(line)
 
+    def _why(self, error: Exception) -> str:
+        """Why a run failed, in the page's words; "" for a fault of the app's own, which its log holds."""
+        if isinstance(error, turns.OutOfTime):
+            return self._said("outOfTime", minutes=RUN_S // 60)
+        return self._said("noAnswer") if isinstance(error, NoAnswer) else ""
+
     async def run(self, task: dict, now: float) -> None:
         """One due task, start to end. Its due time is kept as pending (`running`, with the task's next time moved on)
         before anything else, and is done only once what it says is in the chat (`_deliver`)."""
-        _name, tz = self.zone(now)
-        retry = task.pop("retry", None)
-        by_hand = task.pop("now", False)
-        due, missed = self._due_time(task, retry, by_hand, now, tz)
-        late = now - due > sd.LATE_S
-        run = {"at": now, "due": due, "late": late, "missed": 0, **missed, "by": "hand" if by_hand else "time"}
-        tries = (retry or {}).get("tries", 0)
         if task["kind"] == "remind":
-            # Kept as told before it is: closed while its line waits for the chat, the next start says the line
-            # and tells nothing a second time (`recover`).
-            told = bool((retry or {}).get("told"))
-            task["running"] = {**run, "tries": tries, "told": True}
-            self._save()
-            run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
-            # Told at its time, whoever holds the chat; a pet or a notification that fails does not keep the line
-            # from the chat.
-            if not told:
-                with contextlib.suppress(Exception):
-                    self._tell(task["request"])
-            # The person's turn may hold the chat a while: the line waits for it, pending.
-            async with self.ws._chat_lock:
-                self._deliver(task, run, [{"role": "assistant", "text": task["request"],
-                                           "task": self._mark(task, due, late, missed, quote=True)}])
+            await self._remind(task, now)
             return
+        run, missed, retry, tz = self._taken(task, now)
+        due, late, tries = run["due"], run["late"], retry.get("tries", 0)
         if await self._over_limit(task, run, now, due, late, missed):
             return
         task["running"] = {**run, "tries": tries}
@@ -811,6 +844,26 @@ class Board:
                 self.running = None
             self._after_run(task, tz)
             await self._kept(task, run, items, spent, due, late, missed)
+
+    def _remind(self, task: dict, now: float) -> Coroutine:
+        """A due reminder told at once, whoever holds the chat; what is returned writes its line once the chat is
+        free, its due time pending till then."""
+        run, missed, retry, _tz = self._taken(task, now)
+        # Kept as told before it is: closed while its line waits for the chat, the next start says the line
+        # and tells nothing a second time (`recover`).
+        task["running"] = {**run, "tries": retry.get("tries", 0), "told": True}
+        self._save()
+        run.update(state="done", text=task["request"][:140], tokens=0, cost=0.0)
+        # A pet or a notification that fails does not keep the line from the chat.
+        if not retry.get("told"):
+            with contextlib.suppress(Exception):
+                self._tell(task["request"])
+        return self._once_free(task, run, {"role": "assistant", "text": task["request"],
+                                      "task": self._mark(task, run["due"], run["late"], missed, quote=True)})
+
+    async def _once_free(self, task: dict, run: dict, entry: dict) -> None:
+        async with self.ws._chat_lock:
+            self._deliver(task, run, [entry])
 
     async def _kept(self, task: dict, run: dict, items: list, spent: dict, due: float, late: bool,
                     missed: dict) -> None:
@@ -846,7 +899,47 @@ class Board:
         self._deliver(task, run, entries)
         self._tell(words or acted or task["title"])
 
+    async def _work(self, task: dict, now: float) -> None:
+        """A model run beside the loop, one at a time, so that reminders are told on time meanwhile."""
+        try:
+            await self.run(task, now)
+        except Exception:
+            traceback.print_exc()
+            # What failed before the run kept its time as pending is due again at once.
+            await asyncio.sleep(TICK_S)
+        finally:
+            self.work = None
+            self.wake.set()
+
+    def _aside(self, line: Coroutine) -> None:
+        """A line written once the chat is free, which the loop does not wait for."""
+        async def written() -> None:
+            try:
+                await line
+            except Exception:
+                traceback.print_exc()
+        waiting = asyncio.create_task(written())
+        self.lines.add(waiting)
+        waiting.add_done_callback(self.lines.discard)
+
+    async def _lost(self, task: dict, run: dict) -> None:
+        """The line of a run the app closed on and that is not run again (`recover`)."""
+        acted = (task.get("running") or {}).get("acted")
+        line = f"{self._said('acted' if acted else 'failed', title=task['title'])} {self._said('closed')}"
+        await self._once_free(task, run, {"role": "assistant", "text": line,
+                                     "task": self._mark(task, run["due"], False, {}, failed=True)})
+        self._tell(line)
+
     async def loop(self) -> None:
+        try:
+            await self._loop()
+        finally:
+            left = [task for task in (self.work, *self.lines) if task is not None]
+            for task in left:
+                task.cancel()
+            await asyncio.gather(*left, return_exceptions=True)
+
+    async def _loop(self) -> None:
         lang = self.ui()
         lost = self.recover(life.clock())
         self.seen = float(self._store().data.get("seen") or 0)
@@ -856,13 +949,9 @@ class Board:
         lines = ([self._said("unreadable")] if self.store.broken else []) + \
             ([self._said("held", titles=titles, minutes=sd.FLOOR_MIN)] if self.held else [])
         for line in lines:
-            await self._say([{"role": "assistant", "text": line, "task": {"title": "", "notice": True}}], line)
+            self._aside(self._say([{"role": "assistant", "text": line, "task": {"title": "", "notice": True}}], line))
         for task, run in lost:
-            line = self._said("failed", title=task["title"])
-            async with self.ws._chat_lock:
-                self._deliver(task, run, [{"role": "assistant", "text": line,
-                                           "task": self._mark(task, run["due"], False, {}, failed=True)}])
-            self._tell(line)
+            self._aside(self._lost(task, run))
         while not self.ws.closed:
             try:
                 now = life.clock()
@@ -870,7 +959,10 @@ class Board:
                 self._rezone(now)
                 task = self._due(now)
                 if task is not None:
-                    await self.run(task, now)
+                    if task["kind"] == "remind":
+                        self._aside(self._remind(task, now))
+                    else:
+                        self.work = asyncio.create_task(self._work(task, now))
                     continue
                 wait = self._wait(now)
             except Exception:

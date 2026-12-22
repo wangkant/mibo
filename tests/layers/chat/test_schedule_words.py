@@ -34,7 +34,7 @@ def board(tmp_path, settings: dict) -> Board:
     (place / "chat-doing.json").write_text(json.dumps({"conversation": "c1", "turn": "t1"}), encoding="utf-8")
     main = SimpleNamespace(conversation="main", history=[])
     main.append = main.history.extend
-    made = Board(SimpleNamespace(home=tmp_path, _runtime=lambda: tmp_path, config=lambda: settings, closed=True,
+    made = Board(SimpleNamespace(home=tmp_path, _runtime=lambda: tmp_path, config=lambda: settings, closed=False,
                                  _chat_lock=asyncio.Lock(), _main=main, _save_chat=lambda chat: None, said=[],
                                  question_said=lambda conversation, entry: None,
                                  answer_said=lambda ident, state, line="", pending=False: None))
@@ -88,5 +88,11 @@ def test_tasks_paused_at_start_are_named_each_in_the_interfaces_quotes_and_list(
     (tmp_path / "desktop").mkdir()
     (tmp_path / "desktop" / sd.FILE).write_text(json.dumps({"tasks": edited}), encoding="utf-8")
     made = board(tmp_path, settings)
-    asyncio.run(made.loop())
+
+    async def started() -> None:
+        looping = asyncio.create_task(made.loop())
+        await until_async(lambda: made.ws._main.history, step=0.01, what="the line")
+        looping.cancel()
+        await asyncio.gather(looping, return_exceptions=True)
+    asyncio.run(started())
     assert [m["text"] for m in made.ws._main.history] == [line]

@@ -2434,6 +2434,7 @@
     "quit": "Quitter",
     "pet": "Afficher le compagnon de bureau",
     "still": "Mibo continue de s'exécuter en arrière-plan, et le personnage continue de répondre.",
+    "ends": "Les tâches planifiées et les rappels ne s'exécutent que lorsque Mibo est ouvert.",
     "settings": "Paramètres",
     "bring": "Obtenir une recommandation maintenant",
     "snooze": "Ne pas déranger pendant 1 heure",
@@ -2710,7 +2711,10 @@
       "quoted": "« {title} »",
       "lines": {
         "failed": "La tâche planifiée « {title} » n'a pas abouti après deux essais.",
-        "acted": "La tâche planifiée « {title} » n'a pas abouti. Des actions ayant déjà été effectuées, elle n'a pas été relancée.",
+        "acted": "La tâche planifiée « {title} » n'a pas abouti. Des actions ayant pu être déjà effectuées, elle n'a pas été relancée.",
+        "outOfTime": "L'exécution a atteint la limite de {minutes} minutes.",
+        "noAnswer": "Le modèle n'a pas répondu.",
+        "closed": "Mibo a été fermé pendant l'exécution.",
         "limit": "La limite de dépenses de ce mois est atteinte : les tâches planifiées qui utilisent le modèle sont suspendues jusqu'au mois prochain ou jusqu'au relèvement de la limite.",
         "held": "Dans le fichier des tâches planifiées, {titles} n'a pas pu être lu ou s'exécute plus souvent que toutes les {minutes} minutes ; la tâche est donc suspendue et vous pouvez la modifier dans le chat.",
         "unreadable": "Le fichier des tâches planifiées n'a pas pu être lu ; il a été conservé sous le nom schedule.unreadable.json et la liste repart de zéro."

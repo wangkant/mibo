@@ -2434,6 +2434,7 @@
     "quit": "Salir",
     "pet": "Mostrar la mascota de escritorio",
     "still": "Mibo sigue ejecutándose en segundo plano y el personaje continúa respondiendo.",
+    "ends": "Las tareas programadas y los recordatorios solo se ejecutan mientras Mibo está abierto.",
     "settings": "Configuración",
     "bring": "Obtener una recomendación ahora",
     "snooze": "No molestar durante 1 hora",
@@ -2710,7 +2711,10 @@
       "quoted": "«{title}»",
       "lines": {
         "failed": "La tarea programada «{title}» no se completó tras dos intentos.",
-        "acted": "La tarea programada «{title}» no se completó. Ya había realizado acciones, por lo que no se reintentó.",
+        "acted": "La tarea programada «{title}» no se completó. Es posible que ya hubiera realizado acciones, por lo que no se reintentó.",
+        "outOfTime": "La ejecución alcanzó el límite de {minutes} minutos.",
+        "noAnswer": "El modelo no respondió.",
+        "closed": "Mibo se cerró durante la ejecución.",
         "limit": "Se alcanzó el límite de gasto de este mes: las tareas programadas que necesitan el modelo quedan en pausa hasta el mes próximo o hasta que se aumente el límite.",
         "held": "En el archivo de tareas programadas, {titles} no se pudo leer o se ejecuta con más frecuencia que cada {minutes} minutos, por lo que está en pausa; puede modificarla en el chat.",
         "unreadable": "No se pudo leer el archivo de tareas programadas; se guardó como schedule.unreadable.json y la lista empieza vacía."

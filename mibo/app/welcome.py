@@ -339,6 +339,13 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         # The pet's menu chooses a whole character, as the app's pickers do.
         look.choose_figure(workspace, key)
 
+    def parting() -> str:
+        # Closing ends the schedules where the app cannot stay in the background: said the first time.
+        if app_settings(desktop).get("endsTold") or not app.state.schedule.active():
+            return ""
+        save_app_settings(desktop, endsTold=True)
+        return words()["ends"]
+
     window = appwindow.AppWindow(
         url, storage=desktop / "webview", words=words,
         background=lambda: bool(app_settings(desktop).get("background")),
@@ -350,7 +357,7 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         # (panels/browser.py), where a find's reading is timed: the library knows a find by its address.
         links=lambda: app_settings(desktop).get("links", "app"),
         find=lambda address: getattr(workspace.library().get(item_id(address)), "id", ""),
-        address=lambda ident: getattr(workspace.library().get(ident), "url", ""))
+        address=lambda ident: getattr(workspace.library().get(ident), "url", ""), parting=parting)
     # The window's pages are told of a chat or a figure that changed, or of something found, and need not keep asking.
     workspace.chat_changed = lambda: window.chats_changed()
     workspace.figure_changed = lambda: window.refigure()
@@ -382,7 +389,7 @@ def _serve_in_window(app: FastAPI, server, sockets: list, url: str, desktop: Pat
             window.close()
 
     app.state.shutdown = stop
-    app.state.show = window.show
+    app.state.show = window.bring
     serving = threading.Thread(target=serve, name="mibo-page")
     serving.start()
     try:
@@ -426,7 +433,7 @@ def _start(args: argparse.Namespace, home: Path, refuse: Callable[[str], int], l
     info = page_info(home)
     lang = i18n.lang()
     if lock is None:
-        lock = running.take(home, args.restart)
+        lock = running.take_or_wait(home, args.restart)
     if lock is None:
         return running.show(args, info, refuse, lang)
     if log:

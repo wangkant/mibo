@@ -35,6 +35,8 @@ from mibo.store import secretstore, settingsfile
 
 logger = logging.getLogger("agent.tools")
 
+#: The longest one call may take, whatever progress its server reports. [own choice]
+CALL_MOST_S = 1800.0
 #: Pages of tools/list read from one server. [own choice]
 MAX_LIST_PAGES = 20
 #: Characters of a server's stderr kept to explain why it stopped. [own choice]
@@ -418,6 +420,7 @@ class Connection:
                 yield streams
 
     def _transport(self, stack: contextlib.AsyncExitStack):
+        import httpx2  # noqa: PLC0415 heavy
         from mcp.client.stdio import StdioServerParameters  # noqa: PLC0415 heavy
         from mcp.client.streamable_http import streamable_http_client  # noqa: PLC0415 heavy
         from mcp.shared._httpx_utils import create_mcp_http_client  # noqa: PLC0415 heavy
@@ -441,11 +444,13 @@ class Connection:
         headers = dict(self.spec.get("headers") or {})
         if self.spec.get("type") == "sse":
             from mcp.client.sse import sse_client  # noqa: PLC0415 heavy
-            return sse_client(self.spec["url"], headers=headers, auth=self.auth)
+            return sse_client(self.spec["url"], headers=headers, auth=self.auth, sse_read_timeout=CALL_MOST_S)
 
         async def note(response) -> None:
             self.last_status = response.status_code
         client = create_mcp_http_client(headers=headers, auth=self.auth)
+        # The SDK's own 300 s would end a call whose server works in silence before the call's limit does.
+        client.timeout = httpx2.Timeout(client.timeout.connect, read=CALL_MOST_S)
         client.event_hooks["response"].append(note)
         stack.push_async_callback(client.aclose)
         return streamable_http_client(self.spec["url"], http_client=client)
@@ -570,17 +575,22 @@ class Connection:
         self.changed.clear()
         return tools[:limit]
 
-    async def call_tool(self, name: str, arguments: dict, timeout: float) -> ToolResult:
-        """One call, given `timeout` seconds besides the time the person spends on what the server asks them.
+    async def call_tool(self, name: str, arguments: dict, timeout: float, most: float = CALL_MOST_S) -> ToolResult:
+        """One call, given `timeout` seconds from its start or the server's last progress notice, and `most` in all,
+        besides the time the person spends on what the server asks them.
         McpError "closed" when the connection ended before the answer, whatever ended it: the tool may have run."""
         self.waited, self.off_schema = 0.0, False
-        call = asyncio.ensure_future(self._client().call_tool(name, arguments))
-        began = time.monotonic()
+        began = heard = time.monotonic()
+
+        async def progress(done: float, total: float | None, message: str | None) -> None:
+            nonlocal heard
+            heard = time.monotonic()
+        call = asyncio.ensure_future(self._client().call_tool(name, arguments, progress_callback=progress))
         try:
             while not call.done():
-                left = began + timeout + self.waited - time.monotonic()
+                left = min(heard + timeout, began + most) + self.waited - time.monotonic()
                 if left <= 0 and not self.asking:
-                    raise McpError("timeout", f"{timeout:g} s")
+                    raise McpError("timeout", f"{time.monotonic() - began - self.waited:.0f} s")
                 await asyncio.wait({call}, timeout=max(left, 0.5))
             raw = call.result()
         except McpError:

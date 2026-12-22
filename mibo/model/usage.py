@@ -15,8 +15,8 @@ logger = logging.getLogger("agent")
 USAGE_FILE = "model_usage.json"
 # The page's own requests (a persona draft): the service rewrites its file from memory.
 PAGE_USAGE_FILE = "model_usage.page.json"
-# Today and the six days before it, plus one so a week never loses its first day.
-KEEP_DAYS = 8
+# The longest month and a day: the monthly limit adds up the days on disk (spend.month_view).
+KEEP_DAYS = 32
 WEEK_DAYS = 7
 WRITE_EVERY_S = 60.0
 TOKENS = ("prompt_tokens", "completion_tokens", "cached_tokens")
