@@ -7,7 +7,7 @@
 // did not do because nobody was watching, each with a button that asks for it now in the chat, where the usual
 // questions apply.
 window.paScheduleChat = (() => {
-  const { el, button, svg, fill, pressHeaders, file } = window.paKit;
+  const { el, button, svg, fill, pressHeaders, file, toBox } = window.paKit;
   const CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
   const clock = (className = "i") => svg(CLOCK, className);
   // A press from the app's own page: an offer's answer is taken from it alone.
@@ -62,6 +62,7 @@ window.paScheduleChat = (() => {
       .filter(Boolean).join(" · ");
     line.append(clock("i task-note-icon"), el("span", "task-note-text", words));
     const undo = button("pa-btn pa-btn-link pa-btn-sm task-note-undo", t.undo, async () => {
+      toBox(undo);
       undo.disabled = true;
       try {
         await post("schedule/undo", { id: note.id });
@@ -101,6 +102,7 @@ window.paScheduleChat = (() => {
       node.append(el("p", "ask-card-told", text));
     };
     const answer = async (yes) => {
+      toBox(node);
       for (const b of buttons.querySelectorAll("button")) b.disabled = true;
       try {
         const value = await post("schedule/offer", { id: note.id, yes });

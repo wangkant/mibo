@@ -17,7 +17,6 @@
   --pa-n100: #f0f0f2;
   --pa-n150: #e8e8eb;
   --pa-n200: #dadade;
-  --pa-n300: #c6c6cb;
   --pa-n400: #a1a1a8;
   --pa-n500: #86868d;
   --pa-n600: #68686f;
@@ -47,10 +46,8 @@
      the greys and green tints it sits on. */
   --pa-red600: #b6322d;
   --pa-red50: #fef3f1;
-  --pa-red200: #facfc9;
   --pa-amber700: #905c16;
   --pa-amber50: #fff6e7;
-  --pa-amber200: #f5daae;
   --pa-green600: #317649;
   /* Windows' own close button. */
   --pa-close: #c42b1c;
@@ -58,13 +55,25 @@
 
   /* What the pages use. */
   --pa-chrome: var(--pa-n50);
-  --pa-side-hover: #ebebee;
+  /* A row of the sidebar and of Settings' list under the pointer, and the one that is open. */
+  --pa-side-hover: var(--pa-n100);
+  --pa-side-on: var(--pa-n150);
   --pa-canvas: var(--pa-n25);
   --pa-surface: var(--pa-n0);
-  --pa-sunken: #f2f2f4;
-  /* A field: a pale fill and one line under it, which says where it ends (3:1 and more on the fill). */
-  --pa-field: var(--pa-sunken);
+  /* The pale fill of a thing one step off the page: a field, a tile, a note. What lies on such a fill takes the
+     next step: controls.css sets --pa-sunken again inside it. */
+  --pa-pale: #f2f2f4;
+  /* The same on the bright surface (a box, a dialog, a panel): in dark one step lighter, so what lies on the page
+     stays quieter than the box. */
+  --pa-pale-raised: #f2f2f4;
+  --pa-sunken: var(--pa-pale);
+  --pa-field: var(--pa-pale);
+  /* A field's line and a tick box's edge, 3:1 or more on the fill and on the page. */
   --pa-field-line: var(--pa-n500);
+  /* A field on a pale fill. */
+  --pa-field-raised: var(--pa-surface);
+  /* A field too round to carry a line, while it is typed in. */
+  --pa-field-on: var(--pa-n150);
   --pa-line: var(--pa-n150);
   --pa-line-strong: var(--pa-n200);
   --pa-ink: var(--pa-n900);
@@ -72,7 +81,7 @@
   --pa-muted: var(--pa-n600);
   /* Quiet text (times, counts) still at 4.5:1 on the canvas and the sidebar. */
   --pa-faint: #6f6f76;
-  --pa-placeholder: var(--pa-n500);
+  --pa-placeholder: var(--pa-muted);
   --pa-hover: rgba(20, 20, 24, 0.04);
   --pa-press: rgba(20, 20, 24, 0.07);
   /* A primary action is ink, as the send button is. */
@@ -85,6 +94,17 @@
   --pa-accent-soft: var(--pa-a50);
   --pa-accent-tint: var(--pa-a100);
   --pa-accent-ring: color-mix(in srgb, var(--pa-a500) 12%, transparent);
+  /* A text button under the pointer and pressed: see-through, so it shows on the page and on a pale fill alike. */
+  --pa-accent-hover-fill: color-mix(in srgb, var(--pa-accent) 9%, transparent);
+  --pa-accent-press-fill: color-mix(in srgb, var(--pa-accent) 15%, transparent);
+  /* The tile that is chosen. */
+  --pa-chosen: var(--pa-accent-soft);
+  /* The ground of a thing that went well; the green keeps 4.5:1 on it over the page and over a pale fill. */
+  --pa-ok-soft: color-mix(in srgb, var(--pa-green600) 6%, transparent);
+  /* The choice that is on, lifted off its pale track. */
+  --pa-thumb: var(--pa-surface);
+  /* How much of a control that cannot be pressed shows. */
+  --pa-disabled: 0.5;
   /* A mark on a solid accent, red or green: white in light, dark in dark. */
   --pa-on-accent: #ffffff;
   /* What stays white in both themes: a switch's knob, a mark on a picture or a swatch;
@@ -136,17 +156,12 @@
   --pa-r-pill: 999px;
 
   /* Shadows in plain grey, no brown in them. */
-  --pa-shadow-1: 0 1px 2px rgba(20, 20, 24, 0.04), 0 2px 8px -2px rgba(20, 20, 24, 0.05);
-  --pa-shadow-2: 0 1px 2px rgba(20, 20, 24, 0.05), 0 8px 24px -8px rgba(20, 20, 24, 0.14);
   --pa-shadow-raise: 0 1px 2px rgba(20, 20, 24, 0.06);
   --pa-shadow-pop: 0 1px 2px rgba(20, 20, 24, 0.06), 0 12px 32px -8px rgba(20, 20, 24, 0.2);
   --pa-shadow-composer: 0 0 0 1px rgba(20, 20, 24, 0.08), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.12);
   --pa-shadow-composer-on: 0 0 0 1px rgba(20, 20, 24, 0.16), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.14);
-  /* A field's faint inner shade and a switch's knob, the same in both themes. */
-  --pa-shadow-inset: inset 0 1px 1px rgba(20, 20, 24, 0.02);
+  /* A switch's knob, the same in both themes. */
   --pa-shadow-knob: 0 1px 2px rgba(20, 20, 24, 0.2);
-  --pa-ring: 0 0 0 3px color-mix(in srgb, var(--pa-a500) 22%, transparent);
-  --pa-ring-error: 0 0 0 3px color-mix(in srgb, var(--pa-error) 17%, transparent);
   --pa-focus: 2px solid var(--pa-accent);
 
   --pa-t-fast: 140ms;
@@ -253,7 +268,6 @@
     --pa-n100: #333335;
     --pa-n150: #38383b;
     --pa-n200: #48484b;
-    --pa-n300: #58585c;
     --pa-n400: #727277;
     --pa-n500: #828287;
     --pa-n600: #a4a4aa;
@@ -271,14 +285,17 @@
     --pa-a700: #94baed;
     --pa-red600: #ed8176;
     --pa-red50: #3a2321;
-    --pa-red200: #653530;
     --pa-amber700: #e7b369;
     --pa-amber50: #332819;
-    --pa-amber200: #5b4320;
     --pa-green600: #72c78b;
     --pa-faint: #8e8e94;
     --pa-side-hover: #252527;
-    --pa-sunken: #2f2f31;
+    --pa-side-on: #323235;
+    --pa-pale: #262628;
+    --pa-pale-raised: #2f2f31;
+    --pa-field-raised: var(--pa-n150);
+    --pa-chosen: var(--pa-accent-tint);
+    --pa-thumb: var(--pa-n200);
     --pa-hover: rgba(255, 255, 255, 0.05);
     --pa-press: rgba(255, 255, 255, 0.08);
     --pa-accent-ring: color-mix(in srgb, var(--pa-a500) 16%, transparent);
@@ -293,13 +310,10 @@
     --pa-scrim: rgba(0, 0, 0, 0.4);
     --pa-tip-bg: #f1f1f3;
     --pa-tip-ink: #1a1a1c;
-    --pa-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --pa-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px -10px rgba(0, 0, 0, 0.6);
     --pa-shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.35);
     --pa-shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 36px -8px rgba(0, 0, 0, 0.6);
     --pa-shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
     --pa-shadow-composer-on: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
-    --pa-ring: 0 0 0 3px color-mix(in srgb, var(--pa-a500) 28%, transparent);
     --pa-float-bg: #242426;
     --pa-float-line: #414145;
     --pa-float-ink: #f2f2f4;

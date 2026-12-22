@@ -206,11 +206,7 @@ window.paPlus = (() => {
     });
     rove(menu, items);
     menu.addEventListener("keydown", (event) => {
-      const list = items();
-      if (event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        list[event.key === "Home" ? 0 : list.length - 1]?.focus();
-      } else if (event.key === "Tab") close();
+      if (event.key === "Tab") close();
     });
     const outside = (event) => {
       if (open && !wrap.contains(event.target)) close();

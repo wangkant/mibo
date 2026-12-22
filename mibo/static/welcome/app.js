@@ -59,7 +59,7 @@
   const keepRead = debounce(() => keep({ read }), 1000);
 
   let state = null;
-  let frame = { frameless: false, maximized: false, figure: "", goto: "" };
+  let frame = { frameless: false, maximized: false, front: true, figure: "", goto: "" };
   // Pages are shown once the state is read; a goto that comes sooner waits.
   let ready = false,
     waiting = "";
@@ -399,7 +399,11 @@
   function confirmBox({ title, text = "", ok, also = "" }) {
     const box = el("dialog", "confirm");
     const words = el("h2", "confirm-title", title);
+    words.id = "confirm-title";
+    box.setAttribute("aria-labelledby", words.id);
     const note = el("p", "confirm-text", text);
+    note.id = "confirm-text";
+    if (text) box.setAttribute("aria-describedby", note.id);
     note.hidden = !text;
     const actions = el("div", "confirm-actions");
     for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], ["confirm-btn confirm-ok", ok, "ok"]])
@@ -523,6 +527,7 @@
   function renderFrame() {
     document.body.classList.toggle("frameless", frame.frameless);
     document.body.classList.toggle("maximized", frame.frameless && frame.maximized);
+    document.body.classList.toggle("behind", frame.frameless && !frame.front);
     $("window-controls").hidden = !frame.frameless;
     const key = frame.maximized ? "restore" : "maximize";
     $("window-maximize").setAttribute("aria-label", say(key));
@@ -530,7 +535,7 @@
   }
 
   // Asked when the page shows or takes the focus, and when window.py says the window changed
-  // (maximized or restored, the pet sent it somewhere, another figure): paFrame.
+  // (maximized or restored, in front or behind another, the pet sent it somewhere, another figure): paFrame.
   async function loadFrame() {
     const was = faces.figure();
     try {
@@ -539,6 +544,7 @@
       frame = {
         frameless: Boolean(value.frameless),
         maximized: Boolean(value.maximized),
+        front: Boolean(value.front),
         figure: String(value.figure || ""),
         goto: String(value.goto || ""),
       };

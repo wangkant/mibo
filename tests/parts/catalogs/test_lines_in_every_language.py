@@ -79,7 +79,7 @@ def test_a_picture_mode_sentence_is_said_in_the_language_else_its_base_else_engl
 def test_the_web_steps_and_why_one_failed_are_there_in_every_language():
     assert set(opsaid.SAID) == set(opsaid.WHY_SAID) == set(CODES)
     assert all(set(opsaid.SAID[code]) == set(opsaid.SAID["en"]) for code in CODES)
-    assert opsaid.SAID["fr"]["click"].format(name="Envoyer") == "Cliquer sur « Envoyer »"
+    assert opsaid.SAID["fr"]["click"].format(name="Envoyer") == "Cliquer sur «\u00a0Envoyer\u00a0»"
     assert opsaid.reason("[changed] the page moved", "es") == opsaid.WHY_SAID["es"]["changed"]
     assert opsaid.reason("all went well", "ko") == ""
 

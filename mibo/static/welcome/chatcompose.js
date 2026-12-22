@@ -96,6 +96,7 @@ window.paChatCompose = (() => {
     // The box's words at rest: while a question waits on the person, that their reply answers it.
     function paintPlaceholder(empty) {
       parts.input.placeholder = view.question ? say("confirmAsk") : say(empty ? "placeholderEmpty" : "placeholder");
+      parts.input.setAttribute("aria-label", parts.input.placeholder);
     }
     // While a reply is on its way the send button is the stop button with nothing in the box; with a message in it,
     // it queues the message, or sends the answer to a question waiting on the person.
@@ -110,7 +111,8 @@ window.paChatCompose = (() => {
       const label = say(stopping ? "stop" : view.sending && !view.question ? "queue" : "send");
       parts.send.setAttribute("aria-label", label);
       parts.send.title = label;
-      parts.send.disabled = !stopping && !view.question && (!view.state?.configured || !typed() || !attached.ready());
+      // Only while a file is being read: with nothing to send, a press gives the box the keys (chatsend.js submit).
+      parts.send.disabled = !stopping && !view.question && !attached.ready();
       // A message is sent again only between replies: which place in the chat it takes is not kept by the queue.
       for (const again of parts.messages.querySelectorAll(".msg-again")) again.disabled = view.sending;
     }

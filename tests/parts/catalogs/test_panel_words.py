@@ -107,9 +107,9 @@ def test_the_question_to_turn_an_ability_on_is_in_every_language_and_its_chinese
     card = turnon.card_of("programs")
     assert set(card) == {"type", "feature", *CODES}
     assert card["zh"]["title"] == "开启“其他程序”？" and card["en"]["title"] == "Turn on Other programs?"
-    assert card["zh"]["lines"] == ["开启后，仅当你在对话中提出要求时，Mibo才会查看或操作本机上的其他程序。发送、发布等操作经自动审查"
-                                   "对照你的消息核对后执行；删除、付款和更改账号每次均需你确认，可随时按 Esc 停止。密码管理器、终端、"
-                                   "系统设置和付款程序始终不会被操作。"]
+    assert card["zh"]["lines"] == ["开启后，Mibo仅按你在对话中的要求查看和操作本机上的其他程序。发送、发布等操作经自动审查对照你的消息"
+                                   "核对后执行；永久删除、付款和更改账号每次均需你确认。可随时按 Esc 停止。密码管理器、终端、系统设置和"
+                                   "付款程序始终不会被查看或操作。"]
     assert all("Mibo" in card[code]["lines"][0] and card[code]["title"].endswith(("?", "？")) for code in CODES)
 
 

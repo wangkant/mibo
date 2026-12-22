@@ -10,13 +10,8 @@
   --ux-line: var(--pa-float-line);
   --ux-ink: var(--pa-float-ink);
   --ux-text: var(--pa-float-text);
-  --ux-faint: #a1a1a8;
+  --ux-faint: var(--pa-faint);
   --ux-wash: var(--pa-float-wash);
-}
-@media (prefers-color-scheme: dark) {
-  .pet {
-    --ux-faint: #86868d;
-  }
 }
 
 /* ---- the dial: eight round buttons on an arc over the head (placed by petdial.js), its name in a pill above */
@@ -129,6 +124,7 @@
   color: var(--pet-accent);
 }
 .line-stop {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
@@ -140,6 +136,12 @@
   background: none;
   color: var(--ux-faint);
   cursor: pointer;
+}
+/* Drawn 20px wide, pressed at 24 (WCAG 2.2, 2.5.8). */
+.line-stop::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 .line-stop:hover,
 .line-open:hover {

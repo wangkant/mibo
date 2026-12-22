@@ -45,28 +45,13 @@ body.compact .chat-col {
   text-overflow: ellipsis;
 }
 .compact-button {
-  display: inline-grid;
-  place-items: center;
   width: 30px;
   height: 30px;
-  padding: 0;
-  border: 0;
   border-radius: var(--pa-r-sm);
-  background: none;
-  color: var(--pa-muted);
-  cursor: pointer;
   -webkit-app-region: no-drag;
   app-region: no-drag;
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.compact-button:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .compact-button:focus-visible {
-  outline: 2px solid var(--pa-focus);
   outline-offset: -2px;
 }
 .compact-button svg {

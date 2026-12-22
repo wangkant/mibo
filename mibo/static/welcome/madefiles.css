@@ -1,8 +1,6 @@
 /* What a reply's turn made or changed (madefiles.js): a card for each file under the reply, and what the panel beside
    the chat shows of one (replypanel.css holds the panel). The card is Claude.ai's for a file or an artifact under a
-   message: across the reply's width, an icon block on the left, the name and under it the type and size. Its edge,
-   corners and press are the browser card's (activity.css), so the cards under a reply are of one family.
-   [own choice] Sizes: 64px high with a 44px block, where the chip it replaces was 26px. */
+   message: across the reply's width, an icon on the left, the name and under it the type and size. */
 .made-files {
   display: flex;
   flex-direction: column;
@@ -15,35 +13,17 @@
   gap: var(--pa-s3);
   width: 100%;
   min-height: 64px;
-  padding: 9px 16px 9px 9px;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
+  padding: 9px 16px;
+  border-radius: var(--pa-r-lg);
   color: var(--pa-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--pa-t-fast), border-color var(--pa-t-fast);
-}
-.made-card:hover {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-hover);
-}
-/* The file the panel shows. */
-.made-card[aria-expanded="true"] {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-sunken);
 }
 .made-card-icon {
   display: grid;
   flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
+  color: var(--pa-accent);
 }
 .made-card-icon .i {
   width: 22px;

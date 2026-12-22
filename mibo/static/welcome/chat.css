@@ -75,9 +75,7 @@
   max-width: 560px;
   margin: var(--pa-s3) auto 0;
   padding: 12px 14px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
-  background: var(--pa-sunken);
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
   line-height: 1.7;
@@ -186,6 +184,7 @@
   height: 160px;
 }
 .pic.gone {
+  border-color: transparent;
   padding: 8px 14px;
   font-size: var(--pa-fs-sm);
 }
@@ -272,6 +271,10 @@
 .say.rich blockquote > * + * {
   margin-top: var(--pa-s2);
 }
+.say.rich > * + :is(.code, .say-table),
+.say.rich > :is(.code, .say-table) + * {
+  margin-top: var(--pa-s3);
+}
 .say.rich p {
   margin: 0;
 }
@@ -348,8 +351,8 @@
 .say-table th,
 .say-table td {
   max-width: 22em;
-  padding: 6px 12px;
-  border: 1px solid var(--pa-line);
+  padding: 8px 24px 8px 0;
+  border-bottom: 1px solid var(--pa-line);
   text-align: left;
   vertical-align: top;
   overflow-wrap: normal;
@@ -361,8 +364,11 @@
 .say-table [data-align="right"] {
   text-align: right;
 }
+.say-table :is(th, td):last-child {
+  padding-right: 0;
+}
 .say-table th {
-  background: var(--pa-sunken);
+  border-bottom-color: var(--pa-line-strong);
   color: var(--pa-ink);
   font-weight: 600;
   white-space: nowrap;
@@ -375,6 +381,7 @@
 }
 /* A code block: the sunken ground with no frame, its language as faint text, as the step log's code (codeview.css). */
 .code {
+  --pa-faint: var(--pa-muted);
   overflow: hidden;
   border-radius: var(--pa-r-md);
   background: var(--pa-sunken);
@@ -389,7 +396,8 @@
   font-size: var(--pa-fs-xs);
 }
 .code-copy {
-  padding: 2px 8px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--pa-r-sm);
   background: transparent;
@@ -498,7 +506,7 @@
   flex-basis: 100%;
 }
 .att-sent .att-file {
-  background: var(--pa-surface);
+  background: var(--pa-pale);
   font: inherit;
   text-align: left;
 }
@@ -506,7 +514,7 @@ button.att-file {
   cursor: pointer;
 }
 button.att-file:hover {
-  border-color: var(--pa-line-strong);
+  background: var(--pa-n150);
 }
 .att-text {
   width: min(520px, 100%);
@@ -514,9 +522,7 @@ button.att-file:hover {
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
-  background: var(--pa-sunken);
   color: var(--pa-ink);
   font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-xs);
@@ -525,6 +531,7 @@ button.att-file:hover {
   overflow-wrap: anywhere;
 }
 .att-text.gone {
+  color: var(--pa-muted);
   font-family: inherit;
 }
 /* A find answered: the first line inside the bubble. */
@@ -561,8 +568,9 @@ button.att-file:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Set back, its words still at 4.5:1. */
 .me.unanswered .bubble {
-  opacity: 0.55;
+  opacity: 0.7;
 }
 /* Stopped by the person: not an error, said in the quiet colour. */
 .me.stopped .msg-mark,
@@ -581,6 +589,9 @@ button.att-file:hover {
   justify-content: flex-end;
   margin-top: 0;
 }
+.notice.quiet .notice-actions > .pa-btn:last-child {
+  margin-right: -12px;
+}
 .msg-mark {
   display: inline-flex;
   align-items: center;
@@ -598,10 +609,8 @@ button.att-file:hover {
 /* Why it went unanswered, said quietly under it. */
 .notice {
   margin: calc(-1 * var(--pa-s5)) 0 var(--pa-s8) 44px;
-  padding: 12px 14px;
-  border: 1px solid var(--pa-red200);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-error-soft);
+  padding: 12px 16px;
+  border-radius: var(--pa-r-lg);
   color: var(--pa-text);
   font-size: var(--pa-fs-md);
   line-height: var(--pa-lh);
@@ -639,18 +648,10 @@ button.att-file:hover {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-1);
+  border-radius: var(--pa-r-lg);
   transition:
-    box-shadow var(--pa-t-fast),
-    border-color var(--pa-t-fast),
+    background var(--pa-t-fast),
     height var(--pa-t-slow) ease;
-}
-.find:hover {
-  border-color: var(--pa-line-strong);
-  box-shadow: var(--pa-shadow-2);
 }
 .cover {
   position: relative;
@@ -846,25 +847,12 @@ button.find-why:hover,
   margin-left: auto;
   margin-right: -6px;
 }
-.chat .icon-btn {
-  display: inline-grid;
-  place-items: center;
+.icon-btn {
   width: 28px;
   height: 28px;
-  padding: 0;
-  border: 0;
   border-radius: var(--pa-r-xs);
-  background: none;
-  color: var(--pa-muted);
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
 }
-.chat .icon-btn:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-.chat .icon-btn .i {
+.icon-btn .i {
   width: 16px;
   height: 16px;
 }
@@ -927,9 +915,6 @@ button.find-why:hover,
   display: block;
   animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
 }
-.find-menu button {
-  background: none;
-}
 .find-menu .i {
   width: 16px;
   height: 16px;
@@ -957,7 +942,7 @@ button.find-why:hover,
   width: 22px;
   height: 22px;
   border-radius: var(--pa-r-xs);
-  background: var(--pa-sunken);
+  background: var(--pa-press);
 }
 .find-plain .find-top {
   height: 22px;
@@ -994,18 +979,15 @@ button.find-why:hover,
   height: 28px;
   margin-left: -4px;
   padding: 0 var(--pa-s3) 0 var(--pa-s2);
-  border: 1px solid var(--pa-line);
+  border: 1px solid transparent;
   border-radius: var(--pa-r-pill);
-  background: var(--pa-surface);
+  background: var(--pa-press);
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
-  transition:
-    background var(--pa-t-fast),
-    border-color var(--pa-t-fast);
+  transition: background var(--pa-t-fast);
 }
 .find-play:hover {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-hover);
+  background: var(--pa-n200);
 }
 .find-play .play-mark {
   width: 12px;
@@ -1089,11 +1071,9 @@ button.find-why:hover,
 @keyframes chat-flash {
   0%,
   70% {
-    border-color: var(--pa-a500);
     box-shadow:
       0 0 0 4px var(--pa-accent-ring),
-      0 0 0 1px var(--pa-a300),
-      var(--pa-shadow-2);
+      0 0 0 1px var(--pa-a300);
   }
 }
 .msg-flash > .say {
@@ -1133,16 +1113,18 @@ button.find-why:hover,
   height: 15px;
 }
 .find-undo {
+  height: 24px;
   margin-left: auto;
   padding: 0 var(--pa-s2);
   border: 0;
   background: none;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .find-undo:hover {
   color: var(--pa-ink);
-  text-decoration: underline;
 }
 /* A narrow column stacks the cover over the body. */
 @container (max-width: 520px) {
@@ -1194,21 +1176,10 @@ button.find-why:hover,
   flex: 1;
   margin: 0;
 }
-.chat .chat-quote-x {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
+.chat-quote-x {
   width: 24px;
   height: 24px;
-  padding: 0;
-  border: 0;
   border-radius: var(--pa-r-xs);
-  background: none;
-  color: var(--pa-faint);
-}
-.chat-quote-x:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .chat-quote-x .i {
   width: 14px;
@@ -1240,7 +1211,7 @@ button.find-why:hover,
   mask-image: linear-gradient(to bottom, transparent 2px, #000 16px);
 }
 .chat-input::placeholder {
-  color: var(--pa-faint);
+  color: var(--pa-placeholder);
 }
 /* The message they would likely send next, faded in the box in place of its placeholder (suggest.js): a copy of the box
    laid over it whose own text is clear, so only the suggestion shows. Its text metrics come from the box. */
@@ -1297,7 +1268,7 @@ button.find-why:hover,
   height: 36px;
   margin-left: auto;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 50%;
   background: var(--pa-send);
   color: var(--pa-send-ink);
@@ -1312,10 +1283,10 @@ button.find-why:hover,
 .chat-send:active:not(:disabled) {
   transform: scale(0.95);
 }
+/* A file is being read. */
 .chat-send:disabled {
-  background: var(--pa-sunken);
-  color: var(--pa-faint);
-  cursor: default;
+  opacity: 0.86;
+  cursor: progress;
 }
 .chat-send .i {
   width: 18px;
@@ -1329,25 +1300,11 @@ button.find-why:hover,
   fill: currentColor;
   stroke: none;
 }
-/* + : pictures and files; the same quiet weight as the box around it. */
-.chat .chat-attach {
-  display: grid;
-  place-items: center;
-  flex: none;
+/* + : pictures and files. */
+.chat-attach {
   width: 36px;
   height: 36px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: none;
-  color: var(--pa-muted);
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.chat-attach:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .chat-attach .i {
   width: 20px;
@@ -1369,9 +1326,7 @@ button.find-why:hover,
 .att {
   position: relative;
   flex: none;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
-  background: var(--pa-sunken);
   color: var(--pa-ink);
 }
 .att-picture {
@@ -1473,9 +1428,7 @@ button.find-why:hover,
   gap: 8px;
   margin-bottom: 10px;
   padding: 10px 10px 10px 14px;
-  border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
   line-height: 1.5;
@@ -1496,9 +1449,7 @@ button.find-why:hover,
   max-height: 124px;
   margin-bottom: 10px;
   overflow-y: auto;
-  border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
 }
 .chat-queue-row {
   display: flex;
@@ -1601,10 +1552,7 @@ button.find-why:hover,
   gap: 6px 10px;
   margin-bottom: 10px;
   padding: 10px 14px;
-  border: 1px solid var(--pa-amber200);
   border-radius: var(--pa-r-md);
-  background: var(--pa-amber50);
-  color: var(--pa-amber700);
   font-size: var(--pa-fs-sm);
   line-height: 1.5;
 }
@@ -1613,27 +1561,10 @@ button.find-why:hover,
   min-width: 200px;
   color: var(--pa-text);
 }
-/* The start after an update that went through: said, not warned. */
-.chat-banner.chat-banner-done {
-  border-color: var(--pa-line);
-  background: var(--pa-surface);
-  color: var(--pa-green600);
-}
-.chat .chat-banner-close {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
+.chat-banner-close {
   width: 24px;
   height: 24px;
-  padding: 0;
-  border: 0;
   border-radius: var(--pa-r-xs);
-  background: none;
-  color: var(--pa-faint);
-}
-.chat-banner-close:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 
 /* ---- Nothing yet: a greeting, the character on the composer's edge, first things to ask for */
@@ -1685,8 +1616,6 @@ button.find-why:hover,
   font-weight: inherit;
   line-height: inherit;
   white-space: normal;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .chat-figure {
   flex: none;
@@ -1724,14 +1653,11 @@ button.find-why:hover,
   flex-direction: column;
   gap: var(--pa-s3);
   padding: var(--pa-s4);
-  border: 1px solid transparent;
   border-radius: var(--pa-r-lg);
-  background: var(--pa-sunken);
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
   line-height: 19px;
   text-align: left;
-  transition: background var(--pa-t-fast);
 }
 .chat-idea-words > span {
   display: block;
@@ -1760,12 +1686,6 @@ button.find-why:hover,
 }
 .chat-idea[data-of="time"] {
   --idea: var(--pa-amber700);
-}
-.chat-idea:hover {
-  background: var(--pa-n150);
-}
-.chat-idea[aria-pressed="true"] {
-  background: var(--pa-accent-soft);
 }
 .chat-idea .chat-idea-tick {
   display: none;
@@ -1863,22 +1783,23 @@ button.find-why:hover,
     width: 20px;
     height: 20px;
   }
+  /* Beside the name, clear of the sentence. */
+  .chat-idea .chat-idea-tick {
+    top: 11px;
+    right: 14px;
+    width: 18px;
+    height: 18px;
+  }
 }
 /* A very important step's question (chatthread.js, cardwait.ALONE): the app's sentence with the decisive facts, the
-   step's first lines, a fold for the rest, and two buttons, the act's the one accent; once answered, one quiet line
+   step's first lines, a fold for the rest, and two buttons, the act's the filled one; once answered, one quiet line
    of what was decided. A task's offer (schedulechat.js) and a form an MCP server asks for (toolcard.js) look the
    same. */
 .ask-card {
-  max-width: 480px;
   padding: 14px 16px;
-  border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
   color: var(--pa-text);
   font: var(--pa-fs-md) / 1.6 var(--pa-font);
-}
-.ask-card.answered {
-  border-color: var(--pa-line);
 }
 .ask-card-text {
   margin: 0;
@@ -1894,18 +1815,10 @@ button.find-why:hover,
   font-size: var(--pa-fs-xs);
   overflow-wrap: anywhere;
 }
-/* What a server says with its form, in its own words. */
-.ask-card-quote {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* The words a page's press sends, or the page's own question, quoted under the question's sentence. */
+/* The words a page's press sends, the page's own question or what a server says with its form, quoted under the
+   question's sentence. */
 .ask-quote {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding-left: var(--pa-s3);
   border-left: 3px solid var(--pa-line-strong);
   color: var(--pa-muted);
@@ -1952,13 +1865,8 @@ button.find-why:hover,
   gap: 8px;
   margin-top: 14px;
 }
-/* The act is the card's one filled control, in the ink of the send button rather than the character's colour. */
-.ask-card-buttons .pa-btn-primary {
-  background: var(--pa-send);
-  color: var(--pa-send-ink);
-}
-.ask-card-buttons .pa-btn-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--pa-send) 86%, var(--pa-canvas));
+.ask-card.answered .ask-card-buttons {
+  display: none;
 }
 /* Under a plain question: its "Always allow" reply (activity.js reply). */
 .ask-replies {
@@ -1972,9 +1880,6 @@ button.find-why:hover,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ask-replies .pa-btn[aria-busy="true"] {
-  cursor: progress;
 }
 .ask-card-told {
   margin: 10px 0 0;
@@ -1997,6 +1902,17 @@ button.find-why:hover,
 .ask-field-meta {
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
+}
+.ask-form .pa-check[aria-invalid="true"] {
+  border-color: var(--pa-error);
+}
+.ask-form-missing {
+  margin: 0;
+  color: var(--pa-error);
+  font-size: var(--pa-fs-sm);
+}
+.ask-form-missing:empty {
+  display: none;
 }
 .ask-field-check {
   grid-template-columns: auto 1fr;

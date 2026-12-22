@@ -153,6 +153,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         #: The window has no title bar of its own: the page draws the bar and its buttons.
         self.frameless = False
         self.maximized = False
+        #: Whether it is the window in front: its page draws the bar for it. The two watches of that stay referenced
+        #: here, or .NET would lose them.
+        self.front = True
+        self._front_watch = ()
         # The frameless window's message handler and how to undo it; .NET holds no reference.
         self._frame = None
         self._frame_seen = threading.Event()
@@ -464,6 +468,19 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         """The person is at the app: its window shows, neither hidden nor minimized."""
         return self.opened and not self.hidden and not self._minimized
 
+    def _watch_front(self) -> None:
+        """On the window's thread: its page hears when the window comes to the front and when another does."""
+        def told(front: bool) -> Callable[..., None]:
+            def note(sender, event) -> None:
+                self.front = front
+                self._frame_changed()
+            return note
+
+        form = self._window.native
+        self._front_watch = (told(True), told(False))
+        form.Activated += self._front_watch[0]
+        form.Deactivate += self._front_watch[1]
+
     def _watch_main_scale(self) -> None:
         """On the window's thread: from monitor to monitor it keeps its size in CSS px."""
         form = self._window.native
@@ -741,6 +758,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self._on_ui(self._watch_full_screen)
         with contextlib.suppress(Exception):
             self._on_ui(self._watch_main_scale)
+        with contextlib.suppress(Exception):
+            self._on_ui(self._watch_front)
         winforms.own_pages(self._window, origin, self.open_link)
         self._window.load_url(self.page_url)
         if self.frameless:

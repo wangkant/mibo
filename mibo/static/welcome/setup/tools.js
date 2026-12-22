@@ -81,7 +81,8 @@
     picker.type = "file";
     picker.hidden = true;
     picker.accept = ".json,application/json";
-    const addButton = kit.button("setup-button-primary setup-button-sm", t.add, () => adding(addButton, { add: paste.value }));
+    const addButton = kit.button("setup-button-primary setup-button-sm", t.add, () =>
+      paste.value.trim() ? adding(addButton, { add: paste.value }) : paste.focus());
     const pickButton = kit.button("setup-button-secondary setup-button-sm", t.pickFile, () => picker.click());
     const addRow = el("div", "setup-shell-add");
     addRow.append(addButton, pickButton, picker);
@@ -92,6 +93,7 @@
 
     // The record.
     const record = kit.fold(counted("logFold", 0));
+    record.node.classList.add("setup-card");
     const logList = el("div", "setup-shell-log");
     const clear = kit.button("setup-button-secondary setup-button-sm", t.logClear, clearLog);
     const logError = kit.errorLine();
@@ -282,7 +284,8 @@
           const label = value.kind === "url" ? t.addressKey : value.name;
           input.setAttribute("aria-label", label);
           const save = kit.button("setup-button-secondary setup-button-sm", t.valueSave, () =>
-            act({ value: { server: row.name, kind: value.kind, name: value.name, value: input.value } }, input));
+            input.value.trim() ? act({ value: { server: row.name, kind: value.kind, name: value.name, value: input.value } }, input)
+              : input.focus());
           const r = kit.optionRow(label, value.set ? t.valueSet : t.valueMissing);
           const inline = el("div", "setup-shell-add");
           inline.append(input, save);
@@ -494,7 +497,7 @@
       }));
     }
     async function importChosen() {
-      if (!chosen.size) return;
+      if (!chosen.size) return importList.querySelector(".skm-check:enabled").focus();
       importError.hidden = true;
       kit.busy(importGo, true, t.importing);
       try {
@@ -533,7 +536,8 @@
     const askRegistry = paKit.debounce(searchRegistry, 450);
     search.addEventListener("input", () => {
       query.text = search.value.trim();
-      renderGrid();
+      // Typed before the list is in: it is drawn by these words when it comes.
+      if (market) renderGrid();
       askRegistry();
     });
 
@@ -729,6 +733,7 @@
         const need = row.required ? t.required : t.optional;
         const field = kit.field(kit.fill(t.fieldNeed, { name: row.name, need }), input);
         if (help.length) field.help(help);
+        input.addEventListener("input", () => field.error(""));
         return { row, field };
       });
       if (fields.length) {
@@ -738,12 +743,10 @@
       const error = kit.errorLine();
       const go = kit.button("setup-button-primary", t.install, async () => {
         const values = {};
-        for (const { row, field } of fields) {
-          field.error("");
-          values[row.id] = field.control.value;
-          if (row.required && !field.control.value.trim()) field.error(t.errors.tools_required);
-        }
-        if (fields.some(({ row, field }) => row.required && !field.control.value.trim())) return;
+        const missing = fields.filter(({ row, field }) => row.required && !field.control.value.trim());
+        for (const one of missing) one.field.error(t.errors.tools_required);
+        if (missing.length) return missing[0].field.control.focus();
+        for (const { row, field } of fields) values[row.id] = field.control.value;
         error.hidden = true;
         kit.busy(go, true, t.installing);
         try {
@@ -771,10 +774,16 @@
       const help = [el("span", "", (market.synced ? t.syncSaved : "") + " ")];
       if (one.get_key) help.push(link(t.getKey, one.get_key));
       const field = kit.field(t.syncToken, input, help);
+      input.addEventListener("input", () => field.error(""));
       const error = kit.errorLine();
       const done = el("p", "setup-help");
       done.hidden = true;
       const go = kit.button("setup-button-primary", t.syncGo, async () => {
+        // A token saved before is used again when none is typed.
+        if (!input.value.trim() && !market.synced) {
+          field.error(t.errors.tools_required);
+          return input.focus();
+        }
         error.hidden = done.hidden = true;
         kit.busy(go, true, t.syncing);
         try {

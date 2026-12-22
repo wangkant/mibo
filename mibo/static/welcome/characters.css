@@ -18,27 +18,14 @@
   gap: 4px;
   min-width: 0;
   padding: 10px 8px 12px;
-  border: 1.5px solid var(--pa-line);
   border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
   color: var(--pa-text);
   font: inherit;
   text-align: center;
   cursor: pointer;
-  transition:
-    border-color var(--pa-t-fast),
-    background var(--pa-t-fast);
-}
-.pac-card:hover:not(:disabled) {
-  border-color: var(--pa-line-strong);
 }
 .pac-card:disabled {
   cursor: default;
-}
-.pac-card[aria-pressed="true"],
-.pac-card[aria-expanded="true"] {
-  border-color: var(--pa-char);
-  background: var(--pa-char-soft);
 }
 .pac-card[aria-busy="true"] {
   opacity: 0.7;
@@ -52,11 +39,6 @@
   height: 128px;
   margin-bottom: 6px;
   border-radius: var(--pa-r-md);
-  background: var(--pa-canvas);
-}
-.pac-card[aria-pressed="true"] .pac-stage,
-.pac-card[aria-expanded="true"] .pac-stage {
-  background: var(--pa-surface);
 }
 .pac-figure {
   width: 92px;
@@ -97,20 +79,10 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  display: grid;
-  place-items: center;
   width: 26px;
   height: 26px;
-  padding: 0;
-  border: 1px solid var(--pa-line);
   border-radius: 50%;
-  background: var(--pa-surface);
-  color: var(--pa-muted);
-  cursor: pointer;
-}
-.pac-edit:hover:not(:disabled) {
-  color: var(--pa-ink);
-  border-color: var(--pa-line-strong);
+  background: var(--pa-press);
 }
 .pac-edit-icon {
   width: 14px;
@@ -162,10 +134,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
+  padding-top: var(--pa-s4);
+  border-top: 1px solid var(--pa-line);
 }
 .pac-row {
   display: flex;
@@ -181,35 +151,14 @@
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
 }
-.pac-input {
-  width: 100%;
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  font: inherit;
-  outline: none;
-}
-.pac-about {
-  height: auto;
-  padding: 9px 12px;
-  line-height: var(--pa-lh);
-  resize: vertical;
-}
-.pac-input::placeholder {
-  color: var(--pa-placeholder);
-}
-.pac-input:focus {
-  border-color: var(--pa-a500);
-  box-shadow: var(--pa-ring);
-}
 .pac-picture-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--pa-s1);
+}
+/* Its words stand on the line's edge (setup.css). */
+.pac-picture-line > .pac-button:first-child {
+  margin-left: -12px;
 }
 .pac-thumb {
   flex: none;
@@ -245,38 +194,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-.pac-button {
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  font: inherit;
-  font-size: var(--pa-fs-sm);
-  font-weight: var(--pa-fw-label);
-  cursor: pointer;
-}
-.pac-button:hover:not(:disabled) {
-  background: var(--pa-hover);
-}
-.pac-quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--pa-muted);
-}
-.pac-primary {
-  border-color: var(--pa-ink);
-  background: var(--pa-ink);
-  color: var(--pa-surface);
-}
-.pac-primary:hover:not(:disabled) {
-  background: var(--pa-n700);
-}
-.pac-button:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .pac-error {
   margin: 0;

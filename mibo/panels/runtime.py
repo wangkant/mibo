@@ -83,6 +83,7 @@ def mount(app, workspace, body) -> None:
         # Without a title bar of its own the window leaves the bar and its buttons to the page.
         return {"frameless": bool(window is not None and window.frameless),
                 "maximized": bool(window is not None and window.maximized),
+                "front": window is None or window.front,
                 # A browser tab draws the figure the pet would be.
                 "figure": window.figure() if window is not None else pet_figure(desktop, workspace.config()),
                 "goto": goto}

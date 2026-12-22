@@ -145,7 +145,7 @@ def test_a_find_the_window_is_sent_to_is_brought_into_the_chat_and_marked(shelf,
     # The pet sent the window to this find: where to go is read as the page opens, and given once (window.py).
     sent = [f"feed/{ident}"]
     page.page.route("**/api/window", lambda route: route.fulfill(json={
-        "frameless": False, "maximized": False, "figure": "mibo", "goto": sent.pop() if sent else ""})
+        "frameless": False, "maximized": False, "front": True, "figure": "mibo", "goto": sent.pop() if sent else ""})
         if route.request.method == "GET" else route.fallback())
     page.reload()
     page.page.locator(".line.msg-flash article.find-plain", has_text="没有封面的article").wait_for()

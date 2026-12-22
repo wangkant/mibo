@@ -54,7 +54,6 @@
   background: var(--pa-press);
 }
 .cv-head:focus-visible {
-  outline: var(--pa-focus);
   outline-offset: 1px;
 }
 /* Open, Copy stands at the right end of this line. */
@@ -201,6 +200,7 @@
   padding: 1px 8px;
 }
 .cv-more {
+  position: relative;
   margin: 0 6px 6px 14px;
   padding: 1px 6px;
   color: var(--pa-accent-ink);
@@ -221,8 +221,13 @@
 }
 .cv-copy:focus-visible,
 .cv-more:focus-visible {
-  outline: var(--pa-focus);
   outline-offset: 1px;
+}
+/* Drawn 22px high, pressed at 24 (WCAG 2.2, 2.5.8). */
+:is(.cv-copy, .cv-more)::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0;
 }
 .cv-copy.is-done {
   color: var(--pa-green600);

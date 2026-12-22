@@ -4,7 +4,7 @@
 // computer (Open / Cancel), and a popup the page opened by itself, which was stopped (Open / Close). It has the look of
 // the run's sign-in cards (browse.css .browse-ask). window/browser.py keeps what each tab asked and tells the first of the
 // tab in front; nothing a site asks is granted but by a press here. browse.js mounts it and hands it what it is told.
-window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
+window.paBrowseStrip = ({ pane, area, stage, post, place, answered }) => {
   const { I, el, svg, button: press } = window.paKit;
   const ICONS = {
     camera: '<path d="M3.5 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z" /><path d="M15.5 10.5 20.5 7.5v9l-5-3" />',
@@ -54,6 +54,7 @@ window.paBrowseStrip = ({ pane, area, stage, post, place }) => {
     const row = el("div", "browse-ask-buttons");
     for (const [act, look, action] of BUTTONS[prompt.kind]) {
       const button = press(`pa-btn ${look} pa-btn-sm`, said[act], () => {
+        answered();
         for (const other of row.querySelectorAll("button")) other.disabled = true;
         post("browser/do", { action, tab: prompt.id });
       });

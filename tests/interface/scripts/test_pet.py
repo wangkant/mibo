@@ -329,3 +329,28 @@ def test_mibo_walking_keeps_the_foot_it_stands_on_still_and_comes_to_rest_facing
     parts = page.page.evaluate("() => Object.entries(rig.parts).filter(([, el]) => el?.style.transform).map(([n]) => n)")
     assert parts == [] and not page.page.evaluate("() => document.getElementById('pet').classList.contains('left')")
     assert page.errors == [] and page.refused == []
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_pet_s_smallest_buttons_take_a_press_from_24_pixels_and_read_as_the_app_s_quiet_text(awake, browser, scheme):
+    page = browser.open(awake, "/pet", bridge=True, width=560, height=420)
+    page.page.emulate_media(color_scheme=scheme)
+    drawn = page.page.evaluate("""() => {
+      const box = document.querySelector(".pet").appendChild(document.createElement("div"));
+      const quiet = getComputedStyle(document.documentElement).getPropertyValue("--pa-faint");
+      box.style.color = quiet;
+      const seen = {};
+      for (const [holder, name] of [["pet-line", "line-stop"], ["card", "card-why"], ["card bubble", "card-close"], ["", "kept-mark"]]) {
+        const parent = box.appendChild(document.createElement("div"));
+        parent.className = holder;
+        const button = parent.appendChild(document.createElement("button"));
+        button.className = name;
+        button.textContent = name === "card-why" ? "Because you read about tides" : "";
+        const reach = getComputedStyle(button, "::after");
+        seen[name] = [parseFloat(reach.width) >= 24 && parseFloat(reach.height) >= 24, getComputedStyle(button).position !== "static",
+                      getComputedStyle(button).color === getComputedStyle(box).color];
+      }
+      return seen; }""")
+    assert drawn == {"line-stop": [True, True, True], "card-why": [True, True, False], "card-close": [True, True, True],
+                     "kept-mark": [True, True, False]}
+    assert page.errors == []

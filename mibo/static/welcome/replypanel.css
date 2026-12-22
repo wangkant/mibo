@@ -53,21 +53,9 @@
   display: none;
 }
 .reply-panel-close {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
   width: 32px;
   height: 32px;
-  border: 0;
   border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-muted);
-  cursor: pointer;
-  transition: background var(--pa-t-fast), color var(--pa-t-fast);
-}
-.reply-panel-close:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .reply-panel-close .i {
   width: 16px;
@@ -84,9 +72,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--pa-s2);
+  gap: var(--pa-s1);
   padding: 12px 20px;
   border-top: 1px solid var(--pa-line);
+}
+/* Four of them in one row of the narrowest panel. */
+.reply-panel-actions .pa-btn-secondary {
+  padding: 0 var(--pa-s2);
 }
 
 /* A chat too narrow for both: the panel lies over the conversation [own choice: under 800px, where the panel at its

@@ -124,12 +124,6 @@
   margin: 4px var(--pa-s1);
   padding: 0 10px;
   height: 32px;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-canvas);
-}
-.mb-search:focus-within {
-  border-color: var(--pa-line-strong);
 }
 .mb-search .i {
   flex: none;
@@ -141,7 +135,6 @@
   flex: 1;
   min-width: 0;
   border: 0;
-  outline: none;
   background: none;
   color: var(--pa-ink);
   font: inherit;
@@ -268,10 +261,6 @@
   z-index: var(--pa-z40);
   width: 216px;
   padding: 8px 12px;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   line-height: 20px;
@@ -291,11 +280,6 @@
   padding-top: 4px;
   border-top: 1px solid var(--pa-line);
   font-variant-numeric: tabular-nums;
-}
-.side-menu-item.mb-item:disabled {
-  background: transparent;
-  cursor: default;
-  opacity: 0.5;
 }
 .mb-limit-near .mb-meter {
   background: linear-gradient(var(--pa-amber700), var(--pa-amber700)) left / var(--used) 100% no-repeat, var(--pa-sunken);

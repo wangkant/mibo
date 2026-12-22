@@ -172,7 +172,8 @@ window.paChatSend = (() => {
         return;
       }
       const text = parts.input.value;
-      if (!typed() || !view.state?.configured || !attached.ready()) return;
+      if (!view.state?.configured || !attached.ready()) return;
+      if (!typed()) return parts.input.focus();
       if (!bar.allow(submit)) return;
       // Beside a page in the app's browser, the page it is about goes with it (browse.js).
       const message = { text, quote: view.replying, files: attached.take(),

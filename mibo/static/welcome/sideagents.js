@@ -234,13 +234,15 @@ window.paSideAgents = ({ api, confirm, agents, step, open, reload }) => {
   readsText.append(el("span"), el("span", "agent-hint"));
   const readsInput = el("input", "pa-switch");
   readsInput.type = "checkbox";
+  readsInput.setAttribute("role", "switch");
   readsInput.id = "agent-reads";
   reads.append(readsText, readsInput);
   const error = el("p", "agent-error");
+  error.id = "agent-error";
   error.setAttribute("role", "alert");
   error.hidden = true;
   const actions = el("div", "agent-actions");
-  const cancel = button("pa-btn pa-btn-secondary pa-btn-sm", "", () => closeForm(true));
+  const cancel = button("pa-btn pa-btn-ghost pa-btn-sm", "", () => closeForm(true));
   const saveButton = el("button", "pa-btn pa-btn-primary pa-btn-sm");
   saveButton.type = "submit";
   actions.append(cancel, saveButton);
@@ -315,10 +317,14 @@ window.paSideAgents = ({ api, confirm, agents, step, open, reload }) => {
     const words = paI18n.words("agents").errors;
     error.textContent = code ? words[code] || words.generic : "";
     error.hidden = !code;
-    nameInput.setAttribute("aria-invalid", String(code.startsWith("agent_name")));
-    taskInput.setAttribute("aria-invalid", String(code.startsWith("agent_task")));
-    if (code.startsWith("agent_name")) nameInput.focus();
-    else if (code.startsWith("agent_task")) taskInput.focus();
+    for (const [input, about] of [[nameInput, "agent_name"], [taskInput, "agent_task"]]) {
+      const wrong = code.startsWith(about);
+      input.setAttribute("aria-invalid", String(wrong));
+      input.removeAttribute("aria-describedby");
+      if (!wrong) continue;
+      input.setAttribute("aria-describedby", error.id);
+      input.focus();
+    }
   }
 
   let saving = false;

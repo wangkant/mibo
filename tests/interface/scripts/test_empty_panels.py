@@ -1,5 +1,5 @@
-"""The look of "nothing here yet": Settings › Connect with nothing signed in shows its empty list as a filled
-panel, and no stylesheet draws a box with a dashed or dotted outline."""
+"""The look of "nothing here yet": Settings › Connections with nothing signed in says in plain words, in no box, what signing in
+gives, and no stylesheet draws a box with a dashed or dotted outline."""
 from __future__ import annotations
 
 import re
@@ -18,23 +18,23 @@ OUTLINE = re.compile(r"border[\w-]*\s*:[^;{}]*\b(dashed|dotted)\b|stroke-dasharr
 BOXES = """
 (() => [...document.querySelectorAll(".places-empty")].map((box) => {
   const style = getComputedStyle(box);
-  return { text: box.textContent.trim(), style: style.borderStyle, fill: style.backgroundColor, icon: Boolean(box.querySelector("svg")) };
+  return { text: box.textContent.trim(), style: style.borderStyle, fill: style.backgroundColor };
 }))()
 """
 
 
-def test_the_empty_list_in_connect_is_a_filled_panel_with_no_dashed_border(app, browser):
+def test_the_empty_list_in_connections_is_plain_words_and_no_box(app, browser):
     app.post("/api/look/toured")
     measured(app)
     page = browser.open(app, lang="zh")
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=connect]").click()
-    p.locator(".sites-empty:visible").wait_for()
+    p.locator(".places-empty:visible").wait_for()
     boxes = p.evaluate(BOXES)
     assert [box["text"] for box in boxes if box["text"]] and len(boxes) == 1
     for box in boxes:
-        assert box["style"] == "solid" and box["fill"] != "rgba(0, 0, 0, 0)" and box["icon"], box
+        assert box["style"] == "none" and box["fill"] == "rgba(0, 0, 0, 0)", box
     assert page.errors == []
 
 

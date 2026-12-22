@@ -6,7 +6,7 @@
 // lists them in the panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, app/welcome.py `_entry`);
 // a kind not known here shows by its own words.
 window.paActivity = (() => {
-  const { el, svg, button, anchor, hostOf, fill, pressHeaders } = window.paKit;
+  const { el, svg, button, anchor, hostOf, fill, pressHeaders, toBox } = window.paKit;
   // Lucide-style strokes, one per kind.
   const ICONS = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
@@ -461,6 +461,7 @@ window.paActivity = (() => {
         const undo = el("button", "pa-btn pa-btn-secondary pa-btn-sm", w.undoTurn);
         undo.type = "button";
         undo.addEventListener("click", async () => {
+          toBox(undo);
           undo.disabled = true;
           const after = await press("shell/undo", { turn }).catch(() => null);
           if (after?.items) draw(after, after);

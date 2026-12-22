@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
 from harness.page import measured
@@ -231,3 +232,37 @@ def test_an_agents_menu_wraps_over_its_shown_entries_and_gives_the_focus_back(ap
     assert p.locator("#agent-menu").is_hidden()
     assert p.evaluate("() => document.activeElement.matches('.side-agent .side-chat-more')")
     assert page.errors == []
+
+
+def test_home_and_end_go_to_the_ends_of_the_model_menu_and_stay_the_caret_s_in_its_search(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    page.in_front()
+    listed = [f"vendor/tide-{n}" for n in range(12)]
+    p.route("**/api/modelbar/models", lambda route: route.fulfill(
+        json={"current": "", "recent": [], "models": listed, "free": [], "listed": True}))
+    pill = p.locator(".mb-pill:visible")
+    pill.focus()
+    p.keyboard.press("ArrowDown")
+    more = p.locator(".mb-menu:visible .mb-item.more.mb-plain")
+    more.wait_for()
+    count = p.locator(".mb-menu:visible .mb-item").count()
+    walked = []
+    for key in ("End", "ArrowDown", "Home", "ArrowUp", "Home"):
+        p.keyboard.press(key)
+        walked.append(p.evaluate(FOCUSED, ".mb-item"))
+    assert walked == [count - 1, 0, 0, count - 1, 0]
+    more.click()
+    search = p.locator(".mb-search-input:visible")
+    search.fill("tide")
+    p.keyboard.press("Home")
+    # macOS goes to a line's ends with Command and an arrow; Home and End leave the caret where it is.
+    start = 4 if sys.platform == "darwin" else 0
+    assert search.evaluate("(node) => [document.activeElement === node, node.selectionStart]") == [True, start]
+    p.keyboard.press("End")
+    assert search.evaluate("(node) => [document.activeElement === node, node.selectionStart]") == [True, 4]
+    p.keyboard.press("ArrowDown")
+    p.keyboard.press("End")
+    assert p.evaluate(FOCUSED, ".mb-list .mb-item") == len(listed) - 1
+    p.keyboard.press("Home")
+    assert p.evaluate("() => document.activeElement.matches('.mb-back')") and page.errors == []

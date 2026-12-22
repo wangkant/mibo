@@ -100,7 +100,7 @@ def test_a_running_command_with_no_words_in_the_page_language_is_said_by_the_pag
 
 @pytest.mark.parametrize(("lang", "step", "line"), [
     ("de", {"tool": "desk", "what": "Rechner: 4 + 5"}, "Arbeitet in Rechner: 4 + 5"),
-    ("fr", {"tool": "desk", "what": "Bloc-notes : taper"}, "Travaille dans Bloc-notes : taper"),
+    ("fr", {"tool": "desk", "what": "Bloc-notes\u00a0: taper"}, "Travaille dans Bloc-notes\u00a0: taper"),
     ("ja", {"tool": "desk", "what": "メモ帳：入力"}, "メモ帳 で作業しています：入力"),
     ("zh", {"tool": "desk", "what": "前台窗口：输入"}, "正在处理：输入")])
 def test_the_live_line_joins_head_and_detail_the_languages_way(app, browser, lang, step, line):

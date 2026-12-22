@@ -493,7 +493,7 @@ class Holding:
         except (asyncio.TimeoutError, RuntimeError):
             shown_at = ""
         card = {"id": secrets.token_urlsafe(8), "kind": "press" if chose else "submit", "site": site,
-                "url": shown_at, "button": SAID[self.lang]["chose" if chose else "held"],
+                "url": shown_at, "button": SAID[self.lang]["chose" if chose else "held"], "itself": True,
                 # The fields typed into, then the request's other short values (a recipient the page put in it),
                 # so the card reads back what goes, not only the words typed.
                 "to": "、".join(dict.fromkeys([c["field"] for c in carried if c["field"]] + [
@@ -510,7 +510,7 @@ class Holding:
         elif first.get("watch"):
             # A press: the card says what pressing it sends, the form's fields as the person sees them; a press with
             # no fields is named by its button alone.
-            card.update(kind="submit" if first["text"] else "press", button=first["button"], to="",
+            card.update(kind="submit" if first["text"] else "press", button=first["button"], itself=False, to="",
                         text=first["text"] or card["text"], why=f"pressing {first['button']!r} sends this ({label})")
             what = (f"pressing {first['button']!r} sent {label}", f"pressing {first['button']!r} would send {label}")
             if (method_of(request, words=False) == "DELETE" or guards.older("web").says_delete(request)) and \

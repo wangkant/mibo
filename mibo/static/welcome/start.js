@@ -94,8 +94,9 @@ window.paStart = (() => {
           asked = wanted;
           people = await ctx.api("character", { key: asked, lang: paI18n.lang });
           ctx.setFigure(people.figure);
+          // One pressed meanwhile is wanted too, so it is looked for after this.
+          await ctx.changed();
         } while (wanted !== asked);
-        await ctx.changed();
       } catch (error) {
         fail(error);
       }

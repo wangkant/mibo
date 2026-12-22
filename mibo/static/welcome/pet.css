@@ -291,7 +291,7 @@ body.card-right .pet {
   --quick-bg: var(--pa-float-bg);
   --quick-line: var(--pa-float-line);
   --quick-ink: #48484b;
-  --quick-hover: #f2f2f4;
+  --quick-hover: var(--pa-pale-raised);
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -301,7 +301,6 @@ body.card-right .pet {
 @media (prefers-color-scheme: dark) {
   .quick {
     --quick-ink: #e4e4e7;
-    --quick-hover: #313134;
   }
 }
 .quick.on {
@@ -325,6 +324,11 @@ body.card-right .pet {
   background: var(--quick-bg);
   color: var(--quick-ink);
   cursor: pointer;
+}
+.kept-mark::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 .kept-mark[hidden] {
   display: none;

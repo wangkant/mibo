@@ -15,7 +15,7 @@
 // step as it happens, a sign-in it waits on, and how it ended (browserun.js), while a step that needs their yes is
 // asked in the chat itself; a border round the page says whose it is.
 (() => {
-  const { I, el, button: press, svg, hostOf, pressHeaders, debounce, composing } = window.paKit;
+  const { I, el, button: press, svg, hostOf, pressHeaders, debounce, composing, toBox } = window.paKit;
   const ICONS = {
     back: '<path d="M15 18l-6-6 6-6" />',
     forward: '<path d="M9 18l6-6-6-6" />',
@@ -273,7 +273,8 @@
   body.append(frame);
   pane.append(body);
   const drawMenu = window.paBrowseMenu({ pane, bar, stage, post, place, page: () => page, beside: setBeside, chat: () => chatNow(), hide });
-  const drawStrip = window.paBrowseStrip({ pane, area, stage, post, place });
+  const drawStrip = window.paBrowseStrip({ pane, area, stage, post, place,
+    answered: () => beside && toBox(contextRow) });
   // The suggestions lie over the page and over a chat laid on it.
   stage.append(pane, suggest);
 
@@ -325,6 +326,7 @@
       input.value = text;
       input.dispatchEvent(new Event("input"));
     }
+    input.focus();
     // Sent as Enter in the box sends: the form's own submit would stop a reply on its way instead.
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   }

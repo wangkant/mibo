@@ -173,9 +173,9 @@
       kind.addEventListener("change", fillAdd);
       const addRow = el("div", "setup-shell-add");
       addRow.append(kind, input, decision, add);
-      // In the app window: the system's own folder dialog (pywebview), and the folder picked is allowed.
-      if (ctx.told) addRow.append(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
       fold.body.append(el("p", "setup-help", r.text), el("p", "setup-help", sh.foldersText), list, said, addRow, error);
+      // In the app window: the system's own folder dialog (pywebview), and the folder picked is allowed.
+      if (ctx.told) addRow.after(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
       Object.assign(rules, { fold, list, saidList, kind, input, decision, add, error, rows: [] });
       fillAdd();
       return fold.node;
@@ -281,7 +281,8 @@
 
     async function addRule() {
       const key = rules.input.value.trim();
-      if (!key || rules.add.disabled) return;
+      if (rules.add.disabled) return;
+      if (!key) return rules.input.focus();
       kit.busy(rules.add, true);
       const done = await changeRules({ add: { kind: rules.kind.value, key, ...sent(rules.decision.value) } });
       kit.busy(rules.add, false);
@@ -684,7 +685,7 @@
       search.setAttribute("aria-label", t.historySearch);
       search.addEventListener("input", paKit.debounce(() => loadHistory(true), 250));
       const list = el("div", "setup-history-list");
-      const more = kit.button("setup-button-secondary setup-button-sm setup-history-more", t.historyMore, () => loadHistory(false));
+      const more = kit.button("setup-button-secondary setup-button-sm", t.historyMore, () => loadHistory(false));
       more.hidden = true;
       const error = kit.errorLine();
       fold.body.append(search, list, more, error);
@@ -928,13 +929,17 @@
       const keyField = kit.field(t.searchKey, key);
       const error = kit.errorLine();
       const save = kit.button("setup-button-primary", t.searchSave, () => {
-        if (!key.value.trim()) return;
+        if (!key.value.trim()) {
+          keyField.error(paI18n.t("setup_model.errors.key_required"));
+          return key.focus();
+        }
         kit.busy(save, true, t.searchChecking);
         changeSearch({ search: search.api, key: key.value }).then(() => {
           kit.busy(save, false, t.searchSave);
           if (error.hidden) key.value = "";
         });
       });
+      key.addEventListener("input", () => keyField.error(""));
       key.addEventListener("keydown", (event) => event.key === "Enter" && !paKit.composing(event) && save.click());
       const keyRow = el("div", "setup-inline");
       keyRow.append(keyField.wrap, save);

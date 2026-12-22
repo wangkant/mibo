@@ -11,7 +11,6 @@
 
   const CROSS = ["M7 7l10 10", "M17 7L7 17"];
   const PLUS = ["M12 5v14", "M5 12h14"];
-  const GLOBE = ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M2 12h20", "M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"];
   // While a sign-in waits in the pane, the list is asked again this often, for at most this long.
   const POLL_MS = 2000;
   const POLL_MAX_MS = 11 * 60 * 1000;
@@ -19,7 +18,7 @@
   // among those a mailbox or a sensitive site) takes neither from the general switch.
   const GUARDED = ["background", "auto"];
 
-  let kit, ctx, t, list, kept, said, waitLine, freshLine, general;
+  let kit, ctx, t, about, list, kept, said, waitLine, freshLine, general;
   let data = null;
   let polling = null;
   // The site whose first sign-in the line above the list tells of.
@@ -39,12 +38,6 @@
 
   const { el } = paKit;
   const icon = (paths, cls = "places-icon") => paKit.strokes(paths, cls);
-  // An empty list: a quiet panel with its icon and one line.
-  function empty(cls, paths, text) {
-    const node = el("p", `places-empty ${cls}`);
-    node.append(icon(paths, "pa-empty-icon"), el("span", "", text));
-    return node;
-  }
   function button(cls, text, run, paths) {
     const node = el("button", `places-btn ${cls}`);
     node.type = "button";
@@ -84,7 +77,8 @@
   }
   // A button that is disabled and says so while `work` runs.
   async function busy(node, work) {
-    const label = node.querySelector("span");
+    // The words come after the mark.
+    const label = node.lastElementChild;
     const was = label.textContent;
     node.disabled = true;
     label.textContent = t.working;
@@ -110,7 +104,10 @@
     if (!data) return;
     for (const [name, item] of Object.entries(general)) item.querySelector(".places-switch").checked = data.general[name];
     list.replaceChildren(...data.sites.map(rowOf));
-    if (!data.sites.length) list.append(empty("sites-empty", GLOBE, t.empty));
+    list.hidden = !data.sites.length;
+    // With no site yet, beside the button that adds one: what signing in to one gives.
+    about.textContent = data.sites.length ? t.about : t.empty;
+    about.classList.toggle("places-empty", !data.sites.length);
     const name = data.waiting && (data.picks.find((p) => p.site === data.waiting)?.name || data.waiting);
     waitLine.hidden = !data.waiting;
     waitLine.textContent = data.waiting ? paI18n.t("sites.waiting", { name }) : "";
@@ -212,6 +209,8 @@
     const head = el("header", "places-sheet-head");
     const badge = el("span", "");
     const title = el("h2", "places-sheet-title");
+    title.id = `${cls}-title`;
+    dialog.setAttribute("aria-labelledby", title.id);
     const close = el("button", "places-sheet-close");
     close.type = "button";
     close.title = t.close;
@@ -268,11 +267,12 @@
       form.append(input, go);
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (input.value.trim() && (await signIn({ url: input.value.trim() }, go))) this.close();
+        if (!input.value.trim()) return input.focus();
+        if (await signIn({ url: input.value.trim() }, go)) this.close();
       });
       nodes.push(form);
       this.body.replaceChildren(...nodes);
-      this.foot.replaceChildren(el("span", "places-gap"), button("places-btn-secondary", t.close, () => this.close()));
+      this.foot.replaceChildren(el("span", "places-gap"), button("places-btn-secondary places-btn-quiet", t.close, () => this.close()));
       if (!this.dialog.open) this.dialog.showModal();
     },
     close() {
@@ -386,7 +386,7 @@
       }
       this.body.replaceChildren(...nodes);
       const act = row.state === "in"
-        ? button("places-btn-secondary places-btn-sm", t.signOut, () => signOut(row, act))
+        ? button("places-btn-secondary places-btn-quiet places-btn-sm", t.signOut, () => signOut(row, act))
         : button("places-btn-secondary places-btn-sm", t.signIn, () => {
           this.close();
           signIn({ url: row.home }, act);
@@ -416,7 +416,8 @@
     const box = el("section", "sites");
     const head = el("div", "sites-head");
     const titles = el("div", "sites-head-words");
-    titles.append(el("h3", "sites-title", t.title), el("p", "sites-about", t.about));
+    about = el("p", "sites-about", t.about);
+    titles.append(el("h3", "sites-title", t.title), about);
     const add = button("places-btn-secondary places-btn-sm", t.add, () => data && picker.open(), PLUS);
     head.append(titles, add);
     said = el("div", "places-alert");

@@ -77,8 +77,8 @@ def test_a_tasks_line_quotes_its_title_the_languages_way(app, browser, lang, lin
 
 
 @pytest.mark.parametrize(("lang", "more", "line"), [
-    ("en", False, "; 4319 more times were missed"),
-    ("en", True, "; more than 50 other times were missed"),
+    ("en", False, "; other missed runs: 4319"),
+    ("en", True, "; other missed runs: more than 50"),
     ("zh", True, "，期间另有超过 50 次未运行"),
 ])
 def test_a_late_runs_line_says_how_many_times_were_missed_or_that_more_were(app, browser, lang, more, line):

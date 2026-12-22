@@ -358,7 +358,6 @@ window.paChat = (() => {
       } else paintHello();
       parts.offText.textContent = paI18n.t("start_screen.dockText");
       paintPlaceholder(!parts.empty.hidden);
-      parts.input.setAttribute("aria-label", say("send"));
       parts.queue.setAttribute("aria-label", say("queuedList"));
       syncSend();
       paintQueue();

@@ -340,11 +340,15 @@ window.paModelBar = (() => {
       return out;
     }
 
+    const labelOf = (node) => node.querySelector(".mb-label")?.textContent;
     function draw() {
+      const held = menu.contains(document.activeElement) && document.activeElement;
       const t = view === "models" ? modelsView() : view === "usage" ? usageView() : mainView();
       menu.replaceChildren(...t);
       menu.classList.toggle("mb-wide", view !== "main");
       place();
+      // Its lists come after it opens: the entry that had the keys keeps them.
+      if (held) (items().find((node) => labelOf(node) === labelOf(held)) || items()[0]).focus();
     }
     // Upward from the button, as the "+" menu opens.
     const place = () => placeAbove(menu, button, wrap);
@@ -424,13 +428,15 @@ window.paModelBar = (() => {
     });
     menu.addEventListener("keydown", (event) => {
       if (composing(event)) return;
+      if (event.key === "Tab") return close();
       const list = items();
       const at = list.indexOf(document.activeElement);
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-      if (step && !(document.activeElement?.classList.contains("mb-search-input") && step === -1)) {
-        event.preventDefault();
-        list[(at + step + list.length) % list.length]?.focus();
-      } else if (event.key === "Tab") close();
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+      // In the search box those but ArrowDown move its own caret.
+      const inSearch = document.activeElement.classList.contains("mb-search-input") && event.key !== "ArrowDown";
+      if (to === undefined || inSearch) return;
+      event.preventDefault();
+      list.at(to % list.length).focus();
     });
     const outside = (event) => {
       if (open && !wrap.contains(event.target)) close();

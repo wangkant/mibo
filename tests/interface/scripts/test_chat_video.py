@@ -62,7 +62,7 @@ def test_a_video_goes_as_a_picture_for_each_second_and_the_message_says_what_wen
     assert chip.locator(".att-length").inner_text() == "0:04" and chip.locator("img").count() == 1
     # One video a message.
     _pick(page, "again.webm", "video/webm", CLIP.read_bytes())
-    assert page.page.locator(".chat-refused-text").inner_text() == "A message can carry at most 1 video."
+    assert page.page.locator(".chat-refused-text").inner_text() == "A message can have only one video."
     assert page.page.locator(".chat-tray .att").count() == 1
     box = page.page.locator(".chat-input:visible")
     box.fill("What is in this clip?")

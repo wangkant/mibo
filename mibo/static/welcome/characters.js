@@ -25,6 +25,7 @@ window.paCharacters = (() => {
     const root = el("div", "pac");
     const grid = el("div", "pac-grid");
     const error = el("p", "pac-error");
+    error.setAttribute("role", "alert");
     error.hidden = true;
     const formBox = el("div", "pac-form-box");
     root.append(grid, formBox, error);
@@ -209,13 +210,31 @@ window.paCharacters = (() => {
       name.maxLength = value.limits.name;
       name.placeholder = t.namePlaceholder;
       name.value = form.name;
-      name.addEventListener("input", () => (form.name = name.value));
+      // Said under the first field when both are left empty; either one typed answers it.
+      const missing = el("p", "setup-error pac-missing");
+      missing.id = "pac-missing";
+      missing.setAttribute("role", "alert");
+      missing.hidden = true;
+      const said = (lacks) => {
+        missing.textContent = lacks ? t.errors.custom_empty : "";
+        missing.hidden = !lacks;
+        name.setAttribute("aria-invalid", String(lacks));
+        if (lacks) name.setAttribute("aria-describedby", missing.id);
+        else name.removeAttribute("aria-describedby");
+      };
+      name.addEventListener("input", () => {
+        form.name = name.value;
+        said(false);
+      });
       const about = el("textarea", "pac-input pac-about");
       about.rows = 5;
       about.maxLength = value.limits.about;
       about.placeholder = t.aboutPlaceholder;
       about.value = form.about;
-      about.addEventListener("input", () => (form.about = about.value));
+      about.addEventListener("input", () => {
+        form.about = about.value;
+        said(false);
+      });
 
       const pictureRow = el("div", "pac-row");
       const pictureLine = el("div", "pac-picture-line");
@@ -296,11 +315,17 @@ window.paCharacters = (() => {
       const save = el("button", "pac-button pac-primary", t.save);
       save.type = "submit";
       foot.append(cancel, save);
-      box.append(row(t.name, name), row(t.about, about), pictureRow, modelRow, foot);
+      const nameRow = row(t.name, name);
+      const called = el("div", "pac-row");
+      called.append(nameRow, missing);
+      box.append(called, row(t.about, about), pictureRow, modelRow, foot);
       box.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (busy) return;
-        if (!form.name.trim() && !form.about.trim()) return fail(new Error("custom_empty"));
+        if (!form.name.trim() && !form.about.trim()) {
+          said(true);
+          return name.focus();
+        }
         error.hidden = true;
         busy = CUSTOM;
         save.disabled = cancel.disabled = true;

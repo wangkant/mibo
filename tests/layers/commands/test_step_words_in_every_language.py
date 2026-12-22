@@ -126,7 +126,7 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
     assert [words.summary(Reading("x", str(tmp_path), [read, delete], []), lang, "ing") for lang in ("zh", "en")] == [
         "正在读取“a.txt”，再将“b.txt”移到回收站", "Reading “a.txt”, then moving “b.txt” to the Recycle Bin"]
     assert [words.summary(steps, lang, "ed") for lang in ("zh", "en")] == [
-        "读取“a.txt”，再将“b.txt”移到回收站等", "Read “a.txt”, then moved “b.txt” to the Recycle Bin and more"]
+        "读取“a.txt”，再将“b.txt”移到回收站等操作", "Read “a.txt”, then moved “b.txt” to the Recycle Bin and more"]
     assert [words.summary(Reading("x", str(tmp_path), [], []), lang, form) for lang in ("zh", "en")
             for form in ("ing", "ed", "card")] == ["正在运行一条命令", "已运行一条命令", "运行一条无法预先确定作用的命令",
                                                    "Running a command", "Ran a command",
@@ -144,17 +144,17 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
         "将“a.txt”重命名为“b.txt”", "Renamed “a.txt” to “b.txt”"]
     assert [words.folder_card(str(tmp_path / "Documents"), lang, False, True) for lang in ("zh", "en")] == [
         {"title": "允许 Mibo 读取“文档”中的文件？",
-         "lines": ["删除文件、付款和更改账号时仍需另行确认。可随时在 设置 › 隐私和安全性 中更改。",
+         "lines": ["永久删除、付款和更改账号仍需另行确认。可随时在 设置 › 隐私和安全性 中更改。",
                    "此操作将同时把“权限模式”设为“自动审查”。"]},
         {"title": "Allow Mibo to read the files in “Documents”?",
-         "lines": ["Deleting files, paying and changing an account still require separate approval. You can change "
+         "lines": ["Permanent deletions, payments and account changes still require separate approval. You can change "
                    "this in Settings › Privacy & security.", "This also sets “Permission mode” to “Auto-review”."]}]
 
 
 def test_a_size_and_a_count_take_the_language_s_units_and_forms():
     assert [words.size(n, lang) for n, lang in ((1, "en"), (2, "en"), (1536, "en"), (1536, "fr"), (3 << 20, "ru"),
                                                 (2, "ru"), (5, "ru"), (5 << 30, "de"))] == [
-        "1 byte", "2 bytes", "1.5 KB", "1,5 Ko", "3,0 МБ", "2 байта", "5 байт", "5,0 GB"]
+        "1 byte", "2 bytes", "1.5 KB", "1,5\u00a0Ko", "3,0 МБ", "2 байта", "5 байт", "5,0 GB"]
     assert [words.file_doing("move", {"moves": [{}], "copy": True}, lang) for lang in ("en", "de")] == [
         "Copying 1 item", "1 Element wird kopiert"]
 

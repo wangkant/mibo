@@ -119,14 +119,15 @@ window.paKit = (() => {
     box.style.left = `${Math.max(8, at.right - box.offsetWidth)}px`;
     box.style.top = `${below ? at.bottom + 4 : at.top - 4 - box.offsetHeight}px`;
   }
-  // The arrow keys walk `items()` round, as a menu's do.
+  // The arrow keys walk `items()` round, as a menu's do; Home and End go to its ends.
   function rove(box, items) {
     box.addEventListener("keydown", (event) => {
-      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-      if (!step) return;
-      event.preventDefault();
       const shown = items();
-      shown[(shown.indexOf(document.activeElement) + step + shown.length) % shown.length].focus();
+      const at = shown.indexOf(document.activeElement);
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      shown.at(to % shown.length).focus();
     });
   }
   // One choice of a group, as the ARIA radio pattern has it: the arrow keys choose the next or the one before, round.
@@ -163,6 +164,8 @@ window.paKit = (() => {
       return (HAN.test(value[0]) ? "" : before) + value.join("") + (HAN.test(value.at(-1)) ? "" : after);
     });
   const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  // Buttons that go once pressed hand the keys to the message box of the chat `node` is in.
+  const toBox = (node) => node.closest(".chat").querySelector(".chat-input").focus({ preventScroll: true });
   // A key an input method took: WebKit sends the key that ends a composition after compositionend, with isComposing
   // false and keyCode 229 (MDN, Element: keydown event).
   const composing = (event) => event.isComposing || event.keyCode === 229;
@@ -257,7 +260,7 @@ window.paKit = (() => {
   const files = { LIMITS, PICTURES, TEXT_KINDS, charsOf, extOf, base64Of, sendable };
 
   return {
-    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, radios, debounce, hostOf, fill, motion,
+    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, radios, debounce, hostOf, fill, motion, toBox,
     composing, pressHeaders, token, frame, api, file, dayLabel, files,
   };
 })();

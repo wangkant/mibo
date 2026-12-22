@@ -27,7 +27,7 @@ def app_window(app):
     "small"; it notifies nobody. A page has a key by its address (#frame=, #press=) or in its sessionStorage."""
     app.app.state.window = types.SimpleNamespace(
         frame_key="own", compact_key="small", is_own_page=lambda key: key == "own", pane=None, pet=False, can_hide=True,
-        frameless=False, maximized=False, figure=lambda: "mibo", take_goto=lambda: "", frame_seen=lambda: None,
+        frameless=False, maximized=False, front=True, figure=lambda: "mibo", take_goto=lambda: "", frame_seen=lambda: None,
         notify=lambda text: None, pet_look=lambda: None)
     return app.app.state.window
 

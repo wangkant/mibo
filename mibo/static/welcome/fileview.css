@@ -26,7 +26,6 @@
   display: inline-flex;
   padding: 2px;
   border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
 }
 .fv-switch button,
 .fv-tab {
@@ -39,15 +38,8 @@
   font-size: var(--pa-fs-xs);
   cursor: pointer;
 }
-.fv-switch button[aria-pressed="true"],
-.fv-tab[aria-selected="true"] {
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  box-shadow: 0 0 0 1px var(--pa-line);
-}
 .fv-switch button:focus-visible,
 .fv-tab:focus-visible {
-  outline: var(--pa-focus);
   outline-offset: 1px;
 }
 
@@ -202,7 +194,10 @@
 .fv-tabs {
   display: flex;
   flex-wrap: wrap;
+  align-self: flex-start;
   gap: 4px;
+  padding: 2px;
+  border-radius: var(--pa-r-sm);
 }
 .fv-grid-wrap {
   overflow: auto;
@@ -328,14 +323,18 @@
   border-collapse: collapse;
   font-size: var(--pa-fs-sm);
 }
+/* As a reply's own table is (chat.css .say-table). */
 .fv-md th,
 .fv-md td {
-  padding: 5px 10px;
-  border: 1px solid var(--pa-line);
+  padding: 8px 24px 8px 0;
+  border-bottom: 1px solid var(--pa-line);
   text-align: left;
 }
+.fv-md :is(th, td):last-child {
+  padding-right: 0;
+}
 .fv-md th {
-  background: var(--pa-chrome);
+  border-bottom-color: var(--pa-line-strong);
   color: var(--pa-ink);
   font-weight: 600;
 }

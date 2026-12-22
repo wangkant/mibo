@@ -18,7 +18,7 @@
   line-height: 1;
 }
 .side-chat.active .side-agent-mark {
-  background: var(--pa-n100);
+  background: var(--pa-press);
 }
 /* A long name may shorten, but the assignment's state stays readable beside the menu. */
 .side-agent-words {
@@ -105,10 +105,6 @@
   gap: var(--pa-s3);
   margin: 0;
   padding: var(--pa-s4);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-pop);
   animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
 }
 .agent-form-title {

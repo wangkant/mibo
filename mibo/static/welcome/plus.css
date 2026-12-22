@@ -98,9 +98,7 @@
   min-width: 0;
   height: 30px;
   padding: 0 4px 0 10px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-pill);
-  background: var(--pa-sunken);
   color: var(--pa-text);
   font-size: var(--pa-fs-sm);
   white-space: nowrap;
@@ -115,21 +113,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.chat .plus-chip-x {
-  display: grid;
-  place-items: center;
-  flex: none;
+.plus-chip-x {
   width: 22px;
   height: 22px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: none;
-  color: var(--pa-faint);
-}
-.plus-chip-x:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .plus-chip-x .i {
   width: 12px;
@@ -145,7 +132,7 @@ a.att-page {
   text-decoration: none;
 }
 a.att-page:hover {
-  border-color: var(--pa-line-strong);
+  background: var(--pa-n150);
 }
 
 /* What a sent message asked for, quietly under its bubble. */

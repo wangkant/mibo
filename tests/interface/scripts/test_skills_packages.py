@@ -115,7 +115,7 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     tile = p.locator("[data-package='someone/tidy-kit']")
     assert tile.locator(".skm-card-title").inner_text() == "整理工具"
     assert tile.locator(".skm-card-by").inner_text() == "Someone · 3 个技能"
-    assert tile.locator(".skm-badge").all_inner_texts() == ["许可不一", "含低风险项"]
+    assert tile.locator(".skm-badge").all_inner_texts() == ["许可证各不相同", "含低风险项"]
     assert tile.locator("button").inner_text() == "全部安装"
 
     # A search finds a skill of the package and names the package on its tile.
@@ -134,7 +134,7 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     lead = p.locator(".skm-detail-lead").inner_text()
     assert "该插件共含 5 个技能，市场审核后列出其中 3 个。" in lead
     facts = p.locator(".skm-facts").inner_text()
-    assert "许可不一" in facts and "MIT（2）、Apache-2.0（1）" in facts
+    assert "许可证各不相同" in facts and "MIT（2）、Apache-2.0（1）" in facts
 
     # One skill installed on its own: the package is partly installed and offers the rest.
     p.locator(MEMBERS).filter(has_text="整理笔记").locator("button").click()

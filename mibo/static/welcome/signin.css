@@ -1,27 +1,13 @@
 /* The page the system's browser shows once a sign-in sends it back to Mibo (panels/signin.py). */
 :root {
-  --bg: #fcfcfd;
-  --ink: #1a1a1c;
-  --text: #323236;
-  --ok: #2f7d4f;
-  --error: #b42318;
   color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #202022;
-    --ink: #f1f1f3;
-    --text: #d9d9dd;
-    --ok: #6fc48f;
-    --error: #f07a6c;
-  }
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--pa-font);
 }
 .signin-page {
   min-height: 100vh;
@@ -29,19 +15,19 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background: var(--bg);
+  background: var(--pa-canvas);
 }
 .signin-result {
   max-width: 460px;
   text-align: center;
   line-height: 1.7;
-  color: var(--text);
+  color: var(--pa-text);
 }
 .signin-result h1 {
   margin: 14px 0 8px;
   font-size: 20px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--pa-ink);
 }
 .signin-result p {
   margin: 0 0 8px;
@@ -52,8 +38,8 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--ok);
+  background: var(--pa-green600);
 }
 .signin-mark-failed {
-  background: var(--error);
+  background: var(--pa-error);
 }

@@ -1,12 +1,16 @@
 """A question a step waits on (safety/asked.py) is asked in the interface's language, any of the ten: a card the gate wrote
 in every language is read in it, a card kept by an older version (Chinese and English alone) in English, or in
 Chinese for a Chinese interface; a page's act in the interface's language. An amount names the pay button when it is
-a number with a currency sign (Unicode's Sc category), an ISO 4217 code or CLDR's unit form of yuan, yen or won."""
+a number with a currency sign (Unicode's Sc category), an ISO 4217 code or CLDR's unit form of yuan, yen or won. A
+question is asked once and says only what the step does."""
 from __future__ import annotations
+
+import unicodedata
 
 import pytest
 
 from mibo.safety import asked
+from mibo.see import words as see
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 
@@ -55,3 +59,32 @@ def test_a_question_already_asked_is_not_asked_twice(ui):
     for mark in ("?", "\uff1f"):
         card = {**TEN, ui: {"title": f"write a.txt{mark}", "lines": []}, "where": {ui: ""}}
         assert asked.question(card, "outside", ui)["text"].endswith(f"write a.txt{mark}")
+
+
+@pytest.mark.parametrize("ui", CODES)
+def test_what_a_page_saves_by_itself_is_asked_as_a_save_and_names_no_button(ui):
+    card = {"type": "page", "kind": "press", "site": "shop.example.com", "itself": True,
+            "button": i18n.t("lines.web.chose", ui)}
+    question = asked.question(card, "outside", ui)
+    assert i18n.t("browser.acts.saves", ui) in question["text"]
+    assert i18n.t("browser.acts.press", ui, button=card["button"]) not in question["text"]
+    # Asked on a card, nothing is said to be circled on the page.
+    assert "button" not in asked.question({**card, "kind": "grant"}, "grant", ui)["detail"]
+    pressed = asked.question({**card, "button": "Follow", "itself": False}, "outside", ui)
+    assert i18n.t("browser.acts.press", ui, button="Follow") in pressed["text"]
+
+
+@pytest.mark.parametrize("ui", CODES)
+def test_a_windows_sentence_asks_once(ui):
+    for table in (see.LEASE, see.ASK, see.LOOK):
+        said = see.say(table, ui, who="Mibo", window="Paint", service="Example")
+        kind = "see_lease" if table == see.LEASE else "see_grant"
+        text = asked.question({"type": kind, "said": said}, "outside", ui)["text"]
+        assert text == said and unicodedata.normalize("NFKC", text).count("?") == 1
+
+
+@pytest.mark.parametrize("ui", CODES)
+def test_a_page_a_server_asks_to_open_names_the_pages_host_and_not_a_place_the_server_asks_at(ui):
+    text = asked.question({"type": "mcp_ask", "server": "notes", "host": "sign.example.com"}, "act", ui)["text"]
+    assert text.startswith(i18n.t("ask.mcpLink", ui, server="notes", host="sign.example.com").rstrip("。."))
+    assert text.count("sign.example.com") == 1 and "{" not in text

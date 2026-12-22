@@ -97,19 +97,7 @@ button {
   aspect-ratio: 320 / 380;
   overflow: hidden;
 }
-/* Nothing here yet, or no longer kept: a quiet filled panel with a hairline, never a dashed outline. The places
-   below only add their own size and spacing. */
-.places-empty,
-.pic.gone,
-.att-text.gone,
-.find.folded,
-.chat-private,
-.mp-mark.mp-mark-empty {
-  border: 1px solid var(--pa-line);
-  background: var(--pa-sunken);
-  box-shadow: none;
-  color: var(--pa-muted);
-}
+/* The mark before the words of an empty list or a folded line. */
 .pa-empty-icon {
   flex: none;
   width: 16px;
@@ -119,21 +107,6 @@ button {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-/* Something to add: a solid hairline tile or chip that fills on hover. */
-.mp-tile-more,
-.browse-context-add,
-.pac-own .pac-stage:has(.pac-plus) {
-  border: 1px solid var(--pa-line-strong);
-  background: var(--pa-surface);
-  color: var(--pa-muted);
-  transition: background var(--pa-t) var(--pa-ease), border-color var(--pa-t) var(--pa-ease);
-}
-.mp-tile-more:hover:not(:disabled),
-.browse-context-add:hover,
-.pac-own .pac-card:hover:not(:disabled) .pac-stage:has(.pac-plus) {
-  border-color: var(--pa-n300);
-  background: var(--pa-sunken);
 }
 
 /* ---- The character's colour as one hairline along the window's top edge,
@@ -248,14 +221,7 @@ body.frameless .side-top button {
   height: 32px;
   margin-left: -10px;
   padding: 0 10px;
-  border: 1px solid var(--pa-a500);
-  border-radius: var(--pa-r-sm);
-  outline: none;
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
   font-weight: var(--pa-fw-label);
-  box-shadow: var(--pa-ring);
   pointer-events: auto;
 }
 .pet-zone {
@@ -265,13 +231,11 @@ body.frameless .side-top button {
 }
 .window-controls {
   flex: none;
-  align-self: flex-start;
   display: flex;
   width: var(--pa-wc);
 }
 .window-controls button {
   width: 46px;
-  height: 36px;
   display: grid;
   place-items: center;
   border: 0;
@@ -306,6 +270,13 @@ body.frameless .side-top button {
 #window-close:active {
   background: var(--pa-close-press);
   color: var(--pa-white);
+}
+/* Another window is in front: the bar steps back, as Windows' own does. */
+body.behind .titlebar-title:not(:hover) {
+  color: var(--pa-faint);
+}
+body.behind .window-controls button:not(:hover) {
+  color: var(--pa-n500);
 }
 .window-controls .when-maximized,
 body.maximized .window-controls .when-normal {
@@ -349,26 +320,13 @@ body.starting .side {
   padding: 0 var(--pa-s1);
 }
 .side-icon {
-  display: inline-grid;
-  place-items: center;
   width: 32px;
   height: 32px;
-  border: 0;
   border-radius: var(--pa-r-sm);
-  background: none;
-  color: var(--pa-muted);
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.side-icon:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 
 /* The character's card, the main chat: face with whether it is about, its name,
-   what it is doing now, and how many messages are new. Selected is a raised
-   surface with a hairline ring; hover is a wash. They never look alike. */
+   what it is doing now, and how many messages are new. */
 .who {
   position: relative;
   flex: none;
@@ -381,18 +339,7 @@ body.starting .side {
   border-radius: var(--pa-r-md);
   background: none;
   text-align: left;
-  transition:
-    background var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
-}
-.who:hover {
-  background: var(--pa-side-hover);
-}
-.who.active {
-  background: var(--pa-surface);
-  box-shadow:
-    var(--pa-shadow-raise),
-    0 0 0 1px var(--pa-line);
+  transition: background var(--pa-t-fast);
 }
 .who-avatar {
   position: relative;
@@ -419,7 +366,7 @@ body.starting .side {
   box-shadow: 0 0 0 2px var(--pa-side-hover);
 }
 .who.active .who-live {
-  box-shadow: 0 0 0 2px var(--pa-surface);
+  box-shadow: 0 0 0 2px var(--pa-side-on);
 }
 .who-live[data-state="off"] {
   display: none;
@@ -490,20 +437,6 @@ body.starting .side {
 }
 .side-item .i {
   color: var(--pa-muted);
-}
-.side-item:hover,
-.side-chat:hover .side-chat-open,
-.side-chat.menu-open .side-chat-open {
-  background: var(--pa-side-hover);
-  color: var(--pa-ink);
-}
-.side-item.active,
-.side-chat.active .side-chat-open {
-  background: var(--pa-surface);
-  box-shadow:
-    var(--pa-shadow-raise),
-    0 0 0 1px var(--pa-line);
-  color: var(--pa-ink);
 }
 .side-item.active {
   font-weight: 500;
@@ -585,16 +518,8 @@ body.starting .side {
   right: 4px;
   width: 26px;
   height: 26px;
-  display: grid;
-  place-items: center;
-  border: 0;
   border-radius: var(--pa-r-xs);
-  background: transparent;
-  color: var(--pa-muted);
   opacity: 0;
-  transition:
-    opacity var(--pa-t-fast),
-    background var(--pa-t-fast);
 }
 .side-chat-more .i {
   width: 16px;
@@ -605,7 +530,6 @@ body.starting .side {
 .side-chat.menu-open .side-chat-more {
   opacity: 1;
 }
-.side-chat-more:hover,
 .side-chat.menu-open .side-chat-more {
   background: var(--pa-press);
   color: var(--pa-ink);
@@ -615,16 +539,7 @@ body.starting .side {
   display: none;
 }
 .side-chat-input {
-  width: 100%;
   height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--pa-a500);
-  border-radius: var(--pa-r-sm);
-  outline: none;
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  box-shadow: var(--pa-ring);
 }
 .side-spacer {
   display: none;
@@ -647,9 +562,6 @@ body.starting .side {
     opacity: 0;
     transform: translateY(-3px);
   }
-}
-.side-menu-item {
-  background: transparent;
 }
 .side-menu-item svg {
   width: 16px;
@@ -698,32 +610,13 @@ body.starting .side {
   font-size: var(--pa-fs-md);
   cursor: pointer;
 }
-.confirm-also input {
-  margin: 0;
-  accent-color: var(--pa-accent);
-}
 .confirm-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--pa-s2);
   margin-top: var(--pa-s5);
 }
-.confirm-btn {
-  height: 36px;
-  padding: 0 var(--pa-s4);
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-md);
-  background: none;
-  color: var(--pa-ink);
-  font: inherit;
-  font-weight: var(--pa-fw-label);
-  cursor: pointer;
-}
-.confirm-btn:hover {
-  background: var(--pa-hover);
-}
 .confirm-ok {
-  border-color: transparent;
   background: var(--pa-error);
   color: var(--pa-on-accent);
 }
@@ -749,7 +642,7 @@ body.starting .side {
   min-height: 0;
   overflow: auto;
 }
-/* Settings: one calm column on the same canvas, its cards on the surface. */
+/* Settings: one calm column on the same canvas. */
 #setup-view {
   background: var(--pa-canvas);
 }

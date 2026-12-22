@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from harness.wait import until
-from harness.window import stand_in_webview
+from harness.window import Event, stand_in_webview
 
 from mibo.window import app as window
 from mibo.window import cocoa, native, notifier, winforms
@@ -472,3 +472,29 @@ def test_a_window_closed_before_its_page_asked_is_left_alone(webview, tmp_path, 
     assert app.run() is True
     assert _ended(watches)
     assert done["undone"] == 0, "nothing is done to a window that is gone"
+
+
+def test_the_page_is_told_when_the_window_comes_to_the_front_and_when_another_does(webview, tmp_path, monkeypatch) -> None:
+    _frameless(monkeypatch, regions=True)
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    form = types.SimpleNamespace(Activated=Event(), Deactivate=Event())
+    monkeypatch.setattr(app, "_on_ui", lambda action: action())
+    heard = []
+
+    def person(shown) -> None:
+        monkeypatch.setattr(app, "_tell", lambda view, script: heard.append((app.front, script)))
+        for event in (form.Deactivate, form.Activated):
+            for handler in event.handlers:
+                handler(form, None)
+        shown.press_close()
+
+    webview.person = person
+    create = webview.create_window
+
+    def creating(*args, **options):
+        shown = create(*args, **options)
+        shown.native = form
+        return shown
+    webview.create_window = creating
+    assert app.front is True and app.run() is True
+    assert heard == [(False, "window.paFrame && paFrame()"), (True, "window.paFrame && paFrame()")]

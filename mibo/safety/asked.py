@@ -70,15 +70,16 @@ def _said(card: dict, kind: str, lang: str) -> tuple[str, str, dict]:
         return lang, i18n.t("ask.desk", lang, program=card.get("program") or card.get("window") or "",
                             kind=named), {}
     if kind in ("see_key", "see_lease", "see_grant"):
-        # The window's sentence, written in the task's language by see/words.py.
-        return lang, _sentence(card.get("said") or card["text"], lang), {}
+        # The window's sentence, written in the task's language by see/words.py; a lease's and a grant's ask already.
+        said = card.get("said") or card["text"]
+        return lang, _sentence(said, lang) if kind == "see_key" else said, {}
     if kind == "mcp_tool":
         return lang, _sentence(i18n.t("ask.mcpTool", lang, tool=card.get("title") or card["tool"]), lang,
                                card["server"]), {}
     if kind == "mcp_start":
         return lang, _sentence(i18n.t("ask.mcpStart", lang, server=card["server"]), lang), {}
     if kind == "mcp_ask":
-        return lang, _sentence(i18n.t("ask.mcpLink", lang, server=card["server"]), lang, card.get("host") or ""), {}
+        return lang, _sentence(i18n.t("ask.mcpLink", lang, server=card["server"], host=card.get("host") or ""), lang), {}
     return lang, _sentence(act_of(card, lang), lang, str(card.get("site") or "")), {}
 
 
@@ -88,8 +89,9 @@ def act_of(card: dict, lang: str) -> str:
     kind = card.get("kind") if card.get("kind") in ACTS else "submit"
     to = " ".join(str(card.get("to") or "").split())[:40]
     button = " ".join(str(card.get("button") or "").split())[:30]
-    said = " ".join(str(card.get("does") or "").split()) or i18n.t(
-        f"browser.acts.{kind}To" if to else f"browser.acts.{kind}", lang, to=to, button=button)
+    # What the page saves by itself has no button to name (web/opheld.py).
+    own = "saves" if kind == "press" and card.get("itself") else f"{kind}To" if to else kind
+    said = " ".join(str(card.get("does") or "").split()) or i18n.t(f"browser.acts.{own}", lang, to=to, button=button)
     # What a payment costs, as the page shows it beside the control, when it reads as an amount.
     amount = amount_of(card)
     return i18n.t("browser.acts.withAmount", lang, act=said, amount=amount) if amount else said
@@ -131,6 +133,8 @@ def question(card: dict, risk: str, lang: str) -> dict:
     code, text, own = _said(card, kind, lang)
     # A window's sentence is the question itself; any other text is what the step types or sends.
     shown = {"said", "text"} if kind in ("see_lease", "see_grant") else {"said"}
+    if card.get("itself"):
+        shown.add("button")
     detail = {k: card[k] for k in DETAIL if card.get(k) and k not in shown} | {k: v for k, v in own.items() if v}
     if kind == "page" and tier(risk) != "card":
         # A page's question is its sentence and the page as the person sees it. Of its facts only the words that

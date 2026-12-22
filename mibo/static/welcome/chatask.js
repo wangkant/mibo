@@ -3,7 +3,7 @@
 // it, and the question and the answer joining the chat as it keeps them while the reply is on its way. The question
 // itself is drawn by chatthread.js. The chat (chat.js) makes one of these per chat view.
 window.paChatAsk = (() => {
-  const { el, pressHeaders } = window.paKit;
+  const { el, pressHeaders, toBox } = window.paKit;
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes),
   // thread (chatthread.js); of the chat: visible(), free(), keepEnd(), showMessage(item); of the
@@ -23,7 +23,8 @@ window.paChatAsk = (() => {
     async function answer(text, choice = null) {
       const asking = view.question;
       const words = choice ? asking[choice === "always" ? "always" : choice === "yes" ? "act" : "decline"] : text;
-      if (!choice) {
+      if (choice) toBox(parts.input);
+      else {
         parts.input.value = "";
         grow();
       }

@@ -12,12 +12,12 @@ from mibo.panels import runtime
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 OWN = {**HEADERS, runtime.WINDOW_HEADER: "its-key"}
 # A browser tab is told the figure the pet would be: in a new home, the first.
-NO_BAR = {"frameless": False, "maximized": False, "figure": "mibo", "goto": ""}
+NO_BAR = {"frameless": False, "maximized": False, "front": True, "figure": "mibo", "goto": ""}
 
 
 def _window(**overrides) -> types.SimpleNamespace:
     """A window the page can ask: its key is 'its-key', and it does what it is asked."""
-    values = {"can_hide": True, "frameless": True, "maximized": False, "frame_seen": lambda: None, "figure": lambda: "deepseek",
+    values = {"can_hide": True, "frameless": True, "maximized": False, "front": True, "frame_seen": lambda: None, "figure": lambda: "deepseek",
                   "take_goto": lambda: "", "control": lambda action: True, "is_own_page": lambda key: key == "its-key"}
     return types.SimpleNamespace(**{**values, **overrides})
 
@@ -52,6 +52,9 @@ def test_the_bar_s_buttons_reach_the_window_only_from_its_own_page(client) -> No
     assert seen == [] and asked == []
     assert client.get("/api/window", headers=OWN).json() == {**NO_BAR, "frameless": True, "figure": "deepseek"}
     assert seen == [1], "the window is told the page draws the bar"
+    shown.front = False
+    assert client.get("/api/window", headers=OWN).json()["front"] is False
+    shown.front = True
     done = client.post("/api/window", json={"action": "maximize"}, headers=OWN)
     assert done.json() == {**NO_BAR, "frameless": True, "maximized": True, "figure": "deepseek"}
     assert client.post("/api/window", json={"action": "minimize"}, headers=OWN).status_code == 200

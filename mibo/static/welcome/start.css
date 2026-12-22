@@ -8,7 +8,7 @@
   padding-top: 40px;
 }
 /* What connects a model stands where the message box will, on the same surface. */
-.chat-start .start-connect {
+.start-connect {
   padding: 22px 22px var(--pa-s4);
   border: 1px solid transparent;
   border-radius: 22px;
@@ -173,13 +173,6 @@
 }
 
 /* ---- The block that connects a model */
-.start-connect {
-  --setup-ring-error: none;
-  --setup-on-solid: var(--pa-on-accent);
-  /* Small text keeps 4.5:1 on the pale fills too. */
-  --pa-faint: var(--pa-muted);
-  --pa-placeholder: var(--pa-muted);
-}
 .start-connect p {
   margin: 0;
 }
@@ -203,9 +196,6 @@
   overflow: hidden;
   line-height: 1.4;
   text-overflow: ellipsis;
-}
-.start-main.setup-busy {
-  opacity: 0.86;
 }
 .start-about,
 .start-env,
@@ -249,11 +239,6 @@
   padding-top: 10px;
   border-top: 1px solid var(--pa-line);
 }
-.start-block :is(.setup-button-link, .setup-link) {
-  font-weight: 400;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .start-links .setup-button-link,
 .start-wait :is(.setup-link, .setup-button) {
   height: 32px;
@@ -291,24 +276,12 @@
 }
 /* The mark, the name and a word under it from the top, so the names of a row stand on one line. */
 .start-block .mp-tile {
-  position: relative;
   flex-direction: column;
   justify-content: flex-start;
   min-height: 80px;
   padding: 12px 6px 8px;
   gap: 6px;
-  border-color: transparent;
-  background: var(--pa-sunken);
   text-align: center;
-}
-.start-block .mp-tile:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--pa-n150);
-}
-.start-block .mp-tile[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--pa-accent-soft);
-  box-shadow: none;
 }
 .start-block .mp-tile-more .mp-tile-name {
   flex: 0 1 auto;
@@ -320,7 +293,6 @@
   height: 24px;
 }
 .start-block .mp-tile-tick {
-  display: block;
   position: absolute;
   top: 5px;
   right: 5px;
@@ -343,9 +315,6 @@
   font-size: 11px;
   line-height: 14px;
 }
-.start-block .mp-tile[aria-checked="true"] .mp-tile-name {
-  color: var(--pa-accent-ink);
-}
 .start-block .mp-mark {
   width: 24px;
   height: 24px;
@@ -363,22 +332,8 @@
   align-items: center;
   height: 24px;
 }
-.start-block .setup-input,
-.start-block .setup-input:hover:not(:disabled):not(:focus) {
+.start-block .setup-input {
   height: 44px;
-  border-color: transparent transparent var(--pa-field-line);
-  border-radius: var(--pa-r-sm) var(--pa-r-sm) 0 0;
-  background-color: var(--pa-field);
-  box-shadow: none;
-}
-.start-block .setup-input:focus {
-  border-bottom-color: var(--pa-ink);
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-  box-shadow: inset 0 -1px 0 var(--pa-ink);
-}
-.start-block .setup-input[aria-invalid="true"] {
-  border-bottom-color: var(--pa-error);
 }
 .start-way-key.start-narrow .start-main {
   margin-top: var(--pa-s3);
@@ -445,7 +400,11 @@
 
 /* ---- Under messages already there: the line and the block in the composer's place. */
 .chat-off {
+  display: flex;
+  flex-direction: column;
   max-height: 66vh;
+}
+.chat-off .start-connect {
   overflow-y: auto;
 }
 .chat-off-text {
@@ -455,7 +414,7 @@
 }
 
 @container chat (max-width: 500px) {
-  .chat-start .start-connect {
+  .start-connect {
     padding: var(--pa-s4) var(--pa-s4) var(--pa-s3);
   }
   .start-main {

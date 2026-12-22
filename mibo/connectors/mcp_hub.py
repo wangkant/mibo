@@ -796,7 +796,8 @@ class Hub:
     async def ask(self, card: dict, conversation: str, risk: str = "act") -> str | None:
         """Says `card` in the chat and waits: "once" on the person's typed yes, "no" on any other message, None when
         nobody answered, "always" on a press of a tool question's "Always allow" reply. A server's form is filled in on the page instead and answered by `press`."""
-        names = {"server": card["server"], "tool": card.get("title") or card.get("tool") or ""}
+        names = {"server": card["server"], "tool": card.get("title") or card.get("tool") or "",
+                 "host": card.get("host") or ""}
         form = card["type"] == "mcp_ask" and card["mode"] == "form"
         # What it asks in each language, for the notification when the app window is not in front.
         what = {code: i18n.t(WHAT["form" if form else card["type"]], code, **names) for code in CODES}

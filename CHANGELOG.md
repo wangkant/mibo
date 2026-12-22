@@ -16,12 +16,22 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Changed
 
+- The words of the interface are revised in all ten languages: one term for one thing, no colloquial forms, and descriptions that state what the app does. Settings now says that auto-review also evaluates calls to a connector's read-only tools, that moves to the Recycle Bin go to auto-review while permanent deletions always ask, and that scheduled tasks using the model pause at the monthly limit.
 - The empty chat shows the character standing on the message box, one's own 3D character included, and the message box is a white surface without a border.
+- Every control has one look throughout the app: the main action is a filled button that never turns grey, the others are words, a field is a pale fill with one line under it, and groups are set apart by space and a line instead of white boxes. The provider, character or task that is chosen carries a tick on a soft fill.
+- Settings has large headings, one left and one right edge, and a list of sections that keeps its place whichever section is open.
+- The send button always keeps its colour; pressed with nothing written, it puts the cursor in the message box.
+- Files, recommendations, links and questions under a reply reach both edges of its text, tables have a line under each row instead of a grid, and a created task is one line with **Undo** beside it.
+- On Windows, the title bar dims while another window is in front, and its buttons take the full height of the bar.
 - The empty chat offers three first tasks, for files, the web and a daily summary, and says what always requires approval. With a model that cannot call tools it says so and offers only the task that model can do.
 - Without a connected model, earlier messages can still be read, and the way to connect one is under them. The line under the character's name says that no model is connected.
+- Mibo starts at sign-in without opening its window: on Windows it waits behind its icon and the desktop pet, on macOS minimized in the Dock. With **Keep running after the window closes** turned off, the window still opens on Windows.
+- On macOS, folders you allow Mibo to use stay allowed after an update, from this version on, because the app is signed with a certificate of the project's own. After each update macOS may still ask once whether Mibo can use its saved API keys.
+- On macOS and Linux, Mibo no longer attempts commands, which run on Windows only. Settings and skills say so, and a new chat there offers work on files.
 - After you approve a sign-in with OpenRouter in the browser, Mibo's window comes to the front.
 - Settings › Model marks the four providers whose suggested model stays free, and shows the limits of OpenRouter's free models under its sign-in button.
 - Turning on background browsing for one site in Settings › Connections first shows what the site's terms may forbid, as the switch for all sites does.
+- On a metered connection on Windows, Mibo no longer reads public sources for recommendations on its own schedule until the connection changes.
 - A command may run for up to 30 minutes, and up to an hour under Standard protection (before, 5 and 10 minutes), so converting a film or backing up a folder can finish. Stop ends it as before.
 - With a web page open, the chat keeps the middle of the window and the page comes at its right, with its bar over it; before, the page was at the left and the chat in a column at the window's right edge. In a window too narrow for both, the chat lies over the page's left side.
 - The sidebar no longer collapses by itself when a web page opens, and the switch for it in Settings › This computer is gone; its own button still folds it.
@@ -40,9 +50,21 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
-- **Keep running after the window closes** now has an effect while the desktop pet is there: turned off, closing the window quits Mibo. It is shown as on until you turn it off, which is how closing has worked.
-- A local model program that runs without any model installed is no longer described as not running.
-- The face of an imported 3D character shows its head; before, it showed a quarter of the picture.
+- Two plans that share a word, such as two exams, stay two plans, and a second pet, relative or habit is remembered beside the first; before, the later one could replace the earlier.
+- A plan whose day you change, or that you call off, is updated in the reply where you say so. A plan you undo no longer returns a few minutes later, and when you undo or end what Mibo calls you, the earlier name comes back.
+- A message that waits for its turn is still there after the page is loaded again, with its files, and can be taken back. An agent's task that was waiting when Mibo closed is shown at the next start and can be sent again.
+- On macOS and Linux, files and folders you ask to delete go to the Trash, and Undo brings them back; before, every delete failed there. On a drive without a Trash, deleting permanently requires approval first.
+- On macOS and Linux, files, folders and websites open when you ask for it, and **Show in folder** works, as does **Save a copy** on macOS. Opening a file that runs code requires approval.
+- On macOS, key files, Mibo's own files and folders set to Never allow stay closed however their path is written.
+- On macOS, quitting with Command-Q or logging out no longer loses the last messages of a chat.
+- On macOS, the system asks for access to each saved API key at most once per start. If you refuse, Mibo says what to do instead of closing without a word.
+- A question about a choice the page saves by itself says so; before, it named a button to press that is not on the page.
+- The activity log in Settings names every action; double-clicks, shortcut menus, pastes and a server's requests were shown as internal words.
+- A question about controlling a window by screenshots asks once, and a connector's request to open a web page names the page's site.
+- A button pressed with a field still empty goes to that field, in Settings and in a connected tool's form; where the field alone does not make it clear, it says what is missing.
+- Typing in the marketplace search before its list has loaded no longer fails; the list appears already filtered.
+- After a question is answered or a change is undone, the keyboard goes back to the message box. Home and End go to the ends of a menu and of the list of models.
+- Small text on pale fills is easier to read, small close buttons take a press from 24 pixels, links are underlined, and a Windows contrast theme shows what is on, chosen and focused.
 - A file found by listing or searching a folder, or written in the same reply, can be given to a web page's file field; before, it was refused unless the message named its full path.
 - Moving several files goes item by item: one that is open in another program stays where it was, whole, the others are moved, and the reply says which is which. A move to another drive deletes the original only after the copy is complete, and one that fails leaves nothing behind. A copy of a folder with a file that cannot be read takes the rest and names that file.
 - After a file step that failed, the later changes the model sent with it wait, so originals are no longer deleted after a copy that did not succeed.
@@ -64,7 +86,7 @@ It is kept in English; the README describes the app in all ten interface languag
 - Settings › Model shows why replies fail, with what to do about it, instead of **Connected** left from an earlier test.
 - **Stop** on a message that waits for another chat really stops it; before, it was carried out later, and twice when sent again. The waiting row says which agent, chat or scheduled task it waits for and can stop that one.
 - A new, opened or renamed chat no longer waits for a reply elsewhere to end, and a message you send goes ahead of agents still queued.
-- The sidebar shows which chat or agent waits for your answer.
+- The sidebar shows which chat or agent waits for your answer, and says what a reply is doing under the name of its own chat.
 - The end of a reply no longer takes the keyboard from the field you are typing in. After **Stop**, the message box gets back the files, the quote and the choices with the words.
 - A long text pasted into the message box is attached as a file, and a message that is too long is refused before it is sent, with its words kept.
 - What was read in the main chat, the collapsed sidebar and the chat closed beside a web page are kept when Mibo restarts.
@@ -74,11 +96,29 @@ It is kept in English; the README describes the app in all ten interface languag
 - The window opens in the middle of its screen and no larger than it. On a screen whose scaled size is lower than the window's own (1920 × 1080 at 150%), its lower edge, with the chat's box, lay under the taskbar.
 - The monthly spending limit and "This month" count the whole month. Only the last eight days used were kept, so from the ninth day of use the total stopped growing and the limit might never be reached. Days already dropped cannot be brought back, so the total is right from the next month on.
 - A scheduled run that already did something (wrote a file, sent through a connector, pressed a button in a page or a program) is not run again when it then fails or Mibo closes in the middle of it; before, the same act could be done twice. The chat says so, with the reason: the time limit, a model that did not respond, or Mibo having been closed.
-- A reminder is told at its time while a scheduled task runs or a long reply is under way, not after it.
+- A reminder is shown as a system notification at its time, also while Mibo's window is in front, a scheduled task runs or a long reply is under way.
+- A scheduled task that you delete, pause or move to another time while its run waits for a reply to end no longer runs at the old time.
 - A scheduled run may take 30 minutes instead of 10, and the time it waits for your answer is not counted.
+- The time a subagent waits for your answer or for a command no longer counts toward a reply's time limit.
 - A connector's tool may take up to 10 minutes without a word, and up to 30 while its server reports progress, instead of one minute; a server's `timeout` in `mcp.json` (milliseconds) is respected, and Stop ends the wait.
 - Opening Mibo while it is still starting waits for its window and brings it up, instead of opening a dead browser page or saying to try again.
 - On macOS and Linux, reminders and approval requests are shown as system notifications, and the first time you close the window with tasks scheduled, Mibo says that they run only while it is open.
+- When the model provider refuses one message, Mibo passes over it and keeps learning from the rest of the chat; before, it stopped there.
+- A yes you type after a question about a web page has expired is used once, for exactly what was asked; an answer that changes the order brings a new question. A download you have not answered yet is reported as waiting, not as refused.
+- When Mibo works in a program from its picture, it looks again after you answer a question, and does nothing if what was there has changed.
+- Replacing a word in a workbook keeps dropdown lists whose choices are on another sheet. A workbook with conditional formatting that would be lost is left as it is, and Mibo says why.
+- Updating a skill from the market works, and updating all skills or connectors continues past one that fails and names it.
+- A folder the system does not let Mibo open is reported as closed, not as empty; on macOS, Mibo says where to allow it.
+- Files with accented, Japanese or Korean names are found on macOS however the disk stores the name.
+- Keynote presentations can be listed, moved, copied and uploaded; before, they were refused as key files.
+- On macOS and Linux, text files in older encodings, such as GB 18030 or Shift_JIS, are read and edited correctly.
+- On macOS, searching a folder no longer downloads files that iCloud keeps online only; they are matched by name.
+- The macOS app finds programs installed with Homebrew, such as ffmpeg, and a right-click offers Cut, Copy, Paste and spelling.
+- Under Strict protection, emoji, scripts such as Persian and Hindi, and names such as TNFα no longer bring a question about hidden or look-alike letters.
+- Summarizing a chat while its summary is already being written uses that one instead of paying for a second.
+- **Keep running after the window closes** now has an effect while the desktop pet is there: turned off, closing the window quits Mibo. It is shown as on until you turn it off, which is how closing has worked.
+- A local model program that runs without any model installed is no longer described as not running.
+- The face of an imported 3D character shows its head; before, it showed a quarter of the picture.
 - `VISION_MAX_IMAGE_BYTES` in `settings.json` takes effect.
 - The check of whether a model takes pictures reads the model's answer again: a slip in its pattern had left the result undecided for a model that named the colour correctly.
 

@@ -99,7 +99,7 @@ def _page_at(app, browser, width, *, frameless=False):
     p = page.page
     if frameless:
         p.route("**/api/window", lambda route: route.fulfill(json={
-            "frameless": True, "maximized": False, "figure": "mibo", "goto": ""}) if route.request.method == "GET"
+            "frameless": True, "maximized": False, "front": True, "figure": "mibo", "goto": ""}) if route.request.method == "GET"
             else route.fallback())
     p.evaluate("sessionStorage.setItem('mibo-frame', 'stand-in')")
     page.reload()

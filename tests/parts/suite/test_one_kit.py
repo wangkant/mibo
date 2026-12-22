@@ -99,7 +99,6 @@ COPIES: dict[str, dict[str, list[str]]] = {
     },
     "modelbar.js": {
         "link": ["<_blank>", "link"],
-        "rove": ["<step>"],
     },
     "pet.js": {
         "net": ["<X-Mibo-Setup-Token>"],
@@ -115,9 +114,6 @@ COPIES: dict[str, dict[str, list[str]]] = {
     },
     "petpointer.js": {
         "debounce": ["<timer handler>", "<timer handler>"],
-    },
-    "setup/model.js": {
-        "rove": ["<ternary>"],
     },
     "setup/privacy.js": {
         "link": ["<_blank>"],

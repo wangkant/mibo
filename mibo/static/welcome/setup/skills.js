@@ -102,6 +102,7 @@
     picks.append(pickFolder, pickZip, folderPicker, zipPicker);
     const address = kit.input();
     address.placeholder = t.addressPlaceholder;
+    address.setAttribute("aria-label", t.addressPlaceholder);
     const addAddress = kit.button("setup-button-secondary setup-button-sm", t.addAddress, () => fetchAddress());
     address.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !paKit.composing(event)) fetchAddress();
@@ -333,7 +334,7 @@
     function renderFound() {
       const have = new Set([...view.skills, ...view.builtin].map((row) => row.name));
       const usable = found.filter((row) => !row.problems.length);
-      importGo.hidden = !usable.length;
+      importGo.hidden = usable.every((row) => have.has(row.name));
       kit.relabel(importGo, paI18n.t("setup_skills.importGo", { count: 0 }));
       if (!usable.length) return importList.replaceChildren(el("p", "setup-help", t.importNone));
       importList.replaceChildren(...usable.map((row, n) => {
@@ -355,7 +356,7 @@
       }));
     }
     async function importChosen() {
-      if (!chosen.size) return;
+      if (!chosen.size) return importList.querySelector(".skm-check:enabled").focus();
       importError.hidden = true;
       kit.busy(importGo, true, t.importing);
       try {
@@ -412,7 +413,7 @@
     });
     function fetchAddress() {
       const text = address.value.trim();
-      if (!text) return;
+      if (!text) return address.focus();
       adding(addAddress, async () => {
         const value = await ctx.api("skills/fetch", { address: text });
         address.value = "";
@@ -448,7 +449,7 @@
     statusRow.append(status, sort);
     controls.append(searchWrap, chips, subChips, statusRow);
     const marketError = kit.errorLine();
-    const retry = kit.button("setup-button-secondary setup-button-sm skm-retry", t.retry, () => loadMarket(true));
+    const retry = kit.button("setup-button-secondary setup-button-sm", t.retry, () => loadMarket(true));
     retry.hidden = true;
     const grid = el("div", "skm-grid");
     const detail = el("div", "skm-detail");
@@ -459,11 +460,12 @@
 
     search.addEventListener("input", paKit.debounce(() => {
       query.text = search.value.trim();
-      renderGrid();
+      // Typed before the list is in: it is drawn by these words when it comes.
+      if (market) renderGrid();
     }, 120));
     sort.addEventListener("change", () => {
       query.sort = sort.value;
-      renderGrid();
+      if (market) renderGrid();
     });
 
     let flashTimer = null;

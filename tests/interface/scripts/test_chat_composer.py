@@ -221,3 +221,51 @@ def test_words_too_long_for_a_message_are_told_before_they_go_and_stay_in_the_bo
     page.type("\U0001d11e" * 8000)
     p.get_by_text("Quite a tune.").wait_for()
     assert told.count() == 0 and page.errors == []
+
+
+SEND = """() => { const style = getComputedStyle(document.querySelector(".chat-send")), ink = document.createElement("i");
+  ink.style.background = "var(--pa-send)";
+  document.body.append(ink);
+  const same = style.backgroundColor === getComputedStyle(ink).backgroundColor;
+  ink.remove();
+  return [same, style.opacity]; }"""
+
+
+def test_send_pressed_with_nothing_written_gives_the_box_the_keys_and_sends_nothing(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    page.in_front()
+    send = p.locator(".chat-send:visible")
+    assert send.is_enabled() and p.evaluate(SEND) == [True, "1"]
+    p.locator("#side-main").focus()
+    assert not p.evaluate(FOCUSED)
+    send.click()
+    assert p.evaluate(FOCUSED) and p.locator(".chat-messages .me").count() == 0
+    # Spaces alone are nothing written too.
+    p.locator(".chat-input:visible").fill("   ")
+    send.click()
+    assert p.evaluate(FOCUSED) and p.locator(".chat-input:visible").input_value() == "   "
+    page.settle()
+    assert app.get("/api/chat/history").json()["messages"] == [] and page.errors == []
+
+
+def test_send_waits_in_its_own_ink_while_a_file_is_being_read(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    p.evaluate("""() => { const real = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = function () { return new Promise((done) => (window.read = () => done(real.call(this)))); }; }""")
+    p.locator(".chat-compose input[type=file]").set_input_files(
+        files=[{"name": "tides.txt", "mimeType": "text/plain", "buffer": b"low water at six"}])
+    p.locator(".chat-tray .att.pa-shimmer").wait_for()
+    assert p.locator(".chat-send:visible").is_disabled() and p.evaluate(SEND) == [True, "0.86"]
+    p.evaluate("() => window.read()")
+    p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
+    assert p.locator(".chat-send:visible").is_enabled() and page.errors == []
+
+
+def test_the_box_is_named_by_the_sentence_it_shows(app, browser):
+    page = _chat(app, browser)
+    box = page.page.locator(".chat-input:visible")
+    assert box.get_attribute("aria-label") == box.get_attribute("placeholder") != ""
+    assert page.page.get_by_role("textbox", name=box.get_attribute("placeholder"), exact=True).count() == 1
+    assert page.errors == []

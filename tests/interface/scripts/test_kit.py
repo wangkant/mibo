@@ -16,7 +16,7 @@ KIT = Path(mibo.__file__).parent / "static" / "welcome" / "kit.js"
 PROBE = ("<!doctype html><meta charset=utf-8><body><script src=/assets/i18n.js></script>"
          "<script src=/locale.js></script><script src=/assets/kit.js></script>")
 MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "anchor", "placeAbove", "placeBelow", "rove", "radios", "debounce",
-           "motion", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing", "api", "file", "files"}
+           "motion", "toBox", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing", "api", "file", "files"}
 SVG_NS = "http://www.w3.org/2000/svg"
 HTML_NS = "http://www.w3.org/1999/xhtml"
 # Every icon the pages draw from the shared table, by name.
@@ -312,14 +312,16 @@ ROVE = """async ({ keys, start, hide }) => {
     (["ArrowUp"], 0, [], [["ArrowUp", "3", True]]),
     (["ArrowDown"], 0, [1], [["ArrowDown", "2", True]]),
     (["ArrowUp"], 2, [1], [["ArrowUp", "0", True]]),
-    # The arrow part alone: no Home, End, Escape or Tab, and nothing else is stopped.
-    (["Home", "End", "Escape", "Tab", "a"], 1, [], [["Home", "1", False], ["End", "1", False], ["Escape", "1", False],
-                                                    ["Tab", "1", False], ["a", "1", False]]),
+    # Home and End go to its ends, past what is hidden, and from the box itself too.
+    (["End", "Home"], 1, [3], [["End", "2", True], ["Home", "0", True]]),
+    (["End"], -1, [], [["End", "3", True]]),
+    # The walk alone: no Escape or Tab, and nothing else is stopped.
+    (["Escape", "Tab", "a"], 1, [], [["Escape", "1", False], ["Tab", "1", False], ["a", "1", False]]),
     # From the box itself (no item focused) down takes the first and up the one before the last.
     (["ArrowDown"], -1, [], [["ArrowDown", "0", True]]),
     (["ArrowUp"], -1, [], [["ArrowUp", "2", True]]),
 ])
-def test_the_arrow_keys_walk_a_menu_and_wrap_at_its_ends(app, browser, keys, start, hide, seen):
+def test_the_keys_walk_a_menu_and_wrap_at_its_ends(app, browser, keys, start, hide, seen):
     page = kit_page(app, browser)
     assert page.page.evaluate(ROVE, {"keys": keys, "start": start, "hide": hide}) == seen
 

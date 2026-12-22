@@ -108,7 +108,7 @@ RETIRED_LOCALE = {
     "zh-TW": r"外出|看圖|無痕對話|精簡護欄|完整護欄|強模型|這台電腦|此電腦|(?<![動])審查|帶回|原話|素材|禁止清單|安全檢查",
     "de": r"Streifzüge|Helfer|Weglegen|Per Bild|schlank|Prüfmodell",
     "es": r"Paseos|Ayudante|mediante imagen|conjunto reducido",
-    "fr": r"Balades|Ranger|par l'image|jeu allégé",
+    "fr": r"Balades|Ranger|par l['’]image|jeu allégé",
     "pt-BR": r"Passeios|pela imagem|conjunto reduzido|modelos fortes",
     "ru": r"Прогулки|Помощник|по изображению|сокращённый набор|сильных моделей",
     "ja": r"外出|しまう|画像で操作|簡易セット|高性能モデル",

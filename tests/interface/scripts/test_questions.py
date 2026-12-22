@@ -108,6 +108,8 @@ def test_words_typed_while_a_question_waits_answer_it_and_are_not_queued(app, mo
     page.type("What is on my desktop?")
     page.page.locator(".chat-messages .line[data-ask]").wait_for()
     box = page.page.locator(".chat-input:visible")
+    asks = page.page.evaluate("() => paI18n.words('chat').confirmAsk")
+    assert box.get_attribute("placeholder") == box.get_attribute("aria-label") == asks
     box.fill("确定")
     assert page.page.locator(".chat-send").get_attribute("aria-label") == "Send"
     box.press("Enter")
@@ -201,6 +203,8 @@ def test_a_very_important_step_is_one_card_whose_act_button_runs_it_and_stays_an
     # The decisive fact is in the card's own sentence.
     assert card.locator(".ask-card-text").inner_text().startswith(i18n.t("ask.costly.replace", "en"))
     card.locator(".pa-btn-primary").click()
+    # Its buttons go with the press; the keys are in the message box.
+    assert page.page.evaluate("() => document.activeElement.matches('.chat-input')")
     page.page.get_by_text("Rewritten.").wait_for()
     _ended(page)
     assert notes.read_text(encoding="utf-8") == "new\n"

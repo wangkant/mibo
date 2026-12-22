@@ -6,7 +6,7 @@
 // here the run only says it waits. browse.js mounts it, sets `op` as it is told and draws it with the rest of the
 // pane.
 window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
-  const { I, el, svg, button: press } = window.paKit;
+  const { I, el, svg, button: press, toBox } = window.paKit;
   const ICONS = {
     stop: I.square,
     // A step's mark: done, failed, stopped or cancelled.
@@ -135,10 +135,13 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     const choices = [["once", "pa-btn-primary"], ["always", "pa-btn-secondary"], ["no", "pa-btn-ghost"]];
     for (const [said, look] of choices) {
       row.append(button(`pa-btn ${look} pa-btn-sm`, words[said], async () => {
+        toBox(row);
         for (const other of row.querySelectorAll("button")) other.disabled = true;
         const response = await post("signins/card", { id: card.id, answer: said });
         const ok = response && (await response.json().catch(() => ({}))).ok;
-        if (!ok && shownCard === card.id) node.append(el("p", "browse-ask-told", words.gone));
+        if (ok || shownCard !== card.id) return;
+        row.hidden = true;
+        node.append(el("p", "browse-ask-told", words.gone));
       }));
     }
     node.append(head, row);
@@ -152,7 +155,10 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     const choices = [...(card.to ? [["go", "pa-btn-primary"]] : []), ["skip", card.to ? "pa-btn-secondary" : "pa-btn-primary"]];
     for (const [action, look] of choices) {
       row.append(button(`pa-btn ${look} pa-btn-sm`, card[action === "go" ? "go" : "pass"], () => {
-        if (action === "skip") for (const other of row.querySelectorAll("button")) other.disabled = true;
+        if (action === "skip") {
+          toBox(row);
+          for (const other of row.querySelectorAll("button")) other.disabled = true;
+        }
         post("signins/wait", { action });
       }));
     }
@@ -186,8 +192,12 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     shownFoot = key;
     const words = col();
     const buttons = [];
+    const leave = (action) => {
+      toBox(foot);
+      post("browser/do", { action });
+    };
     const stop = () => {
-      const node = button("pa-btn pa-btn-secondary pa-btn-sm", words.stop, () => post("browser/do", { action: "op_stop" }));
+      const node = button("pa-btn pa-btn-secondary pa-btn-sm", words.stop, () => leave("op_stop"));
       node.append(el("kbd", "browse-key", "Esc"));
       return node;
     };
@@ -200,7 +210,7 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     } else if (running()) {
       endLine.hidden = true;
       buttons.push(button("pa-btn pa-btn-ghost pa-btn-sm", words.take,
-        () => post("browser/do", { action: "op_take" }), words.takeTitle), stop());
+        () => leave("op_take"), words.takeTitle), stop());
     } else {
       endLine.textContent = endWords();
       // Continue: the page is theirs for a moment and they say when they are done (not where the page cannot be

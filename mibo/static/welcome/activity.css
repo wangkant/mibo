@@ -114,21 +114,15 @@
   width: min(100%, 360px);
   overflow: hidden;
   padding: 0;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
+  border-radius: var(--pa-r-lg);
   color: var(--pa-muted);
   font: inherit;
   font-size: var(--pa-fs-xs);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--pa-t-fast);
-}
-.browse-card:hover {
-  border-color: var(--pa-line-strong);
+  transition: background var(--pa-t-fast);
 }
 .browse-card[aria-disabled="true"] {
-  border-color: var(--pa-line);
   cursor: default;
 }
 .browse-card-said {
@@ -288,6 +282,10 @@
 .act-go-on {
   margin: 0 0 var(--pa-s2);
 }
+/* A button of words alone that starts a line has its words on the text's edge. */
+:is(.act-go-on, .act-chg-foot, .ask-replies, .notice-actions) > .pa-btn:first-child {
+  margin-left: -12px;
+}
 .chat-messages > :not(:last-child) .act-go-on {
   display: none;
 }
@@ -420,41 +418,26 @@
   max-width: 100%;
   height: 30px;
   padding: 0 12px 0 6px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-pill);
-  background: var(--pa-surface);
   color: var(--pa-muted);
   font: inherit;
   font-size: var(--pa-fs-xs);
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--pa-t-fast), border-color var(--pa-t-fast);
-}
-.act-src-open:hover {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-hover);
-}
-.act-src-open[aria-expanded="true"] {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-sunken);
-  color: var(--pa-ink);
 }
 .act-src-marks {
   display: inline-flex;
   flex: none;
 }
 .act-src-marks .act-fav {
-  box-shadow: 0 0 0 2px var(--pa-surface);
+  box-shadow: 0 0 0 2px var(--pa-pale);
 }
 .act-src-marks .act-fav + .act-fav {
   margin-left: -4px;
 }
 /* The ring takes the button's ground as it changes. */
-.act-src-open:hover .act-fav {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pa-surface), var(--pa-ink) 4%);
-}
-.act-src-open[aria-expanded="true"] .act-fav {
-  box-shadow: 0 0 0 2px var(--pa-sunken);
+.act-src-open:is(:hover, [aria-expanded="true"]) .act-fav {
+  box-shadow: 0 0 0 2px var(--pa-n150);
 }
 .act-src-list {
   display: flex;
@@ -550,9 +533,7 @@
   max-width: 560px;
   margin: var(--pa-s2) 0 0;
   padding: var(--pa-s1) var(--pa-s2);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
-  background: var(--pa-surface);
   list-style: none;
 }
 .act-chg-row {
@@ -612,6 +593,7 @@ button.act-chg-name:hover {
 }
 /* A unified difference: whole lines, indentation kept, added and removed lines marked. */
 .act-diff {
+  --pa-faint: var(--pa-muted);
   margin: 4px 0 0;
   padding: 6px 0;
   max-height: 320px;

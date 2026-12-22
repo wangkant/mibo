@@ -127,7 +127,10 @@ def test_the_run_s_sign_in_card_says_when_its_answer_did_not_reach_the_run(app, 
     card.locator("button").first.click()
     gone = p.evaluate("paI18n.words('browse').col.signin.gone")
     card.locator(".browse-ask-told").get_by_text(gone).wait_for()
+    # Its buttons, which can do nothing more, leave with the line, and the keys are in the message box.
     assert all(b.is_disabled() for b in card.locator(".browse-ask-buttons button").all())
+    assert card.locator("button:visible").count() == 0
+    assert p.evaluate("() => document.activeElement.matches('.chat-input')")
     assert page.errors == []
 
 
@@ -264,3 +267,45 @@ def test_the_run_s_foot_still_follows_the_run(app, browser):
     p.evaluate(WORKING)
     assert p.evaluate(shown) == [words["take"], f"{words['stop']}Esc"]
     assert page.errors == []
+
+
+@pytest.mark.parametrize("contrast", ["none", "active"])
+def test_the_address_not_typed_in_shows_the_site_alone_in_a_contrast_theme_too(app, browser, contrast):
+    page = _pane(app, browser)
+    p = page.page
+    p.emulate_media(forced_colors=contrast)
+    shown = """() => ["address", "where"].map((part) => { const style = getComputedStyle(document.querySelector(`.browse-${part}`));
+      return style.opacity !== "0" && style.visibility === "visible"; })"""
+    p.evaluate("document.querySelector('.browse-address').blur()")
+    assert p.evaluate(shown) == [False, True]
+    p.locator(".browse-field").click()
+    assert p.evaluate(shown) == [True, False] and p.locator(".browse-address").input_value() == "https://example.org/"
+    p.locator(".browse-address").evaluate("(node) => node.blur()")
+    # A tab with no page yet says what the field is for.
+    p.evaluate("paBrowse({ open: true, url: '', title: '' })")
+    assert p.evaluate(shown)[0] and p.locator(".browse-address").get_attribute("placeholder")
+    assert page.errors == []
+
+
+def test_the_mark_of_a_button_that_is_on_stands_in_its_middle(app, browser):
+    page = _pane(app, browser, width=1800)
+    p = page.page
+    p.locator(".browse-beside.on").wait_for()
+    off = p.locator(".browse-beside").evaluate("""(node) => { const box = node.getBoundingClientRect(),
+      mark = node.firstElementChild.getBoundingClientRect(); return box.left + box.right - mark.left - mark.right; }""")
+    assert abs(off) <= 1 and page.errors == []
+
+
+SKIP = """paBrowse({ operating: { task: 'read', steps: [{ text: 'Opened the page', state: 'doing' }], wait: { site: 'shore.example' },
+  card: { kind: 'wait', id: 'c2', site: 'shore.example', say: 'Sign in', wall: 'signin', go: 'Go', pass: 'Skip' } } })"""
+
+
+@pytest.mark.parametrize("told, button", [
+    (SKIP, ".browse-run .browse-ask button"), (WORKING, ".browse-run-actions .pa-btn-secondary"),
+    (WORKING, ".browse-run-actions .pa-btn-ghost"), (TABS, ".browse-prompt button[data-act='no']")])
+def test_a_press_that_takes_its_own_button_away_leaves_the_keys_in_the_message_box(app, browser, told, button):
+    page = _pane(app, browser, width=1800)
+    p = page.page
+    p.evaluate(told)
+    p.locator(button).click()
+    assert p.evaluate("() => document.activeElement.matches('.chat-input')") and page.errors == []

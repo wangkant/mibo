@@ -118,6 +118,11 @@ def test_the_new_agent_button_opens_a_form_that_refuses_what_the_app_refuses_and
     form.locator("button[type=submit]").click()
     _refused(page, "agent_name_required", "zh")
     assert p.locator("#agent-name").get_attribute("aria-invalid") == "true"
+    # The refusal is read out with the field it is about, and with no other.
+    about = "(id) => document.getElementById(document.getElementById(id).getAttribute('aria-describedby'))?.textContent"
+    assert p.evaluate(about, "agent-name") == i18n.t("agents.errors.agent_name_required", "zh")
+    assert p.evaluate(about, "agent-task") is None
+    assert form.get_by_role("switch").count() == 1
     # Taken, its case and spacing aside.
     p.locator("#agent-name").fill(" 查机票 ")
     p.locator("#agent-task").fill("Draft the weekly report.")
@@ -221,6 +226,7 @@ def test_deleting_an_agent_asks_once_and_takes_its_chat_with_it(app, browser):
         p.locator("#agent-delete").click()
         p.locator("dialog.confirm").wait_for()
         assert p.locator(".confirm-title").text_content() == i18n.t("agents.deleteAsk", "en")
+        assert p.get_by_role("dialog", name=i18n.t("agents.deleteAsk", "en"), exact=True).count() == 1
 
     ask()
     p.locator(".confirm-btn:not(.confirm-ok)").click()

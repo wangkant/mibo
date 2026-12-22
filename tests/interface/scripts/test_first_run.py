@@ -218,6 +218,29 @@ def test_a_character_and_a_language_chosen_while_the_browser_waits_are_kept(app,
     assert page.errors == []
 
 
+def test_a_face_pressed_while_the_page_takes_in_the_last_one_is_put_on_too(app, browser, computer):
+    page = browser.open(app)
+    p = page.page
+    held = []
+
+    def answer(route) -> None:
+        # The state asked for once the first is on is held, and the second face pressed meanwhile.
+        if held or app.get("/api/characters").json()["chosen"] != "claude":
+            route.continue_()
+            return
+        held.append(route)
+
+    p.route("**/api/state*", answer)
+    p.locator(".start-face[data-key=claude]").click()
+    while not held:
+        p.wait_for_timeout(20)
+    p.locator(".start-face[data-key=chatgpt]").click()
+    held[0].continue_()
+    p.locator(".start-face[data-key=chatgpt][aria-checked=true][aria-busy=false]").wait_for()
+    page.settle()
+    assert app.get("/api/characters").json()["chosen"] == "chatgpt" and page.errors == []
+
+
 def test_a_model_is_connected_for_the_character_still_being_put_on(app, browser, computer):
     computer["region"] = "CN"
     page = browser.open(app)
@@ -503,6 +526,30 @@ def test_every_service_is_readable_and_the_button_stands_level_with_the_key(app,
     else:
         assert main["y"] >= box["y"] + box["height"]
     assert page.errors == []
+
+
+# Lines of a chosen task's words that its tick lies over.
+UNDER_THE_TICK = """(idea) => {
+  const tick = idea.querySelector(".chat-idea-tick").getBoundingClientRect(), words = document.createRange();
+  return ["strong", "span"].flatMap((one) => {
+    words.selectNodeContents(idea.querySelector(`.chat-idea-words > ${one}`));
+    return [...words.getClientRects()];
+  }).filter((line) => Math.min(line.right, tick.right) - Math.max(line.left, tick.left) > 1 &&
+    Math.min(line.bottom, tick.bottom) - Math.max(line.top, tick.top) > 1).length;
+}"""
+
+
+@pytest.mark.parametrize("width", [1200, 400])
+def test_the_tick_of_a_chosen_task_lies_clear_of_its_words(app, browser, computer, width):
+    for lang in langs.CODES:
+        settingsfile.write(app.home, {"UI_LANG": lang, "AGENT_LANG": lang})
+        page = browser.open(app, width=width)
+        ideas = page.page.locator(IDEAS)
+        for one in range(3):
+            ideas.nth(one).click()
+            ideas.nth(one).locator(".chat-idea-tick").wait_for()
+            assert ideas.nth(one).evaluate(UNDER_THE_TICK) == 0, (lang, one)
+        assert page.errors == []
 
 
 def test_in_the_smallest_window_a_connected_model_brings_the_page_to_its_top(app, browser, computer, monkeypatch, key_accepted):

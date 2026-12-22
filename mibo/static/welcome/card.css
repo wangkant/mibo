@@ -8,10 +8,10 @@
   --card-line: var(--pa-float-line);
   --card-ink: var(--pa-float-ink);
   --card-text: var(--pa-float-text);
-  /* Quiet text (the site, the ask) at 4.5:1 on the card, as the app's --pa-faint is. */
-  --card-faint: #6f6f76;
+  /* Quiet text (the site, the ask). */
+  --card-faint: var(--pa-faint);
   --card-wash: var(--pa-float-wash);
-  --card-sunken: #f0f0f2;
+  --card-sunken: var(--pa-n100);
   --card-love: #ce435b;
   --card-play-hover: #1a1a1c;
   position: absolute;
@@ -28,8 +28,6 @@
 }
 @media (prefers-color-scheme: dark) {
   .card {
-    --card-faint: #8e8e94;
-    --card-sunken: #313134;
     --card-love: #f37988;
   }
 }
@@ -93,6 +91,7 @@ body.card-right .card-tail {
 }
 /* Why this one, under the site: a quiet pill, pressed for more or less of what it names. */
 .card-why {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -111,6 +110,12 @@ body.card-right .card-tail {
 .card-why:disabled {
   padding-right: 8px;
   cursor: inherit;
+}
+/* Drawn 22px high, pressed at 24 (WCAG 2.2, 2.5.8), as the cross below is. */
+.card-why::after {
+  content: "";
+  position: absolute;
+  inset: -1px 0;
 }
 .card-why:not(:disabled):hover {
   color: var(--card-ink);
@@ -231,6 +236,7 @@ body.card-right .card-tail {
 }
 /* The cross of a line the character says. */
 .card-close {
+  position: relative;
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -239,6 +245,11 @@ body.card-right .card-tail {
   border-radius: 7px;
   background: none;
   color: var(--card-faint);
+}
+.card-close::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 .card-close:hover {
   background: var(--card-wash);

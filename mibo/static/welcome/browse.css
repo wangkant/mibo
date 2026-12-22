@@ -48,27 +48,9 @@ body.frameless .browse-run-pill {
   app-region: no-drag;
 }
 .browse-btn {
-  flex: none;
   width: 30px;
   height: 30px;
-  display: grid;
-  place-items: center;
-  border: 0;
   border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-muted);
-  cursor: pointer;
-}
-.browse-btn:hover:not(:disabled) {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-.browse-btn:active:not(:disabled) {
-  background: var(--pa-press);
-}
-.browse-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 .browse-btn svg {
   width: 18px;
@@ -92,13 +74,10 @@ body.frameless .browse-run-pill {
   align-items: center;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--pa-chrome);
+  background: var(--pa-pale);
   color: var(--pa-text);
   font: var(--pa-fs-sm) / 1 var(--pa-font);
   cursor: text;
-}
-.browse-field:focus-within {
-  border-color: var(--pa-line-strong);
 }
 .browse-address {
   grid-area: 1 / 2;
@@ -110,10 +89,13 @@ body.frameless .browse-run-pill {
   color: inherit;
   font: inherit;
   text-overflow: ellipsis;
-  outline: none;
 }
-.browse-field:not(:focus-within) .browse-address {
-  color: transparent;
+.browse-address::placeholder {
+  color: var(--pa-placeholder);
+}
+/* Out of sight under the site's name, and not by its colour, which a contrast theme sets. */
+.browse-field:not(:focus-within) .browse-address:not(:placeholder-shown) {
+  opacity: 0;
 }
 .browse-where {
   grid-area: 1 / 2;
@@ -123,6 +105,8 @@ body.frameless .browse-run-pill {
   gap: 8px;
   padding-right: 10px;
   overflow: hidden;
+  /* Room for the letters that reach under the line. */
+  line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -166,11 +150,6 @@ body.frameless .browse-run-pill {
 .browse-suggest {
   position: absolute;
   z-index: var(--pa-z8);
-  padding: 6px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-2);
 }
 .browse-option {
   display: flex;
@@ -216,13 +195,7 @@ body.frameless .browse-run-pill {
   font-size: var(--pa-fs-xs);
   text-overflow: ellipsis;
 }
-.browse-btn.on {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--pa-accent-tint);
-  color: var(--pa-accent-ink);
-}
+.browse-btn.on,
 .browse-btn.on:hover:not(:disabled) {
   background: var(--pa-accent-tint);
   color: var(--pa-accent-ink);
@@ -252,10 +225,7 @@ body.frameless .browse-run-pill {
   max-width: min(340px, calc(100% - 2 * var(--pa-s4)));
   height: 34px;
   padding: 0 3px;
-  border: 1px solid var(--pa-line-strong);
   border-radius: 999px;
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-1);
 }
 .browse-return .browse-btn {
   width: 28px;
@@ -334,10 +304,11 @@ body.frameless .browse-run-pill {
   min-width: 112px;
 }
 .browse-field:hover {
-  background: var(--pa-hover);
+  background: var(--pa-n100);
 }
+/* Too round for a line: typed in, it is a step deeper. */
 .browse-field:focus-within {
-  background: var(--pa-surface);
+  background: var(--pa-field-on);
 }
 .browse-tab-go {
   width: 30px;
@@ -346,13 +317,13 @@ body.frameless .browse-run-pill {
   place-items: center;
   border: 0;
   border-radius: var(--pa-r-sm);
-  background: var(--pa-chrome);
+  background: var(--pa-pale);
   color: var(--pa-text);
   font: 600 var(--pa-fs-xs) / 1 var(--pa-font);
   cursor: pointer;
 }
 .browse-tab-go:hover {
-  background: var(--pa-hover);
+  background: var(--pa-n150);
   color: var(--pa-ink);
 }
 .browse-tab svg {
@@ -394,18 +365,7 @@ body.frameless .browse-run-pill {
 }
 .browse-tab-x {
   position: absolute;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
-  color: var(--pa-muted);
-  cursor: pointer;
-}
-.browse-tab-x:hover {
-  background: var(--pa-press);
-  color: var(--pa-ink);
 }
 .browse-tab-x svg {
   width: 12px;
@@ -422,8 +382,13 @@ body.frameless .browse-run-pill {
   right: -4px;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--pa-line-strong);
-  background: var(--pa-surface);
+}
+/* Its reach grows away from the tab, whose middle stays the tab's own. */
+.browse-tab:not(.active) .browse-tab-x::after {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  transform: none;
 }
 .browse-tab:not(.active) .browse-tab-x svg {
   width: 9px;
@@ -554,8 +519,6 @@ body.beside-over #chat-view {
 }
 .browse-context-chip {
   padding: 0 4px 0 9px;
-  border: 1px solid var(--pa-line);
-  background: var(--pa-sunken);
   color: var(--pa-ink);
 }
 .browse-context-chip > span {
@@ -574,19 +537,9 @@ body.beside-over #chat-view {
   stroke-linejoin: round;
 }
 .browse-context-x {
-  flex: none;
-  display: grid;
-  place-items: center;
   width: 20px;
   height: 20px;
-  padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: none;
-  cursor: pointer;
-}
-.browse-context-x:hover {
-  background: var(--pa-press);
 }
 .browse-context-x svg {
   width: 12px;
@@ -595,9 +548,11 @@ body.beside-over #chat-view {
 }
 .browse-context-add {
   padding: 0 11px 0 7px;
+  color: var(--pa-muted);
   cursor: pointer;
 }
 .browse-context-add:hover {
+  background: var(--pa-n200);
   color: var(--pa-ink);
 }
 /* The mode beside the chip: how much the character may do in the page by itself. */
@@ -606,9 +561,20 @@ body.beside-over #chat-view {
   height: 28px;
   margin-left: auto;
   padding: 0 28px 0 10px;
+  border-bottom: 0;
   border-radius: 999px;
+  background-color: var(--pa-n150);
   background-position: right 9px center;
   font-size: var(--pa-fs-sm);
+}
+/* A pill has no straight line to darken and no caret: the keyboard's focus shows as on a button. */
+.browse-mode.pa-select:focus {
+  outline: 0;
+  box-shadow: none;
+}
+.browse-mode.pa-select:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 2px;
 }
 
 /* ---- The character's run in the page, over the chat's box: a card waiting on the person's yes, then its state,
@@ -622,9 +588,7 @@ body.beside-over #chat-view {
   font: var(--pa-fs-sm) / var(--pa-lh) var(--pa-font);
 }
 .browse-run-box {
-  border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
 }
 .browse-run-head {
   display: flex;
@@ -775,13 +739,10 @@ body.beside-over #chat-view {
   font-weight: 400;
 }
 /* A sign-in the run waits on (browserun.js) and what a site asks (browsestrip.js): an icon, the words, the
-   buttons, on a plain surface. */
+   buttons. */
 .browse-ask {
   padding: 14px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-2);
   color: var(--pa-text);
   font: var(--pa-fs-sm) / 1.5 var(--pa-font);
 }
@@ -831,12 +792,11 @@ body.beside-over #chat-view {
   margin: 10px 0 0;
   color: var(--pa-muted);
 }
-/* In the run's box, over its steps. */
-.browse-card {
-  margin: 0 0 8px;
-}
-.browse-card .browse-ask-buttons .pa-btn-primary {
-  flex: 1;
+/* Over the run's steps. */
+.browse-run .browse-ask {
+  width: auto;
+  margin-bottom: 8px;
+  cursor: auto;
 }
 /* At the bottom: Stop and I'll take over while it runs; waiting on the person, what they should do and Continue. */
 .browse-run-foot {
@@ -862,10 +822,10 @@ body.beside-over #chat-view {
 }
 .browse-key {
   margin-left: 2px;
-  padding: 0 4px;
-  border: 1px solid var(--pa-line-strong);
+  padding: 0 5px;
   border-radius: 4px;
-  color: var(--pa-faint);
+  background: var(--pa-n150);
+  color: var(--pa-muted);
   font: 500 11px / 16px var(--pa-font);
 }
 
@@ -926,7 +886,7 @@ body.beside-over #chat-view {
   height: 7px;
   border-radius: 50%;
   background: var(--pa-accent);
-  box-shadow: 0 0 0 2px var(--pa-chrome);
+  box-shadow: 0 0 0 2px var(--pa-canvas);
 }
 .browse-menu {
   position: absolute;
@@ -935,11 +895,6 @@ body.beside-over #chat-view {
   max-width: calc(100% - 16px);
   max-height: calc(100% - var(--pa-bar) - 64px);
   overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--pa-line-strong);
-  border-radius: var(--pa-r-lg);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-2);
 }
 .browse-menu svg {
   flex: none;
@@ -951,30 +906,8 @@ body.beside-over #chat-view {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.browse-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-ink);
-  font: var(--pa-fs-sm) / 1.3 var(--pa-font);
-  text-align: left;
-  cursor: pointer;
-}
 .browse-menu-item svg {
   color: var(--pa-muted);
-}
-.browse-menu-item:hover:not(:disabled) {
-  background: var(--pa-hover);
-}
-.browse-menu-item:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 .browse-menu-words {
   flex: 1;
@@ -1016,21 +949,20 @@ body.beside-over #chat-view {
   gap: 6px;
   height: 28px;
   margin-left: 6px;
-  padding: 0 9px;
-  border: 1px solid var(--pa-line-strong);
+  padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: transparent;
-  color: var(--pa-muted);
+  background: var(--pa-n150);
+  color: var(--pa-text);
   font: var(--pa-fs-xs) / 1 var(--pa-font);
   white-space: nowrap;
   cursor: pointer;
 }
 .browse-menu-fit:hover {
-  background: var(--pa-hover);
+  background: var(--pa-n200);
   color: var(--pa-ink);
 }
 .browse-menu-fit[aria-pressed="true"] {
-  border-color: transparent;
   background: var(--pa-accent-tint);
   color: var(--pa-accent-ink);
 }

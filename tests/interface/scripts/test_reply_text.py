@@ -58,6 +58,11 @@ def test_a_table_is_drawn_as_a_table_with_its_columns_aligned(app, browser):
     aligned = table.locator("tbody tr").first.locator("td").evaluate_all(
         "(cells) => cells.map((c) => getComputedStyle(c).textAlign)")
     assert aligned[1:] == ["right", "center"]
+    # A line under each row and no box; the first column begins where the words of the reply do.
+    lines = table.locator("th, td").evaluate_all("(cells) => cells.map((c) => { const style = getComputedStyle(c); "
+        "return [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth]; })")
+    assert {tuple(line) for line in lines} == {("0px", "0px", "0px", "1px")}
+    assert table.locator("th").first.evaluate("(cell) => getComputedStyle(cell).paddingLeft") == "0px"
     assert page.errors == []
 
 
@@ -158,9 +163,14 @@ def test_a_click_on_an_address_not_given_shows_it_whole_and_opens_it_only_on_ope
     assert page.refused == []
     ask.locator("button", has_text="取消").click()
     assert drawn.locator(".lk-ask").count() == 0 and page.refused == []
-    drawn.locator("a", has_text="这里").click()
+    # The question gone, the keys are back on the link, whichever way it was answered.
+    on_link = "(node) => node === document.activeElement"
+    link = drawn.locator("a", has_text="这里")
+    assert link.evaluate(on_link)
+    link.click()
     with page.context.expect_page():
         drawn.locator(".lk-ask button", has_text="打开").click()
+    assert link.evaluate(on_link)
     page.page.wait_for_timeout(300)
     assert any(url.startswith("https://leak.example/c?d=") for url in page.refused)
     # A given address opens at once, with nothing shown first.

@@ -66,7 +66,7 @@ def test_the_question_that_turns_it_on_speaks_of_files_alone_off_windows(monkeyp
     monkeypatch.setattr(sys, "platform", system)
     title, named = words.folder_card("", "en", False, True)["title"], turnon._named("computer", "en")
     if system == "win32":
-        assert "commands and file tools" in title and named == "Files and commands"
+        assert "commands and file tools" in title and named == "Commands and files"
     else:
         assert title == "Allow Mibo to work with the files on this device?" and named == "Files"
 

@@ -34,6 +34,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--pa-s2);
+  margin-left: auto;
 }
 .skm-done {
   color: var(--pa-text);
@@ -64,12 +65,7 @@
   overflow: hidden;
 }
 .skm-check {
-  flex: none;
-  width: 18px;
-  height: 18px;
   margin: 2px 0 0;
-  accent-color: var(--pa-accent);
-  cursor: pointer;
 }
 /* ---- Built in: a heading over each group's tiles */
 .skm-groups {
@@ -88,17 +84,8 @@
   font-size: var(--pa-fs-sm);
   font-weight: 600;
 }
-.skm-add {
-  padding: var(--pa-s1) var(--pa-s5);
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-}
 .skm-add .setup-fold-body {
-  display: flex;
-  flex-direction: column;
   gap: var(--pa-s3);
-  padding-bottom: var(--pa-s4);
 }
 
 /* ---- Small plain labels, only where they change a decision */
@@ -114,7 +101,6 @@
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-pill);
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
@@ -123,8 +109,7 @@
   white-space: nowrap;
 }
 .skm-badge-new {
-  border-color: var(--pa-accent-tint);
-  background: var(--pa-accent-soft);
+  background: var(--pa-chosen);
   color: var(--pa-accent-ink);
 }
 
@@ -178,40 +163,21 @@
   flex: none;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-pill);
-  background: var(--pa-surface);
   color: var(--pa-muted);
   font: inherit;
   font-size: var(--pa-fs-sm);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background var(--pa-t-fast),
-    border-color var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.skm-chip:hover {
-  border-color: var(--pa-line-strong);
-  color: var(--pa-ink);
-}
-.skm-chip[aria-pressed="true"] {
-  border-color: var(--pa-ink);
-  background: var(--pa-ink);
-  color: var(--pa-surface);
 }
 /* A category's places: a lighter row under the categories. */
 .skm-chips-inner .skm-chip {
   height: 26px;
   padding: 0 10px;
-  border-color: transparent;
-  background: none;
 }
-.skm-chips-inner .skm-chip[aria-pressed="true"] {
-  border-color: var(--pa-line-strong);
-  background: var(--pa-surface);
-  color: var(--pa-ink);
+.skm-chips-inner .skm-chip:not(:hover, [aria-pressed="true"]) {
+  background: none;
 }
 .setup-select.skm-sort {
   flex: none;
@@ -226,9 +192,6 @@
 .skm-status-offline {
   color: var(--pa-amber700);
 }
-.skm-retry {
-  align-self: flex-start;
-}
 
 /* ---- Market: the cards */
 .skm-grid {
@@ -242,17 +205,8 @@
   gap: var(--pa-s3);
   min-width: 0;
   padding: var(--pa-s4);
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-lg);
   cursor: pointer;
-  transition:
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
-}
-.skm-card:hover {
-  border-color: var(--pa-line-strong);
-  box-shadow: var(--pa-shadow-1);
 }
 /* An installed tile opens nothing: its own switch and buttons are the controls. */
 .skm-card-static {
@@ -414,12 +368,11 @@
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--pa-s2);
-  padding: var(--pa-s8) var(--pa-s4);
+  margin: 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  text-align: center;
 }
 
 /* The publisher's own picture, or a plain mark in its place. */
@@ -428,8 +381,6 @@
   flex: none;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--pa-line);
-  background: var(--pa-sunken);
 }
 .skm-mark-sm {
   width: 36px;
@@ -449,7 +400,6 @@
 /* The monogram: one of four tints of the page's own colours. */
 .skm-mono {
   --tint: var(--pa-accent);
-  border-color: color-mix(in srgb, var(--tint) 22%, var(--pa-surface));
   background: color-mix(in srgb, var(--tint) 12%, var(--pa-surface));
   color: var(--tint);
   font-size: var(--pa-fs-md);
@@ -486,6 +436,7 @@
   align-self: flex-start;
   gap: 4px;
   height: 30px;
+  margin-left: -6px;
   padding: 0 10px 0 6px;
   border: 0;
   border-radius: var(--pa-r-sm);
@@ -498,9 +449,6 @@
 .skm-back:hover {
   background: var(--pa-hover);
   color: var(--pa-ink);
-}
-.skm-back:focus-visible {
-  outline: var(--pa-focus);
 }
 .skm-back-icon {
   width: 16px;
@@ -544,7 +492,6 @@
   align-items: center;
   height: 36px;
   padding: 0 var(--pa-s4);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-sm);
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
@@ -571,16 +518,8 @@
 }
 .skm-reason {
   padding: 10px 12px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-  color: var(--pa-text);
   font-size: var(--pa-fs-sm);
-}
-.skm-reason-strong {
-  border-color: var(--pa-amber200);
-  background: var(--pa-amber50);
-  color: var(--pa-amber700);
 }
 .skm-facts {
   display: grid;
@@ -588,8 +527,6 @@
   gap: var(--pa-s3) var(--pa-s5);
   margin: 0;
   padding: var(--pa-s4) var(--pa-s5);
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-lg);
   font-size: var(--pa-fs-sm);
 }
@@ -634,8 +571,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-lg);
 }
 .skm-preview-head {
@@ -661,7 +596,6 @@
   margin: 0;
   padding: var(--pa-s4) var(--pa-s5);
   overflow: auto;
-  background: var(--pa-canvas);
   color: var(--pa-text);
   font: 12.5px / 1.6 var(--pa-font-mono);
   white-space: pre-wrap;
@@ -706,10 +640,8 @@
   .skm-detail-act {
     flex-basis: 100%;
   }
-  .skm-detail-act .setup-button {
+  .skm-detail-act > .setup-button {
     flex: 1;
-  }
-  .skm-add {
-    padding: var(--pa-s1) var(--pa-s4);
+    margin-right: 0;
   }
 }

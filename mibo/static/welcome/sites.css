@@ -1,7 +1,6 @@
 /* Settings › Connections: the sites signed in to in Mibo's browser (sites.js). The places-* rules come
    first: the root, rows and pills, and what the section's buttons, switches and panel add to controls.css. */
 .places-root {
-  --places-ok-soft: color-mix(in srgb, var(--pa-green600) 9%, var(--pa-surface));
   container-type: inline-size;
   color: var(--pa-text);
   font-size: var(--pa-fs-md);
@@ -19,10 +18,6 @@
 .places-root ol {
   margin: 0;
 }
-.places-root :focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 .places-icon {
   flex: none;
   width: 16px;
@@ -32,17 +27,11 @@
 .places-services {
   display: flex;
   flex-direction: column;
-  background: var(--pa-surface);
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-lg);
-  box-shadow: var(--pa-shadow-1);
-  overflow: hidden;
 }
 .places-service {
   display: flex;
   align-items: center;
   gap: var(--pa-s3);
-  padding-right: var(--pa-s4);
 }
 .places-service + .places-service {
   border-top: 1px solid var(--pa-line);
@@ -53,19 +42,18 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 0 14px var(--pa-s4);
+  margin: 4px 0 4px -12px;
+  padding: 10px 12px;
   border: 0;
+  border-radius: var(--pa-r-sm);
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.places-service:has(.places-service-main:hover:not(:disabled)) {
+.places-service-main:hover {
   background: var(--pa-hover);
-}
-.places-service-main:disabled {
-  cursor: default;
 }
 .places-service-words {
   flex: 1;
@@ -88,10 +76,6 @@
 }
 .places-service > .places-btn {
   min-width: 64px;
-}
-.places-btn-quiet {
-  border-color: var(--pa-line-strong);
-  color: var(--pa-muted);
 }
 .places-mark {
   flex: none;
@@ -130,7 +114,7 @@
   opacity: 0.7;
 }
 .places-service[data-state="on"] .places-pill {
-  background: var(--places-ok-soft);
+  background: var(--pa-ok-soft);
   color: var(--pa-green600);
 }
 .places-service[data-state="on"] .places-pill::before {
@@ -159,20 +143,9 @@
   font: 650 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
 }
 .places-sheet-close {
-  flex: none;
-  display: grid;
-  place-items: center;
   width: 32px;
   height: 32px;
-  border: 0;
   border-radius: var(--pa-r-sm);
-  background: none;
-  color: var(--pa-muted);
-  cursor: pointer;
-}
-.places-sheet-close:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .places-sheet-body {
   flex: 1;
@@ -189,43 +162,30 @@
   gap: var(--pa-s2);
   padding: var(--pa-s3) var(--pa-s5);
   border-top: 1px solid var(--pa-line);
-  background: var(--pa-n25);
 }
 .places-gap {
   flex: 1;
 }
 .places-btn {
   flex: none;
-  background: transparent;
-  color: var(--pa-text);
-  font: inherit;
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-  line-height: 1;
-  cursor: pointer;
 }
-.places-btn-sm {
-  font-size: var(--pa-fs-sm);
+/* At a line's end or start, a text button's words stand on the line's edge (setup.css). */
+:is(.sites-head, .sites-choice, .places-service, .places-sheet-foot) > .places-btn-secondary:last-child {
+  margin-right: -12px;
+}
+:is(.places-actions, .places-sheet-foot) > .places-btn-secondary:first-child {
+  margin-left: -12px;
 }
 .places-btn-sm .places-icon {
   width: 14px;
   height: 14px;
-}
-.places-btn-primary {
-  background: var(--pa-primary);
-  color: var(--pa-on-primary);
-}
-.places-btn-secondary {
-  background: var(--pa-surface);
 }
 .places-alert {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   padding: 11px 14px;
-  border: 1px solid var(--pa-red200);
   border-radius: var(--pa-r-md);
-  background: var(--pa-error-soft);
   color: var(--pa-error);
   font-size: var(--pa-fs-sm);
 }
@@ -239,33 +199,6 @@
   color: var(--pa-on-accent);
   font: 700 11px/17px var(--pa-font);
   text-align: center;
-}
-.places-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin: 0;
-  padding: 16px 18px;
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.5;
-  text-align: left;
-}
-.places-switch {
-  margin: 0;
-}
-.places-input {
-  font: inherit;
-  font-size: var(--pa-fs-md);
-  outline: none;
-  transition:
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
-}
-.places-input:focus,
-.places-input:focus-visible {
-  outline: none;
 }
 .places-actions {
   display: flex;
@@ -284,7 +217,6 @@
 .sites {
   display: grid;
   gap: var(--pa-s3);
-  margin-top: var(--pa-s5);
 }
 .sites-head,
 .sites-kept-head {
@@ -293,8 +225,7 @@
 }
 .sites-title {
   color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: 600;
+  font: 600 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
 }
 .sites-about,
 .sites-faint {
@@ -328,10 +259,13 @@
   min-width: 0;
 }
 
+/* A group of its own, as Settings' other groups are set apart (controls.css). */
 .sites-kept {
   display: grid;
   gap: var(--pa-s3);
-  margin-top: var(--pa-s4);
+  margin-top: var(--pa-s3);
+  padding-top: var(--pa-s6);
+  border-top: 1px solid var(--pa-line);
 }
 .sites-kept-actions {
   display: flex;
@@ -354,7 +288,7 @@
   gap: var(--pa-s2);
 }
 .sites-sheet-state[data-state="in"] .places-pill {
-  background: var(--places-ok-soft);
+  background: var(--pa-ok-soft);
   color: var(--pa-green600);
 }
 /* Password saved beside the state: a plain tag, not the state's colour. */
@@ -364,11 +298,9 @@
 }
 .sites-choices {
   display: grid;
-  border: 1px solid var(--pa-line);
-  border-radius: var(--pa-r-md);
 }
 .sites-choices-title {
-  padding: 10px var(--pa-s4) 0;
+  padding: 10px 0 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   font-weight: 600;
@@ -377,7 +309,7 @@
   display: flex;
   align-items: center;
   gap: var(--pa-s3);
-  padding: 12px var(--pa-s4);
+  padding: 12px 0;
   cursor: pointer;
 }
 .sites-choice + .sites-choice {
@@ -408,17 +340,6 @@
   gap: var(--pa-s2);
   color: var(--pa-faint);
 }
-.sites-follow {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--pa-a600);
-  font: inherit;
-  cursor: pointer;
-}
-.sites-follow:hover {
-  text-decoration: underline;
-}
 
 /* The head: the title and its line, with Sign in to a site beside them. */
 .sites-head {
@@ -434,19 +355,8 @@
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
 }
-.sites-empty {
-  margin: 0;
-}
-/* With no sites the list is not a card around a panel: the panel stands alone. */
-.sites-list:has(> .sites-empty) {
-  border: 0;
-  background: none;
-  box-shadow: none;
-  overflow: visible;
-}
 .sites-fresh {
   padding: 10px var(--pa-s4);
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
@@ -471,20 +381,11 @@
   gap: var(--pa-s2);
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--pa-line);
   border-radius: var(--pa-r-md);
-  background: var(--pa-surface, transparent);
   color: var(--pa-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-.sites-pick:hover {
-  background: var(--pa-n50);
-}
-.sites-pick:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .sites-pick .places-mark {
   width: 28px;

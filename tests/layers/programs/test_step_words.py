@@ -30,7 +30,7 @@ FIELD = SimpleNamespace(name="Message", role="textbox")
     ({"do": "scroll", "direction": "up"}, None, "ok", False, "向上滚动", "Scrolled up"),
     ({"do": "select", "option": "Large"}, SimpleNamespace(name="Size", role="combobox"), "ok", False,
      "选中“Size”：Large", "Selected “Size”: Large"),
-    ({"do": "invoke"}, SimpleNamespace(name="OK", role="button"), "refused", False, "按下“OK”（已阻止，未执行）",
+    ({"do": "invoke"}, SimpleNamespace(name="OK", role="button"), "refused", False, "点击“OK”（已阻止，未执行）",
      "Pressed “OK” (blocked; not done)"),
     ({"do": "key", "key": "Enter"}, None, "declined", False, "按 Enter（已拒绝，未执行）",
      "Pressed Enter (declined; not run)"),
@@ -78,7 +78,7 @@ def test_the_never_list_the_notice_and_the_pictures_sentence_come_in_every_langu
     assert all(set(row) == set(i18n.CODES) for row in [*view["never"], view["pictures"]["sentence"]])
     # The question's notice, as before in Chinese and English.
     what = panel.in_all("desk.what", program="Notepad")
-    assert (set(what), what["zh"], what["en"]) == (set(i18n.CODES), "在Notepad中操作", "An action in Notepad")
+    assert (set(what), what["zh"], what["en"]) == (set(i18n.CODES), "在“Notepad”中操作", "An action in Notepad")
 
 
 def test_a_program_on_the_never_list_is_refused_with_its_reason_in_every_language(tmp_path):
@@ -96,7 +96,7 @@ def test_a_program_on_the_never_list_is_refused_with_its_reason_in_every_languag
 
 @pytest.mark.parametrize(("lang", "working", "paused"), [
     ("zh", "Mibo · 记事本　正在操作此窗口，请暂勿使用。　输入标题", "Mibo · 记事本　已暂停：你正在使用此窗口"),
-    ("en", "Mibo · 记事本\u2003Controlling this window. Do not use it.\u2003输入标题",
+    ("en", "Mibo · 记事本\u2003Controlling this window. Avoid using it for now.\u2003输入标题",
      "Mibo · 记事本\u2003Paused: you are using this window"),
 ])
 def test_the_strip_says_its_line_in_the_language_it_was_made_in(monkeypatch, lang, working, paused):

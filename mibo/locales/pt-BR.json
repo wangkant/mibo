@@ -7,11 +7,11 @@
       "search": "Pesquisando",
       "read": "Lendo",
       "pick": "Escolhendo uma recomendação",
-      "look": "Olhando a página aberta",
+      "look": "Consultando a página aberta",
       "pages": "Revendo páginas recentes",
       "chats": "Procurando em conversas anteriores",
       "operate": "Trabalhando no navegador",
-      "desk": "Trabalhando no {program}",
+      "desk": "Trabalhando em {program}",
       "shell": "Executando um comando",
       "skill": "Lendo uma habilidade",
       "mcp": "Usando uma ferramenta",
@@ -22,7 +22,7 @@
       "search": "Pesquisou na web",
       "read": "Leu uma página",
       "pick": "Escolheu uma recomendação",
-      "look": "Olhou a página aberta",
+      "look": "Consultou a página aberta",
       "pages": "Reviu páginas recentes",
       "chats": "Procurou em conversas anteriores",
       "operate": "Trabalhou no navegador",
@@ -39,23 +39,23 @@
     "args": "Argumentos",
     "searched": "Pesquisou na web",
     "picked": "Escolheu uma recomendação",
-    "looked": "Olhou a página aberta",
+    "looked": "Consultou a página aberta",
     "paged": "Reviu páginas recentes",
     "chatsSearched": "Procurou em conversas anteriores",
     "chatMain": "Conversa principal",
     "chatUntitled": "Conversa sem título",
     "operated": "Concluído no navegador",
     "operateNot": "Não concluído no navegador",
-    "desked": "Concluído no {program}",
-    "deskNot": "Não concluído no {program}",
-    "deskDeclined": "Cancelado no {program}",
-    "deskLooked": "Consultado no {program}; nada foi alterado",
+    "desked": "Concluído em {program}",
+    "deskNot": "Não concluído em {program}",
+    "deskDeclined": "Cancelado em {program}",
+    "deskLooked": "Consulta em {program}; nada foi alterado",
     "shelled": "{what}",
     "shellNot": "O comando não terminou",
     "shellDeclined": "Comando cancelado",
     "skilled": "Usou a habilidade “{name}”",
     "helped": "Delegou “{name}” a um subagente",
-    "helpNot": "O subagente “{name}” não concluiu",
+    "helpNot": "O subagente “{name}” não concluiu a tarefa",
     "took": "{t}",
     "elapsed": "{t}",
     "thought": "Raciocínio",
@@ -100,7 +100,7 @@
     "undoLeft_other": "{count} arquivos não foram restaurados: foram alterados depois ou não existem mais",
     "status": {
       "declined": "Cancelado",
-      "stopped": "Parado",
+      "stopped": "Interrompido",
       "paused": "Pausado",
       "failed": "Não concluído",
       "refused": "Não compatível",
@@ -132,7 +132,7 @@
   },
   "app": {
     "someone": "Seu personagem",
-    "keptNote": "{count} salvas",
+    "keptNote": "Salvas: {count}",
     "recents": "Recentes",
     "settings": "Configurações",
     "setup": "Configurações",
@@ -157,15 +157,15 @@
     "renameChat": "Renomear conversa",
     "now": {
       "answering": "Respondendo",
-      "home": "Pronto",
+      "home": "Disponível",
       "noModel": "Nenhum modelo conectado"
     },
     "privateChat": "Conversa temporária"
   },
   "agents": {
-    "runNew": "Criar “{name}” e executar a tarefa no próprio chat?",
-    "runExisting": "Executar a tarefa no chat de “{name}”?",
-    "normalAccess": "Permissões predefinidas (as regras de aprovação se aplicam)",
+    "runNew": "Criar “{name}” e executar a tarefa em uma conversa separada?",
+    "runExisting": "Executar a tarefa na conversa de “{name}”?",
+    "normalAccess": "Permissões padrão (as regras de aprovação se aplicam)",
     "firstJob": "Tarefa",
     "queued": "Na fila",
     "running": "Em execução",
@@ -179,11 +179,11 @@
     "edit": "Editar instruções",
     "delete": "Excluir",
     "deleteAsk": "Excluir este agente?",
-    "deleteNote": "Suas instruções e sua conversa serão excluídas. Esta ação não pode ser desfeita.",
+    "deleteNote": "As instruções e a conversa do agente serão excluídas. Esta ação não pode ser desfeita.",
     "name": "Nome",
     "namePlaceholder": "Por exemplo: Busca de voos",
     "instructions": "Instruções",
-    "instructionsPlaceholder": "Como ele trabalha a cada vez e como informa. Por exemplo: buscar voos nas datas indicadas e listar os três mais baratos.",
+    "instructionsPlaceholder": "Como ele trabalha a cada vez e como apresenta os resultados. Por exemplo: buscar voos nas datas indicadas e listar os três mais baratos.",
     "instructionsHint": "Toda resposta na conversa deste agente segue estas instruções.",
     "readsOnly": "Somente pesquisar e ler",
     "readsOnlyNote": "Não altera nada",
@@ -208,20 +208,20 @@
     "costly": {
       "order": "Isto faz um pagamento e não pode ser desfeito.",
       "delete": "O que for excluído não pode ser restaurado.",
-      "binFull": "A lixeira não comporta esses itens, então o que for excluído não pode ser restaurado.",
+      "binFull": "A Lixeira não comporta esses itens, então o que for excluído não pode ser restaurado.",
       "replace": "O conteúdo antigo do arquivo é substituído e não pode ser restaurado.",
       "account": "Isto altera a própria conta e não pode ser desfeito.",
       "grant": "Isto concede acesso ou compartilha dados pessoais, o que não pode ser revogado.",
-      "bind": "Depois de enviado, é vinculante e não pode ser retirado.",
+      "bind": "Depois de enviado, é vinculativo e não pode ser retirado.",
       "setting": "Esta mudança de configuração não pode ser desfeita.",
       "system": "Esta alteração não pode ser revertida com Desfazer.",
       "widen": "Isto amplia as permissões do personagem.",
-      "standing": "Esta tarefa agirá por conta própria em cada execução, sem perguntar a cada vez.",
+      "standing": "Esta tarefa age automaticamente em cada execução, sem solicitar sua aprovação a cada vez.",
       "agent": "Este agente executa a tarefa abaixo como uma solicitação sua e permanece na barra lateral até ser excluído.",
       "critical_one": "{count} arquivo; ele pode ser restaurado da Lixeira.",
       "critical_many": "{count} arquivos; eles podem ser restaurados da Lixeira.",
       "critical_other": "{count} arquivos; eles podem ser restaurados da Lixeira.",
-      "criticalUnknown": "Não é possível contar os arquivos antes.",
+      "criticalUnknown": "Não é possível determinar antecipadamente quantos arquivos serão afetados.",
       "unbinned": "Estes itens não podem ir para a Lixeira, então o que for excluído não pode ser restaurado.",
       "unbinnedKept": "Estes itens não podem ir para a Lixeira; “Desfazer estas alterações” os restaura."
     },
@@ -234,7 +234,7 @@
       "deleteCount_other": "Excluir permanentemente {count} itens",
       "replace": "Substituir o arquivo",
       "account": "Alterar a conta",
-      "grant": "Dar acesso",
+      "grant": "Conceder acesso",
       "bind": "Enviar",
       "setting": "Alterar a configuração",
       "system": "Executar",
@@ -247,10 +247,10 @@
     "forget": "Esquecer “{what}”",
     "memoryChange": "Alterar a memória “{old}” para “{new}”",
     "keepHelper": "Salvar o subagente “{name}” para este tipo de tarefa?",
-    "memoryEnd": "Marcar a memória “{old}” como não mais verdadeira",
-    "forgetKept_one": "{count} item guardado: {items}",
-    "forgetKept_many": "{count} itens guardados: {items}",
-    "forgetKept_other": "{count} itens guardados: {items}",
+    "memoryEnd": "Marcar a memória “{old}” como não mais válida",
+    "forgetKept_one": "{count} memória salva: {items}",
+    "forgetKept_many": "{count} memórias salvas: {items}",
+    "forgetKept_other": "{count} memórias salvas: {items}",
     "forgetSaid_one": "{count} frase das suas conversas ({chats})",
     "forgetSaid_many": "{count} frases das suas conversas ({chats})",
     "forgetSaid_other": "{count} frases das suas conversas ({chats})",
@@ -269,7 +269,7 @@
       "address": "Endereço",
       "raw": "Argumentos brutos (JSON)"
     },
-    "ring": "Pressiona “{button}”, circulado na página.",
+    "ring": "O botão “{button}”, circulado na página, será pressionado.",
     "yes": "Feito · {time}",
     "no": "Não feito · {time}",
     "unanswered": "Sem resposta; esta etapa não foi feita",
@@ -286,22 +286,22 @@
       "print": "Imprimir",
       "submit": "Enviar formulário",
       "grant": "Conceder acesso",
-      "bind": "Vincular uma conta ou um serviço",
+      "bind": "Assinar ou aceitar termos vinculativos",
       "recycle": "Mover para a Lixeira",
       "press": "Acionar um controle",
       "use": "Agir em seu nome"
     },
     "mcpTool": "Usar uma ferramenta: {tool}",
     "mcpStart": "Iniciar um programa local: {server}",
-    "mcpLink": "{server} pede para abrir uma página da web",
+    "mcpLink": "{server} pede para abrir uma página da web em {host}",
     "mcpChanged": "Esta ferramenta mudou desde a última vez que você a permitiu. É necessária uma nova aprovação.",
     "mcpHard": "Isto envolve um pagamento, uma exclusão ou uma alteração na segurança ou no acesso de uma conta, e requer aprovação separada.",
-    "mcpDestructive": "O criador indica que ela pode excluir ou sobrescrever dados.",
-    "forgetAll": "Esquecer tudo o que foi guardado sobre você",
-    "forgetAllKept_one": "{count} item guardado e tudo o que foi apagado; não será possível recuperar",
-    "forgetAllKept_many": "{count} itens guardados e tudo o que foi apagado; não será possível recuperar",
-    "forgetAllKept_other": "{count} itens guardados e tudo o que foi apagado; não será possível recuperar",
-    "forgetAllChats": "As conversas ficam; dá para esquecê-las no próprio chat",
+    "mcpDestructive": "O servidor anota esta ferramenta como destrutiva: ela pode excluir ou sobrescrever dados.",
+    "forgetAll": "Esquecer tudo o que foi salvo sobre você",
+    "forgetAllKept_one": "Exclusão permanente de {count} memória salva e de todas as memórias excluídas anteriormente. Esta ação não pode ser desfeita.",
+    "forgetAllKept_many": "Exclusão permanente de {count} memórias salvas e de todas as memórias excluídas anteriormente. Esta ação não pode ser desfeita.",
+    "forgetAllKept_other": "Exclusão permanente de {count} memórias salvas e de todas as memórias excluídas anteriormente. Esta ação não pode ser desfeita.",
+    "forgetAllChats": "As conversas são mantidas. Cada conversa pode ser excluída na barra lateral.",
     "forgetHelper": "Excluir o agente “{name}”?"
   },
   "browse": {
@@ -312,12 +312,12 @@
     "address": "Endereço",
     "system": "Abrir no navegador do sistema",
     "close": "Fechar",
-    "private": "Nova guia privada: as páginas abertas nela não são guardadas",
+    "private": "Nova guia privada: as páginas abertas nela não são salvas no histórico",
     "privateTab": "Nova guia privada",
     "newTab": "Nova guia",
     "closeTab": "Fechar guia",
     "tabs": "Guias",
-    "privateTag": "Privado",
+    "privateTag": "Privada",
     "beside": "Mostrar a conversa ao lado da página",
     "besideOn": "Ocultar a conversa",
     "minimize": "Minimizar: a página continua aberta",
@@ -330,7 +330,7 @@
     "reopenTitle": "Reabrir a última página aberta",
     "mute": "Silenciar esta página",
     "unmute": "Ativar o som desta página",
-    "typeAddress": "Digite um endereço e pressione Enter",
+    "typeAddress": "Pesquisar ou digitar endereço",
     "searchWeb": "Pesquisar no Bing",
     "openAddress": "Ir para o endereço",
     "suggestions": "Sugestões de pesquisa e histórico",
@@ -346,10 +346,10 @@
         "theirs": "Aguardando você assumir o controle",
         "done": "Concluído",
         "failed": "Não concluído",
-        "stopped": "Parado",
+        "stopped": "Interrompido",
         "stopping": "Parando…"
       },
-      "thinking": "Olhando a página",
+      "thinking": "Consultando a página",
       "times": " ({n} vezes)",
       "stop": "Parar",
       "take": "Assumir o controle",
@@ -360,17 +360,17 @@
       "ends": {
         "done": "Concluído.",
         "failed": "Não foi possível concluir.",
-        "cap": "O limite de etapas desta vez foi atingido; a tarefa ainda não terminou. ",
-        "stopped": "Parado a seu pedido. As etapas restantes não foram executadas.",
+        "cap": "O limite de etapas desta execução foi atingido antes da conclusão da tarefa. ",
+        "stopped": "Interrompido a seu pedido. As etapas restantes não foram executadas.",
         "declined": "Não aprovado. Nada foi enviado.",
         "paused": "Você assumiu o controle da página. Selecione Continuar para retomar.",
         "dialog": "A página abriu uma caixa de diálogo. Responda a ela e depois selecione o botão abaixo.",
         "asked": "É necessária uma resposta:"
       },
       "handover": {
-        "secret": "Digite seu {field} e depois selecione o botão abaixo.",
+        "secret": "Preencha o campo “{field}” e depois selecione o botão abaixo.",
         "verification": "A página exige uma verificação humana. Conclua-a e depois selecione o botão abaixo.",
-        "sign_in": "A página exige que você entre. Entre e depois selecione o botão abaixo.",
+        "sign_in": "A página exige login. Entre na sua conta e depois selecione o botão abaixo.",
         "error": "A página mostra um erro e a tarefa não pode continuar. Verifique a página e depois selecione o botão abaixo.",
         "empty": "A página está em branco e a tarefa não pode continuar.",
         "drawn": "Esta página é renderizada como gráficos (canvas) e não pode ser operada automaticamente. Assuma o controle para continuar.",
@@ -453,21 +453,21 @@
     "open": "Abrir no Mibo",
     "like": "Curtir",
     "close": "Fechar",
-    "play": "Tocar aqui",
+    "play": "Reproduzir aqui",
     "chat": "Conversar no Mibo",
     "next": "Próximo",
     "nope": "Não tenho interesse",
     "none": "Nada mais por agora",
-    "more": "Mais disso",
-    "less": "Menos disso",
+    "more": "Mais como este",
+    "less": "Menos como este",
     "leaned": {
       "0": "Redefinir para o padrão",
-      "1": "Mais disso daqui em diante",
-      "-1": "Menos disso daqui em diante"
+      "1": "Mais como este daqui em diante",
+      "-1": "Menos como este daqui em diante"
     },
     "ask": "Por que você não se interessou?",
     "thing": "Este conteúdo",
-    "topic": "Assunto: {name}",
+    "topic": "Tema: {name}",
     "source": "Esta fonte",
     "seen": "Já visto",
     "said": {
@@ -495,7 +495,7 @@
     "modelUntitled": "Modelo sem título",
     "modelBy": "Por {authors}",
     "modelLicence": "Licença:",
-    "modelCredit": "Os autores pedem crédito onde quer que o modelo seja usado.",
+    "modelCredit": "Os autores pedem que a autoria seja creditada sempre que o modelo for usado.",
     "modelKept": "O mascote de área de trabalho usa este modelo. Se este dispositivo não puder renderizá-lo, o avatar padrão do Mibo será exibido.",
     "save": "Salvar",
     "saving": "Salvando…",
@@ -511,10 +511,10 @@
       "busy": "A última alteração ainda está em andamento. Tente novamente em instantes.",
       "offline": "Não foi possível conectar ao Mibo. Verifique se ele está em execução.",
       "generic": "Algo deu errado. Tente novamente.",
-      "model_too_large": "O arquivo VRM passa de 64 MB.",
+      "model_too_large": "O arquivo VRM tem mais de 64 MB.",
       "model_not_vrm": "Este arquivo não é um modelo VRM. Escolha um arquivo VRM 0.x ou 1.0.",
       "model_bad_file": "O arquivo VRM está danificado e não pôde ser lido.",
-      "model_unsupported": "O modelo usa recursos que o Mibo não suporta: malhas ou texturas compactadas, arquivos externos ou texturas que não sejam PNG ou JPG.",
+      "model_unsupported": "O modelo usa recursos aos quais o Mibo não oferece suporte: malhas ou texturas compactadas, arquivos externos ou texturas que não sejam PNG ou JPG.",
       "model_bad_picture": "Uma textura do modelo não pôde ser lida ou tem mais de 4096 pixels por lado."
     }
   },
@@ -532,11 +532,11 @@
     "placeholderEmpty": "Mensagem para {name}…",
     "send": "Enviar",
     "greet": {
-      "night": "Boa noite. Do que você precisa?",
-      "morning": "Bom dia. Do que você precisa?",
-      "noon": "Boa tarde. Do que você precisa?",
-      "afternoon": "Boa tarde. Do que você precisa?",
-      "evening": "Boa noite. Do que você precisa?"
+      "night": "Boa noite. Em que posso ajudar?",
+      "morning": "Bom dia. Em que posso ajudar?",
+      "noon": "Olá. Em que posso ajudar?",
+      "afternoon": "Boa tarde. Em que posso ajudar?",
+      "evening": "Boa noite. Em que posso ajudar?"
     },
     "emptyMain": "Pagamentos e exclusões permanentes sempre exigem sua aprovação.",
     "noTools": "Este modelo não oferece suporte à chamada de ferramentas. Ele pode conversar e responder com base em pesquisas na web; arquivos, uso do navegador, uso do computador e tarefas agendadas exigem outro modelo.",
@@ -552,10 +552,10 @@
     ],
     "ideasPlain": [
       "Converse um pouco comigo",
-      "Me ajude a organizar amanhã",
+      "Ajude-me a organizar o dia de amanhã",
       "Tenho uma pergunta para você"
     ],
-    "unreachable": "O provedor de modelos não está acessível. Tente mais tarde ou teste a conexão nas Configurações.",
+    "unreachable": "O provedor de modelos não está acessível. Tente novamente mais tarde ou teste a conexão nas Configurações.",
     "settings": "Abrir configurações",
     "retry": "Enviar novamente",
     "unanswered": "Não entregue",
@@ -567,11 +567,11 @@
     "deskSigner": "Assinado por",
     "deskWindow": "Janela",
     "stop": "Parar",
-    "stopped": "Parado",
+    "stopped": "Interrompido",
     "interrupted": "A resposta foi interrompida. O aplicativo pode ter reiniciado.",
     "timeout": "Nenhuma resposta foi recebida a tempo.",
-    "timedOutDone": "Nenhuma resposta foi recebida a tempo. As etapas concluídas são exibidas abaixo.",
-    "unfinishedDone": "Não foi possível concluir a resposta. As etapas concluídas são exibidas abaixo.",
+    "timedOutDone": "Nenhuma resposta foi recebida a tempo. As etapas concluídas são exibidas acima.",
+    "unfinishedDone": "Não foi possível concluir a resposta. As etapas concluídas são exibidas acima.",
     "modelFailed": "O modelo não respondeu. Envie a mensagem novamente mais tarde.",
     "copy": "Copiar",
     "copied": "Copiado",
@@ -600,7 +600,7 @@
     "skip": "Não tenho interesse",
     "lessTopic": "Menos sobre {name}",
     "less": "Menos desta fonte",
-    "known": "Já vi",
+    "known": "Já visto",
     "play": "Reproduzir",
     "collapse": "Recolher",
     "skipped": "Marcado como sem interesse.",
@@ -608,13 +608,13 @@
     "lessDone": "Menos desta fonte daqui em diante.",
     "knownDone": "Marcado como visto.",
     "undo": "Desfazer",
-    "leanMore": "Mais disso",
-    "leanLess": "Menos disso",
+    "leanMore": "Mais como este",
+    "leanLess": "Menos como este",
     "key_required": "Nenhuma chave de API foi configurada.",
     "chat_failed": "O provedor de modelos não respondeu. Envie a mensagem novamente mais tarde; se o problema persistir, teste a conexão nas Configurações.",
     "agent_failed": "Não foi possível iniciar o personagem. O banco de dados de memória dele pode estar danificado.",
     "app_failed": "O Mibo teve um erro interno e não respondeu. Tente novamente.",
-    "invalid_message": "Esta mensagem é longa demais. Envie em partes.",
+    "invalid_message": "Esta mensagem é longa demais. Envie-a em partes.",
     "network": "Não foi possível conectar ao Mibo neste dispositivo. Ele pode ter sido fechado.",
     "generic": "Não enviado. Tente novamente.",
     "attach": "Adicionar imagens, um vídeo ou arquivos",
@@ -652,7 +652,7 @@
     "model_window_small": "A janela de contexto deste modelo é pequena demais para o prompt do sistema do Mibo. Escolha um modelo com uma janela de contexto maior.",
     "key_rejected": "A chave de API não foi aceita. Verifique se ela está completa e pertence a este provedor.",
     "model_not_found": "Este provedor não oferece esse modelo. Altere o ID do modelo em Avançado.",
-    "model_limited": "O provedor está aplicando limite de taxa às solicitações. Tente novamente mais tarde ou troque de provedor.",
+    "model_limited": "O provedor está limitando a frequência das solicitações. Tente novamente mais tarde ou troque de provedor.",
     "model_context": "A conversa excede a janela de contexto deste modelo. Escolha um modelo com janela de contexto maior.",
     "model_refused": "A moderação de conteúdo do provedor bloqueou esta solicitação ou a resposta. Reformule a mensagem ou escolha outro modelo.",
     "updated": "O Mibo agora está na versão {v}.",
@@ -660,7 +660,7 @@
     "releasePage": "Página da versão",
     "linkAsk": {
       "title": "Abrir esta URL?",
-      "note": "Ele não está nas suas mensagens, nos resultados de busca nem nas páginas lidas. Confira antes de abrir.",
+      "note": "Ela não está nas suas mensagens, nos resultados da pesquisa nem nas páginas lidas. Confira-a antes de abrir.",
       "open": "Abrir",
       "cancel": "Cancelar"
     }
@@ -679,7 +679,7 @@
     "useEnv": "Usar a chave de API em {variable}",
     "offline": "Este dispositivo está offline. Conecte-se à internet ou inicie o Ollama ou o LM Studio para usar um modelo neste dispositivo.",
     "tasks": "Primeira tarefa (opcional)",
-    "tasksHelp": "Colocada na caixa de mensagem após a conexão. Arquivos e tarefas agendadas exigem um modelo com suporte à chamada de ferramentas.",
+    "tasksHelp": "Inserida na caixa de mensagem assim que um modelo é conectado. Tarefas que usam arquivos ou agendamento exigem um modelo com suporte à chamada de ferramentas.",
     "connected": "Conectado a {name}.",
     "dockText": "Nenhum modelo está conectado. As mensagens anteriores continuam disponíveis."
   },
@@ -697,9 +697,9 @@
       "memory": "Da memória: {name}",
       "read": "Você leu {name}"
     },
-    "browsed": "Você mesmo abriu esta página no navegador integrado ({site})",
+    "browsed": "Esta página foi aberta por você no navegador integrado ({site})",
     "topic": "Sobre {name}, um tema que você escolheu; de {src}",
-    "like": "Sobre {name}, que você disse que curte; de {src}",
+    "like": "Sobre {name}, tema de que você disse gostar; de {src}",
     "tookSubject": "Você {how} “{title}”, também sobre {topic}",
     "tookOrigin": "Você já {how} “{title}” de {src}",
     "how": {
@@ -710,7 +710,7 @@
     "said": "{name}: {words}",
     "kept": {
       "mentioned": "Você mencionou “{words}” em uma conversa",
-      "like": "Você disse que curte {words}",
+      "like": "Você disse que gosta de {words}",
       "memory": "Relacionado à memória de {name} sobre você: {words}",
       "read": "Você leu “{title}”, também sobre {topic}, no navegador integrado"
     },
@@ -766,11 +766,11 @@
     "console": "Abrir o console",
     "limit": "Limite mensal",
     "limitUsed": "{p}% usado",
-    "limitReached": "O limite deste mês foi atingido. A consolidação da memória e as mensagens proativas estão pausadas.",
+    "limitReached": "O limite deste mês foi atingido. A consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas.",
     "limitNear": "{p}% do limite deste mês foram usados.",
     "settings": "Configurações de uso…",
     "confirmTitle": "O limite deste mês foi atingido",
-    "confirmText": "A consolidação da memória e as mensagens proativas estão pausadas. As mensagens enviadas este mês continuam gerando custos.",
+    "confirmText": "A consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas. As mensagens enviadas este mês continuam gerando custos.",
     "confirmOk": "Enviar mesmo assim",
     "lostPictures": "O novo modelo não oferece suporte à entrada de imagem; as imagens desta conversa são enviadas apenas como descrições em texto.",
     "lostTools": "O novo modelo não oferece suporte à chamada de ferramentas; o uso do navegador e o uso do computador não estão disponíveis.",
@@ -779,7 +779,7 @@
     "errors": {
       "model_not_found": "O provedor não oferece este modelo, ou a conta não tem acesso a ele.",
       "model_no_balance": "A conta neste provedor está sem saldo ou cota gratuita.",
-      "model_limited": "O provedor está aplicando limite de taxa às solicitações. Tente novamente em um minuto.",
+      "model_limited": "O provedor está limitando a frequência das solicitações. Tente novamente em um minuto.",
       "key_rejected": "O provedor não aceitou a chave de API salva.",
       "busy": "Outra operação ainda está em andamento. Tente novamente em breve.",
       "generic": "Não foi possível trocar para esse modelo. Tente novamente."
@@ -788,7 +788,7 @@
     "recheck": "Verificar de novo",
     "rechecking": "Verificando…",
     "names": {
-      "tools": "Chamadas de ferramentas",
+      "tools": "Chamada de ferramentas",
       "pictures": "Entrada de imagem",
       "thinking": "Raciocínio"
     },
@@ -801,19 +801,19 @@
     "instead": {
       "tools": "O Mibo faz pesquisas na web e passa os resultados ao modelo; o uso do navegador e o uso do computador não estão disponíveis.",
       "pictures": "As imagens não são enviadas ao modelo, apenas suas descrições em texto.",
-      "thinking": "As respostas são escritas sem raciocínio aprofundado."
+      "thinking": "As respostas são geradas sem raciocínio."
     },
-    "unstable": "Os resultados da detecção foram inconsistentes; uma falha é tratada como não compatível.",
+    "unstable": "As verificações apresentaram resultados inconsistentes. O recurso é usado e, se uma chamada falhar, passa a ser tratado como não compatível.",
     "alwaysThinks": "Este modelo sempre raciocina; não é possível desativar.",
     "checkFailed": "A detecção não foi concluída.",
     "measuredAt": "Verificado {t}",
     "usageTitle": "Uso e saldo",
     "limitSwitch": "Limite de uso mensal",
-    "limitText": "Uma notificação aparece em 80%. No limite, a consolidação da memória e as mensagens proativas são pausadas, e a primeira mensagem enviada depois disso requer uma confirmação única.",
+    "limitText": "Uma notificação aparece em 80%. No limite, a consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo são pausadas, e a primeira mensagem enviada depois disso requer uma confirmação única.",
     "limitAmount": "Limite",
     "limitKinds": {
       "cost": "Dólares americanos",
-      "tokens": "10 mil tokens"
+      "tokens": "× 10.000 tokens"
     },
     "save": "Salvar",
     "saved": "Salvo.",
@@ -822,7 +822,7 @@
       "no_balance": "A conta neste provedor está sem saldo ou cota gratuita.",
       "key": "O provedor não aceitou a chave de API.",
       "not_found": "O provedor não oferece este ID de modelo, ou a conta não tem acesso a ele.",
-      "limited": "O provedor está aplicando limite de taxa às solicitações. Verifique de novo em um minuto.",
+      "limited": "O provedor está limitando a frequência das solicitações. Verifique de novo em um minuto.",
       "unreachable": "Não foi possível acessar o modelo. Verifique a rede e tente de novo."
     },
     "ago": {
@@ -866,7 +866,7 @@
   },
   "petdial": {
     "chat": "Conversar",
-    "find": "Recomendar algo",
+    "find": "Obter uma recomendação",
     "quiet": "Não perturbe",
     "unquiet": "Desativar Não perturbe",
     "shot": "Perguntar sobre uma captura",
@@ -880,7 +880,7 @@
     "asked": "Aguardando aprovação"
   },
   "plus": {
-    "open": "Adicionar e mais",
+    "open": "Adicionar e outras opções",
     "add": "Adicionar",
     "message": "Esta mensagem",
     "files": "Imagens e arquivos",
@@ -916,9 +916,9 @@
       "task": "Tarefa agendada",
       "watch": "Verificação de condição"
     },
-    "late": "Agendada para {due}; entregue com atraso porque não pôde ser executada no horário",
-    "missed": "; mais {n} vezes foram perdidas",
-    "missedMore": "; mais de {n} outras vezes foram perdidas",
+    "late": "Horário previsto: {due}; a entrega atrasou porque a execução não foi possível no horário",
+    "missed": "; outras execuções perdidas: {n}",
+    "missedMore": "; outras execuções perdidas: mais de {n}",
     "failed": "Não concluída",
     "notice": "Pausada",
     "states": {
@@ -931,7 +931,7 @@
     "next": "próxima {next}",
     "undo": "Desfazer",
     "undone": "Desfeito",
-    "undoGone": "Isso não pode mais ser desfeito; altere no chat.",
+    "undoGone": "Isso não pode mais ser desfeito. Para alterar a tarefa, peça na conversa.",
     "offerTitle": "Criar uma tarefa agendada: {title}",
     "offerRequest": "Instruções",
     "offerLine": "Texto do lembrete",
@@ -943,27 +943,27 @@
     "browser": "Pode operar páginas da web no navegador integrado; enviar, publicar e comprar ainda requerem sua aprovação.",
     "yes": "Criar",
     "no": "Não criar",
-    "made": "Criada. Você pode vê-la e alterá-la no chat.",
+    "made": "Criada. Você pode vê-la e alterá-la na conversa.",
     "notMade": "Não criada.",
     "gone": "Este cartão expirou.",
     "proposals": "Não realizado nesta execução; estas ações requerem sua aprovação:",
     "doIt": "Executar agora",
-    "asked": "Enviado ao chat",
+    "asked": "Enviado à conversa",
     "askText": "Por favor, faça isto: {what}",
     "offerScope": "A cada vez",
-    "scopeRule": "O que está dentro do escopo é feito sem perguntar; o que uma página ou mensagem pedir além dele não é feito e é informado no chat; pagamentos, exclusões e outras ações de alto impacto, assim como senhas, ainda requerem sua aprovação a cada vez.",
+    "scopeRule": "As ações dentro do escopo são executadas sem solicitar sua aprovação. O que uma página ou mensagem pedir além do escopo não é realizado e é informado na conversa. Pagamentos, exclusões permanentes, outras ações de alto impacto e senhas ainda requerem sua aprovação toda vez.",
     "scopeSep": "; ",
     "scopeDone": "A tarefa agendada “{title}” realizou as ações configuradas: {acts}.",
     "scopeBeyond": "Fora do escopo configurado, não realizado: {acts}.",
     "inScope": "Dentro do escopo da tarefa agendada; permitido.",
     "beyondScope": "Fora do escopo da tarefa agendada; não realizado.",
-    "ask": "Criar a tarefa agendada “{title}”: {when}. {runs} {acts} Criar?",
+    "ask": "Tarefa agendada “{title}”: {when}. {runs} {acts} Criar?",
     "askRuns": "Em cada execução: {request}.",
     "askLine": "Texto do lembrete: {request}.",
     "askReads": "Cada execução é somente leitura; não envia nem publica nada por conta própria.",
     "askScope": "Cada execução realiza o seguinte automaticamente: {scope}.",
     "areas": {
-      "browser": "no navegador do aplicativo",
+      "browser": "no navegador integrado",
       "commands": "com comandos e arquivos neste dispositivo",
       "programs": "na janela de outro programa",
       "tools": "por meio de um conector"
@@ -1006,10 +1006,10 @@
   },
   "appmap": {
     "ask": "Definir “{name}” como {value}?",
-    "widens": "Esta alteração amplia as permissões do personagem e só entra em vigor após sua aprovação no chat.",
+    "widens": "Esta alteração amplia as permissões do personagem e só entra em vigor após sua aprovação na conversa.",
     "on": "ativado",
     "off": "desativado",
-    "keep": "Adicionar isto como regra de permissão em linguagem natural? “{value}”",
+    "keep": "Adicionar a regra de permissão em linguagem natural “{value}”?",
     "areas": {
       "recs": "Recomendações",
       "memory": "Memória"
@@ -1064,7 +1064,7 @@
     "update": "Atualizar para {v}",
     "download": "Baixar {v}",
     "installerText": "O Mibo baixa o instalador e o verifica com as somas de verificação da versão; depois fecha, instala sobre esta instalação com as mesmas opções e reinicia.",
-    "macText": "O Mibo baixa a imagem de disco, a verifica com as somas de verificação da versão e a abre. Encerre o Mibo e arraste mibo.app para Aplicativos, como na primeira instalação.",
+    "macText": "O Mibo baixa a imagem de disco, verifica-a com as somas de verificação da versão e a abre. Encerre o Mibo e arraste mibo.app para Aplicativos, como na primeira instalação.",
     "zipText": "Esta instalação foi extraída de um arquivo ZIP e não é atualizada automaticamente. As novas versões estão disponíveis apenas como instalador: baixe-o na página da versão e execute-o.",
     "pipText": "Esta instalação foi feita com pip. Atualize-a com:",
     "checkoutText": "Esta instalação é executada a partir do código-fonte. Atualize-a com:",
@@ -1081,19 +1081,19 @@
       "update_running": "Uma atualização já está em andamento.",
       "update_unreachable": "O download não terminou e nada foi instalado. Verifique a rede e tente de novo.",
       "update_source": "O download foi redirecionado para fora das versões do projeto no GitHub e foi interrompido; nada foi instalado.",
-      "update_size": "O download não tinha o tamanho informado pela versão e foi apagado; nada foi instalado.",
-      "update_mismatch": "O download não correspondeu à soma de verificação da versão e foi apagado; nada foi instalado.",
-      "update_changed": "O instalador mudou depois de conferido e foi apagado; nada foi instalado.",
+      "update_size": "O download não tinha o tamanho informado na página da versão e foi excluído; nada foi instalado.",
+      "update_mismatch": "O download não correspondeu à soma de verificação da versão e foi excluído; nada foi instalado.",
+      "update_changed": "O instalador foi alterado depois da verificação e, por isso, foi excluído; nada foi instalado.",
       "update_unsigned": "Esta versão não tem assinatura, embora a instalada antes tivesse; por isso não foi instalada.",
       "update_badsig": "A assinatura desta versão não é válida; nada foi instalado.",
       "update_blocked": "Uma proteção do Windows (Controle Inteligente de Aplicativos ou o antivírus) bloqueou o instalador. Nada mudou: baixe o instalador na página da versão e execute-o, ou permita-o na Segurança do Windows.",
       "update_failed": "Não foi possível iniciar o instalador. Nada mudou: baixe-o na página da versão."
     },
-    "macKeys": "Após uma atualização, o macOS pode perguntar se o Mibo pode usar as chaves de API salvas. Digite sua senha de login e selecione “Permitir Sempre”."
+    "macKeys": "Após uma atualização, o macOS pode solicitar permissão para que o Mibo use as chaves de API salvas. Digite sua senha de login e selecione “Permitir Sempre”."
   },
   "setup_device": {
     "startTitle": "Iniciar ao entrar no sistema",
-    "startText": "O Mibo aparece na área de trabalho quando você entra neste dispositivo.",
+    "startText": "O Mibo aparece na área de trabalho quando você entra no sistema.",
     "startOther": "Outra instalação do Mibo está configurada para iniciar ao entrar no sistema.",
     "startMine": "Usar esta instalação",
     "startUnread": "Não foi possível ler a configuração de inicialização. Reabra as Configurações mais tarde.",
@@ -1112,22 +1112,22 @@
     "suggestTitle": "Sugerir a próxima mensagem",
     "suggestText": "Após cada resposta, o modelo sugere o que você pode enviar em seguida. A sugestão aparece como texto esmaecido na caixa de mensagem vazia; pressione Tab para aceitá-la. Cada sugestão faz uma solicitação adicional ao modelo.",
     "bgTitle": "Continuar em execução após fechar a janela",
-    "bgText": "A janela é minimizada para a área de notificação e o personagem continua respondendo. Abra ou encerre o Mibo pelo ícone dele ali.",
+    "bgText": "A janela é minimizada para a área de notificação e o personagem continua respondendo. Abra ou encerre o Mibo pelo ícone nessa área.",
     "bgOnlyWindow": "Disponível na janela do aplicativo no Windows.",
     "petTitle": "Mostrar o mascote na área de trabalho",
     "petText": "Quando desativado, o personagem não aparece na área de trabalho: as recomendações chegam como um cartão no canto inferior direito da tela e as mensagens dele aparecem só na conversa. Ative de novo pelo ícone da área de notificação.",
-    "quietTitle": "Esconder em tela cheia ou em jogos",
+    "quietTitle": "Ocultar em tela cheia ou em jogos",
     "quietText": "Enquanto um jogo, um vídeo em tela cheia ou uma apresentação estiver em primeiro plano, o mascote de área de trabalho é ocultado e a atualização das recomendações é pausada.",
     "quietNow": {
-      "game": "Escondido agora: há um jogo em primeiro plano.",
-      "presentation": "Escondido agora: apresentação em andamento.",
-      "fullscreen": "Escondido agora: há uma janela em tela cheia."
+      "game": "Oculto agora: há um jogo em primeiro plano.",
+      "presentation": "Oculto agora: apresentação em andamento.",
+      "fullscreen": "Oculto agora: há uma janela em tela cheia."
     },
     "join": " ",
     "dataTitle": "Backup e restauração",
     "keptTitle": "Configurações e chaves de API",
     "keptFile": "As configurações ficam em {path} e podem ser editadas em um editor de texto.",
-    "keptStore": "As chaves de API do modelo, da pesquisa na web e dos conectores são armazenadas em {store}, nunca em um arquivo.",
+    "keptStore": "As chaves de API do modelo, da pesquisa na web e dos conectores nunca são gravadas em um arquivo. Local de armazenamento: {store}.",
     "keptPlain": "Este sistema não tem um repositório de credenciais, então as chaves de API são armazenadas em {path}, legível apenas pela sua conta de usuário.",
     "keptUnknown": "Estes nomes no arquivo de configurações não são configurações e não têm efeito: {names}",
     "keptInvalid": "Estas configurações têm valores do tipo errado e usam o padrão: {names}",
@@ -1141,7 +1141,7 @@
     },
     "placeTitle": "Onde ficam os backups",
     "places": {
-      "desktop": "Área de trabalho",
+      "desktop": "Área de Trabalho",
       "documents": "Documentos",
       "backups": "Pasta de dados do Mibo"
     },
@@ -1153,8 +1153,8 @@
     "saved": "Salvo em {path}",
     "openFolder": "Mostrar na pasta",
     "restoreTitle": "Restaurar",
-    "restoreText": "Substitui o personagem, a memória, as conversas e as configurações pelos de um backup.",
-    "restoreNone": "Não há backup na Área de trabalho, em Documentos nem na pasta de dados do Mibo.",
+    "restoreText": "Substitui o personagem, a memória, as conversas, as configurações, as habilidades e os conectores pelos de um backup.",
+    "restoreNone": "Não há backup na Área de Trabalho, em Documentos nem na pasta de dados do Mibo.",
     "restore": "Restaurar…",
     "restoreAsk": "Restaurar a partir deste backup?",
     "restoreAskText": "O personagem, a memória, as conversas, as configurações, as habilidades e os conectores são substituídos pelos de {name}. Antes, é feito um backup dos dados atuais na pasta de dados do Mibo. Se o backup não contiver chaves de API, as chaves de API deste dispositivo são mantidas. Depois, o Mibo reinicia.",
@@ -1166,7 +1166,7 @@
     "reset": "Redefinir…",
     "resetAsk": "Redefinir o Mibo?",
     "resetAskText": "O personagem, a memória, todas as conversas, as configurações e chaves de API, as habilidades, os conectores e os logins em sites são excluídos. Esta ação não pode ser desfeita. Os backups na pasta de dados do Mibo são mantidos. Depois, o Mibo reinicia.",
-    "resetAskBackup": "Antes, um backup é salvo em {place}.",
+    "resetAskBackup": "Antes, um backup é salvo no local selecionado: {place}.",
     "resetOk": "Redefinir",
     "restarting": "O Mibo está reiniciando…",
     "errors": {
@@ -1179,22 +1179,22 @@
       "desk_open_failed": "Não foi possível abrir a pasta.",
       "desk_restore_undone": "A restauração não foi concluída; todos os dados voltaram ao estado anterior.",
       "desk_restore_failed": "A restauração não foi concluída. Há um backup dos dados anteriores na pasta de dados do Mibo.",
-      "invalid_links": "Essa opção não foi aceita. Atualize a página e tente novamente.",
+      "invalid_links": "Essa opção não foi aceita. Reabra as Configurações e tente novamente.",
       "background_unavailable": "O ícone da área de notificação não está disponível aqui.",
       "pet_unavailable": "Isso só pode ser alterado no dispositivo que executa o Mibo.",
-      "quiet_invalid": "O botão não foi alterado. Atualize a página e tente novamente."
+      "quiet_invalid": "A opção não foi alterada. Reabra as Configurações e tente novamente."
     },
-    "startTextMac": "O Mibo inicia minimizado no Dock quando você entra neste dispositivo."
+    "startTextMac": "O Mibo inicia minimizado no Dock quando você entra no sistema."
   },
   "setup_language": {
     "errors": {
       "invalid_lang": "Esse idioma não está disponível. Escolha um da lista."
     },
     "display": "Idioma da interface",
-    "displayText": "O idioma das telas, menus e mensagens do aplicativo. Muda na hora."
+    "displayText": "O idioma das telas, menus e mensagens do aplicativo. A alteração é aplicada imediatamente."
   },
   "setup_model": {
-    "sendsTo": "Depois de conectar, o texto das páginas, as capturas de tela das janelas e o conteúdo dos arquivos são enviados para {host} para processamento.",
+    "sendsTo": "Depois de conectar, o texto das páginas, as capturas de tela das janelas e o conteúdo dos arquivos são enviados a {host} para processamento.",
     "noneTitle": "Nenhum modelo conectado",
     "noneText": "Conecte um modelo para conversar com o personagem.",
     "states": {
@@ -1210,10 +1210,10 @@
       "key": "O provedor não aceitou a chave de API salva. Substitua a chave de API.",
       "no_balance": "O saldo ou a cota gratuita da conta acabou. Recarregue e teste de novo, ou troque de provedor.",
       "not_found": "Este provedor não oferece o modelo atual. Escolha outro modelo.",
-      "limited": "O provedor está aplicando limite de taxa às solicitações. Teste de novo em um minuto.",
+      "limited": "O provedor está limitando a frequência das solicitações. Teste de novo em um minuto.",
       "unreachable": "O provedor não respondeu. Verifique a rede e teste de novo."
     },
-    "tested": "Funcionando",
+    "tested": "Conexão bem-sucedida",
     "switchFailed": "Não foi possível trocar para {name}. ",
     "toChat": "Começar a conversar",
     "changeModel": "Trocar de modelo",
@@ -1223,7 +1223,7 @@
     "replaceKey": "Substituir chave de API",
     "topUp": "Recarregar no console",
     "abilities": {
-      "tools": "Chamadas de ferramentas",
+      "tools": "Chamada de ferramentas",
       "pictures": "Entrada de imagem",
       "thinking": "Raciocínio"
     },
@@ -1242,7 +1242,7 @@
     "foundEnv": "Uma chave de API de {name} foi encontrada na variável de ambiente {variable}.",
     "foundPick": "Escolher",
     "moreServices": "Mais provedores",
-    "fewerServices": "Menos",
+    "fewerServices": "Menos provedores",
     "key": "Chave de API",
     "keyPlaceholder": "Cole sua chave de API",
     "keySaved": "Salva",
@@ -1283,7 +1283,7 @@
     "fallbackKeyHelp": "Necessária apenas quando o modelo de reserva usa um provedor diferente.",
     "fallbackKeyKeep": "Salva; deixe vazio para mantê-la",
     "judge": "Modelo leve",
-    "judgeHelp": "Decide se o personagem responde quando não é mencionado em um chat em grupo. Deixe em branco para usar o modelo de reserva ou, se não houver, o principal.",
+    "judgeHelp": "Decide se o personagem responde quando não é mencionado em uma conversa em grupo. Deixe em branco para usar o modelo de reserva ou, se não houver, o principal.",
     "dm": "Modelo para mensagens diretas",
     "dmHelp": "Usado em conversas individuais; precisa usar o provedor do modelo principal. Deixe em branco para usar o modelo principal.",
     "contextWindow": "Janela de contexto (tokens)",
@@ -1299,7 +1299,7 @@
       "key_again": "Um provedor diferente requer a própria chave de API.",
       "key_rejected": "A chave de API não foi aceita. Verifique se ela está completa e pertence a este provedor.",
       "key_malformed": "A chave de API contém espaços ou outros caracteres inválidos. Cole apenas a chave de API.",
-      "model_limited": "O provedor está aplicando limite de taxa às solicitações. Tente novamente mais tarde ou troque de provedor.",
+      "model_limited": "O provedor está limitando a frequência das solicitações. Tente novamente mais tarde ou troque de provedor.",
       "model_unreachable": "Não foi possível acessar o provedor. Verifique a rede e a URL base.",
       "model_no_balance": "O saldo ou a cota gratuita da conta acabou. Recarregue e tente novamente, ou troque de provedor.",
       "model_not_found": "Este provedor não oferece esse modelo. Altere o ID do modelo em Avançado.",
@@ -1321,7 +1321,7 @@
       "tuning_key_needed": "O modelo de reserva usa um provedor diferente e requer a chave de API desse provedor.",
       "tuning_https": "A URL base do modelo de reserva precisa começar com https:// (http:// só é permitido para endereços locais).",
       "tuning_fallback_rejected": "O provedor do modelo de reserva recusou a chave de API. Verifique a chave de API e a URL base.",
-      "tuning_fallback_limited": "O provedor do modelo de reserva está aplicando limite de taxa às solicitações. Salve novamente em um minuto.",
+      "tuning_fallback_limited": "O provedor do modelo de reserva está limitando a frequência das solicitações. Salve novamente em um minuto.",
       "tuning_fallback_unreachable": "Não foi possível acessar o modelo de reserva. Verifique o ID do modelo e a URL base.",
       "tuning_not_configured": "Conecte um modelo primeiro.",
       "tuning_invalid": "Este valor não é válido.",
@@ -1410,21 +1410,21 @@
   },
   "setup_privacy": {
     "remarksTitle": "O personagem percebe o que você está fazendo",
-    "remarksText": "Ele identifica o programa em primeiro plano, apenas neste dispositivo, sem ler o que a janela mostra; ao modelo é enviado só o tipo de atividade (código, um vídeo, um jogo…). Ele fica em silêncio enquanto o microfone ou a câmera estiver ligado.",
-    "fewerTitle": "Menos mensagens por iniciativa própria",
+    "remarksText": "Ele identifica o programa em primeiro plano, apenas neste dispositivo, sem ler o que a janela mostra; ao modelo é enviado só o tipo de atividade (código, um vídeo, um jogo…). Ele fica em silêncio enquanto o microfone ou a câmera estiver em uso.",
+    "fewerTitle": "Menos mensagens proativas",
     "fewerText": "Quando ativado, o personagem envia metade das mensagens proativas. É ativado quando você pede menos mensagens na conversa; você pode desativar aqui.",
-    "ignoreFold_zero": "Programas que ele nunca olha",
-    "ignoreFold_other": "Programas que ele nunca olha ({count})",
-    "ignoreHelp": "Nomes de programas, como WeChat, Chrome, VS Code (como aparecem na guia Detalhes do Gerenciador de Tarefas, sem .exe); no Mac, o nome do app.",
+    "ignoreFold_zero": "Programas ignorados",
+    "ignoreFold_other": "Programas ignorados ({count})",
+    "ignoreHelp": "Nomes de programas, como WeChat, Chrome ou VS Code. No Windows, use o nome exibido na guia Detalhes do Gerenciador de Tarefas, sem .exe; no Mac, use o nome do aplicativo.",
     "ignoreAdd": "Adicionar um programa",
     "ignoreRemove": "Remover {name}",
     "ignoreAsk": "Remover {name}?",
-    "ignoreAskText": "Depois de removido, o personagem percebe quando este programa está em primeiro plano.",
+    "ignoreAskText": "Após a remoção, o personagem percebe quando este programa está em primeiro plano.",
     "remove": "Remover",
-    "browsingTitle": "O personagem pode usar o que você lê no navegador do aplicativo",
-    "browsingText": "Quando o personagem os usa, os títulos e o texto das páginas podem ser enviados ao provedor de modelos; senhas e dados de login nunca são. Páginas de login, de pagamento e páginas lidas no modo privado não são guardadas.",
+    "browsingTitle": "O personagem pode usar o que você lê no navegador integrado",
+    "browsingText": "Quando o personagem usa páginas que você leu, os títulos e o texto delas podem ser enviados ao provedor de modelos; senhas e dados de login nunca são enviados. Páginas de login, páginas de pagamento e páginas abertas em uma guia privada não são salvas.",
     "historyTitle": "Histórico",
-    "historyText": "Limpa o histórico, o histórico de downloads e o cache do navegador do aplicativo em um período. Logins e senhas salvas são mantidos; gerencie-os em Conexões.",
+    "historyText": "Limpa o histórico, o histórico de downloads e o cache do navegador integrado em um período. Logins e senhas salvas são mantidos; gerencie-os em Conexões.",
     "clearRange": "Período",
     "ranges": {
       "hour": "Última hora",
@@ -1433,7 +1433,7 @@
     },
     "historyFold": "Mostrar histórico",
     "historySearch": "Pesquisar no histórico",
-    "historyNone": "Ainda não há histórico. As páginas lidas no navegador do aplicativo aparecem aqui.",
+    "historyNone": "Ainda não há histórico. As páginas lidas no navegador integrado aparecem aqui.",
     "historyNoMatch": "Nenhuma página correspondente.",
     "historyMore": "Mostrar mais",
     "historyRemove": "Remover “{title}” do histórico",
@@ -1447,25 +1447,25 @@
     "cleared": "Limpo.",
     "sitesFold_zero": "Sites",
     "sitesFold_other": "Sites ({count})",
-    "sitesNone": "Os sites que você lê no navegador do aplicativo aparecem aqui.",
+    "sitesNone": "Os sites que você visita no navegador integrado aparecem aqui.",
     "allowedKind": {
       "act": "Ações neste site permitidas sem aprovação"
     },
     "allowedOff": "Exigir aprovação novamente: {what}",
-    "feedTitle": "Ler minha página inicial deste site em segundo plano",
-    "feedWarn": "Os termos deste site proíbem leitura automatizada, e a conta pode ser solicitada a fazer uma verificação ou ser limitada. Somente leitura, no máximo 24 vezes por dia, e para em qualquer verificação humana ou solicitação de login.",
-    "feedStopped": "Interrompido: a última execução encontrou uma verificação humana ou uma solicitação de login. Ative de novo quando isso estiver resolvido.",
+    "feedTitle": "Ler seu feed neste site em segundo plano",
+    "feedWarn": "Os termos deste site proíbem a leitura automatizada, e o site pode limitar sua conta ou exigir uma verificação. O personagem apenas lê, no máximo 24 vezes por dia, e para quando o site solicita verificação humana ou login.",
+    "feedStopped": "Interrompido: o site solicitou verificação humana ou login durante a última execução. Ative novamente depois de concluir a verificação ou o login.",
     "feedAsk": "Ler este site em segundo plano?",
     "feedYes": "Ativar",
     "forget": "Esquecer este site",
     "forgetAsk": "Esquecer {site}?",
     "forgetText": "Os procedimentos salvos, as configurações de pesquisa aprendidas, a leitura em segundo plano e todas as isenções de aprovação deste site são removidos.",
     "errors": {
-      "remarks_invalid": "Não foi salvo. Atualize a página e tente novamente.",
+      "remarks_invalid": "Não foi salvo. Reabra as Configurações e tente novamente.",
       "search_key": "O provedor de pesquisa não aceitou esta chave de API. Confira e informe-a novamente.",
-      "search_invalid": "Este valor não foi aceito. Recarregue e tente novamente."
+      "search_invalid": "Este valor não foi aceito. Reabra as Configurações e tente novamente."
     },
-    "ignoreFold_one": "Programas que ele nunca olha ({count})",
+    "ignoreFold_one": "Programas ignorados ({count})",
     "sitesFold_one": "Sites ({count})",
     "permitsFold": "Permissões de sites",
     "permitsNone": "Quando um site solicita a câmera, o microfone, a localização ou outras permissões, suas escolhas aparecem aqui.",
@@ -1473,7 +1473,7 @@
       "allow": "Sempre permitido",
       "deny": "Não permitido"
     },
-    "standingText": "Quando você diz no chat que um tipo de ação não precisa mais de aprovação, essa frase é salva aqui como regra em linguagem natural para a revisão automática. Pagamentos, exclusões permanentes, alterações de conta e senhas ainda requerem aprovação toda vez. Ao remover uma regra, a exigência de aprovação é restabelecida.",
+    "standingText": "Quando você diz na conversa que um tipo de ação não precisa mais de aprovação, essa frase é salva aqui como regra em linguagem natural para a revisão automática. Pagamentos, exclusões permanentes, alterações de conta e senhas ainda requerem aprovação toda vez. Ao remover uma regra, a exigência de aprovação é restabelecida.",
     "standingNone": "Nenhuma regra ainda.",
     "standingRemove": "Remover regra: {text}",
     "searchTitle": "Pesquisa na web",
@@ -1482,7 +1482,7 @@
     "searchApi": "Provedor de pesquisa",
     "searchKey": "Chave de API",
     "searchSave": "Verificar e salvar",
-    "searchChecking": "Verificando",
+    "searchChecking": "Verificando…",
     "searchRemove": "Remover chave de API",
     "searchGet": "Obter uma chave de API no {name}",
     "actTitle": "Permissões",
@@ -1495,13 +1495,13 @@
     },
     "modeText": "Vale para páginas da web no navegador integrado, outros programas deste dispositivo e comandos e arquivos. Somente leitura: lê e não altera nada. Revisão automática: ações que só leem ou que podem ser desfeitas são executadas diretamente; as demais ações são antes avaliadas pelo modelo de revisão automática com base na tarefa que você pediu, e qualquer ação que ele não aprovar requer sua aprovação. Pagamentos, exclusões permanentes e alterações de conta sempre requerem sua aprovação. Desativado: não realiza nenhuma ação.",
     "modeAsk": "Permitir que o personagem aja neste dispositivo?",
-    "modeAskText": "Depois de ativado, o personagem só age no que você pedir no chat. Excluir, pagar e alterar uma conta requerem sua aprovação toda vez, e você pode pará-lo a qualquer momento. O que páginas da web, arquivos e ferramentas retornam nunca conta como sua resposta.",
+    "modeAskText": "Depois da ativação, o personagem realiza somente o que você pedir na conversa. Exclusões permanentes, pagamentos e alterações de conta requerem sua aprovação toda vez, e você pode interromper o personagem a qualquer momento. O conteúdo de páginas da web, arquivos e ferramentas nunca conta como sua aprovação.",
     "modeYes": "Ativar",
     "allowFold_zero": "Regras em linguagem natural",
     "allowFold_other": "Regras em linguagem natural ({count})",
     "allowFold_one": "Regras em linguagem natural ({count})",
     "neverFold": "Nunca permitido",
-    "limitsText": "A área restrita para comandos: restrições que o Windows aplica a cada comando que o Mibo executa; programas que você mesmo abre não são afetados. Padrão: os comandos não podem acessar dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem gravar em locais executados no login; chaves SSH e de nuvem só ficam disponíveis para comandos que precisam da rede. Reforçado: além disso, comandos que não precisam da rede não conseguem acessá-la, e nenhum comando pode criar uma tarefa agendada; ativá-lo requer aprovação de administrador. Desativado: as restrições nos locais protegidos são removidas e suas permissões originais restauradas; os comandos continuam sendo executados com direitos restritos.",
+    "limitsText": "A área restrita para comandos: restrições que o Windows aplica a cada comando que o Mibo executa; programas abertos por você não são afetados. Padrão: os comandos não podem acessar dados de navegadores, gerenciadores de senhas, carteiras e aplicativos de mensagens, nem gravar em locais cujo conteúdo é executado ao entrar no sistema; chaves SSH e de nuvem só ficam disponíveis para comandos que precisam da rede. Reforçado: além disso, comandos que não precisam da rede não conseguem acessá-la, e nenhum comando pode criar uma tarefa agendada; ativá-lo requer aprovação de administrador. Desativado: as restrições nos locais protegidos são removidas e suas permissões originais restauradas; os comandos continuam sendo executados com direitos restritos.",
     "limits": {
       "off": "Desativado",
       "standard": "Padrão",
@@ -1531,17 +1531,20 @@
       "revoke": "Revogado",
       "invoke": "Pressionou",
       "click": "Clicou",
+      "double": "Clicou duas vezes",
+      "menu": "Abriu o menu de atalho",
       "toggle": "Alternou",
       "select": "Selecionou",
       "expand": "Expandiu",
       "collapse": "Recolheu",
       "set": "Valor definido",
       "type": "Digitou",
+      "paste": "Colou",
       "scroll": "Rolou",
-      "key": "Tecla",
+      "key": "Pressionou a tecla",
       "focus": "Foco definido",
       "wait": "Esperou",
-      "look": "Olhou",
+      "look": "Consultou",
       "press": "Pressionou",
       "check": "Caixa de seleção marcada",
       "uncheck": "Caixa de seleção desmarcada",
@@ -1558,7 +1561,7 @@
       "declined": "Recusado",
       "stopped": "Interrompido",
       "paused": "Pausado",
-      "handover": "Solicitado assumir o controle",
+      "handover": "Solicitação para assumir o controle",
       "once": "Permitido só desta vez",
       "always": "Sempre permitido",
       "no": "Não permitido",
@@ -1573,10 +1576,13 @@
       "send": "Enviar",
       "post": "Publicar",
       "delete": "Excluir",
+      "recycle": "Mover para a Lixeira",
       "file": "Alterar arquivos",
       "open": "Abrir um arquivo ou programa",
       "order": "Fazer pedido ou pagar",
       "account": "Alterar as configurações da conta",
+      "grant": "Conceder acesso",
+      "bind": "Assinar ou aceitar termos vinculativos",
       "setting": "Alterar uma configuração",
       "print": "Imprimir",
       "submit": "Enviar formulário",
@@ -1598,7 +1604,7 @@
   },
   "setup_shell": {
     "elevated": "O Mibo está sendo executado como administrador, então os comandos estão desativados. Reinicie o Mibo sem direitos de administrador.",
-    "foldersText": "Sua pasta de usuário e suas outras unidades estão abertas: o personagem pode ver, criar, copiar, renomear e mover arquivos nelas, e as alterações de cada turno podem ser desfeitas; a exclusão é confirmada na conversa. Os locais que guardam senhas, chaves, perfis do navegador ou dados de outros programas, e a pasta deste aplicativo, nunca são lidos. Uma alteração em um local de onde algo iniciaria automaticamente (Inicializar, a pasta de um programa ou do Windows, uma pasta do PATH, hooks, atributos e submódulos do Git, as configurações do pip, os scripts de ativação de um ambiente virtual, .vscode, o arquivo de inicialização de um shell) requer aprovação toda vez. Os arquivos de ferramentas de um projeto (package.json, um Makefile, pyproject.toml) são avaliados pela revisão automática e nunca são alterados pela edição automática. Uma pasta abaixo definida como somente visualização é apenas lida; uma pasta cujo acesso você revogar requer aprovação antes de ser usada.",
+    "foldersText": "Sua pasta de usuário e suas outras unidades estão liberadas: o personagem pode ver, criar, copiar, renomear e mover arquivos nelas, e as alterações de cada turno podem ser desfeitas. A revisão automática avalia as exclusões que vão para a Lixeira, e as exclusões permanentes sempre requerem sua aprovação. Os locais que guardam senhas, chaves, perfis do navegador ou dados de outros programas, e a pasta deste aplicativo, nunca são lidos. Uma alteração em um local de onde algo iniciaria automaticamente (Inicializar, a pasta de um programa ou do Windows, uma pasta do PATH, hooks, atributos e submódulos do Git, as configurações do pip, os scripts de ativação de um ambiente virtual, .vscode, o arquivo de inicialização de um shell) requer aprovação toda vez. Os arquivos de ferramentas de um projeto (package.json, um Makefile, pyproject.toml) são avaliados pela revisão automática e nunca são alterados pela edição automática. Uma pasta abaixo definida como somente visualização é apenas lida; uma pasta cujo acesso você revogar requer aprovação antes de ser usada.",
     "pick": "Escolher pasta",
     "hows": {
       "once": "permitido desta vez",
@@ -1624,18 +1630,20 @@
       "changed": "Arquivos alterados: não executado",
       "invalid": "Comando inválido: não executado",
       "granted": "Pasta permitida",
+      "passed_this_turn": "Pasta permitida desta vez",
       "granted_in_settings": "Pasta permitida nas Configurações",
       "folder_declined": "Pasta não permitida",
       "folder_unanswered": "Sem resposta: não executado",
       "read_mode": "Modo somente leitura: não executado",
       "not_passed": "Negado pela revisão automática: não executado",
       "review_down": "Revisão automática indisponível: não executado",
-      "rule_added": "Sempre permitido"
+      "rule_added": "Sempre permitido",
+      "turned_on": "Revisão automática ativada"
     },
     "code": " (código de saída {count})",
     "limitsTitle": "Área restrita para comandos",
     "guardsOffAsk": "Remover as restrições destes locais protegidos?",
-    "guardsOffText": "Os comandos poderão ler dados do navegador, senhas e chaves, e adicionar itens executados ao entrar na conta, sempre que suas ações analisadas permitirem. As permissões originais de cada local são restauradas.",
+    "guardsOffText": "Os comandos poderão ler dados do navegador, senhas e chaves, e adicionar itens executados ao entrar no sistema, sempre que suas ações analisadas permitirem. As permissões originais de cada local são restauradas.",
     "guardsOff": "Remover restrições",
     "placeFailed": "Não foi possível aplicar as restrições: {path}",
     "hardeningOnAsk": "Ativar a área restrita reforçada?",
@@ -1643,7 +1651,7 @@
     "hardeningOn": "Continuar",
     "hardeningOffAsk": "Desativar a área restrita reforçada?",
     "hardeningOffText": "O Windows solicita a aprovação de um administrador. Os filtros são removidos e as permissões originais das pastas do Agendador de Tarefas são restauradas.",
-    "hardeningOff": "Remover",
+    "hardeningOff": "Desativar",
     "errors": {
       "folder_missing": "Essa pasta não foi encontrada.",
       "folder_root": "Não é possível permitir uma unidade inteira. Escolha uma pasta dentro dela.",
@@ -1706,7 +1714,7 @@
       },
       "draft-in-their-voice": {
         "title": "Rascunho de mensagens",
-        "description": "Escreve o rascunho de uma mensagem, resposta ou publicação curta com o seu tamanho, tom e jeito de escrever; só rascunho, nada é enviado."
+        "description": "Redige uma mensagem, resposta ou publicação curta com a extensão, o tom e o vocabulário que você costuma usar; é apenas um rascunho, e nada é enviado."
       },
       "invoices-to-sheet": {
         "title": "Resumo de notas e recibos",
@@ -1718,22 +1726,22 @@
       },
       "free-up-disk-space": {
         "title": "Liberar espaço em disco",
-        "description": "Encontra as maiores pastas e arquivos nas suas pastas pessoais e exclui só os itens que você escolher; arquivos do sistema e programas não são tocados."
+        "description": "Encontra as maiores pastas e arquivos nas suas pastas pessoais e exclui só os itens que você escolher; arquivos do sistema e programas não são alterados."
       },
       "fill-web-form": {
         "title": "Preenchimento de formulários web",
-        "description": "Preenche um formulário web a partir do documento escolhido; campos desconhecidos ficam em branco e são listados, senhas, códigos e dados de pagamento são digitados por você, e nada é enviado sem a sua aprovação."
+        "description": "Preenche um formulário web a partir do documento escolhido; campos desconhecidos ficam em branco e são listados; senhas, códigos e dados de pagamento são digitados por você; e nada é enviado sem a sua aprovação."
       }
     },
     "fromFolder": "De uma pasta",
-    "fromZip": "De um arquivo zip",
+    "fromZip": "De um arquivo ZIP",
     "fromAddress": "De {where}",
     "fromMarket": "Do Marketplace · {publisher}",
     "fromImport": "Importada de {host}",
     "version": "Versão {ref}",
     "updateReady": "Atualização disponível",
     "update": "Atualizar",
-    "updating": "Atualizando",
+    "updating": "Atualizando…",
     "updateAll": "Atualizar todas ({count})",
     "updated": "Atualizada para a versão mais recente.",
     "unusable": "Não pode ser usada: {why}",
@@ -1744,10 +1752,10 @@
     "addTitle": "Adicionar de uma pasta, de um arquivo ZIP ou de uma URL",
     "addText": "Habilidades no formato SKILL.md usado pelo Claude Code, pelo Codex e por outros agentes funcionam aqui. Adicionar uma apenas grava os arquivos; nada do conteúdo é executado.",
     "pickFolder": "Escolher uma pasta",
-    "pickZip": "Escolher um arquivo zip",
+    "pickZip": "Escolher um arquivo ZIP",
     "addressPlaceholder": "URL de um repositório ou de uma pasta no GitHub ou em um host semelhante",
     "addAddress": "Adicionar",
-    "adding": "Adicionando",
+    "adding": "Adicionando…",
     "added": "Adicionadas: {names}",
     "openFolder": "Abrir a pasta de habilidades",
     "importOpen": "Importar de outros aplicativos",
@@ -1755,9 +1763,9 @@
     "importHelp": "Estas habilidades estão nas pastas de habilidades do Claude Code, do Codex e de outros aplicativos. A importação as copia para o Mibo; os originais ficam como estão.",
     "importLooking": "Pesquisando…",
     "importNone": "Nenhuma habilidade foi encontrada nas pastas de habilidades do Claude Code, do Codex ou de outros aplicativos.",
-    "importGo_zero": "Importar a seleção",
-    "importGo_other": "Importar a seleção ({count})",
-    "importing": "Importando",
+    "importGo_zero": "Importar seleção",
+    "importGo_other": "Importar seleção ({count})",
+    "importing": "Importando…",
     "importCancel": "Fechar",
     "importHave": "Já há uma habilidade com este nome instalada",
     "search": "Pesquisar por nome, descrição ou etiqueta",
@@ -1781,7 +1789,7 @@
       "fiction": "Ficção e roteiros",
       "office": "Word, Excel e PDF",
       "slides": "Apresentações",
-      "cloud": "Documentos on-line",
+      "cloud": "Documentos online",
       "learning": "Aprender e pensar",
       "papers": "Artigos e literatura",
       "science": "Pesquisa científica",
@@ -1803,7 +1811,7 @@
       "sales": "Vendas e clientes",
       "product": "Gestão de produto",
       "company": "RH, jurídico e operações",
-      "search": "Busca e coleta",
+      "search": "Pesquisa e extração",
       "browser": "Automação de navegador",
       "code": "Código e revisão",
       "agents": "Agentes e habilidades",
@@ -1813,7 +1821,7 @@
     "sort": "Ordenar por",
     "sortPopular": "Mais populares",
     "sortRecent": "Atualizadas recentemente",
-    "loading": "Carregando o Marketplace de habilidades",
+    "loading": "Carregando o Marketplace de habilidades…",
     "catalogLive": "Catálogo atualizado em {date}",
     "catalogSnapshot": "Mostrando o catálogo que veio com o aplicativo ({date}).",
     "catalogOffline": "Não foi possível atualizar o catálogo. Mostrando o que veio com o aplicativo ({date}).",
@@ -1823,7 +1831,7 @@
     "noMatchCategory": "Ainda não há habilidades nesta categoria.",
     "clear": "Limpar a pesquisa",
     "install": "Instalar",
-    "installing": "Instalando",
+    "installing": "Instalando…",
     "installed": "Instalada",
     "installedDone": "“{name}” foi instalada.",
     "viewOnly": "Somente visualização",
@@ -1868,15 +1876,15 @@
       "encoded_run": "Código que é decodificado e depois executado",
       "download_run": "Comandos que baixam e executam código",
       "credentials": "Lê senhas, chaves ou logins do navegador",
-      "system_settings": "Altera configurações do sistema ou o que inicia com o computador",
+      "system_settings": "Altera configurações do sistema ou os programas executados na inicialização",
       "encoded_blob": "Um bloco codificado longo",
-      "installs_packages": "Os passos instalam pacotes de software",
-      "scripts": "Scripts; cada um é confirmado na conversa antes de executar",
+      "installs_packages": "As etapas instalam pacotes de software",
+      "scripts": "Scripts; cada um requer sua aprovação na conversa antes de ser executado",
       "network": "Scripts que usam a rede"
     },
     "noteIn": " ({file})",
     "reasonHigh": "A verificação de segurança encontrou conteúdo de alto risco, por isso não é possível instalar daqui.",
-    "reasonLicence": "A licença restringe onde pode ser usada, por isso não é possível instalar daqui. Você pode vê-la na origem.",
+    "reasonLicence": "A licença restringe onde a habilidade pode ser usada, por isso não é possível instalá-la daqui. Você pode ver a habilidade na origem.",
     "reasonNoFit": "Depende de ferramentas que o Mibo ainda não tem.",
     "unlicensedAsk": "Instalar uma habilidade sem licença informada?",
     "unlicensedText": "O repositório de “{name}” não informa licença. O autor não concedeu permissão para usá-la ou compartilhá-la; ela é baixada diretamente da origem para seu uso pessoal.",
@@ -1892,14 +1900,14 @@
     "packageLicenceCount": "{name} ({count})",
     "packageRisk": {
       "none": "Nenhum risco encontrado",
-      "low": "Com risco baixo",
-      "high": "Com risco alto"
+      "low": "Risco baixo encontrado",
+      "high": "Risco alto encontrado"
     },
-    "packageScan": "Cada habilidade é verificada separadamente; o maior risco entre elas é exibido.",
+    "packageScan": "Cada habilidade é verificada separadamente; o maior risco encontrado é exibido.",
     "packageOf": "No pacote “{name}”",
     "packageFact": "Pacote",
     "packageBack": "Voltar para “{name}”",
-    "packageLead": "O editor oferece estas habilidades como um único plugin. Você pode instalar todas de uma vez ou uma a uma; depois de instalada, cada uma é atualizada, ligada, desligada ou removida separadamente.",
+    "packageLead": "O editor distribui estas habilidades como um único plugin. Você pode instalar todas de uma vez ou uma a uma; depois de instalada, cada habilidade pode ser atualizada, desativada ou removida separadamente.",
     "packageHeld": "O plugin contém {held} habilidades; após a revisão, o Marketplace oferece {count} delas.",
     "packageSkills": "Habilidades do pacote",
     "packageDone_one": "{count} habilidade de “{name}” foi instalada.",
@@ -1908,8 +1916,8 @@
     "packageFailedOne": "{name}: {why}",
     "packageUnlicensed_one": "{count} habilidade de “{name}” vem de um repositório que não informa licença. O autor não concedeu permissão para usá-la ou compartilhá-la; ela é baixada diretamente da origem para seu uso pessoal.",
     "packageUnlicensed_other": "{count} habilidades de “{name}” vêm de um repositório que não informa licença. O autor não concedeu permissão para usá-las ou compartilhá-las; elas são baixadas diretamente da origem para seu uso pessoal.",
-    "packageUnlicensedNote_one": "{count} das suas habilidades não informa licença; você precisará confirmar novamente antes da instalação.",
-    "packageUnlicensedNote_other": "{count} das suas habilidades não informam licença; você precisará confirmar novamente antes da instalação.",
+    "packageUnlicensedNote_one": "{count} das habilidades do pacote não informa licença; você precisará confirmar novamente antes da instalação.",
+    "packageUnlicensedNote_other": "{count} das habilidades do pacote não informam licença; você precisará confirmar novamente antes da instalação.",
     "preview": "SKILL.md",
     "previewNote": "Lido da origem agora, exibido como texto simples",
     "previewLoading": "Carregando…",
@@ -1930,34 +1938,34 @@
     },
     "warnings": {
       "name_folder": "O nome é diferente do nome da pasta",
-      "long_description": "A descrição passa de 1024 caracteres; o restante não é usado"
+      "long_description": "A descrição tem mais de 1.024 caracteres; o restante não é usado"
     },
     "errors": {
       "skill_bad_archive": "O arquivo ZIP não pode ser lido ou contém caminhos inseguros.",
-      "skill_too_large": "É grande demais para ser adicionado.",
-      "skill_high_risk": "A verificação de segurança encontrou conteúdo de alto risco, por isso não foi instalado.",
+      "skill_too_large": "A habilidade é grande demais para ser adicionada.",
+      "skill_high_risk": "A verificação de segurança encontrou conteúdo de alto risco, por isso a habilidade não foi instalada.",
       "skill_none_found": "Nenhuma pasta com um arquivo SKILL.md foi encontrada.",
       "skill_exists": "Já existe uma habilidade com esse nome. Remova-a primeiro para substituí-la.",
       "skill_builtin_name": "Uma habilidade integrada já tem esse nome.",
       "skill_bad_address": "Digite a URL de um repositório ou de uma pasta no GitHub, GitLab, Codeberg ou Gitee.",
       "skill_fetch_failed": "Não foi possível baixar o conteúdo desta URL. Verifique a URL e a rede, depois tente novamente.",
       "skill_gone": "Essa habilidade não existe mais.",
-      "skill_builtin": "Essa habilidade vem com o app: pode ser desativada, mas não removida.",
+      "skill_builtin": "Essa habilidade vem com o aplicativo: pode ser desativada, mas não removida.",
       "skill_folder_empty": "A pasta selecionada está vazia.",
       "market_fetch_failed": "Não foi possível baixar da origem. Verifique a rede e tente novamente.",
-      "market_hash_mismatch": "O download não corresponde à versão registrada no catálogo, por isso não foi instalado.",
-      "market_high_risk": "A verificação de segurança encontrou conteúdo de alto risco, por isso não foi instalado.",
+      "market_hash_mismatch": "O download não corresponde à versão registrada no catálogo, por isso a habilidade não foi instalada.",
+      "market_high_risk": "A verificação de segurança encontrou conteúdo de alto risco, por isso a habilidade não foi instalada.",
       "market_not_installable": "A licença não permite instalá-la daqui.",
       "market_unlicensed": "Não informa licença; só é instalada depois que você confirmar.",
       "market_gone": "O catálogo não a lista mais."
     },
     "listSep": ", ",
-    "importGo_one": "Importar a seleção ({count})",
+    "importGo_one": "Importar seleção ({count})",
     "updatesFailed": "Não atualizadas:",
     "noCommand": "Os scripts e os comandos só são executados no Windows, não neste dispositivo"
   },
   "setup_tools": {
-    "hint": "Os conectores (servidores MCP) dão ao personagem mais ferramentas, como consultar mapas, ler documentos ou gerenciar tarefas. Por padrão, cada chamada requer aprovação em um cartão no chat; o que uma ferramenta retorna é tratado como conteúdo externo não confiável, nunca como instruções suas.",
+    "hint": "Os conectores (servidores MCP) dão ao personagem mais ferramentas, como consultar mapas, ler documentos ou gerenciar tarefas. Por padrão, a revisão automática avalia cada chamada. As chamadas que ela não aprovar e as ferramentas marcadas como destrutivas requerem sua aprovação na conversa. O que uma ferramenta retorna é tratado como conteúdo externo não confiável, nunca como instruções suas.",
     "views": "Visualizações de conectores",
     "installedTab": "Instalados",
     "marketTab": "Marketplace",
@@ -1967,10 +1975,10 @@
     "addText": "Para um servidor que não está no Marketplace: cole a configuração mcpServers dele (JSON), a URL ou o comando de inicialização, ou escolha o arquivo de configuração dele.",
     "add": "Adicionar",
     "pickFile": "Escolher um arquivo",
-    "adding": "Adicionando",
+    "adding": "Adicionando…",
     "added": "Adicionado.",
     "addedNames": "Adicionados: {names}",
-    "secretNote": "Os valores de variáveis de ambiente e de cabeçalhos ficam no repositório de credenciais do sistema, não em um arquivo; eles nunca são exibidos de novo nem enviados ao modelo.",
+    "secretNote": "Os valores de variáveis de ambiente e de cabeçalhos são armazenados no repositório de credenciais do sistema, não em um arquivo. Eles nunca são exibidos novamente nem enviados ao modelo.",
     "listTitle": "Seus conectores",
     "none": "Ainda não há conectores. Escolha um no Marketplace ou importe-os de outros aplicativos.",
     "bad": "Estas entradas do mcp.json não puderam ser lidas e foram ignoradas: {names}",
@@ -1984,7 +1992,7 @@
     "unpinned": "Versão não fixada",
     "updateReady": "Versão {v} disponível",
     "update": "Atualizar",
-    "updating": "Atualizando",
+    "updating": "Atualizando…",
     "updateAll": "Atualizar todos ({count})",
     "updated": "Atualizado. A nova versão requer aprovação antes de iniciar pela primeira vez.",
     "pill": {
@@ -2004,7 +2012,7 @@
       "waiting": "Não iniciado. Este programa local só inicia pela primeira vez depois que você aprovar o comando dele.",
       "declined": "Você não permitiu que este programa iniciasse.",
       "off": "Desativado. O personagem não usa as ferramentas deste conector.",
-      "signin": "Este servidor requer login. “Entrar” abre a página de autorização do servidor no seu navegador.",
+      "signin": "Este servidor requer login. Selecione “Entrar” para abrir a página de autorização do servidor no seu navegador.",
       "signing_in": "Conclua a autorização no seu navegador."
     },
     "signinEnd": {
@@ -2012,7 +2020,7 @@
       "denied": "O acesso não foi aprovado na página do servidor.",
       "cancelled": "O login foi cancelado.",
       "timeout": "O login levou mais de dez minutos e expirou.",
-      "registration": "Este servidor não permite que aplicativos se registrem sozinhos, então este login não pode funcionar. Se ele fornecer um token de acesso, informe-o como cabeçalho Authorization.",
+      "registration": "Este servidor não permite que aplicativos se registrem automaticamente, então este login não pode funcionar. Se ele fornecer um token de acesso, informe-o como cabeçalho Authorization.",
       "failed": "O servidor não concluiu o login."
     },
     "signin": "Entrar",
@@ -2030,7 +2038,7 @@
       "protocol": "O programa não respondeu como um servidor MCP. Verifique se o comando inicia um.",
       "closed": "A conexão foi encerrada.",
       "missing_value": "Estes valores estão faltando: {what}. Preencha-os abaixo.",
-      "elevated": "O Mibo está sendo executado como administrador, então não inicia nenhum programa aqui. Abra o Mibo novamente sem direitos de administrador.",
+      "elevated": "O Mibo está sendo executado como administrador, então não inicia programas locais. Reinicie o Mibo sem direitos de administrador.",
       "unconfined": "O Windows não conseguiu aplicar a área restrita para comandos a este programa neste dispositivo, por isso ele não foi iniciado.",
       "other": "Falha na conexão."
     },
@@ -2039,7 +2047,7 @@
     "runtimeGetting": "Baixando {title} (cerca de {size} MB)…",
     "runtimeErrors": {
       "runtime_fetch_failed": "O download não foi concluído. Verifique a conexão de rede e tente novamente.",
-      "runtime_hash_mismatch": "O download não correspondeu à soma de verificação do publicador e foi descartado. Tente novamente mais tarde.",
+      "runtime_hash_mismatch": "O download não correspondeu à soma de verificação do editor e foi descartado. Tente novamente mais tarde.",
       "runtime_write_failed": "Não foi possível gravar na pasta do Mibo. Verifique o espaço livre em disco e tente novamente."
     },
     "retryIn": "Nova tentativa em {s} s.",
@@ -2065,12 +2073,12 @@
       "never": "Nunca permitir"
     },
     "modeLabel": "Permissão para {name}",
-    "modeRead": "Executa sem aprovação",
+    "modeRead": "Revisão automática",
     "destructiveHint": "Anotada pelo servidor como destrutiva (pode excluir ou sobrescrever dados)",
     "hardHint": "Envolve pagamentos, exclusões ou alterações na segurança ou no acesso de uma conta; requer aprovação toda vez",
     "changed": "Alterada: requer aprovação novamente",
     "groupRead": "Ferramentas somente leitura ({count})",
-    "groupReadText": "Ferramentas que o servidor anota como somente leitura e não destrutivas são executadas sem aprovação. Essas anotações são definidas pelo servidor e o Mibo não pode verificá-las. Para bloquear uma ferramenta, defina-a como Nunca permitir.",
+    "groupReadText": "Ferramentas que o servidor anota como somente leitura e não destrutivas. A revisão automática avalia cada chamada e solicita sua aprovação somente quando não a aprova. Essas anotações são definidas pelo servidor e o Mibo não pode verificá-las. Para bloquear uma ferramenta, defina-a como Nunca permitir.",
     "groupWrite": "Ferramentas que gravam ou excluem ({count})",
     "groupWriteText": "As ferramentas restantes, que podem criar, alterar ou excluir dados. Ferramentas que o servidor anota como destrutivas requerem aprovação toda vez.",
     "logFold_zero": "Log de chamadas",
@@ -2092,7 +2100,10 @@
       "start_always": "Início permitido (sempre)",
       "start_no": "Início recusado",
       "refused": "Negado pela revisão automática",
-      "review_down": "Revisão automática indisponível: não foi chamada"
+      "review_down": "Revisão automática indisponível: não foi chamada",
+      "asked_accept": "Solicitação do servidor aceita",
+      "asked_decline": "Solicitação do servidor recusada",
+      "asked_cancel": "Solicitação do servidor: sem resposta"
     },
     "how": {
       "always": "sempre permitido",
@@ -2109,7 +2120,7 @@
     "importGo_zero": "Importar seleção",
     "importGo_one": "Importar seleção ({count})",
     "importGo_other": "Importar seleção ({count})",
-    "importing": "Importando",
+    "importing": "Importando…",
     "importClose": "Fechar",
     "importHave": "Já adicionado",
     "importTaken": "Já existe um conector com este nome; ele será renomeado na importação.",
@@ -2131,8 +2142,8 @@
     "noMatchCategory": "Ainda não há conectores nesta categoria.",
     "clear": "Limpar a pesquisa",
     "registryTitle": "Registro oficial do MCP",
-    "registryNote": "Estas entradas vêm do registro oficial do MCP, encontradas pelo nome, e não são selecionadas pelo Mibo. Verifique o publicador antes de instalar.",
-    "registryLoading": "Pesquisando no registro oficial do MCP",
+    "registryNote": "Estas entradas vêm do registro oficial do MCP, encontradas pelo nome, e não são selecionadas pelo Mibo. Verifique o editor antes de instalar.",
+    "registryLoading": "Pesquisando no registro oficial do MCP…",
     "registryNone": "Nenhuma entrada do registro oficial do MCP tem “{q}” no nome.",
     "badgeRemote": "Remoto",
     "badgeLocal": "Local",
@@ -2140,7 +2151,7 @@
     "badgeKey": "Requer chave de API",
     "badgeSync": "Sincronização",
     "install": "Instalar",
-    "installing": "Instalando",
+    "installing": "Instalando…",
     "installed": "Instalado",
     "installedDone": "“{name}” foi adicionado; o estado dele aparece abaixo.",
     "back": "Todos os conectores",
@@ -2165,16 +2176,16 @@
     "required": "Obrigatório",
     "optional": "Opcional",
     "getKey": "Obter uma chave de API",
-    "secretSaved": "As chaves ficam no repositório de credenciais do sistema; nunca são exibidas de novo nem enviadas ao modelo.",
+    "secretSaved": "As chaves são armazenadas no repositório de credenciais do sistema. Elas nunca são exibidas novamente nem enviadas ao modelo.",
     "syncTitle": "Sincronizar os serviços hospedados do ModelScope",
-    "syncText": "Com o seu token de acesso do ModelScope, o Mibo adiciona todos os serviços hospedados que você ativou na praça MCP do ModelScope. Sincronize de novo para adicionar os ativados depois.",
+    "syncText": "Com o seu token de acesso do ModelScope, o Mibo adiciona todos os serviços hospedados que você ativou no ModelScope MCP Plaza. Sincronize novamente para adicionar os serviços ativados depois.",
     "syncToken": "Token de acesso",
     "syncSaved": "O token de acesso está salvo; deixe em branco para sincronizar com ele.",
     "syncGo": "Sincronizar",
-    "syncing": "Sincronizando",
+    "syncing": "Sincronizando…",
     "synced_one": "{count} serviço hospedado sincronizado.",
     "synced_other": "{count} serviços hospedados sincronizados.",
-    "syncNone": "Ainda não há nenhum serviço hospedado ativado no ModelScope. Ative um na praça MCP e depois sincronize aqui.",
+    "syncNone": "Ainda não há nenhum serviço hospedado ativado no ModelScope. Ative um no ModelScope MCP Plaza e depois sincronize novamente aqui.",
     "errors": {
       "tools_bad_snippet": "Essa configuração não pode ser lida. Cole um JSON com um command ou uma url, uma URL https:// ou o comando de inicialização.",
       "tools_bad_name": "Um nome tem de 1 a 40 letras, dígitos, pontos, hifens ou sublinhados.",
@@ -2197,21 +2208,21 @@
   },
   "sites": {
     "title": "Sites conectados",
-    "about": "Depois que você entra em um site no navegador do Mibo, o personagem pode ler seu conteúdo lá; enviar, publicar e ações semelhantes continuam exigindo aprovação toda vez.",
-    "empty": "Depois que você entrar em um site, o personagem poderá ler lá suas mensagens, notificações e quem você segue, e enviar mensagens depois que você confirmar.",
+    "about": "Depois que você entra em um site no navegador integrado, o personagem pode ler seu conteúdo nesse site; envios, publicações e ações semelhantes continuam exigindo aprovação toda vez.",
+    "empty": "Depois que você entrar em um site, o personagem poderá ler nele suas mensagens, suas notificações e as contas que você segue, e enviar mensagens com a sua aprovação.",
     "add": "Entrar em um site",
     "generalTitle": "Padrão para sites conectados",
-    "generalAbout": "Um site usa estas opções, a menos que tenha as suas; clique em um site para configurá-lo à parte. A navegação em segundo plano e a entrada automática valem apenas para plataformas de vídeo, redes sociais e outros conteúdos.",
+    "generalAbout": "Um site usa estas opções, a menos que tenha configurações próprias; clique em um site para configurá-lo separadamente. A navegação em segundo plano e o login automático valem apenas para plataformas de vídeo, redes sociais e outras plataformas de conteúdo.",
     "state": {
       "in": "Conectado",
       "unsure": "Não confirmado",
       "out": "Desconectado"
     },
-    "unsureLine": "Não é possível confirmar o login; entrar de novo confirma.",
+    "unsureLine": "Não é possível confirmar o login; entre novamente para confirmá-lo.",
     "signIn": "Entrar",
     "signOut": "Sair",
-    "working": "Trabalhando…",
-    "waiting": "Entre em {name} no navegador do Mibo; isto se atualiza sozinho depois que você entrar.",
+    "working": "Processando…",
+    "waiting": "Entre em {name} no navegador integrado. Esta página será atualizada automaticamente depois do login.",
     "used": "Último uso: {when}",
     "signedAt": "Conectado {when}",
     "ago": {
@@ -2220,12 +2231,12 @@
       "h": "há {count} h",
       "d": "há {count} d"
     },
-    "fresh": "Conectado a {name}. Agora você pode perguntar ao personagem sobre seu conteúdo lá, ou fazer com que ele envie mensagens com sua aprovação, por exemplo: “{example}”",
+    "fresh": "Conectado a {name}. Agora você pode perguntar ao personagem sobre seu conteúdo nesse site ou fazer com que ele envie mensagens com sua aprovação, por exemplo: “{example}”",
     "allowTitle": "Permitido sem aprovação",
     "follows": "Usa o padrão",
     "own": "Definido para este site",
     "follow": "Usar o padrão",
-    "guarded": "O padrão disto vale apenas para plataformas de vídeo, redes sociais e outros conteúdos, não para este site.",
+    "guarded": "Este padrão vale apenas para plataformas de vídeo, redes sociais e outras plataformas de conteúdo, não para este site.",
     "backgroundAsk": "Navegar em segundo plano nas plataformas de conteúdo conectadas?",
     "choices": {
       "here": {
@@ -2234,7 +2245,7 @@
       },
       "task": {
         "name": "Ler durante uma tarefa",
-        "help": "Enquanto executa uma tarefa que você solicitou, o personagem pode abrir e ler o site sozinho."
+        "help": "Enquanto executa uma tarefa que você solicitou, o personagem pode abrir e ler o site por conta própria."
       },
       "background": {
         "name": "Navegar em segundo plano em busca de recomendações",
@@ -2250,18 +2261,18 @@
       "act": "Ações neste site permitidas sem aprovação"
     },
     "allowedOff": "Revogar",
-    "allowedNote": "Pagamentos, exclusões e alterações de conta são sempre confirmados.",
+    "allowedNote": "Pagamentos, exclusões permanentes e alterações de conta sempre requerem sua aprovação.",
     "stopped": "Navegação em segundo plano pausada: o site solicitou um login ou uma verificação humana. Ative de novo para retomar.",
     "done": "Concluído",
     "close": "Fechar",
     "pickTitle": "Entrar em um site",
-    "pickAbout": "A página de login do site abre no navegador do Mibo, e você mesmo entra lá.",
+    "pickAbout": "A página de login do site é aberta no navegador integrado, e o login é feito por você.",
     "pickMail": "E-mail",
     "pickSites": "Sites populares",
     "otherHint": "O endereço de outro site, como example.com",
     "other": "Entrar",
     "addFailed": "Esse endereço não é válido.",
-    "busy": "O navegador do Mibo está ocupado com outra tarefa. Tente novamente quando ela terminar.",
+    "busy": "O navegador integrado está ocupado com outra tarefa. Tente novamente quando ela terminar.",
     "keptTitle": "Logins salvos neste dispositivo",
     "keptAbout": "Cookies e senhas ficam no navegador deste dispositivo; o personagem não consegue lê-los.",
     "saved": "Senha salva",
@@ -2284,7 +2295,7 @@
       "text": "Os cookies e dados deste site neste dispositivo são removidos.",
       "ok": "Sair"
     },
-    "noWindow": "Entrar e sair funciona na própria janela do Mibo.",
+    "noWindow": "Só é possível entrar e sair de sites na janela do Mibo.",
     "failed": "Algo deu errado. Tente novamente mais tarde.",
     "unavailable": "Não foi possível listar os sites. Tente novamente mais tarde.",
     "others_one": "Mais {count} site guarda cookies aqui; sair de todos também os remove."
@@ -2300,19 +2311,19 @@
       "task": "Entrar em {name}",
       "read": "Login concluído; a leitura continua.",
       "signed": "Login concluído em {name}. Você pode fechar esta página.",
-      "sayAccount": "{host} pede uma conta para ver esta página.",
+      "sayAccount": "{host} exige login para ver esta página.",
       "sayCheck": "{host} exige uma verificação humana antes do acesso.",
       "go": "Entrar",
       "pass": "Pular este site",
       "passed": "{host} foi pulado",
-      "walledAccount": "{host} exige uma conta para abrir esta recomendação, então as recomendações desse tipo de lá ficam pausadas até que você entre no site. Entre pelo navegador ou veja outra recomendação.",
-      "walledCheck": "{host} exige uma verificação humana antes de abrir esta recomendação, então as recomendações desse tipo de lá aguardam até que você entre no site. Entre pelo navegador ou veja outra recomendação."
+      "walledAccount": "{host} exige login para ver esta recomendação. Recomendações semelhantes desse site ficam pausadas até que você entre nele. Entre pelo navegador ou veja outra recomendação.",
+      "walledCheck": "{host} exige uma verificação humana para ver esta recomendação. Recomendações semelhantes desse site ficam pausadas até que você entre nele. Entre pelo navegador ou veja outra recomendação."
     },
     "page": {
       "titleOk": "Login concluído com o OpenRouter",
-      "ok": "O Mibo salvou a chave de API neste dispositivo e o personagem está pronto. Você pode fechar esta aba e voltar ao Mibo.",
+      "ok": "O Mibo salvou a chave de API neste dispositivo e o personagem está pronto. Você pode fechar esta guia e voltar ao Mibo.",
       "titleFailed": "O login não foi concluído",
-      "close": "Você pode fechar esta aba. O Mibo mostra a mesma mensagem e permite tentar novamente.",
+      "close": "Você pode fechar esta guia. O Mibo mostra a mesma mensagem e permite tentar novamente.",
       "verify": "O OpenRouter criou uma chave de API, mas ela não passou na verificação que o Mibo faz antes de salvá-la."
     },
     "exampleAsk": "O que há de novo para mim em {site}?"
@@ -2322,16 +2333,16 @@
     "gone": "Esta solicitação expirou. Nenhuma ação foi realizada.",
     "askTitle": "{server} pede informações",
     "askMeta": "Ao chamar a ferramenta {tool}",
-    "askNote": "O que você preencher vai apenas para {server}, nunca para o personagem.",
+    "askNote": "As informações que você inserir são enviadas apenas a {server}, nunca ao personagem.",
     "required": "Obrigatório",
     "submit": "Enviar",
     "decline": "Recusar",
     "askOnce": "Enviado.",
     "askNo": "Recusado. Nada foi enviado.",
-    "fix": "Verifique suas entradas."
+    "fix": "Verifique os dados informados."
   },
   "cli": {
-    "about": "Mibo: um agente pessoal no seu computador que realiza tarefas por você na web, nos arquivos e em outros programas, e também é um personagem que se lembra de você.",
+    "about": "Mibo: um agente pessoal no seu computador que realiza tarefas por você na web, nos arquivos e em outros programas, com um personagem que se lembra de você.",
     "noCommand": "Execute sem nenhum comando para abrir o aplicativo.",
     "home": "a pasta que contém settings.json, persona.txt e runtime/ (padrão: AGENT_HOME, esta cópia ou ~/mibo)",
     "command": "um dos comandos abaixo",
@@ -2382,7 +2393,7 @@
     "open": "Abrir o Mibo",
     "quit": "Sair",
     "pet": "Mostrar o mascote de área de trabalho",
-    "still": "O Mibo continua em execução aqui para que lembretes e tarefas agendadas sejam executados na hora certa. Você pode sair por este ícone.",
+    "still": "O Mibo continua em execução aqui para que lembretes e tarefas agendadas sejam executados no horário. Para encerrar o Mibo, use este ícone.",
     "ends": "As tarefas agendadas e os lembretes só são executados enquanto o Mibo está aberto.",
     "settings": "Configurações",
     "bring": "Obter uma recomendação agora",
@@ -2410,7 +2421,7 @@
       },
       "bailian": {
         "name": "Alibaba Bailian / Qwen",
-        "note": "Fora da China continental, use https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        "note": "Fora da China continental, use https://dashscope-intl.aliyuncs.com/compatible-mode/v1."
       },
       "zhipu": {
         "name": "Zhipu GLM",
@@ -2440,7 +2451,7 @@
       },
       "anthropic": {
         "name": "Anthropic Claude",
-        "note": "O endpoint compatível com OpenAI do Claude não oferece suporte ao modo JSON nem ao cache de prompts, então cada turno custa mais do que com a API nativa do Claude; as respostas não são afetadas."
+        "note": "O endpoint do Claude compatível com a OpenAI não oferece suporte ao modo JSON nem ao cache de prompts, então cada turno custa mais do que com a API nativa do Claude; as respostas não são afetadas."
       },
       "gemini": {
         "name": "Google Gemini"
@@ -2453,18 +2464,18 @@
       },
       "groq": {
         "name": "Groq (Llama)",
-        "note": "O Groq oferece o Llama da Meta e outros modelos abertos. O Llama 3.3 não oferece suporte a entrada de imagem."
+        "note": "O Groq oferece o Llama da Meta e outros modelos abertos. O Llama 3.3 não oferece suporte à entrada de imagem."
       },
       "ollama": {
         "name": "Ollama (local)",
-        "note": "Digite o nome de um modelo baixado. A chamada de ferramentas e a entrada de imagem dependem do modelo: modelos da classe Qwen3 ou Llama 3.1 com 8B ou mais oferecem suporte a chamada de ferramentas, e modelos de visão oferecem suporte a entrada de imagem. Defina o comprimento de contexto do servidor como 16k ou mais; o padrão de 4k trunca a memória."
+        "note": "Digite o nome de um modelo baixado. A chamada de ferramentas e a entrada de imagem dependem do modelo: modelos da classe Qwen3 ou Llama 3.1 com 8B ou mais oferecem suporte à chamada de ferramentas, e modelos de visão oferecem suporte à entrada de imagem. Defina o comprimento de contexto do servidor como 16k ou mais; o padrão de 4k trunca a memória."
       },
       "lmstudio": {
         "name": "LM Studio (local)",
-        "note": "Digite o nome de um modelo baixado. A chamada de ferramentas e a entrada de imagem dependem do modelo: modelos da classe Qwen3 ou Llama 3.1 com 8B ou mais oferecem suporte a chamada de ferramentas, e modelos de visão oferecem suporte a entrada de imagem. Defina o comprimento de contexto do servidor como 16k ou mais; o padrão de 4k trunca a memória."
+        "note": "Digite o nome de um modelo baixado. A chamada de ferramentas e a entrada de imagem dependem do modelo: modelos da classe Qwen3 ou Llama 3.1 com 8B ou mais oferecem suporte à chamada de ferramentas, e modelos de visão oferecem suporte à entrada de imagem. Defina o comprimento de contexto do servidor como 16k ou mais; o padrão de 4k trunca a memória."
       },
       "other": {
-        "name": "Outro provedor compatível com OpenAI"
+        "name": "Outro provedor compatível com a OpenAI"
       }
     },
     "characters": {
@@ -2476,7 +2487,7 @@
     }
   },
   "guards": {
-    "command": "Mostrar, aplicar ou remover as restrições da área restrita para comandos nos locais protegidos (Windows)",
+    "command": "Mostra, aplica ou remove as restrições da área restrita para comandos nos locais protegidos (Windows)",
     "lean": "Nível de proteção: Proteção padrão. {model} consta na lista de modelos compatíveis com a proteção padrão.",
     "full_model": "Nível de proteção: Proteção rigorosa. {model} não consta na lista de modelos compatíveis com a proteção padrão.",
     "full_reviewer": "Nível de proteção: Proteção rigorosa. O modelo de revisão automática, {model}, não consta na lista de modelos compatíveis com a proteção padrão.",
@@ -2486,7 +2497,7 @@
     "name": "Barreiras de proteção"
   },
   "netguard": {
-    "command": "Ativar ou desativar a área restrita para comandos reforçada; requer direitos de administrador (Windows)"
+    "command": "Ativa ou desativa a área restrita reforçada para comandos; requer direitos de administrador (Windows)"
   },
   "setup_rules": {
     "fold_zero": "Regras de permissão",
@@ -2507,8 +2518,8 @@
       "deny": "Nunca permitir"
     },
     "folderAllow": {
-      "change": "Sempre permitir, inclusive organizar",
-      "read": "Sempre permitir, só visualizar"
+      "change": "Sempre permitir visualizar e organizar",
+      "read": "Sempre permitir somente visualizar"
     },
     "own": "sua pasta pessoal",
     "tool": "{server} · {tool}",
@@ -2522,9 +2533,9 @@
     "decisionOf": "Regra para {name}",
     "remove": "Excluir regra: {name}",
     "placeholders": {
-      "folder": "Endereço de uma pasta, como D:\\Fotos",
+      "folder": "Caminho de uma pasta, como D:\\Fotos",
       "site": "Um site, como example.com",
-      "program": "Uma palavra do nome de um programa, ou o caminho completo do seu .exe"
+      "program": "Uma palavra do nome de um programa ou o caminho completo do arquivo .exe"
     },
     "errors": {
       "generic": "Não foi possível alterar a regra.",
@@ -2532,7 +2543,7 @@
       "rules_gone": "Esta regra não existe mais.",
       "local_only": "Regras que ampliam as permissões do Mibo só podem ser definidas na janela do aplicativo.",
       "site_invalid": "Este não é o endereço de um site.",
-      "program_invalid": "Informe uma palavra do nome de um programa, ou o caminho completo do seu .exe.",
+      "program_invalid": "Digite uma palavra do nome do programa ou o caminho completo do arquivo .exe.",
       "program_allow": "Sempre permitir só pode ser definido em uma regra para um programa específico, não em uma palavra-chave de nome. Uma regra de palavra-chave pode ser definida como Perguntar sempre ou Nunca permitir."
     },
     "refused": "Bloqueado pela sua regra Nunca permitir.",
@@ -2540,7 +2551,7 @@
     "never": "sua regra Nunca permitir bloqueia “{what}”"
   },
   "loop": {
-    "stoppedDone": "Interrompido a seu pedido. As etapas concluídas são mostradas abaixo."
+    "stoppedDone": "Interrompido a seu pedido. As etapas concluídas são exibidas acima."
   },
   "skillscan": {
     "fromSkill": "Este comando vem da habilidade “{name}”",
@@ -2571,7 +2582,7 @@
       "film": "Cinema",
       "books": "Livros",
       "history": "História",
-      "philosophy": "Ideias",
+      "philosophy": "Filosofia e ideias",
       "design": "Design",
       "art": "Arte",
       "architecture": "Arquitetura",
@@ -2602,12 +2613,12 @@
       "diy": "Casa e artesanato"
     },
     "see": {
-      "switch": "Com isto ativado, {who} envia capturas de tela de janelas que só oferecem suporte a controle por capturas de tela ao seu provedor de modelos, {service}, sem solicitar aprovação toda vez. Nenhuma outra janela é capturada, e nunca a tela inteira. Desativado, a aprovação é solicitada no chat toda vez.",
-      "ask": "{window} só oferece suporte a controle por capturas de tela. Enviar capturas de tela desta janela ao seu provedor de modelos, {service}? Nesta tarefa, {who} vai clicar, arrastar e digitar com base em capturas de tela; antes de enviar algo, a revisão automática confere com as suas mensagens, e tudo o que ela não aprovar requer sua aprovação.",
+      "switch": "Com isto ativado, {who} envia capturas de tela de janelas que só oferecem suporte a controle por capturas de tela ao seu provedor de modelos, {service}, sem solicitar aprovação a cada vez. Nenhuma outra janela é capturada, e nunca a tela inteira. Com isto desativado, a aprovação é solicitada na conversa toda vez.",
+      "ask": "{window} só oferece suporte a controle por capturas de tela. Enviar capturas de tela desta janela ao seu provedor de modelos, {service}? Nesta tarefa, {who} vai clicar, arrastar e digitar com base em capturas de tela; antes de enviar algo, a revisão automática confere o envio com as suas mensagens, e tudo o que ela não aprovar requer sua aprovação.",
       "look": "{window} só oferece suporte a controle por capturas de tela. Enviar uma captura de tela desta janela ao seu provedor de modelos, {service}? {who} vai examiná-la e dizer o que fazer; não vai clicar nem digitar.",
-      "lease": "{who} não consegue determinar o que fazem os botões de {window}, porque a janela não dá nome a eles. Permitir que {who} clique e arraste ali com base em capturas de tela, só nesta tarefa? Antes de enviar algo, a revisão automática confere com as suas mensagens, e tudo o que ela não aprovar requer sua aprovação.",
+      "lease": "{who} não consegue determinar o que fazem os botões de {window}, porque a janela não dá nome a eles. Permitir que {who} clique e arraste nessa janela com base em capturas de tela, só nesta tarefa? Antes de enviar algo, a revisão automática confere o envio com as suas mensagens, e tudo o que ela não aprovar requer sua aprovação.",
       "key": "{who} está prestes a pressionar {key} em {window}. Está usando controle por capturas de tela e não consegue determinar se isso envia algo.",
-      "noPictures": "{window} só oferece suporte a controle por capturas de tela e o modelo atual não oferece suporte a entrada de imagem, então você precisa assumir o controle. Para {who} controlar janelas assim, escolha em Configurações › Modelo um modelo com suporte a entrada de imagem."
+      "noPictures": "{window} só oferece suporte a controle por capturas de tela e o modelo atual não oferece suporte à entrada de imagem, então você precisa assumir o controle. Para {who} controlar janelas assim, escolha em Configurações › Modelo um modelo com suporte à entrada de imagem."
     },
     "webWhy": {
       "covered": "Outro elemento cobre este controle; o clique não foi feito.",
@@ -2635,9 +2646,9 @@
       "box": "a caixa de texto",
       "point": "um ponto da captura de tela",
       "times": " ({n} vezes)",
-      "held": "A página envia o que foi digitado",
-      "chose": "A página salva a escolha feita",
-      "leave": "A página avisa que o que não foi salvo pode ser perdido ao sair dela.",
+      "held": "Envio automático do texto digitado",
+      "chose": "Salvamento automático da opção",
+      "leave": "A página avisa que as alterações não salvas podem ser perdidas se você sair dela.",
       "double": "Clicar duas vezes em “{name}”",
       "right": "Clicar com o botão direito em “{name}”",
       "drag": "Arrastar “{name}” para “{to}”",
@@ -2652,7 +2663,7 @@
       "check": "{site} exige uma verificação humana antes do acesso.",
       "box": "{site} mostra uma solicitação de login; a página continua legível depois de fechá-la."
     },
-    "notice": "Aguardando aprovação no chat: {what}"
+    "notice": "Aguardando aprovação na conversa: {what}"
   },
   "panels": {
     "listJoin": ", ",
@@ -2664,8 +2675,8 @@
         "outOfTime": "A execução atingiu o limite de {minutes} minutos.",
         "noAnswer": "O modelo não respondeu.",
         "closed": "O Mibo foi fechado durante a execução.",
-        "limit": "O limite de gastos deste mês foi atingido: as tarefas agendadas que precisam do modelo ficam pausadas até o próximo mês ou até que o limite seja aumentado.",
-        "held": "No arquivo de tarefas agendadas, {titles} não pôde ser lido ou é executado com mais frequência do que a cada {minutes} minutos, por isso está pausado; você pode alterá-lo no chat.",
+        "limit": "O limite de uso deste mês foi atingido. As tarefas agendadas que usam o modelo estão pausadas até o próximo mês ou até que você aumente o limite.",
+        "held": "Entradas pausadas no arquivo de tarefas agendadas: {titles}. Motivo: execução com mais frequência do que a cada {minutes} minutos ou falha na leitura da entrada. Você pode fazer alterações na conversa.",
         "unreadable": "Não foi possível ler o arquivo de tarefas agendadas; ele foi guardado como schedule.unreadable.json e a lista começa vazia."
       },
       "rhythm": {
@@ -2715,11 +2726,11 @@
     },
     "turnOn": {
       "features": {
-        "computer": "Arquivos e comandos",
+        "computer": "Comandos e arquivos",
         "programs": "Outros programas"
       },
       "title": "Ativar “{name}”?",
-      "line": "Quando ativado, {who} consulta ou opera os programas deste dispositivo somente quando você pede no chat. O envio e a publicação são feitos assim que a revisão automática confirma que suas mensagens os solicitaram; exclusões, pagamentos e alterações de conta requerem sua aprovação toda vez, e a tecla Esc interrompe a operação. Gerenciadores de senhas, terminais, configurações do sistema e programas de pagamento nunca são operados.",
+      "line": "Com isto ativado, {who} consulta e opera programas deste dispositivo somente para o que você pede na conversa. O envio e a publicação prosseguem assim que a revisão automática confirma que suas mensagens os solicitaram; exclusões permanentes, pagamentos e alterações de conta requerem sua aprovação toda vez. Pressione Esc para interromper. Gerenciadores de senhas, terminais, configurações do sistema e programas de pagamento nunca são vistos nem operados.",
       "waiting": "Aguardando aprovação para ativar",
       "on": "“{name}” ativado",
       "off": "“{name}” não foi ativado"
@@ -2766,7 +2777,7 @@
       "key": "Pressionou {k}",
       "focus": "Definiu o foco em “{t}”",
       "wait": "Esperou pela janela",
-      "look": "Olhou a janela",
+      "look": "Consultou a janela",
       "menu": "Abriu o menu de atalho de “{t}”",
       "double": "Clicou duas vezes em “{t}”",
       "paste": "Colou {n} em “{t}”",
@@ -2778,8 +2789,8 @@
       "failed": "(falha)",
       "stopped": "(interrompido)",
       "paused": "(pausado)",
-      "handover": "(solicitado assumir o controle)",
-      "outside": "(aprovado no chat; executado uma vez)",
+      "handover": "(solicitação para assumir o controle)",
+      "outside": "(aprovado na conversa; executado uma vez)",
       "skipped": "(não feito)"
     },
     "withStatus": "{step} {status}",
@@ -2808,7 +2819,7 @@
       "stop": "Parar (Esc)",
       "take": "Assumir o controle",
       "go": "Continuar",
-      "working": "Controlando esta janela. Não a use.",
+      "working": "Controlando esta janela. Evite usá-la agora.",
       "paused": "Pausado: você está usando esta janela",
       "busy": "Pausado: você está usando o computador",
       "line": "{who} · {program} {state} {doing}"
@@ -2816,10 +2827,10 @@
     "snipHint": "Arraste para selecionar uma área ou clique em uma janela · Esc para cancelar"
   },
   "connectors": {
-    "startReach": "No Windows, os dados do próprio Mibo ficam fechados para este programa. Nos níveis “Padrão” e “Reforçado” da área restrita para comandos, ele também não pode acessar dados de navegadores, gerenciadores de senhas, carteiras e apps de chat, nem chaves SSH e de nuvem, nem gravar onde algo é iniciado no login. Em qualquer nível, ele pode acessar a rede, e os seus outros arquivos e pastas continuam acessíveis ao programa. Em outros sistemas, o programa é executado com as suas próprias permissões e pode acessar tudo o que você pode acessar.",
+    "startReach": "No Windows, os dados do próprio Mibo ficam inacessíveis a este programa. Nos níveis “Padrão” e “Reforçado” da área restrita para comandos, ele também não pode acessar dados de navegadores, gerenciadores de senhas, carteiras e aplicativos de mensagens, nem chaves SSH e de nuvem, nem gravar em locais cujo conteúdo é executado ao entrar no sistema. Em qualquer nível, ele pode acessar a rede, e os seus outros arquivos e pastas continuam acessíveis ao programa. Em outros sistemas, o programa é executado com as suas próprias permissões e pode acessar tudo o que você pode acessar.",
     "hostForms": "{ascii} (exibido como {unicode})",
     "signin": {
-      "title_ok": "Sessão iniciada",
+      "title_ok": "Login concluído",
       "ok": "O Mibo está conectado a este servidor, e o login fica armazenado no repositório de credenciais deste dispositivo. Você pode fechar esta guia e voltar ao Mibo.",
       "title_failed": "O login não foi concluído",
       "denied": "O acesso não foi aprovado na página do servidor.",
@@ -2830,33 +2841,33 @@
   "review": {
     "said": {
       "away": "Você não está no aplicativo, então as ações ficam pausadas até você voltar.",
-      "kind": "Este tipo de operação exige sempre a sua confirmação: {kind}.",
+      "kind": "Este tipo de ação sempre requer sua aprovação: {kind}.",
       "stale": "Nenhuma solicitação recente sua cobre esta ação, por isso ela requer sua aprovação.",
       "cap": "O limite diário de aprovações automáticas foi atingido; as próximas ações requerem sua aprovação.",
-      "secret": "O conteúdo parece incluir uma senha, um código, uma chave ou um número de cartão; o envio foi recusado.",
+      "secret": "O conteúdo parece ser uma senha, um código, uma chave ou um número de cartão, por isso o Mibo não o envia.",
       "private": "O conteúdo inclui um link, um número, um endereço ou uma menção que você não forneceu, por isso requer sua aprovação.",
       "kept": "O conteúdo inclui dados pessoais seus que o aplicativo armazena, por isso requer sua aprovação.",
       "hidden": "O conteúdo inclui caracteres invisíveis ou de aparência semelhante (homóglifos), por isso requer sua aprovação.",
-      "field": "O formulário contém um campo de senha, de pagamento ou de código; o envio foi recusado.",
-      "blocked": "A execução deste comando foi recusada porque ele envolve o seguinte: {what}.",
-      "person": "Este comando exige a sua confirmação porque envolve o seguinte: {what}.",
-      "effects": "Esta operação exclui ou sobrescreve arquivos; é necessária a sua confirmação.",
-      "startup": "Esta operação altera os itens de inicialização do computador ou a configuração da linha de comando; é necessária a sua confirmação.",
-      "failed": "A revisão automática não retornou nenhum resultado, por isso requer sua aprovação.",
-      "unclear": "Não foi possível interpretar o resultado da revisão automática, por isso requer sua aprovação.",
+      "field": "O formulário contém um campo de senha, de pagamento ou de código de verificação, por isso o Mibo não o envia.",
+      "blocked": "Este comando envolve {what}, por isso o Mibo não o executa.",
+      "person": "Este comando envolve {what}, por isso requer sua aprovação.",
+      "effects": "Esta etapa exclui ou sobrescreve arquivos, por isso requer sua aprovação.",
+      "startup": "Esta etapa altera os programas executados na inicialização ou a configuração de um shell, por isso requer sua aprovação.",
+      "failed": "A revisão automática não retornou nenhum resultado, por isso a ação requer sua aprovação.",
+      "unclear": "Não foi possível interpretar o resultado da revisão automática, por isso a ação requer sua aprovação.",
       "outside": "Neste turno foi lido conteúdo externo não confiável, e esta ação envia dados a um destino que suas mensagens não mencionam, por isso requer sua aprovação.",
       "local": "Neste turno foram lidos arquivos ou janelas deste dispositivo, e esta ação envia dados a um destino que suas mensagens não mencionam, por isso requer sua aprovação.",
-      "secret_typed": "O conteúdo inclui uma senha, um código, uma chave ou um número de cartão que você digitou; o envio exige a sua confirmação.",
+      "secret_typed": "O conteúdo inclui uma senha, um código, uma chave ou um número de cartão que você digitou, por isso requer sua aprovação.",
       "leave": "A ação leva a um site que suas mensagens não mencionam, por isso a revisão automática a avalia primeiro.",
-      "page_words": "O endereço contém palavras lidas em uma página que você não disse; ele não é aberto.",
+      "page_words": "A URL contém texto que foi lido em uma página e não consta nas suas mensagens, por isso não é aberta.",
       "dialog": "A página abriu a própria caixa de diálogo, por isso a revisão automática a avalia antes de ela ser respondida.",
-      "frame": "Trata-se de um clique no quadro de outro site, cujos controles o aplicativo não consegue ver, por isso requer sua aprovação.",
+      "frame": "Esta ação aciona um controle em um quadro de outro site, que o aplicativo não consegue ler, por isso requer sua aprovação.",
       "twice": "Este conteúdo já foi enviado uma vez nesta tarefa; não é enviado novamente.",
       "download": "A página está baixando um arquivo neste dispositivo, por isso requer sua aprovação.",
-      "copy": "A área de transferência é sua; ela não é utilizada.",
-      "read_pace": "Este site já foi lido o suficiente por ora; não é lido novamente ainda.",
-      "composed": "O endereço foi composto após a leitura de conteúdo externo não confiável e não foi fornecido por você, por isso não é aberto.",
-      "memory": "Isso não consta nas suas mensagens neste chat, por isso não é salvo.",
+      "copy": "Esta ação usa sua área de transferência, por isso o Mibo não a realiza.",
+      "read_pace": "O limite de leitura deste site foi atingido por enquanto, por isso ele ainda não é lido novamente.",
+      "composed": "A URL foi composta após a leitura de conteúdo externo não confiável e não foi fornecida por você, por isso não é aberta.",
+      "memory": "Isso não consta nas suas mensagens nesta conversa, por isso não é salvo.",
       "agent": "Nesta tarefa foi lido conteúdo externo não confiável, por isso nenhum agente é salvo, iniciado ou excluído.",
       "rule": "Adicionar ou remover uma regra em linguagem natural requer sua aprovação.",
       "task": "Uma tarefa agendada só age automaticamente dentro do escopo definido pelas suas mensagens; as demais ações requerem sua aprovação."
@@ -2871,7 +2882,7 @@
       "setting": "alteração de configurações",
       "system": "alterações irreversíveis do sistema",
       "open": "abertura de um arquivo",
-      "unsorted": "ação não classificada"
+      "unsorted": "ações não classificadas"
     },
     "what": {
       "elevation": "privilégios de administrador",
@@ -2990,8 +3001,8 @@
         "ed": "Abriu {places}"
       },
       "net": {
-        "ing": "Conectando a {name}",
-        "ed": "Conectou-se a {name}"
+        "ing": "Estabelecendo conexão com {name}",
+        "ed": "Estabeleceu conexão com {name}"
       },
       "browse": {
         "ing": "Abrindo {name} no navegador",
@@ -3018,8 +3029,8 @@
         "ed": "Executou o script {name} escrito nesta tarefa"
       },
       "code": {
-        "ing": "Código conectando-se a {name}",
-        "ed": "O código se conectou a {name}"
+        "ing": "Código estabelecendo conexão com {name}",
+        "ed": "O código estabeleceu conexão com {name}"
       },
       "env": {
         "ing": "Definindo a variável de ambiente {name}",
@@ -3197,7 +3208,7 @@
       "turnOn": "Permitir que o Mibo trabalhe neste dispositivo com comandos e ferramentas de arquivos?",
       "write": "Permitir que o Mibo crie e organize arquivos em {name}?",
       "read": "Permitir que o Mibo leia os arquivos em {name}?",
-      "note": "Excluir arquivos, fazer pagamentos e alterar uma conta continuam exigindo aprovação separada. Você pode mudar isso em {settings} › {page}.",
+      "note": "Exclusões permanentes, pagamentos e alterações de conta continuam exigindo aprovação separada. Você pode mudar isso em {settings} › {page}.",
       "mode": "Isso também define “{setting}” como “{value}”.",
       "turnOnFiles": "Permitir que o Mibo trabalhe com os arquivos deste dispositivo?"
     },
@@ -3214,11 +3225,11 @@
     "moreNotShown_other": "Mais {count} não exibidos",
     "deleteOutcome": "Movidos para a Lixeira: {moved}; excluídos permanentemente: {gone}; não excluídos: {left}",
     "never": {
-      "admin": "Qualquer coisa executada como administrador",
+      "admin": "Qualquer operação executada como administrador",
       "security": "Alterações na segurança, no firewall, no antivírus ou na política de scripts",
-      "system": "Alterações em serviços, tarefas agendadas, itens de inicialização, no registro, na inicialização do sistema ou nas configurações de disco",
+      "system": "Alterações em serviços, tarefas agendadas, itens de inicialização, no Registro, na inicialização do sistema ou nas configurações de disco",
       "secrets": "Ler senhas salvas, perfis de navegador, arquivos de chaves, dados de outros programas ou a chave de API e as configurações de permissão do Mibo",
-      "hidden": "Comandos ofuscados ou codificados, e executar código baixado",
+      "hidden": "Comandos ofuscados ou codificados e execução de código baixado",
       "power": "Desligar, reiniciar ou encerrar a sessão"
     },
     "bin": {
@@ -3253,7 +3264,7 @@
       "bindTo": "Assinar ou enviar: {to}",
       "submit": "Enviar o formulário",
       "submitTo": "Enviar “{to}”",
-      "upload": "Enviar um arquivo",
+      "upload": "Carregar um arquivo",
       "uploadTo": "Carregar “{to}”",
       "download": "Baixar um arquivo",
       "downloadTo": "Baixar “{to}”",
@@ -3263,6 +3274,7 @@
       "leaveTo": "Ir para {to}",
       "press": "Pressionar “{button}”",
       "pressTo": "Pressionar “{button}”",
+      "saves": "Permitir que a página salve sua escolha",
       "withAmount": "{act} ({amount})"
     },
     "field": "{name}: {value}",
@@ -3285,7 +3297,7 @@
     }
   },
   "standing": {
-    "lift": "Remover esta regra em linguagem natural? “{value}”"
+    "lift": "Remover a regra em linguagem natural “{value}”?"
   },
   "always": {
     "tool": "Sempre permitir {tool}",

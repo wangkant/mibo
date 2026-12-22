@@ -279,6 +279,7 @@
     searchBox.append(icon("search", "setup-icon setup-icon-sm"), search);
     const rows = el("div", "mp-rows");
     rows.setAttribute("role", "listbox");
+    rows.setAttribute("aria-label", t.changeModel);
     listBox.append(searchBox, rows);
     search.addEventListener("input", () => {
       view.query = search.value;
@@ -305,11 +306,10 @@
       const all = [...rows.querySelectorAll(".mp-row")];
       const at = all.indexOf(document.activeElement);
       if (at < 0) return;
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        const next = at + (event.key === "ArrowDown" ? 1 : -1);
-        (next < 0 ? search : all[Math.min(next, all.length - 1)]).focus();
-      }
+      const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      (next < 0 ? search : all[Math.min(next, all.length - 1)]).focus();
     });
     document.addEventListener("pointerdown", (event) => {
       if (view.listOpen && !pickWrap.contains(event.target)) closeList();
@@ -471,10 +471,12 @@
       } catch (failure) {
         const code = errorCode(failure);
         const [kind, name] = code.split(":");
-        if (kind === "tuning_invalid" && more.fields[name]) more.fields[name].error(t.errors.tuning_invalid);
-        else if (code === "tuning_key_needed") more.fields.LLM_FALLBACK_API_KEY.error(say(code));
-        else if (code === "tuning_https") more.fields.LLM_FALLBACK_BASE_URL.error(say(code));
-        else {
+        const wrong = more.fields[{ tuning_invalid: name, tuning_key_needed: "LLM_FALLBACK_API_KEY",
+          tuning_https: "LLM_FALLBACK_BASE_URL" }[kind]];
+        if (wrong) {
+          wrong.error(say(kind));
+          wrong.control.focus();
+        } else {
           more.failLine.textContent = say(code);
           more.failLine.hidden = false;
         }

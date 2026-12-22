@@ -168,8 +168,8 @@ ${what}`;
       button.dataset.act = key;
       button.addEventListener("click", () => {
         box.remove();
+        node.focus();
         if (key === "open") go(node);
-        else node.focus();
       });
       row.append(button);
     }
