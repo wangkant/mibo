@@ -253,7 +253,7 @@ def test_a_connectors_row_shows_what_the_app_did_with_a_press(app, browser):
     switch = row.get_by_role("switch")
     with p.expect_response("**/api/mcp"):
         switch.click()
-    p.wait_for_function("(tools) => document.querySelector(`${tools} [data-server=stand] [role=switch]`).checked", arg=TOOLS)
+    p.wait_for_function("(tools) => document.querySelector(`${tools} [data-server=stand] [role=switch]`)?.checked", arg=TOOLS)
     # An update that left the row as it was: its button can be pressed again.
     update = row.get_by_text(p.evaluate("paI18n.words('setup_tools').update"), exact=True)
     with p.expect_response("**/api/mcp/market"):

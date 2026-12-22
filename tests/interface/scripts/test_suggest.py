@@ -194,7 +194,7 @@ def test_switched_off_in_settings_none_is_asked_for(app, model, browser):
     page.page.locator("#side-settings").click()
     page.page.locator(".setup-nav-item[data-part=device]").click()
     switch = page.page.get_by_role("switch", name="Suggest your next message")
-    page.page.wait_for_function("() => !document.querySelector('#setup-switch-suggest').disabled")
+    page.page.wait_for_function("() => document.querySelector('#setup-switch-suggest')?.disabled === false")
     assert not switch.is_checked()
     page.page.locator("#side-main").click()
     box = page.page.locator(".chat-input:visible")

@@ -85,6 +85,8 @@ def test_messages_read_before_a_restart_are_not_counted_as_new(app, model, brows
     p.locator(".chat-send:not(.stopping)").wait_for()
     with p.expect_response("**/api/page"):
         p.clock.run_for(1000)
+    # Left open, it would go on reading what comes.
+    p.close()
     # The app opened at Settings from the pet's menu: the main chat has not been drawn.
     at_settings = "sessionStorage.setItem('mibo-goto', 'setup/language');"
     p = _started(app, browser, at_settings).page

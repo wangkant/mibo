@@ -143,12 +143,10 @@ jobs:
   macos-app:
     # The same PyInstaller spec makes mibo.app, put in a .dmg beside a
     # link to /Applications. The runner is Apple silicon, so the app is arm64.
-    # It is unsigned: Gatekeeper asks the person to open it with right-click >
-    # Open. Signing would need a Developer ID Application certificate (imported
-    # into a temporary keychain from a secret), `codesign --deep --options runtime
-    # --timestamp` over the .app, then `xcrun notarytool submit --wait` with an
-    # App Store Connect API key (or an Apple ID and app-specific password) as
-    # secrets, and `xcrun stapler staple` on the .app and the .dmg.
+    # It is signed with a certificate of its own (packaging/macos/sign.sh), so that the folders a person allowed stay
+    # allowed after an update. Gatekeeper still asks at the first open: that takes a Developer ID Application
+    # certificate and notarization (`codesign --options runtime --timestamp`, `xcrun notarytool submit --wait`,
+    # `xcrun stapler staple`).
     needs: build
     runs-on: macos-latest
     timeout-minutes: 40
@@ -173,6 +171,16 @@ jobs:
           "$RUNNER_TEMP/appenv/bin/python" -m PyInstaller --noconfirm --clean \
             --distpath "$RUNNER_TEMP/frozen" --workpath "$RUNNER_TEMP/work" mibo.spec
           test -x "$RUNNER_TEMP/frozen/mibo.app/Contents/MacOS/mibo"
+      - name: Sign the app
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_SIGN_P12" ]; then
+            echo "No MACOS_SIGN_P12: the app keeps PyInstaller's ad hoc signature"
+            exit 0
+          fi
+          bash packaging/macos/sign.sh "$RUNNER_TEMP/frozen/mibo.app"
       - name: Put it in a disk image
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)

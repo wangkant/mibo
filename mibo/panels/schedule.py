@@ -971,8 +971,12 @@ class Board:
                 traceback.print_exc()
                 wait = TICK_S
             self.wake.clear()
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self.wake.wait(), wait)
+            # Not wait_for: before Python 3.12 it loses a cancel that comes as the event is set.
+            woken = asyncio.ensure_future(self.wake.wait())
+            try:
+                await asyncio.wait({woken}, timeout=wait)
+            finally:
+                woken.cancel()
 
 
 def mount(app, workspace, body) -> None:
