@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 from harness.app import TOKEN
 from harness.page import measured
+from harness.wait import until
 from playwright.sync_api import expect
 
 pytestmark = pytest.mark.browser
@@ -78,6 +79,29 @@ def test_in_its_own_window_settings_adds_a_rule_that_allows_and_gives_the_protec
     expect(p.locator('[data-item="guards"] select')).to_have_value("model")
     assert app.get("/api/guardset").json()["choice"] == "model"
     assert page.errors == []
+
+
+def test_of_two_protection_choices_the_later_one_shows_though_its_answer_comes_first(app, app_window, browser):
+    page = _privacy(app, browser, "own")
+    p = page.page
+    first: list = []
+
+    def answer(route) -> None:
+        if route.request.method != "POST" or first:
+            route.continue_()
+        else:
+            first.append((route, route.fetch()))
+    p.route("**/api/guardset", answer)
+    choose = p.locator('[data-item="guards"] select')
+    choose.select_option("full")
+    until(lambda: p.wait_for_timeout(20) or first, what="the first choice taken")
+    assert _choose(p, "model").status == 200
+    p.wait_for_function("() => window.__out() === 1")
+    ((route, taken),) = first
+    route.fulfill(response=taken)
+    page.settle()
+    expect(choose).to_have_value("model")
+    assert app.get("/api/guardset").json()["choice"] == "model" and page.errors == []
 
 
 def test_a_tab_beside_the_window_is_still_refused_what_allows_more(app, app_window, browser):

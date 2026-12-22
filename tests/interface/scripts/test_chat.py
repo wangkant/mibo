@@ -134,8 +134,16 @@ def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app
     page.page.locator(".line.typing").wait_for()
     # What became of it is asked from that message on, not with the whole chat read again each time.
     page.page.wait_for_event("request", predicate=lambda request: request.url.endswith("/history?chat=main&after=0"))
+    # The answer is drawn as the page looks for what is new; the chat read whole again comes later.
+    whole: list = []
+    page.page.route(re.compile(r"/history\?chat=main$"), lambda route: whole.append(route))
     gate.set()
-    page.page.get_by_text("Low tide is at six.").wait_for()
+    page.page.locator(".chat-messages").get_by_text("Low tide is at six.").wait_for()
+    assert page.page.locator(".line.typing").count() == 0
+    until(lambda: page.page.wait_for_timeout(20) or whole, seconds=30, what="the chat read whole")
+    whole[0].continue_()
+    page.settle()
+    assert page.page.locator(".chat-messages").get_by_text("Low tide is at six.").count() == 1
     assert page.page.locator(".line.typing").count() == 0 and page.page.locator(".unanswered").count() == 0
     assert page.errors == []
 

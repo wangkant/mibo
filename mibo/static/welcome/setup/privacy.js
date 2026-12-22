@@ -107,8 +107,12 @@
     async function loadGuards(change) {
       const { select, about, error } = act.guards;
       error.hidden = true;
+      const asked = (act.guards.asked = {});
       try {
-        act.guards.view = await ctx.api("guardset", change);
+        const view = await ctx.api("guardset", change);
+        // A later press has asked again: its answer is the one that shows, whichever comes last.
+        if (act.guards.asked !== asked) return;
+        act.guards.view = view;
       } catch (failure) {
         kit.failed(error, failure, sh);
       }

@@ -35,6 +35,8 @@ window.paChat = (() => {
       // the reply answers, as drawn.
       waiting: null,
       mine: null,
+      // The typing row of a message sent before the page opened, until its answer is drawn.
+      kept: null,
       // The wait's own limit, drawn out while a step may wait on the person.
       turnLimit: null,
       // The question in the chat waiting on the person (safety/cardwait.py): its ask, with its sentence as `text`. Their

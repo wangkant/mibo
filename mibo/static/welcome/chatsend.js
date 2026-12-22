@@ -149,14 +149,14 @@ window.paChatSend = (() => {
     async function awaitKept(value) {
       const item = value.messages.findLast((one) => one.role === "user" && !one.answers);
       if (!item?.pending || view.sending) return;
-      const row = thread.typingRow();
+      const row = (view.kept = thread.typingRow());
       reasoning = null;
       window.paBrowseChip.live(row, value.browsing, displayName(), links);
       follow(() => row);
       const kept = await settled(item.text, 0, item.seq, row);
       if (view.sending) return;
       unfollow();
-      thread.unline(row);
+      if (view.kept) view.kept = thread.unline(view.kept);
       if (kept) showHistory(kept);
     }
 

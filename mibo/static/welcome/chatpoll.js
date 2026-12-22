@@ -66,7 +66,10 @@ window.paChatPoll = (() => {
           const was = parts.empty.hidden;
           if (value.chat !== view.tag) showHistory(await history());
           else {
-            reveal(value.messages.filter((item) => item.seq > view.seen));
+            const fresh = value.messages.filter((item) => item.seq > view.seen);
+            // The answer to a message sent before the page opened is among them: its waiting row goes as it comes.
+            if (fresh.length && !value.doing && view.kept) view.kept = thread.unline(view.kept);
+            reveal(fresh);
             thread.mark(value.summary);
           }
           if (was !== parts.empty.hidden || !parts.empty.hidden) renderSetup();
