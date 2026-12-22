@@ -409,7 +409,7 @@
       // Storage refused: it holds for this page only.
     }
   }
-  // What a message sent from the chat beside the page carries (chat.js): done in the page while it is in the
+  // What a message sent from the chat beside the page carries (chatsend.js): done in the page while it is in the
   // chat's context, going on with the run that waits on the person.
   window.paBeside = { take: () => (beside && context ? [run.waits() ? "page_on" : "page"] : []) };
   // Another chat or a new one, Settings and back: the chip and the run follow the chat on screen.

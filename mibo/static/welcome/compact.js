@@ -137,7 +137,7 @@ window.paCompact = (() => {
       input.value = input.value.trim() ? `${input.value}\n${words}` : words;
       input.dispatchEvent(new Event("input"));
     }
-    // Sent as Enter in the box sends, queued behind a reply on its way (chat.js).
+    // Sent as Enter in the box sends, queued behind a reply on its way (chatsend.js).
     if (given.send)
       return input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     input.focus();

@@ -3,8 +3,8 @@
 // screenshot, the page open in the app's browser or one read there lately, the clipboard), what the
 // character may do for this message (search the web, operate the browser, operate the computer), and
 // what to ask of it now (a find, a temporary chat). An entry shows only when it can work (GET /api/compose,
-// panels/compose.py). What is chosen for the message rides as a chip beside the "+", sent with it; the chat
-// (chat.js) makes one of these per chat view.
+// panels/compose.py). What is chosen for the message rides as a chip beside the "+", sent with it; the composer
+// (chatcompose.js) makes one of these per chat view.
 window.paPlus = (() => {
   // Clipboard text up to this long goes into the box as a quote; longer, it is attached as a text file.
   const QUOTE_MAX = 600;

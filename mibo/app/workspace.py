@@ -44,7 +44,7 @@ SHARE_QUOTED = 5
 REPLY_MARGIN_S = 15
 # Seconds a stop waits for the reply it is for to begin: the page presses stop only while a message of its own is
 # on the way, and on a slow computer the press can arrive before that message has been taken in. Shorter than the
-# page waits for the stop's answer (chat.js), so the next message cannot be the one stopped.
+# page waits for the stop's answer (chatsend.js), so the next message cannot be the one stopped.
 STOP_AWAITS_S = 4
 # [own choice] Seconds between two looks at the reasoning of the reply under way, for the page's stream of it.
 THINKING_EVERY_S = 0.1
@@ -945,7 +945,7 @@ class Workspace(ChatFinds):
 
     def turn_s(self) -> float:
         """The seconds the page process waits for a reply, the time it waits on the person aside: the turn's own
-        budget and a margin. The page's own timer starts from it (chat.js)."""
+        budget and a margin. The page's own timer starts from it (chatsend.js)."""
         from mibo.config.settings import AgentSettings  # noqa: PLC0415 start
         agent = self.character.agent
         # The running character's own; before one is built (or with a home it cannot be built for), the settings'.

@@ -161,6 +161,24 @@ def test_typing_or_leaving_the_chat_cancels_a_guess_under_way(app, model, browse
     assert page.page.locator(GHOST).count() == 0 and page.errors == []
 
 
+def test_a_guess_is_let_go_in_the_page_though_its_stop_did_not_reach_the_service(app, model, browser):
+    page, box = _page(browser, app)
+    page.page.route("**/api/chat/suggest/stop", lambda route: route.abort())
+    model.script(say(CAFE[1]))
+    model.script(hang(), purpose="suggest")
+    box.click()
+    box.fill(CAFE[0])
+    box.press("Enter")
+    until(lambda: len(model.asked("suggest")) >= 1, step=0.05, what="the guess asked")
+    with page.page.expect_event("requestfailed", lambda request: request.url.endswith("/api/chat/suggest/stop")):
+        box.press_sequentially("B")
+    page.settle()
+    assert page.page.locator(GHOST).count() == 0 and box.input_value() == "B" and page.errors == []
+    # The model call the page could not end is ended here, as the stop would have.
+    assert app.post("/api/chat/suggest/stop", {"chat": "main"}).status_code == 200
+    assert _ended(model)
+
+
 def test_switched_off_in_settings_none_is_asked_for(app, model, browser):
     page, box = _page(browser, app)
     page.page.locator("#side-settings").click()

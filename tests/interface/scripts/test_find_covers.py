@@ -121,3 +121,34 @@ def test_the_chat_draws_a_find_with_no_picture_as_the_text_card(shelf, browser):
     card = page.page.locator("article.find-plain", has_text="没有封面的article")
     card.wait_for()
     assert card.locator("img, .cover").count() == 0
+
+
+def test_reply_on_a_find_rides_on_the_composer_until_its_cross_is_pressed(shelf, browser):
+    page = open_finds(shelf, browser)
+    words = page.page.evaluate("() => paI18n.words('chat')")
+    focused = "() => document.activeElement.matches('.chat-input')"
+    page.page.locator("article.find-plain", has_text="没有封面的article").locator(".reply-btn").click()
+    quote = page.page.locator(".chat-composer.has-quote .chat-composer-quote")
+    quote.wait_for()
+    assert quote.locator("> :first-child").get_attribute("aria-label") == words["replyTo"].replace(
+        "{title}", "没有封面的article")
+    assert page.page.evaluate(focused)
+    page.page.locator("#side-main").focus()
+    quote.get_by_role("button", name=words["cancelReply"], exact=True).click()
+    assert page.page.locator(".chat-composer-quote").is_hidden() and page.page.locator(".has-quote").count() == 0
+    assert page.page.evaluate(focused) and page.errors == []
+
+
+def test_a_find_the_window_is_sent_to_is_brought_into_the_chat_and_marked(shelf, browser):
+    ident = next(item.id for item in Library(shelf.home / "runtime").items() if item.title == "没有封面的article")
+    page = browser.open(shelf, lang="zh")
+    # The pet sent the window to this find: where to go is read as the page opens, and given once (window.py).
+    sent = [f"feed/{ident}"]
+    page.page.route("**/api/window", lambda route: route.fulfill(json={
+        "frameless": False, "maximized": False, "figure": "mibo", "goto": sent.pop() if sent else ""})
+        if route.request.method == "GET" else route.fallback())
+    page.reload()
+    page.page.locator(".line.msg-flash article.find-plain", has_text="没有封面的article").wait_for()
+    assert page.page.locator("article.find").count() == 1
+    (kept,) = shelf.get("/api/chat/history").json()["messages"]
+    assert kept["role"] != "user" and page.errors == []

@@ -401,7 +401,7 @@ window.paActivity = (() => {
     return box;
   }
 
-  // A press that changes files: from the app's own page with its window key, as an answer is (chat.js).
+  // A press that changes files: from the app's own page with its window key, as an answer is (chatask.js).
   const press = (path, body) =>
     fetch(`/api/${path}`, {
       method: "POST",

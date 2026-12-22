@@ -1,5 +1,6 @@
-"""The chat page's scripts (chat.js, app.js) against the app and the scripted model: what a person types reaches
-the model and its reply shows, stop ends a turn and gives the words back, a reply whose request was lost on the way
+"""The chat page's scripts (chat.js and the files it makes, app.js) against the app and the scripted model: what a
+person types reaches the model and its reply shows, stop ends a turn and gives the words back, a reply that outlasts
+the page's wait is stopped, a reply whose request was lost on the way
 still shows and the message is offered again only once the service kept it unanswered, a message typed while a reply
 runs waits in a row above the box until the reply ends by itself, and a “Temporary chat” opened from the "+" menu leaves
 nothing behind, and a press of "Always allow" under a connector tool's question ends that tool's questions."""
@@ -145,6 +146,125 @@ def test_a_message_the_service_kept_unanswered_is_offered_again(app, model, brow
     page.page.locator(".unanswered").wait_for()
     assert page.page.locator(".notice-actions button").count() >= 1
     assert page.errors == []
+
+
+def test_a_message_sent_while_the_service_is_out_of_reach_is_offered_again_and_its_button_sends_it(app, model, browser):
+    page = _chat(browser, app)
+    words = page.page.evaluate("() => paI18n.words('chat')")
+    chat = re.compile(r"/api/chat(/history.*)?$")
+    page.page.route(chat, lambda route: route.abort())
+    page.type("What are tide pools?")
+    note = page.page.locator(".unanswered + .notice")
+    note.wait_for()
+    assert note.locator("p").inner_text() == words["network"]
+    page.page.unroute(chat)
+    model.script(say("Tide pools fill at high water."))
+    note.get_by_role("button", name=words["retry"], exact=True).click()
+    page.page.get_by_text("Tide pools fill at high water.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    # Sent once: the words stand once in the thread, unmarked, and reached the model once.
+    assert page.page.locator(".chat-messages .me").count() == 1 and page.page.locator(".unanswered").count() == 0
+    assert len(model.asked()) == 1 and page.errors == []
+
+
+# The reply's request lost on the way while the service works on it, and the service out of reach from the second
+# time the page reads the chat whole after that.
+_LOST_THEN_GONE = """() => {
+  const real = window.fetch;
+  let lost = false, read = 0;
+  window.fetch = (url, init) => {
+    if (url === "/api/chat") {
+      real(url, init).catch(() => null);
+      return new Promise((_, refuse) => setTimeout(() => {
+        lost = true;
+        refuse(new TypeError("Failed to fetch"));
+      }, 300));
+    }
+    if (lost && url === "/api/chat/history?chat=main" && ++read > 1) return Promise.reject(new TypeError("Failed to fetch"));
+    return real(url, init);
+  };
+}"""
+
+
+def test_a_lost_reply_is_offered_again_once_the_service_cannot_be_asked_what_became_of_it(app, model, browser):
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide is at six.")))
+    page = _chat(browser, app)
+    page.page.evaluate(_LOST_THEN_GONE)
+    page.type("When is low tide?")
+    try:
+        note = page.page.locator(".unanswered + .notice")
+        note.wait_for()
+        assert note.locator("p").inner_text() == page.page.evaluate("() => paI18n.words('chat').network")
+    finally:
+        gate.set()
+    # What the service answered meanwhile still comes with the page's next look.
+    page.page.get_by_text("Low tide is at six.").wait_for()
+    assert len(model.asked()) == 1 and page.errors == []
+
+
+def test_a_reply_already_reasoning_when_the_page_opens_shows_its_reasoning_on_the_waiting_row(app, model, browser):
+    gate = threading.Event()
+    model.script(paused(gate, [think("Seventeen twenties first."), say("It is 391.")]))
+    app.post("/api/look/toured")
+    measured(app, thinking="yes", context=400_000, thinking_detail={"param": "reasoning_effort", "reasons": True})
+    threading.Thread(target=lambda: app.post("/api/chat", {"text": "What is 17 times 23?", "chat": "main",
+                                                           "attachments": []}), daemon=True).start()
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
+    page = browser.open(app)
+    try:
+        page.page.locator(".line.typing .think-said", has_text="Seventeen twenties first.").wait_for()
+    finally:
+        gate.set()
+    page.page.get_by_text("It is 391.", exact=True).wait_for()
+    assert page.page.locator(".line.typing").count() == 0 and page.errors == []
+
+
+# The waits for a reply as the page arms them, kept so a test can end one as its time running out does.
+_WAITS = """(turn) => {
+  const real = window.setTimeout;
+  window.waits = [];
+  window.setTimeout = (run, ms, ...rest) => {
+    if (ms === turn) window.waits.push(run);
+    return real(run, ms, ...rest);
+  };
+}"""
+
+
+def test_a_reply_that_outlasts_the_wait_is_stopped_and_its_message_is_offered_again(app, model, browser):
+    page = _chat(browser, app)
+    page.page.evaluate(_WAITS, (app.get("/api/state").json()["turnS"] + 30) * 1000)
+    model.script(hang())
+    page.type("Plan a week of dinners")
+    page.page.locator(".chat-send.stopping").wait_for()
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
+    page.page.evaluate("() => window.waits.at(-1)()")
+    note = page.page.locator(".unanswered + .notice")
+    note.wait_for()
+    assert note.locator("p").inner_text() == page.page.evaluate("() => paI18n.words('chat').timeout")
+    # Not stopped by the person: the words stay in the thread and out of the box.
+    assert page.page.locator(".chat-input:visible").input_value() == ""
+    (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    assert last["text"] == "Plan a week of dinners" and last.get("failed") == "timeout"
+    assert page.errors == []
+
+
+def test_stop_gives_the_words_back_though_the_stop_itself_did_not_reach_the_service(app, model, browser):
+    page = _chat(browser, app)
+    page.page.route("**/api/chat/stop", lambda route: route.abort())
+    model.script(hang())
+    page.type("Plan a week of dinners")
+    stop = page.page.locator(".chat-send.stopping")
+    stop.wait_for()
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
+    with page.page.expect_event("requestfailed", lambda request: request.url.endswith("/api/chat/stop")):
+        stop.click()
+    # The service still answers the message: the page waits on it until the reply ends another way.
+    assert app.post("/api/chat/stop", {"chat": "main", "why": "stopped"}).status_code == 200
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert page.page.locator(".chat-input:visible").input_value() == "Plan a week of dinners"
+    (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    assert last.get("failed") == "stopped" and page.errors == []
 
 
 def _sent(model) -> list[str]:

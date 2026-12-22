@@ -15,7 +15,7 @@ from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 from mibo.web import browsed
 
-# What the waiting row and the step under the reply call the question (chat.js shows it on this name).
+# What the waiting row and the step under the reply call the question (chatpoll.js shows it on this name).
 NAME = "turn_on"
 # The abilities whose tools turn acting on, and what the model calls each; the person's words for them, the question
 # and its line are in panels.turnOn.

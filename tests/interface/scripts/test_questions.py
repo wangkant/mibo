@@ -1,4 +1,4 @@
-"""A question a step waits on, in the chat (chat.js, chatthread.js, safety/cardwait.py): the app's question is the
+"""A question a step waits on, in the chat (chatask.js, chatthread.js, safety/cardwait.py): the app's question is the
 character's message and the person's answer is their own message, in order, as the chat keeps them. An ordinary
 question has no card and no button, except a connector tool's "Always allow" reply (safety/cardwait.py): what the person
 types decides it, a plain yes runs the step and anything else is
@@ -138,6 +138,48 @@ def test_anything_else_typed_shows_as_their_message_leaves_the_step_undone_and_i
     # The words are answered where they stand, once: the last request ends with them.
     assert "不用了，我自己看" in json.dumps(model.asked()[2]["body"]["messages"][-1], ensure_ascii=False)
     assert _again(page) == thread
+    assert page.errors == [] and page.refused == []
+
+
+# The waits for a reply as the page arms them, kept so a test can end one as its time running out does.
+_WAITS = """(turn) => {
+  const real = window.setTimeout;
+  const clear = window.clearTimeout;
+  window.waits = [];
+  window.armed = new Set();
+  window.setTimeout = (run, ms, ...rest) => {
+    const timer = real(run, ms, ...rest);
+    if (ms === turn) {
+      window.waits.push(run);
+      window.armed.add(timer);
+    }
+    return timer;
+  };
+  window.clearTimeout = (timer) => {
+    window.armed.delete(timer);
+    clear(timer);
+  };
+}"""
+
+
+def test_a_question_left_waiting_past_the_wait_ends_the_reply_with_the_step_undone(app, model, browser, desktop):
+    model.script(call("list_files", path=str(desktop)), say("Here is what I found."))
+    page = _chat(browser, app)
+    page.page.evaluate(_WAITS, (app.get("/api/state").json()["turnS"] + 30) * 1000)
+    page.type("What is on my desktop?")
+    page.page.locator(".chat-messages .line[data-ask]").wait_for()
+    # The wait starts anew with each look while the question waits: the newest is the one that runs out.
+    page.page.wait_for_function("() => window.waits.length > 1")
+    # One wait runs at a time, and none once the reply has ended: one left behind would stop a later reply.
+    assert page.page.evaluate("() => window.armed.size") == 1
+    page.page.evaluate("() => window.waits.at(-1)()")
+    page.page.locator(".chat-messages .me.unanswered").wait_for()
+    _ended(page)
+    assert page.page.evaluate("() => window.armed.size") == 0
+    stored = app.get("/api/chat/history").json()["messages"]
+    assert stored[0].get("failed") == "timeout" and stored[1]["ask"]["state"] != "yes"
+    assert len(model.asked()) == 1 and page.page.locator(".chat-input:visible").get_attribute("placeholder") != (
+        page.page.evaluate("() => paI18n.words('chat').confirmAsk"))
     assert page.errors == [] and page.refused == []
 
 

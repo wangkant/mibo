@@ -3,7 +3,7 @@
 // other models, Manage models…, what the calls spent with the account's balance, and the chat's context: how much of the
 // model's window its last request took. Settings' model page shows the same: the measured abilities and the usage,
 // with the monthly limit (settings below). Reads /api/modelbar and /api/usage (panels/modelbar.py) and
-// /api/chat/context (app/welcome.py); the chat (chat.js) makes one control per chat view.
+// /api/chat/context (app/welcome.py); the composer (chatcompose.js) makes one control per chat view.
 window.paModelBar = (() => {
   // A list longer than this gets a search box.
   const SEARCH_FROM = 8;

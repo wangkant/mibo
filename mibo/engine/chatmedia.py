@@ -18,7 +18,7 @@ from mibo.store.media import ATTACH_MAX, MAX_PICTURE, picture_kind
 PICTURE_NAME = re.compile(r"[0-9a-f]{40}\.(png|jpg|gif|webp)")
 # A file the person attached, its text stored by its content hash.
 FILE_NAME = re.compile(r"[0-9a-f]{40}\.txt")
-# What the person attaches to a message (chat.js): at most ATTACH_MAX things (store/media.py). A picture
+# What the person attaches to a message (attach.js): at most ATTACH_MAX things (store/media.py). A picture
 # (png, jpg, webp, gif) of at most ATTACH_PICTURE bytes, the page having made a larger one
 # smaller; a text file of at most ATTACH_FILE bytes, read here, of the kinds below, whose text
 # goes to the character cut to ATTACH_TEXT characters. A video goes as pictures the page took from it at even steps

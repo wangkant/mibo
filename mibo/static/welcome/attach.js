@@ -1,7 +1,7 @@
 "use strict";
 // What rides on the next message of a chat: pictures, a video and text files picked with +, pasted or dropped on
 // the chat, and pages from the app's browser, shown in a tray above the text until sent. A file that cannot go says why in
-// one line. The chat (chat.js) makes one of these per chat view.
+// one line. The composer (chatcompose.js) makes one of these per chat view.
 window.paAttach = (() => {
   const { I, el, svg, iconButton } = window.paKit;
   const { LIMITS, PICTURES, TEXT_KINDS, extOf, base64Of, sendable } = window.paKit.files;

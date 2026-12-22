@@ -1,4 +1,4 @@
-"""While an ordinary question waits on the person (chat.js, safety/cardwait.py), the page says so where they look: the
+"""While an ordinary question waits on the person (chatask.js, safety/cardwait.py), the page says so where they look: the
 sidebar's line under the character's name reads as waiting for their approval rather than going blank, and the box
 they answer in takes the keys, unless they are typing somewhere else. Once answered, the line says the step again."""
 from __future__ import annotations

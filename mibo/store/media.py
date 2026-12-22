@@ -3,7 +3,7 @@ from __future__ import annotations
 
 PICTURE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 MAX_PICTURE = 8 * 1024 * 1024
-# What the person attaches to a message (chat.js): at most ATTACH_MAX things (engine/chatmedia.py).
+# What the person attaches to a message (attach.js): at most ATTACH_MAX things (engine/chatmedia.py).
 ATTACH_MAX = 4
 
 

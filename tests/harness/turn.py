@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from harness.model import reading
 
-# The question routes the page polls (chat.js), one per place a step can wait.
+# The question routes the page polls (chatpoll.js), one per place a step can wait.
 CARD_ROUTES = {
     "shell": "/api/shell/card",
     "desk": "/api/programs/card",
@@ -108,7 +108,7 @@ class TurnResult:
 
 def run_turn(app, message: str, *script, cards="yes", conversation: str = "main",
              attachments: list | None = None, choices: list | None = None) -> TurnResult:
-    """Send `message` in a chat, with `attachments` as chat.js sends them ({"kind": "picture", "data": base64});
+    """Send `message` in a chat, with `attachments` as chatsend.js sends them ({"kind": "picture", "data": base64});
     `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as “OK” and read
     as a yes), "no" (typed as “no need” and read as not one), "act" or "decline" (a card's button), "always" (a tool question's reply), a Typed, a function, or a list
     taken in order. Fails when the model was asked something no script covers or a scripted round, a reading of a
