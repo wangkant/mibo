@@ -238,8 +238,7 @@
 }
 /* A long step is cut short before how long it has run is: the time stays whole, and what the step printed last
    takes the room left over. */
-.line.typing .doing .act-live-head,
-.line.typing .doing .act-live-what {
+.line.typing .doing :is(.act-live-head, .act-live-what, .chat-waits) {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -253,6 +252,18 @@
 }
 .line.typing .doing .act-live-time {
   flex: none;
+}
+/* What a message waits for and the press that stops it: a line each where one has no room for both. */
+.line.typing:has(.chat-waits-stop) {
+  flex-wrap: wrap;
+  column-gap: var(--pa-s2);
+  height: auto;
+}
+.chat-waits-stop {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The character's words, drawn from their Markdown (chattext.js sayNode). */
@@ -1530,7 +1541,7 @@ button.find-why:hover,
   width: 14px;
   height: 14px;
 }
-.chat .chat-queue-now {
+.chat :is(.chat-queue-now, .chat-waits-stop) {
   flex: none;
   height: 28px;
   padding: 0 10px;

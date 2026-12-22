@@ -4,7 +4,7 @@
 // it with the list it keeps and draws it with the rest of the sidebar.
 window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
   const $ = (id) => document.getElementById(id);
-  const { I, el, button, svg, placeBelow, rove } = window.paKit;
+  const { I, el, button, svg, placeBelow, rove, composing } = window.paKit;
   const say = (key) => paI18n.t(`app.${key}`);
   const TITLE_MAX = 60;
   const DAY_MS = 86400000;
@@ -70,7 +70,11 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     const row = el("li", "side-chat");
     row.dataset.id = id;
     const opener = button("side-chat-open", "", () => open(id));
-    opener.append(el("span", "side-chat-title"));
+    const words = el("span", "side-agent-words");
+    const state = el("span", "side-agent-state");
+    state.setAttribute("aria-live", "polite");
+    words.append(el("span", "side-chat-title"), state);
+    opener.append(words);
     const more = button("side-chat-more", "", (event) => {
       event.stopPropagation();
       if (menu.id === id) closeMenu();
@@ -89,11 +93,18 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
     const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-chat-title").textContent = title;
     opener.title = title;
+    // A question in it waits for the person's answer, as an agent's row says it (sideagents.js).
+    const state = row.querySelector(".side-agent-state");
+    const status = chat.asking ? paI18n.t("petline.asked") : "";
+    if (state.textContent !== status) state.textContent = status;
+    if (status) row.dataset.run = "asking";
+    else delete row.dataset.run;
     row.classList.toggle("active", on);
     row.classList.toggle("untitled", !chat.title);
     // A temporary chat wears its mark in the list too (app.css).
     row.classList.toggle("private", Boolean(chat.private));
     if (chat.private) opener.title = `${title} · ${say("privateChat")}`;
+    if (status) opener.title += ` · ${status}`;
     if (on) opener.setAttribute("aria-current", "page");
     else opener.removeAttribute("aria-current");
     row.querySelector(".side-chat-more").setAttribute("aria-label", say("more").replace("{title}", title));
@@ -177,7 +188,8 @@ window.paSideChats = ({ api, confirm, chats, open, reload, rerender }) => {
         (where === "bar" ? $("page-title").querySelector("button") : row.querySelector(".side-chat-open"))?.focus();
     };
     field.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.isComposing) {
+      if (composing(event)) return;
+      if (event.key === "Enter") {
         event.preventDefault();
         finish(true);
       } else if (event.key === "Escape") {

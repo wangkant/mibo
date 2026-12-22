@@ -40,7 +40,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
                                         _number(payload.get("retry")), str(payload.get("chat") or MAIN_CHAT),
                                         str(payload.get("reply_to") or ""), payload.get("attachments"),
                                         **({"choices": payload["choices"]} if payload.get("choices") else {}),
-                                        answering=_number(payload.get("answering")))
+                                        answering=_number(payload.get("answering")),
+                                        mark=str(payload.get("mark") or ""))
         except ValueError:
             raise
         except Exception as error:
@@ -69,7 +70,10 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
     @app.post("/api/chat/stop")
     async def stop(request: Request):
         payload = await body(request)
-        return await workspace.stop_chat(str(payload.get("chat") or MAIN_CHAT), str(payload.get("why") or "stopped"))
+        turn = str(payload.get("turn") or "")
+        # A scheduled run's turn is in no chat (workspace._holder).
+        chat = str(payload.get("chat") or ("" if turn else MAIN_CHAT))
+        return await workspace.stop_chat(chat, str(payload.get("why") or "stopped"), str(payload.get("mark") or ""), turn)
 
     @app.post("/api/chat/reset")
     async def reset(request: Request):
@@ -97,8 +101,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         return await workspace.clear_context(str((await body(request)).get("chat") or MAIN_CHAT))
 
     @app.get("/api/chat/history")
-    async def history(after: int | None = None, chat: str = MAIN_CHAT):
-        return workspace.history(after, chat)
+    async def history(after: int | None = None, chat: str = MAIN_CHAT, mark: str = ""):
+        return workspace.history(after, chat, mark)
 
     @app.post("/api/chat/bring")
     async def bring(request: Request):

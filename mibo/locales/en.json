@@ -570,6 +570,8 @@
     "queuedFiles": "Attachments: {n}",
     "sendNow": "Send now",
     "unqueue": "Remove",
+    "waitsFor": "Waiting for “{name}” to finish",
+    "stopOther": "Stop “{name}”",
     "loadFailed": "The chat could not be loaded. Try again in a moment.",
     "reload": "Try again",
     "today": "Today",

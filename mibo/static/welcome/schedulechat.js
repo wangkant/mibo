@@ -130,7 +130,7 @@ window.paScheduleChat = (() => {
     for (const what of list) {
       const row = el("div", "task-proposal");
       const b = button("pa-btn pa-btn-secondary pa-btn-sm", t.doIt, () => {
-        if (ask(fill(t.askText, { what })) === false) return;
+        ask(fill(t.askText, { what }));
         b.replaceWith(el("span", "task-note-done", t.asked));
       });
       row.append(el("p", "task-proposal-text", what), b);

@@ -59,6 +59,12 @@ def _kept(app, n: int = 1) -> dict:
     return until(kept, what="a kept checkpoint")
 
 
+def _settled(app) -> None:
+    """Until the last reply's compaction, which runs behind it, has ended: the next message meets what it left."""
+    tasks = agent_of(app)._bg_tasks
+    until(lambda: not any("_compact_after" in task.get_name() for task in list(tasks)), what="the compaction's end")
+
+
 def _checkpoints(body: dict) -> list[str]:
     return [m["content"] for m in body["messages"] if str(m.get("content") or "").startswith(_CHECKPOINT_OPEN)]
 
@@ -116,6 +122,7 @@ def test_a_failed_summary_leaves_the_turns_and_the_second_cuts_them_without_one(
     app.model.script(bad, fail(500), *[_summary(n) for n in range(5)], purpose="compact")
     for n in range(9):
         assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
     _kept(app, 2)
     first, second = app.model.asked("compact")[:2]
     # The first failure kept every turn: the second request still starts from the first one.
@@ -133,6 +140,7 @@ def test_a_failed_summary_cuts_at_once_when_the_next_request_would_pass_the_ceil
     app.model.script(fail(500), *[_summary(n) for n in range(5)], purpose="compact")
     for n in range(3):
         assert turn(_line(n, 25), say(_line(n, 25))).status == 200
+        _settled(app)
     _kept(app, 1)
     first = app.model.asked("compact")[0]
     after = [r for r in app.model.requests[app.model.requests.index(first):] if r.get("purpose") == "reply"]

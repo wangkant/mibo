@@ -578,6 +578,8 @@
     "queuedFiles": "Adjuntos: {n}",
     "sendNow": "Enviar ahora",
     "unqueue": "Quitar",
+    "waitsFor": "Esperando a que termine «{name}»",
+    "stopOther": "Detener «{name}»",
     "loadFailed": "No se pudo cargar el chat. Vuelva a intentarlo en un momento.",
     "reload": "Reintentar",
     "today": "Hoy",

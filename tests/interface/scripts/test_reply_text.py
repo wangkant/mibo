@@ -5,6 +5,8 @@ punctuation; __init__, C:\\Users and 2 * 3 stay as written; a reply stopped insi
 click on an address the chat was not given shows the whole address first and opens it only on “Open”."""
 from __future__ import annotations
 
+import re
+
 import pytest
 from harness.page import measured
 
@@ -185,3 +187,70 @@ def test_a_reply_that_is_only_a_number_and_a_full_stop_shows_as_written(app, bro
     _, (number, listed) = _replies(browser, app, "391.", "1. first\n2. second")
     assert number.inner_text() == "391." and number.locator("ol").count() == 0
     assert listed.locator("ol > li").count() == 2
+
+
+# The asks for pages and icons still out, and the most there were at once.
+_AT_ONCE = """
+(() => {
+  const real = window.fetch;
+  window.linksOut = window.linksMost = 0;
+  window.fetch = async (url, ...rest) => {
+    if (!String(url).startsWith("/api/link/")) return real(url, ...rest);
+    window.linksMost = Math.max(window.linksMost, ++window.linksOut);
+    try {
+      return await real(url, ...rest);
+    } finally {
+      window.linksOut -= 1;
+    }
+  };
+})();
+"""
+
+
+def test_a_long_chat_asks_for_the_links_near_the_view_alone_two_at_a_time(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, before=_AT_ONCE)
+    p = page.page
+    asked, held = [], []
+
+    def with_links(route) -> None:
+        if "after=" in route.request.url:
+            return route.continue_()
+        answer = route.fetch().json()
+        answer["messages"] = [{"role": "assistant", "text": f"Read https://site{n}.example/tides now.", "seq": n,
+                               "at": SAID_AT + n} for n in range(1, 41)]
+        answer["last"] = 40
+        return route.fulfill(json=answer)
+
+    def slow(route) -> None:
+        asked.append(re.search(r"site\d+", route.request.url).group())
+        held.append(route)
+
+    p.route("**/api/chat/history*", with_links)
+    p.route("**/api/link/**", slow)
+    with p.expect_request("**/api/link/**"):
+        p.reload(wait_until="commit")
+    p.locator(".chat-messages .links").nth(39).wait_for()
+    # Two frames: what is in view has been seen to be.
+    p.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    p.wait_for_function("() => window.linksOut === 2")
+    assert len(held) == 2
+    # Answered from now on: the rest in view follow, and what is far above is never asked for.
+    p.unroute("**/api/link/**", slow)
+
+    def quick(route) -> None:
+        asked.append(re.search(r"site\d+", route.request.url).group())
+        route.fulfill(json={"ok": False})
+
+    p.route("**/api/link/**", quick)
+    for route in held:
+        route.fulfill(json={"ok": False})
+    page.settle()
+    assert p.evaluate("window.linksMost") == 2
+    assert "site40" in asked and "site1" not in asked and len(set(asked)) < 30
+    # Scrolled up to, it is.
+    with p.expect_request("**/api/link/preview?url=*site1.example*"):
+        p.evaluate("() => { document.querySelector('.chat-scroll').scrollTop = 0; }")
+    page.settle()
+    assert page.errors == []

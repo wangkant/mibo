@@ -10,7 +10,7 @@ window.paPlus = (() => {
   const QUOTE_MAX = 600;
   // Facts asked when the menu opens: drawn from the last ones if the answer is slower than this.
   const FACTS_WAIT_MS = 300;
-  const { el, svg, iconButton, hostOf, placeAbove, rove } = window.paKit;
+  const { el, svg, iconButton, hostOf, placeAbove, rove, composing } = window.paKit;
   const I = {
     plus: window.paKit.I.plus,
     clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
@@ -31,6 +31,8 @@ window.paPlus = (() => {
   // What each choice for a message is called on its chip, and its icon.
   const CHOICES = { search_off: ["searchOff", "globe"], browser: ["browser", "pointer"], computer: ["computer", "monitor"],
     page: ["browser", "pointer"], page_on: ["browser", "pointer"] };
+  // Those the chat adds by itself beside a web page (browse.js paBeside), none of the menu's.
+  const BESIDE = new Set(["page", "page_on"]);
 
   const fileOf = (base64, name, type) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -213,7 +215,7 @@ window.paPlus = (() => {
       if (open && !wrap.contains(event.target)) close();
     };
     const keys = (event) => {
-      if (event.key === "Escape" && open) {
+      if (event.key === "Escape" && open && !composing(event)) {
         event.stopPropagation();
         close(true);
       }
@@ -295,6 +297,11 @@ window.paPlus = (() => {
         chosen.clear();
         paint();
         return list;
+      },
+      // A message's choices back for the next one (chatcompose.js restore).
+      put(list) {
+        for (const choice of list) if (!BESIDE.has(choice)) chosen.add(choice);
+        paint();
       },
       // A sent message's choices, quietly under it.
       sent(list) {

@@ -205,6 +205,11 @@ class Character:
         probe, the last answer or failure); never a call of its own."""
         return bool(self.agent is not None and self.agent.models.unreachable)
 
+    def model_answered(self) -> None:
+        """A probe outside its turns was answered by its model (Settings' test)."""
+        if self.agent is not None:
+            self.agent.models.unreachable = False
+
     # ---- what it remembers ----------------------------------------------------
 
     async def forget_chat(self, conversation: str, keep: list[str]) -> int:

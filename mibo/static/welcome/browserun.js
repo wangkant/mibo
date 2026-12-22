@@ -177,7 +177,13 @@ window.paBrowseRun = ({ pane, post, chatNow, beside, goOn }) => {
     }
     return said;
   }
+  // What the foot was drawn for: its buttons are drawn again only when they change, as a press whose button is
+  // replaced under it presses nothing.
+  let shownFoot = "";
   function drawFoot() {
+    const key = JSON.stringify([running(), Boolean(op.wait), op.end, op.why, running() ? "" : endWords(), paI18n.lang]);
+    if (key === shownFoot) return;
+    shownFoot = key;
     const words = col();
     const buttons = [];
     const stop = () => {

@@ -102,7 +102,7 @@
     address.placeholder = t.addressPlaceholder;
     const addAddress = kit.button("setup-button-secondary setup-button-sm", t.addAddress, () => fetchAddress());
     address.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") fetchAddress();
+      if (event.key === "Enter" && !paKit.composing(event)) fetchAddress();
     });
     const addressRow = el("div", "setup-shell-add");
     addressRow.append(address, addAddress);

@@ -36,7 +36,8 @@ def _view(rec: dict | None) -> dict | None:
     if rec is None:
         return None
     return {**{n: rec.get(n) or "" for n in abilities.NAMES}, "at": rec.get("at"), "error": rec.get("error") or "",
-            "efforts": abilities.efforts(rec)}
+            # The model answered after the check that got no answer.
+            "answered": bool(rec.get("answered")), "efforts": abilities.efforts(rec)}
 
 
 def check_at_start(workspace) -> None:
@@ -110,6 +111,7 @@ def switch(workspace, model: str) -> None:
         settingsfile.write(workspace.home, {"LLM_MODEL": model})
         abilities.add_recent(_runtime(workspace), base, model)
         workspace.character.reload()
+        workspace.model_answered()
 
 
 def mount(app, workspace, body) -> None:

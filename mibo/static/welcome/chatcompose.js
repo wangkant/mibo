@@ -9,10 +9,10 @@ window.paChatCompose = (() => {
   const INPUT_MAX = 220;
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes; the
-  // composer adds its own), ctx (the shell's), main, id (the chat's), say(key), displayName(), history(after),
-  // mark(summary) and quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on).
+  // composer adds its own), ctx (the shell's), main, id (the chat's), say(key), displayName(),
+  // quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on).
   function create(env) {
-    const { view, parts, ctx, main, id, say, displayName, history, mark, quoteNode, keepEnd, poll, setPrivate } = env;
+    const { view, parts, ctx, main, id, say, displayName, quoteNode, keepEnd, poll, setPrivate } = env;
 
     // The composer: two rows at rest, growing with the text; + and send on a row below.
     parts.compose = el("div", "chat-compose");
@@ -74,9 +74,8 @@ window.paChatCompose = (() => {
       ctx, flash,
       pictures: () => Boolean(parts.messages.querySelector(".me-att .pic")),
       tools: () => Boolean(parts.messages.querySelector(".act, .me-choice")),
-      // Its context gauge and the actions beside it act on this chat; what they changed shows in the thread.
+      // Its context gauge is this chat's.
       chat: id,
-      changed: async () => mark((await history(view.seen)).summary),
     });
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
@@ -110,6 +109,8 @@ window.paChatCompose = (() => {
       parts.send.setAttribute("aria-label", label);
       parts.send.title = label;
       parts.send.disabled = !stopping && !view.question && (!view.state?.configured || !typed() || !attached.ready());
+      // A message is sent again only between replies: which place in the chat it takes is not kept by the queue.
+      for (const again of parts.messages.querySelectorAll(".msg-again")) again.disabled = view.sending;
     }
     function grow() {
       suggestion.sync();
@@ -140,6 +141,21 @@ window.paChatCompose = (() => {
       }));
     }
 
+    // A message's words back in the composer with what went with them, unless something is there already; whether it was
+    // done. Files a reload left without their bytes stay with the message in the thread, which still sends them.
+    function restore({ text, quote, files, choices }) {
+      if (parts.input.value || attached.count) return false;
+      parts.input.value = text;
+      attached.put(files.filter((item) => item.data));
+      plus.put(choices);
+      if (quote) {
+        view.replying = quote;
+        paintQuote();
+      }
+      grow();
+      return true;
+    }
+
     let flashTimer = null;
     function flash(text) {
       parts.hint.textContent = text;
@@ -151,7 +167,7 @@ window.paChatCompose = (() => {
       }, 2500);
     }
 
-    return { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote };
+    return { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore };
   }
 
   return { create };

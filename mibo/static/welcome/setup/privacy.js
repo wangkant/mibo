@@ -164,7 +164,7 @@
       const error = kit.errorLine();
       const add = kit.button("setup-button-secondary setup-button-sm", r.add, addRule);
       input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && !event.isComposing) addRule();
+        if (event.key === "Enter" && !paKit.composing(event)) addRule();
       });
       kind.addEventListener("change", fillAdd);
       const addRow = el("div", "setup-shell-add");
@@ -554,7 +554,7 @@
       add.setAttribute("aria-describedby", help.id);
       add.addEventListener("keydown", (event) => {
         const name = add.value.trim().replace(/\s+/g, " ");
-        if (event.key !== "Enter" || event.isComposing || !name) return;
+        if (event.key !== "Enter" || paKit.composing(event) || !name) return;
         event.preventDefault();
         // One already there takes no second place.
         if (remarks.ignore.some((n) => n.toLowerCase() === name.toLowerCase())) {
@@ -931,7 +931,7 @@
           if (error.hidden) key.value = "";
         });
       });
-      key.addEventListener("keydown", (event) => event.key === "Enter" && !event.isComposing && save.click());
+      key.addEventListener("keydown", (event) => event.key === "Enter" && !paKit.composing(event) && save.click());
       const keyRow = el("div", "setup-inline");
       keyRow.append(keyField.wrap, save);
       fold.body.append(using.row, apiRow.row, keyRow, error);

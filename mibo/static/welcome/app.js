@@ -19,21 +19,21 @@
   // Below this width the sidebar is a rail of icons; opened, it lies over the page.
   const NARROW = matchMedia("(max-width: 999.98px)");
 
-  // The token and the window's key come once in the fragment; the kit reads them from this tab's storage.
+  // The token and the page's key (the window's, or the small chat's) come once in the fragment; the kit reads them
+  // from this tab's storage.
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (fragment.get("frame")) sessionStorage.setItem("mibo-frame", fragment.get("frame"));
+  if (fragment.get("press")) sessionStorage.setItem("mibo-press", fragment.get("press"));
   if (fragment.get("token")) sessionStorage.setItem("mibo-setup-token", fragment.get("token"));
   if (fragment.has("token") || fragment.has("frame")) history.replaceState(null, "", location.pathname);
-  const { el, button, svg, file } = window.paKit;
+  const { el, button, svg, file, debounce, composing } = window.paKit;
   const frameKey = window.paKit.frame();
 
-  // Settings › Privacy & security widens what the character may do, About starts an update, and an agent's
-  // instructions are written, only from this window's own page.
-  const OWN = new Set(["window", "shell", "programs", "runtime/update", "agents"]);
+  // Every ask carries this page's key; the app decides which of them only its own page may make: a wider permission
+  // ("rules", "guardset", "mcp"), an agent's instructions, the update ("runtime/update"), the window's bar ("window").
   // `keepalive`: the request still goes out while the page closes. A Blob body (a picture) goes as it is.
   // `signal`: an AbortSignal that ends the wait (a chat reply's stop button).
-  const api = (path, body, options = {}) =>
-    window.paKit.api(path, body, { ...options, own: OWN.has(path) || path.startsWith("agents/") });
+  const api = (path, body, options = {}) => window.paKit.api(path, body, { ...options, own: true });
 
   // A picture behind the API needs the page's token, which an <img> cannot send: it comes as a blob.
   const picture = (path) =>
@@ -48,21 +48,15 @@
   // A text file attached to a message, the same way.
   const attachedText = (path) => file(path, "text");
 
-  // Remembered in this browser only: a lost value costs a dot or an open sidebar, nothing more.
-  function stored(key) {
-    try {
-      return localStorage.getItem(key) || "";
-    } catch {
-      return "";
-    }
-  }
-  function store(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // Storage refused: it holds for this page only.
-    }
-  }
+  // How the page was left, kept by the app (panels/appsettings.py), as the window keeps no storage past its close:
+  // `was` is that once the app has told it, `keep` writes what changed. One not kept costs a dot or an open sidebar.
+  let wasKnown;
+  window.paKept = {
+    was: new Promise((done) => (wasKnown = done)),
+    keep: (change) => api("page", change, { keepalive: true }).catch(() => {}),
+  };
+  const { keep } = window.paKept;
+  const keepRead = debounce(() => keep({ read }), 1000);
 
   let state = null;
   let frame = { frameless: false, maximized: false, figure: "", goto: "" };
@@ -79,7 +73,7 @@
   // The agents of theirs, each with the id of its own chat once it was opened (engine/agentchats.py).
   let agents = [];
   let listed = false;
-  let read = Number(stored("mibo-main-read")) || 0;
+  let read = 0;
   const say = (key) => paI18n.t(`app.${key}`);
 
   const faces = window.paFaces({ picture, state: () => state, windowFigure: () => frame.figure });
@@ -167,7 +161,7 @@
     seen(id, seq) {
       if (id !== MAIN || seq <= read) return;
       read = seq;
-      store("mibo-main-read", String(read));
+      keepRead();
       renderSide();
     },
     changed(id, title) {
@@ -296,6 +290,7 @@
   let doingLine = "";
   function nowWords() {
     if (doingLine) return doingLine;
+    if (main.asking) return paI18n.t("petline.asked");
     if (!now) return lastLine;
     const words = paI18n.words("app").now;
     return now.state === "answering" ? words.answering : words.home;
@@ -440,7 +435,7 @@
 
   // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of icons;
   // opening it from there lays the whole sidebar over the page.
-  let collapsed = stored("mibo-side") === "collapsed";
+  let collapsed = false;
   // A page in front leaves the sidebar as it is: only the person folds it.
   const railed = () => NARROW.matches || collapsed;
   function renderSideState() {
@@ -474,19 +469,20 @@
       // Folded by hand on a wide window: opening from the rail unfolds it for good.
       if (!NARROW.matches) {
         collapsed = false;
-        store("mibo-side", "open");
+        keep({ side: "open" });
       }
       closeDrawer();
     } else if (railed() && NARROW.matches) openDrawer();
     else {
       collapsed = !railed();
-      store("mibo-side", collapsed ? "collapsed" : "open");
+      keep({ side: collapsed ? "collapsed" : "open" });
       renderSideState();
     }
   });
   $("side-scrim").addEventListener("click", () => closeDrawer());
   NARROW.addEventListener("change", renderSideState);
   document.addEventListener("keydown", (event) => {
+    if (composing(event)) return;
     if (event.key === "Escape") {
       if (sideChats.menuOpen()) sideChats.closeMenu(true);
       else if (sideAgents.open()) sideAgents.close(true);
@@ -494,7 +490,7 @@
       return;
     }
     // A key typed while nothing takes text goes into the open chat's box, as chat apps have it.
-    const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing;
+    const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
     const field = event.target.closest?.("input, textarea, select, [contenteditable]");
     if (typed && !field && !sideChats.menuOpen() && !sideAgents.open() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
       views.get(current.chat)?.focus();
@@ -639,6 +635,10 @@
     } catch {
       // The pages say for themselves what they cannot reach.
     }
+    const was = state?.page || {};
+    read = Math.max(read, was.read || 0);
+    collapsed = was.side === "collapsed";
+    wasKnown(was);
     // Back where a change of language left it.
     waiting = sessionStorage.getItem("mibo-goto") || waiting;
     sessionStorage.removeItem("mibo-goto");

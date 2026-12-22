@@ -261,6 +261,8 @@ def mount(app, workspace, body) -> None:
                                  timeout=CHECK_S)
         except Exception:
             return {"ok": False, "error": "model_unreachable"}
+        if probe.ok:
+            workspace.model_answered()
         # The codes the save gives for the same answers.
         return {"ok": True, "error": ""} if probe.ok else {"ok": False, "error": probe_error(probe)}
 

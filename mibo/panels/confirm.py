@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo.panels.page import WINDOW_HEADER
+from mibo.panels.page import error_response, own_page
 from mibo.safety.cardwait import asking
 
 
@@ -16,9 +16,8 @@ def mount(app, workspace, body) -> None:
         allow" reply of a question that offers it. -> {"ok", "yes", "seq"}: their message joins the chat as number
         `seq`. A message not read as a yes (safety/answered.py) is a no for that step, and the page then sends it on with
         `answering` = seq, to be answered as the ordinary message it is (workspace.chat)."""
-        window = getattr(app.state, "window", None)
-        if window is not None and not window.is_own_page(request.headers.get(WINDOW_HEADER, "")):
-            return JSONResponse({"error": "local_only"}, status_code=403)
+        if not own_page(request):
+            return error_response("local_only", 403)
         payload = await body(request)
         ident, text, choice = payload.get("id"), payload.get("text"), payload.get("choice")
         if not isinstance(ident, str) or (choice not in ("yes", "no", "always") if "choice" in payload

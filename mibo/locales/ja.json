@@ -556,6 +556,8 @@
     "queuedFiles": "添付 {n} 件",
     "sendNow": "今すぐ送信",
     "unqueue": "削除",
+    "waitsFor": "「{name}」の完了を待っています",
+    "stopOther": "「{name}」を停止",
     "loadFailed": "チャットを読み込めませんでした。しばらくしてからもう一度お試しください。",
     "reload": "再試行",
     "today": "今日",

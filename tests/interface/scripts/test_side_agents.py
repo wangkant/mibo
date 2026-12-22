@@ -6,13 +6,16 @@ helper the model kept on their yes is listed the same way."""
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 import pytest
-from harness.model import say
+from harness.folders import Profile
+from harness.model import call, reading, say
 from harness.page import measured
 
 from mibo.engine import agentchats, kepthelpers
+from mibo.safety.acting import Modes
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
@@ -245,3 +248,37 @@ def test_a_helper_the_model_kept_before_helpers_had_ids_is_listed_and_opens_its_
     assert (listed["name"], listed["readsOnly"], bool(listed["chat"])) == ("查机票", True, True)
     assert listed["id"] == kepthelpers.load(folder)["kept"][0]["id"]
     assert page.errors == []
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["agent", "plain"])
+def test_a_question_waiting_in_another_chat_is_said_on_its_row_which_opens_it(app, model, browser, tmp_path, monkeypatch,
+                                                                              own):
+    person = Profile(tmp_path / "profile", monkeypatch)
+    Modes(app.workspace.desktop).set("off")
+    if own:
+        chat = app.post("/api/agents/chat", {"id": _make(app, "Sorter")}).json()["chat"]["id"]
+        app.workspace.agent_runs[app.get("/api/agents").json()["agents"][0]["id"]] = "running"
+    else:
+        chat = app.post("/api/chats").json()["id"]
+    page = _page(browser, app)
+    p = page.page
+    model.script(call("list_files", path=str(person.root / "Desktop")), say("Two files."))
+    threading.Thread(target=lambda: app.post("/api/chat", {"text": "Look at my desktop", "chat": chat,
+                                                           "attachments": []}), daemon=True).start()
+    row = p.locator("#side-chats .side-chat[data-run='asking']")
+    for _ in range(200):
+        p.evaluate("window.paChats()")
+        page.settle(quiet_ms=50)
+        if row.count():
+            break
+    state = row.locator(".side-agent-state")
+    assert state.inner_text() == i18n.t("petline.asked", "en") and state.get_attribute("aria-live") == "polite"
+    row.locator(".side-chat-open").click()
+    p.locator(".chat-messages:visible .line[data-ask]").wait_for()
+    (question,) = [m for m in app.get(f"/api/chat/history?chat={chat}").json()["messages"] if m.get("ask")]
+    model.script(reading(True), purpose="answer")
+    assert app.post("/api/confirm", {"id": question["ask"]["id"], "text": "OK"}, own_page=True).json()["yes"]
+    p.evaluate("window.paChats()")
+    row.wait_for(state="detached")
+    p.get_by_text("Two files.").wait_for()
+    assert page.errors == [] and page.missing_words("en") == []

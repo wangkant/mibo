@@ -25,6 +25,7 @@ from mibo.engine.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, me
 from mibo.feed import life, recommend, suggest, taste
 from mibo.feed.chatfinds import ChatFinds
 from mibo.model import abilities, turns
+from mibo.model.endpoints import chat_completions_url
 from mibo.model.llm import ProviderError
 from mibo.model.turns import TURN_CHOICES
 from mibo.recall import person, tooltrace
@@ -64,6 +65,18 @@ class AppFault(RuntimeError):
 
 class Unanswered(RuntimeError):
     """The model gave no answer to a turn."""
+
+
+class InLine:
+    """A message of the person's waiting for the turn under way to end: its chat, the page's own mark of it, the wait
+    for the lock that a stop cancels, and why it was stopped, "" while it waits."""
+
+    def __init__(self, room: PageChat, mark: str, turn: asyncio.Task) -> None:
+        self.room, self.mark, self.turn, self.why = room, mark, turn, ""
+
+    def stop(self, why: str) -> None:
+        self.why = why
+        self.turn.cancel()
 
 
 # What the model's service said was wrong (endpoints.model_problem, abilities.note_problem), as the chat names it.
@@ -213,6 +226,11 @@ class Workspace(ChatFinds):
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
         self._replying: tuple | None = None
+        # The person's messages waiting for the lock, the first sent first. Nothing of them is in a chat yet: a message
+        # there reads as what the person asked of the turn under way (acting.asked).
+        self._waiting: list[InLine] = []
+        # The page's own mark of the message whose turn it is, "" for any other turn: what a stop of that message names.
+        self._mark = ""
         # When the reply under way began, or the last one ended (time.time(), as the status file's own times
         # are): a step written since the reply under way began is that reply's, however long it has run
         # (`history`).
@@ -352,8 +370,23 @@ class Workspace(ChatFinds):
                                  admin_name=old.get("ADMIN_NAME", ""),
                                  admin_relationship=old.get("ADMIN_RELATIONSHIP", ""))
             self.character.reload()
+            self.model_answered()
             self.figure_changed()
             return self.summary()
+
+    def model_answered(self) -> None:
+        """A probe of the saved model was answered: what its failed calls left is over."""
+        abilities.answered(self.runtime(), *self._model_in_use())
+        self.character.model_answered()
+
+    def model_problem(self) -> str:
+        """What the saved model's last failed call was answered with, "" once it has answered since."""
+        return abilities.problem_now(self.runtime(), *self._model_in_use())
+
+    def _model_in_use(self) -> tuple[str, str]:
+        values = self.config()
+        base = values.get("LLM_BASE_URL", "").strip()
+        return chat_completions_url(base) if base else "", values.get("LLM_MODEL", "").strip()
 
     def persona(self) -> dict:
         """The persona the agent runs on: persona.txt, else the first shipped
@@ -396,7 +429,9 @@ class Workspace(ChatFinds):
 
     # -- the chats
 
-    def history(self, after: int | None = None, chat: str = MAIN_CHAT) -> dict:
+    def history(self, after: int | None = None, chat: str = MAIN_CHAT, mark: str = "") -> dict:
+        """The chat as the page shows it (PageChat.view), with the step of a reply on its way; `mark`: the page's own of
+        the message it waits on, told to wait for its turn while it does."""
         room = self.room(chat)
         view = room.view(after)
         # While a reply is on its way: the step it is on (lookups.ChatLookups.doing).
@@ -433,7 +468,61 @@ class Workspace(ChatFinds):
             if doing.get("conversation") == room.conversation and doing.get("browser"):
                 # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
                 view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
+        if mark and any(one.mark == mark for one in self._waiting):
+            view["waiting"] = self._holder()
         return view
+
+    def _holder(self) -> dict:
+        """The turn a waiting message waits for: {"chat": its chat, "name": the agent's or the chat's, "turn": what a
+        stop of that turn alone names (stop_chat)}; a scheduled run has no chat of its own and is named by its task.
+        {} while no turn holds the chats (one being compacted or cleared)."""
+        if self._replying is not None:
+            room, said, _ = self._replying
+            agent = agentchats.of(self.helpers_folder(), room.conversation)
+            return {"chat": room.id, "name": agent["name"] if agent else room.title, "turn": str(said["seq"])}
+        if self.schedule is not None and self.schedule.running:
+            return {"chat": "", "name": self.schedule.title, "turn": self.schedule.running}
+        return {}
+
+    @contextlib.asynccontextmanager
+    async def _turn(self, room: PageChat, theirs: bool, mark: str = "", answering: int | None = None):
+        """The chats' lock, held for one message in `room`. One of the person's (`theirs`) waits where a stop finds it,
+        and goes ahead of an agent's assignment still queued. ValueError with why once it is stopped: nothing is held,
+        and nothing kept of it but that on a "no" the chat already holds (`answering`)."""
+        if theirs:
+            why = await self._in_line(room, mark)
+            if why and answering is not None:
+                self._unanswered(self._take_answer(room, answering), why, room)
+            if why:
+                raise ValueError(why)
+        else:
+            await self._chat_lock.acquire()
+            while self._waiting:
+                self._chat_lock.release()
+                await asyncio.sleep(0)
+                await self._chat_lock.acquire()
+        self._mark = mark
+        try:
+            yield
+        finally:
+            self._mark = ""
+            self._chat_lock.release()
+
+    async def _in_line(self, room: PageChat, mark: str) -> str:
+        """Waits for the chats' lock: "" once it is held, else why the message was stopped."""
+        waiting = InLine(room, mark, asyncio.ensure_future(self._chat_lock.acquire()))
+        self._waiting.append(waiting)
+        try:
+            await asyncio.wait({waiting.turn})
+        except asyncio.CancelledError:
+            waiting.stop("stopped")
+            raise
+        finally:
+            self._waiting.remove(waiting)
+            # Stopped as the lock was already its own.
+            if waiting.why and waiting.turn.done() and not waiting.turn.cancelled():
+                self._chat_lock.release()
+        return waiting.why
 
     async def suggest(self, chat: str) -> dict:
         """{"text": the message the person would likely send next in chat `chat`} (feed/suggest.py), asked by the page once
@@ -483,15 +572,25 @@ class Workspace(ChatFinds):
         main = self._main
         agents = self.list_agents()
         own = {agent["chat"] for agent in agents}
+        asking = self._asking_chats()
         listed = sorted((c for c in self._chats.values() if c.id not in own),
                         key=lambda c: datetime.fromisoformat(c.at), reverse=True)
         return {"main": {"id": MAIN_CHAT, "name": self.config().get("PERSONA_NAME", "").strip(),
-                         "last": main.history[-1]["seq"] if main.history else 0},
-                "chats": [chat.listed() for chat in listed], "agents": agents}
+                         "last": main.history[-1]["seq"] if main.history else 0,
+                         **({"asking": True} if MAIN_CHAT in asking else {})},
+                "chats": [{**chat.listed(), **({"asking": True} if chat.id in asking else {})} for chat in listed],
+                "agents": agents}
+
+    def _asking_chats(self) -> set[str]:
+        """The chats where a question waits for the person's answer."""
+        return {room.id for room, entry in self._asked.values() if entry["ask"]["state"] == "waiting"}
 
     def list_agents(self) -> list[dict]:
         agents = agentchats.listed(self.helpers_folder(), self._chats.values())
+        asking = self._asking_chats()
         for agent in agents:
+            if agent["chat"] in asking:
+                agent["asking"] = True
             if state := self.agent_runs.get(agent["id"]):
                 agent["runState"] = state
                 if self.agent_pending(agent["id"]) and (job := self._assignments.get(agent["id"])):
@@ -510,7 +609,7 @@ class Workspace(ChatFinds):
         async def work():
             state = "failed"
             try:
-                # The page has a single reply/approval slot. Wait for it without blocking the calling turn.
+                # The page has a single reply/approval slot, waited for in `chat` without blocking the calling turn.
                 room = await self.agent_chat(ident)
                 result = await self.chat(assignment, chat=room["id"], approved_agent=record)
                 if result.get("stopped"):
@@ -555,52 +654,57 @@ class Workspace(ChatFinds):
         return False
 
     async def new_chat(self, private: bool = False) -> dict:
-        """A new plain chat, or with `private` a “Temporary chat”; one of that kind not written in yet is given again."""
-        async with self._chat_lock:
-            blank = next((c for c in self._chats.values() if not c.history and c.private == private
-                          and not channels.agent_of(c.conversation)), None)
-            if blank is not None:
-                return blank.listed()
-            ident = secrets.token_hex(8)
-            chat = PageChat(self.db, ident)
-            if private:
-                chat.conversation = channels.PRIVATE_CHAT + secrets.token_hex(12)
-            chat.at = now_iso()
-            self._chats[ident] = chat
-            self._save_chat(chat)
-            return chat.listed()
+        """A new plain chat, or with `private` a “Temporary chat”; one of that kind not written in yet is given again.
+        Nothing is awaited here, so it needs no turn of its own while a reply is under way; nor do the two below."""
+        blank = next((c for c in self._chats.values() if not c.history and c.private == private
+                      and not channels.agent_of(c.conversation)
+                      and not any(one.room is c for one in self._waiting)), None)
+        if blank is not None:
+            return blank.listed()
+        ident = secrets.token_hex(8)
+        chat = PageChat(self.db, ident)
+        if private:
+            chat.conversation = channels.PRIVATE_CHAT + secrets.token_hex(12)
+        chat.at = now_iso()
+        self._chats[ident] = chat
+        self._save_chat(chat)
+        return chat.listed()
 
     async def agent_chat(self, ident: str) -> dict:
         """The own chat of the agent `ident` (engine/agentchats.py), made the first time it is opened."""
-        async with self._chat_lock:
-            if not kepthelpers.by_id(self.helpers_folder(), ident):
-                raise ValueError("agent_gone")
-            chat = next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident), None)
-            if chat is None:
-                chat = PageChat(self.db, secrets.token_hex(8))
-                chat.conversation = channels.AGENT_CHAT + ident
-                chat.at = now_iso()
-                self._chats[chat.id] = chat
-                self._save_chat(chat)
-            return chat.listed()
+        if not kepthelpers.by_id(self.helpers_folder(), ident):
+            raise ValueError("agent_gone")
+        chat = next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident), None)
+        if chat is None:
+            chat = PageChat(self.db, secrets.token_hex(8))
+            chat.conversation = channels.AGENT_CHAT + ident
+            chat.at = now_iso()
+            self._chats[chat.id] = chat
+            self._save_chat(chat)
+        return chat.listed()
 
     async def rename_chat(self, payload: dict) -> dict:
         title = " ".join(str(payload.get("title") or "").split())
         if not title or len(title) > TITLE_MAX:
             raise ValueError("invalid_title")
-        async with self._chat_lock:
-            chat = self.room(payload.get("id"))
-            if chat is self._main:
-                raise ValueError("invalid_chat")
-            chat.title = title
-            self._save_chat(chat)
+        chat = self.room(payload.get("id"))
+        if chat is self._main:
+            raise ValueError("invalid_chat")
+        chat.title = title
+        self._save_chat(chat)
         return {"ok": True}
 
     async def delete_chat(self, payload: dict) -> dict:
+        """The chat and all that was kept of it; a message there still waiting for its turn goes with it, not carried out."""
+        chat = self.room(payload.get("id"))
+        if chat is self._main:
+            raise ValueError("invalid_chat")
+        for one in self._waiting:
+            if one.room is chat:
+                one.stop("stopped")
         async with self._chat_lock:
-            chat = self.room(payload.get("id"))
-            if chat is self._main:
-                raise ValueError("invalid_chat")
+            # Another page may have deleted it meanwhile.
+            chat = self.room(chat.id)
             del self._chats[chat.id]
             self.media.prune(chat.delete())
             given.kept(self.desktop).forget(chat.conversation)
@@ -686,19 +790,47 @@ class Workspace(ChatFinds):
             chat.append(entries)
             self._save_chat(chat)
 
-    async def stop_chat(self, chat: str = MAIN_CHAT, why: str = "stopped") -> dict:
+    async def stop_chat(self, chat: str = MAIN_CHAT, why: str = "stopped", mark: str = "", turn: str = "") -> dict:
         """The stop button, or the page done waiting (`why` "timeout"): the reply
         under way in `chat` is cancelled, and the message it was answering is
         kept, marked, to send again. Answers once the reply has ended, so the
-        page then reads the message as kept. A press that arrives before its message's reply has begun waits
-        for it (STOP_AWAITS_S)."""
+        page then reads the message as kept. The message the page marked `mark`, still waiting for its turn, never gets
+        one, and the chat keeps nothing of it. A press that arrives before its message is held for it (STOP_AWAITS_S).
+        `turn` (`_holder`): that turn alone, from the waiting row of another message."""
+        why = why if why in ("stopped", "timeout") else "stopped"
+        if turn:
+            holder = self._holder()
+            if (holder.get("chat"), holder.get("turn")) != (chat, turn):
+                return {"stopped": False}
+            return await (self._stop_reply(why) if chat else self._stop_run(turn))
+        room = self.room(chat)
         waited = time.monotonic() + STOP_AWAITS_S
-        while self._replying is None and time.monotonic() < waited:
+        while True:
+            # Another page's reply in the same chat is not this message's.
+            replying = self._replying is not None and self._replying[0] is room and (not mark or mark == self._mark)
+            waiting = [one for one in self._waiting if one.room is room
+                       and (one.mark == mark if mark else not replying)]
+            if waiting or replying or time.monotonic() > waited:
+                break
             await asyncio.sleep(0.05)
-        if self._replying is None or self._replying[0] is not self.room(chat):
-            return {"stopped": False}
+        for one in waiting:
+            one.stop(why)
+        if waiting or not replying:
+            return {"stopped": bool(waiting)}
+        return await self._stop_reply(why)
+
+    async def _stop_run(self, ident: str) -> dict:
+        """The scheduled run `ident` under way is stopped as a reply is, once it has reached its model call."""
+        while self.schedule.running == ident:
+            if self.character.stop(self._main.conversation):
+                return {"stopped": True}
+            await asyncio.sleep(0.05)
+        return {"stopped": False}
+
+    async def _stop_reply(self, why: str) -> dict:
+        """The reply under way cancelled, and its end awaited."""
         room, said, ended = self._replying
-        said["stopping"] = why if why in ("stopped", "timeout") else "stopped"
+        said["stopping"] = why
 
         def stop() -> bool:
             if said["stopping"] == "timeout":
@@ -740,7 +872,9 @@ class Workspace(ChatFinds):
                         text = now["text"]
                         event = json.dumps({**more, "s": now["s"], "going": now["going"]}, ensure_ascii=False)
                         yield f"data: {event}\n\n"
-                elif seen or (time.monotonic() > waited and not self._chat_lock.locked()):
+                elif seen or self._replying is not None or (time.monotonic() > waited and not self._chat_lock.locked()):
+                    # Another chat's reply is under way: the page asks again once this one's turn has come, as a
+                    # stream held open meanwhile takes one of the few connections a browser gives the app.
                     return
                 await asyncio.sleep(THINKING_EVERY_S)
         return events()
@@ -791,10 +925,11 @@ class Workspace(ChatFinds):
     async def chat(self, text: str, after: int | None = None, retry: int | None = None,
                    chat: str = MAIN_CHAT, reply_to: str = "", attachments: list | None = None,
                    choices: list | None = None, answering: int | None = None,
-                   approved_agent: dict | None = None) -> dict:
+                   approved_agent: dict | None = None, mark: str = "") -> dict:
         """Send `text` in one chat; returns the reply and every message since `after`. `retry` resends an unanswered
         message; with `answering`, that "no" message's own words are answered and `text` is unread. ValueError
-        "key_required" with no key, "generic" when empty, "invalid_message" past 8000 characters."""
+        "key_required" with no key, "generic" when empty, "invalid_message" past 8000 characters, "stopped" when it
+        was stopped before its turn came (`mark`, stop_chat)."""
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not self.config().get("LLM_API_KEY"):
             raise ValueError("key_required")
@@ -803,11 +938,11 @@ class Workspace(ChatFinds):
         if len(text) > 8000:
             raise ValueError("invalid_message")
         taken = read_attachments(attachments or [])
-        began = time.monotonic()
-        asked_at = time.time()
         # A suggestion still being guessed there is for the chat before this message.
         self.stop_suggesting(chat)
-        async with self._chat_lock:
+        async with self._turn(self.room(chat), approved_agent is None, mark, answering):
+            began = time.monotonic()
+            asked_at = time.time()
             room = self.room(chat)
             if approved_agent is not None:
                 ident = channels.agent_of(room.conversation)

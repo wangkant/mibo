@@ -10,7 +10,7 @@ window.paModelBar = (() => {
   const POLL_MS = 2500;
   // The usage is read again after a reply at most this often.
   const USAGE_EVERY_MS = 60000;
-  const { el, svg, fill, placeAbove } = window.paKit;
+  const { el, svg, fill, placeAbove, composing } = window.paKit;
   const I = {
     down: window.paKit.I.down,
     check: window.paKit.I.seen,
@@ -301,6 +301,7 @@ window.paModelBar = (() => {
           paintList();
         });
         input.addEventListener("keydown", (event) => {
+          if (composing(event)) return;
           if (event.key === "ArrowDown") {
             event.preventDefault();
             list.querySelector(".mb-item")?.focus();
@@ -420,6 +421,7 @@ window.paModelBar = (() => {
       }
     });
     menu.addEventListener("keydown", (event) => {
+      if (composing(event)) return;
       const list = items();
       const at = list.indexOf(document.activeElement);
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -432,7 +434,7 @@ window.paModelBar = (() => {
       if (open && !wrap.contains(event.target)) close();
     };
     const keys = (event) => {
-      if (event.key === "Escape" && open) {
+      if (event.key === "Escape" && open && !composing(event)) {
         event.stopPropagation();
         if (view !== "main") {
           view = "main";

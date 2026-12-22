@@ -15,7 +15,7 @@
 // step as it happens, a sign-in it waits on, and how it ended (browserun.js), while a step that needs their yes is
 // asked in the chat itself; a border round the page says whose it is.
 (() => {
-  const { I, el, button: press, svg, hostOf, pressHeaders, debounce } = window.paKit;
+  const { I, el, button: press, svg, hostOf, pressHeaders, debounce, composing } = window.paKit;
   const ICONS = {
     back: '<path d="M15 18l-6-6 6-6" />',
     forward: '<path d="M9 18l6-6-6-6" />',
@@ -111,7 +111,7 @@
   });
   address.addEventListener("input", offer);
   address.addEventListener("keydown", (event) => {
-    if (event.isComposing) return;
+    if (composing(event)) return;
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && rows.length) {
       event.preventDefault();
       active = (active + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
@@ -234,7 +234,17 @@
     buttons[name] = node;
     return node;
   }
+  // Whether `part` shows something else than when it was last drawn. window/browser.py tells the whole state at each
+  // step, load and title, and a button drawn again under a press presses nothing.
+  const drawnFor = new Map();
+  function changed(part, ...what) {
+    const key = JSON.stringify([...what, paI18n.lang]);
+    if (drawnFor.get(part) === key) return false;
+    drawnFor.set(part, key);
+    return true;
+  }
   function icon(node, name) {
+    if (!changed(node, name)) return;
     node.replaceChildren(glyph(name));
     node.title = say(name);
     node.setAttribute("aria-label", say(name));
@@ -258,6 +268,7 @@
   // The run while the character works in the page (browserun.js): said in the bar while the chat is out of sight.
   const run = window.paBrowseRun({ pane, post, chatNow: () => chatNow(), beside: setBeside, goOn });
   bar.append(run.pill, button("mute"), button("beside"), button("minimize"), button("close"));
+  buttons.beside.append(glyph("beside"));
   document.getElementById("titlebar").prepend(bar);
   body.append(frame);
   pane.append(body);
@@ -269,9 +280,11 @@
   // The page in the chat's context: a chip in its box, taken out with its cross and put back with the button
   // that stands there then.
   const contextRow = el("div", "browse-context");
+  contextRow.append(el("span"));
   // How much the character may do in the page by itself (safety/acting.py), beside the chip: read again at each step.
   const modeSelect = el("select", "pa-select browse-mode");
   for (const value of ["off", "read", "auto"]) modeSelect.append(new Option("", value));
+  contextRow.append(modeSelect);
   modeSelect.addEventListener("change", () => post("browser/acting", { area: "browser", mode: modeSelect.value }));
   fetch("/api/browser/acting", { headers: pressHeaders(), credentials: "same-origin" })
     .then((response) => response.json())
@@ -280,16 +293,17 @@
     })
     .catch(() => {});
 
-  // The chat beside the page: the person's own choice ("open" / "closed", kept in this browser), what shows now
+  // The chat beside the page: the person's own choice ("open" / "closed", kept by the app), what shows now
   // (null: beside in a window wide enough, out of the way in a narrow one), whether the window is too narrow
   // for both, and whether the page is in the chat's context.
   let choice = "";
-  try {
-    choice = localStorage.getItem("mibo-beside") || "";
-  } catch {
-    // Storage refused: it holds for this page only.
-  }
-  let wanted = choice ? choice === "open" : null;
+  let wanted = null;
+  window.paKept.was.then(({ beside: kept = "" }) => {
+    if (choice || !kept) return;
+    choice = kept;
+    wanted = kept === "open";
+    layout();
+  });
   let narrow = false;
   let beside = false;
   let context = true;
@@ -328,7 +342,7 @@
   // Esc in the app page stops a run (in the page itself, window/browser.py hears it). Ctrl L goes to the address, as in
   // any browser.
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && run.running() && !pane.hidden) post("browser/do", { action: "op_stop" });
+    if (event.key === "Escape" && !composing(event) && run.running() && !pane.hidden) post("browser/do", { action: "op_stop" });
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "l" && !pane.hidden) {
       event.preventDefault();
       address.focus();
@@ -336,10 +350,12 @@
   });
 
   // ---- The chat beside the page
+  // The mode's list, open or not, stays in place as the chip before it changes.
   function drawContext() {
     const form = beside ? chatNow()?.querySelector(".chat-composer") : null;
     if (!form) return contextRow.remove();
     if (contextRow.parentElement !== form) form.prepend(contextRow);
+    if (!changed(contextRow, context, page)) return;
     const modes = say("modes");
     modeSelect.title = modes.title;
     modeSelect.setAttribute("aria-label", modes.title);
@@ -348,9 +364,10 @@
       const add = textButton("browse-context-add", say("contextAdd"), () => {
         context = true;
         drawContext();
+        contextRow.querySelector("button").focus();
       }, say("contextAddTitle"));
       add.prepend(glyph("plus"));
-      return contextRow.replaceChildren(add, modeSelect);
+      return modeSelect.previousElementSibling.replaceWith(add);
     }
     const chip = el("span", "browse-context-chip");
     chip.title = `${say("context")}\n${page.url}`;
@@ -359,11 +376,12 @@
     const out = textButton("browse-context-x", "", () => {
       context = false;
       drawContext();
+      contextRow.querySelector("button").focus();
     }, say("contextOff"));
     out.append(glyph("close"));
     out.setAttribute("aria-label", say("contextOff"));
     chip.append(out);
-    contextRow.replaceChildren(chip, modeSelect);
+    modeSelect.previousElementSibling.replaceWith(chip);
   }
   // Where everything is: the chat beside the page or over it, the chip and the run in its box, the WebView.
   function layout() {
@@ -403,11 +421,7 @@
   function toggleBeside() {
     setBeside(!beside);
     choice = wanted ? "open" : "closed";
-    try {
-      localStorage.setItem("mibo-beside", choice);
-    } catch {
-      // Storage refused: it holds for this page only.
-    }
+    window.paKept.keep({ beside: choice });
   }
   // What a message sent from the chat beside the page carries (chatsend.js): done in the page while it is in the
   // chat's context, going on with the run that waits on the person.
@@ -436,6 +450,7 @@
   let sound = { playing: false, muted: false };
   let kept = null;
   function drawChip() {
+    if (!changed(chip, kept, holding && pane.hidden, page, sound)) return;
     chip.hidden = !(kept || (holding && pane.hidden));
     const shown = kept || page;
     const name = shown.title || (shown.url ? new URL(shown.url).hostname : "");
@@ -446,6 +461,7 @@
   }
   // The speaker, in the bar and on the chip, while the page plays sound or is muted.
   function drawSound() {
+    if (!changed(buttons.mute, sound)) return;
     for (const node of [buttons.mute, chipMute]) {
       node.replaceChildren(glyph(sound.muted ? "muted" : "sound"));
       node.title = say(sound.muted ? "unmute" : "mute");
@@ -485,7 +501,6 @@
 
   function words() {
     for (const name of ["back", "forward", "minimize", "close"]) icon(buttons[name], name);
-    buttons.beside.replaceChildren(glyph("beside"));
     drawPrivate(pane.classList.contains("private"));
     icon(buttons.reload, pane.classList.contains("loading") ? "stop" : "reload");
     address.setAttribute("aria-label", say("address"));

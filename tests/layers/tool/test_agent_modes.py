@@ -5,7 +5,7 @@ import asyncio
 import threading
 from contextlib import contextmanager
 
-from harness.model import call, hang, say
+from harness.model import call, hang, held, reading, say
 from harness.wait import until
 
 from mibo.engine import catalog, kepthelpers
@@ -165,3 +165,32 @@ async def test_no_launch_from_helpers_private_chats_or_untrusted_material(tmp_pa
         reply = await kepthelpers.use(Agent(), {"name": "A", "action": "launch", "task": "B", "assignment": "C"}, job)
         assert reply.startswith("Error: launch only")
     assert not kepthelpers.load(tmp_path)["kept"]
+
+
+def test_a_message_of_the_persons_goes_ahead_of_an_agent_still_queued(app):
+    gate, answers = threading.Event(), {}
+
+    def send(text: str, chat: str) -> threading.Thread:
+        worker = threading.Thread(target=lambda: answers.update({text: app.post(
+            "/api/chat", {"text": text, "chat": chat, "attachments": [], "mark": "sent"}).json()}), daemon=True)
+        worker.start()
+        return worker
+    app.model.script(_launch(), held(gate, say("Queued.")))
+    app.model.script(reading(True), purpose="answer")
+    caller = send("Start a separate review.", "main")
+    card = until(lambda: app.get("/api/person/card").json()["card"], 20, 0.05, "the launch's question")
+    assert app.post("/api/confirm", {"id": card["id"], "text": "OK"}, own_page=True).json()["yes"]
+    until(lambda: len(app.model.asked()) == 2, 20, 0.05, "the caller's last round")
+    assert app.get("/api/agents").json()["agents"][0]["runState"] == "queued"
+    side = app.post("/api/chats").json()["id"]
+    app.model.script(say("Hello to you."), say("Independent report."))
+    hello = send("Hello?", side)
+    until(lambda: app.get(f"/api/chat/history?chat={side}&mark=sent").json().get("waiting"), 10, 0.02, "the message in line")
+    gate.set()
+    caller.join(30)
+    hello.join(30)
+    assert answers["Hello?"]["reply"] == "Hello to you."
+    agent = until(lambda: (a := app.get("/api/agents").json()["agents"][0]).get("runState") == "finished" and a, 10,
+                  0.05, "the agent's run")
+    said = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
+    assert [m["text"] for m in said] == ["Review item A.", "Independent report."]

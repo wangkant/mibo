@@ -42,6 +42,19 @@ It is kept in English; the README describes the app in all ten interface languag
   carries no thinking setting; the page had shown the model as unreachable.
 - Short calls beside the chat (the reviewer, remarks, the profile) no longer send again a setting the service is
   already known to refuse, which cost a refused request each time.
+- In the app's own window, Settings accepts a permission rule that allows more, a wider choice for a connector's tool, and the change from full protection back to the level the model gives; it had answered that these can be set only in the app window.
+- An approval request can be answered in the small chat beside the desktop pet, and an answer that does not reach Mibo is said so with the request still waiting.
+- Opening a long chat no longer holds up sending: the pages and icons of its links are read as they come near the view, two at a time, and a page that could not be read is tried again after a day.
+- A key being typed for a connector is no longer cleared while another connector starts or retries.
+- On macOS, Enter that picks a word in an input method no longer sends the message, adds the rule or renames the chat, and Esc in one no longer stops a reply.
+- **Stop**, **Take over** and the tabs of the browser work when pressed at the moment the page changes.
+- Settings › Model shows why replies fail, with what to do about it, instead of **Connected** left from an earlier test.
+- **Stop** on a message that waits for another chat really stops it; before, it was carried out later, and twice when sent again. The waiting row says which agent, chat or scheduled task it waits for and can stop that one.
+- A new, opened or renamed chat no longer waits for a reply elsewhere to end, and a message you send goes ahead of agents still queued.
+- The sidebar shows which chat or agent waits for your answer.
+- The end of a reply no longer takes the keyboard from the field you are typing in. After **Stop**, the message box gets back the files, the quote and the choices with the words.
+- A long text pasted into the message box is attached as a file, and a message that is too long is refused before it is sent, with its words kept.
+- What was read in the main chat, the collapsed sidebar and the chat closed beside a web page are kept when Mibo restarts.
 - "Changes in this reply", its undo and the cards of files a reply made no longer go missing for the rare turn
   whose internal name read like a card number and was masked with the rest of the chat.
 - The page shown after signing in to a connector is now styled; it linked stylesheets the app does not serve.

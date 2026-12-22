@@ -34,6 +34,8 @@ window.paBrowseTabs = ({ pane, bar, field, post }) => {
   bar.append(strip);
   let tabs = [];
   let front = 0;
+  // What the tabs were drawn for: one drawn again under a press presses nothing.
+  let drawn = "";
 
   function tabNode(tab) {
     const node = el("div", "browse-tab");
@@ -60,6 +62,9 @@ window.paBrowseTabs = ({ pane, bar, field, post }) => {
     return node;
   }
   function draw() {
+    const key = JSON.stringify([tabs, front, paI18n.lang]);
+    if (key === drawn) return;
+    drawn = key;
     strip.setAttribute("aria-label", say("tabs"));
     const at = Math.max(0, tabs.findIndex((tab) => tab.id === front));
     before.replaceChildren(...tabs.slice(0, at).map(tabNode));

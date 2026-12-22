@@ -186,7 +186,7 @@ window.paBrowseMenu = ({ pane, bar, stage, post, place, page, beside, chat, hide
   }
 
   return (state) => {
-    more.replaceChildren(glyph("more"));
+    if (!more.firstChild) more.append(glyph("more"));
     more.title = say("more");
     more.setAttribute("aria-label", say("more"));
     if ("zoom" in state) zoom = state.zoom;

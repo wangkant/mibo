@@ -87,3 +87,18 @@ async def test_a_link_card_takes_its_title_and_summary_from_the_page_in_its_char
     card = await Links(tmp_path).preview(url)
     assert card["title"] == "潮汐池的清晨·海岸日报"
     assert card["description"] == "志愿者带领中学生记录潮汐池里的十九种生物。"
+
+
+async def test_a_page_that_could_not_be_read_is_left_for_a_day_before_it_is_tried_again(tmp_path, monkeypatch) -> None:
+    now, tried = [1_000_000.0], []
+
+    async def nothing(self, url, limit, types):
+        tried.append(url)
+
+    monkeypatch.setattr(Links, "_fetch", nothing)
+    monkeypatch.setattr("mibo.panels.links.time.time", lambda: now[0])
+    links, url = Links(tmp_path), "https://shore.example/tides"
+    for wait, times in ((0, 1), (3 * 3600, 1), (22 * 3600, 2)):
+        now[0] += wait
+        assert (await links.preview(url))["ok"] is False
+        assert tried.count(url) == times, wait

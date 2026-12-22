@@ -578,6 +578,8 @@
     "queuedFiles": "Anexos: {n}",
     "sendNow": "Enviar agora",
     "unqueue": "Remover",
+    "waitsFor": "Aguardando “{name}” terminar",
+    "stopOther": "Parar “{name}”",
     "loadFailed": "Não foi possível carregar a conversa. Tente novamente em instantes.",
     "reload": "Tentar novamente",
     "today": "Hoje",

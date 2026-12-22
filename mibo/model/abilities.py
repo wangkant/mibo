@@ -204,14 +204,14 @@ def note_learned(caller, url: str, model: str, **found) -> None:
         logger.debug("[Agent] measure not kept: %s", e)
 
 
-def note_problem(caller, kind: str, url: str) -> None:
-    """The class of a failed call (endpoints.PROBLEMS), for the page to name in the chat."""
+def note_problem(caller, kind: str, url: str, model: str = "") -> None:
+    """The class of a failed call (endpoints.PROBLEMS), for the page to name in the chat and in Settings."""
     runtime = runtime_of(caller)
     if runtime is None:
         return
     try:
         _change(runtime, lambda data: data.__setitem__(
-            "problem", {"kind": kind, "url": url, "at": time.time()}))
+            "problem", {"kind": kind, "url": url, "model": model, "at": time.time()}))
     except OSError as e:
         logger.debug("[Agent] problem not kept: %s", e)
 
@@ -220,6 +220,42 @@ def problem_since(runtime, since: float) -> str:
     seen = _read(runtime).get("problem") or {}
     at = seen.get("at") if isinstance(seen.get("at"), (int, float)) else 0
     return str(seen.get("kind") or "") if at >= since and time.time() - at < PROBLEM_FRESH_S else ""
+
+
+def _standing(data: dict, url: str, model: str) -> dict:
+    """The last problem, while it says something of the model `model` at `url` and nothing was answered since; else {}.
+    The key, the account and its limit are the service's; a model it does not offer is that model's alone."""
+    seen = data.get("problem") or {}
+    theirs = seen.get("url") == url and (seen.get("kind") != "not_found" or seen.get("model") == model)
+    return seen if theirs and not seen.get("answered") else {}
+
+
+def answered(runtime, url: str, model: str) -> None:
+    """The service answered as `model`: what was held against it before is over (problem_now, modelbar._view)."""
+    if runtime is None:
+        return
+
+    def held(data: dict) -> list[dict]:
+        """The problem that stands, and a check of the model that got no answer."""
+        rec = (data.get("models") or {}).get(key_of(url, model)) or {}
+        return [one for one in (_standing(data, url, model), rec if rec.get("error") else {})
+                if one and not one.get("answered")]
+
+    if not held(_read(runtime)):
+        return
+
+    def edit(data):
+        for one in held(data):
+            one["answered"] = time.time()
+    try:
+        _change(runtime, edit)
+    except OSError as e:
+        logger.debug("[Agent] answer not kept: %s", e)
+
+
+def problem_now(runtime, url: str, model: str) -> str:
+    """The class of the last failed call of the model in use, "" once the service has answered since."""
+    return str(_standing(_read(runtime), url, model).get("kind") or "")
 
 
 def reasoning_of(message: dict) -> str:

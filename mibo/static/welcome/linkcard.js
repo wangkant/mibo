@@ -14,8 +14,45 @@ window.paLinks = (() => {
   const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
   const MARK = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
   const MOST = 6;
+  // How many pages and icons are asked for at once: the browser keeps six connections to the app, and a message, a
+  // stop and the chat's own looks need theirs (each page may take links.FETCH_S).
+  const AT_ONCE = 2;
   const previews = new Map();
   const icons = new Map();
+
+  let asking = 0;
+  const queue = [];
+  function next() {
+    if (asking >= AT_ONCE || !queue.length) return;
+    asking += 1;
+    queue.shift()().finally(() => {
+      asking -= 1;
+      next();
+    });
+  }
+  // `api(path)` once its turn comes.
+  function inTurn(api, path) {
+    return new Promise((done, fail) => {
+      queue.push(() => api(path).then(done, fail));
+      next();
+    });
+  }
+  // Called once each node comes within a screen's edge of the view: a long chat is drawn whole, and only what is read
+  // of it asks. scrollMargin is the same edge inside the chat's own scroller (Chromium 120).
+  const NEAR = "300px";
+  const nears = new WeakMap();
+  const watch = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      watch.unobserve(target);
+      nears.get(target)();
+    }
+  }, { rootMargin: NEAR, scrollMargin: NEAR });
+  // At once where the answer is already kept, so a chat drawn again shows what it did.
+  const near = (node, kept) => (kept ? Promise.resolve() : new Promise((done) => {
+    nears.set(node, done);
+    watch.observe(node);
+  }));
 
   const clean = (url) => url.replace(/[.,;:!?)\]]+$/, "");
   // The address without its scheme, for a page that could not be read.
@@ -55,7 +92,7 @@ ${what}`;
   function preview(url, opts) {
     const key = keyOf(opts, url);
     if (!previews.has(key)) {
-      const asked = opts.api(`link/preview?url=${encodeURIComponent(url)}&chat=${encodeURIComponent(opts.chat)}`)
+      const asked = inTurn(opts.api, `link/preview?url=${encodeURIComponent(url)}&chat=${encodeURIComponent(opts.chat)}`)
         .catch(() => ({ url, ok: false }));
       previews.set(key, asked);
       // One that failed to arrive, or one not given yet (their message on its way to the chat), is asked again next
@@ -69,7 +106,7 @@ ${what}`;
     if (!host || !opts?.api) return Promise.resolve("");
     const key = keyOf(opts, host);
     if (!icons.has(key)) {
-      const asked = opts.api(`link/icon?host=${encodeURIComponent(host)}&chat=${encodeURIComponent(opts.chat)}`);
+      const asked = inTurn(opts.api, `link/icon?host=${encodeURIComponent(host)}&chat=${encodeURIComponent(opts.chat)}`);
       icons.set(key, asked.then((value) => (value.icon ? opts.picture(value.icon) : "")).catch(() => ""));
       asked.then((value) => value.given === false && icons.delete(key)).catch(() => {});
     }
@@ -89,16 +126,16 @@ ${what}`;
       box.append(img);
     };
     if (known && !icons.has(keyOf(opts, host))) icons.set(keyOf(opts, host), opts.picture(known).catch(() => ""));
-    if (asks) icon(host, opts).then(show);
+    if (asks) near(box, icons.has(keyOf(opts, host))).then(() => icon(host, opts)).then(show);
     return box;
   }
 
-  // An address inside the words: named by its site once the page is read, its host until then.
+  // An address inside the words: named by its site once it is in view and the page is read, its host until then.
   function inline(url, opts) {
     const node = anchor(url, "say-link lk-inline");
     node.textContent = hostOf(url) || url;
     node.title = url;
-    preview(url, opts).then((value) => {
+    near(node, previews.has(keyOf(opts, url))).then(() => preview(url, opts)).then((value) => {
       if (value.site) node.textContent = value.site;
     });
     return guard(node, url, opts);
@@ -210,7 +247,7 @@ ${what}`;
       body.append(site, el("span", "lk-title lk-wait pa-shimmer"));
       card.append(body);
       box.append(card);
-      preview(url, opts).then((value) => {
+      near(card, previews.has(keyOf(opts, url))).then(() => preview(url, opts)).then((value) => {
         if (value.embed && opts.findCard) {
           const find = opts.findCard({ kind: "video", url, embed: value.embed, title: value.title || value.site || hostOf(url),
             site: value.site || hostOf(url), picture: value.picture || "", length: value.length || 0,

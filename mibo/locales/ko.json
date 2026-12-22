@@ -556,6 +556,8 @@
     "queuedFiles": "첨부 {n}개",
     "sendNow": "지금 보내기",
     "unqueue": "삭제",
+    "waitsFor": "‘{name}’의 작업이 끝나기를 기다리는 중",
+    "stopOther": "‘{name}’ 중지",
     "loadFailed": "채팅을 불러올 수 없습니다. 잠시 후 다시 시도하세요.",
     "reload": "다시 시도",
     "today": "오늘",

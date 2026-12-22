@@ -578,6 +578,8 @@
     "queuedFiles": "Pièces jointes : {n}",
     "sendNow": "Envoyer maintenant",
     "unqueue": "Retirer",
+    "waitsFor": "En attente de la fin de « {name} »",
+    "stopOther": "Arrêter « {name} »",
     "loadFailed": "Impossible de charger la discussion. Réessayez dans un instant.",
     "reload": "Réessayer",
     "today": "Aujourd'hui",

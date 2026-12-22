@@ -105,9 +105,7 @@ window.paSuggest = (() => {
 
     // Before the box's own keys (chat.js), so a key that takes or puts away a suggestion does nothing else.
     input.addEventListener("keydown", (event) => {
-      // keyCode 229 is a key an input method took: WebKit sends the key that ends a composition after compositionend,
-      // with isComposing false (MDN, Element: keydown event).
-      if (!shown || event.isComposing || event.keyCode === 229 || composing) return;
+      if (!shown || composing || paKit.composing(event)) return;
       const plain = !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
       if (plain && (event.key === "Tab" || event.key === "ArrowRight")) {
         event.preventDefault();

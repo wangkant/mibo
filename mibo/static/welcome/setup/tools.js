@@ -102,24 +102,14 @@
     installedPane.append(toolbar, installedNote, importCard, listCard, addFold.node, record.node);
 
     // ---- Talking to the page.
-    // Allowing a program to start is a press only this window's own page can give (panels/tools.py own_page).
-    async function ownPost(body) {
-      const response = await fetch("/api/mcp", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: paKit.pressHeaders(),
-        body: JSON.stringify(body),
-      });
-      const value = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(value.error || "generic");
-      return value;
-    }
-
-    async function change(what, line = listError, own = false) {
+    // `name`: the server whose row was pressed, drawn afresh with the answer; `sent`: the field whose value went, emptied
+    // once it is kept.
+    async function change(what, line = listError, name = "", sent = null) {
       line.hidden = true;
       try {
-        view = own ? await ownPost(what) : await ctx.api("mcp", what);
-        render();
+        view = await ctx.api("mcp", what);
+        if (sent) sent.value = "";
+        render(name);
         return true;
       } catch (error) {
         kit.failed(line, error, t);
@@ -128,10 +118,10 @@
     }
 
     // The market's answer carries both views as they now are.
-    function took(value) {
+    function took(value, name = "") {
       view = value.view;
       market = value.market;
-      render();
+      render(name);
       if (shown === "market") renderMarket();
     }
 
@@ -189,7 +179,7 @@
           said("");
           kit.busy(go, true, t.updating);
           try {
-            took(await ctx.api("mcp/market", { update: row.name }));
+            took(await ctx.api("mcp/market", { update: row.name }), row.name);
             said(t.updated);
           } catch (error) {
             kit.busy(go, false, t.update);
@@ -201,8 +191,11 @@
       return meta.childElementCount ? meta : null;
     }
 
+    // A server's row, and `now(row)`: how it stands said in place, in a row left as it is.
     function serverRow(row) {
       const box = el("div", "setup-option setup-mcp-server");
+      const line = kit.errorLine();
+      const act = (what, sent = null, under = line) => change(what, under, row.name, sent);
       box.dataset.server = row.name;
       box.style.flexDirection = "column";
       box.style.alignItems = "stretch";
@@ -210,11 +203,22 @@
       top.style.padding = "0";
       const words = el("div", "setup-option-words");
       const title = el("p", "setup-option-name", row.name);
-      const pill = el("span", `setup-pill ${row.state === "connected" ? "setup-pill-up" : row.state === "failed" || row.state === "signin" ? "setup-pill-down" : ""}`);
-      pill.append(el("span", "setup-pill-dot"), el("span", "", t.pill[row.state] || row.state));
+      const pill = el("span");
+      const pillWord = el("span");
+      pill.append(el("span", "setup-pill-dot"), pillWord);
       pill.style.marginLeft = "8px";
       title.append(pill);
-      words.append(title, el("p", "setup-option-text", stateLine(row)));
+      const stands = el("p", "setup-option-text");
+      const retry = el("p", "setup-help");
+      const now = (row) => {
+        pill.className = `setup-pill ${row.state === "connected" ? "setup-pill-up" : row.state === "failed" || row.state === "signin" ? "setup-pill-down" : ""}`;
+        pillWord.textContent = t.pill[row.state] || row.state;
+        stands.textContent = stateLine(row);
+        retry.hidden = !(row.state === "failed" && !row.need && row.retry_in);
+        retry.textContent = retry.hidden ? "" : kit.fill(t.retryIn, { s: row.retry_in });
+      };
+      now(row);
+      words.append(title, stands);
       const meta = versionLine(row);
       if (meta) words.append(meta);
       const switches = el("div", "setup-option-actions");
@@ -223,7 +227,10 @@
       on.setAttribute("role", "switch");
       on.setAttribute("aria-label", kit.fill(t.enable, { name: row.name }));
       on.checked = !row.disabled;
-      on.addEventListener("change", () => change({ server: row.name, disabled: !on.checked }));
+      // One the app refused goes back: the row, unchanged, is not drawn again.
+      on.addEventListener("change", async () => {
+        if (!(await act({ server: row.name, disabled: !on.checked }, null, listError))) on.checked = !row.disabled;
+      });
       switches.append(on, kit.iconButton("setup-word-off", "cross", kit.fill(t.remove, { name: row.name }), () => removeServer(row)));
       top.append(words, switches);
       box.append(top);
@@ -233,36 +240,35 @@
       if (row.cut) box.append(el("p", "setup-help", kit.fill(t.cut, { n: row.cut })));
       if (row.always_start) box.append(el("p", "setup-help", t.alwaysStart));
       // What to do now.
-      const line = kit.errorLine();
       const buttons = el("div", "setup-shell-add");
       const add = (cls, text, run) => buttons.append(kit.button(`${cls} setup-button-sm`, text, run));
       if (row.state === "waiting" || row.state === "declined") {
-        add("setup-button-primary", row.state === "declined" ? t.allowAgain : t.once, () => change({ start: row.name, answer: "once" }, line, true));
-        add("setup-button-secondary", t.always, () => change({ start: row.name, answer: "always" }, line, true));
-        if (row.state === "waiting") add("setup-button-ghost", t.no, () => change({ start: row.name, answer: "no" }, line, true));
+        add("setup-button-primary", row.state === "declined" ? t.allowAgain : t.once, () => act({ start: row.name, answer: "once" }));
+        add("setup-button-secondary", t.always, () => act({ start: row.name, answer: "always" }));
+        if (row.state === "waiting") add("setup-button-ghost", t.no, () => act({ start: row.name, answer: "no" }));
       }
-      if (row.state === "signin") add("setup-button-primary", t.signin, () => change({ signin: row.name, lang: kit.lang }, line, true));
+      if (row.state === "signin") add("setup-button-primary", t.signin, () => act({ signin: row.name, lang: kit.lang }));
       if (row.state === "signing_in") {
         if (row.signin_url) {
           const where = el("p", "setup-help");
           where.append(link(t.signinOpen, row.signin_url));
           box.append(where);
         }
-        add("setup-button-secondary", t.signinCancel, () => change({ signin_cancel: row.name }, line));
+        add("setup-button-secondary", t.signinCancel, () => act({ signin_cancel: row.name }));
       }
       if (row.state === "connected" && row.signed_in) add("setup-button-ghost", t.signout, () => signOut(row, line));
       // A missing npx or uvx: one press downloads Node.js or uv (connectors/runtimes.py), and the server goes on by itself.
       if (row.need) {
         if (runtime(row).state !== "fetching")
-          add("setup-button-primary", kit.fill(t.runtimeGet, runtime(row)), () => change({ runtime: row.need }, line, true));
+          add("setup-button-primary", kit.fill(t.runtimeGet, runtime(row)), () => act({ runtime: row.need }));
       } else if (row.state === "failed") {
-        if (row.retry_in) box.append(el("p", "setup-help", kit.fill(t.retryIn, { s: row.retry_in })));
+        box.append(retry);
         if (row.detail && row.error !== "missing_value" && row.error !== "not_found") {
           const out = kit.fold(t.output);
           out.body.append(el("pre", "setup-shell-pre", row.detail));
           box.append(out.node);
         }
-        add("setup-button-secondary", t.retry, () => change({ retry: row.name }, line));
+        add("setup-button-secondary", t.retry, () => act({ retry: row.name }));
       }
       if (buttons.childElementCount) box.append(buttons);
       // Saved values: the names only; a new value may be written, never read back.
@@ -276,7 +282,7 @@
           const label = value.kind === "url" ? t.addressKey : value.name;
           input.setAttribute("aria-label", label);
           const save = kit.button("setup-button-secondary setup-button-sm", t.valueSave, () =>
-            change({ value: { server: row.name, kind: value.kind, name: value.name, value: input.value } }, line));
+            act({ value: { server: row.name, kind: value.kind, name: value.name, value: input.value } }, input));
           const r = kit.optionRow(label, value.set ? t.valueSet : t.valueMissing);
           const inline = el("div", "setup-shell-add");
           inline.append(input, save);
@@ -299,7 +305,7 @@
           const head = kit.optionRow(name, group === "read" ? t.groupReadText : t.groupWriteText);
           if (group === "write") {
             const pickGroup = kit.choices(kit.fill(t.modeLabel, { name }), modeNames.filter(([mode]) => mode !== "always"),
-              (mode) => change({ group: { server: row.name, group, mode } }, line));
+              (mode) => act({ group: { server: row.name, group, mode } }));
             pickGroup.set(row.write);
             head.words.append(pickGroup.group);
           }
@@ -312,7 +318,7 @@
             const modes = read ? [["auto", t.modeRead], modeNames[2], ["never", t.mode.never]]
               : modeNames.filter(([mode]) => !tool.destructive || mode !== "always");
             const pickMode = kit.choices(kit.fill(t.modeLabel, { name: tool.name }), modes, (mode) =>
-              change({ tool: { server: row.name, tool: tool.name, mode } }, line));
+              act({ tool: { server: row.name, tool: tool.name, mode } }));
             pickMode.set(read && tool.mode === "always" ? "auto" : tool.mode);
             const r = kit.optionRow(tool.title && tool.title !== tool.name ? `${tool.title} · ${tool.name}` : tool.name, tool.description);
             if (marks) r.words.append(el("p", "setup-help", marks));
@@ -323,26 +329,81 @@
         box.append(fold.node);
       }
       box.append(line);
-      return box;
+      return { node: box, now };
     }
 
-    function render() {
+    // Each server's row as drawn ({json, node, now}), by its name.
+    const drawn = new Map();
+    const presses = (node) => [...node.querySelectorAll("button, input, summary, a")];
+    const called = (one) => one.getAttribute("aria-label") || one.textContent;
+    const typed = (node) => [...node.querySelectorAll("input[type=password]")].filter((input) => input.value);
+    // A row is not replaced under a press, nor under the field someone is in or left with a value typed.
+    const held = (node) => node.matches(":active") || typed(node).length > 0
+      || (node.contains(document.activeElement) && document.activeElement.type === "password");
+    // `row` drawn anew in the place of `old`, with the folds the person opened, what they typed and the focus.
+    function redraw(old, row) {
+      const made = serverRow(row);
+      const open = new Set([...old.node.querySelectorAll("details[open] > summary")].map((s) => s.textContent));
+      for (const summary of made.node.querySelectorAll("details > summary"))
+        if (open.has(summary.textContent)) summary.parentElement.open = true;
+      const fields = [...made.node.querySelectorAll("input[type=password]")];
+      for (const was of typed(old.node)) {
+        const same = fields.find((input) => called(input) === called(was));
+        if (same) same.value = was.value;
+      }
+      const at = presses(old.node).indexOf(document.activeElement);
+      const name = at < 0 ? "" : called(document.activeElement);
+      old.node.replaceWith(made.node);
+      if (at >= 0) {
+        // The same control: in its place, else by its name (two tools' choices are named alike), else the row's first.
+        const all = presses(made.node);
+        const same = all.filter((one) => called(one) === name);
+        (same.includes(all[at]) ? all[at] : same[0] || all[0]).focus({ preventScroll: true });
+      }
+      return made;
+    }
+    // The rows as they now are: one unchanged stays, its countdown said in it, and so does one held until it is let go;
+    // `name`'s, where the change was asked for, is always drawn again. True while one waits to be let go.
+    function drawRows(name) {
+      let waits = false,
+        lost = false;
+      const names = new Set(view.servers.map((row) => row.name));
+      for (const [gone, { node }] of drawn)
+        if (!names.has(gone)) {
+          lost ||= node.contains(document.activeElement);
+          node.remove();
+          drawn.delete(gone);
+        }
+      if (!names.size) list.replaceChildren(el("p", "setup-help", t.none));
+      else for (const child of [...list.children]) if (!child.dataset.server) child.remove();
+      view.servers.forEach((row, n) => {
+        const json = JSON.stringify([{ ...row, retry_in: Boolean(row.retry_in) }, view.runtimes[row.need]]);
+        let one = drawn.get(row.name);
+        if (!one) one = { json, ...serverRow(row) };
+        else if (row.name === name || (one.json !== json && !held(one.node))) one = { json, ...redraw(one, row) };
+        else {
+          one.now(row);
+          waits ||= one.json !== json;
+        }
+        drawn.set(row.name, one);
+        if (list.children[n] !== one.node) list.insertBefore(one.node, list.children[n] || null);
+      });
+      if (lost) (list.querySelector("input") || addFold.summary).focus();
+      return waits;
+    }
+
+    function render(name = "") {
       countLine.textContent = counted("count", view.servers.length);
       updateAll.hidden = !view.updates;
       kit.relabel(updateAll, counted("updateAll", view.updates));
       notes.replaceChildren();
       if (view.elevated) notes.append(el("p", "setup-error", t.elevated));
       if (view.bad.length) notes.append(el("p", "setup-error", kit.fill(t.bad, { names: paI18n.list(view.bad) })));
-      // A fold the person opened stays open across a refresh.
-      const open = new Set([...list.querySelectorAll("details[open] > summary")].map((s) => s.closest("[data-server]").dataset.server + s.textContent));
-      if (!view.servers.length) list.replaceChildren(el("p", "setup-help", t.none));
-      else list.replaceChildren(...view.servers.map(serverRow));
-      for (const summary of list.querySelectorAll("details > summary"))
-        if (open.has(summary.closest("[data-server]").dataset.server + summary.textContent)) summary.parentElement.open = true;
-      // While one is starting or about to retry, the page asks again.
+      const waits = drawRows(name);
+      // While one is starting or about to retry, or a row waits to be drawn, the page asks again.
       clearTimeout(timer);
       const fetching = Object.values(view.runtimes).some((r) => r.state === "fetching");
-      if ((fetching || view.servers.some((row) => row.state === "starting" || row.state === "signing_in" || row.retry_in)) && !node.closest("[hidden]"))
+      if ((fetching || waits || view.servers.some((row) => row.state === "starting" || row.state === "signing_in" || row.retry_in)) && !node.closest("[hidden]"))
         timer = setTimeout(load, 2000);
     }
 
@@ -358,7 +419,7 @@
 
     // Signing out ends the access at the server first; a server that did not confirm it is said once.
     async function signOut(row, line) {
-      if (await change({ signout: row.name }, line, true) && view.revoked === false)
+      if (await change({ signout: row.name }, line, row.name) && view.revoked === false)
         notes.append(el("p", "setup-help", t.notRevoked));
     }
 

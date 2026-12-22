@@ -556,6 +556,8 @@
     "queuedFiles": "{n} 个附件",
     "sendNow": "立即发送",
     "unqueue": "移除",
+    "waitsFor": "正在等待“{name}”完成",
+    "stopOther": "停止“{name}”",
     "loadFailed": "无法读取对话记录。请稍后重试。",
     "reload": "重试",
     "today": "今天",

@@ -20,7 +20,7 @@ from mibo.engine import schedule as sd
 from mibo.engine.schedule_tool import recent, standing
 from mibo.feed import life
 from mibo.model import spend, turns, usage
-from mibo.panels.page import WINDOW_HEADER
+from mibo.panels.page import error_response, own_page
 from mibo.safety import acting, crossing
 from mibo.safety.cardwait import Card
 from mibo.safety.crossing import AREAS, scope_given
@@ -100,6 +100,8 @@ class Board:
         self.ws = workspace
         self.store: sd.Store | None = None
         self.wake = asyncio.Event()
+        # The title of the task run last, as the task may be undone while it runs.
+        self.title = ""
         # The task whose run is under way: its turn may not make or change tasks.
         self.running: str | None = None
         # The model run the loop started, with its wait for the chat, and the lines waiting for the chat (`_aside`).
@@ -833,7 +835,7 @@ class Board:
         self._save()
         # The person's own turns wait meanwhile, so the run's reply sits where it was asked for.
         async with self.ws._chat_lock:
-            self.running, self.acted, self.waits = task["id"], [], []
+            self.running, self.title, self.acted, self.waits = task["id"], task["title"], [], []
             try:
                 items, spent = await self._turn(task, self._frame(task, due, late, missed, tz))
             except Exception as error:
@@ -1013,9 +1015,8 @@ def mount(app, workspace, body) -> None:
     @app.post("/api/schedule/offer")
     async def schedule_offer(request: Request):
         # The person's press on the card, from the app's own page alone, as /api/confirm takes an answer.
-        window = getattr(app.state, "window", None)
-        if window is not None and not window.is_own_page(request.headers.get(WINDOW_HEADER, "")):
-            return JSONResponse({"error": "local_only"}, status_code=403)
+        if not own_page(request):
+            return error_response("local_only", 403)
         payload = await body(request)
         task = board.answer_offer(str(payload.get("id") or ""), payload.get("yes") is True, life.clock())
         return {"ok": True, "active": bool(task and task["active"])}

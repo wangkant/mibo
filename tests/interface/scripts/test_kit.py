@@ -16,7 +16,7 @@ KIT = Path(mibo.__file__).parent / "static" / "welcome" / "kit.js"
 PROBE = ("<!doctype html><meta charset=utf-8><body><script src=/assets/i18n.js></script>"
          "<script src=/locale.js></script><script src=/assets/kit.js></script>")
 MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "anchor", "placeAbove", "placeBelow", "rove", "debounce",
-           "motion", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "api", "file", "files"}
+           "motion", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing", "api", "file", "files"}
 SVG_NS = "http://www.w3.org/2000/svg"
 HTML_NS = "http://www.w3.org/1999/xhtml"
 # Every icon the pages draw from the shared table, by name.
@@ -394,10 +394,11 @@ def test_the_kit_reads_no_document_storage_or_address_until_asked(app, browser):
 def test_token_frame_and_the_press_headers_come_from_session_storage_alone(app, browser):
     page = kit_page(app, browser)
     got = page.page.evaluate("""() => {
-      const seen = [[null, null], ["tk", null], ["tk", "fr"]].map(([token, frame]) => {
+      const seen = [[null, null], ["tk", null], ["tk", "fr"], ["tk", null, "pr"], ["tk", "fr", "pr"]].map(([token, frame, press]) => {
         sessionStorage.clear();
         if (token) sessionStorage.setItem("mibo-setup-token", token);
         if (frame) sessionStorage.setItem("mibo-frame", frame);
+        if (press) sessionStorage.setItem("mibo-press", press);
         return [paKit.token(), paKit.frame(), Object.entries(paKit.pressHeaders())];
       });
       sessionStorage.clear();
@@ -410,8 +411,17 @@ def test_token_frame_and_the_press_headers_come_from_session_storage_alone(app, 
     def headers(token, frame):
         return [["Content-Type", "application/json"], ["X-Mibo-Setup-Token", token], ["X-Mibo-Window", frame]]
 
+    # The small chat's key is carried by its presses and is no window's: such a page draws no bar and no browser.
     assert got == [["", "", headers("", "")], ["tk", "", headers("tk", "")], ["tk", "fr", headers("tk", "fr")],
-                   ["", "", headers("", "")]]
+                   ["tk", "", headers("tk", "pr")], ["tk", "fr", headers("tk", "fr")], ["", "", headers("", "")]]
+
+
+def test_a_key_an_input_method_took_is_told_from_one_of_the_persons(app, browser):
+    page = kit_page(app, browser)
+    # WebKit's Enter that ends a composition comes after compositionend: isComposing false, keyCode 229.
+    assert page.page.evaluate("""() => [{ isComposing: true, keyCode: 229 }, { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 }, { isComposing: false, keyCode: 13 }]
+      .map((how) => paKit.composing(new KeyboardEvent("keydown", { key: "Enter", ...how })))""") == [True, True, True, False]
 
 
 # What api and file hand fetch, and what they make of its answer, with fetch answering `answer`.
@@ -537,7 +547,7 @@ def test_what_a_message_can_carry(app, browser):
       return { LIMITS, PICTURES: [...PICTURES], TEXT_KINDS: [...TEXT_KINDS], ext: names.map(extOf),
         base64: await Promise.all(bytes.map((b) => base64Of(new Blob([new Uint8Array(b)])))) };
     }""")
-    assert got["LIMITS"] == {"most": 4, "picked": 20 * 1024 * 1024, "picture": 1000000, "side": 1600,
+    assert got["LIMITS"] == {"text": 8000, "most": 4, "picked": 20 * 1024 * 1024, "picture": 1000000, "side": 1600,
                              "file": 512 * 1024, "frames": 20, "frameSide": 768}
     assert got["PICTURES"] == ["image/png", "image/jpeg", "image/webp", "image/gif"]
     assert got["TEXT_KINDS"] == TEXT_KINDS

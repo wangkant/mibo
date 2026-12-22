@@ -28,9 +28,9 @@ PAGE_BYTES = 1_500_000
 PICTURE_BYTES = 6_000_000
 ICON_BYTES = 300_000
 FETCH_S = 8.0
-# A page read is kept a week; one that could not be read is tried again after an hour.
+# A page read is kept a week; one that could not be read is tried again after a day (its link opens meanwhile).
 KEPT_S = 7 * 86400
-FAILED_S = 3600
+FAILED_S = 86400
 KEPT_MOST = 600
 ICON_SIDE = 64
 NAME = re.compile(r"[0-9a-f]{32}\.(jpg|png)")

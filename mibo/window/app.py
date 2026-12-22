@@ -161,6 +161,9 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         # Only the page inside this window knows it: a browser tab on the same
         # address neither draws the window's bar nor presses its buttons.
         self.frame_key = secrets.token_urlsafe(16)
+        # The small chat's own (petchat.py): its page's presses count as the person's (panels/page.py), and the
+        # window's bar and browser do not take it.
+        self.compact_key = secrets.token_urlsafe(16)
 
     @property
     def can_hide(self) -> bool:

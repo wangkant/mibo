@@ -28,12 +28,12 @@
 .side-agent-words .side-chat-title {
   display: block;
 }
-.side-agent[data-run] .side-chat-open {
+.side-chat[data-run] .side-chat-open {
   height: auto;
   min-height: 48px;
   padding-block: var(--pa-s1);
 }
-.side-agent[data-run] .side-chat-more {
+.side-chat[data-run] .side-chat-more {
   top: calc(50% - 13px);
 }
 .side-agent-state {
@@ -56,7 +56,7 @@
   border-radius: 50%;
   background: currentColor;
 }
-.side-agent[data-run="running"] .side-agent-state {
+.side-chat:is([data-run="running"], [data-run="asking"]) .side-agent-state {
   color: var(--pa-accent-ink);
 }
 .side-agent[data-run="finished"] .side-agent-state::before {

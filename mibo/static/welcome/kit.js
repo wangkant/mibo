@@ -143,14 +143,18 @@ window.paKit = (() => {
   };
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
   const motion = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-  // A press from the app's own page: its token and its window's key.
-  const pressHeaders = () => ({ "Content-Type": "application/json",
-    "X-Mibo-Setup-Token": sessionStorage.getItem("mibo-setup-token") || "",
-    "X-Mibo-Window": sessionStorage.getItem("mibo-frame") || "" });
+  // A key an input method took: WebKit sends the key that ends a composition after compositionend, with isComposing
+  // false and keyCode 229 (MDN, Element: keydown event).
+  const composing = (event) => event.isComposing || event.keyCode === 229;
   const token = () => sessionStorage.getItem("mibo-setup-token") || "";
   const frame = () => sessionStorage.getItem("mibo-frame") || "";
+  // The page's own key as a press carries it: the window's, or the small chat's (window/petchat.py), which draws no
+  // window bar.
+  const pressKey = () => frame() || sessionStorage.getItem("mibo-press") || "";
+  // A press from the app's own page: its token and its key.
+  const pressHeaders = () => ({ "Content-Type": "application/json", "X-Mibo-Setup-Token": token(), "X-Mibo-Window": pressKey() });
 
-  // `own`: a press only the window's own page may make carries its key. A Blob body (a picture) goes as it is;
+  // `own`: an ask of the app's own page carries its key. A Blob body (a picture) goes as it is;
   // `keepalive` still sends while the page closes; `signal` ends the wait.
   async function api(path, body, { own = false, keepalive = false, signal } = {}) {
     const raw = body instanceof Blob;
@@ -161,7 +165,7 @@ window.paKit = (() => {
       headers: {
         "Content-Type": raw ? "application/octet-stream" : "application/json",
         "X-Mibo-Setup-Token": token(),
-        ...(own && frame() ? { "X-Mibo-Window": frame() } : {}),
+        ...(own && pressKey() ? { "X-Mibo-Window": pressKey() } : {}),
       },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       credentials: "same-origin",
@@ -193,14 +197,16 @@ window.paKit = (() => {
   // bytes, sent as picked when it is within `side` pixels and `picture` bytes, else drawn smaller as WebP until it
   // is; a text file of at most `file` bytes, by its extension. A video goes as one picture a second (the rate Gemini
   // samples video at), at most `frames` (the pictures claude.ai takes in one message), each at most `frameSide` on
-  // its long edge (the frame Gemini reads).
-  const LIMITS = { most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, frames: 20, frameSide: 768 };
+  // its long edge (the frame Gemini reads). Its words: at most `text` characters.
+  const LIMITS = { text: 8000, most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, frames: 20, frameSide: 768 };
   const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
   const TEXT_KINDS = new Set(
     ("txt text md markdown rst csv tsv json jsonl yaml yml toml ini cfg conf log xml html htm " +
       "css scss js mjs cjs ts tsx jsx vue py ipynb java kt kts scala go rs c h cc cpp hpp cs m mm " +
       "swift rb php pl lua r sql sh bash zsh ps1 bat cmd tex bib srt vtt diff patch").split(" "),
   );
+  // The characters of a text as the service counts them: code points, not UTF-16 units.
+  const charsOf = (text) => [...text].length;
   const extOf = (name) => (/\.([^.]+)$/.exec(name)?.[1] || "").toLowerCase();
   const base64Of = (blob) =>
     new Promise((done, fail) => {
@@ -228,10 +234,10 @@ window.paKit = (() => {
       bitmap.close();
     }
   }
-  const files = { LIMITS, PICTURES, TEXT_KINDS, extOf, base64Of, sendable };
+  const files = { LIMITS, PICTURES, TEXT_KINDS, charsOf, extOf, base64Of, sendable };
 
   return {
     I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, debounce, hostOf, fill, motion,
-    pressHeaders, token, frame, api, file, dayLabel, files,
+    composing, pressHeaders, token, frame, api, file, dayLabel, files,
   };
 })();

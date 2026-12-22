@@ -76,7 +76,7 @@ ERRORS = frozenset({
     "busy", "invalid_provider", "key_required", "invalid_url", "https_required", "model_required",
     "invalid_character", "key_rejected", "model_limited", "model_unreachable", "model_no_balance", "model_not_found",
     "model_window_small", "model_context", "model_refused", "key_malformed", "key_again", "name_required",
-    "invalid_message", "invalid_chat",
+    "invalid_message", "invalid_chat", "stopped",
     "activity_unavailable", "activity_changed", "memory_secret", "memory_not_instructions", "memory_paused",
     "memory_health_off", "memory_too_long", "memory_undo_expired", "avatar_type", "avatar_too_large", "item_gone", "invalid_title", "attach_too_many",
     "picture_type", "picture_too_large", "file_type", "file_too_large", "file_unreadable"})
@@ -240,6 +240,9 @@ def _mount_setup(app: FastAPI, workspace: Workspace) -> None:
     async def state():
         summary = await asyncio.to_thread(workspace.summary)
         summary["modelUnreachable"] = workspace.character.model_unreachable()
+        # What the last failed call was answered with, until the model answers again (setup/model.js).
+        summary["modelProblem"] = await asyncio.to_thread(workspace.model_problem)
+        summary["page"] = appsettings.page_left(workspace.desktop)
         # How long the page waits for a reply before it gives up (chat.js).
         summary["turnS"] = workspace.turn_s()
         return summary

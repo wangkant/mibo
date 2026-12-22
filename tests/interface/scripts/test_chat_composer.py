@@ -6,9 +6,10 @@ from __future__ import annotations
 import base64
 import json
 import re
+import threading
 
 import pytest
-from harness.model import say
+from harness.model import held, say
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -106,3 +107,117 @@ def test_a_press_on_the_composers_edge_under_the_box_puts_the_caret_in_the_box(a
     size = row.bounding_box()
     row.click(position={"x": size["width"] / 2, "y": size["height"] - 3})
     assert p.evaluate(FOCUSED) and page.errors == []
+
+
+# The key an input method takes, as WebKit sends it once the composition has ended: isComposing false, keyCode 229.
+_TAKEN = """(node, key) => node.dispatchEvent(new KeyboardEvent("keydown",
+  { key, keyCode: 229, bubbles: true, cancelable: true }))"""
+
+
+def test_enter_that_picks_an_input_methods_word_sends_nothing_and_escape_stops_nothing(app, model, browser):
+    page = _chat(app, browser)
+    p = page.page
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide at six.")))
+    box = p.locator(".chat-input:visible")
+    box.fill("潮汐")
+    box.evaluate(_TAKEN, "Enter")
+    assert box.input_value() == "潮汐" and p.locator(".chat-messages .me").count() == 0
+    # The person's own Enter sends it.
+    box.press("Enter")
+    p.locator(".chat-send.stopping").wait_for()
+    box.evaluate(_TAKEN, "Escape")
+    gate.set()
+    p.get_by_text("Low tide at six.").wait_for()
+    assert p.locator(".chat-messages .me").count() == 1 and len(model.asked()) == 1
+    assert page.errors == []
+
+
+def test_enter_that_picks_an_input_methods_word_keeps_a_name_or_a_rule_being_typed(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    sent = []
+
+    def with_chat(route) -> None:
+        answer = route.fetch().json()
+        answer["chats"] = [{"id": "tides", "title": "Tide tables", "at": 0}, *answer["chats"]]
+        route.fulfill(json=answer)
+
+    p.route("**/api/chats", with_chat)
+    page.reload()
+    page.in_front()
+    p.on("request", lambda request: sent.append(request.url) if request.method == "POST"
+         and re.search(r"/api/(chats/rename|rules|remarks)$", request.url) else None)
+    # A chat's name.
+    p.locator(".side-chat[data-id='tides'] .side-chat-more").click()
+    p.locator("#side-rename").click()
+    name = p.locator(".side-chat[data-id='tides'] input")
+    name.fill("潮汐")
+    name.evaluate(_TAKEN, "Enter")
+    name.evaluate(_TAKEN, "Escape")
+    assert name.input_value() == "潮汐" and sent == []
+    name.press("Escape")
+    # A permission rule, and a name Mibo is not to mention.
+    p.locator("#side-settings").click()
+    p.locator('.setup-nav-item[data-part="privacy"]').click()
+    p.locator('[data-item="guards"] select:enabled').wait_for()
+    p.locator('[data-item="rules"] summary').first.click()
+    site = p.locator(".setup-shell-add:has(> select) > input")
+    p.locator(".setup-shell-add:has(> select) > select").first.select_option("site")
+    site.fill("github.com")
+    word = p.locator(".setup-word-input")
+    word.evaluate("(node) => { node.closest('details').open = true; node.value = '潮汐'; }")
+    for field in (site, word):
+        field.evaluate(_TAKEN, "Enter")
+    page.settle()
+    assert sent == [] and site.input_value() == "github.com" and word.input_value() == "潮汐"
+    site.press("Enter")
+    page.settle()
+    assert len(sent) == 1 and page.errors == []
+
+
+_PASTE = """(box, text) => {
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+  box.dispatchEvent(paste);
+  return paste.defaultPrevented;
+}"""
+
+
+def test_text_pasted_past_what_a_message_holds_is_attached_as_a_file_and_reaches_the_model(app, model, browser):
+    page = _chat(app, browser)
+    p = page.page
+    box = p.locator(".chat-input:visible")
+    box.fill("Sum this up: ")
+    room = 8000 - len("Sum this up: ")
+    # As long as fits, the paste is the browser's own.
+    assert box.evaluate(_PASTE, "x" * room) is False and p.locator(".chat-tray .att").count() == 0
+    contract = "The tenant pays on the first. " + "x" * room
+    assert box.evaluate(_PASTE, contract) is True
+    p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
+    assert p.locator(".chat-tray .att-name").inner_text() == p.evaluate("() => paI18n.words('plus').clipName")
+    assert box.input_value() == "Sum this up: "
+    model.script(say("Rent is due on the first."))
+    box.press("Enter")
+    p.get_by_text("Rent is due on the first.").wait_for()
+    (asked,) = model.asked()
+    assert "The tenant pays on the first." in json.dumps(asked["body"]["messages"][-1], ensure_ascii=False)
+    assert page.errors == []
+
+
+def test_words_too_long_for_a_message_are_told_before_they_go_and_stay_in_the_box(app, model, browser):
+    page = _chat(app, browser)
+    p = page.page
+    box = p.locator(".chat-input:visible")
+    page.type("x" * 8001)
+    told = p.locator(".chat-refused:visible")
+    assert told.locator(".chat-refused-text").inner_text() == p.evaluate("() => paI18n.words('chat').invalid_message")
+    assert told.get_attribute("role") == "alert"
+    assert box.input_value() == "x" * 8001 and p.locator(".chat-messages .me").count() == 0
+    assert app.get("/api/chat/history").json()["messages"] == [] and model.asked() == []
+    # Counted as the service counts them: a character past the basic plane is one.
+    model.script(say("Quite a tune."))
+    page.type("\U0001d11e" * 8000)
+    p.get_by_text("Quite a tune.").wait_for()
+    assert told.count() == 0 and page.errors == []

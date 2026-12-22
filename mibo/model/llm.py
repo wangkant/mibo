@@ -526,6 +526,7 @@ class ModelClient:
         self._fatal_reported.difference_update([k for k in self._fatal_reported if k[0] == host])
         if model == self.model:
             self.unreachable = False
+        abilities.answered(self.runtime, url, model)
         return body
 
     async def tool_round(self, system: str, messages: list[dict], model: str,
@@ -738,7 +739,7 @@ class ModelClient:
                 problem = model_problem(getattr(e, "status_code", None), _error_text(e))
                 if problem:
                     # For the page to name in the chat (abilities.problem_since).
-                    abilities.note_problem(self, problem, self.endpoint_for(cur_model)[0])
+                    abilities.note_problem(self, problem, self.endpoint_for(cur_model)[0], cur_model)
                 if problem == "context":
                     # The window the error states is the model's from now on.
                     context.overflowed(self, self.endpoint_for(cur_model)[0], cur_model, _provider_message(e))

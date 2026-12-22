@@ -134,12 +134,14 @@
       now.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    // The state as best known: this visit's test, else the last ability check, else the agent's.
+    // The state as best known: this visit's test, else what the last failed call was answered with, else the last
+    // ability check nothing was answered after, else the agent's.
     function stateNow() {
       if (view.testing) return "testing";
       if (view.tested) return view.tested.state;
-      const error = view.bar?.abilities?.error;
-      if (error && ["key", "no_balance", "not_found", "limited"].includes(error)) return error;
+      const rec = view.bar?.abilities;
+      for (const kind of [kit.state.modelProblem, rec?.answered ? "" : rec?.error])
+        if (["key", "no_balance", "not_found", "limited"].includes(kind)) return kind;
       if (kit.state.modelUnreachable) return "unreachable";
       return "ok";
     }
@@ -283,6 +285,7 @@
       paintRows();
     });
     search.addEventListener("keydown", (event) => {
+      if (paKit.composing(event)) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
         rows.querySelector(".mp-row")?.focus();
@@ -292,6 +295,7 @@
       }
     });
     listBox.addEventListener("keydown", (event) => {
+      if (paKit.composing(event)) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         closeList();
@@ -490,11 +494,11 @@
       // Asked for by a link while a model works: the chooser opens.
       if (asked && kit.state.configured && !view.choosing) openChooser();
       if (picker.busy() || view.switching) return;
+      if (!view.testing) view.tested = null;
       try {
         const fresh = await ctx.api("state");
         const s = kit.state;
         if (fresh.configured !== s.configured || fresh.provider !== s.provider || fresh.model !== s.model) {
-          view.tested = null;
           view.list = null;
           kit.state = fresh;
           if (!fresh.configured) picker.open("");

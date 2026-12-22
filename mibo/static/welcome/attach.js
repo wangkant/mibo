@@ -215,6 +215,11 @@ window.paAttach = (() => {
       get count() {
         return items.length;
       },
+      // What was taken, put back in the empty tray as it was read (chatcompose.js restore).
+      put(taken) {
+        items = taken;
+        paint();
+      },
       // Every one read and ready to go.
       ready: () => items.every((item) => item.data),
       // What goes with the message being sent; the tray empties.

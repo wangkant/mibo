@@ -1,6 +1,8 @@
 """Whether a request comes from the app window's own page, and the answers every area's routes share."""
 from __future__ import annotations
 
+import hmac
+
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -16,7 +18,12 @@ def error_response(code: str, status: int) -> JSONResponse:
 
 
 def own_page(request: Request) -> bool:
-    """The app window's own page on this computer, the only place a press that lets the character do more comes
-    from, never the service or another tab; with no window (a page in a browser on this computer), the page there."""
+    """The app's own page on this computer, in its window or the pet's small chat (window/petchat.py), the only place a
+    press that lets the character do more comes from, never the service or another tab; with no window (a page in a
+    browser on this computer), the page there. The window's bar and its browser take the window's own key alone."""
     window = getattr(request.app.state, "window", None)
-    return window is None or window.is_own_page(request.headers.get(WINDOW_HEADER, ""))
+    if window is None:
+        return True
+    key = request.headers.get(WINDOW_HEADER, "")
+    small = getattr(window, "compact_key", "")
+    return window.is_own_page(key) or (bool(small) and hmac.compare_digest(key.encode(), small.encode()))

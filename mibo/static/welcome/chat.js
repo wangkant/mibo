@@ -8,7 +8,7 @@
 // chatask.js, the looks at what came chatpoll.js; the thread (the questions among it) is drawn by chatthread.js, a
 // find by findcard.js, what rides on a message by attach.js.
 window.paChat = (() => {
-  const { I, el, button, svg, iconButton, anchor, fill, motion } = window.paKit;
+  const { I, el, button, svg, iconButton, anchor, fill, motion, composing, files: { LIMITS, charsOf } } = window.paKit;
   const MAIN = "main";
   // Past the service's own wait for a reply (state.turnS, workspace.turn_s) and this margin, a reply is not
   // coming: the wait ends [own choice].
@@ -28,6 +28,9 @@ window.paChat = (() => {
       seen: 0,
       tag: "",
       sending: false,
+      // The page's own mark of the message being sent, by which the service finds it while it waits for its turn
+      // (workspace.InLine).
+      mark: "",
       // The typing row of the reply being waited for, none while a question waits on the person; their message
       // the reply answers, as drawn.
       waiting: null,
@@ -67,8 +70,14 @@ window.paChat = (() => {
     // A reply under way keeps asking out of sight too: a question it waits on stays (safety/cardwait.py) and is there
     // when they come back, and the wait for the reply goes on.
     const asking = () => root.isConnected && (view.sending || visible());
-    const history = (after) =>
-      ctx.api(`chat/history?chat=${encodeURIComponent(id)}${after === undefined ? "" : `&after=${after}`}`);
+    // Whether a box here may take the keys: the person is in no other part of the app (a rename in the sidebar, the
+    // page beside the chat, a form).
+    const free = () => {
+      const held = document.activeElement;
+      return !held || held === document.body || root.contains(held);
+    };
+    const history = (after, mark = "") =>
+      ctx.api(`chat/history?chat=${encodeURIComponent(id)}${after === undefined ? "" : `&after=${after}`}${mark && `&mark=${mark}`}`);
     const blob = (path) => {
       if (!blobs.has(path)) {
         // A picture that failed is not kept as failed: the next ask goes to the server again.
@@ -79,11 +88,10 @@ window.paChat = (() => {
       }
       return blobs.get(path);
     };
-    const ask = (text) => !view.sending && send(text);
     // What the link cards and the steps above a reply take from the chat (linkcard.js, activity.js), and the chat
     // they are in, which the app reads their pages for (panels/links.py).
-    const links = { chat: id, api: ctx.api, picture: blob, findCard: (card) => finds.card(card), grew: () => keepEnd(), goOn: ask,
-      go: ctx.go, confirm: ctx.confirm };
+    const links = { chat: id, api: ctx.api, picture: blob, findCard: (card) => finds.card(card), grew: () => keepEnd(),
+      goOn: (text) => ask(text), go: ctx.go };
 
     // ---- The page: the thread, or the empty and not-set-up states, and the composer
     const root = el("div", `chat ${main ? "chat-main" : "chat-plain"}`);
@@ -128,9 +136,9 @@ window.paChat = (() => {
 
     // The composer (chatcompose.js), its nodes named in `parts` with the page's. The thread and the looks are made
     // after it: what it takes of them is called through here.
-    const { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote } =
-      window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName, history,
-        mark: (summary) => thread.mark(summary), quoteNode: (card) => thread.quoteNode(card),
+    const { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore } =
+      window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName,
+        quoteNode: (card) => thread.quoteNode(card),
         keepEnd: () => keepEnd(), poll: () => poll(), setPrivate });
     parts.dock = el("div", "chat-dock");
     const dockCol = el("div", "chat-col");
@@ -144,8 +152,8 @@ window.paChat = (() => {
     const finds = window.paFindCard.create({ api: ctx.api, picture: blob, say, reply: (card) => setReply(card),
       grew: () => keepEnd(), root });
     const thread = window.paThread.create({ messages: parts.messages, id, say, words, displayName, face: ctx.face,
-      picture: blob, attachedText: ctx.attachedText, go: ctx.go, links, findCard: finds.card,
-      choices: (list) => plus.sent(list), ask, grew: () => keepEnd(),
+      picture: blob, attachedText: ctx.attachedText, links, findCard: finds.card,
+      choices: (list) => plus.sent(list), ask: (text) => ask(text), grew: () => keepEnd(),
       answer: (ident, choice) => view.question?.id === ident && answer("", choice) });
 
     const carriesFiles = (event) => Boolean(view.state?.configured) && [...(event.dataTransfer?.types || [])].includes("Files");
@@ -172,18 +180,26 @@ window.paChat = (() => {
       root.classList.remove("dropping");
       attached.add([...event.dataTransfer.files]);
     });
-    // A picture pasted from the clipboard; text that comes with it is pasted as text instead.
+    // A picture pasted from the clipboard; text that comes with it is pasted as text instead, and text that takes the
+    // message past what one can hold is attached as a file, as the "+" menu's clipboard entry does (plus.js).
     parts.input.addEventListener("paste", (event) => {
-      const files = [...event.clipboardData.files];
-      if (!files.length || event.clipboardData.types.includes("text/plain")) return;
+      let files = [...event.clipboardData.files];
+      if (event.clipboardData.types.includes("text/plain")) {
+        const { value, selectionStart, selectionEnd } = parts.input;
+        const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+        if (charsOf(value.slice(0, selectionStart) + text + value.slice(selectionEnd)) <= LIMITS.text) return;
+        files = [new File([text], paI18n.t("plus.clipName"), { type: "text/plain" })];
+      }
+      if (!files.length) return;
       event.preventDefault();
       attached.add(files);
     });
 
     parts.input.addEventListener("input", grow);
     parts.input.addEventListener("keydown", (event) => {
-      // Enter while an input method is composing picks the word, it does not send.
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      // A key an input method took picks or drops the word: it neither sends nor stops a reply.
+      if (composing(event)) return;
+      if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         submit();
       } else if (event.key === "Escape" && view.sending) {
@@ -218,7 +234,7 @@ window.paChat = (() => {
         if (!event.target.closest(".find-more-wrap")) finds.closeMenus();
       },
       keydown: (event) => {
-        if (event.key === "Escape" && root.querySelector(".find-more-wrap.open")) {
+        if (event.key === "Escape" && !composing(event) && root.querySelector(".find-more-wrap.open")) {
           event.stopPropagation();
           finds.closeMenus();
         }
@@ -455,15 +471,15 @@ window.paChat = (() => {
 
     // ---- The rest of the chat, each in a file of its own: the questions a reply waits on (chatask.js), sending
     // (chatsend.js) and the looks (chatpoll.js). What one takes of another made after it is called through here.
-    const { answer, asked, syncAsk, adopt, during } = window.paChatAsk.create({ view, parts, root, thread, visible,
+    const { answer, asked, syncAsk, adopt, during } = window.paChatAsk.create({ view, parts, thread, visible, free,
       keepEnd, showMessage, plus, grow, paintPlaceholder, syncSend,
       typing: () => typing(), sendQueued: () => sendQueued() });
-    const { failed, awaitKept, typing, submit, paintQueue, send, sendQueued, stopReply } = window.paChatSend.create({
-      view, id, main, ctx, hooks, parts, thread, links, say, visible, history, turnMs, displayName, settingsButton,
+    const { failed, awaitKept, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits } = window.paChatSend.create({
+      view, id, main, ctx, hooks, parts, thread, links, say, visible, free, history, turnMs, displayName, settingsButton,
       keepEnd, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, answer, asked, poll: () => poll() });
+      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, poll: () => poll() });
     const { poll } = window.paChatPoll.create({ view, parts, ctx, hooks, thread, links, history, asking, turnMs,
-      displayName, keepEnd, showHistory, reveal, renderSetup, lost, during, stopReply });
+      displayName, keepEnd, showHistory, reveal, renderSetup, lost, during, stopReply, follow, waits });
 
     renderText();
     renderSetup();
@@ -480,8 +496,10 @@ window.paChat = (() => {
           toBottom();
           if (visible()) hooks.seen(id, view.seen);
           // A new chat waits for words, so its box takes the focus; a thread opens at rest,
-          // and the first key typed puts the caret in the box (app.js).
-          if (view.state?.configured && visible() && !parts.empty.hidden) parts.input.focus();
+          // and the first key typed puts the caret in the box (app.js). The press that opened it may still hold the
+          // focus; a field somewhere else keeps it.
+          if (view.state?.configured && visible() && !parts.empty.hidden && (free() || document.activeElement.matches("button")))
+            parts.input.focus();
           poll();
         })();
         return showing;

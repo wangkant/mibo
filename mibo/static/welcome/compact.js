@@ -94,7 +94,7 @@ window.paCompact = (() => {
   document.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || paKit.composing(event)) return;
       if (menuOut() || event.target.classList?.contains("suggesting")) return;
       event.stopPropagation();
       window.pywebview.api.away();

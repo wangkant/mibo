@@ -15,7 +15,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
   const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   // Its first letter, as a contact without a picture shows one.
   const initial = (name) => segments.segment(name)[Symbol.iterator]().next().value.segment.toLocaleUpperCase();
-  const { I, el, button, svg, placeBelow, rove } = window.paKit;
+  const { I, el, button, svg, placeBelow, rove, composing } = window.paKit;
 
   // ---- The section: first in the list under the character's card, before the chats by day.
   const box = el("section", "side-group side-agents");
@@ -84,11 +84,13 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-agent-mark").textContent = initial(agent.name);
     const state = row.querySelector(".side-agent-state");
-    const status = agent.runState === "stopped" ? paI18n.t("chat.stopped") : agent.runState ? say(agent.runState) : "";
+    // A question in its chat waits for the person: said over the run, which stands still until it is answered.
+    const run = agent.asking ? "asking" : agent.runState;
+    const status = run === "asking" ? paI18n.t("petline.asked") : run === "stopped" ? paI18n.t("chat.stopped") : run ? say(run) : "";
     row.querySelector(".side-chat-title").textContent = agent.name;
     // The list polls even when nothing changed. Announce each transition only once.
     if (state.textContent !== status) state.textContent = status;
-    if (status) row.dataset.run = agent.runState;
+    if (status) row.dataset.run = run;
     else delete row.dataset.run;
     opener.title = status ? agent.name + " · " + status : agent.name;
     row.classList.toggle("active", on);
@@ -341,7 +343,7 @@ window.paSideAgents = ({ api, confirm, agents, open, reload }) => {
     }
   });
   formBox.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || composing(event)) return;
     event.preventDefault();
     event.stopPropagation();
     closeForm(true);

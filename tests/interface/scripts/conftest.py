@@ -3,6 +3,8 @@ file (harness/page.py), and closes them after the test. With no browser here, th
 turns that skip into a failure (MIBO_REQUIRE_BROWSER)."""
 from __future__ import annotations
 
+import types
+
 import pytest
 from harness.page import Browser, NoBrowser
 
@@ -17,6 +19,17 @@ def headless_browser():
         pytest.skip(f"no headless browser: {missing}")
     yield started
     started.close()
+
+
+@pytest.fixture
+def app_window(app):
+    """The app as its own window has it: a stand-in window whose page holds the key "own" and whose small chat the key
+    "small"; it notifies nobody. A page has a key by its address (#frame=, #press=) or in its sessionStorage."""
+    app.app.state.window = types.SimpleNamespace(
+        frame_key="own", compact_key="small", is_own_page=lambda key: key == "own", pane=None, pet=False, can_hide=True,
+        frameless=False, maximized=False, figure=lambda: "mibo", take_goto=lambda: "", frame_seen=lambda: None,
+        notify=lambda text: None, pet_look=lambda: None)
+    return app.app.state.window
 
 
 @pytest.fixture

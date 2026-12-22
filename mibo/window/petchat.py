@@ -94,7 +94,8 @@ class Compact:
         winforms.text_menus(win)
         winforms.own_pages(win, f"{address.scheme}://{address.netloc}", owner.open_link)
         win.events.loaded.clear()
-        win.load_url(urlunsplit((address.scheme, address.netloc, "/compact", "", address.fragment)))
+        win.load_url(urlunsplit((address.scheme, address.netloc, "/compact", "",
+                                 f"{address.fragment}&press={owner.compact_key}")))
         win.events.loaded.wait(LOAD_S)
         form = win.native
         user32 = owner._user32

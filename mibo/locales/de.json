@@ -570,6 +570,8 @@
     "queuedFiles": "Anhänge: {n}",
     "sendNow": "Jetzt senden",
     "unqueue": "Entfernen",
+    "waitsFor": "Wartet, bis „{name}“ fertig ist",
+    "stopOther": "„{name}“ stoppen",
     "loadFailed": "Der Chat konnte nicht geladen werden. Versuchen Sie es gleich erneut.",
     "reload": "Erneut versuchen",
     "today": "Heute",

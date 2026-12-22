@@ -3,6 +3,7 @@ itself (app.json); with the page's folder and the names its requests and figures
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 from mibo.home import PACKAGE_DIR
@@ -36,7 +37,12 @@ def app_settings(desktop: Path) -> dict:
     return read_json(desktop / "app.json")
 
 
+# Settings, the pet and the page save from threads of their own; without it one could undo the other's.
+_saving = threading.Lock()
+
+
 def save_app_settings(desktop: Path, **changes) -> dict:
-    values = {**app_settings(desktop), **changes}
-    atomic_write_text(desktop / "app.json", json.dumps(values))
+    with _saving:
+        values = {**app_settings(desktop), **changes}
+        atomic_write_text(desktop / "app.json", json.dumps(values))
     return values

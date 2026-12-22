@@ -1,9 +1,10 @@
 """The page's side of the app map (engine/appmap.py): the character's look-ups, openings and changes of the app's own
-settings, made through the page's own routes in this process."""
+settings, made through the page's own routes in this process; and how the page was left, kept with those settings."""
 from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -15,11 +16,20 @@ from mibo.engine.appmap import BY_ID, ITEMS, OWN, UNREAD, Here, Item, page_of, s
 from mibo.panels.page import WINDOW_HEADER
 from mibo.safety import crossing
 from mibo.safety.cardwait import Card
-from mibo.store.appfiles import TOKEN_HEADER
+from mibo.store.appfiles import TOKEN_HEADER, app_settings, save_app_settings
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 
 logger = logging.getLogger("agent.tools")
+# How the page was left, for its next start: the newest main message seen, the sidebar as the person folded it, and
+# whether the chat stands beside a web page. The window keeps no storage of its own (window/app.py private_mode).
+PAGE = {"read": lambda v: type(v) is int and v >= 0, "side": lambda v: v in ("open", "collapsed"),
+        "beside": lambda v: v in ("open", "closed")}
+
+
+def page_left(desktop: Path) -> dict:
+    kept = app_settings(desktop).get("page")
+    return {k: v for k, v in kept.items() if k in PAGE and PAGE[k](v)} if isinstance(kept, dict) else {}
 
 
 def mount(app, workspace, body, token: str) -> None:
@@ -110,6 +120,15 @@ def mount(app, workspace, body, token: str) -> None:
             return {"status": "no_window", "where": shown_as}
         await asyncio.to_thread(window.open_at, place)
         return {"status": "opened", "where": shown_as}
+
+    @app.post("/api/page")
+    async def page_keep(request: Request):
+        """Some of PAGE's values, as the page now stands."""
+        change = await body(request)
+        if any(k not in PAGE or not PAGE[k](v) for k, v in change.items()):
+            raise ValueError("generic")
+        save_app_settings(workspace.desktop, page={**page_left(workspace.desktop), **change})
+        return {"ok": True}
 
     @app.post("/api/settings")
     async def settings_do(request: Request):

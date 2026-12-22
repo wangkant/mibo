@@ -556,6 +556,8 @@
     "queuedFiles": "{n} 個附件",
     "sendNow": "立即傳送",
     "unqueue": "移除",
+    "waitsFor": "正在等待「{name}」完成",
+    "stopOther": "停止「{name}」",
     "loadFailed": "無法載入對話，請稍後再試。",
     "reload": "重試",
     "today": "今天",

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 from harness.app import TOKEN
+from harness.model import say
 from harness.page import measured
 
 pytestmark = pytest.mark.browser
@@ -179,4 +180,87 @@ def test_the_return_chip_draws_the_page_and_its_sound_and_its_presses_carry_the_
         ("POST", "browser/do", '{"action":"mute"}'), ("POST", "browser/do", '{"action":"close"}')]
     keys = {(h.get("x-mibo-setup-token"), h.get("x-mibo-window"), h.get("content-type")) for _, _, h, _ in done}
     assert keys == {(TOKEN, "stand-in", "application/json")}
+    assert page.errors == []
+
+
+WORKING = """paBrowse({ operating: { task: 'read', steps: [{ text: 'Opened the page', state: 'doing' }] } })"""
+# What window/browser.py tells at every load, title and sound of the page.
+TOLD = """paBrowse({ url: 'https://example.org/next', title: 'Next', back: true, forward: false, private: false,
+  loading: true, sound: true, muted: false,
+  operating: { task: 'read', steps: [{ text: 'Opened the page', state: 'done' }, { text: 'Reading', state: 'doing' }] } })"""
+
+
+@pytest.mark.parametrize("button, action", [(".browse-run-actions .pa-btn-secondary", "op_stop"),
+                                            (".browse-run-actions .pa-btn-ghost", "op_take"),
+                                            (".browse-bar .browse-close", "close")])
+def test_a_press_the_page_is_told_something_under_still_presses(app, model, browser, button, action):
+    page = _pane(app, browser, width=1800)
+    p = page.page
+    # A chat with words in it: its box stands at the foot, where a step more leaves the buttons.
+    model.script(say("Opening it."))
+    page.type("Read this page")
+    p.get_by_text("Opening it.").wait_for()
+    p.locator(".chat-send:not(.stopping)").wait_for()
+    p.evaluate(WORKING)
+    done = _asked(p, "browser/do")
+    at = p.locator(button).bounding_box()
+    p.mouse.move(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+    p.mouse.down()
+    p.evaluate(TOLD)
+    p.mouse.up()
+    page.settle()
+    assert f'{{"action":"{action}"}}' in [body for _, _, _, body in done]
+    assert page.errors == []
+
+
+
+def test_a_press_on_a_tab_behind_counts_though_the_page_in_front_goes_on_under_it(app, browser):
+    page = _pane(app, browser)
+    p = page.page
+    p.evaluate(TABS)
+    done = _asked(p, "browser/do")
+    at = p.locator(".browse-tabs-side .browse-tab-go").first.bounding_box()
+    p.mouse.move(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+    p.mouse.down()
+    # The page in front says something of itself; the tabs are as they were.
+    p.evaluate(TABS.replace("open: true, ", "back: true, sound: true, muted: false, "))
+    p.mouse.up()
+    page.settle()
+    assert '{"action":"tab_select","tab":1}' in [body for _, _, _, body in done]
+    # A tab whose title came is drawn with it.
+    p.evaluate(TABS.replace("title: '' },\n  { id: 2", "title: 'Shore' },\n  { id: 2"))
+    assert p.locator(".browse-tabs-side .browse-tab-go").first.get_attribute("aria-label") == "Shore"
+    assert page.errors == []
+
+
+def test_the_mode_s_list_keeps_its_place_as_the_page_goes_on_and_the_chip_keeps_the_focus(app, browser):
+    page = _pane(app, browser, width=1800)
+    p = page.page
+    p.evaluate(WORKING)
+    mode = p.locator(".browse-mode")
+    mode.focus()
+    mode.evaluate("(node) => { window.moved = 0; new MutationObserver((all) => { for (const one of all)"
+                  " if ([...one.removedNodes].includes(node)) window.moved += 1; })"
+                  ".observe(node.parentElement, { childList: true }); }")
+    p.evaluate(TOLD)
+    p.locator(".browse-context-chip").get_by_text("Next", exact=True).wait_for()
+    assert p.evaluate("[window.moved, document.activeElement.className]") == [0, "pa-select browse-mode"]
+    p.locator(".browse-context-x").click()
+    assert "browse-context-add" in p.evaluate(FOCUSED)
+    p.locator(".browse-context-add").click()
+    assert "browse-context-x" in p.evaluate(FOCUSED)
+    assert page.errors == []
+
+
+def test_the_run_s_foot_still_follows_the_run(app, browser):
+    page = _pane(app, browser, width=1800)
+    p = page.page
+    p.evaluate(WORKING)
+    shown = "() => [...document.querySelectorAll('.browse-run-actions button')].map((b) => b.textContent)"
+    words = p.evaluate("paI18n.words('browse').col")
+    assert p.evaluate(shown) == [words["take"], f"{words['stop']}Esc"]
+    p.evaluate("paBrowse({ operating: { task: 'read', end: 'paused', steps: [] } })")
+    assert p.evaluate(shown) == [words["goOnPaused"]]
+    p.evaluate(WORKING)
+    assert p.evaluate(shown) == [words["take"], f"{words['stop']}Esc"]
     assert page.errors == []

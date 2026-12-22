@@ -132,6 +132,8 @@ def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app
     until(model.asked, seconds=30, step=0.05, what="the reply asked for")
     page = browser.open(app)
     page.page.locator(".line.typing").wait_for()
+    # What became of it is asked from that message on, not with the whole chat read again each time.
+    page.page.wait_for_event("request", predicate=lambda request: request.url.endswith("/history?chat=main&after=0"))
     gate.set()
     page.page.get_by_text("Low tide is at six.").wait_for()
     assert page.page.locator(".line.typing").count() == 0 and page.page.locator(".unanswered").count() == 0
@@ -168,8 +170,8 @@ def test_a_message_sent_while_the_service_is_out_of_reach_is_offered_again_and_i
 
 
 # The reply's request lost on the way while the service works on it, and the service out of reach from the second
-# time the page reads the chat whole after that.
-_LOST_THEN_GONE = """() => {
+# time the page asks after that what became of the message.
+_LOST_THEN_GONE = r"""() => {
   const real = window.fetch;
   let lost = false, read = 0;
   window.fetch = (url, init) => {
@@ -180,7 +182,7 @@ _LOST_THEN_GONE = """() => {
         refuse(new TypeError("Failed to fetch"));
       }, 300));
     }
-    if (lost && url === "/api/chat/history?chat=main" && ++read > 1) return Promise.reject(new TypeError("Failed to fetch"));
+    if (lost && /^\/api\/chat\/history\?chat=main(&after=-1)?&mark=/.test(url) && ++read > 1) return Promise.reject(new TypeError("Failed to fetch"));
     return real(url, init);
   };
 }"""
@@ -265,6 +267,131 @@ def test_stop_gives_the_words_back_though_the_stop_itself_did_not_reach_the_serv
     assert page.page.locator(".chat-input:visible").input_value() == "Plan a week of dinners"
     (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
     assert last.get("failed") == "stopped" and page.errors == []
+
+
+def test_the_end_of_a_reply_leaves_the_keys_where_the_person_is_typing(app, model, browser):
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide is at six.")))
+    page = _chat(browser, app)
+    page.type("When is low tide?")
+    page.page.locator("#side-agent-new").click()
+    page.page.locator("#agent-task").click()
+    page.page.keyboard.type("Read my mail every")
+    gate.set()
+    page.page.get_by_text("Low tide is at six.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    page.settle()
+    page.page.keyboard.type(" morning")
+    assert page.page.locator("#agent-task").input_value() == "Read my mail every morning"
+    assert page.page.locator(".chat-input:visible").input_value() == ""
+    # Nowhere else in use, the box takes them for the next message.
+    model.script(say("At noon."))
+    page.page.locator("#agent-form button[type=button]").click()
+    page.type("And high tide?")
+    page.page.get_by_text("At noon.").wait_for()
+    page.page.wait_for_function("() => document.activeElement.matches('.chat-input')")
+    assert page.errors == [] and page.refused == []
+
+
+def test_the_banner_that_the_model_cannot_be_reached_goes_once_a_reply_comes(app, model, browser):
+    away = [True]
+
+    def state(route) -> None:
+        answer = route.fetch()
+        route.fulfill(response=answer, json={**answer.json(), "modelUnreachable": away[0]})
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app, settle=False)
+    page.page.route("**/api/state", state)
+    page.reload()
+    banner = page.page.locator(".chat-banner:visible")
+    banner.wait_for()
+    model.script(fail(500), say("Tide pools fill at high water."))
+    page.type("What are tide pools?")
+    page.page.locator(".unanswered").wait_for()
+    page.settle()
+    assert banner.count() == 1
+    away[0] = False
+    page.page.locator(".msg-again").click()
+    page.page.get_by_text("Tide pools fill at high water.").wait_for()
+    banner.wait_for(state="hidden")
+    assert page.errors == []
+
+
+def test_do_it_under_a_scheduled_run_is_queued_while_a_reply_runs_and_a_retry_waits_for_its_end(app, model, browser):
+    app.workspace.main_chat.append([
+        {"role": "user", "text": "An earlier question", "failed": "chat_failed"},
+        {"role": "assistant", "text": "The digest is ready.", "task": {"title": "Digest"},
+         "proposals": ["Send the digest to Ana"]}])
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app)
+    words = page.page.evaluate("() => paI18n.words('schedulechat')")
+    gate = threading.Event()
+    model.script(held(gate, say("Low tide is at six.")), say("Sent to Ana."))
+    again = page.page.locator(".msg-again")
+    assert again.is_enabled()
+    page.type("When is low tide?")
+    page.page.locator(".chat-send.stopping").wait_for()
+    assert again.is_disabled()
+    page.page.get_by_role("button", name=words["doIt"], exact=True).click()
+    asked = words["askText"].replace("{what}", "Send the digest to Ana")
+    assert _rows(page) == [asked] and page.page.locator(".task-note-done").inner_text() == words["asked"]
+    # The pressed button is gone: the box holds the focus in its place.
+    assert page.page.evaluate("() => document.activeElement.matches('.chat-input')")
+    gate.set()
+    page.page.get_by_text("Sent to Ana.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    assert asked in _sent(model)[1] and again.is_enabled()
+    assert page.errors == [] and page.refused == []
+
+
+def test_stopped_words_come_back_with_their_file_their_quote_and_their_choices(app, model, browser):
+    app.workspace.main_chat.append([{"role": "assistant", "text": "A walk for you.", "card": {
+        "id": "a1b2c3", "kind": "article", "title": "Tide walk", "site": "shore.example",
+        "url": "https://shore.example/walk"}}])
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    p.locator(".reply-btn").first.click()
+    p.locator(".chat-attach:visible").click()
+    search = p.evaluate("() => paI18n.words('plus').search")
+    p.locator(".plus-menu:visible .plus-item").get_by_text(search, exact=True).click()
+    p.locator(".chat-compose input[type=file]").set_input_files(
+        files=[{"name": "tides.txt", "mimeType": "text/plain", "buffer": b"low water at six"}])
+    p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
+    chips = p.locator(".plus-chip-text:visible").all_inner_texts()
+
+    def held_there() -> tuple:
+        return (p.locator(".chat-input:visible").input_value(), p.locator(".chat-tray .att-name").all_inner_texts(),
+                p.locator(".chat-composer-quote:visible").count(), p.locator(".plus-chip-text:visible").all_inner_texts())
+    whole = ("Read this file", ["tides.txt"], 1, chips)
+    assert len(chips) == 1
+    model.script(hang())
+    page.type("Read this file")
+    p.locator(".chat-send.stopping").wait_for()
+    assert held_there() == ("", [], 0, [])
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
+    p.locator(".chat-send.stopping").click()
+    p.locator(".chat-send:not(.stopping)").wait_for()
+    assert held_there() == whole
+    # Sent again as they stand; one taken out of the queue comes back with its file too.
+    gate = threading.Event()
+    model.script(held(gate, say("Noted.")))
+    p.locator(".chat-input:visible").press("Enter")
+    p.locator(".chat-send.stopping").wait_for()
+    until(lambda: len(model.asked()) == 2, seconds=30, step=0.05, what="the second try")
+    assert "low water at six" in _sent(model)[1] and "Tide walk" in json.dumps(model.asked()[1]["body"], ensure_ascii=False)
+    p.locator(".chat-compose input[type=file]").set_input_files(
+        files=[{"name": "more.txt", "mimeType": "text/plain", "buffer": b"high water at noon"}])
+    p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
+    page.type("And this one")
+    p.locator(".chat-queue-row").get_by_role("button", name="Remove", exact=True).click()
+    assert held_there() == ("And this one", ["more.txt"], 0, [])
+    gate.set()
+    p.get_by_text("Noted.").wait_for()
+    assert page.errors == [] and page.refused == []
 
 
 def _sent(model) -> list[str]:

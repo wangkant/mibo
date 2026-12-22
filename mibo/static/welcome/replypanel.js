@@ -5,7 +5,7 @@
 // (replypanel.css). Its header names what it shows; its close button, Esc or a second press of the card shuts it and
 // gives that card the focus again.
 window.paPanel = (() => {
-  const { I, el, iconButton } = window.paKit;
+  const { I, el, iconButton, composing } = window.paKit;
   // Each chat view's panel, made the first time a card there opens one.
   const panels = new WeakMap();
   let made = 0;
@@ -81,7 +81,7 @@ window.paPanel = (() => {
   // Esc closes the panel of the chat on screen from anywhere in that chat, or with nothing focused (a click on the
   // panel's text focuses nothing); not while the sidebar's drawer is open or a control outside the chat has the focus.
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.isComposing || document.body.classList.contains("side-open")) return;
+    if (event.key !== "Escape" || composing(event) || document.body.classList.contains("side-open")) return;
     const root = [...document.querySelectorAll(".chat.panel-open")].find((one) => !one.closest("[hidden]"));
     if (root && (event.target === document.body || root.contains(event.target))) panels.get(root).shut();
   });

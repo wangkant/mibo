@@ -60,3 +60,25 @@ def test_the_bar_s_buttons_reach_the_window_only_from_its_own_page(client) -> No
         refused = client.post("/api/window", json={"action": action}, headers=OWN)
         assert (refused.status_code, refused.json()) == (400, {"error": "window_unavailable"}), action
     assert asked == ["maximize", "minimize", "close"]
+
+
+def test_the_small_chats_key_answers_a_question_and_does_nothing_to_the_window(client) -> None:
+    asked = []
+    client.app.state.window = _window(compact_key="small", control=lambda action: asked.append(action) or True,
+                                      browse_room=lambda *sizes: asked.append(sizes) or True)
+    small = {**HEADERS, runtime.WINDOW_HEADER: "small"}
+    # No question of this name waits; the answer is taken all the same, as the person's.
+    assert client.post("/api/confirm", json={"id": "x", "text": "yes"}, headers=small).json() == {"ok": False, "yes": False}
+    for key in ("smal", "small ", "", "größe"):
+        refused = client.post("/api/confirm", json={"id": "x", "text": "yes"},
+                              headers={**HEADERS, runtime.WINDOW_HEADER: key.encode("latin-1")})
+        assert refused.status_code == 403, key
+    assert client.get("/api/window", headers=small).json() == NO_BAR
+    assert client.post("/api/window", json={"action": "close"}, headers=small).status_code == 400
+    assert client.post("/api/browser/room", json={"wide": 1, "least": 1, "scale": 1}, headers=small).status_code == 400
+    assert asked == []
+
+
+def test_a_window_with_no_small_chat_takes_no_empty_key(client) -> None:
+    client.app.state.window = _window()
+    assert client.post("/api/confirm", json={"id": "x", "text": "yes"}, headers=HEADERS).status_code == 403

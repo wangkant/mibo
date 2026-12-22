@@ -5,6 +5,7 @@ the page open last leaves them open. WebView2's own steps (winforms.rest and wak
 are stood in for and noted in order; nothing is drawn."""
 from __future__ import annotations
 
+import sys
 import threading
 import time
 import types
@@ -316,6 +317,21 @@ def test_the_compact_chat_made_ahead_rests_until_it_is_asked_for(log, monkeypatc
     petchat.warm(owner)
     assert form.hidden.wait(5)
     assert log == [("rest", "compact"), ("hide",)] and owner._compact.out is False
+
+
+def test_the_compact_chat_loads_the_page_with_a_key_of_its_own(log, tmp_path, monkeypatch) -> None:
+    loaded: list[str] = []
+    made = types.SimpleNamespace(expose=lambda *calls: None, load_url=loaded.append, native=None,
+                                 events=types.SimpleNamespace(loaded=threading.Event()))
+    monkeypatch.setitem(sys.modules, "webview", types.SimpleNamespace(create_window=lambda *a, **kw: made))
+    monkeypatch.setattr(winforms, "text_menus", lambda view: None)
+    monkeypatch.setattr(winforms, "own_pages", lambda view, origin, open_link: None)
+    monkeypatch.setattr(petchat, "LOAD_S", 0)
+    app = window.AppWindow("http://127.0.0.1:1/#token=t", storage=tmp_path)
+    app._user32, app._on_pet = None, lambda action: None
+    petchat.Compact(app)._make()
+    assert loaded == [f"http://127.0.0.1:1/compact#token=t&press={app.compact_key}"]
+    assert app.compact_key != app.frame_key and not app.is_own_page(app.compact_key)
 
 
 def test_no_part_of_the_pane_hides_another_parts_method() -> None:

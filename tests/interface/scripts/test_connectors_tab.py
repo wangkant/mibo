@@ -148,7 +148,7 @@ def test_the_registry_is_asked_once_the_typing_stops(app, browser):
     assert page.errors == []
 
 
-def test_allowing_a_start_carries_the_window_key_even_when_the_window_has_none(app, browser):
+def test_allowing_a_start_carries_the_windows_key(app, browser):
     app.post("/api/look/toured")
     measured(app)
     # A local program waits for the person's leave; nothing runs before it.
@@ -157,6 +157,7 @@ def test_allowing_a_start_carries_the_window_key_even_when_the_window_has_none(a
           seconds=30, step=0.2, what="stand waiting")
     page = browser.open(app, lang="en", settle=False, before=PRESSES)
     p = page.page
+    p.evaluate("() => sessionStorage.setItem('mibo-frame', 'stand-in')")
     # The press is answered here, so the program is never started.
     p.route("**/api/mcp", lambda route: route.fulfill(status=403, json={"error": "local_only"})
             if route.request.method == "POST" else route.fallback())
@@ -164,6 +165,98 @@ def test_allowing_a_start_carries_the_window_key_even_when_the_window_has_none(a
     p.locator(f"{TOOLS} [data-server=stand] .setup-button-primary").click()
     p.wait_for_function("() => window.__presses.length > 0")
     token = p.evaluate("() => sessionStorage.getItem('mibo-setup-token')")
-    assert token and p.evaluate("() => sessionStorage.getItem('mibo-frame')") is None
-    assert p.evaluate("() => window.__presses") == [
-        f'{{"Content-Type":"application/json","X-Mibo-Setup-Token":"{token}","X-Mibo-Window":""}}']
+    assert token and p.evaluate("() => window.__presses") == [
+        f'{{"Content-Type":"application/json","X-Mibo-Setup-Token":"{token}","X-Mibo-Window":"stand-in"}}']
+
+
+def test_a_key_being_typed_stays_while_the_connectors_are_asked_for_again(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    app.post("/api/mcp", {"add": json.dumps({"stand": {"command": sys.executable, "args": ["-c", "pass"]}})})
+    until(lambda: any(row["name"] == "stand" for row in app.get("/api/mcp").json()["servers"]),
+          seconds=30, step=0.2, what="stand listed")
+    view = app.get("/api/mcp").json()
+    (stand,) = [row for row in view["servers"] if row["name"] == "stand"]
+    slow = {**stand, "name": "slow", "state": "starting"}
+    keyed = {**stand, "name": "keyed", "state": "failed", "error": "closed", "detail": "no key", "retry_in": 60,
+             "values": [{"kind": "env", "name": "TIDES_KEY", "set": False}, {"kind": "env", "name": "SHORE", "set": True}]}
+    view["servers"] = [slow, keyed]
+    kept = []
+
+    def answer(route) -> None:
+        if route.request.method == "POST":
+            kept.append(json.loads(route.request.post_data))
+            keyed.update(state="starting", retry_in=0, error="", detail="",
+                         values=[{**value, "set": True} for value in keyed["values"]])
+        route.fulfill(json=view)
+
+    page = browser.open(app, lang="en", settle=False)
+    p = page.page
+    p.route("**/api/mcp", answer)
+    p.clock.install()
+    _connectors(page)
+    p.clock.pause_at(p.evaluate("() => Date.now()") + 1000)
+    row = p.locator(f"{TOOLS} [data-server=keyed]")
+    row.locator("summary").get_by_text(p.evaluate("paI18n.words('setup_tools').values"), exact=True).click()
+    field = row.get_by_label("TIDES_KEY")
+    field.press_sequentially("sk-1")
+    # Asked for again: its countdown goes on, and then the server fails in another way.
+    keyed["retry_in"] = 58
+    with p.expect_response("**/api/mcp"):
+        p.clock.run_for(2000)
+    row.get_by_text(p.evaluate("() => paI18n.words('setup_tools').retryIn.replace('{s}', '58')")).wait_for()
+    keyed.update(error="closed", detail="another reason", state="starting", retry_in=0)
+    with p.expect_response("**/api/mcp"):
+        p.clock.run_for(2000)
+    row.get_by_text(p.evaluate("paI18n.words('setup_tools').state.starting")).wait_for()
+    field.press_sequentially("2345")
+    assert field.input_value() == "sk-12345"
+    assert field.evaluate("(node) => document.activeElement === node")
+    # Kept: the row is drawn as it now stands, the field empty, the keyboard still in the row.
+    row.get_by_label("SHORE").fill("half")
+    was = row.element_handle()
+    field.locator("..").locator("button").click()
+    p.wait_for_function("(row) => !row.isConnected", arg=was)
+    assert kept == [{"value": {"server": "keyed", "kind": "env", "name": "TIDES_KEY", "value": "sk-12345"}}]
+    assert field.input_value() == "" and row.get_by_label("SHORE").input_value() == "half"
+    assert row.evaluate("(node) => node.contains(document.activeElement)")
+    # A server gone leaves the keyboard in the list.
+    view["servers"] = [slow]
+    row.get_by_label("SHORE").fill("")
+    was = row.element_handle()
+    with p.expect_response("**/api/mcp"):
+        p.clock.run_for(2000)
+    p.wait_for_function("(row) => !row.isConnected", arg=was)
+    assert p.evaluate("(tools) => document.querySelector(tools).contains(document.activeElement)", TOOLS)
+    assert page.errors == []
+
+
+def test_a_connectors_row_shows_what_the_app_did_with_a_press(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    app.post("/api/mcp", {"add": json.dumps({"stand": {"command": sys.executable, "args": ["-c", "pass"]}})})
+    until(lambda: any(row["name"] == "stand" for row in app.get("/api/mcp").json()["servers"]),
+          seconds=30, step=0.2, what="stand listed")
+    view = app.get("/api/mcp").json()
+    (stand,) = [row for row in view["servers"] if row["name"] == "stand"]
+    stand.update(state="failed", error="closed", detail="gone", retry_in=0, latest="9.9.9")
+    view["servers"] = [stand]
+    page = browser.open(app, lang="en", settle=False)
+    p = page.page
+    p.route("**/api/mcp", lambda route: route.fulfill(status=400, json={"error": "generic"})
+            if route.request.method == "POST" else route.fulfill(json=view))
+    p.route("**/api/mcp/market", lambda route: route.fulfill(json={"view": view, "market": None})
+            if route.request.method == "POST" else route.fallback())
+    _connectors(page)
+    row = p.locator(f"{TOOLS} [data-server=stand]")
+    # Turned off, and refused: the switch stands as the connector does.
+    switch = row.get_by_role("switch")
+    with p.expect_response("**/api/mcp"):
+        switch.click()
+    p.wait_for_function("(tools) => document.querySelector(`${tools} [data-server=stand] [role=switch]`).checked", arg=TOOLS)
+    # An update that left the row as it was: its button can be pressed again.
+    update = row.get_by_text(p.evaluate("paI18n.words('setup_tools').update"), exact=True)
+    with p.expect_response("**/api/mcp/market"):
+        update.click()
+    page.settle()
+    assert update.is_enabled() and page.errors == []

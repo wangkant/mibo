@@ -90,7 +90,7 @@ def test_the_chat_keeps_the_middle_and_the_page_comes_at_its_right(app, browser)
     assert page.errors == []
 
 
-def _page_at(app, browser, width, *, frameless=False, before=""):
+def _page_at(app, browser, width, *, frameless=False):
     """The app's page in a window `width` px wide, past the first run; `frameless`: as the app's own window has it,
     the title bar's right end kept for the pet and the window's buttons."""
     app.post("/api/look/toured")
@@ -101,7 +101,7 @@ def _page_at(app, browser, width, *, frameless=False, before=""):
         p.route("**/api/window", lambda route: route.fulfill(json={
             "frameless": True, "maximized": False, "figure": "mibo", "goto": ""}) if route.request.method == "GET"
             else route.fallback())
-    p.evaluate(f"sessionStorage.setItem('mibo-frame', 'stand-in'); {before}")
+    p.evaluate("sessionStorage.setItem('mibo-frame', 'stand-in')")
     page.reload()
     p.locator(".chat-empty .chat-input:visible").wait_for()
     return page
@@ -163,10 +163,12 @@ def test_the_room_asked_counts_the_sidebar_the_grown_window_will_have(app, brows
     # Under 1000 px the sidebar is a rail only for want of room: a wider window has all of it again.
     assert _asked(_page_at(app, browser, 900).page, OPEN) == whole
     # Folded by the person, it stays folded.
-    folded = _asked(_page_at(app, browser, 1200, before="localStorage.setItem('mibo-side', 'collapsed')").page, OPEN)
+    app.post("/api/page", {"side": "collapsed"})
+    folded = _asked(_page_at(app, browser, 1200).page, OPEN)
     assert (folded["wide"], folded["least"]) == (whole["wide"] - 204, whole["least"] - 204)
     # The person put the chat away: the site's width alone, and no least.
-    alone = _asked(_page_at(app, browser, 1200, before="localStorage.setItem('mibo-beside', 'closed')").page, OPEN)
+    app.post("/api/page", {"side": "open", "beside": "closed"})
+    alone = _asked(_page_at(app, browser, 1200).page, OPEN)
     assert alone == {"wide": whole["wide"] - 480, "least": 0, "scale": 1}
 
 

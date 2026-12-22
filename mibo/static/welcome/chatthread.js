@@ -34,7 +34,7 @@ window.paThread = (() => {
   }
 
   // `env`: messages (the thread's box), id (the chat's), say(key), words() (the chat's words), displayName(), face(),
-  // picture(path) giving a blob address, attachedText(path), go(place), links (what the link cards and the steps
+  // picture(path) giving a blob address, attachedText(path), links (what the link cards and the steps
   // take from the chat), findCard(card), choices(list) for a message's choices, ask(text) to send a message from
   // under a reply, answer(id, choice) for a card's button, grew() when something grew after it was drawn.
   function create(env) {

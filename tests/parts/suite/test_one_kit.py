@@ -4,7 +4,7 @@ function of a kit helper's name in any form (a declaration, a const or let arrow
 member assignment), or the helper's own idiom written out (an element made from a tag held in a name, an svg made by
 hand, a link opened in a new tab, a menu placed against the window, arrow keys stepping through a list, a handler
 that clears and sets a timer, a host stripped of its www, a template filled by key, the token and window-key header
-names, file bytes turned into base64, the attachable kinds). Only these spellings are matched; a copy spelled another
+names, file bytes turned into base64, the attachable kinds, a key an input method took). Only these spellings are matched; a copy spelled another
 way (arrow keys stepped in if/else branches or a switch, a menu's resets as separate statements, a timer helper under
 another name, another regex for the same text, base64 gathered in a loop before btoa) is left to review."""
 from __future__ import annotations
@@ -51,6 +51,7 @@ CODE = {
         "inline fill": re.compile(re.escape(r"replace ( /\{(\w+)\}/g")),
     },
     "files": {"readAsDataURL": re.compile(r"(?<!\S)readAsDataURL \(")},
+    "composing": {"isComposing": re.compile(r"\. (?:isComposing|keyCode)(?!\S)")},
 }
 # Inside a function of the helper's own name these idioms are that function's body, already counted by its name.
 OWNERS = {"inline hostOf": "hostOf", "inline fill": "fill"}

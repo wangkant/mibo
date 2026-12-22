@@ -16,18 +16,27 @@ window.paChatPoll = (() => {
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes), ctx
   // (the shell's), hooks (the shell's), thread (chatthread.js), links (what the link cards and the steps take from the
   // chat); of the chat: history(after), asking(), turnMs(), displayName(), keepEnd(), showHistory(value),
-  // reveal(items), renderSetup(), lost(error); of the questions: during(items); of sending: stopReply(why).
+  // reveal(items), renderSetup(), lost(error); of the questions: during(items, own); of sending: stopReply(why),
+  // follow(row), waits(turn).
   function create(env) {
     const { view, parts, ctx, hooks, thread, links, history, asking, turnMs, displayName, keepEnd, showHistory, reveal,
-      renderSetup, lost, during, stopReply } = env;
+      renderSetup, lost, during, stopReply, follow, waits } = env;
 
     // ---- Looking for what the character sent on its own, and while a reply is on its way, what it is doing
     // While it works: the step under way, and a question it waits on, which joins the chat. Working in the browser
     // takes its time, and a question waits on the person for as long as safety/cardwait.py lets it.
     async function pollStep() {
-      const value = await history(view.seen);
+      const value = await history(view.seen, view.mark);
       if (!view.sending) return;
-      during(value.messages);
+      during(value.messages, !value.waiting);
+      waits(value.waiting);
+      if (value.waiting) {
+        // Its time starts with its turn.
+        clearTimeout(view.turnLimit);
+        view.turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
+        return;
+      }
+      follow(() => view.waiting);
       const step = value.doing;
       const line = window.paActivity.live(view.waiting, step);
       // The turn's commands and file steps under it: those done folded, the one running open (codeview.js).
