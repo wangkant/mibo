@@ -42,6 +42,13 @@ It is kept in English; the README describes the app in all ten interface languag
 - What each model needs in a request (whether its thinking can be turned off, how a forced tool call is sent, its words for effort levels, passing back its reasoning, and thought signatures) is kept per model with the provider documentation it comes from. A model name with a trailing date or written in capitals now gets the same handling as its model.
 - Gemini models from version 5 on are no longer taken to always think or to need thought signatures, since Google's page states this for Gemini 3 and 4 only; a newer generation is handled as such once its own entry is added.
 - Two addresses are the same site only when the public suffix list says so. Pages of different owners under a shared domain (alice.github.io and bob.github.io) are now separate sites: a signed-in read of one cannot open the other, signing out of one keeps the other's cookies, and each has its own read pace and daily count. Names under a second level the list does not hold as a suffix (alice.co.ch and bob.co.ch), which an earlier guess kept apart, are one site, as they are to a browser. A platform's other domains (youtu.be, b23.tv) count as that platform, so signing out of youtube.com also clears youtu.be.
+- Before downloading an update, Mibo checks that the drive has room for it, and otherwise says how much space is needed.
+- Turning acting on, granting a folder, starting a connector's program and opening a connector's web page are each asked on their own. A yes to something posted or sent covers that site, or that program's window, and no other. A path on another computer's network share is asked about, or reviewed, before anything there is looked up.
+- With a Claude or Qwen model through OpenRouter, and a Claude model through another gateway that caches, the later steps of a task and quick follow-up messages cost a small part of what they did; the first message of a chat costs somewhat more.
+- At the monthly limit, the sorting of recommendations pauses too. Public sources are read only while recommendations are of use to you, and the desktop pet stands still while nobody is at the computer.
+- A backup is checked before it is saved, and a reset never follows one that could not be restored. Its size is limited only by the space on the drive.
+- Asked for a list from a site, such as a top ten, Mibo can give up to twenty items instead of two to four.
+- With a strong model, a scheduled task can be changed to run more often than every 30 minutes. Under Strict protection, a task that works on files or programs is described as what it is: each run prepares the act and shows a button.
 
 ### Removed
 
@@ -50,6 +57,19 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- Files, undo copies and attachments of a temporary chat are deleted when the app closes, or at the next start, and are in no backup.
+- After a restore, files from earlier chats are shown again, past conversations can be searched, and Mibo learns from restored chats at once.
+- Reset goes past a file another program holds, continues if it was interrupted, and names what could not be deleted; it is deleted at the next start. A folder that Mibo's data only links to keeps its contents.
+- An old undo copy that was read-only or cut short no longer makes later file changes report failure, and reminders, agents and settings are no longer replaced by an empty file when another program holds theirs at start.
+- Searching a folder for words reads PDFs too and names the files it could not read. Workbooks are read with their sheet names, dates, percentages and formulas as Excel shows them.
+- After files were moved or renamed, Mibo remembers the earlier names and the button that puts them back. When names are already taken, every clash is named at once.
+- A web search that no search engine takes is reported as a search that failed, no longer as one that found nothing.
+- A web page cannot open an address inside your home network by listing it, spell out what was read on this computer through the links it offers, or pass one site's address off as another's. A skill's check reads its scripts too.
+- Sending a message in a chat that holds years no longer stops the app for a moment.
+- On Windows, quitting Mibo while its window is still opening ends it at once. Before, it could keep running unseen for half a minute, and an update started in that time did not install.
+- When the app opens in the default browser, the address carries a one-time code instead of the access token.
+- On Windows, an update that cannot finish, because the disk is full or another program holds a file, no longer leaves Mibo unable to start: the installed version is kept until the new one is complete, and opens again if it is not. An update cut off by a power loss is put back by the next installer.
+- On Windows, uninstalling or installing while Mibo is open closes it first, so no program is left running and the restrictions on protected folders do not come back. `mibo quit` closes the running Mibo from a command line.
 - Two plans that share a word, such as two exams, stay two plans, and a second pet, relative or habit is remembered beside the first; before, the later one could replace the earlier.
 - A plan whose day you change, or that you call off, is updated in the reply where you say so. A plan you undo no longer returns a few minutes later, and when you undo or end what Mibo calls you, the earlier name comes back.
 - A message that waits for its turn is still there after the page is loaded again, with its files, and can be taken back. An agent's task that was waiting when Mibo closed is shown at the next start and can be sent again.

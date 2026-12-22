@@ -126,6 +126,54 @@ def test_a_rebuildable_loader_hides_only_a_bad_file(tmp_path: Path, caplog, monk
     assert path.exists() and len(said) == 1 and "could not be moved aside" in said[0]
 
 
+def _refusing(monkeypatch, name: str, held: Path, times: int) -> list:
+    """`storage.os.<name>` as Windows answers while another program holds `held`, `times` times."""
+    real, refusals = getattr(os, name), [PermissionError(13, "in use")] * times
+
+    def refuse(path, *args, **kwargs):
+        if Path(path) == held and refusals:
+            raise refusals.pop()
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(storage.os, name, refuse)
+    monkeypatch.setattr(storage, "_WINDOWS", True)
+    monkeypatch.setattr(storage.time, "sleep", lambda seconds: None)
+    return refusals
+
+
+def test_files_are_deleted_read_only_ones_too_and_one_that_is_held_is_waited_for(tmp_path: Path, monkeypatch) -> None:
+    fixed, held, stays = (tmp_path / name for name in ("fixed.txt", "held.txt", "stays.txt"))
+    for path in (fixed, held, stays):
+        path.write_text("x", encoding="utf-8")
+    fixed.chmod(0o444)
+    refusals = _refusing(monkeypatch, "unlink", held, 7)
+    assert storage.remove([fixed, held, stays, tmp_path / "gone.txt"]) == [] and not refusals
+    assert list(tmp_path.iterdir()) == []
+    stays.write_text("x", encoding="utf-8")
+    _refusing(monkeypatch, "unlink", stays, 10_000)
+    assert storage.remove([stays]) == [stays] and stays.exists()
+
+
+def test_a_file_to_write_back_is_waited_for_and_never_taken_for_a_missing_one(tmp_path: Path, monkeypatch) -> None:
+    kept = tmp_path / "kept.json"
+    kept.write_text("mine", encoding="utf-8")
+    real, refusals = Path.read_text, [PermissionError(13, "in use")] * 3
+
+    def reading(path, *args, **kwargs):
+        if refusals:
+            raise refusals.pop()
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", reading)
+    monkeypatch.setattr(storage, "_WINDOWS", True)
+    monkeypatch.setattr(storage.time, "sleep", lambda seconds: None)
+    assert storage.read_text_waiting(kept) == "mine"
+    refusals += [PermissionError(13, "in use")] * 10_000
+    with pytest.raises(PermissionError):
+        storage.read_text_waiting(kept)
+    refusals.clear()
+    with pytest.raises(FileNotFoundError):
+        storage.read_text_waiting(tmp_path / "none.json")
+
+
 def test_a_replace_waits_out_a_reader_on_windows(tmp_path: Path, monkeypatch) -> None:
     """The page reads .env on every poll; Windows refuses to replace an open file."""
     target = tmp_path / ".env"

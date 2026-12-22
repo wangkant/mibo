@@ -95,9 +95,13 @@ def remember(home: Path) -> None:
 def first_run(home: Path) -> None:
     """Turn start at sign-in on the first time the app opens for the usual home.
     A --home of its own is left alone: Windows keeps one Startup link for all homes."""
-    if (not supported() or _own_suffix(home)
-            or appfiles.app_settings(home / "runtime" / "desktop").get(CHOSEN)):
+    if not supported() or _own_suffix(home):
         return
+    try:
+        if appfiles.settings_to_change(home / "runtime" / "desktop").get(CHOSEN):
+            return
+    except PermissionError:
+        return  # held by another program, it may say they turned it off: asked again at the next start
     if MACOS and frozen() and (sys.executable.startswith("/Volumes/") or "/AppTranslocation/" in sys.executable):
         return  # opened from the disk image: the first start from Applications does it
     # The Windows installer asked already, with a checkbox of its own. A link or

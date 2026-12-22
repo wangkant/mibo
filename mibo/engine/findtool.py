@@ -103,6 +103,8 @@ async def bring(agent, args: dict, lookups) -> str:
         lookups.bring = pick
         return _picked(item, lookups.offered[pick])
     lookups.doing("pick", wish)
+    from mibo.feed.sources import catalog  # noqa: PLC0415 start
+    await catalog.fresh(runtime)
     avoid = [{"id": f["id"], "about": f["about"]} for f in lookups.feedback if not f["liked"]]
     listed = await asyncio.to_thread(_list, agent, runtime, wish, avoid, args.get("kind") or "",
                                      args.get("length") or "")
@@ -151,7 +153,7 @@ def _picked(item, chip: str) -> str:
     facts = " | ".join(v for v in (f"title: {item.title}", shaped["site"], shaped["kind"],
                                    recommend.size(item, shaped) if "title" in shaped else "", chip) if v)
     return ("The card under your reply is now this find. Write about it by its title, a sentence of your own on why "
-            "it is for them, and no link. To change it, pick another or none.\n"
+            "it is for them, and no link to it: the card is the link. To change it, pick another or none.\n"
             + fence_pages(f"{facts}\n{' '.join((item.description or item.text).split())[:400]}"))
 
 

@@ -41,7 +41,7 @@ def logins(monkeypatch) -> list[Path]:
 def started(client, workspace, monkeypatch):
     """The page's app with nothing running, and a browser that only takes notes."""
     opened: list[str] = []
-    monkeypatch.setattr(welcome.webbrowser, "open", opened.append)
+    monkeypatch.setattr(running.webbrowser, "open", opened.append)
     return types.SimpleNamespace(app=client.app, opened=opened, home=workspace.home)
 
 
@@ -76,10 +76,11 @@ def test_no_window_falls_back_to_the_browser_and_keeps_serving(started, monkeypa
         threading.Thread(target=lambda: quit_pressed.wait(5) and started.app.state.shutdown()).start()
         return False
 
-    monkeypatch.setattr(welcome.webbrowser, "open", lambda url: started.opened.append(url) or quit_pressed.set())
+    monkeypatch.setattr(running.webbrowser, "open", lambda url: started.opened.append(url) or quit_pressed.set())
     fake_window(monkeypatch, run)
     welcome._serve_in_window(started.app, server, None, "http://127.0.0.1:1/#token=t", started.home)
-    assert started.opened == ["http://127.0.0.1:1/#token=t"]
+    (address,) = started.opened
+    assert re.fullmatch(r"http://127\.0\.0\.1:1/#code=[\w-]{40,}", address)
     assert started.app.state.show is None
     assert "WebView2" in capsys.readouterr().out
 
@@ -460,7 +461,7 @@ def test_start_opens_the_window_when_it_can(tmp_path, monkeypatch, capsys, argv,
     monkeypatch.setenv("AGENT_HOME", str(tmp_path))
     monkeypatch.setattr(welcome.appwindow, "available", lambda: available)
     opened = threading.Event()
-    monkeypatch.setattr(welcome.webbrowser, "open", lambda url: opened.set())
+    monkeypatch.setattr(running.webbrowser, "open", lambda url: opened.set())
     in_window: list[str] = []
     monkeypatch.setattr(welcome, "_serve_in_window",
                         lambda app, server, sock, url, desktop, hidden=False: in_window.append(url))

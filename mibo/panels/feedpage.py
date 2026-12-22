@@ -10,6 +10,7 @@ from fastapi import Request
 from mibo.feed import foryou, life, profile, recommend
 from mibo.feed import reactions as feed
 from mibo.feed import taste as model
+from mibo.feed.sources import catalog
 from mibo.store import situation
 from mibo.store.appfiles import save_app_settings
 from mibo.system import activity
@@ -213,7 +214,7 @@ def mount(app, workspace, body) -> None:
         return await panel.lean(await body(request))
 
     # Finds kept for the person to look at when they choose (feed/foryou.py): whether that is on and how many wait.
-    # Turned on, a round goes through what is already found.
+    # Turned on, a round goes through what is already found; with nothing found lately, the sources are read first.
     @app.get("/api/foryou")
     async def foryou_view():
         return await asyncio.to_thread(workspace.kept)
@@ -225,6 +226,8 @@ def mount(app, workspace, body) -> None:
             raise ValueError("feed_format")
         await asyncio.to_thread(save_app_settings, workspace.desktop, **{foryou.SWITCH: on})
         await workspace.keep()
+        if on and await asyncio.to_thread(catalog.stale, workspace.runtime()):
+            app.state.sources.ask()
         return await asyncio.to_thread(workspace.kept)
 
     # The first find that waits, for the pet's card when the person presses its mark; {"item": None} with none.

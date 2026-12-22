@@ -3,6 +3,7 @@ and the files it gave. What they ask of is the gate in shell/panel.py; here a re
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import re
 import sys
@@ -18,12 +19,14 @@ from mibo.panels import desk as desk_panel
 from mibo.panels.page import error_response, own_page
 from mibo.recall import tooltrace
 from mibo.safety.acting import MODES, Modes
-from mibo.shell import library, made, scratch, words
+from mibo.shell import checkpoint, library, made, scratch, words
 from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.grants import norm
 from mibo.shell.panel import LIMITS, Shell, set_limits
 from mibo.system import shown as shown_to_them
+
+logger = logging.getLogger("agent")
 
 # A turn's name as the character's side makes it (shell/tool.py), which names its folder of checkpoints.
 TURN = re.compile(r"[\w-]{1,64}")
@@ -46,6 +49,22 @@ async def _reveal(place: str) -> None:
         raise ValueError("generic") from None
 
 
+def tidy(workspace) -> None:
+    """At the start and once a day: what a temporary chat left when the app was ended before it closed, the scratch
+    folders nothing changed in for a while and the undo copies past their time. What fails is tried again the next time."""
+    for step in (workspace.forget_private, scratch.prune, checkpoint.Checkpoints(workspace.home).prune):
+        try:
+            step()
+        except OSError:
+            logger.warning("[shell] the app's own files were not all tidied", exc_info=True)
+
+
+async def tidy_daily(workspace) -> None:
+    while True:
+        await asyncio.sleep(24 * 3600)
+        await asyncio.to_thread(tidy, workspace)
+
+
 def mount(app, workspace, body) -> None:
     def shell() -> Shell:
         if getattr(app.state, "shell", None) is None:
@@ -54,8 +73,7 @@ def mount(app, workspace, body) -> None:
 
     # The PowerShells kept for reading and for running commands end with the app.
     app.state.closers += [running.SPARE.close, reading.PARSER.close]
-    # The chats' scratch folders nothing changed in for a while go at the start (scratch.prune).
-    threading.Thread(target=scratch.prune, name="scratch-prune", daemon=True).start()
+    threading.Thread(target=tidy, args=(workspace,), name="tidy", daemon=True).start()
     settings(app, shell, body)
     commands(app, shell, body)
     changes(app, workspace, shell, body)

@@ -24,8 +24,20 @@
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (fragment.get("frame")) sessionStorage.setItem("mibo-frame", fragment.get("frame"));
   if (fragment.get("press")) sessionStorage.setItem("mibo-press", fragment.get("press"));
-  if (fragment.get("token")) sessionStorage.setItem("mibo-setup-token", fragment.get("token"));
+  const holdToken = (token) => token && sessionStorage.setItem("mibo-setup-token", token);
+  holdToken(fragment.get("token"));
   if (fragment.has("token") || fragment.has("frame")) history.replaceState(null, "", location.pathname);
+  // A browser is started with a one-time code instead (app/running.py open_page): it is spent for the token, and the
+  // page starts again with that.
+  if (fragment.get("code")) {
+    history.replaceState(null, "", location.pathname);
+    fetch("/token", { headers: { "X-Mibo-Code": fragment.get("code") } })
+      .then((response) => response.json())
+      .then((given) => holdToken(given.token))
+      .catch(() => {})
+      .finally(() => location.reload());
+    return;
+  }
   const { el, button, svg, file, debounce, composing } = window.paKit;
   const frameKey = window.paKit.frame();
 

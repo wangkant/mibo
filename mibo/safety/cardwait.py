@@ -34,11 +34,15 @@ UNREAD = "unread"
 # prompts whenever the agent needs it). No other yes reaches one, and its yes reaches nothing else: it answers that
 # one task, fact or act.
 RULE = "rule"
-PLAIN_ALONE = frozenset({"schedule", "memory", UNREAD, RULE})
+# What a yes is kept as to a question that lets the character reach more than this step (Card.ask `alone`): acting
+# turned on, a folder granted, a connector's local program started, a connector's web page opened in their browser.
+GRANT = "access"
+PLAIN_ALONE = frozenset({"schedule", "memory", UNREAD, RULE, GRANT})
 # Kinds that are not costly but are asked as their own risk, which a yes to an ordinary step does not reach: a delete
 # the Recycle Bin gives back ("recycle"), and opening a file in its program ("open").
 OWN = frozenset({"recycle", "open"})
-# A risk that names its place ("cross:<site>"): a step whose place the person did not name; a yes reaches that place.
+# A risk that names its place ("cross:<site>"): what is posted or handed over there, or a step whose place the person
+# did not name; a yes reaches that place.
 CROSS = "cross:"
 
 
@@ -210,11 +214,13 @@ class Card:
         return guards.doing(self.workspace).get("conversation") == conversation
 
     async def ask(self, card: dict, conversation: str, what: dict, ended=None, *, yes=True, no=False,
-                  risk: str = "act", typed: bool = True, always=None):
+                  risk: str = "act", typed: bool = True, always=None, alone: bool = False):
         """Says `card` in the chat and waits: `yes` on their yes (at once when an earlier yes in the turn reaches
         `risk`), `no` on any other message, None when the turn or task ended, WAIT_S passed or a lean-set scheduled
-        run holds it. `typed` false: a form answered by `press` alone; `always`: what an "Always allow" press returns."""
+        run holds it. `typed` false: a form answered by `press` alone; `always`: what an "Always allow" press returns;
+        `alone`: no other yes reaches it, and its yes reaches nothing else (GRANT)."""
         everyone, turn = asking(self.workspace), turn_of(self.workspace)
+        reach = GRANT if alone and risk == "act" else risk
         board = getattr(self.workspace, "schedule", None)
         if typed and board is not None and board.running and not guards.older("mind").asks_in_run():
             # Nobody is there in a scheduled run: in the lean set the question is not put, and what it asked is kept
@@ -223,7 +229,7 @@ class Card:
             board.waits.append(" ".join(str(what.get(lang) or what["en"]).split())[:300])
             guards.mark("mind.run_held", "asked", answer="unanswered")
             return None
-        if typed and everyone.carried(turn, risk):
+        if typed and everyone.carried(turn, reach):
             self.how = "carried"
             return yes
         loop = asyncio.get_running_loop()
@@ -242,7 +248,7 @@ class Card:
             told["answer"] = "yes" if said else "no"
             return said
         if typed:
-            everyone.put(self.workspace, ident, conversation, turn, risk, card, settle,
+            everyone.put(self.workspace, ident, conversation, turn, reach, card, settle,
                          i18n.lang(self.workspace.config()))
         self._tell(loop, what)
         try:

@@ -19,6 +19,7 @@ from mibo.model import abilities, context
 from mibo.safety import crossing, review
 from mibo.safety.cardwait import WAIT_S
 from mibo.shell import grants, library, scratch
+from mibo.shell.paths import names_share
 from mibo.skills import tool as skill_tool
 from mibo.store.media import ATTACH_MAX
 from mibo.store.paths import runtime_of
@@ -73,8 +74,8 @@ FILE_TOOLS = [
           {"path": {"type": "string", "description": "the folder, relative to `folder`; empty for `folder` itself"},
            "pattern": {"type": "string", "description": "a name pattern such as *.jpg or IMG_*"},
            "recursive": {"type": "boolean"}, "sort": {"type": "string", "enum": ["name", "size", "date"]}}, []),
-    _tool("search_files", "Find the files under a folder that hold some text (any case), with the lines it is "
-                          "on; also matches file names.",
+    _tool("search_files", "Find files under a folder by name or by text in them (any case, PDF and Office files "
+                          "too), with the lines it is on.",
           {"text": {"type": "string", "description": "the words to look for, as they are written"},
            "path": {"type": "string", "description": "the folder to search in; empty for `folder`"},
            "pattern": {"type": "string", "description": "only names like this, such as *.md"}}, ["text"]),
@@ -106,6 +107,8 @@ PRESENT_TOOL = _tool(
                      "or draft you made it with; again after you change one.",
     {"paths": {"type": "array", "items": {"type": "string"}, "description": "the files, relative to `folder`, or "
                                                                             "full paths"}}, ["paths"])
+# A plan step's status, and the mark it is kept with (workspace._trace, activity.js).
+PLAN_MARKS = {"pending": "·", "in_progress": "→", "completed": "✓"}
 PLAN_TOOL = {"type": "function", "function": {
     "name": "update_plan",
     "description": (
@@ -115,7 +118,7 @@ PLAN_TOOL = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {
         "steps": {"type": "array", "items": {"type": "object", "properties": {
             "step": {"type": "string", "description": "a short line, in their language"},
-            "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
+            "status": {"type": "string", "enum": list(PLAN_MARKS)}},
             "required": ["step", "status"]}}},
         "required": ["steps"]}}}
 
@@ -200,15 +203,16 @@ def _fence(text: str) -> str:
 # ---------------------------------------------------------------- the plan
 
 def plan(args: dict, lookups) -> str:
-    rows = [{"step": " ".join(str(s.get("step") or "").split())[:80],
-             "status": s.get("status") if s.get("status") in ("pending", "in_progress", "completed") else "pending"}
+    rows = [{"step": " ".join(str(s.get("step") or "").split())[:80], "status": str(s.get("status") or "pending")}
             for s in args.get("steps") or [] if isinstance(s, dict) and str(s.get("step") or "").strip()][:12]
     if not rows:
         return "(give the steps, each with step and status)"
+    wrong = next((r["status"] for r in rows if r["status"] not in PLAN_MARKS), None)
+    if wrong is not None:
+        return f"(plan not kept: no status {wrong!r}; each step's status is one of {', '.join(PLAN_MARKS)})"
     now = next((r["step"] for r in rows if r["status"] == "in_progress"),
                next((r["step"] for r in rows if r["status"] == "pending"), rows[-1]["step"]))
-    marks = {"completed": "✓", "in_progress": "→", "pending": "·"}
-    entry = {"tool": "plan", "what": now, "out": "\n".join(f"{marks[r['status']]} {r['step']}" for r in rows),
+    entry = {"tool": "plan", "what": now, "out": "\n".join(f"{PLAN_MARKS[r['status']]} {r['step']}" for r in rows),
              "status": "done" if all(r["status"] == "completed" for r in rows) else ""}
     # One plan under the reply, kept up to date in place.
     for n, step in enumerate(lookups.trace):
@@ -295,10 +299,12 @@ def _turn(lookups) -> str:
     return lookups.turn
 
 
-def _changed(lookups, outcome: dict) -> None:
-    """A step changed files: the reply keeps one entry naming the turn, which activity.js draws as “Changes in this reply”."""
+def _changed(lookups, outcome: dict, home) -> None:
+    """A step changed files: the reply keeps one entry naming the turn, which activity.js draws as “Changes in this reply”,
+    and as the later turns read it the button there that takes them back."""
     if outcome.get("changes") and not any(step.get("tool") == "changes" for step in lookups.trace):
-        lookups.trace.append({"tool": "changes", "what": _turn(lookups)})
+        lookups.trace.append({"tool": "changes", "what": _turn(lookups), "told": (
+            f"made to files; the “{i18n.t('activity.undoTurn', _ui(home))}” button under that reply, if not pressed yet, puts them back")})
 
 
 # How the reader's reason ends when a program was given arguments it could not read (psprograms, bashprograms).
@@ -457,7 +463,7 @@ async def use(agent, args: dict, lookups) -> str:
                   "from_outside": from_outside, "batch": getattr(lookups, "batch", 0)}))
     finally:
         ticker.cancel()
-    _changed(lookups, outcome or {})
+    _changed(lookups, outcome or {}, home)
     # Files it read that came from the web or a mail are outside material for code (crossing.code_outside).
     lookups.crossing.came_in += (outcome or {}).get("came_in") or []
     status = (outcome or {}).get("status") or "no_app"
@@ -706,7 +712,7 @@ def _canon(args: dict) -> dict:
     if not folder or folder.casefold() in dict(grants.KNOWN):
         return args
     place = os.path.expandvars(os.path.expanduser(folder))
-    if os.path.isdir(place):
+    if names_share(place) or os.path.isdir(place):
         return args
     profile = os.path.expanduser("~")
     for key, _ in grants.KNOWN:
@@ -800,9 +806,20 @@ def _desktop_asked(lookups) -> bool:
     that read from it, the one mention is the source's ("a deck from the sheet on my desktop"), and what is made
     stays in the chat."""
     now, before = _desktop_named(lookups)
-    if now == 1 and not before and _root(lookups).desktop_read:
+    owner = _root(lookups)
+    if now == 1 and not before and owner.desktop_read and not owner.desktop_told:
         return False
     return bool(now) or before
+
+
+def _not_on_desktop(lookups, way: str) -> str:
+    """Why something new was not put on the Desktop, and what to do. Named once in a turn that read from it, their
+    message may mean it for the result too ("save it there"): the model reads which, and from here on `way` works."""
+    if not _desktop_named(lookups)[0]:
+        return "they did not ask for the Desktop. Give it with present_files."
+    _root(lookups).desktop_told = True
+    return ("their message names the Desktop once, as where the source is. If it also asks for the result there, "
+            f"{way}; otherwise give it with present_files.")
 
 
 def _output(args: dict, lookups) -> tuple[dict, bool]:
@@ -818,7 +835,8 @@ def _output(args: dict, lookups) -> tuple[dict, bool]:
     target = _target(folder, path)
     if not _new_on_desktop(target) or _desktop_asked(lookups):
         return args, False
-    return {**args, "folder": "scratch", "path": os.path.basename(target)}, True
+    # The name as it was written: `target` is spelled for comparing.
+    return {**args, "folder": "scratch", "path": os.path.basename(os.path.normpath(path))}, True
 
 
 def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
@@ -837,8 +855,8 @@ def _unasked(op: str, name: str, args: dict, lookups, home) -> str:
             # Into a folder of theirs on the Desktop is into that folder; onto a file there is that file's change.
             onto = _on_desktop(to) and not os.path.isfile(to) and (to == _target("desktop", "") or not os.path.isdir(to))
             if source.startswith(mine) and (onto or _new_on_desktop(to)) and not _desktop_asked(lookups):
-                return (f"{name}: Not done: they did not ask for the Desktop. The file stays in this chat: give it "
-                        "with present_files.")
+                return (f"{name}: Not done, the file stays in this chat: "
+                        + _not_on_desktop(lookups, "make this same call again"))
     elif (op in ("list", "search") and lookups.loaded_skills.intersection(skill_tool.MADE_WITH.values())
           and _target(folder, str(args.get("path") or "")) == _target("desktop", "")
           and not any(_desktop_named(lookups))):
@@ -902,14 +920,14 @@ async def _use_file(agent, name: str, args: dict, lookups) -> tuple[str, bool]:
         # A new deck, document or workbook whose skill the model has not loaded: the skill instead (skills/tool.py
         # MADE_WITH).
         return f"{name}: " + skill_tool.handed(agent, path, skill, lookups), False
-    _changed(lookups, outcome or {})
+    _changed(lookups, outcome or {}, home)
     # Files it read that came from the web or a mail are outside material for code (crossing.code_outside).
     lookups.crossing.came_in += (outcome or {}).get("came_in") or []
     status = (outcome or {}).get("status") or "no_app"
 
     def said_in(code: str) -> str:
         return ((outcome or {}).get("said") or {}).get(code) or file_doing(op, args, code, done=True)
-    said, what = said_in("en"), said_in(page) if page else ""
+    said, what = (outcome or {}).get("told") or said_in("en"), said_in(page) if page else ""
     # Where a slow step's time went (waiting its turn, the question, the change, the drawing), never what it held.
     spent = time.monotonic() - began
     logger.log(logging.WARNING if spent > SLOW_S else logging.INFO, "[Agent] %s -> %s in %.1fs (%s, how=%s)", name,
@@ -944,7 +962,10 @@ async def _use_file(agent, name: str, args: dict, lookups) -> tuple[str, bool]:
             lookups.outputs[os.path.normcase(os.path.basename(place))] = place
         if redirected:
             lookups.redirects[_target(str(original.get("folder") or "").strip(), original["path"])] = place
-            out += " Kept in this chat: they did not ask for the Desktop. Give it with present_files."
+            out += " Kept in this chat: " + _not_on_desktop(lookups, "move the file there with move_files")
+        else:
+            # Written where they asked after all: present_files gives that one (`present`).
+            lookups.redirects.pop(_target(folder, path), None)
     _trace(lookups, what, said, call, (_past_bin(outcome.get("past_bin")) + chr(10) + out).lstrip(), "done", "0",
            {key: outcome.get(key) for key in ("file", "text", "diff", "adds", "dels")} | _bin_view(outcome.get("past_bin")))
     return (f"{name} (working folder {outcome.get('cwd', '')}{SCRATCH_SAID if outcome.get('scratch') else ''})"

@@ -186,7 +186,7 @@ class Files:
                 k = end + 1
                 continue
             if t == "-delete":
-                self.touch("delete", "delete", f"deletes what find finds under {_some(places)}", places, write=True,
+                self.touch("delete", "skip_bin", f"deletes what find finds under {_some(places)}", places, write=True,
                            recurse=True, wild=True, unresolved=True)
             elif t in ("-fprint", "-fprint0", "-fprintf", "-fls") and k + 1 < len(texts):
                 self.write_to(texts[k + 1], "find writes its list to")
@@ -290,17 +290,19 @@ class Files:
                  paths=sources, dest=dest, write=what == "move", wild=wild, unresolved=unresolved, recurse=recurse,
                  globs=globs or list(sources))
         if low == "rsync" and any(f.startswith(("--delete", "--remove-source")) for f in flags):
-            self.touch("delete", "delete", f"deletes files in {dest} that are not in {_some(sources)}", [dest],
+            self.touch("delete", "skip_bin", f"deletes files in {dest} that are not in {_some(sources)}", [dest],
                        write=True, recurse=True, wild=True, unresolved=True)
 
     def delete(self, low: str, words: list[Word | None]) -> None:
         flags, positional = self.args(words, "ns" if low == "shred" else "")
         if low == "shred" and not any(_bundles(f, "u") or f.startswith("--remove") for f in flags):
-            self.change_paths("overwrite", "write", "overwrites", positional)
+            self.change_paths("overwrite", "skip_bin", "overwrites", positional)
             return
         paths, globs, wild, unresolved = self.places(positional)
         if paths or unresolved:
-            self.touch("delete", "delete", f"deletes {_some(paths) or 'places computed as it runs'}", paths,
+            # Only these two move what they take to the Trash.
+            what = "delete" if low in ("trash", "trash-put") else "skip_bin"
+            self.touch("delete", what, f"deletes {_some(paths) or 'places computed as it runs'}", paths,
                        write=True, recurse=any(_bundles(f, "rR") or f == "--recursive" for f in flags), wild=wild,
                        unresolved=unresolved, globs=globs or list(paths))
 

@@ -28,16 +28,29 @@ def wanted(agent, model: str) -> bool:
     return ("tools", url, model) in agent.models.quirks
 
 
+def _form(schema: dict, told: int) -> str:
+    """What a parameter takes, as the model writes it: an enum as a|b|c, an object as {name?: form}, a list as [form]."""
+    if schema.get("enum"):
+        return "|".join(map(str, schema["enum"]))
+    if schema.get("properties"):
+        return "{" + _fields(schema, told) + "}"
+    if schema.get("items"):
+        return f"[{_form(schema['items'], told)}]"
+    kind = schema.get("type", "string")
+    return "|".join(kind) if isinstance(kind, list) else kind
+
+
+def _fields(schema: dict, told: int) -> str:
+    """An object's fields, each with its form; their descriptions on the first `told` levels."""
+    need = set(schema.get("required") or [])
+    return ", ".join(f"{name}{'' if name in need else '?'}: {_form(field, told - 1)}"
+                     + (f" ({field['description']})" if told > 0 and field.get("description") else "")
+                     for name, field in (schema.get("properties") or {}).items())
+
+
 def describe(tools: list[dict]) -> str:
-    rows = []
-    for tool in tools:
-        fn = tool["function"]
-        props = fn.get("parameters", {}).get("properties", {})
-        need = set(fn.get("parameters", {}).get("required", []))
-        params = ", ".join(f"{k}{'' if k in need else '?'}: {v.get('type', 'string')}"
-                           + (f" ({v['description']})" if v.get("description") else "") for k, v in props.items())
-        rows.append(f"- {fn['name']}({params}): {fn.get('description', '')}")
-    return "\n".join(rows)
+    return "\n".join(f"- {fn['name']}({_fields(fn.get('parameters') or {}, 2)}): {fn.get('description', '')}"
+                     for fn in (tool["function"] for tool in tools))
 
 
 def _flat(messages: list[dict]) -> list[dict]:

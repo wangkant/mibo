@@ -66,7 +66,7 @@ TOOLS = [
                                      "to": {"type": "string"},
                                      "text": {"type": "string", "description": "their exact words"},
                                      "about": {"type": "string", "description": "or what to write about"}},
-                      "required": ["site", "act"]}},
+                      "required": ["area", "site", "act"]}},
             "required": ["title", "kind", "request", "when", "rule"]}}},
     {"type": "function", "function": {
         "name": "schedule_list",

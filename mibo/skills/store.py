@@ -174,6 +174,12 @@ def read(folder: Path, builtin: bool = False) -> tuple[Skill, str]:
                  warnings=list(warnings), meta=dict(meta), digest=digest), body
 
 
+def readable(raw: bytes) -> str | None:
+    """A skill's file as text, None for one that is not text: what use_skill hands the model, and so what the check
+    before a skill is added reads."""
+    return None if b"\0" in raw[:4096] else raw.decode("utf-8", "replace")
+
+
 def _read_file(path: Path, size: int) -> tuple:
     folder = path.parent
     if size > MAX_SKILL_FILE:
@@ -183,6 +189,8 @@ def _read_file(path: Path, size: int) -> tuple:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
+        return "", "", {}, "", ["not_text"], [], digest
+    if "\0" in text:
         return "", "", {}, "", ["not_text"], [], digest
     try:
         data, body = _front(text)
@@ -454,6 +462,8 @@ def _scanned(incoming: dict[str, Path], ask) -> None:
     async def any_high() -> bool:
         for place in incoming.values():
             files = {p.relative_to(place).as_posix(): p.read_bytes() for p in sorted(place.rglob("*")) if p.is_file()}
+            if b"\0" in files.get(SKILL_FILE, b""):
+                raise ValueError("skill_bad_archive")
             if await market.rated_high(files, ask):
                 return True
         return False

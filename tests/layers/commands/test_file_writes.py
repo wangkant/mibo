@@ -254,6 +254,55 @@ def test_each_chat_keeps_its_own_newest_turns_for_30_days(tmp_path):
     assert json.loads((busy[0] / "turn.json").read_text())["items"]
 
 
+def test_a_read_only_file_is_put_back_read_only_and_its_copy_goes_in_time(tmp_path):
+    theirs = tmp_path / "theirs.txt"
+    theirs.write_text("one", encoding="utf-8")
+    theirs.chmod(0o444)
+    keeper = checkpoint.Checkpoints(tmp_path)
+    for name in ("t1", "t2"):
+        kept = keeper.turn(name, "c1")
+        kept.before([str(theirs)])
+        theirs.chmod(0o644)
+        theirs.write_text("two", encoding="utf-8")
+        theirs.chmod(0o444)
+        assert kept.after() == 1
+        assert keeper.turn(name).undo() == {"done": 1, "left": []}
+        assert theirs.read_text(encoding="utf-8") == "one" and not os.access(theirs, os.W_OK)
+    keeper.prune(time.time() + checkpoint.KEPT_S + 10)
+    assert [path.name for name in ("t1", "t2") for path in keeper.turn(name).dir.iterdir()] == ["turn.json"] * 2
+    theirs.chmod(0o644)
+
+
+def test_a_record_cut_short_stops_neither_the_copies_going_nor_a_chat_being_deleted(tmp_path):
+    keeper = checkpoint.Checkpoints(tmp_path)
+    now = time.time()
+    (old,) = _turns(keeper.root, "c1", 1, now - checkpoint.KEPT_S - 10, "o")
+    (mine,) = _turns(keeper.root, "c2", 1, now - 10, "m")
+    for name, said in (("cut", '{"started": 1, "ite'), ("empty", "")):
+        (keeper.root / name).mkdir()
+        (keeper.root / name / "turn.json").write_text(said, encoding="utf-8")
+        (keeper.root / name / "1.before").write_bytes(b"x")
+    # Copies an earlier version left with no record, of a step that changed nothing.
+    (keeper.root / "none").mkdir()
+    (keeper.root / "none" / "1.before").write_bytes(b"x")
+    os.utime(keeper.root / "none", (now - checkpoint.KEPT_S - 10,) * 2)
+    checkpoint.forget(tmp_path, "c2".__eq__)
+    assert not mine.exists()
+    keeper.prune(now)
+    assert [folder.name for folder in keeper.root.iterdir()] == [old.name] and not (old / "1.before").exists()
+
+
+def test_a_step_is_told_as_done_whatever_an_earlier_record_holds(app, turn, folder):
+    bad = checkpoint.Checkpoints(app.home).root / "bad"
+    bad.mkdir(parents=True)
+    (bad / "turn.json").write_text("{", encoding="utf-8")
+    chat = app.post("/api/chats", {}).json()["id"]
+    done = turn("Write a.txt", call("write_file", path="a.txt", content="a", folder=str(folder)), say("Done."),
+                conversation=chat)  # copy: voice
+    assert _results(done)[0].startswith("write_file (") and "Not done" not in _results(done)[0]
+    assert app.post("/api/chats/delete", {"id": chat}).json() == {"ok": True}
+
+
 def test_a_turn_names_its_chat_and_saves_a_path_with_a_lone_surrogate(tmp_path):
     kept = checkpoint.Checkpoints(tmp_path).turn("t1", "c1")
     kept.state["items"].append({"op": "created", "path": "a\ud800.txt", "dir": False})

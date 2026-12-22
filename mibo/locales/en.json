@@ -758,11 +758,11 @@
     "console": "Open the console",
     "limit": "Monthly limit",
     "limitUsed": "{p}% used",
-    "limitReached": "This month's limit is reached. Memory consolidation, proactive messages and scheduled tasks that use the model are paused.",
+    "limitReached": "This month's limit is reached. Memory consolidation, the sorting of recommendations, proactive messages and scheduled tasks that use the model are paused.",
     "limitNear": "{p}% of this month's limit is used.",
     "settings": "Usage settings…",
     "confirmTitle": "This month's limit is reached",
-    "confirmText": "Memory consolidation, proactive messages and scheduled tasks that use the model are paused. Messages sent this month still incur costs.",
+    "confirmText": "Memory consolidation, the sorting of recommendations, proactive messages and scheduled tasks that use the model are paused. Messages sent this month still incur costs.",
     "confirmOk": "Send anyway",
     "lostPictures": "The new model does not support image input; images in this chat are sent as text descriptions only.",
     "lostTools": "The new model does not support tool calling; browser use and computer use are unavailable.",
@@ -801,7 +801,7 @@
     "measuredAt": "Checked {t}",
     "usageTitle": "Usage and balance",
     "limitSwitch": "Monthly usage limit",
-    "limitText": "A notification appears at 80%. At the limit, memory consolidation, proactive messages and scheduled tasks that use the model pause, and the first message sent after that requires a one-time confirmation.",
+    "limitText": "A notification appears at 80%. At the limit, memory consolidation, the sorting of recommendations, proactive messages and scheduled tasks that use the model pause, and the first message sent after that requires a one-time confirmation.",
     "limitAmount": "Limit",
     "limitKinds": {
       "cost": "US dollars",
@@ -959,7 +959,8 @@
       "commands": "with commands and files on this device",
       "programs": "in another program's window",
       "tools": "through a connector"
-    }
+    },
+    "askPrepares": "Each run prepares the following and shows a button to perform it; nothing is performed automatically: {scope}."
   },
   "made": {
     "panel": "File",
@@ -1079,7 +1080,8 @@
       "update_unsigned": "This release has no signature, though the one installed before had one, so it was not installed.",
       "update_badsig": "This release's signature is not valid, so nothing was installed.",
       "update_blocked": "Windows protection (Smart App Control or antivirus) blocked the installer. Nothing changed: download the installer from the release page and run it, or allow it in Windows Security.",
-      "update_failed": "The installer could not be started. Nothing changed: download it from the release page."
+      "update_failed": "The installer could not be started. Nothing changed: download it from the release page.",
+      "update_no_room": "There is not enough free disk space: {need} MB is needed. Nothing was downloaded or changed."
     },
     "macKeys": "After an update, macOS may ask whether Mibo can use its saved API keys. Enter your login password and select “Always Allow”."
   },
@@ -1174,9 +1176,12 @@
       "invalid_links": "That choice was not accepted. Reopen Settings and try again.",
       "background_unavailable": "The notification-area icon is not available here.",
       "pet_unavailable": "This can be changed only on the device running Mibo.",
-      "quiet_invalid": "The switch was not changed. Reopen Settings and try again."
+      "quiet_invalid": "The switch was not changed. Reopen Settings and try again.",
+      "desk_bad_names": "The backup was not made because the following file names are not supported on every system: {names}. Rename the files, then try again.",
+      "desk_no_room": "There is not enough free space on the drive that holds Mibo's data. The restore requires {size} GB."
     },
-    "startTextMac": "Mibo starts minimized in the Dock when you sign in to this device."
+    "startTextMac": "Mibo starts minimized in the Dock when you sign in to this device.",
+    "resetLeft": "The reset could not delete the following files because another program is using them: {names}. Mibo tries to delete them again the next time it starts."
   },
   "setup_language": {
     "errors": {
@@ -2373,7 +2378,9 @@
     "noWindow": "No window was opened, so the page opened in your browser.",
     "update": "Mibo {version} is available: {url}. See Settings › About to update this installation.",
     "backgroundMac": "start minimized in the Dock",
-    "keysRefused": "Mibo could not read its saved API keys because access to them was not allowed. Open Mibo again and allow access; on macOS, select “Always Allow”."
+    "keysRefused": "Mibo could not read its saved API keys because access to them was not allowed. Open Mibo again and allow access; on macOS, select “Always Allow”.",
+    "quit": "Close the running Mibo",
+    "stillRunning": "Mibo is still running. Quit it from its icon or its window."
   },
   "tray": {
     "open": "Open Mibo",
@@ -2662,7 +2669,8 @@
         "closed": "Mibo was closed during the run.",
         "limit": "This month's usage limit is reached. Scheduled tasks that use the model are paused until next month or until you raise the limit.",
         "held": "These entries in the scheduled tasks file were paused, because each one either runs more often than every {minutes} minutes or could not be read: {titles}. You can change them in the chat.",
-        "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the list starts empty."
+        "unreadable": "The scheduled tasks file could not be read; it was kept as schedule.unreadable.json and the list starts empty.",
+        "heldMinute": "These entries in the scheduled tasks file were paused, because each one either runs more often than once a minute or could not be read: {titles}. You can change them in the chat."
       },
       "rhythm": {
         "once": "Once · {when}",

@@ -4,6 +4,8 @@
 
 // "Do not disturb for an hour", from its menu.
 const SNOOZE_MS = 3600000;
+// A find that takes longer than this to come is one it is looking for [own choice].
+const LOOKING_MS = 700;
 
 // ---- something it found, asked for from its menu: a card opens beside it, it turns to it, holds it
 // up, points at it and looks hopeful. Liked, it cheers; put away, it droops.
@@ -126,7 +128,12 @@ function petLook() {
 // off, kept by this page (it ends when the page is loaded again); and whether it is on, for the menu's label.
 async function petBring() {
   if (!timers || pose !== "standing") return;
-  if (await bringNews()) return;
+  const news = bringNews();
+  // A first find waits for the sources to be read: it looks about meanwhile.
+  const looking = setTimeout(() => !resting() && play("busy", "searching", news), LOOKING_MS);
+  const brought = await news;
+  clearTimeout(looking);
+  if (brought) return;
   if (!card.open) play("shakeHead");
 }
 function petSnooze(on) {

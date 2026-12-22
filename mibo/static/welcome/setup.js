@@ -100,7 +100,8 @@
   // A failure's code, as the app's answer names it; a failed fetch has no code of its own: the app itself is gone.
   const errorCode = (error) => (error instanceof TypeError ? "offline" : error?.message || String(error));
   function say(error, words = t) {
-    return words.errors[errorCode(error)] || words.errors.generic;
+    const text = words.errors[errorCode(error)] || words.errors.generic;
+    return error?.slots ? fill(text, error.slots) : text;
   }
   function button(cls, text, onClick) {
     const node = el("button", `setup-button ${cls}`);

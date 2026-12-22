@@ -758,11 +758,11 @@
     "console": "Konsole öffnen",
     "limit": "Monatliches Limit",
     "limitUsed": "{p} % genutzt",
-    "limitReached": "Das Limit für diesen Monat ist erreicht. Gedächtniskonsolidierung, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, sind pausiert.",
+    "limitReached": "Das Limit für diesen Monat ist erreicht. Gedächtniskonsolidierung, Sortierung der Empfehlungen, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, sind pausiert.",
     "limitNear": "{p} % des Limits für diesen Monat sind genutzt.",
     "settings": "Nutzungseinstellungen…",
     "confirmTitle": "Das Limit für diesen Monat ist erreicht",
-    "confirmText": "Gedächtniskonsolidierung, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, sind pausiert. Für Nachrichten, die diesen Monat gesendet werden, fallen weiterhin Kosten an.",
+    "confirmText": "Gedächtniskonsolidierung, Sortierung der Empfehlungen, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, sind pausiert. Für Nachrichten, die diesen Monat gesendet werden, fallen weiterhin Kosten an.",
     "confirmOk": "Trotzdem senden",
     "lostPictures": "Das neue Modell unterstützt keine Bildeingabe; Bilder in diesem Chat werden nur als Textbeschreibungen gesendet.",
     "lostTools": "Das neue Modell unterstützt keine Tool-Aufrufe; Browsersteuerung und Computersteuerung sind nicht verfügbar.",
@@ -801,7 +801,7 @@
     "measuredAt": "Geprüft {t}",
     "usageTitle": "Nutzung und Guthaben",
     "limitSwitch": "Monatliches Nutzungslimit",
-    "limitText": "Bei 80 % erscheint eine Benachrichtigung. Beim Erreichen des Limits werden Gedächtniskonsolidierung, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, pausiert, und die erste danach gesendete Nachricht erfordert eine einmalige Bestätigung.",
+    "limitText": "Bei 80 % erscheint eine Benachrichtigung. Beim Erreichen des Limits werden Gedächtniskonsolidierung, Sortierung der Empfehlungen, proaktive Nachrichten und geplante Aufgaben, die das Modell verwenden, pausiert, und die erste danach gesendete Nachricht erfordert eine einmalige Bestätigung.",
     "limitAmount": "Limit",
     "limitKinds": {
       "cost": "US-Dollar",
@@ -959,7 +959,8 @@
       "commands": "mit Befehlen und Dateien auf diesem Gerät",
       "programs": "im Fenster eines anderen Programms",
       "tools": "über einen Connector"
-    }
+    },
+    "askPrepares": "Jeder Lauf bereitet Folgendes vor und zeigt eine Schaltfläche zum Ausführen an; nichts davon geschieht automatisch: {scope}."
   },
   "made": {
     "panel": "Datei",
@@ -1079,7 +1080,8 @@
       "update_unsigned": "Dieses Release ist nicht signiert, das zuvor installierte war es; es wurde daher nicht installiert.",
       "update_badsig": "Die Signatur dieses Releases ist ungültig; es wurde nichts installiert.",
       "update_blocked": "Ein Windows-Schutz (Intelligente App-Steuerung oder Virenschutz) hat das Installationsprogramm blockiert. Nichts wurde geändert: Laden Sie das Installationsprogramm von der Release-Seite herunter und führen Sie es aus, oder erlauben Sie es in der Windows-Sicherheit.",
-      "update_failed": "Das Installationsprogramm konnte nicht gestartet werden. Nichts wurde geändert: Laden Sie es von der Release-Seite herunter."
+      "update_failed": "Das Installationsprogramm konnte nicht gestartet werden. Nichts wurde geändert: Laden Sie es von der Release-Seite herunter.",
+      "update_no_room": "Der freie Speicherplatz reicht nicht aus: {need} MB werden benötigt. Es wurde nichts heruntergeladen oder geändert."
     },
     "macKeys": "Nach einem Update fragt macOS möglicherweise, ob Mibo die gespeicherten API-Schlüssel verwenden darf. Geben Sie Ihr Anmeldepasswort ein und wählen Sie „Immer erlauben“."
   },
@@ -1174,9 +1176,12 @@
       "invalid_links": "Diese Auswahl wurde nicht angenommen. Schließen Sie die Einstellungen, öffnen Sie sie wieder und versuchen Sie es erneut.",
       "background_unavailable": "Das Symbol im Infobereich ist hier nicht verfügbar.",
       "pet_unavailable": "Dies lässt sich nur auf dem Gerät ändern, auf dem Mibo ausgeführt wird.",
-      "quiet_invalid": "Der Schalter wurde nicht geändert. Schließen Sie die Einstellungen, öffnen Sie sie wieder und versuchen Sie es erneut."
+      "quiet_invalid": "Der Schalter wurde nicht geändert. Schließen Sie die Einstellungen, öffnen Sie sie wieder und versuchen Sie es erneut.",
+      "desk_bad_names": "Die Sicherung wurde nicht erstellt, weil die folgenden Dateinamen nicht von allen Systemen unterstützt werden: {names}. Benennen Sie die Dateien um und versuchen Sie es erneut.",
+      "desk_no_room": "Auf dem Laufwerk mit den Daten von Mibo ist nicht genügend Speicherplatz frei. Für die Wiederherstellung werden {size} GB benötigt."
     },
-    "startTextMac": "Mibo startet minimiert im Dock, wenn Sie sich an diesem Gerät anmelden."
+    "startTextMac": "Mibo startet minimiert im Dock, wenn Sie sich an diesem Gerät anmelden.",
+    "resetLeft": "Die folgenden Dateien konnten beim Zurücksetzen nicht gelöscht werden, weil ein anderes Programm sie verwendet: {names}. Mibo versucht beim nächsten Start erneut, sie zu löschen."
   },
   "setup_language": {
     "errors": {
@@ -2379,7 +2384,9 @@
     "noWindow": "Es wurde kein Fenster geöffnet; die Seite wurde daher in Ihrem Browser geöffnet.",
     "update": "Mibo {version} ist verfügbar: {url}. Unter Einstellungen › Info erfahren Sie, wie Sie diese Installation aktualisieren.",
     "backgroundMac": "startet minimiert im Dock",
-    "keysRefused": "Mibo konnte die gespeicherten API-Schlüssel nicht lesen, weil der Zugriff nicht erlaubt wurde. Öffnen Sie Mibo erneut und erlauben Sie den Zugriff; wählen Sie unter macOS „Immer erlauben“."
+    "keysRefused": "Mibo konnte die gespeicherten API-Schlüssel nicht lesen, weil der Zugriff nicht erlaubt wurde. Öffnen Sie Mibo erneut und erlauben Sie den Zugriff; wählen Sie unter macOS „Immer erlauben“.",
+    "quit": "Das laufende Mibo beenden",
+    "stillRunning": "Mibo läuft noch. Beenden Sie es über das Symbol oder das Fenster."
   },
   "tray": {
     "open": "Mibo öffnen",
@@ -2669,7 +2676,8 @@
         "closed": "Mibo wurde während der Ausführung geschlossen.",
         "limit": "Das Nutzungslimit für diesen Monat ist erreicht. Geplante Aufgaben, die das Modell verwenden, sind bis zum nächsten Monat oder bis zu einer Erhöhung des Limits pausiert.",
         "held": "Folgende Einträge in der Datei der geplanten Aufgaben wurden pausiert, weil sie nicht lesbar sind oder häufiger als alle {minutes} Minuten ausgeführt würden: {titles}. Sie lassen sich im Chat ändern.",
-        "unreadable": "Die Datei der geplanten Aufgaben konnte nicht gelesen werden; sie wurde als schedule.unreadable.json gesichert, und es wurde eine neue, leere Liste angelegt."
+        "unreadable": "Die Datei der geplanten Aufgaben konnte nicht gelesen werden; sie wurde als schedule.unreadable.json gesichert, und es wurde eine neue, leere Liste angelegt.",
+        "heldMinute": "Folgende Einträge in der Datei der geplanten Aufgaben wurden pausiert, weil sie nicht lesbar sind oder häufiger als einmal pro Minute ausgeführt würden: {titles}. Sie lassen sich im Chat ändern."
       },
       "rhythm": {
         "once": "Einmalig · {when}",

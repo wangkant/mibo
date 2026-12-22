@@ -177,6 +177,23 @@ def test_a_file_made_there_since_the_move_was_judged_is_not_replaced(folder, mon
     assert (folder / "b.txt").read_text(encoding="utf-8") == "b.txt"
 
 
+def test_every_item_that_cannot_go_is_named_in_one_answer(turn, folder):
+    (folder / "out").mkdir()
+    for name in ("a.txt", "b.txt"):
+        (folder / "out" / name).write_text("theirs", encoding="utf-8")
+    into = "out" + os.sep
+    moves = [{"from": f"{n}.txt", "to": into} for n in "abc"] + [
+        {"from": "gone.txt", "to": into}, {"from": "box/one.txt", "to": "out/one.txt"},
+        {"from": "box/two.txt", "to": "out/one.txt"}]
+    done = turn("Sort them into out", call("move_files", folder=str(folder), moves=moves),  # copy: voice
+                say("Some names are taken."))
+    (told,) = _results(done)
+    assert "Nothing was moved. 4 of 6 cannot go: " in told and "Call again without them" in told
+    assert f"there is no {folder / 'gone.txt'}" in told and f"land on {folder / 'out' / 'one.txt'}" in told
+    assert f"already there in {folder / 'out'}, and nothing is replaced this way: a.txt, b.txt;" in told
+    assert "delete_files" not in told and (folder / "c.txt").exists() and not done.cards
+
+
 def test_a_change_whose_place_was_not_named_in_full_holds_the_batch_too(turn, folder):
     done = turn("Copy a and delete it", [  # copy: voice
         call("move_files", moves=[{"from": "a.txt", "to": "copy of a.txt"}], copy=True),

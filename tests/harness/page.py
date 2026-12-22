@@ -237,7 +237,7 @@ class Page:
 
     def goto(self, path: str = "/", settle: bool = True) -> None:
         """The page at `path`, its token in the fragment as the app opens it."""
-        self.page.goto(f"{self.app.url}{path}#token={TOKEN}", wait_until="load" if settle else "commit")
+        self.page.goto(f"{self.app.url}{path}#token={TOKEN}")
         if settle:
             self.settle()
 

@@ -274,6 +274,9 @@ class Operating:
         if risk in ("act", UNREAD) and card.get("site") and self.allowed.decision(str(card["site"])) == "ask":
             # The person's Ask every time for this site (safety/rules.py): asked each time, no earlier yes reaching it.
             risk = RULE
+        if risk == "act" and card.get("site"):
+            # A yes to what goes out on one site reaches what goes out on that site alone.
+            risk = CROSS + str(card["site"])
         if card.get("kind") != "upload" and everyone.carried(turn, risk):
             return {"yes": True}
         async with self.one:

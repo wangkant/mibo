@@ -597,7 +597,8 @@ class Hands:
                                                 "text, then the key Enter"}
         if address_bar(node, self.program.get("exe", "")) and not gate.address_ok(text):
             return {"status": "refused", "line": "[refused] File Explorer's address bar runs what is typed; only an "
-                                                 "existing folder goes there"}
+                                                 "existing folder of this computer goes there (a network share: the "
+                                                 "open tool)"}
         reached = self.folders.reaches(self.view, self.program.get("exe", ""), "set", node, text)
         return {"status": "refused", "line": reached} if reached else None
 

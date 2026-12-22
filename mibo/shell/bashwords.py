@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 from mibo.shell.bashtables import NUMERIC_VALUES
 
+# The deepest command read: the corpus' everyday ones are 8 deep.
+NESTED_MAX = 60
+
 
 @functools.lru_cache(maxsize=1)
 def _language():
@@ -51,6 +54,20 @@ def _descendants(node):
         item = stack.pop()
         yield item
         stack.extend(item.children)
+
+
+def _too_deep(root) -> bool:
+    """More than NESTED_MAX nodes inside one another, or a pattern through as many folders: what reads them goes down
+    by recursion."""
+    if any(word.count("/") > NESTED_MAX and re.search(r"[*?\[]", word) for word in _text(root).split()):
+        return True
+    stack = [(root, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > NESTED_MAX:
+            return True
+        stack.extend((child, depth + 1) for child in node.children)
+    return False
 
 
 def _texts(words: list) -> list[str | None]:

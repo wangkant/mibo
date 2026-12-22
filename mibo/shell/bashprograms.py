@@ -32,7 +32,7 @@ from mibo.shell.bashtables import (
     WGET_VALUES,
     WRAPPERS,
 )
-from mibo.shell.bashwords import Word, _bundles, _short, _texts, _tree
+from mibo.shell.bashwords import Word, _bundles, _short, _texts, _too_deep, _tree
 from mibo.shell.paths import _local_host
 from mibo.shell.pstables import GIT_NET
 
@@ -196,9 +196,11 @@ class Programs:
         if root.has_error:
             self.add("unknown", "unknown", f"gives {base} code that does not parse")
             return
+        if _too_deep(root):
+            self.add("hidden", "hidden", f"gives {base} code that is too deep to read")
+            return
         sub = type(self)(self.cwd, self.home, self.depth + 1)
-        sub.survey(root)
-        sub.statement(root)
+        sub.sort(root)
         self.acts += sub.acts
 
     def interpreter(self, low: str, words: list[Word | None], upstream: list[Act], stdin: dict) -> None:

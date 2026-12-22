@@ -10,6 +10,7 @@ import re
 
 from mibo.see.cost import read_onto as read_onto  # re-export: floors
 from mibo.see.cost import reviewed_as as reviewed_as  # re-export: floors
+from mibo.shell.paths import names_share
 
 KINDS = ("send", "delete", "recycle", "file", "open", "order", "account", "grant", "bind", "setting", "print",
          "submit", "press")
@@ -139,8 +140,9 @@ def set_text(node, main: bool = True) -> tuple[str, str]:
 
 
 def address_ok(text: str) -> bool:
-    """File Explorer's address bar runs what is typed into it: only an existing folder may go there."""
-    return os.path.isdir(os.path.expandvars(text.strip().strip('"')))
+    """File Explorer's address bar runs what is typed into it: only an existing folder of this computer may go there,
+    as a share is reached the moment it is looked at (the open tool asks first)."""
+    return not names_share(text) and os.path.isdir(os.path.expandvars(text.strip().strip('"')))
 
 
 def _dialog_button(node, ids: frozenset) -> bool:

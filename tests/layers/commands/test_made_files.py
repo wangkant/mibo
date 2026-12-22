@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import os
+import re
 import shutil
 import struct
 import sys
@@ -377,7 +379,7 @@ def test_a_file_from_the_chats_scratch_folder_is_kept_and_one_of_theirs_is_shown
     assert _shown(client, "t1", 1)["folder"] == str(tmp_path)
     assert client.post("/api/shell/made/reveal", headers=OWN, json={"turn": "t1", "n": 1}).json() == {"ok": True}
     # A deleted chat takes its copies with it.
-    library.forget(workspace.home, "c1")
+    library.forget(workspace.home, "c1".__eq__)
     assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
     assert not (library.root(workspace.home) / "files" / "t1").exists()
 
@@ -417,6 +419,71 @@ def test_a_later_chat_reads_the_kept_copy_once_the_scratch_folder_is_gone(app, t
     assert "the kept deck" in later.result_of(later.calls()[0]["id"]) and later.cards == []
     # Given again, the kept copy is shown under the reply as it is.
     assert "shown under your reply: deck.txt" in later.result_of(later.calls()[1]["id"])
+
+
+def test_a_kept_copy_is_found_where_the_home_is_now(workspace, tmp_path):
+    here = scratch.made(workspace.home, "c1")
+    for name in ("report.txt", "Plan #1.txt"):
+        with open(os.path.join(here, name), "wb") as f:
+            f.write(b"the report")
+        library.keep(workspace.home, "c1", "t1", os.path.join(here, name), True)
+    # As version 0.5.0 kept them, the place of the copy written out.
+    record = library.root(workspace.home) / "turns" / "t1.json"
+    data = json.loads(record.read_text(encoding="utf-8"))
+    for row in data["files"]:
+        del row["stored"]
+    record.write_text(json.dumps(data), encoding="utf-8")
+    moved = tmp_path / "another computer" / "mibo"
+    shutil.copytree(library.root(workspace.home), library.root(moved))
+    shutil.rmtree(library.root(workspace.home))
+    places = Grants(moved / "runtime" / "desktop", moved).places
+    assert [f["name"] for f in library.listed(moved, "t1", places)] == ["report.txt", "Plan #1.txt"]
+    assert library.kept(moved, "t1")["report.txt"] == str(library.root(moved) / "files" / "t1" / "report.txt")
+    # A list someone changed leads to no file outside its turn's own folder.
+    (moved / "settings.json").write_text("{}", encoding="utf-8")
+    data["files"][0]["stored"] = "../../../settings.json"
+    (library.root(moved) / "turns" / "t1.json").write_text(json.dumps(data), encoding="utf-8")
+    assert [f["name"] for f in library.listed(moved, "t1", places)] == ["Plan #1.txt"]
+
+
+def test_a_copy_is_kept_under_a_name_every_system_takes_and_shown_by_its_own(workspace, monkeypatch):
+    # "#" stands for what Windows refuses and another system takes, so the same files can be made on each.
+    monkeypatch.setattr(library, "NOT_IN_NAMES", re.compile("[#]"))
+    here = scratch.made(workspace.home, "c1")
+    paths = [os.path.join(here, name) for name in ("Plan #1.txt", "Plan _1.txt")]
+    for path in paths:
+        with open(path, "wb") as f:
+            f.write(b"the plan")
+        assert library.keep(workspace.home, "c1", "t1", path, True)["name"] == os.path.basename(path)
+    kept = library.kept(workspace.home, "t1")
+    assert {name: os.path.basename(path) for name, path in kept.items()} == {
+        "Plan #1.txt": "Plan _1.txt", "Plan _1.txt": "Plan _1 (2).txt"}
+    # One an earlier version kept under its own name is given such a name before a backup.
+    folder, record = library.root(workspace.home) / "files" / "t2", library.root(workspace.home) / "turns" / "t2.json"
+    folder.mkdir()
+    (folder / "Old #2.txt").write_bytes(b"old")
+    record.write_text(json.dumps({"chat": "c1", "files": [{"name": "Old #2.txt", "path": str(folder / "Old #2.txt"),
+                                                           "source": "x", "kept": True}]}), encoding="utf-8")
+    library.fit_names(workspace.home)
+    assert library.kept(workspace.home, "t2") == {"Old #2.txt": str(folder / "Old _2.txt")}
+    assert (folder / "Old _2.txt").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("name, stored", [
+    ("报告.docx", "报告.docx"), ("Meeting 10:30.md", "Meeting 10_30.md"), ('a<b>"c|d?e*.txt', "a_b__c_d_e_.txt"),
+    ("aux.txt", "_aux.txt"), ("notes. ", "notes"), ("...", "_"), ("a\tb.txt", "a_b.txt")])
+def test_a_name_another_system_refuses_is_changed(name, stored):
+    assert library._fitting(name) == stored and library.fits(stored)
+
+
+def test_a_read_only_file_given_twice_is_kept_and_goes_with_its_chat(workspace):
+    path = Path(scratch.made(workspace.home, "c1")) / "fixed.txt"
+    path.write_bytes(b"first")
+    path.chmod(0o444)
+    for _ in range(2):
+        kept = Path(library.keep(workspace.home, "c1", "t1", str(path), True)["path"])
+        assert kept.read_bytes() == b"first" and os.access(kept, os.W_OK)
+    path.chmod(0o644)
 
 
 def _judged(job: dict, grants, cwd: str):

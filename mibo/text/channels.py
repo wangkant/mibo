@@ -2,6 +2,8 @@
 "telegram:c1", a connector DM "private:telegram:1". Only this module derives them."""
 from __future__ import annotations
 
+import hashlib
+
 #: Prefix the key of a one-to-one conversation.
 DM_ROUTING_PREFIX = "private:"
 
@@ -28,6 +30,16 @@ def agent_of(key: str) -> str:
 def private_chat(key: str) -> bool:
     """Is this conversation, its user id or its key a “Temporary chat”: never logged, kept on disk or folded."""
     return str(key or "").rsplit(":", 1)[-1].startswith(PRIVATE_CHAT)
+
+
+#: What the names of a “Temporary chat”'s files on disk hold, by which what one left is found (workspace.forget_private).
+PRIVATE_FILES = "private-"
+
+
+def file_name(conversation: str) -> str:
+    """The name a chat's own files on disk go by, whatever characters its conversation holds."""
+    hashed = hashlib.sha256(conversation.encode("utf-8")).hexdigest()[:16]
+    return PRIVATE_FILES + hashed if private_chat(conversation) else hashed
 
 
 def is_dm(routing_key: str) -> bool:

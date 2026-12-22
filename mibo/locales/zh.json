@@ -744,11 +744,11 @@
     "console": "前往控制台",
     "limit": "本月上限",
     "limitUsed": "已用 {p}%",
-    "limitReached": "已达到本月用量上限，记忆整理、主动消息和使用模型的定时任务已暂停。",
+    "limitReached": "已达到本月用量上限，记忆整理、推荐内容整理、主动消息和使用模型的定时任务已暂停。",
     "limitNear": "本月用量已达上限的 {p}%。",
     "settings": "用量设置…",
     "confirmTitle": "已达到本月用量上限",
-    "confirmText": "记忆整理、主动消息和使用模型的定时任务已暂停。本月内继续发送消息仍会产生费用。",
+    "confirmText": "记忆整理、推荐内容整理、主动消息和使用模型的定时任务已暂停。本月内继续发送消息仍会产生费用。",
     "confirmOk": "继续发送",
     "lostPictures": "新模型不支持图片输入，对话中的图片将仅以文字描述发送。",
     "lostTools": "新模型不支持工具调用，浏览器操作与电脑操作不可用。",
@@ -787,7 +787,7 @@
     "measuredAt": "{t}检测",
     "usageTitle": "用量与余额",
     "limitSwitch": "每月用量上限",
-    "limitText": "达到 80% 时提示一次；达到上限后，记忆整理、主动消息和使用模型的定时任务将暂停，此后首次发送消息前需确认一次。",
+    "limitText": "达到 80% 时提示一次；达到上限后，记忆整理、推荐内容整理、主动消息和使用模型的定时任务将暂停，此后首次发送消息前需确认一次。",
     "limitAmount": "上限",
     "limitKinds": {
       "cost": "美元",
@@ -944,7 +944,8 @@
       "commands": "使用本机的命令和文件",
       "programs": "在其他程序的窗口中",
       "tools": "通过连接器"
-    }
+    },
+    "askPrepares": "每次运行会准备以下操作并显示执行按钮，不会自动执行：{scope}。"
   },
   "made": {
     "panel": "文件",
@@ -1062,7 +1063,8 @@
       "update_unsigned": "此版本没有签名，而之前安装的版本有签名，因此未安装。",
       "update_badsig": "此版本的签名无效，未安装任何内容。",
       "update_blocked": "Windows 的保护功能（智能应用控制或杀毒软件）阻止了安装程序，当前版本未改变。请从发布页面下载安装程序后手动运行，或在“Windows 安全中心”中允许。",
-      "update_failed": "无法启动安装程序，当前版本未改变。请从发布页面下载安装程序。"
+      "update_failed": "无法启动安装程序，当前版本未改变。请从发布页面下载安装程序。",
+      "update_no_room": "磁盘可用空间不足：需要 {need} MB。未下载或更改任何内容。"
     },
     "macKeys": "更新后，macOS 可能会询问是否允许 Mibo 使用已保存的 API 密钥。请输入登录密码并选择“始终允许”。"
   },
@@ -1157,9 +1159,12 @@
       "invalid_links": "无法应用此选项。请重新打开设置后重试。",
       "background_unavailable": "当前环境不支持通知区域图标。",
       "pet_unavailable": "此项仅可在运行 Mibo 的设备上更改。",
-      "quiet_invalid": "无法更改此开关。请重新打开设置后重试。"
+      "quiet_invalid": "无法更改此开关。请重新打开设置后重试。",
+      "desk_bad_names": "未能备份，因为以下文件名并非所有系统都支持：{names}。请重命名这些文件后重试。",
+      "desk_no_room": "Mibo 数据所在的磁盘空间不足，恢复需要 {size} GB 可用空间。"
     },
-    "startTextMac": "登录本机后，Mibo 会自动启动并最小化到程序坞。"
+    "startTextMac": "登录本机后，Mibo 会自动启动并最小化到程序坞。",
+    "resetLeft": "重置未能删除以下文件，因为其他程序正在使用这些文件：{names}。Mibo 下次启动时将再次尝试删除。"
   },
   "setup_language": {
     "errors": {
@@ -2345,7 +2350,9 @@
     "noWindow": "窗口未能打开，页面已在浏览器中打开。",
     "update": "Mibo {version} 已发布：{url}。更新方式见“设置 › 关于”。",
     "backgroundMac": "启动后最小化到程序坞",
-    "keysRefused": "由于未获得访问权限，Mibo 无法读取已保存的 API 密钥。请重新打开 Mibo 并允许访问；在 macOS 上，请选择“始终允许”。"
+    "keysRefused": "由于未获得访问权限，Mibo 无法读取已保存的 API 密钥。请重新打开 Mibo 并允许访问；在 macOS 上，请选择“始终允许”。",
+    "quit": "退出正在运行的 Mibo",
+    "stillRunning": "Mibo 仍在运行。请通过其图标或窗口退出。"
   },
   "tray": {
     "open": "打开 Mibo",
@@ -2634,7 +2641,8 @@
         "closed": "运行期间 Mibo 已关闭。",
         "limit": "已达到本月用量上限。使用模型的定时任务已暂停，下月或调高上限后恢复。",
         "held": "定时任务文件中的以下条目运行间隔短于 {minutes} 分钟或无法读取，已暂停：{titles}。可在对话中修改。",
-        "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。"
+        "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。",
+        "heldMinute": "定时任务文件中的以下条目运行间隔短于一分钟或无法读取，已暂停：{titles}。可在对话中修改。"
       },
       "rhythm": {
         "once": "仅一次 · {when}",

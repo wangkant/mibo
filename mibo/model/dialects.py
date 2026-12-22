@@ -5,13 +5,14 @@ ability check saw the off switch honoured at this address, None before a check."
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
-from mibo.model import modelprofile
+from mibo.model import modelcatalog, modelprofile
 
 # The families code names: DeepSeek's needs hold on any host, OpenRouter's `provider` rule, Gemini's signatures and
 # Anthropic's unshown reasoning (abilities.py).
@@ -38,6 +39,7 @@ class Dialect:
     forced: str
     keeps: tuple[str, ...]
     always: dict
+    cache: tuple[str, ...]
 
 
 def _rows(path: Path) -> tuple[Dialect, tuple[Dialect, ...]]:
@@ -47,7 +49,7 @@ def _rows(path: Path) -> tuple[Dialect, tuple[Dialect, ...]]:
         # A misspelt field must not pass for the default: Dialect refuses a name it does not have.
         merged = {**data["default"], **{k: v for k, v in row.items() if k not in _ABOUT}}
         return Dialect(**{**merged, "hosts": tuple(merged["hosts"]), "on": tuple(merged["on"]),
-                          "keeps": tuple(merged["keeps"])})
+                          "keeps": tuple(merged["keeps"]), "cache": tuple(merged["cache"])})
     return one({"name": "", "hosts": []}), tuple(one(row) for row in data["rows"])
 
 
@@ -199,6 +201,53 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
         payload["messages"] = [{**m, "reasoning_content": PLACEHOLDER}
                                if m.get("role") == "assistant" and not m.get("reasoning_content") else m
                                for m in payload.get("messages") or []]
+
+
+# https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a prefix is kept five minutes, renewed each time
+# it is read, and is written only at a mark; a write costs 1.25 times the input price, a read a tenth or less.
+MARK = {"type": "ephemeral"}
+
+
+def caches(url: str, model: str) -> bool:
+    """Whether this model's prompt is cached at this address only where the request marks it (`Dialect.cache`)."""
+    return any(modelcatalog.fits(one, model) for one in (host(url) or _GENERIC).cache)
+
+
+def _marked(message: dict) -> dict | None:
+    """The message with its last words marked as an end of the cache; None when it has none ("Empty text blocks
+    cannot be cached")."""
+    content = message.get("content") or []
+    parts = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+    for n in range(len(parts) - 1, -1, -1):
+        if str(parts[n].get("text") or "").strip():
+            parts[n] = {**parts[n], "cache_control": MARK}
+            return {**message, "content": parts}
+    return None
+
+
+def cached(payload: dict, url: str) -> dict:
+    """The request as it is sent where a prompt is cached at marks (`caches`): a conversation with tools, whose rounds
+    and turns share their beginning, marked after the system prompt (the tools come before it), after the last message
+    before the newest of the person's side, which holds the turn's changing context, and after a round's last result.
+    `payload` keeps its own messages, so nothing else counts or compares the marked ones."""
+    messages = payload.get("messages") or []
+    if not payload.get("tools") or not messages:
+        return payload
+    newest = max((n for n, m in enumerate(messages) if m.get("role") == "user"), default=0)
+    out = list(messages)
+    for end in {0, newest - 1, *([len(messages) - 1] if messages[-1].get("role") == "tool" else [])}:
+        for at in range(end, -1, -1):
+            marked = _marked(messages[at])
+            if marked is not None:
+                out[at] = marked
+                break
+    sent = {**payload, "messages": out}
+    row = host(url)
+    if row is not None and row.name == OPENROUTER:
+        # Every request with this head goes to the upstream that holds it ("routing all requests in the session to the
+        # same provider to maximize prompt cache hits"); a name made of the head itself says nothing new of the person.
+        sent["session_id"] = hashlib.sha256(json.dumps(messages[0], sort_keys=True).encode()).hexdigest()
+    return sent
 
 
 def _signed(message: dict) -> dict:

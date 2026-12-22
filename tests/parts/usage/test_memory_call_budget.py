@@ -28,7 +28,25 @@ def test_the_call_budget(tmp_path: Path) -> None:
     assert state.data["per_conv"]["k"]["last_error"] == "TimeoutError", "the error class is kept"
     budget.succeeded("k")
     assert state.data["fails_in_row"] == 0 and state.data["per_conv"]["k"]["fails"] == 0, "success resets"
+    assert budget.status(now + 16 * 1200, 40)["calls_today"] == 16, "the day's calls"
     status = budget.status(now + 60, 40, "k")
-    assert status["calls_today"] == 16 and status["cap"] == 40 and status["paused_until"] > 0, f"the status the page shows - {status!r}"
+    assert status["cap"] == 40 and status["paused_until"] > 0, f"the status the page shows - {status!r}"
     state.save(force=True)
     assert memstate.MemoryState(tmp_path / "memory_state.json").data["per_conv"]["g"]["count"] == 16, "saved and loaded"
+
+
+def test_a_clock_that_once_ran_ahead_holds_no_call_back(tmp_path: Path) -> None:
+    from mibo.recall import memstate
+
+    budget = memstate.CallBudget(memstate.MemoryState(tmp_path / "memory_state.json"))
+    now = 1_800_000_000.0
+    ahead = now + 2 * 365 * memstate.DAY_S
+    for _ in range(3):
+        budget.record_call("g", ahead)
+        budget.failed("g", ahead, TimeoutError())
+    assert budget.allowed("g", now, 1) is None
+    status = budget.status(now, 1, "g")
+    assert (status["calls_today"], status["paused_until"], status["next_at"]) == (0, 0.0, 0.0)
+    # The right clock's own waits hold as before.
+    budget.record_call("g", now)
+    assert budget.allowed("g", now + 60, 40) == "gap" and budget.allowed("h", now + 60, 1) == "day_cap"

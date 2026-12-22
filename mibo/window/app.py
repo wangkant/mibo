@@ -34,6 +34,8 @@ MIN_SIZE = (400, 560)
 SHOWN_WITHIN = 30
 # How long the page has to ask for its title bar before the window takes its own back.
 PAGE_WITHIN = 25
+# The thread that readies the window once it is up.
+OPENING = "mibo-opening"
 # What the page's own title bar may ask of a frameless window.
 ACTIONS = ("minimize", "maximize", "restore", "close")
 
@@ -676,10 +678,12 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             if sys.platform == "darwin":
                 cocoa.text_menus()
             self._create(webview, windows)
+            # pywebview's own thread for this would keep the program running after a quit while a page still loads.
+            opening = threading.Thread(target=self._ready, args=(webview, windows), name=OPENING, daemon=True)
             with _interrupt(self.close):
                 # Private: nothing the page stores outlives the window.
-                webview.start(lambda: self._ready(webview, windows), gui=_toolkit(), private_mode=True,
-                              storage_path=str(self.storage), icon=str(icon()))
+                webview.start(opening.start, gui=_toolkit(), private_mode=True, storage_path=str(self.storage),
+                              icon=str(icon()))
         except Exception as error:
             self.error = repr(error)
             return False

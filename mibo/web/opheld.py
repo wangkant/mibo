@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from mibo import guards
 from mibo.safety.crossing import named
+from mibo.safety.given import internal, names_host
 from mibo.safety.opcarry import (
     bears,
     digest,
@@ -173,6 +174,11 @@ class Holding:
         """What a paused request is held for, the entries its card is about ([] when it goes on), or None when it
         waits beside a confirmed press."""
         request = params.get("request") or {}
+        url = str(request.get("url") or "")
+        if top and not carried and site not in self.sites and internal(url) and not internal(
+                self._address) and not names_host(url, [self.said()]):
+            # A page of the web going on to an address inside the person's own network, whatever led there.
+            return [{"leave": True, "inside": True, "field": "", "text": ""}]
         press = self._pressing
         sends = not get and params.get("resourceType") != "Ping"
         if press is not None and not (carried and site != press["site"]):
@@ -549,10 +555,12 @@ class Holding:
         # One verdict a request: the button it leaves on, its method, its address and the values its body and query
         # carry (opcarry.digest).
         url = str(request.get("url") or "")
-        return await self._decided(card["kind"], site, leaving(url) if carried[0].get(
-            "leave") else {"text": card["text"], "page_says": card["button"], "request": summary_of(request),
-                           "effects": ["the page saves the choice the moment it is made"] if chose else []},
-            f"held {card['kind']} {card['button']} {digest(request)}")
+        if carried[0].get("leave"):
+            action = {**leaving(url), "facts": [guards.FACTS["inside"]] if carried[0].get("inside") else []}
+        else:
+            action = {"text": card["text"], "page_says": card["button"], "request": summary_of(request),
+                      "effects": ["the page saves the choice the moment it is made"] if chose else []}
+        return await self._decided(card["kind"], site, action, f"held {card['kind']} {card['button']} {digest(request)}")
 
     async def _drop(self, params: dict, top: bool) -> None:
         """A held request that does not go: a navigation of the page answered 204 (nothing to show, the page stays

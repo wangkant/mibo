@@ -14,8 +14,9 @@ import sys
 
 import pytest
 
+from mibo.shell import grants as shell_grants
 from mibo.shell import posixplaces
-from mibo.shell.grants import DIRS_ENV, Grants, norm
+from mibo.shell.grants import DIRS_ENV, Grants, key_name, norm, parts_of
 
 HOME = "/Users/lin"
 TEMPS = ["/private/tmp", "/private/var/folders/ab/xyz/T"]
@@ -113,6 +114,15 @@ def test_a_keychain_a_browsers_cookie_file_and_a_ticket_cache_are_key_files_by_n
                                                                  "notes.keychain-dbx"]
 
 
+def test_off_windows_a_long_s_does_not_hide_a_key_file(monkeypatch):
+    # macOS opens id_rsa by a name spelled with a long s.
+    monkeypatch.setattr(shell_grants, "WINDOWS", False)
+    assert key_name("id_r\u017fa") and parts_of("/Users/lin/.\u017f\u017fh/x")[-2:] == [".ssh", "x"]
+    assert not key_name("notes.txt")
+    monkeypatch.setattr(shell_grants, "WINDOWS", True)
+    assert not key_name("id_r\u017fa") and parts_of("C:/a/ID_RSA. ") == ["c:", "a", "id_rsa"]
+
+
 @pytest.fixture
 def places(tmp_path, monkeypatch):
     """A stand-in profile with a folder beside it. The tests' own folder is inside a temporary folder, which is
@@ -144,6 +154,22 @@ def test_off_windows_a_folder_outside_the_profile_is_closed_until_it_is_granted(
     # Taken back in Settings, it is closed again, the profile's own folder too.
     grants.remove(str(elsewhere))
     assert not grants.open(outside)
+
+
+@posix
+def test_off_windows_a_path_up_through_a_link_is_judged_where_it_opens(places):
+    profile, elsewhere = places
+    (elsewhere / "deep").mkdir()
+    (elsewhere / "x.txt").write_text("x", encoding="utf-8")
+    (profile / "x.txt").write_text("y", encoding="utf-8")
+    (profile / "link").symlink_to(elsewhere / "deep", target_is_directory=True)
+    through = f"{profile}/link/../x.txt"
+    assert norm(through) == norm(elsewhere / "x.txt") and os.path.samefile(through, elsewhere / "x.txt")
+    held = Grants(profile / "mibo" / "runtime" / "desktop", profile / "mibo")
+    assert held.open(norm(profile / "x.txt")) and not held.open(norm(through))
+    # A path with no link in it, one from the folder worked in and one that is not there are as they were.
+    assert norm(f"{profile}/a/../x.txt") == norm(profile / "x.txt")
+    assert norm("a/../b") == norm(os.path.join(os.getcwd(), "b"))
 
 
 @posix

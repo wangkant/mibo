@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from mibo.text.channels import PRIVATE_FILES, file_name
+
 # Where the chats' scratch folders of every home on this computer are, by its real name (a short 8.3 name or a link
 # in the temporary folder's path would make each folder look as if it stood for another place).
 BASE = Path(os.path.realpath(tempfile.gettempdir())) / "mibo-scratch"
@@ -37,16 +39,17 @@ OFFLINE = {"HTTP_PROXY": CLOSED, "HTTPS_PROXY": CLOSED, "ALL_PROXY": CLOSED, "NO
 
 def root(home) -> Path:
     """The scratch folders of one home's chats, named from the home's own path."""
-    return BASE / _named(os.path.normcase(os.path.abspath(home)))
-
-
-def _named(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return BASE / hashlib.sha256(os.path.normcase(os.path.abspath(home)).encode("utf-8")).hexdigest()[:16]
 
 
 def folder(home, conversation: str) -> Path:
-    """The chat's scratch folder, named from the chat's own name whatever characters it holds."""
-    return root(home) / _named(conversation)
+    """The chat's scratch folder, named from the chat (channels.file_name)."""
+    return root(home) / file_name(conversation)
+
+
+def private(home) -> list[str]:
+    """The scratch folders of the home's temporary chats."""
+    return [entry.path for entry in _listed(root(home)) if entry.name.startswith(PRIVATE_FILES)]
 
 
 def _reparse(info: os.stat_result) -> bool:

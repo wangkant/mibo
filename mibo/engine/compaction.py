@@ -39,8 +39,8 @@ def _at(stamp) -> float:
 
 def page_mark(runtime, conversation: str) -> dict:
     """The page's summary row of the chat `conversation`: its checkpoint or the mark of a clear; {} without one."""
-    marks = db.at(runtime).read(f"SELECT body FROM page_messages WHERE kind = 'summary' AND chat IN ({_OF_CHAT})",
-                                (conversation,))
+    marks = db.at(runtime).read(f"SELECT body FROM page_messages WHERE chat IN ({_OF_CHAT}) AND seq = 0 "
+                                "AND kind = 'summary'", (conversation,))
     return json.loads(marks[0][0]) if marks else {}
 
 

@@ -149,6 +149,35 @@ def test_the_record_takes_the_pages_copy_of_what_it_lacked_once_and_numbered_bel
     assert [r["seq"] for r in log.read("private:browser:c2")] == [-2, -1, 1]
 
 
+def test_after_a_restore_the_record_takes_the_pages_copy_again_and_a_chat_that_has_it_stays(tmp_path: Path) -> None:
+    now, runtime = time.time(), tmp_path / "runtime"
+    page_chat(runtime, "c1", "c1", [("user", "我在杭州读研", now - 90 * DAY)])
+    log = chatlog.ChatLog(runtime)
+    assert log.backfill("Mibo", "you") == 1
+    page_chat(runtime, "c2", "c2", [("user", "我养了一只橘猫", now - 200 * DAY)])
+    assert db.snapshot(runtime, tmp_path / "copy.db")
+    db.take_back(runtime, tmp_path / "copy.db")
+    assert log.backfill("Mibo", "you") == 1 and log.backfill("Mibo", "you") == 0
+    assert [(r["seq"], r["text"]) for conv in ("c1", "c2") for r in log.read(f"private:browser:{conv}")] == [
+        (-1, "我在杭州读研"), (-1, "我养了一只橘猫")]
+
+
+def test_a_newer_backup_restored_after_an_older_one_adds_what_was_said_between(tmp_path: Path) -> None:
+    now, runtime = time.time(), tmp_path / "runtime"
+    first, then = ("user", "我在杭州读研", now - 90 * DAY), ("assistant", "杭州冬天很湿", now - 89 * DAY)
+    page_chat(runtime, "c1", "c1", [first])
+    log = chatlog.ChatLog(runtime)
+    assert log.backfill("Mibo", "you") == 1
+    newer = tmp_path / "newer"
+    page_chat(newer, "c1", "c1", [first, then, ("user", "我搬到上海了", now - DAY)])
+    assert db.snapshot(newer, tmp_path / "newer.db")
+    db.take_back(runtime, tmp_path / "newer.db")
+    log.take("private:browser:c1", [row(905, "今天下雨", now)])
+    assert log.backfill("Mibo", "you") == 2
+    assert [(r["seq"], r["text"]) for r in log.read("private:browser:c1")] == [
+        (-3, "我在杭州读研"), (-2, "杭州冬天很湿"), (-1, "我搬到上海了"), (905, "今天下雨")]
+
+
 def test_recall_finds_lines_across_chats_by_words_and_by_time(tmp_path: Path) -> None:
     now = time.time()
     log = chatlog.ChatLog(tmp_path)

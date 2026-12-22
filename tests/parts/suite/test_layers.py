@@ -44,6 +44,7 @@ PINNED = frozenset({
     ("safety.given", "engine.resolve"),
     ("safety.given", "feed.today"),
     ("safety.given", "web.browsed"),
+    ("safety.given", "web.ingestion"),
     ("safety.given", "web.platforms"),
     ("safety.given", "web.signin"),
     ("shell.tool", "engine.mcp_offer"),

@@ -14,8 +14,8 @@ Nothing is moved before they have seen the plan, and nothing is deleted.
 4. Propose before moving: the folders with how many files go to each, and the files dated only by the modified
    date. Ask whether to go ahead unless they already said to.
 5. Move with move_files, each `to` the month folder ending in a backslash (`2025\2025-03\`), up to about 200 moves
-   per call. One name already in the month folder stops that whole call with nothing moved: leave that file out
-   and list it. For a large set tick off the batches with update_plan. Leave files changed in the last hour,
+   per call. Names already in the month folder stop the whole call, and the answer lists them all: call again
+   without those files and tell them which. For a large set tick off the batches with update_plan. Leave files changed in the last hour,
    files already in a year folder, and anything not a photo or video.
 6. List likely duplicates (the same name with " (1)", or the same size and date) and let them decide.
 7. End with the counts per folder, taken from the results.

@@ -2,6 +2,7 @@
 message the page shows."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import secrets
@@ -61,8 +62,9 @@ class PageChat:
     def __init__(self, store: db.Db, ident: str = MAIN_CHAT, row: tuple | None = None, messages=()):
         self.store, self.id = store, ident
         self.conversation, self.title, self.at, self.seq = row or (secrets.token_hex(12), "", "", 0)
-        # {seq: the message as stored}: what a save compares with to write only what changed.
-        self._stored = dict(messages)
+        # {seq: the message as stored, its row's text until it is first compared}: what a save compares with to write
+        # only what changed.
+        self._stored: dict[int, dict | str] = dict(messages)
         self._wipe = False
         # A “Temporary chat”'s mark of a cleared context, held here as it has no rows (`summary`).
         self.mark: dict | None = None
@@ -131,7 +133,8 @@ class PageChat:
         (no text, "cleared": true); None before either."""
         if self.private:
             return self.mark
-        rows = self.store.read("SELECT body FROM page_messages WHERE chat = ? AND kind = 'summary'", (self.id,))
+        rows = self.store.read("SELECT body FROM page_messages WHERE chat = ? AND seq = 0 AND kind = 'summary'",
+                               (self.id,))
         return json.loads(rows[0][0]) if rows else None
 
     def reset(self) -> None:
@@ -177,17 +180,24 @@ class PageChat:
             for entry in m.get("activity") or []:
                 entry["line"] = masked(entry["line"])
 
+    def _kept(self, seq: int) -> dict | None:
+        """The message numbered `seq` as stored; None for one never written."""
+        kept = self._stored.get(seq)
+        if isinstance(kept, str):
+            kept = self._stored[seq] = json.loads(kept)
+        return kept
+
     def save(self) -> set:
         """Write the messages that changed, masked, and remove those that left, in one transaction; the stored
         pictures and files of the messages that left. A “Temporary chat” is never written."""
         if self.private:
             return set()
-        changed = [m for m in self.history
-                   if self._stored.get(m["seq"]) != json.dumps(m, ensure_ascii=False)]
+        # Compared as they are, not as text: twice a turn, over every message of a chat that may hold years.
+        changed = [m for m in self.history if self._kept(m["seq"]) != m]
         self._mask(changed)
-        bodies = {m["seq"]: self._stored.get(m["seq"]) for m in self.history}
-        bodies.update((m["seq"], json.dumps(m, ensure_ascii=False)) for m in changed)
-        left = [seq for seq in self._stored if seq not in bodies]
+        stored = {m["seq"]: self._stored.get(m["seq"]) for m in self.history}
+        stored.update((m["seq"], copy.deepcopy(m)) for m in changed)
+        left = [seq for seq in self._stored if seq not in stored]
         with self.store.write() as conn:
             if self._wipe:
                 conn.execute("DELETE FROM page_messages WHERE chat = ?", (self.id,))
@@ -195,9 +205,9 @@ class PageChat:
                          (self.id, self.conversation, self.title, self.at, self.seq))
             conn.executemany("DELETE FROM page_messages WHERE chat = ? AND seq = ?", [(self.id, s) for s in left])
             conn.executemany("INSERT OR REPLACE INTO page_messages(chat, seq, body) VALUES (?,?,?)",
-                             [(self.id, m["seq"], bodies[m["seq"]]) for m in changed])
-        gone = set().union(*(stored_names(json.loads(self._stored[s])) for s in left))
-        self._stored, self._wipe = bodies, False
+                             [(self.id, m["seq"], json.dumps(m, ensure_ascii=False)) for m in changed])
+        gone = set().union(*(stored_names(self._kept(s)) for s in left))
+        self._stored, self._wipe = stored, False
         return gone
 
     def delete(self) -> set:

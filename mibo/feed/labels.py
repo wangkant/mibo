@@ -125,6 +125,8 @@ async def label(runtime: Path, home: Path | None = None, now: float | None = Non
     except Exception as exc:
         logger.warning("labels: the model did not answer (%s)", type(exc).__name__)
         return 0
+    if not answer:
+        return 0
     read = parse(answer, len(picked), len(words))
     if read is None:
         logger.warning("labels: the answer was not the asked JSON; what waits is asked again next round")

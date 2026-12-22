@@ -4,7 +4,7 @@ name: Cross-system
 # Linux on X11 with AT-SPI, and Linux on Wayland. Each job holds the checks under tools/xplat/ for its system:
 # bash reading (bashjudge_check.py), Electron fetched and started from a fresh home (electron_check.py), page
 # operation in an Electron view (epane_check.py) and Cua Driver on other programs (cua_check.py). tools/xplat/wsl_run.sh runs the same checks in WSL on a virtual screen. A stage branch
-# (ci/xplat-*) starts this workflow by pushing.
+# (ci/xplat-*) starts this workflow by pushing. The commands that need no question (bash_fuzz.py) have a job of their own.
 on:
   push:
     branches: [main, "ci/xplat-*"]
@@ -39,6 +39,40 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  reads:
+    # The strict reader's rows on each system's own programs: hostile commands and thousands made from them, run in a
+    # folder of the job's with a planted secret. A finding here means the system asks for every command until it is mended
+    # (mibo/shell/bashfree.py, SYSTEMS).
+    name: reads (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: The system and its bash
+        run: |
+          python -c "import platform; print(platform.platform(), platform.machine())"
+          /bin/bash --version
+      - name: Install mibo
+        run: python -m pip install -e ".[dev]"
+      - name: The rows, run
+        run: python -m pytest -q tests/layers/commands/test_a_plain_read.py
+      - name: Everyday reads changed at random, run
+        if: ${{ !cancelled() }}
+        run: python tools/xplat/bash_fuzz.py "$(mktemp -d)" --minutes 5
+
   windows:
     runs-on: windows-2022
     timeout-minutes: 30

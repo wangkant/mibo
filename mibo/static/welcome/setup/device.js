@@ -381,7 +381,11 @@
         data.settings = value.settings;
         if (!data.targets.some((one) => one.id === data.place)) data.place = data.targets[0]?.id || "";
         if (value.restored) {
-          data.note.textContent = value.restored.error ? t.errors[value.restored.error] : t.restored;
+          const { error, slots } = value.restored;
+          data.note.textContent = error ? kit.fill(t.errors[error], slots || {}) : t.restored;
+          data.note.hidden = false;
+        } else if (value.left.length) {
+          data.note.textContent = paI18n.t("setup_device.resetLeft", { names: value.left.join(", ") });
           data.note.hidden = false;
         }
         data.error.hidden = true;

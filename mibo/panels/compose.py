@@ -20,6 +20,7 @@ from pathlib import Path
 
 from fastapi import Request
 
+from mibo.feed.sources import catalog
 from mibo.panels.feedpage import Feed
 from mibo.safety.acting import Modes
 from mibo.text import i18n, langs
@@ -220,6 +221,8 @@ def mount(app, workspace, body) -> None:
         first, said with the sentence that says the fact about them it was kept on (the character's own where
         one passes its check, written now if it was not), else the ranking's first, said with its sentence."""
         await body(request)
+        # Before the chat is held: a first find may wait for the sources to be read.
+        await catalog.fresh(workspace.runtime())
         async with workspace.chat_lock:
             await workspace.teller.lines()
             kept = (await Feed(workspace).kept_next())["item"]

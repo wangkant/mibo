@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import functools
+import contextvars
 import json
 import logging
 import re
@@ -42,6 +42,12 @@ _DDG_BACKENDS = "yahoo, startpage, mojeek, duckduckgo"
 # {"api": "brave" | "tavily", "key": "..."}. Without one the keyless engines above answer.
 SEARCH_KEY = "web_search"
 _TAG = re.compile(r"<[^>]+>")
+# The HTTP statuses the keyless engines answered the search under way with.
+_HEARD: contextvars.ContextVar[list[int]] = contextvars.ContextVar("heard")
+
+
+class SearchDown(Exception):
+    """No search engine took the search: nothing is known of what it was for."""
 
 
 def _ddgs():
@@ -49,11 +55,25 @@ def _ddgs():
     dns_resolver="system"). primp's own resolver, on by default in its wheels, sends each lookup from a UDP socket
     bound on every address, and on Windows that brings the firewall's prompt asking whether Python may take
     connections from the network. ddgs makes its primp clients itself and takes no resolver, so the name it makes
-    them by is given the option."""
+    them by is given the option, and a client that keeps the status of each answer for the search (`_HEARD`): ddgs
+    says the same of an engine that refused and of one that found nothing."""
     import primp  # noqa: PLC0415 heavy
     from ddgs import DDGS, http_client  # noqa: PLC0415 heavy
-    http_client.primp = types.SimpleNamespace(**{**vars(primp),
-                                                 "Client": functools.partial(primp.Client, dns_resolver="system")})
+
+    class Client:
+        def __init__(self, **options) -> None:
+            self.client = primp.Client(dns_resolver="system", **options)
+            # Read here: the engines' requests run in threads that do not carry the search's context.
+            self.heard = _HEARD.get()
+
+        def __getattr__(self, name: str):
+            return getattr(self.client, name)
+
+        def request(self, *args, **options):
+            answer = self.client.request(*args, **options)
+            self.heard.append(answer.status_code)
+            return answer
+    http_client.primp = types.SimpleNamespace(**{**vars(primp), "Client": Client})
     return DDGS
 
 
@@ -140,7 +160,7 @@ TOOLS = [
         "name": FIND_ON_SITE,
         "description": (
             "Bring back what is on a site they name (\"funny videos on TikTok\", \"baking videos on YouTube\"): items "
-            "found by the site's own search and a web search within it, given by title and link."),
+            "by title and link, from the site's own search and a web search within it."),
         "parameters": {"type": "object", "properties": {
             "site": {"type": "string", "description": "the site as they named it (TikTok, YouTube) or its web "
                                                       "address"},
@@ -196,9 +216,10 @@ def _page_words(page: dict, question: str, room: int, args: dict) -> str:
     return f"{page.get('title', '')}\n{page['url']}\n\n{fitted}\n\n({note})"
 
 
-# Items one find_on_site gives the model, the site's own list first, and fewer than which the find is thin.
-SITE_ITEMS = 8
-SITE_FEW = 3
+# Items of one find_on_site, the site's own list first: how many come with their words, and fewer than which a web search
+# is added; the most it gives, so that a list they ask for (a top ten) is there [own choice]; and fewer than which the
+# find is thin.
+SITE_ITEMS, SITE_MOST, SITE_FEW = 8, 20, 3
 # Why a site's own page gave no items, as the note under them says it.
 _SITE_UNREAD = {
     "off": "they turned off letting you use the app's browser",
@@ -246,19 +267,21 @@ def _site_rows(rows: list, key: str, origin: str) -> list[dict]:
     return found
 
 
-def site_note(name: str, address: str, items: list, why: str) -> str:
+def site_note(name: str, address: str, items: list, why: str, down: bool = False) -> str:
     """The app's note under what find_on_site gave: answer with the items; or, when they are few, why in one
-    sentence and an offer to open the site."""
+    sentence (`down`: no search engine answered either) and an offer to open the site."""
     opening = f"open with name {address} and show true once they say yes"
     if len(items) >= SITE_FEW:
-        return ("\n[Note from the app] Answer with these items themselves: the two to four that best fit what they "
-                "asked, each by its title with its full link and a few words of your own on it; bring_find url with "
+        return ("\n[Note from the app] Answer with these items themselves, the ones that best fit: as many as they "
+                "asked for, or all there are, saying how many; two to four when they gave no number. Give each as "
+                "[title](link) with a few words of your own on it; bring_find url with "
                 "one of these links puts it as the card under your reply. Never describe kinds of things in general "
                 "and never tell them to search the site themselves. Say only what the rows show; when you are not "
                 f"sure the items fit, ask whether they want you to open {name} for them ({opening}).")
     cause = (f"{name}'s own pages were not read: {_SITE_UNREAD.get(why, 'its page did not load')}, so what is on "
-             f"them is not known" if why else f"{name} gave little for it")
-    return (f"\n[Note from the app] {cause}. Say so in one sentence, give what was found by its title and full link, "
+             f"them is not known" if why else f"{name}'s own page gave little for it") + (
+             "; the web search within the site could not be made, as no search engine answered" if down else "")
+    return (f"\n[Note from the app] {cause}. Say so in one sentence, give what was found as [title](link), "
             f"and ask whether they want you to open {name} for them ({opening}). Never tell them to search it "
             "themselves, and never describe kinds of things in general instead.")
 
@@ -291,18 +314,23 @@ class WebSearch:
     async def _search_rows(self, query: str, max_results: int = 6) -> list[dict]:
         """Up to `max_results` results as {"title", "url", "snippet"}: from the search API the person brought
         (Brave Search or Tavily), else, or when it answers nothing, from keyless DuckDuckGo in the person's
-        region and the chat's language; [] on any failure."""
+        region and the chat's language; SearchDown when neither took the search."""
         api, key = await asyncio.to_thread(search_api, paths.ROOT)
-        results = []
+        results, answered = [], False
         if api:
             try:
                 async with httpx.AsyncClient(timeout=20) as client:
                     results = await SEARCH_APIS[api](client, key, query, max_results)
+                answered = True
             except Exception as e:
                 logger.warning("[Agent] %s search failed (%d-char query): %s", api, len(query), e)
         if not results:
-            results = [{"title": r.get("title"), "url": r.get("href"), "snippet": r.get("body")}
-                       for r in await self._web_search_ddg(query, max_results)]
+            try:
+                results = [{"title": r.get("title"), "url": r.get("href"), "snippet": r.get("body")}
+                           for r in await self._web_search_ddg(query, max_results)]
+            except SearchDown:
+                if not answered:
+                    raise
         rows = []
         for r in results[:max_results]:
             title = " ".join(str(r.get("title") or "").split())
@@ -313,26 +341,36 @@ class WebSearch:
         return rows
 
     async def _web_search_ddg(self, query: str, max_results: int) -> list:
-        """DuckDuckGo's (ddgs) results, or [] on any failure. Its engines often answer nothing at random
-        (measured 2026-11-19: 8 of 15 queries at the first try, 15 of 15 within three tries), so an empty
-        answer is asked again: the engines in the other order, then ddgs's own pick in no region."""
+        """DuckDuckGo's (ddgs) results, [] when its engines found nothing, SearchDown when none of them took the
+        search. They often answer nothing at random (measured 2026-11-19: 8 of 15 queries at the first try, 15 of 15
+        within three tries), so an empty answer is asked again: the engines in the other order, then ddgs's own pick
+        in no region."""
+        heard: list[int] = []
+        _HEARD.set(heard)
         DDGS = _ddgs()
         country = await asyncio.to_thread(situation.value, self._runtime(), "region")
         region = ddg_region(country, self._lang(), query)
         others = ", ".join(reversed(_DDG_BACKENDS.split(", ")))
 
-        def text(where: str, backend: str) -> list:
-            return DDGS().text(query, region=where, max_results=max_results, backend=backend) or []
-        for where, backend in ((region, _DDG_BACKENDS), (region, others), ("wt-wt", "auto")):
+        async def tried(where: str, backend: str) -> list:
+            def text() -> list:
+                return DDGS().text(query, region=where, max_results=max_results, backend=backend) or []
             try:
-                rows = await asyncio.wait_for(asyncio.to_thread(text, where, backend), 15)
+                return await asyncio.wait_for(asyncio.to_thread(text), 15)
             except Exception as e:
                 logger.info("[Agent] web_search DDG found nothing (%d-char query, %s): %s", len(query), backend, e)
-                continue
-            if rows:
-                return rows
-        logger.warning("[Agent] web_search DDG failed (%d-char query) after three tries", len(query))
-        return []
+                return []
+        rows = await tried(region, _DDG_BACKENDS)
+        # Engines that could not be reached at all are not asked twice.
+        rows = rows or (await tried(region, others) if heard else [])
+        # Counted before the last try, which asks encyclopedias too: one of them finding nothing is no search.
+        answered = httpx.codes.OK in heard
+        rows = rows or await tried("wt-wt", "auto")
+        if not rows:
+            logger.warning("[Agent] web_search DDG found nothing (%d-char query), engines answered: %s", len(query), heard)
+            if not answered:
+                raise SearchDown
+        return rows
 
 
 async def web_tool(agent, name: str, args: dict, lookups) -> str:
@@ -345,7 +383,10 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
         lookups.doing("search", query)
         # Nothing found: the note below has the model search again in other words of its own choosing, as
         # a ReAct loop reformulates a query, rather than the app cutting words from it.
-        rows = await agent.web._search_rows(query, _ROWS_A_SEARCH)
+        try:
+            rows = await agent.web._search_rows(query, _ROWS_A_SEARCH)
+        except SearchDown:
+            return lookup_need.UNSEARCHED + mcp_offer.elsewhere("The web could not be searched.")
         logger.info("[Agent] web_search (%d-char query) -> %d results", len(query), len(rows))
         for row in rows[:2]:
             lookups.source(row["title"], row["url"], read=False)
@@ -373,7 +414,7 @@ async def web_tool(agent, name: str, args: dict, lookups) -> str:
         logger.info("[Agent] read_page %s -> %d chars", site_name(final), len(text))
         lookups.source(title or site_name(final), final, read=True)
         # The page's links are given as its words are (safety/given.py), though the model reads only its words.
-        lookups.took("\n".join(links))
+        lookups.took("\n".join(links), [url, final])
         today.read_in_chat(agent, final, title, text, time.time())
         from mibo.web import pagetext  # noqa: PLC0415 start: off the window path
         fitted, note = pagetext.give(text, lookups.said, page_room(agent) - pagetext.tokens(f"{title}\n{final}"),
@@ -456,20 +497,23 @@ async def _find_on_site(agent, home, args: dict, lookups) -> str:
     lookups.doing("search", f"{place['name']} {words}".strip())
     searched = bool(place["search"] and words)
     address = place["search"].replace("{q}", quote(words)) if searched else place["list"]
-    items, why = [], "chose"
+    items, why, down = [], "chose", False
     if signin.chose(home / "runtime" / "desktop", address, "task"):
         page = await _read_signed(agent, home, address)
         why = page.get("error", "")
         items = _site_rows(page.get("rows") or [], place["key"], "its search page" if searched
                            else "its front page, what it shows now") if not why else []
     if words and len(items) < SITE_ITEMS:
-        rows = await agent.web._search_rows(f"site:{place['key']} {words}", _ROWS_A_SEARCH)
+        try:
+            rows = await agent.web._search_rows(f"site:{place['key']} {words}", _ROWS_A_SEARCH)
+        except SearchDown:
+            rows, down = [], True
         items += _site_rows([{"link": r["url"], "title": r["title"], "text": r["snippet"]} for r in rows],
                             place["key"], "a web search within the site")
     unique: dict = {}
     for item in items:
         unique.setdefault(item["link"], item)
-    items = list(unique.values())[:SITE_ITEMS]
+    items = list(unique.values())[:SITE_MOST]
     logger.info("[Agent] find_on_site %s (%d-char words) -> %d items%s", place["key"], len(words), len(items),
                 f", own page not read ({why})" if why else "")
     for item in items:
@@ -477,11 +521,12 @@ async def _find_on_site(agent, home, args: dict, lookups) -> str:
         # bring_find url may make it the card (findtool.bring).
         lookups._read[-1]["found"] = True
     listed = "\n".join(f"{n}. {item['title']}" + (f" | {item['author']}" if item["author"] else "")
-                       + f" ({item['link']})" + f"\n   from {item['origin']}"
-                       + (f": {item['text']}" if item["text"] else "")
+                       + f" ({item['link']})"
+                       + (f"\n   from {item['origin']}" + (f": {item['text']}" if item["text"] else "")
+                          if n <= SITE_ITEMS else "")
                        for n, item in enumerate(items, 1))
     return fence_pages(f"{place['name']} ({place['key']}), for: {words or 'what it shows now'}\n\n"
-                       + (listed or "(nothing found)")) + site_note(place["name"], address, items, why)
+                       + (listed or "(nothing found)")) + site_note(place["name"], address, items, why, down)
 
 
 def page_room(agent) -> int:

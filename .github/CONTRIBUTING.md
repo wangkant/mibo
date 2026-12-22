@@ -32,7 +32,7 @@ The suite stubs the model and needs no key. The suite runs one process per core.
 | `ci.yml` | The suite on Linux x64 (Python 3.10–3.14), Linux arm64 and macOS (3.12) and Windows (3.12 and 3.14), with `--durations=25`; a browser test that skips fails there (`MIBO_REQUIRE_BROWSER=1`). Builds the wheel and sdist on Linux, Windows and macOS, installs each into a clean venv and runs the two smoke scripts. The suite's jobs stop at 25 minutes (30 on Windows), the package jobs at 15. These jobs gate a push |
 | `window.yml` | Opens the app window on Linux, macOS and Windows with a stand-in model (`tools/window_smoke.py`), and on macOS a start in the Dock and the system ending the app (`tools/mac_window_smoke.py`) |
 | `sandbox.yml` | The checks that need a real window, pointer or keys (`tools/sandbox/`), each system on a hosted runner of its own; reports, does not gate |
-| `xplat.yml` | The cross-system checks of `tools/xplat/` on Windows, macOS, Linux X11 and Linux Wayland: bash reading, the Electron pane and Cua Driver; reports, does not gate |
+| `xplat.yml` | The cross-system checks of `tools/xplat/` on Windows, macOS, Linux X11 and Linux Wayland: bash reading, the commands that need no question (on macOS and Linux, run and changed at random), the Electron pane and Cua Driver; reports, does not gate |
 | `release.yml` | See [Releasing](#releasing) |
 
 No workflow holds or asks for a model API key.
@@ -158,7 +158,7 @@ The tag starts `.github/workflows/release.yml`:
 | Job | Does |
 |---|---|
 | `build` | Refuses a tag not on `main`, runs the suite, checks the tag against `pyproject.toml` and takes the notes from `CHANGELOG.md` (`tools/release_notes.py`). Builds the sdist and the wheel, checks them with `twine check --strict`, installs the wheel in a clean venv and runs both smoke scripts |
-| `windows-installer` | Needs `build`. `packaging/windows/build.ps1`: PyInstaller, then Inno Setup, giving `mibo-X.Y.Z-setup.exe`. Installs it silently and starts it, then installs a copy of the commit versioned 0.0.0 and checks that it updates itself to this installer from inside the app (`tools/update_e2e.py`) |
+| `windows-installer` | Needs `build`. `packaging/windows/build.ps1`: PyInstaller, then Inno Setup, giving `mibo-X.Y.Z-setup.exe`. Installs it silently and starts it, then installs a copy of the commit versioned 0.0.0 and checks that it updates itself to this installer from inside the app, opens again whole when an update cannot finish, and is closed by the installer and the uninstaller (`tools/update_e2e.py`) |
 | `macos-app` | Needs `build`. The same PyInstaller spec, giving an unsigned `mibo-X.Y.Z-macos-arm64.dmg`; the app is copied out of the image and started |
 | `pypi` | Needs `build` and both app jobs. Publishes the sdist and the wheel to PyPI by trusted publishing (the `pypi` environment) |
 | `github-release` | Needs all of the above. Writes `SHA256SUMS.txt` for the two installers, signs it with the `RELEASE_SIGNING_KEY` secret (`SHA256SUMS.txt.sig`; without the secret the release carries the checksums alone) and creates the GitHub Release for the tag with the installers, both checksum files and the notes |

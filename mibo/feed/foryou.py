@@ -359,7 +359,9 @@ async def look(runtime: Path, home: Path, values: dict, now: float, lang: str,
         except Exception as exc:
             logger.warning("foryou: the model did not read the finds (%s)", type(exc).__name__)
         else:
-            read, asked = judged(answer, finds, entries, ids), [item.id for item in finds]
+            # No answer at all, as while the monthly limit holds the call: the finds are read the next time.
+            if answer:
+                read, asked = judged(answer, finds, entries, ids), [item.id for item in finds]
     return await asyncio.to_thread(keep, runtime, now, lang, here, read, asked)
 
 

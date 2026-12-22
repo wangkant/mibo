@@ -15,7 +15,7 @@ from pathlib import Path
 from dateutil import rrule as du
 
 from mibo.feed import life
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, read_text_waiting
 from mibo.text import i18n
 
 FILE = "schedule.json"
@@ -347,11 +347,12 @@ class Store:
 
     def __init__(self, runtime: Path) -> None:
         self.path = Path(runtime) / "desktop" / FILE
-        # A file that cannot be read (edited by hand) is put aside, never written over.
+        # A file that is no schedule (edited by hand) is put aside, never written over; one another program holds
+        # raises, as an empty schedule would be saved over it.
         self.broken = False
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except OSError:
+            data = json.loads(read_text_waiting(self.path))
+        except FileNotFoundError:
             data = {}
         except ValueError:
             data = None

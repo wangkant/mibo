@@ -14,12 +14,14 @@ import struct
 import sys
 import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 from mibo.shell import files, office, trash
 from mibo.shell.grants import under
 from mibo.shell.library import NAME_SURROGATE
 from mibo.shell.paths import _matches
+from mibo.store.storage import atomic_write_text, read_text_waiting, remove, unlock
 from mibo.system.spelling import one_path
 
 # A file larger than this is listed but not copied, so it cannot be put back [own choice: no mature source found].
@@ -214,7 +216,7 @@ class Turn:
     def __init__(self, root: Path, turn: str, chat: str = ""):
         self.dir = root / turn
         self.file = self.dir / "turn.json"
-        self.state = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {
+        self.state = json.loads(read_text_waiting(self.file)) if self.file.exists() else {
             "started": time.time(), "items": [], "undone": False}
         # The chat it was taken in, by which it is kept (`Checkpoints.prune`) and deleted with the chat (`forget`).
         if chat and not self.state.get("chat"):
@@ -226,16 +228,29 @@ class Turn:
     def save(self) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
         # ASCII escapes, as a path may hold a lone surrogate that UTF-8 cannot encode.
-        self.file.write_text(json.dumps(self.state), encoding="utf-8")
+        atomic_write_text(self.file, json.dumps(self.state))
 
     def _copy(self, path: str, tag: str) -> str:
-        """A copy of the file at `path` in the turn's folder, or "" when it is too large to keep."""
+        """A copy of the file at `path` in the turn's folder, or "" when it is too large to keep. The copy itself is
+        never read-only, as it goes once it is old; undo makes the file so again (`_put_back`)."""
         if os.path.getsize(path) > KEEP_MAX:
             return ""
-        self.dir.mkdir(parents=True, exist_ok=True)
         name = f"{time.time_ns()}.{tag}"
+        if not os.stat(path).st_mode & stat.S_IWUSR:
+            self.state.setdefault("read_only", []).append(name)
+        if not self.file.exists():
+            # The copies are found by it, also when the step changes nothing or the app ends in the middle of it.
+            self.save()
         shutil.copy2(path, self.dir / name)
+        unlock(self.dir / name)
         return name
+
+    def _put_back(self, name: str, path: str) -> None:
+        if os.path.exists(path):
+            unlock(path)
+        shutil.copy2(self.dir / name, path)
+        if name in self.state.get("read_only", ()):
+            os.chmod(path, stat.S_IMODE(os.stat(path).st_mode) & ~stat.S_IWUSR)
 
     def before(self, paths: list[str]) -> None:
         """Called before a change to `paths`: each as it is now (a file is copied)."""
@@ -333,7 +348,7 @@ class Turn:
         if not name or not (self.dir / name).exists():
             return None
         copy = str(self.dir / name)
-        lines = files.document_lines(copy) if os.path.splitext(path)[1].lower() in office.KINDS else None
+        lines = files.document_lines(copy, results=False) if os.path.splitext(path)[1].lower() in office.KINDS else None
         if lines is not None:
             return lines
         decoded = files.decode((self.dir / name).read_bytes())
@@ -383,7 +398,7 @@ class Turn:
             elif op == "changed":
                 copy = self.dir / item["before"] if item.get("before") else None
                 if copy and copy.exists() and _kind(path) == "file" and _hash(path) == item.get("hash"):
-                    shutil.copy2(copy, path)
+                    self._put_back(copy.name, path)
                     ok = True
             elif op == "moved":
                 if _kind(item["dest"]) and not os.path.lexists(path):
@@ -401,7 +416,7 @@ class Turn:
                 copy = self.dir / item["before"] if item.get("before") else None
                 if copy and copy.exists() and not os.path.lexists(path):
                     os.makedirs(os.path.dirname(path), exist_ok=True)
-                    shutil.copy2(copy, path)
+                    self._put_back(copy.name, path)
                     ok = True
             if back:
                 whole |= {i: _as_left(items[i]) for i in made if i not in whole and _within(items[i]["path"], back)}
@@ -426,35 +441,45 @@ class Checkpoints:
     def has(self, turn: str) -> bool:
         return (self.root / os.path.basename(turn) / "turn.json").exists()
 
-    def _states(self) -> list[tuple[Path, dict, float]]:
-        """(folder, turn.json, when it last changed) of every turn, oldest first."""
+    def _states(self) -> list[tuple[Path, dict | None, float]]:
+        """(folder, turn.json, when it last changed) of every turn, oldest first; None for a record that was cut short
+        or, by its folder's time, one an earlier version left copies without. One held for a moment is passed over."""
         rows = []
-        for folder in self.root.iterdir():
+        for folder in self.root.iterdir() if self.root.is_dir() else ():
             record = folder / "turn.json"
-            if record.exists():
-                rows.append((folder, json.loads(record.read_text(encoding="utf-8")), record.stat().st_mtime))
+            try:
+                changed = (record if record.exists() else folder).stat().st_mtime
+                state = json.loads(record.read_text(encoding="utf-8")) if record.exists() else None
+            except ValueError:
+                state, changed = None, 0.0
+            except OSError:
+                continue
+            rows.append((folder, state, changed))
         return sorted(rows, key=lambda row: row[2])
 
     def prune(self, now: float | None = None) -> None:
         """Copies are kept for each chat's newest TURNS_KEPT turns and for KEPT_S after a turn's last change; older
-        turns keep their list, marked so. A turn saved before turns named their chat is kept by its age alone."""
+        turns keep their list, marked so. A turn saved before turns named their chat is kept by its age alone. A copy
+        that cannot be deleted now is left for the next time."""
         now = time.time() if now is None else now
         rows = self._states()
         newer: dict[str, int] = {}
         for folder, state, changed in reversed(rows):
+            if state is None:
+                if now - changed > KEPT_S:
+                    files.destroy([str(folder)])
+                continue
             chat = state.get("chat") or ""
             newer[chat] = newer.get(chat, 0) + 1
             if state.get("expired") or (now - changed <= KEPT_S and (not chat or newer[chat] <= TURNS_KEPT)):
                 continue
-            for copy in folder.iterdir():
-                if copy.name != "turn.json":
-                    copy.unlink()
-            state["expired"] = True
-            (folder / "turn.json").write_text(json.dumps(state), encoding="utf-8")
+            if not remove(copy for copy in folder.iterdir() if copy.name != "turn.json"):
+                state["expired"] = True
+                atomic_write_text(folder / "turn.json", json.dumps(state))
 
 
-def forget(home, chat: str) -> None:
-    """A deleted chat's checkpoints go with it: each of its turns' lists and copies."""
-    checkpoints = Checkpoints(home)
-    if checkpoints.root.is_dir():
-        files.destroy([str(folder) for folder, state, _ in checkpoints._states() if state.get("chat") == chat])
+def forget(home, gone: Callable[[str], bool]) -> None:
+    """The checkpoints of each chat that is `gone`, a deleted one or a closed temporary chat, go with it: its turns'
+    lists and copies."""
+    files.destroy([str(folder) for folder, state, _ in Checkpoints(home)._states()
+                   if state is not None and gone(state.get("chat") or "")])

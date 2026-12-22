@@ -310,6 +310,9 @@ class ModelClient:
         # What each endpoint has shown it refuses or takes, learned per process: ("thinking", url, model) -> bool,
         # and (field, url, model) -> True for a `max_tokens` or `temperature` it refused.
         self.quirks: dict = {}
+        # The (url, model, role) whose marked messages were answered (dialects.cached): a relay may take marks on the
+        # system prompt and refuse them on a tool's result.
+        self.marks_taken: set[tuple[str, str, str]] = set()
         # Error-driven fallback, per model name: armed only by throttling and outages, never by one refused request.
         self.unreachable_until: dict[str, float] = {}
         # The last stay out per model since it last answered (`_PARK_MULTIPLIER`).
@@ -428,7 +431,8 @@ class ModelClient:
                    "tools": "answering without them",
                    "response_format": "asking for JSON in the prompt alone",
                    "reasoning_effort_none": "asking for low effort instead",
-                   "stream": "asking for the answer whole instead"}.get(field, "leaving it out")
+                   "stream": "asking for the answer whole instead",
+                   "cache_control": "paying for the whole prompt each time"}.get(field, "leaving it out")
         logger.info("[Agent] %s does not take `%s` for model %s; %s from now on",
                     _host(url) or url, field, model, instead)
 
@@ -478,19 +482,34 @@ class ModelClient:
         # whole and answered). The request's own fault when that is refused too, and raised as it first came. A
         # refusal that speaks of tools is the round's to read (`tool_round`), and is not tried whole.
         unnamed: openai.APIStatusError | None = None
-        for tries_left in range(3, -1, -1):
+        marks = not facts.refused("cache_control") and dialects.caches(url, model)
+        # The status that answered a request marked where this address never took marks, while it is tried without them.
+        unmarked = 0
+        for tries_left in range(3 + marks, -1, -1):
             # Again on each try: a resend without a refused switch may now run with thinking on.
             dialects.prepare(payload, url, off_honoured)
+            sent = dialects.cached(payload, url) if marks else payload
+            marked = {(url, model, m["role"]) for m, was in zip(sent["messages"], payload["messages"]) if m is not was}
             if turn is not None:
                 turn.hear_start()
             try:
                 if streaming:
-                    body = await llmstream.completion(completions, transport.args({**payload, **llmstream.ASK}),
+                    body = await llmstream.completion(completions, transport.args({**sent, **llmstream.ASK}),
                                                       timeout, turn.hear if turn is not None else (lambda *_: None))
                 else:
-                    body = (await completions.create(**transport.args(payload), timeout=timeout)).to_dict()
+                    body = (await completions.create(**transport.args(sent), timeout=timeout)).to_dict()
                 break
             except openai.APIStatusError as e:
+                if (tries_left and not marked <= self.marks_taken
+                        and (e.status_code < 500 or dialects.host(url) is None)
+                        and model_problem(e.status_code, e.response.text) in ("", "not_found")
+                        and not adapt_rejected_payload(dict(payload), e.response.text)):
+                    # Nothing says yet that this address takes marks, and no other field was named: a relay no row
+                    # knows may refuse them in any words, or fail on them.
+                    marks, unmarked = False, e.status_code
+                    continue
+                # Refused without marks too: they were not what was refused, or not alone. Asked about again next time.
+                unmarked = 0
                 # It answers 404 the same way when no host of the model takes JSON mode.
                 if e.status_code not in (400, 422) and not (
                         e.status_code == 404 and (pictured or "response_format" in payload
@@ -527,6 +546,13 @@ class ModelClient:
         self.count(model, body)
         if whole_only:
             refused.append("stream")
+        self.marks_taken |= marked
+        if unmarked >= 500 or (unmarked and dialects.host(url) is not None):
+            # An outage may have been what failed, or a passing fault of a host whose page takes marks: left out for as
+            # long as this process runs, not kept.
+            self.quirks[("cache_control", url, model)] = True
+        elif unmarked:
+            refused.append("cache_control")
         for field in refused:
             self.remember_refusal(url, model, field)
         if asking and "thinking" in payload:

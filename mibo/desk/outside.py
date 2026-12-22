@@ -20,8 +20,8 @@ from mibo.safety.cardwait import RULE
 from mibo.safety.crossing import SENDS, excerpt
 from mibo.safety.review import DOWN
 from mibo.see import cost
-from mibo.shell.grants import Places, norm
-from mibo.shell.paths import Paths
+from mibo.shell.grants import SECRET_DIRS, Places, holds, key_name, norm, parts_of
+from mibo.shell.paths import Paths, names_share
 from mibo.system import uia, win32
 from mibo.text.pagewords import clip, quote
 
@@ -332,6 +332,10 @@ class Folders:
             return "device"
         if not re.match(r"[A-Za-z]:[\\/]|\\\\", place):
             return ""
+        if names_share(place):
+            # By its text alone: a share is reached the moment it is looked at, and nothing typed there is asked yet.
+            parts = parts_of(place)
+            return "secrets" if any(holds(parts, d) >= 0 for d in SECRET_DIRS) or key_name(parts[-1]) else ""
         why = self._places().blocked(norm(place), False, "shallow")
         return why if why in ("app", "secrets") else ""
 

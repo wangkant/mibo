@@ -766,11 +766,11 @@
     "console": "Abrir la consola",
     "limit": "Límite mensual",
     "limitUsed": "{p} % usado",
-    "limitReached": "Se alcanzó el límite de este mes. La consolidación de memoria, los mensajes proactivos y las tareas programadas que usan el modelo están en pausa.",
+    "limitReached": "Se alcanzó el límite de este mes. La consolidación de memoria, la clasificación de recomendaciones, los mensajes proactivos y las tareas programadas que usan el modelo están en pausa.",
     "limitNear": "Se ha usado el {p} % del límite de este mes.",
     "settings": "Configuración de uso…",
     "confirmTitle": "Se alcanzó el límite de este mes",
-    "confirmText": "La consolidación de memoria, los mensajes proactivos y las tareas programadas que usan el modelo están en pausa. Los mensajes enviados este mes siguen generando costes.",
+    "confirmText": "La consolidación de memoria, la clasificación de recomendaciones, los mensajes proactivos y las tareas programadas que usan el modelo están en pausa. Los mensajes enviados este mes siguen generando costes.",
     "confirmOk": "Enviar de todos modos",
     "lostPictures": "El nuevo modelo no admite entrada de imágenes; las imágenes de este chat se envían solo como descripciones de texto.",
     "lostTools": "El nuevo modelo no admite la llamada a herramientas; el uso del navegador y el uso del equipo no están disponibles.",
@@ -809,7 +809,7 @@
     "measuredAt": "Comprobado {t}",
     "usageTitle": "Uso y saldo",
     "limitSwitch": "Límite de uso mensual",
-    "limitText": "Aparece una notificación al 80 %. Al llegar al límite, la consolidación de memoria, los mensajes proactivos y las tareas programadas que usan el modelo se pausan, y el primer mensaje que se envíe después requiere una confirmación única.",
+    "limitText": "Aparece una notificación al 80 %. Al llegar al límite, la consolidación de memoria, la clasificación de recomendaciones, los mensajes proactivos y las tareas programadas que usan el modelo se pausan, y el primer mensaje que se envíe después requiere una confirmación única.",
     "limitAmount": "Límite",
     "limitKinds": {
       "cost": "Dólares estadounidenses",
@@ -967,7 +967,8 @@
       "commands": "con comandos y archivos en este dispositivo",
       "programs": "en la ventana de otro programa",
       "tools": "mediante un conector"
-    }
+    },
+    "askPrepares": "Cada ejecución prepara lo siguiente y muestra un botón para realizarlo; nada se realiza automáticamente: {scope}."
   },
   "made": {
     "panel": "Archivo",
@@ -1087,7 +1088,8 @@
       "update_unsigned": "Esta versión no tiene firma, aunque la instalada antes sí la tenía, así que no se instaló.",
       "update_badsig": "La firma de esta versión no es válida; no se instaló nada.",
       "update_blocked": "Una protección de Windows (Control inteligente de aplicaciones o el antivirus) bloqueó el instalador. No cambió nada: descargue el instalador desde la página de la versión y ejecútelo, o permítalo en Seguridad de Windows.",
-      "update_failed": "No se pudo iniciar el instalador. No cambió nada: descárguelo desde la página de la versión."
+      "update_failed": "No se pudo iniciar el instalador. No cambió nada: descárguelo desde la página de la versión.",
+      "update_no_room": "No hay suficiente espacio libre en el disco: se necesitan {need} MB. No se descargó ni se cambió nada."
     },
     "macKeys": "Después de una actualización, macOS puede preguntar si Mibo puede usar las claves de API guardadas. Introduzca su contraseña de inicio de sesión y seleccione «Permitir siempre»."
   },
@@ -1182,9 +1184,12 @@
       "invalid_links": "No se aceptó esa opción. Vuelva a abrir Configuración e inténtelo de nuevo.",
       "background_unavailable": "El icono del área de notificación no está disponible aquí.",
       "pet_unavailable": "Esto solo se puede cambiar en el dispositivo donde se ejecuta Mibo.",
-      "quiet_invalid": "No se cambió la opción. Vuelva a abrir Configuración e inténtelo de nuevo."
+      "quiet_invalid": "No se cambió la opción. Vuelva a abrir Configuración e inténtelo de nuevo.",
+      "desk_bad_names": "No se creó la copia de seguridad porque los siguientes nombres de archivo no son compatibles con todos los sistemas: {names}. Cambie el nombre de los archivos y vuelva a intentarlo.",
+      "desk_no_room": "No hay suficiente espacio libre en la unidad que contiene los datos de Mibo. La restauración requiere {size} GB."
     },
-    "startTextMac": "Mibo se inicia minimizado en el Dock cuando inicia sesión en este dispositivo."
+    "startTextMac": "Mibo se inicia minimizado en el Dock cuando inicia sesión en este dispositivo.",
+    "resetLeft": "El restablecimiento no pudo eliminar los siguientes archivos porque otro programa los está utilizando: {names}. Mibo intentará eliminarlos de nuevo la próxima vez que se inicie."
   },
   "setup_language": {
     "errors": {
@@ -2387,7 +2392,9 @@
     "noWindow": "No se pudo abrir la ventana, por lo que la página se ha abierto en su navegador.",
     "update": "Ya está disponible Mibo {version}: {url}. Consulte Configuración › Acerca de para saber cómo actualizar esta instalación.",
     "backgroundMac": "se inicia minimizado en el Dock",
-    "keysRefused": "Mibo no pudo leer las claves de API guardadas porque no se permitió el acceso. Abra Mibo de nuevo y permita el acceso; en macOS, seleccione «Permitir siempre»."
+    "keysRefused": "Mibo no pudo leer las claves de API guardadas porque no se permitió el acceso. Abra Mibo de nuevo y permita el acceso; en macOS, seleccione «Permitir siempre».",
+    "quit": "Cerrar el Mibo en ejecución",
+    "stillRunning": "Mibo sigue en ejecución. Ciérrelo desde su icono o su ventana."
   },
   "tray": {
     "open": "Abrir Mibo",
@@ -2677,7 +2684,8 @@
         "closed": "Mibo se cerró durante la ejecución.",
         "limit": "Se alcanzó el límite de uso de este mes. Las tareas programadas que usan el modelo quedan en pausa hasta el mes próximo o hasta que usted aumente el límite.",
         "held": "En el archivo de tareas programadas hay tareas en pausa porque no se pudieron leer o se ejecutan más de una vez cada {minutes} minutos: {titles}. Puede modificarlas en el chat.",
-        "unreadable": "No se pudo leer el archivo de tareas programadas; se guardó como schedule.unreadable.json y la lista empieza vacía."
+        "unreadable": "No se pudo leer el archivo de tareas programadas; se guardó como schedule.unreadable.json y la lista empieza vacía.",
+        "heldMinute": "En el archivo de tareas programadas hay tareas en pausa porque no se pudieron leer o se ejecutan más de una vez por minuto: {titles}. Puede modificarlas en el chat."
       },
       "rhythm": {
         "once": "Una sola vez · {when}",

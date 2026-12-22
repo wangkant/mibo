@@ -1,5 +1,5 @@
 {
-  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host, read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries).",
+  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host, read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries); cache (the models, as modelprofiles.json matches ids, whose prompt this host caches only where the request marks it: a conversation with tools carries the marks there. By default Claude's, since a relay in front of it passes `cache_control` on: https://docs.litellm.ai/docs/completion/prompt_caching, read 2026-12-22; an address no row names is asked without them once it refuses them).",
   "default": {
     "off": null,
     "on": [],
@@ -9,7 +9,8 @@
     "length": "",
     "forced": "",
     "keeps": [],
-    "always": {}
+    "always": {},
+    "cache": ["claude-*"]
   },
   "rows": [
     {
@@ -36,8 +37,9 @@
       "hosts": ["anthropic.com"],
       "on": ["thinking"],
       "switch_budget": true,
+      "cache": [],
       "source": "https://platform.claude.com/docs/en/api/openai-sdk",
-      "says": "Thinking on is `thinking` {\"type\": \"enabled\", \"budget_tokens\"}, the budget below max_tokens; `reasoning_effort` \"Ignored\"; both length fields \"Fully supported\". The page names no off switch.",
+      "says": "Thinking on is `thinking` {\"type\": \"enabled\", \"budget_tokens\"}, the budget below max_tokens; `reasoning_effort` \"Ignored\"; both length fields \"Fully supported\". The page names no off switch. Read 2026-12-22: \"Prompt caching is not supported.\"",
       "checked": "2026-12-04"
     },
     {
@@ -75,9 +77,19 @@
       "off": {"reasoning": {"effort": "none"}},
       "on": ["reasoning"],
       "keeps": ["reasoning_details"],
+      "cache": ["claude-*", "qwen*"],
       "source": "https://openrouter.ai/docs/use-cases/reasoning-tokens",
-      "says": "`reasoning` {\"effort\"}, `\"effort\": \"none\"` \"Disables reasoning entirely\"; a tool round goes back \"unmodified (including reasoning_details)\".",
+      "says": "`reasoning` {\"effort\"}, `\"effort\": \"none\"` \"Disables reasoning entirely\"; a tool round goes back \"unmodified (including reasoning_details)\". https://openrouter.ai/docs/guides/best-practices/prompt-caching, read 2026-12-22: Claude is cached at `cache_control` breakpoints on content parts, at most four (\"Explicit per-block `cache_control` breakpoints work across all Anthropic-compatible providers\"), and \"Alibaba prompt caching requires explicit cache breakpoints\".",
       "checked": "2026-12-04"
+    },
+    {
+      "name": "vercel",
+      "hosts": ["ai-gateway.vercel.sh"],
+      "always": {"providerOptions": {"gateway": {"caching": "auto"}}},
+      "cache": [],
+      "source": "https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching",
+      "says": "\"Set `caching: 'auto'`. AI Gateway applies the right strategy for each provider\": it marks \"the last message\" and \"the message before the last user message\" for the models that need marks; without it \"AI Gateway doesn't add cache markers\".",
+      "checked": "2026-12-22"
     },
     {
       "name": "kimi",

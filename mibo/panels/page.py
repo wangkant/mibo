@@ -12,6 +12,14 @@ WINDOW_HEADER = "X-Mibo-Window"
 MAX_BODY = 32_768
 
 
+class Refused(ValueError):
+    """An error whose sentence in the catalog names something: {"error": code, "slots": ...}."""
+
+    def __init__(self, code: str, **slots):
+        super().__init__(code)
+        self.slots = slots
+
+
 def error_response(code: str, status: int) -> JSONResponse:
     """An error answer other than the 400 a raised ValueError(code) gets (bad_value)."""
     return JSONResponse({"error": code}, status_code=status)

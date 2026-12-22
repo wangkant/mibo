@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -50,6 +51,8 @@ SIGNING_KEY = "xTkW93YMokIm6FR3kqHgF2sPspkT/CdeK+2RiKV0uMw="
 LISTING_MAX = 1_000_000
 SUMS_MAX = 65_536
 FILE_MAX = 1_000_000_000
+# Left free beside what an update writes, as the installer leaves it (packaging/windows/build.ps1).
+SPARE = 64 * 1024 * 1024
 DOWNLOAD_WITHIN_S = 1800.0
 READ_WITHIN_S = 30.0
 HOPS = 5
@@ -271,7 +274,12 @@ def dismiss(home: Path) -> None:
 # ----------------------------------------------------------------------------------------------- the update
 
 class Refused(Exception):
-    """An update stopped before anything ran; its code is the page's sentence (setup_about.errors)."""
+    """An update stopped before anything ran; its code is the page's sentence (setup_about.errors), and `need` the bytes
+    that sentence names."""
+
+    def __init__(self, code: str, need: int = 0) -> None:
+        super().__init__(code)
+        self.need = need
 
 
 def job(home: Path) -> dict | None:
@@ -309,7 +317,7 @@ def _run(home: Path, key: Path, version: str, how: str, leave: Callable[[], None
     try:
         path, digest, signed = asyncio.run(asyncio.wait_for(_download(home, key, version, how), DOWNLOAD_WITHIN_S))
     except Refused as refused:
-        _set(key, state="failed", error=str(refused))
+        _set(key, state="failed", error=str(refused), need=refused.need)
         return
     except Exception:  # offline, cut off, out of time, or an answer of another shape
         _set(key, state="failed", error="update_unreachable")
@@ -418,6 +426,24 @@ def _signed(home: Path, sums: bytes, signature: bytes | None) -> bool:
     return False
 
 
+def _room(home: Path, size: int, how: str) -> None:
+    """Refused where a drive has no room for what the update puts on it: the file, and for the installer a program of this
+    one's size, which stands beside this one until it is whole (mibo.iss SetAside)."""
+    writes = [(home, size)]
+    if how == "installer":
+        program = Path(sys.executable)
+        files = (program, *program.with_name("_internal").rglob("*"))
+        writes.append((program.parent, sum(path.stat().st_size for path in files if path.is_file())))
+    needs: dict[int, int] = {}
+    for folder, count in writes:
+        drive = folder.stat().st_dev
+        needs[drive] = needs.get(drive, SPARE) + count
+    for folder, _count in writes:
+        need = needs[folder.stat().st_dev]
+        if shutil.disk_usage(folder).free < need:
+            raise Refused("update_no_room", need)
+
+
 async def _download(home: Path, key: Path, version: str, how: str) -> tuple[Path, str, bool]:
     """The release's file for this copy in the home's update folder, checked: (path, its SHA-256, signed)."""
     listing = json.loads(await _fetch(f"{API}/releases/tags/v{version}", frozenset({"api.github.com"}), LISTING_MAX))
@@ -431,6 +457,7 @@ async def _download(home: Path, key: Path, version: str, how: str) -> tuple[Path
     size, sums_size = files[name].get("size"), files[SUMS].get("size")
     if not (isinstance(size, int) and 0 < size <= FILE_MAX and isinstance(sums_size, int) and sums_size <= SUMS_MAX):
         raise Refused("update_size")
+    _room(home, size, how)
     hosts = frozenset({"github.com"}) | ASSET_HOSTS
     base = f"{DOWNLOAD}/v{version}/"
     sums = await _fetch(base + SUMS, hosts, sums_size)

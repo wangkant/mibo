@@ -15,7 +15,7 @@ from pathlib import Path
 
 from mibo.config import setup_wizard as sw
 from mibo.feed import life, subjects
-from mibo.model import drafting
+from mibo.model import drafting, spend
 from mibo.model.llm import purpose
 from mibo.recall import person
 from mibo.recall.personview import OWNER_MAX, TEXT_EDIT_MAX
@@ -603,10 +603,14 @@ def calls(runtime: Path) -> dict:
 
 async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, user: str, *,
               max_tokens: int, now: float) -> str:
-    """One JSON call to the configured model, counted; tokens as reported, else characters / 4."""
+    """One JSON call to the configured model, counted; tokens as reported, else characters / 4. "" for what nobody
+    asked for (all but "pick" and "say", which follow a press) while the monthly limit is reached."""
     # The configured model, outside the service; its tally keeps the usage the last answer reported.
-    client = drafting.page_client(Path(home), values, unnamed="other")
-    with purpose("recommend" if kind in ("pick", "say") else "other"):
+    client = drafting.page_client(Path(home), values)
+    label = "recommend" if kind in ("pick", "say") else "sorting"
+    if spend.paused_for(client, label):
+        return ""
+    with purpose(label):
         answer = await client.ask(system, [{"role": "user", "content": user}], client.model,
                                   max_tokens=max_tokens, disable_thinking=True,
                                   temperature=0.4, json_object=True)
@@ -777,6 +781,8 @@ async def rewrite(runtime: Path, home: Path | None = None, now: float | None = N
     system, user = await asyncio.to_thread(_prompt, runtime, home, values, state, now)
     try:
         answer = await ask(runtime, home, values, "profile", system, user, max_tokens=1200, now=now)
+        if not answer:
+            return False
         # Read again: what they said in the chat while the model was writing must not be lost.
         state = await asyncio.to_thread(lambda: apply(runtime, answer, _state(runtime)))
     except Exception as exc:

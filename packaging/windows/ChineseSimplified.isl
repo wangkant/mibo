@@ -182,3 +182,6 @@ AutoStartProgramGroupDescription=开机启动：
 AutoStartProgram=自动启动 %1
 StartAtSignIn=登录 Windows 时启动 Mibo
 NotAsAdmin=Mibo 为当前登录的用户安装，不应以管理员身份运行。是否继续？
+CloseMibo=Mibo 仍在运行。请右键单击通知区域中的 Mibo 图标并选择“退出”，然后单击“重试”。如果 Mibo 还使用其他文件夹（--home）运行，也请一并退出。
+NoRoom=磁盘可用空间不足：Mibo 在此驱动器上需要 %1 MB，当前可用 %2 MB。未作任何更改。
+InUse=Mibo 的文件正在使用中，未作任何更改。请退出 Mibo 及使用这些文件的程序，或重新启动电脑，然后再次运行安装程序。

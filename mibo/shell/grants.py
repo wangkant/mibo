@@ -121,7 +121,8 @@ KNOWN = (
 def norm(path: str | Path) -> str:
     """A path as compared: absolute, links and junctions followed, `..` gone, one spelling for each file
     (spelling.one_path)."""
-    return one_path(os.path.realpath(os.path.abspath(str(path))))
+    # Off Windows a `..` after a link goes where the link does, so the link is followed first.
+    return one_path(os.path.realpath(os.path.abspath(str(path)) if WINDOWS else str(path)))
 
 
 def _there(path: str) -> str:
@@ -129,10 +130,15 @@ def _there(path: str) -> str:
     return on_disk(path) if sys.platform == "darwin" else path
 
 
+def _folded(name: str) -> str:
+    """A name in lower case; off Windows as macOS compares names, where a long s opens id_rsa too."""
+    return name.lower() if WINDOWS else name.casefold()
+
+
 def parts_of(path: str) -> list[str]:
     """A `norm`ed path's folder and file names, lower case, with what Windows drops (trailing dots and spaces, a
     ::$DATA stream) dropped too."""
-    return [p.split(":")[0].rstrip(". ") if i else p for i, p in enumerate(re.split(r"[\\/]+", path.lower())) if p]
+    return [p.split(":")[0].rstrip(". ") if i else p for i, p in enumerate(re.split(r"[\\/]+", _folded(path))) if p]
 
 
 def link_names(path: str) -> list[str]:
@@ -186,6 +192,7 @@ def appdata_secret(rest: list[str]) -> bool:
 
 def key_name(name: str) -> bool:
     """A lower-case file name that holds keys or passwords wherever it is."""
+    name = _folded(name)
     return name in SECRET_NAMES or name.startswith(SECRET_STARTS) or name.endswith(SECRET_SUFFIXES)
 
 

@@ -110,6 +110,8 @@ class ChatLookups:
         # addresses a result that repeats them does not give.
         self.given = given.kept(path.parent) if path is not None else None
         self.wrote: list[str] = []
+        # By site, the addresses this turn opened that nothing but that site's own pages gave (given.opens).
+        self.followed: dict[str, list[str]] = {}
         # The (system prompt, tools) the turn's last request sent, which the chat's compaction replays (dm.py); the
         # chat's turns with this message last, and whether the turn's fit has compacted them already.
         self.sent: tuple | None = None
@@ -136,11 +138,12 @@ class ChatLookups:
         # What the turn made or changed in this chat's own folder, by name and by path there, and the Desktop
         # destinations it was not asked for with where each went instead (shell/tool.py); a helper's are the turn's.
         # `presenting`: present_files drew a card, so the app adds none of its own. `desktop_read`: the turn took
-        # material from the Desktop, so one mention of it in their words is the source's.
+        # material from the Desktop, so one mention of it in their words is the source's, until the model was told so
+        # (`desktop_told`) and reads it as the result's place too.
         self.outputs: dict[str, str] = {}
         self.redirects: dict[str, str] = {}
         self.presenting = False
-        self.desktop_read = False
+        self.desktop_read = self.desktop_told = False
         # The skills whose instructions this turn's conversation holds whole (skills/tool.py MADE_WITH). A turn's
         # history keeps its words alone (prompt.history_messages), so a turn starts with none.
         self.loaded_skills: set[str] = set()
@@ -249,14 +252,18 @@ class ChatLookups:
             (self._read if read else self._found).append(
                 {"title": title[:200], "url": url, "site": site_name(url)})
 
-    def took(self, text: str) -> None:
+    def took(self, text: str, pages=None) -> None:
         """The addresses `text`, material the app handed the model, gives in this conversation (safety/given.py); never one
-        that stands in a call the model made this turn, which a page or a server only repeated."""
+        that stands in a call the model made this turn, which a page or a server only repeated. `pages`: those `text` is
+        from, [] for another service's list; an address inside the person's own network is given by a page of its own
+        host alone."""
         if self.given is None:
             return
         wrote = [unquote(w).casefold() for w in self.wrote]
         self.given.took(self.conversation, [a for a in given.found(text)
-                                            if not any(unquote(a).casefold() in w for w in wrote)])
+                                            if not any(unquote(a).casefold() in w for w in wrote)
+                                            and (pages is None or not given.internal(a) or given.listed_inside(a, pages))],
+                        pages or ())
 
     def done(self) -> None:
         if self.path is not None:
@@ -277,6 +284,7 @@ class ChatLookups:
         child.rounds, child.sets = self.rounds, self.sets
         child.turn, child.activity, child.verdicts = self.turn, self.activity, self.verdicts
         child.crossing, child.given, child.files, child.kept = self.crossing, self.given, self.files, self.kept
+        child.followed = self.followed
         child.recalled, child.errand_held, child.kept_asked = self.recalled, self.errand_held, self.kept_asked
         child.unsaid = self.unsaid
         child.outputs, child.redirects = self.outputs, self.redirects

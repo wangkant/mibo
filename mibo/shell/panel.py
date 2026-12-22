@@ -35,9 +35,10 @@ from mibo.shell.code import file_acts, places, script_text
 from mibo.shell.code import words as code_words
 from mibo.shell.grants import NEVER, RUNS_LATER, Grants, Passed, known_folders, norm, under
 from mibo.shell.office import look
+from mibo.shell.paths import names_share
 from mibo.skills.store import FROM_SKILL
 from mibo.system.spelling import one_path
-from mibo.text import i18n
+from mibo.text import channels, i18n
 
 LOG_OUT = 1500
 # Seconds the reading /api/shell/read made stays good for the /api/shell/do that follows it.
@@ -56,6 +57,7 @@ PYTHONS = ("python", "py ", "pythonw")
 # A scratch file larger than this is not copied into the library by present_files: Claude.ai's "The maximum file size
 # is 30MB per file for both uploads and downloads" (support.claude.com, Create and edit files with Claude).
 PRESENT_COPY_MAX = 30 * 1024 * 1024
+NOT_SHOWN = "a place the app does not show; copy it to this chat's scratch folder first"
 # A write over, or an edit of, a file the chat has not read whole (Claude Code's tools reference: "a Write to an
 # unread existing file fails with an error"); the wording is Mibo's own, as today's docs give none.
 UNREAD = "read it first with read_file, then write it."
@@ -298,10 +300,11 @@ def mark_fetched(read_: reading.Reading) -> None:
                     mark_from_web(path, act.host if act.host not in ("", "?") else "")
 
 
-def _came_in(read_: reading.Reading) -> list[str]:
-    """The files a step read that came from the web or a mail (crossing.came_in), for the turn's record."""
-    return [p for a in read_.acts if a.kind in ("read", "program") and not a.write for p in a.paths
-            if os.path.isfile(p) and came_in(p)][:20]
+def _came_in(read_: reading.Reading, took: list[str] | tuple = ()) -> list[str]:
+    """The files a step read, and those a folder's search `took` words from, that came from the web or a mail
+    (crossing.came_in), for the turn's record."""
+    paths = [p for a in read_.acts if a.kind in ("read", "program") and not a.write for p in a.paths]
+    return [p for p in (*paths, *took) if os.path.isfile(p) and came_in(p)][:20]
 
 
 # Windows' limits on every command as Settings offers them, weakest first, after Codex's sandbox levels
@@ -362,6 +365,8 @@ class _Judging:
     down: dict
     passes: dict
     grants: Passed
+    # The shares of other computers a yes or the reviewer let this step reach already (`Shell._share_first`).
+    reached: frozenset = frozenset()
     read_: reading.Reading | None = None
     verdict: reading.Verdict | None = None
     context: dict = field(default_factory=dict)
@@ -376,6 +381,22 @@ class _Judging:
     def read_now(self) -> reading.Reading:
         return (reading.Reading(self.command, self.cwd, files.acts(self.job, self.cwd), []) if self.job
                 else reading.read(self.command, self.cwd))
+
+    def judge(self, read_: reading.Reading) -> reading.Verdict:
+        """The reader's verdict, without what `reached` settled; a file there that the step replaces or changes is
+        put with its difference, which nobody has seen yet."""
+        verdict, job = reading.judge(read_, self.grants), self.job
+        if not (self.reached and job) or verdict.action != "ask" or job.get("before") is not None:
+            return verdict
+        verdict.reasons = [a for a in verdict.reasons if a.paths or not (
+            (a.what == "share" and a.host in self.reached) or (a.kind == "delete" and job["op"] == "delete"))]
+        verdict.action = "ask" if verdict.reasons else "run"
+        return verdict
+
+
+def _for_log(done: dict, conversation: str) -> dict:
+    """A step's result as the log keeps it: without what it printed in a temporary chat, which the log outlives."""
+    return {**done, "out": ""} if channels.private_chat(conversation) else done
 
 
 class Shell:
@@ -466,10 +487,11 @@ class Shell:
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
 
-    async def ask(self, card: dict, conversation: str, risk: str = "act") -> bool | None:
+    async def ask(self, card: dict, conversation: str, risk: str = "act", alone: bool = False) -> bool | None:
         """Says `card` in the chat and waits: True on the person's typed yes (or a yes earlier in the turn that
         reaches `risk`), False on any other message, None when nobody answered or the turn ended."""
-        return await self.cards.ask(card, conversation, {lang: card[lang]["title"] for lang in i18n.CODES}, risk=risk)
+        return await self.cards.ask(card, conversation, {lang: card[lang]["title"] for lang in i18n.CODES}, risk=risk,
+                                    alone=alone)
 
     def mode(self) -> str:
         """The person's one acting mode (safety/acting.py): off, read or auto (automatic review)."""
@@ -565,12 +587,15 @@ class Shell:
         return strongest(self.grants.program(norm(exe) if exe else "", norm(cwd), names)
                          for exe, *names in runs.values())
 
-    def cwd_for(self, folder: str, conversation: str = "") -> tuple[str, str]:
+    def cwd_for(self, folder: str, conversation: str = "", reached: bool = False) -> tuple[str, str]:
         """(folder to run in, a folder to ask for first): the named folder ("scratch": the chat's scratch folder), else
         the granted or scratch folder the chat's last step worked in, else the chat's scratch folder, so that a step
         that names no place touches nothing of the person's (scratch.py). With no chat: the first granted folder, else
-        the person's own folder."""
+        the person's own folder. A folder on another computer's share is ("", "") until it is `reached`, and then worked
+        in on that yes, with no second question."""
         roots = self.grants.folders()
+        if not reached and names_share(folder, roots):
+            return "", ""
         if folder.strip().lower() == SCRATCH_NAME:
             return (scratch.made(self.home, conversation) if conversation else ""), ""
         if folder:
@@ -579,8 +604,13 @@ class Shell:
             if self.grants.root_of(norm(place)) or (conversation and os.path.isdir(place) and under(
                     norm(place), norm(scratch.folder(self.home, conversation)))):
                 return place, ""
-            if os.path.isdir(place) and not self.grants.places.grantable(norm(place)):
-                return place, place
+            if os.path.isdir(place):
+                why = self.grants.places.grantable(norm(place))
+                if reached and names_share(place) and not self.grants.asked(norm(place)) and why not in ("app", "secrets"):
+                    # Nothing there is granted, so a share's own root serves too: each step is judged by its places.
+                    return place, ""
+                if not why:
+                    return place, place
             return "", ""
         last = self.last.get(conversation, "")
         if last and os.path.isdir(last) and (self.grants.root_of(norm(last)) or under(
@@ -627,7 +657,7 @@ class Shell:
         off = self.mode() == "off"
         if not off and not place:
             return {"status": "on", "folder": "", "read_only": False}
-        answer = await self.ask(self.folder_card(place, False, off), conversation)
+        answer = await self.ask(self.folder_card(place, False, off), conversation, alone=True)
         if not answer:
             return {"status": "declined" if answer is False else "unanswered"}
         if off:
@@ -645,13 +675,15 @@ class Shell:
         return None
 
     async def judged(self, command: str, conversation: str, folder: str, card: dict | None = None,
-                     job: dict | None = None, turn: str = "", from_outside: bool = False, batch: int = 0) -> tuple:
+                     job: dict | None = None, turn: str = "", from_outside: bool = False, batch: int = 0,
+                     reached: frozenset = frozenset()) -> tuple:
         """Reads and judges `command` in `folder`, asks for a folder and for the yes a step needs: (outcome,
         context), the outcome None when it may run now. A file tool's `job` is judged by its own acts (files.acts),
         `command` being its call; `card` gives its own title and lines. `from_outside`: the service found the
         command's text, or a script it runs, in material the turn read (safety/crossing.py); it is asked even when it
-        would run. `batch` numbers the model's round of calls, of which every one is steered alike."""
-        cwd, ask_first = self.cwd_for(folder, conversation)
+        would run. `batch` numbers the model's round of calls, of which every one is steered alike. `reached`: the
+        shares this step may reach (`_share_first`)."""
+        cwd, ask_first = self.cwd_for(folder, conversation, bool(reached))
         if not cwd:
             return {"status": "bad_folder"}, {}
         mode = self.mode()
@@ -661,7 +693,7 @@ class Shell:
             from_outside = False
         no, down, passes = self._turn_marks(turn)
         j = _Judging(command, conversation, cwd, card, job, turn, from_outside, batch, mode, facts, no, down, passes,
-                     Passed(self.grants, passes))
+                     Passed(self.grants, passes), reached)
         if ask_first and j.grants.root_of(norm(ask_first)):
             # A folder let through earlier this turn on an Ask every time row is not asked for again.
             ask_first = ""
@@ -669,6 +701,16 @@ class Shell:
         return (await self._folder_asked(j, ask_first) or self._held_by_reader(j) or await self._with_code_read(j)
                 or await self._by_rules_and_scratch(j) or self._weighed(j) or await self._by_reviewer(j)
                 or await self._by_question(j))
+
+    async def _share_first(self, away: dict | None, command: str, conversation: str, **step) -> tuple:
+        """A step on another computer's share (filejob.away) judged and asked about before anything there is looked
+        up, since the look itself takes the name and the sign-in there: (its outcome or None, the shares it may
+        reach, how that was let through)."""
+        if away is None:
+            return None, frozenset(), ""
+        outcome, context = await self.judged(command, conversation, "", card=away["card"], job=away, **step)
+        reached = frozenset() if outcome else frozenset(a.host for a in context["read"].acts if a.what == "share")
+        return outcome, reached, context.get("how", "")
 
     def _turn_marks(self, turn: str) -> tuple[set, dict, dict]:
         """The turn's declined steps, the reviewer's refusals and the folders let through, the last 16 turns kept."""
@@ -685,8 +727,8 @@ class Shell:
 
     async def _folder_asked(self, j: _Judging, ask_first: str) -> tuple | None:
         """A folder outside the grants asked for, up to four in one step; leaves the reading and its verdict on `j`."""
-        command, conversation, cwd, job, mode, no, passes, grants = (
-            j.command, j.conversation, j.cwd, j.job, j.mode, j.no, j.passes, j.grants)
+        command, conversation, cwd, job, mode, no, passes = (
+            j.command, j.conversation, j.cwd, j.job, j.mode, j.no, j.passes)
         asked_for: set[str] = set()
         for _ in range(4):
             read_, write = None, False
@@ -700,7 +742,7 @@ class Shell:
                             for place in ([*act.paths] if act.write else []) + ([act.dest] if act.dest else []))
             else:
                 read_ = (None if job else self.take_read(command, cwd)) or await asyncio.to_thread(j.read_now)
-                verdict = await asyncio.to_thread(reading.judge, read_, grants)
+                verdict = await asyncio.to_thread(j.judge, read_)
                 if verdict.action != "folder":
                     break
                 folder_to_grant, write = verdict.folder, verdict.write
@@ -727,7 +769,7 @@ class Shell:
             # A folder an Ask every time row holds is asked for each turn, its yes reached by no other (cardwait "rule").
             asked_row = self.grants.asked(norm(folder_to_grant))
             answer = await self.ask(self.folder_card(folder_to_grant, write, False), conversation,
-                                    "rule" if asked_row else "act")
+                                    "rule" if asked_row else "act", alone=True)
             if not answer:
                 if answer is False:
                     no.add(("folder", norm(folder_to_grant)))
@@ -941,8 +983,9 @@ class Shell:
         command, cwd, read_, verdict, context, asked_said = j.command, j.cwd, j.read_, j.verdict, j.context, j.asked_said
         if verdict.action == "ask" and not context["how"]:
             # Said in the chat in the app's own reading of the step, asked as its risk (`_risk`, cardwait.reaches).
-            asked = await self._question(command, (j.job or {}).get("folder") or cwd, read_, verdict, j.card, asked_said,
-                                         j.passed)
+            job = j.job or {}
+            asked = await self._question(command, "" if job.get("away") else job.get("folder") or cwd, read_, verdict,
+                                         j.card, asked_said, j.passed)
             if j.took is not None:
                 asked["removing"] = j.took
             lines = {lang: asked[lang]["lines"] for lang in i18n.CODES}
@@ -955,7 +998,7 @@ class Shell:
                 return {"status": status, "said": asked_said, "asked": lines}, context
             # What was said in the chat must still be what runs: against the reader's first verdict's action, and this
             # step's deletes and overwrites.
-            again = await asyncio.to_thread(lambda: reading.judge(j.read_now(), j.grants))
+            again = await asyncio.to_thread(lambda: j.judge(j.read_now()))
             if again.action != context["verdict"].action or (
                     sorted(d["path"] for d in again.deletes) != sorted(d["path"] for d in verdict.deletes)
                     or [d["files"] for d in again.deletes] != [d["files"] for d in verdict.deletes]
@@ -1084,9 +1127,9 @@ class Shell:
                         card: dict | None, asked_said: dict, passed) -> dict:
         """The question said in the chat for a step: the app's own lines for it, a file tool's own lines and
         difference, why the reviewer did not pass it, and the skill a command's file comes from. `cwd` is where a
-        file tool's target is, not the folder it was called from."""
+        file tool's target is, not the folder it was called from; "" for a share not looked at yet."""
         asked = {"type": "command", "command": words.visible(command), "cwd": words.visible(cwd),
-                 "where": words.folder_names(cwd),
+                 "where": words.folder_names(cwd) if cwd else words.each(lambda lang: ""),
                  **words.each(lambda lang: {
                      "title": asked_said[lang],
                      # A file tool's difference says what an overwrite line would, only better.
@@ -1127,8 +1170,13 @@ class Shell:
         if said_no:
             self.said_no.setdefault(turn, set()).add(ELSEWHERE)
         async with self.busy:
+            away = await asyncio.to_thread(filejob.away, "list", {}, folder, self.grants)
+            outcome, reached, _ = await self._share_first(away and {**away, "card": None}, command, conversation,
+                                                          turn=turn, from_outside=from_outside, batch=batch)
+            if outcome:
+                return outcome
             outcome, context = await self.judged(command, conversation, folder, turn=turn, from_outside=from_outside,
-                                                 batch=batch)
+                                                 batch=batch, reached=reached)
             if outcome:
                 return outcome
             if context["tier"] != "read" and not context.get("scratch"):
@@ -1179,9 +1227,10 @@ class Shell:
             if after is not None:
                 kept.noticed(*scratch.changes(before, after))
             await asyncio.to_thread(self._moved_out, moves)
-            changes = await asyncio.to_thread(self._kept, kept, moves, done["recycled"], (past or {}).get("destroyed"))
-            self.log(command, context["cwd"], context["read"], context["verdict"], "ran", done, said=context["said"],
-                     how=context["how"], reviewed=context.get("review"))
+            changes = await asyncio.to_thread(kept.after, moves, done["recycled"], (past or {}).get("destroyed", []))
+            self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
+                     _for_log(done, conversation), said=context["said"], how=context["how"],
+                     reviewed=context.get("review"))
             return {"status": "done", "said": context["said"], "asked": context["how"] in PRESSED, "how": context["how"],
                     "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
                         _came_in, context["read"]), **done, **({"past_bin": past} if past else {}),
@@ -1199,13 +1248,6 @@ class Shell:
             item = inside if os.path.isdir(to) and os.path.lexists(inside) else to
             if under(norm(os.path.dirname(src.rstrip("\\/"))), root) and not under(norm(item), root):
                 scratch.unlabel(item)
-
-    def _kept(self, kept: checkpoint.Turn, moves: list, recycled: list, destroyed: list | None = None) -> int:
-        """The turn's list of changes brought up to date after a step; how many it gained."""
-        changes = kept.after(moves, recycled, destroyed or [])
-        if changes:
-            self.checkpoints.prune()
-        return changes
 
     async def _past_bin(self, unbinned: list[str], conversation: str, kept: checkpoint.Turn,
                         context: dict, confined: bool = False) -> dict | None:
@@ -1296,7 +1338,12 @@ class Shell:
             took[stage] = round(time.monotonic() - began, 1)
         async with self.busy:
             mark("queued")
-            base, ask_first = self.cwd_for(folder, conversation)
+            away = await asyncio.to_thread(filejob.away, op, args, folder, self.grants)
+            outcome, reached, how = await self._share_first(away, files.call(away) if away else "", conversation,
+                                                            turn=turn, from_outside=from_outside, batch=batch)
+            if outcome:
+                return {**outcome, "took": took}
+            base, ask_first = self.cwd_for(folder, conversation, bool(reached))
             if ask_first or (not base and folder and os.path.isdir(folder)):
                 # A folder not granted, often the parent of a granted one when the model split a path: the paths
                 # are joined to it and judged on their own (asking for a folder only when they lie outside).
@@ -1321,10 +1368,11 @@ class Shell:
                 return {"status": "refused", "said": said, "why": said, "reasons": ["it came from the web"]}
             command = files.call(job)
             outcome, context = await self.judged(command, conversation, folder, card=job.get("card"), job=job,
-                                                 turn=turn, from_outside=from_outside, batch=batch)
+                                                 turn=turn, from_outside=from_outside, batch=batch, reached=reached)
             mark("judged")
             if outcome:
                 return {**outcome, "took": took}
+            context["how"] = context["how"] or how
             if job["op"] not in ("read", "list", "search") and not context.get("scratch"):
                 acting.did(self.workspace)
             kept = self.checkpoints.turn(turn, conversation)
@@ -1335,9 +1383,10 @@ class Shell:
             except OSError as e:
                 out = f"Failed: {e.strerror or e} ({e.filename or ''})"
                 self.log(command, context["cwd"], context["read"], context["verdict"], "failed",
-                         {"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False})
+                         _for_log({"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
+                                  conversation))
                 return {"status": "error", "message": out,
-                        "changes": await asyncio.to_thread(self._kept, kept, [], [])}
+                        "changes": await asyncio.to_thread(kept.after)}
             moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
             for path in job.get("only_copy") or []:
                 # Undo would take it away as a folder the turn made.
@@ -1355,7 +1404,7 @@ class Shell:
                 self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
             await asyncio.to_thread(self._moved_out, moves)
             changes = await asyncio.to_thread(
-                self._kept, kept, moves, job.get("recycled") or [], (past or {}).get("destroyed"))
+                kept.after, moves, job.get("recycled") or [], (past or {}).get("destroyed", []))
             said = job.get("said") or context["said"]
             if job["op"] == "delete" and job.get("recycled") != job["paths"]:
                 # Not all of it went to the bin: the step's line says what came of each part.
@@ -1363,7 +1412,7 @@ class Shell:
                 left = sum(os.path.lexists(p) for p in job["paths"])
                 said = words.in_each("deleteOutcome", moved=moved, gone=gone, left=left)
             self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
-                     {"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False},
+                     _for_log({"code": 0, "out": out, "seconds": 0, "timed_out": False, "stopped": False}, conversation),
                      said=said, how=context["how"], reviewed=context.get("review"))
             mark("done")
             if look_at and job["op"] in ("write", "edit") and os.path.splitext(job["path"])[1].lower() in look.KINDS:
@@ -1375,9 +1424,9 @@ class Shell:
                 mark("drawn")
             return {"status": "done", "out": out, "said": said, "took": took, **_view(job),
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
-                    "came_in": await asyncio.to_thread(_came_in, context["read"]),
+                    "came_in": await asyncio.to_thread(_came_in, context["read"], job.get("took") or ()),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
-                    **{k: job[k] for k in ("found", "partly") if job.get(k)},
+                    **{k: job[k] for k in ("found", "partly", "told") if job.get(k)},
                     **({"past_bin": past} if past else {}), **({"scratch": True} if context.get("scratch") else {})}
 
     def present(self, paths: list, conversation: str, folder: str, turn: str) -> dict:
@@ -1385,6 +1434,7 @@ class Shell:
         read with no question, never a link or a place never touched; one in this chat's scratch folder is copied
         into the library. {"status", "shown": names, "refused": a line each}."""
         base = self.cwd_for(folder, conversation)[0] if folder else ""
+        granted = self.grants.folders()
         here = norm(scratch.folder(self.home, conversation)) if conversation else ""
         shown, refused = [], []
         for given in paths:
@@ -1392,13 +1442,16 @@ class Shell:
             if not os.path.isabs(path):
                 refused.append(f"{given}: name it in full, or with `folder`")
                 continue
+            if names_share(path, granted):
+                refused.append(f"{given}: {NOT_SHOWN}")
+                continue
             if not library.plain(path):
                 refused.append(f"{given}: no such file (a folder or a link is not given)")
                 continue
             real = norm(path)
             # A file tool's reach: a copy kept in the library from an earlier chat is given again.
             if self.grants.places.blocked(real, False, kept=True) or not self.grants.open(real, False, kept=True):
-                refused.append(f"{given}: a place the app does not show; copy it to this chat's scratch folder first")
+                refused.append(f"{given}: {NOT_SHOWN}")
                 continue
             copy = bool(here) and under(real, here) and real != here
             if copy and os.path.getsize(path) > PRESENT_COPY_MAX:

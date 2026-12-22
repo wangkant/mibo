@@ -596,6 +596,7 @@ class Hub:
         if not self.turn_on(conversation):
             return {"status": "unwatched"}
         async with self.busy:
+            starts = runner.state in ("waiting", "declined") and runner.local
             stands = await self._ready(runner, conversation)
             if stands:
                 return stands
@@ -607,15 +608,16 @@ class Hub:
             problem = mcp_schema.check_arguments(tool["inputSchema"], arguments)
             if problem:
                 return {"status": "bad_arguments", "problem": problem, "parameters": _parameters(tool)}
-            how, stopped = await self._permit(runner, tool, arguments, conversation)
+            how, stopped = await self._permit(runner, tool, arguments, conversation, starts)
             if stopped:
                 return stopped
             return await self._run(runner, tool, arguments, how, conversation)
 
-    async def _permit(self, runner: Runner, tool: dict, arguments: dict, conversation: str) -> tuple[str, dict | None]:
+    async def _permit(self, runner: Runner, tool: dict, arguments: dict, conversation: str,
+                      starts: bool = False) -> tuple[str, dict | None]:
         """Whether the call may run: (how it went ahead, None), or ("", the outcome) when it does not run. The
         person's never, a secret in the arguments, code's floor, the reviewer and the question in the chat, in that
-        order."""
+        order. `starts`: they were just asked to start the server for this call."""
         server, tool_name = runner.name, tool["name"]
         mode, changed = self.grants.mode(server, tool)
         if mode == mt.NEVER:
@@ -672,6 +674,10 @@ class Hub:
         # Arguments too large to read whole went to no reviewer: what they cost is not known either.
         risk = (risk_of(floor) if floor else RULE if mode == mt.ASK or person
                 else _risk_read(read) if read is not None else UNREAD)
+        if starts and risk == "act":
+            # An ordinary call is what they started it for: one question, not two.
+            self.cards.how = "carried"
+            return self.cards.how, None
         card = self._tool_card(runner, tool, arguments, changed, floor or (read.costly if read is not None else ""))
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).
@@ -802,7 +808,8 @@ class Hub:
         # What it asks in each language, for the notification when the app window is not in front.
         what = {code: i18n.t(WHAT["form" if form else card["type"]], code, **names) for code in CODES}
         return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, typed=not form,
-                                    always=mt.ALWAYS if card["type"] == "mcp_tool" else None)
+                                    always=mt.ALWAYS if card["type"] == "mcp_tool" else None,
+                                    alone=card["type"] in ("mcp_start", "mcp_ask"))
 
     def press(self, ident: str, answer: str, values=None) -> str:
         """The person's answer to a server's form, sent or not: "ok", "gone" for a form no longer up, or where the

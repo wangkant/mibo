@@ -744,11 +744,11 @@
     "console": "開啟主控台",
     "limit": "每月上限",
     "limitUsed": "已使用 {p}%",
-    "limitReached": "已達到本月上限，記憶整理、主動訊息和使用模型的排程任務已暫停。",
+    "limitReached": "已達到本月上限，記憶整理、推薦內容整理、主動訊息和使用模型的排程任務已暫停。",
     "limitNear": "已使用本月上限的 {p}%。",
     "settings": "用量設定…",
     "confirmTitle": "已達本月上限",
-    "confirmText": "記憶整理、主動訊息和使用模型的排程任務已暫停。本月內繼續傳送訊息仍會產生費用。",
+    "confirmText": "記憶整理、推薦內容整理、主動訊息和使用模型的排程任務已暫停。本月內繼續傳送訊息仍會產生費用。",
     "confirmOk": "仍要傳送",
     "lostPictures": "新模型不支援圖片輸入，對話中的圖片將僅以文字描述傳送。",
     "lostTools": "新模型不支援工具呼叫，瀏覽器操作與電腦操作無法使用。",
@@ -787,7 +787,7 @@
     "measuredAt": "檢查於 {t}",
     "usageTitle": "用量與餘額",
     "limitSwitch": "每月用量上限",
-    "limitText": "用量達到 80% 時提示一次。達到上限後，記憶整理、主動訊息和使用模型的排程任務將暫停，此後首次傳送訊息前需確認一次。",
+    "limitText": "用量達到 80% 時提示一次。達到上限後，記憶整理、推薦內容整理、主動訊息和使用模型的排程任務將暫停，此後首次傳送訊息前需確認一次。",
     "limitAmount": "上限",
     "limitKinds": {
       "cost": "美元",
@@ -944,7 +944,8 @@
       "commands": "透過本機的命令和檔案",
       "programs": "在其他程式的視窗中",
       "tools": "透過連接器"
-    }
+    },
+    "askPrepares": "每次執行會準備以下操作並顯示執行按鈕，不會自動執行：{scope}。"
   },
   "made": {
     "panel": "檔案",
@@ -1062,7 +1063,8 @@
       "update_unsigned": "此版本沒有簽章，而先前安裝的版本有簽章，因此未安裝。",
       "update_badsig": "此版本的簽章無效，未安裝任何內容。",
       "update_blocked": "Windows 的保護功能（智慧型應用程式控制或防毒軟體）封鎖了安裝程式，目前版本未變更。請從發布頁面下載安裝程式後手動執行，或在「Windows 安全性」中允許。",
-      "update_failed": "無法啟動安裝程式，目前版本未變更。請從發布頁面下載安裝程式。"
+      "update_failed": "無法啟動安裝程式，目前版本未變更。請從發布頁面下載安裝程式。",
+      "update_no_room": "磁碟可用空間不足：需要 {need} MB。未下載或變更任何內容。"
     },
     "macKeys": "更新後，macOS 可能會詢問是否允許 Mibo 使用已儲存的 API 金鑰。請輸入登入密碼並選擇「永遠允許」。"
   },
@@ -1157,9 +1159,12 @@
       "invalid_links": "此選項未被接受。請重新開啟設定後重試。",
       "background_unavailable": "目前環境不支援通知區域圖示。",
       "pet_unavailable": "此項僅可在執行 Mibo 的裝置上變更。",
-      "quiet_invalid": "無法變更此開關。請重新開啟設定後重試。"
+      "quiet_invalid": "無法變更此開關。請重新開啟設定後重試。",
+      "desk_bad_names": "無法備份，因為下列檔案名稱並非所有系統都支援：{names}。請重新命名這些檔案後重試。",
+      "desk_no_room": "Mibo 資料所在的磁碟空間不足，還原需要 {size} GB 可用空間。"
     },
-    "startTextMac": "登入本機後，Mibo 會自動啟動並最小化至 Dock。"
+    "startTextMac": "登入本機後，Mibo 會自動啟動並最小化至 Dock。",
+    "resetLeft": "重設未能刪除下列檔案，因為其他程式正在使用這些檔案：{names}。Mibo 下次啟動時將再次嘗試刪除。"
   },
   "setup_language": {
     "errors": {
@@ -2345,7 +2350,9 @@
     "noWindow": "未能開啟視窗，因此已在瀏覽器中開啟頁面。",
     "update": "Mibo {version} 已發布：{url}。更新方式請見「設定 › 關於」。",
     "backgroundMac": "啟動後最小化至 Dock",
-    "keysRefused": "由於未取得存取權限，Mibo 無法讀取已儲存的 API 金鑰。請重新開啟 Mibo 並允許存取；在 macOS 上，請選擇「永遠允許」。"
+    "keysRefused": "由於未取得存取權限，Mibo 無法讀取已儲存的 API 金鑰。請重新開啟 Mibo 並允許存取；在 macOS 上，請選擇「永遠允許」。",
+    "quit": "結束執行中的 Mibo",
+    "stillRunning": "Mibo 仍在執行。請透過其圖示或視窗結束。"
   },
   "tray": {
     "open": "開啟 Mibo",
@@ -2634,7 +2641,8 @@
         "closed": "執行期間 Mibo 已關閉。",
         "limit": "本月用量已達到設定的上限，使用模型的排程任務已暫停，至下個月或你調高上限後恢復。",
         "held": "排程任務檔案中的下列項目已暫停，原因是執行間隔短於 {minutes} 分鐘，或內容無法讀取：{titles}。可在對話中修改。",
-        "unreadable": "排程任務檔案無法讀取，已另存為 schedule.unreadable.json，任務清單從空白開始。"
+        "unreadable": "排程任務檔案無法讀取，已另存為 schedule.unreadable.json，任務清單從空白開始。",
+        "heldMinute": "排程任務檔案中的下列項目已暫停，原因是執行間隔短於一分鐘，或內容無法讀取：{titles}。可在對話中修改。"
       },
       "rhythm": {
         "once": "僅一次 · {when}",

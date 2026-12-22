@@ -8,6 +8,7 @@
 //   view.face(name)      the pet's face names (pet.js setFace) as the model's expressions, those it has
 //   view.ready           settles once its first frames came in time; `slow` is called instead when they did not
 //   await view.still()   a PNG of its head in the frame the faces crop (faces.js), 320 by 380
+//   view.rest(on)        its picture held as it is while nobody is there, drawn on again after
 //   view.close()
 // `open` throws when there is no WebGL 2 context or three-vrm finds no VRM in the file; `lost` is called when the
 // context is lost later. Either way the caller shows the fixed figure.
@@ -183,6 +184,12 @@ export async function open(data, { slow, lost }) {
       renderer.setSize(BOX[0], BOX[1], false);
       renderer.render(scene, camera);
       return made;
+    },
+    rest(on) {
+      cancelAnimationFrame(raf);
+      // The gap is no slow frame.
+      last = 0;
+      if (!on && !closed) raf = requestAnimationFrame(tick);
     },
     close() {
       if (closed) return;

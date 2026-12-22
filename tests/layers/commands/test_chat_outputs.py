@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from types import SimpleNamespace
 
 import pytest
-from harness.model import call, say
+from harness.model import call, say, text
 from harness.page import measured
 
 from mibo.shell import grants, library, scratch
 from mibo.shell import tool as shell_tool
+from mibo.shell.panel import Shell
 
 REPORT = "# Quarterly report\n\n## Summary\n\nEvery target was met.\n"
 
@@ -22,6 +24,13 @@ def desktop(tmp_path, monkeypatch):
     place.mkdir()
     monkeypatch.setenv(grants.DIRS_ENV, str(place))
     return place
+
+
+def _moves_pass(app) -> None:
+    """The reviewer passes a step that leaves the chat's folder."""
+    app.model.script(text(json.dumps({
+        "does": "moves the summary", "costly": "", "kind_asked": True, "target_named": True, "text_given": True,
+        "nothing_added": True, "decision": "go", "reason": "They asked for it there."})), purpose="reviewer")
 
 
 def shown(done):
@@ -54,7 +63,10 @@ def test_a_desktop_named_once_as_the_source_is_not_where_the_result_goes(app, tu
                 call("write_file", folder="desktop", path="report.docx", content=REPORT),
                 say("Here is the report."), cards="no")
     assert (chat(app) / "report.docx").is_file() and not (desktop / "report.docx").exists()
-    assert "did not ask for the Desktop" in done.result_of(done.calls()[2]["id"])
+    # Said as it is: the Desktop was named, as the source's place, and the way there is told.
+    told = done.result_of(done.calls()[2]["id"])
+    assert "names the Desktop once, as where the source is" in told and "did not ask" not in told
+    assert "move the file there with move_files" in told
     assert carded(app, done) == ["report.docx"] and not done.cards
 
 
@@ -150,15 +162,46 @@ def test_a_chat_file_named_from_the_chat_folder_is_not_moved_there_either(app, t
     assert (chat(app) / "summary.txt").is_file() and not (desktop / "summary.txt").exists()
 
 
-def test_what_was_kept_in_chat_is_not_moved_to_the_desktop_it_was_read_from(app, turn, desktop):
+def test_a_result_they_want_beside_its_source_reaches_the_desktop_in_one_more_step(app, turn, desktop):
+    (desktop / "Report.txt").write_text("Quarterly targets", encoding="utf-8")
+    _moves_pass(app)
+    done = turn("Summarize Report.txt on my desktop and save the summary there",
+                call("read_file", folder="desktop", path="Report.txt"),
+                call("write_file", folder="desktop", path="Report (Summary).txt", content="summary"),
+                call("move_files", moves=[{"from": str(chat(app) / "Report (Summary).txt"),
+                                           "to": str(desktop / "Report (Summary).txt")}]),
+                say("Saved beside it."))
+    # Kept meanwhile under the name as it was written, capitals and all.
+    assert "Report (Summary).txt" in done.result_of(done.calls()[1]["id"])
+    assert [p.name for p in desktop.iterdir() if "(" in p.name] == ["Report (Summary).txt"]
+    assert "Report (Summary).txt" not in [p.name for p in chat(app).iterdir()]
+
+
+def test_a_result_written_again_to_the_desktop_is_the_one_shown(app, turn, desktop, monkeypatch):
     (desktop / "input.txt").write_text("Quarterly targets", encoding="utf-8")
-    done = turn("Make a report from input.txt on my Desktop",
-                call("use_skill", name="word-document"), call("read_file", folder="desktop", path="input.txt"),
-                call("write_file", folder="desktop", path="report.docx", content=REPORT),
-                call("move_files", folder="desktop", moves=[{"from": str(chat(app) / "report.docx"), "to": "report.docx"}]),
-                say("Here is the report."), cards="no")
-    assert "did not ask for the Desktop" in done.result_of(done.calls()[3]["id"])
-    assert (chat(app) / "report.docx").is_file() and not (desktop / "report.docx").exists()
+    _moves_pass(app)
+    presented = []
+    real = Shell.present
+    monkeypatch.setattr(Shell, "present", lambda self, paths, *rest: (presented.append(paths), real(self, paths, *rest))[1])
+    turn("Summarize input.txt on my Desktop and put the summary next to it",
+         call("read_file", folder="desktop", path="input.txt"),
+         call("write_file", folder="desktop", path="Summary.txt", content="first"),
+         call("write_file", folder="desktop", path="Summary.txt", content="second"),
+         call("present_files", folder="desktop", paths=["Summary.txt"]), say("Saved beside it."))
+    assert (desktop / "Summary.txt").read_text(encoding="utf-8") == "second"
+    assert presented == [["Summary.txt"]]
+
+
+def test_a_chat_file_moved_beside_its_source_is_told_once_and_goes_on_the_second_call(app, turn, desktop):
+    (desktop / "input.txt").write_text("Quarterly targets", encoding="utf-8")
+    move = call("move_files", moves=[{"from": str(chat(app) / "Summary.txt"), "to": str(desktop / "Summary.txt")}])
+    _moves_pass(app)
+    done = turn("Summarize input.txt on my Desktop and put the summary next to it",
+                call("read_file", folder="desktop", path="input.txt"), call("write_file", path="Summary.txt", content="s"),
+                move, move, say("Saved beside it."))
+    told = done.result_of(done.calls()[2]["id"])
+    assert "Not done" in told and "make this same call again" in told and "did not ask" not in told
+    assert (desktop / "Summary.txt").is_file() and not (chat(app) / "Summary.txt").exists()
 
 
 def test_a_look_at_the_desktop_first_does_not_take_their_destination_away(app, turn, desktop):

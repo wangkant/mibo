@@ -113,7 +113,7 @@
       up.notes.hidden = !page || busy;
       up.notes.firstChild.textContent = failedJob || (info.updated && !info.updated.ok) ? t.release : t.notes;
       if (failedJob) {
-        up.error.textContent = t.errors[job.error] || t.errors.generic;
+        up.error.textContent = fill(t.errors[job.error] || t.errors.generic, { need: Math.ceil(job.need / 1048576) });
         up.error.hidden = false;
       }
       up.go.hidden = !(offer && OWN.has(info.how));

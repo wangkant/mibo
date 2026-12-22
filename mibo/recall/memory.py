@@ -110,13 +110,23 @@ class Memory:
                         "text": row.get("content"), "self": bot, "mid": row.get("mid")})
         return out
 
+    def read_to(self, conv: str) -> int:
+        """The number a chat's lines were read or passed over up to (consolidate.py). A restore on another computer brings
+        it without the lines, and one numbered below it would never be read and be taken for the source of what is kept."""
+        fold = self.person_store.data["fold"]
+        return max(int((fold.get(key) or {}).get(conv) or 0) for key in ("upto", "passed"))
+
     def _log_chat(self, conv: str) -> int:
         """Append what the chat's log lacks; never raises, never waits long."""
         log = self.chat_log
         # A “Temporary chat” is never logged: no fold and no search of past chats reads it.
         if not log.on or channels.private_chat(conv):
             return 0
-        return log.take(conv, self._log_rows(conv))
+        rows = self._log_rows(conv)
+        if log.last_seq(conv) < (read := self.read_to(conv)) and log.paged(conv):
+            # A restore brought the recent turns without the record they were read from; the page's copy there holds them.
+            rows = [row for row in rows if (row["seq"] or 0) > read]
+        return log.take(conv, rows)
 
     def _save_memory_state(self, force: bool = True) -> None:
         try:
@@ -281,7 +291,7 @@ class Memory:
         `conversation` alone, given change(its text) and written anew, so the page draws it again; one left empty
         becomes the mark of the clear before it, or goes; no older copy is left in the database. How many changed."""
         store = db.at(self.memory_file.parent)
-        rows = store.read("SELECT chat, body FROM page_messages WHERE kind = 'summary'"
+        rows = store.read("SELECT chat, body FROM page_messages WHERE kind = 'summary' AND seq = 0"
                           + (" AND chat IN (SELECT id FROM page_chats WHERE conversation = ?)" if conversation else ""),
                           (conversation,) if conversation else ())
         changed = []

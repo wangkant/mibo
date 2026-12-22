@@ -1,5 +1,5 @@
 """What code shows it does past running, read before it runs: code written out on the command line, and the file an
-interpreter or a runner is given (pstables.RUNNERS), whichever turn wrote it.
+interpreter or a runner is given (pstables.RUNNERS), or a shell off Windows, whichever turn wrote it.
 
 Python is offline only if it imports SAFE_MODULES alone, none by a name worked out as it runs; code naming the network,
 or not shown offline with the hardening off, is always asked. Code that runs or imports what it decoded never runs."""
@@ -14,6 +14,8 @@ import re
 import threading
 
 from mibo.shell.acts import COMMAND_MAX, Act
+from mibo.shell.bashtables import SHELLS
+from mibo.shell.grants import WINDOWS
 from mibo.shell.pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_RUNS_FILE, CODE_STARTS
 
 # Modules whose code opens nothing on the network by design: the standard library's file, text and number work, and
@@ -86,6 +88,8 @@ DEPTH_MAX, FILES_MOST, READ_MOST = 3, 30, 1 << 18
 # starts with UTF-16's.
 BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codecs.BOM_UTF8, "utf-8-sig"),
         (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
+# Files whose text is bash's to read, off Windows (macOS opens a .command in its Terminal).
+SHELL_FILES = (".sh", ".bash", ".command")
 _depth = threading.local()
 # No script read yet: a script the command itself runs by path runs in this app's Windows PowerShell (run.py).
 _TOP = object()
@@ -378,17 +382,21 @@ def _blocking() -> bool:
     return blocking()
 
 
-def _command(command: str, cwd: str, most: int = COMMAND_MAX) -> list[Act]:
-    """A command code starts, read as one (read.read), not past DEPTH_MAX; a script's whole text up to `most`."""
+def _command(command: str, cwd: str, most: int = COMMAND_MAX, bash: bool = False) -> list[Act]:
+    """A command code starts, read as one (read.read, or bashread.read for a shell's file), not past DEPTH_MAX; a
+    script's whole text up to `most`."""
     depth = getattr(_depth, "n", 0)
     if depth >= DEPTH_MAX:
         return [Act("unknown", "started", "its code starts a program too deep to read first")]
     if len(command) > most:
         return words(command)
-    from mibo.shell.read import read  # noqa: PLC0415 cycle
+    if bash:
+        from mibo.shell.bashread import read  # noqa: PLC0415 cycle
+    else:
+        from mibo.shell.read import read  # noqa: PLC0415 cycle
     _depth.n = depth + 1
     try:
-        reading = read(command, cwd, most)
+        reading = read(command, cwd, most=most)
     finally:
         _depth.n = depth
     return reading.acts + [Act("unknown", "invalid", e) for e in reading.errors][:1]
@@ -448,16 +456,19 @@ def notebook(text: str) -> str:
     return "\n".join(lines)
 
 
-def file_acts(path: str, python_: bool, runner: str | None = None) -> list[Act]:
+def file_acts(path: str, python_: bool, runner: str | None = None, cwd: str = "") -> list[Act]:
     """What a file of code shows it does (`python_`: run by Python): read as its language is, a PowerShell script as
     `runner`, the program that runs it, reads it (`script_text`), or as either PowerShell would when that is not
-    known. A file not there yet shows nothing; the command that writes it is read with it (shell/panel.py)."""
+    known. Off Windows a shell's file is read as bash, in `cwd`, the folder it is run from. A file not there yet shows
+    nothing; the command that writes it is read with it (shell/panel.py)."""
     if not os.path.isfile(path):
         return []
     ext = os.path.splitext(path)[1].lower()
     if os.path.getsize(path) > READ_MOST:
         return [Act("unknown", "long", f"{os.path.basename(path)} is longer than the app reads first, so what it runs "
                                        "cannot be read first")]
+    if not WINDOWS and not python_ and (ext in SHELL_FILES or (runner or "").split(" ")[0] in SHELLS):
+        return _command(_text(path), cwd or os.path.dirname(path), READ_MOST, bash=True)
     if ext in (".ps1", ".psm1") and not python_:
         readings: dict = {}
         for r in ([runner] if runner is not None else ["", "pwsh"]):
@@ -488,8 +499,9 @@ def file_acts(path: str, python_: bool, runner: str | None = None) -> list[Act]:
     return words(text)
 
 
-def scripts(acts: list[Act]) -> list[Act]:
-    """The last pass over a command's reading (read.read, bashread.read): what each file of code it runs shows."""
+def scripts(acts: list[Act], cwd: str = "") -> list[Act]:
+    """The last pass over a command's reading (read.read, bashread.read): what each file of code it runs shows. `cwd`: the
+    folder a shell's script starts in."""
     found: list[Act] = []
     inside = getattr(_depth, "runner", _TOP)
     for act in acts:
@@ -497,7 +509,7 @@ def scripts(acts: list[Act]) -> list[Act]:
             # Run by path inside a script, it is read by the PowerShell that runs that script.
             named = act.name.lower().startswith(("powershell", "pwsh"))
             shown = file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")),
-                              act.name if named or inside is _TOP else inside)
+                              act.name if named or inside is _TOP else inside, cwd)
             if act.name.lower().startswith(("powershell", "pwsh")):
                 # A script given to a PowerShell of its own runs without this app's Remove-Item (run.py BIN): what
                 # it deletes goes past the Recycle Bin.

@@ -42,11 +42,16 @@ _PROBLEMS = {"past": "schedule_past", "too_often": "schedule_too_often", "none":
 # What the character's tool hears for each refusal: why, and what it may offer instead.
 _TOLD = {
     "schedule_invalid": "(not made: give a title, a kind and what to do)",
-    "schedule_when_unclear": "(not done: `rule` could not be read; give its repeat and the fields that repeat takes, "
-                             "in the forms its description gives)",
+    "schedule_when_unclear": (
+        "(not done: `rule` could not be read. It takes one of these forms: "
+        '{"repeat": "once", "at": "YYYY-MM-DD HH:MM"}; {"repeat": "once", "in": 30} (minutes from now); '
+        '{"repeat": "daily", "time": "08:00"}; {"repeat": "weekdays", "time": "08:00"}; '
+        '{"repeat": "weekly", "days": [0], "time": "08:00"} (0 is Monday); '
+        '{"repeat": "monthly", "day": 1, "time": "08:00"} (-1 the last day); {"repeat": "every", "minutes": 60}; '
+        '{"repeat": "rrule", "rrule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO", "time": "08:00"})'),
     "schedule_past": "(not made: that time has passed; ask them for a later one)",
-    "schedule_too_often": f"(not made: a task or watch runs every {sd.FLOOR_MIN} minutes at the shortest, since each "
-                          f"run costs a model turn; offer every {sd.FLOOR_MIN} minutes or hourly)",
+    # {least}: the shortest rhythm its kind may keep (`_least`).
+    "schedule_too_often": "(not made: it may come {least}; offer that)",
     "schedule_no_time": "(not made: that rule never comes round)",
     "schedule_too_many": f"(not made: at most {sd.ACTIVE_MAX} tasks run at once and {sd.STORED_MAX} are kept; offer to "
                          f"pause or delete one)",
@@ -202,6 +207,12 @@ class Board:
         pauses a run."""
         full = guards.FULL in (acting.guardrails(self.ws)["set"], guards.doing(self.ws).get("set"))
         return guards.table("mind").LIMITS[guards.FULL if full else guards.LEAN]
+
+    def _least(self, kind: str) -> str:
+        """The shortest rhythm a task of `kind` may keep now, as the model reads it."""
+        floor = sd.floor_of(kind, self._limits().task_floor_min)
+        return ("every minute" if floor == 1 else f"every {floor} minutes") + " at the shortest" + (
+            "" if kind == "remind" else ", as each run costs a model turn")
 
     def _fits(self, task: dict, now: float, tz) -> None:
         """The ceilings (engine/schedule.py): tasks on at once, and in the full set model runs a day across them."""
@@ -384,15 +395,15 @@ class Board:
                            "next": sd.when_text(task["next"], tz, lang) if task.get("next") else "",
                            "perDay": sd.per_day(task["rule"], now, tz) if task["kind"] != "remind" else 0})
 
-    def _question(self, task: dict, now: float) -> dict:
+    def _question(self, task: dict, now: float, prepared: dict | None = None) -> dict:
         """The question that turns `task` on, per language (safety/asked.py), in the app's words from the task's own fields:
-        its title, rhythm and next time, what each run does, and what a run does by itself (its scope) or that it
-        only reads."""
+        its title, rhythm and next time, what each run does, and what a run does by itself (its scope), what it
+        makes ready behind a button (`prepared`) or that it only reads."""
         _name, tz = self.zone(now)
         # Set into the app's sentence, which ends it.
         request = task["request"].rstrip("。.！!；;，, ")
         request = request if len(request) <= ASK_REQUEST else request[:ASK_REQUEST - 1] + "…"
-        scope = task.get("scope") or {}
+        scope = task.get("scope") or prepared or {}
         card = {"type": "schedule"}
         for code in CODES:
             when = sd.describe(task["rule"], tz, code) + ("" if task["rule"]["repeat"] == "once" else " · " + i18n.t(
@@ -401,7 +412,7 @@ class Board:
                           request=request)
             area = i18n.t(f"schedulechat.areas.{scope['area']}", code) if scope.get("area") else ""
             acts = "" if task["kind"] == "remind" else i18n.t("schedulechat.askReads", code) if not scope else \
-                i18n.t("schedulechat.askScope", code, scope=" · ".join(p for p in (
+                i18n.t("schedulechat.askPrepares" if prepared else "schedulechat.askScope", code, scope=" · ".join(p for p in (
                     area, scope["site"], scope["act"], scope.get("to"),
                     scope.get("text") or scope.get("about")) if p))
             card[code] = {"title": " ".join(i18n.t("schedulechat.ask", code, title=task["title"], when=when, runs=runs,
@@ -431,8 +442,7 @@ class Board:
                                "at the account itself)"}
             return {"say": "Their scheduled tasks, from the app's own list (times in their zone):\n"
                            + "\n".join(self._line(t, tz) for t in tasks)
-                           + f"\n(Limits: {sd.ACTIVE_MAX} on at once; a task or watch every {sd.FLOOR_MIN} minutes "
-                             "at the shortest.)"}
+                           + f"\n(Limits: {sd.ACTIVE_MAX} on at once; a task or watch {self._least('task')}.)"}
         # Their own messages from the app's chat record, never the model's words.
         said = acting.asked(self.ws)
         words = recent(said, now)
@@ -453,6 +463,9 @@ class Board:
                 used = self._store().data.get("used") or {}
                 words = recent(said, now, used)
                 task = self.task_of(args, "chat", now, words)
+                # An act outside the app's browser that no run may do by itself in the set they have (crossing.scope_of).
+                prepared = scope_given(args) if task["kind"] != "remind" and not task.get("scope") else None
+                prepared = prepared if prepared and prepared["area"] != "browser" else None
                 if said:
                     # By the message's number in its chat: two messages can share a second.
                     used.pop(said[-1]["chat"], None)
@@ -462,7 +475,7 @@ class Board:
                 if crossed or self._asks(task, now, tz):
                     # Asked about as it stands, and made exactly so on their yes; one that acts by itself each run
                     # on a card. No other yes answers it, and its yes answers nothing else (cardwait.reaches).
-                    card = self._question(task, now)
+                    card = self._question(task, now, prepared)
                     yes = await self.card.ask(card, str(payload.get("conversation") or ""),
                                               {code: card[code]["title"] for code in CODES},
                                               risk="standing" if task.get("scope") else "schedule")
@@ -477,7 +490,10 @@ class Board:
                 if self._limits().ask_above is None and task["kind"] != "remind":
                     # With no question about how often it runs, the cost is said where the task is made.
                     rhythm += f" · about {sd.per_day(task['rule'], now, tz)} model runs a day"
-                scope = "" if task.get("scope") or not isinstance(args.get("scope"), dict) else (
+                scope = (
+                    " Under the protection in use a run acts by itself only in the app's browser, so each run prepares "
+                    "this act and shows a button for it under its message: tell them so.") if prepared else "" if (
+                    task.get("scope") or not isinstance(args.get("scope"), dict)) else (
                     " Its act each time was not all in their own words, so each run's act waits for their press "
                     "under the result.")
                 # Their time left to the character (`when` empty): its own, said as one they may change.
@@ -501,7 +517,11 @@ class Board:
                                + (f" · next {sd.when_en(task['next'], tz)}" if task["active"]
                                   and task.get("next") else "") + ")"}
         except ValueError as error:
-            return {"say": _TOLD.get(str(error), "(not done)")}
+            told = _TOLD.get(str(error), "(not done)")
+            if str(error) == "schedule_too_often":
+                kind = args.get("kind") if name == "schedule_create" else self._store().get(str(args["id"]))["kind"]
+                told = told.format(least=self._least(kind))
+            return {"say": told}
         return {"say": "(no such tool)"}
 
     async def standing(self, action: dict, lang: str, ask, kept=()):
@@ -563,7 +583,7 @@ class Board:
                             "dueText": sd.when_text(run["due"], tz, lang)} for run in reversed(task["runs"])]
             rows.append(row)
         return {"tasks": rows, "zone": name,
-                "limits": {"active": sd.ACTIVE_MAX, "stored": sd.STORED_MAX, "floor": sd.FLOOR_MIN,
+                "limits": {"active": sd.ACTIVE_MAX, "stored": sd.STORED_MAX, "floor": self._limits().task_floor_min,
                            "dayRuns": sd.DAY_RUNS_MAX, "askAbove": sd.ASK_ABOVE},
                 "dayRuns": sum(r["perDay"] for r in rows if r["active"])}
 
@@ -692,9 +712,11 @@ class Board:
                 f" and {more}{missed['missed']} earlier times were missed" if missed else "")
         rules = ("Nobody is watching this run: look things up and read only. Whatever would send, post, buy, delete, "
                  "write or run something goes to propose_action, and is never said to be done.")
-        if task.get("scope"):
-            rules = RUN_RULES[acting.guardrails(self.ws)["set"]].format(scope=_scope_text(task["scope"]))
-        elif task.get("acts"):
+        scope, kind = task.get("scope"), acting.guardrails(self.ws)["set"]
+        # A scope kept under the lean set may be for another area, where the full set's runs only propose.
+        if scope and (kind == guards.LEAN or scope.get("area", "browser") == "browser"):
+            rules = RUN_RULES[kind].format(scope=_scope_text(scope))
+        elif task.get("acts") and not scope:
             rules += (" For this task they allowed working in the app's browser; what sends, posts or buys there "
                       "still waits for their press.")
         if task["kind"] == "watch":
@@ -960,21 +982,29 @@ class Board:
                 task.cancel()
             await asyncio.gather(*left, return_exceptions=True)
 
-    async def _loop(self) -> None:
+    def _begin(self) -> None:
+        """The store as this start finds it: runs the last one was cut off in, and what reading it found, said once."""
         lang = self.ui()
         lost = self.recover(life.clock())
         self.seen = float(self._store().data.get("seen") or 0)
-        # What reading the store at start found, said once.
         titles = i18n.t("panels.listJoin", lang).join(i18n.t("panels.schedule.quoted", lang, title=title)
                                                       for title in self.held)
+        floor = self._limits().task_floor_min
         lines = ([self._said("unreadable")] if self.store.broken else []) + \
-            ([self._said("held", titles=titles, minutes=sd.FLOOR_MIN)] if self.held else [])
+            ([self._said("heldMinute" if floor == 1 else "held", titles=titles, minutes=floor)] if self.held else [])
         for line in lines:
             self._aside(self._say([{"role": "assistant", "text": line, "task": {"title": "", "notice": True}}], line))
         for task, run in lost:
             self._aside(self._lost(task, run))
+
+    async def _loop(self) -> None:
+        begun = False
         while not self.ws.closed:
             try:
+                if not begun:
+                    # A store that could not be read is asked for again at the next pass.
+                    self._begin()
+                    begun = True
                 now = life.clock()
                 self._reclock(now)
                 self._rezone(now)

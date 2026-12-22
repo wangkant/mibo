@@ -11,9 +11,9 @@ Names change, contents never.
    numbers to one width (001, 002); avoid the characters Windows forbids (\ / : * ? " < > |).
 3. Ask once whether to go ahead, unless they already said to just do it.
 4. Rename with move_files, each `to` the new name in the same folder, all moves in one call or in calls of about
-   200. One clash stops the whole call with nothing renamed, and so does a new name that another file in the set
-   still has (shifting 2.jpg to 3.jpg while 3.jpg is there): rename those to temporary names first, then to the
-   final ones.
+   200. Clashes stop the whole call, and the answer lists them all; a new name that another file in the set still
+   has is one too (shifting 2.jpg to 3.jpg while 3.jpg is there): rename those to temporary names first, then to
+   the final ones.
 5. Report how many were renamed from the tool's result.
 
 Where you have use_computer, many hundreds of files may go in one command instead, without -Force, for example

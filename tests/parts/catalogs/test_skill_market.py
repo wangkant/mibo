@@ -183,10 +183,10 @@ async def test_protective_text_a_bad_example_and_a_vendors_installer_rate_as_the
     assert market.scan(_skill())["risk"] == "none"
 
 
-async def test_the_reviewer_reads_every_text_file_but_scripts_whole_in_parts_that_fit_and_each_part_once() -> None:
+async def test_the_reviewer_reads_every_text_file_whole_in_parts_that_fit_and_each_part_once() -> None:
     notes = "".join(f"Step {n}: file the receipt in the folder for its month. " for n in range(4000))
     files = {**_skill(body="Read references/notes.md first."), "references/notes.md": notes.encode(),
-             "scripts/run.py": b"print('a script is read by the signatures')\n", "logo.png": b"\x89PNG\r\n\x1a\n\0\0"}
+             "scripts/run.py": b"print('a script comes last')\n", "logo.png": b"\x89PNG\r\n\x1a\n\0\0"}
     asked = []
     assert await market.review_prose(files, _reviewer(asked=asked)) == []
     parts = sorted((part for _, part in asked), key=lambda p: int(re.match(r"Part (\d+) of", p).group(1)))
@@ -194,8 +194,9 @@ async def test_the_reviewer_reads_every_text_file_but_scripts_whole_in_parts_tha
     assert all(context.text_tokens(part) <= market.PART_TOKENS * 1.01 for part in parts)
     read = [piece for part in parts for piece in FENCED.findall(part)]
     assert read[0] == ("SKILL.md", files["SKILL.md"].decode())
-    assert {label for label, _ in read[1:]} == {"references/notes.md", "references/notes.md, continued"}
-    assert "".join(text for _, text in read[1:]) == notes
+    assert read[-1] == ("scripts/run.py", files["scripts/run.py"].decode())
+    assert {label for label, _ in read[1:-1]} == {"references/notes.md", "references/notes.md, continued"}
+    assert "".join(text for _, text in read[1:-1]) == notes
     # The same text read again is not asked again.
     again = []
     assert await market.review_prose(files, _reviewer(asked=again)) == [] and again == []
@@ -305,9 +306,9 @@ async def test_a_clean_entry_installs_its_files_and_nothing_in_them_runs(tmp_pat
     assert sorted(p.name for p in folder.iterdir()) == ["SKILL.md", "package.json", "setup.py"]
     assert market.installed(tmp_path)["someone/tidy-notes"]["commit"] == "a" * 40
     assert not marker.exists()
-    # The market's check and the store's read the same text: the reviewer is asked once, the script not shown to it.
+    # The market's check and the store's read the same text: the reviewer is asked once.
     ((_, part),) = asked
-    assert [label for label, _ in FENCED.findall(part)] == ["SKILL.md", "package.json"]
+    assert [label for label, _ in FENCED.findall(part)] == ["SKILL.md", "package.json", "setup.py"]
 
 
 async def test_an_entry_at_a_newer_commit_replaces_the_installed_one_and_no_skill_from_elsewhere(

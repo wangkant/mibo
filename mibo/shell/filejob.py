@@ -11,6 +11,7 @@ import webbrowser
 from mibo.shell import checkpoint, files, office, read, words
 from mibo.shell.grants import Grants, norm, under
 from mibo.shell.office import deck_media
+from mibo.shell.paths import names_share, opened
 from mibo.shell.run import _junction
 from mibo.system.shown import open_path
 from mibo.system.spelling import composed, on_disk, one_name, one_path
@@ -54,7 +55,7 @@ def _found(raw: str, grants: Grants) -> str:
 def _place(raw: str, base: str, grants: Grants, find: bool = False) -> str:
     """A path the model gave, absolute: relative ones from the working folder, ~ and %VARS% opened. With
     `find`, one that is not there is looked for in the granted folders by its name (_found)."""
-    text = os.path.expandvars(os.path.expanduser(str(raw or "").strip().strip('"')))
+    text = opened(raw)
     place = os.path.normpath(os.path.join(base, text)) if text else base
     if not place.isascii():
         # Listings show a name composed; the disk may hold it decomposed.
@@ -143,6 +144,8 @@ def _picture(raw: str, folder: str, grants: Grants) -> tuple[bytes, str]:
     read it with no question (the same judge, read.judge, on the same acts); or why it is left out."""
     if _WEB.match(raw):
         return b"", f"{raw} (pictures are not fetched from the web; save it to a file first)"
+    if names_share(raw):
+        return b"", f"{raw} (a network share is not looked at from here; copy it to a folder first with move_files)"
     path = _place(raw, folder, grants)
     if not os.path.isfile(path):
         return b"", f"{raw} (there is no {path})"
@@ -191,8 +194,11 @@ def _document(op: str, path: str, ext: str, args: dict, grants: Grants) -> tuple
            "notes": office.notes(ext, text) if op == "write" else [], "left_out": left_out,
            "outline": office.outline(ext, text) if op == "write" else ""}
     # A file there that is not a readable document is replaced whole; its question shows all of the new text.
-    before = (files.document_lines(path, data) if data is not None else None) or []
-    return job, before, files.document_lines(path, made) or []
+    before = (files.document_lines(path, data, results=False) if data is not None else None) or []
+    after = files.document_lines(path, made, results=False) or []
+    job["unworked"] = op == "edit" and ext == ".xlsx" and any(
+        cell.partition("=")[2].startswith("=") for line in after for cell in line.split("\t"))
+    return job, before, after
 
 
 def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
@@ -225,30 +231,50 @@ def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
     return job
 
 
+def _some(names: list[str]) -> str:
+    """The first ten of `names`, and how many more."""
+    return ", ".join(names[:10]) + (f" and {len(names) - 10} more" if len(names) > 10 else "")
+
+
 def _move(args: dict, base: str, grants: Grants) -> dict:
-    moves, copy = [], bool(args.get("copy"))
-    for item in args.get("moves") or []:
+    moves, copy, items = [], bool(args.get("copy")), args.get("moves") or []
+    if not items:
+        raise ValueError("Give at least one move.")
+    # Every item that cannot go is told at once, so that the list is written out again only once.
+    missing: list[str] = []
+    taken: dict[str, list[str]] = {}
+    landed: set[str] = set()
+    doubled: dict[str, str] = {}
+    for item in items:
         if not isinstance(item, dict) or not item.get("from") or not item.get("to"):
             raise ValueError("Each move needs from and to.")
         src, raw_to = _place(item["from"], base, grants, True), str(item["to"])
         if not os.path.exists(src):
-            raise _missing(src)
+            missing.append(src)
+            continue
         dest = _place(raw_to, base, grants)
         into = raw_to.endswith(("\\", "/")) or os.path.isdir(dest)
         target = os.path.join(dest, os.path.basename(src.rstrip("\\/"))) if into else dest
         if os.path.exists(target) and one_path(target) != one_path(src):
-            raise ValueError(f"{target} is already there; nothing is replaced this way. Choose another name, or "
-                             "delete that one first with delete_files.")
+            taken.setdefault(os.path.dirname(target), []).append(os.path.basename(target))
+            continue
         # Two moves landing on one name: the second would replace the first (shutil.move copies over a file).
-        if any(one_path(m["to"]) == one_path(target) for m in moves):
-            raise ValueError(f"Two of the moves land on {target}, so one would replace the other; nothing was "
-                             "moved. To move them into a folder, end `to` with \\.")
+        if one_path(target) in landed:
+            doubled.setdefault(one_path(target), target)
+            continue
+        landed.add(one_path(target))
         moves.append({"from": src, "to": target, "folder": dest if into and not os.path.isdir(dest) else (
             "" if os.path.isdir(os.path.dirname(target)) else os.path.dirname(target))})
-    if not moves:
-        raise ValueError("Give at least one move.")
+    why = [*([f"there is no {_some(missing)} (list_files gives the exact names)"] if missing else []),
+           *(f"already there in {folder}, and nothing is replaced this way: {_some(names)}"
+             for folder, names in taken.items()),
+           *([f"more than one would land on {_some(list(doubled.values()))} (to put them into a folder, end `to` with "
+              f"{os.sep})"] if doubled else [])]
+    if why:
+        raise ValueError(f"Nothing was {'copied' if copy else 'moved'}. {len(items) - len(moves)} of {len(items)} cannot "
+                         f"go: {'; '.join(why)}. Call again without them, or give them other names.")
     return {"op": "move", "moves": moves, "copy": copy, "folder": os.path.dirname(moves[0]["from"]),
-            "said": words.each(lambda lang: words.move_said(moves, copy, lang))}
+            "told": words.move_told(moves, copy), "said": words.each(lambda lang: words.move_said(moves, copy, lang))}
 
 
 def _delete(args: dict, base: str, grants: Grants) -> dict:
@@ -265,6 +291,33 @@ def _delete(args: dict, base: str, grants: Grants) -> dict:
             "said": words.each(lambda lang: words.file_doing("delete", {"paths": paths}, lang, done=True)),
             # The question says where they go; the gate's own lines below it say what is in them.
             "card": words.each(lambda lang: {"title": title(lang), "lines": []})}
+
+
+def away(op: str, args: dict, folder: str, grants: Grants) -> dict | None:
+    """The job judged first when a call, or the `folder` it names, is on another computer's share (paths.names_share):
+    what it would do, by its text alone, with nothing there looked up; None when it names none."""
+    base = opened(folder)
+    moves = [m for m in args.get("moves") or [] if isinstance(m, dict)]
+    raws = [args.get("path"), *(args.get("paths") or []), *(m.get(k) for m in moves for k in ("from", "to"))]
+    places = {raw: os.path.join(base, opened(raw)) for raw in dict.fromkeys(str(r or "") for r in raws)}
+    shares = [os.path.normpath(place) for place in (*places.values(), base) if names_share(place)]
+    mine = grants.folders() if shares else []
+    shares = list(dict.fromkeys(share for share in shares if names_share(share, mine)))
+    if not shares:
+        return None
+    path = places[str(args.get("path") or "")]
+    job = {"op": "write" if op == "edit" else op, "kind": op, "away": shares, "path": path, "folder": "",
+           "text": str(args.get("text") or ""), "paths": [places[str(p or "")] for p in args.get("paths") or []],
+           "moves": [{k: places[str(m.get(k) or "")] for k in ("from", "to")} for m in moves],
+           "copy": bool(args.get("copy")),
+           "card": words.each(lambda lang: {"title": words.away_title(shares, op, {**args, "path": path}, lang),
+                                            "lines": []})}
+    if op in ("write", "edit"):
+        # What the reviewer reads of it (`_write`): the new text, or the change by its two texts.
+        job["shown"] = str(args.get("content") or "") if op == "write" else (
+            f"- {args.get('old_string') or ''}\n+ {args.get('new_string') or ''}")
+        job["bytes"] = job["shown"].encode("utf-8", "replace")
+    return job
 
 
 def prepare(op: str, args: dict, base: str, grants: Grants) -> dict:
@@ -315,6 +368,8 @@ def _write_file(job: dict) -> str:
             f" Made otherwise than written: {'; '.join(job['notes'])}." if job["notes"] else "",
             f" Pictures left out: {'; '.join(job['left_out'])}." if job["left_out"] else ""))
         outline = f" {job['outline']}" if job.get("outline") else ""
+        if job["unworked"]:
+            outline += " Its formulas are worked out again when they open it in Excel; until then their results are not in the file."
         return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''}{outline} The file is finished and "
                 "saved; no program has to be opened to make it. When it is what they asked for, give it to them with "
                 "present_files.")
@@ -346,7 +401,8 @@ def _moved(job: dict) -> str:
     if len(whole) < len(job["moves"]):
         # The step's line says no more than was done: a move whose original is still there is a copy.
         told, as_copy = (made, True) if copy or not whole else (whole, False)
-        job.update(partly=True, moves=made, said=words.each(lambda lang: words.move_said(told, as_copy, lang)))
+        job.update(partly=True, moves=made, told=words.move_told(told, as_copy),
+                   said=words.each(lambda lang: words.move_said(told, as_copy, lang)))
     return "\n".join(lines)
 
 
@@ -378,10 +434,11 @@ def perform(job: dict, grants: Grants, home) -> str:
     if op == "search" and os.path.isfile(job["path"]):
         # A file given to search_files: that file alone is searched, in its folder.
         return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
-                            os.path.basename(job["path"]), job.setdefault("found", []))
+                            os.path.basename(job["path"]), job.setdefault("found", []),
+                            job.setdefault("took", []))
     if op == "search":
         return files.search(job["path"], job["text"], grants.places, job["pattern"],
-                            found=job.setdefault("found", []))
+                            found=job.setdefault("found", []), took=job.setdefault("took", []))
     if op == "open":
         return _open(job["path"], home)
     if op == "write":

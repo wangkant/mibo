@@ -117,9 +117,11 @@ function labelQuick() {
 }
 
 // ---- what is true round it, shown on it. The person back after a while
-// away (window/pet.py): a wave. Do not disturb: headphones on. Busy in a chat
+// away (window/pet.py): a wave, or what it is busy with. Do not disturb: headphones on. Busy in a chat
 // (window/pet.py, as the chat says): thinking, searching or reading until the turn is over.
 function petBack() {
+  petAway(false);
+  if (activity) return busyAgain();
   if (pose !== "standing" || hushed || scene || carry || !timers) return;
   play("wave");
 }
@@ -146,7 +148,7 @@ function petActivity(kind) {
   busyAgain();
 }
 function busyAgain() {
-  if (activity && pose === "standing" && !hushed && !carry) play("busy", activity, activityDone);
+  if (activity && pose === "standing" && !hushed && !absent && !carry) play("busy", activity, activityDone);
 }
 
 // On the ground it hands the window over; peeking, it brings the window to the front.

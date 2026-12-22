@@ -40,7 +40,7 @@ from mibo.shell.bashtables import (
     TEMP_PLACES,
     WRAPPERS,
 )
-from mibo.shell.bashwords import Word, _descendants, _numeric, _short, _text, _texts, _tree
+from mibo.shell.bashwords import Word, _descendants, _numeric, _short, _text, _texts, _too_deep, _tree
 from mibo.shell.code import scripts
 from mibo.shell.grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
 from mibo.shell.paths import _local_host
@@ -75,6 +75,14 @@ BLOCKS = ("program", "list", "compound_statement", "subshell", "do_group", "nega
 # Those of them whose body may run or not, or more than once.
 BRANCHES = ("if_statement", "elif_clause", "else_clause", "case_statement", "case_item", "while_statement",
             "for_statement")
+# What stands for the output of commands, and the text bash takes as it is written.
+SUBSTITUTIONS = ("command_substitution", "process_substitution", "arithmetic_expansion")
+LITERAL = ("raw_string", "ansi_c_string", "comment")
+# A substitution's beginning, as bash finds it; ${ cmd; } and ${| cmd; } are bash 5.3's.
+HOLDS_COMMAND = re.compile(rb"(\\*)(`|\$\(|\$\{[ \t\n|])")
+# How a byte of a command stands (Sorter.unread): code; read already, as such text or as the sign of a substitution the
+# parser found; inside backquotes, where a backslash before a sign does not take it away.
+CODE, READ, BACKQUOTED = range(3)
 
 
 class Sorter(Files, Programs):
@@ -94,6 +102,34 @@ class Sorter(Files, Programs):
         self.stack: list[str | None] = []
         # Functions defined at the top level before this point: a call runs the body, sorted where it stands.
         self.funcs: set[str] = set()
+        # The command nodes sorted, by their id.
+        self.sorted: set[int] = set()
+
+    def sort(self, root) -> None:
+        """Sorts a whole parsed command, and refuses one with a part that was not read."""
+        self.survey(root)
+        self.statement(root)
+        if self.unread(root):
+            self.add("hidden", "hidden", "holds a command the app could not read")
+
+    def unread(self, root) -> bool:
+        """Whether a command was never sorted, or stands where the parser gives it as plain text (inside ${x:-...} and
+        here-documents)."""
+        start, source = root.start_byte, root.text
+        known = bytearray(len(source))
+        for node in _descendants(root):
+            a, b = node.start_byte - start, node.end_byte - start
+            if node.type == "command" and node.id not in self.sorted:
+                return True
+            if (node.type in LITERAL and not _in_quotes(node)) or (
+                    node.type == "heredoc_body" and _quoted_heredoc(node.parent)):
+                known[a:b] = bytes([READ]) * (b - a)
+            elif node.type in SUBSTITUTIONS and source[a:a + 1] == b"`":
+                known[a:b] = bytes([READ, *[BACKQUOTED] * (b - a - 2), READ])
+            elif node.type in SUBSTITUTIONS:
+                known[a] = READ
+        return any(known[found.start(2)] == BACKQUOTED or (known[found.start(2)] == CODE and len(found[1]) % 2 == 0)
+                   for found in HOLDS_COMMAND.finditer(source))
 
     # ------------------------------------------------------------ before sorting
 
@@ -462,8 +498,7 @@ class Sorter(Files, Programs):
                 stdin.update(kind="text", text=got.text if got is not None else None)
             return
         if node.type == "heredoc_redirect":
-            start = next((c for c in node.named_children if c.type == "heredoc_start"), None)
-            quoted = start is not None and bool(re.search(r"[\"'\\]", _text(start)))
+            quoted = _quoted_heredoc(node)
             body = next((c for c in node.named_children if c.type == "heredoc_body"), None)
             expands = body is not None and any(c.type != "heredoc_content" for c in body.named_children)
             if body is not None and not quoted:
@@ -522,6 +557,7 @@ class Sorter(Files, Programs):
     # ------------------------------------------------------------ one command
 
     def command(self, node, upstream: list[Act] | None, redirects: list) -> None:
+        self.sorted.add(node.id)
         stdin = {"kind": "pipe" if upstream is not None else "", "text": None, "start": len(self.acts)}
         name_node = node.child_by_field_name("name")
         words: list[Word | None] = []
@@ -691,11 +727,24 @@ class Sorter(Files, Programs):
             self.unknown(base, words)
 
 
-def read(command: str, cwd: str, home: str | None = None) -> Reading:
-    """Reads and sorts one bash command to be run in `cwd`; `home` is the person's home folder, which `~` and
-    $HOME name. A command that does not parse comes back with errors."""
-    if len(command) > COMMAND_MAX:
-        return Reading(command, cwd, [], [f"the command is longer than {COMMAND_MAX} characters"])
+def _quoted_heredoc(node) -> bool:
+    """A here-document whose end word is quoted: bash takes its text as it is written."""
+    return any(c.type == "heredoc_start" and re.search(r"[\"'\\]", _text(c)) for c in node.named_children)
+
+
+def _in_quotes(node) -> bool:
+    """Inside double quotes or a here-document, where a single quote is a character like any other ("${x:-'`cmd`'}")."""
+    while (node := node.parent) is not None and node.type not in SUBSTITUTIONS:
+        if node.type in ("string", "heredoc_body"):
+            return True
+    return False
+
+
+def read(command: str, cwd: str, home: str | None = None, most: int = COMMAND_MAX) -> Reading:
+    """Reads and sorts one bash command to be run in `cwd`, or a script's whole text (`most`, code.file_acts); `home` is
+    the person's home folder, which `~` and $HOME name. A command that does not parse comes back with errors."""
+    if len(command) > most:
+        return Reading(command, cwd, [], [f"the command is longer than {most} characters"])
     root = _tree(command)
     if root.has_error:
         stack, bad = [root], None
@@ -705,11 +754,12 @@ def read(command: str, cwd: str, home: str | None = None) -> Reading:
             stack.extend(reversed(item.children))
         near = command[bad.start_byte:bad.start_byte + 40] if bad is not None else command[:40]
         return Reading(command, cwd, [], [f"bash could not parse the command near {near!r}"])
+    if _too_deep(root):
+        return Reading(command, cwd, [], ["the command is nested too deep to read"])
     sorter = Sorter(cwd, home or os.path.expanduser("~"))
-    sorter.survey(root)
-    sorter.statement(root)
+    sorter.sort(root)
     acts = sorter.acts
-    acts += scripts(acts) + download_run(acts)
+    acts += scripts(acts, cwd) + download_run(acts)
     return Reading(command, cwd, acts, [])
 
 

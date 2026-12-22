@@ -25,7 +25,7 @@ from mibo.desk.names import SEVERAL
 from mibo.desk.operate import UNANSWERED
 from mibo.safety import acting, cardwait, crossing, review, standing
 from mibo.safety.acting import Modes
-from mibo.safety.cardwait import UNREAD, Card, risk_of
+from mibo.safety.cardwait import CROSS, UNREAD, Card, risk_of
 from mibo.safety.crossing import downloaded
 from mibo.see import when, words
 from mibo.see.cost import COST_ONLY
@@ -233,6 +233,10 @@ class Desk:
         # Sending a window's pictures out is its own risk; a step the reviewer looked at as the gate says
         # (cardwait.reviewed_risk); any other step as its kind is.
         risk = "send" if card.get("type") == "see_grant" else card.get("risk") or risk_of(str(card.get("kind") or ""))
+        if risk == "act" and card.get("kind") in crossing.SENDS["programs"]:
+            # A yes to what is sent in one window (a chat, a mail) reaches what is sent in that window alone.
+            title = crossing.titled(str(card.get("program") or ""), str(card.get("window") or ""))
+            risk = CROSS + "|".join([str(card.get("exe") or ""), *title])
 
         def halted() -> bool:
             return self.hands is not None and self.hands.strip is not None and self.hands.strip.halted

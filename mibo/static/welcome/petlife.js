@@ -26,7 +26,9 @@ const BLINK_SHUT = 100;
 // gaps. Timers only.
 let blinkTimer = 0;
 let idleTimer = 0;
-const lively = () => Boolean(timers) && rig && !["leaving", "returning"].includes(pose);
+// Nobody has touched the computer for a while (window/pet.py): it stands at rest until they are back.
+let absent = false;
+const lively = () => Boolean(timers) && rig && !absent && !["leaving", "returning"].includes(pose);
 function blinkLater() {
   clearTimeout(blinkTimer);
   if (!lively()) return;
@@ -75,6 +77,13 @@ function liveOn() {
 function liveOff() {
   [blinkTimer, idleTimer].forEach(clearTimeout);
   still();
+}
+function petAway(on = true) {
+  if (on === absent) return;
+  absent = on;
+  rig?.view?.rest(on);
+  if (on) liveOff();
+  else liveOn();
 }
 
 // ---- where it is, as window/pet.py says: it ducks out of sight below its
@@ -213,6 +222,7 @@ async function showFigure() {
     figureBox.dataset.figure = key;
     figureBox.classList.toggle("painted", Boolean(drawn.rig));
     rig = drawn.rig || rigOf(drawn.node);
+    if (absent) rig.view?.rest(true);
     was?.atlas?.close();
     was?.view?.close();
     rested();

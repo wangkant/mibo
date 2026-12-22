@@ -118,6 +118,25 @@ def test_asked_to_close_before_it_exists_it_closes_once_it_does(webview, tmp_pat
     assert webview.window.calls == ["destroy"]
 
 
+def test_quit_while_the_window_still_opens_leaves_nothing_that_keeps_the_program_running(webview, tmp_path) -> None:
+    """The program that stayed held its own files for up to a minute, and the next update could not replace them."""
+    before = set(threading.enumerate())
+
+    def start(func, **options):
+        # As pywebview: it returns once the window is gone, whatever still waits for that window.
+        ready = threading.Thread(target=func)
+        ready.start()
+        ready.join(1)
+        app.close()
+
+    webview.start = start
+    app = window.AppWindow("http://127.0.0.1:1/", storage=tmp_path)
+    assert app.run() is False
+    left = set(threading.enumerate()) - before
+    webview.window.events.shown.set()
+    assert left and all(thread.daemon for thread in left), "it still waits, and a program that ends does not wait for it"
+
+
 def test_both_icons_ship_with_the_package() -> None:
     for suffix in (".ico", ".png"):
         assert window.ICON.with_suffix(suffix).is_file(), suffix

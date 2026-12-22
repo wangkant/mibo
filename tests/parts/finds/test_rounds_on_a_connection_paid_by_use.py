@@ -10,6 +10,7 @@ import pytest
 from mibo.feed import labels
 from mibo.feed.sources import catalog, judge
 from mibo.store import situation
+from mibo.store.appfiles import save_app_settings
 
 
 @pytest.fixture
@@ -21,10 +22,13 @@ def rounds(tmp_path, monkeypatch):
 
     monkeypatch.setattr(catalog, "FIRST_ROUND_S", 0)
     monkeypatch.setattr(catalog, "ROUND_EVERY_S", 0)
+    monkeypatch.setattr(catalog.activity, "idle", lambda: 0.0)
     for module, name in ((situation, "probe"), (labels, "label"), (judge, "judge")):
         monkeypatch.setattr(module, name, nothing)
     runtime = tmp_path / "runtime"
     runtime.mkdir()
+    # Finds are kept for the person, so the clock's rounds are of use to them.
+    save_app_settings(runtime / "desktop", keep_finds=True)
     one = catalog.Rounds(lambda: runtime, lambda: "en")
     one.paid, one.ran = [False], []
     looks = []
@@ -40,7 +44,7 @@ def rounds(tmp_path, monkeypatch):
             saved["last"]["hn"] = {"at": 1, "count": 1, "error": ""}
         catalog.change_choice(runtime, record)
 
-    async def reading(runtime_, lang):
+    async def reading(runtime_, lang, landed):
         one.ran.append(len(looks))
         read()
         return 0, ["hn"]

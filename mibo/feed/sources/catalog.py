@@ -18,14 +18,15 @@ from urllib.parse import quote, urljoin
 
 import httpx
 
-from mibo.feed import labels, profile, subjects, taste
+from mibo.feed import foryou, labels, profile, subjects, taste
 from mibo.feed import reactions as feed_panel
 from mibo.feed.sources import base, judge, weights
 from mibo.feed.sources.base import Source
 from mibo.store import db, situation
+from mibo.store.appfiles import app_settings, save_app_settings
 from mibo.store.library import Library, item_id
 from mibo.store.situation import host_of
-from mibo.system import quiet
+from mibo.system import activity, quiet
 from mibo.system.waits import woken
 from mibo.web import feeds, fetch, platforms
 from mibo.web.feeds import Find
@@ -40,6 +41,18 @@ AT_ONCE = 6
 # A round soon after the app starts, then this often.
 FIRST_ROUND_S = 20
 ROUND_EVERY_S = 30 * 60
+# [own choice] While nobody has used the computer since the last round, one this often: what comes in is for later.
+AWAY_EVERY_S = 6 * 3600
+# In the app's settings, beside the switch that keeps finds (foryou.SWITCH): when the person last asked for a find,
+# written again no sooner than NOTED_S. The clock's rounds go on for them this long after it [own choice].
+ASKED = "find_asked"
+ASKED_S = 3 * 86400
+NOTED_S = 3600
+# [own choice] What was read longer ago than this is read again before a find they ask for is chosen, and they wait
+# for it at most WAIT_S; asked again within TRIED_S of a reading, they do not.
+FRESH_S = 86400
+WAIT_S = 20
+TRIED_S = 60
 COVER_HOPS = 4
 # A page is read this far for the picture it declares: the head holds it.
 HEAD_READ_MAX = 300_000
@@ -400,8 +413,9 @@ def plan(runtime: Path, lang: str, rng: random.Random) -> list[Source]:
     return own + [row["source"] for row in weights.pick(weighed(runtime, lang, sources, rng), rng)]
 
 
-async def run_round(runtime: Path, lang: str) -> tuple[int, list[str]]:
-    """Read this round's sources and keep what is new; how many new things were kept, and which sources were read."""
+async def run_round(runtime: Path, lang: str, landed: Callable[[], None] = lambda: None) -> tuple[int, list[str]]:
+    """Read this round's sources and keep what is new; how many new things were kept, and which sources were read.
+    `landed` is called once the new things are kept, before their pages are asked for the pictures they lack."""
     runtime = Path(runtime)
     await situation.retry_down(runtime)
     await asyncio.to_thread(situation.infer, runtime, lang)
@@ -424,6 +438,7 @@ async def run_round(runtime: Path, lang: str) -> tuple[int, list[str]]:
         if new:
             # Kept first, so the feed has them while the picture-less ones' pages are asked for theirs.
             await asyncio.to_thread(_keep, library, list(zip(new, covers)))
+            landed()
             lacking = [found for found, cover in zip(new, covers) if not cover]
             filled = await _fill(http, library, lacking, gate) if lacking else 0
             logger.info("sources: %d of %d new things had no picture; %d took their page's", len(lacking), len(new),
@@ -446,9 +461,61 @@ async def run_round(runtime: Path, lang: str) -> tuple[int, list[str]]:
 
 # ---------------------------------------------------------------------- the loop --
 
+def _newest(last: dict) -> int:
+    """When one of these reads was last made, 0 for never."""
+    return max((row["at"] for row in last.values()), default=0)
+
+
+def _served(runtime: Path) -> bool:
+    """Whether the clock's round is of use: finds are kept for the person, a feed is their own, or they asked for a
+    find lately; and they have used the computer since the last round, or that was AWAY_EVERY_S ago."""
+    settings, choice, now = app_settings(runtime / "desktop"), load_choice(runtime), time.time()
+    if not (settings.get(foryou.SWITCH) is True or choice["own"] or now - float(settings.get(ASKED) or 0) < ASKED_S):
+        return False
+    since = now - _newest(choice["last"])
+    # A reading dated after now (the clock was set back) is none.
+    return not 0 <= since < AWAY_EVERY_S or activity.idle() < since
+
+
+def stale(runtime: Path) -> bool:
+    """Whether what a find would be chosen from is missing, or was last read more than FRESH_S ago; not where a reading
+    just now brought nothing, as with no network."""
+    now, last = time.time(), load_choice(runtime)["last"]
+    if 0 <= now - _newest(last) < TRIED_S:
+        return False
+    if not any(not item.via for item in Library(runtime).items()):
+        return True
+    read = _newest({key: row for key, row in last.items() if not row["error"]})
+    return bool(last) and now - read > FRESH_S
+
+
+def _note_asked(runtime: Path) -> None:
+    now = time.time()
+    if now - float(app_settings(runtime / "desktop").get(ASKED) or 0) >= NOTED_S:
+        save_app_settings(runtime / "desktop", **{ASKED: int(now)})
+
+
+# The rounds that go on in this process, by runtime folder: what a find the person asks for waits on.
+_going: dict[Path, Rounds] = {}
+
+
+async def fresh(runtime: Path) -> None:
+    """Before a find the person asked for is chosen: that they asked is noted, and where there is nothing to choose from,
+    or nothing read lately, the sources are read now, waited for until something is kept, at most WAIT_S."""
+    rounds = _going.get(Path(runtime).resolve())
+    if rounds is None:
+        return
+    await asyncio.to_thread(_note_asked, Path(runtime))
+    if quiet.active() or not await asyncio.to_thread(stale, Path(runtime)):
+        return
+    rounds.landed.clear()
+    rounds.ask()
+    await woken(rounds.landed, WAIT_S)
+
+
 class Rounds:
-    """A round soon after start, then every ROUND_EVERY_S, and at once when asked; on a connection paid by use
-    only when asked.
+    """A round soon after start, then every ROUND_EVERY_S where it is of use (`_served`), and at once when asked; on a
+    connection paid by use only when asked.
     `runtime` and `lang` are read again for each round, so a changed setting counts. `home` is the folder
     whose settings name the character's model, the runtime's parent unless given."""
 
@@ -458,6 +525,8 @@ class Rounds:
         self.home = home or (lambda: self.runtime().parent)
         self.running = False
         self._wake = asyncio.Event()
+        # A round has kept something new, or ended.
+        self.landed = asyncio.Event()
         self.last_count: int | None = None
         self.last_picked: list[str] = []
         # Called after a round that kept something new (the page shares it and tells the pet).
@@ -481,12 +550,14 @@ class Rounds:
         return asked
 
     async def _spared(self) -> bool:
-        """The clock's round is left out while the connection is paid by use, once a round was ever read."""
+        """The clock's round is left out while it is of no use to the person (`_served`), and while the connection is
+        paid by use, once a round was ever read."""
         runtime = self.runtime()
         try:
             # Inferred here, as with every round left out nothing else would notice the connection change back.
             await asyncio.to_thread(situation.infer, runtime, self.lang())
-            return situation.value(runtime, "metered") and bool(load_choice(runtime)["last"])
+            return ((situation.value(runtime, "metered") and bool(load_choice(runtime)["last"]))
+                    or not await asyncio.to_thread(_served, runtime))
         except Exception:
             logger.exception("sources: the connection could not be read")
             return False
@@ -508,6 +579,8 @@ class Rounds:
     async def loop(self) -> None:
         # The first start checks a few hosts, so the gate and the region exist before the first round.
         first = asyncio.create_task(situation.probe(self.runtime(), self.lang()))
+        here = self.runtime().resolve()
+        _going[here] = self
         try:
             asked = await self._wait(FIRST_ROUND_S)
             while True:
@@ -517,11 +590,13 @@ class Rounds:
                     continue
                 self.running = True
                 try:
-                    self.last_count, self.last_picked = await run_round(self.runtime(), self.lang())
+                    self.last_count, self.last_picked = await run_round(self.runtime(), self.lang(),
+                                                                            self.landed.set)
                 except Exception:
                     logger.exception("sources: a round failed")
                 finally:
                     self.running = False
+                    self.landed.set()
                 # What the round kept is filed under subjects, then judged by the character, when enough waits.
                 await self._label()
                 await self._judge()
@@ -529,4 +604,5 @@ class Rounds:
                     self.found()
                 asked = await self._wait(ROUND_EVERY_S)
         finally:
+            _going.pop(here, None)
             first.cancel()

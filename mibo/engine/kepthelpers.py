@@ -12,7 +12,7 @@ from pathlib import Path
 from mibo import guards
 from mibo.model import turns
 from mibo.safety import crossing
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, read_text_waiting
 from mibo.text import channels, chatlangs, i18n
 from mibo.text.textproc import strip_web_desc
 
@@ -53,8 +53,8 @@ def load(runtime: Path) -> dict:
     turn it was kept in, "" for one made on the page. A helper kept before helpers had ids is given one from when it
     was kept and its name, the same at every read until a save keeps it."""
     try:
-        data = json.loads(_path(runtime).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(read_text_waiting(_path(runtime)))
+    except (FileNotFoundError, ValueError):
         data = {}
     data = data if isinstance(data, dict) else {}
     kept = [h for h in data.get("kept") or [] if isinstance(h, dict) and h.get("name")]

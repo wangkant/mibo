@@ -42,7 +42,7 @@ use.
 
 ## Changing a workbook they have
 
-- read_file it first: each cell comes as `B3=value`.
+- read_file it first: each sheet under its name, each cell as `B3=value`, a formula in brackets after its value.
 - edit_file replaces text within one cell. A whole cell's value replaced by a number, a date or a formula is held
   as that.
 - To add rows or restructure it, write a new file under a new name, unless they asked for theirs to be replaced.

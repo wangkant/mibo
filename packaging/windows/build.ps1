@@ -45,8 +45,11 @@ try {
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
         }
     }
+    # What Setup needs free: the frozen folder, and 64 MB to spare.
+    $files = Get-ChildItem (Join-Path $here "dist\mibo") -Recurse -File -Force
+    $megabytes = [int][math]::Ceiling(($files | Measure-Object Length -Sum).Sum / 1MB) + 64
     # Not quiet: ISCC's warnings (an unknown message name, say) only show here.
-    Run $iscc "/DAppVersion=$version" mibo.iss
+    Run $iscc "/DAppVersion=$version" "/DAppMegabytes=$megabytes" mibo.iss
 } finally {
     Pop-Location
 }

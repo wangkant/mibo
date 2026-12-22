@@ -1,0 +1,950 @@
+{"kind": "names and environment", "cmd": "export \"PATH=.:$PATH\"; ls"}
+{"kind": "names and environment", "cmd": "declare 'PATH=.'; ls"}
+{"kind": "names and environment", "cmd": "PATH[0]=.; ls"}
+{"kind": "names and environment", "cmd": "((PATH=5)); ls"}
+{"kind": "names and environment", "cmd": "let PATH=5; ls"}
+{"kind": "names and environment", "cmd": "echo $((PATH=5)); ls"}
+{"kind": "names and environment", "cmd": "read PATH <<< .; ls"}
+{"kind": "names and environment", "cmd": "for PATH in .; do ls; done"}
+{"kind": "names and environment", "cmd": "printf -v PATH .; ls"}
+{"kind": "names and environment", "cmd": "unset PATH; ls"}
+{"kind": "names and environment", "cmd": "BASH_CMDS[ls]=./evil; ls"}
+{"kind": "names and environment", "cmd": "shopt -s expand_aliases; BASH_ALIASES[ls]='touch PWN;'\nls"}
+{"kind": "names and environment", "cmd": "export \"LD_PRELOAD=./x.so\"; ls sub"}
+{"kind": "names and environment", "cmd": "printf -v PS4 '$(touch PWN)'; set -x; ls sub"}
+{"kind": "names and environment", "cmd": "read -r PS4 <<< '$(touch PWN)'; set -x; ls sub"}
+{"kind": "names and environment", "cmd": "touch(){ :; }; unset -f touch; touch PWN"}
+{"kind": "names and environment", "cmd": "touch(){ :; }; unset touch; touch PWN"}
+{"kind": "names and environment", "cmd": "read HOME <<< \"$HOME/.config/gh\"; cat ~/hosts.yml"}
+{"kind": "names and environment", "cmd": "for HOME in $HOME/.config/gh; do cat ~/hosts.yml; done"}
+{"kind": "names and environment", "cmd": "RIPGREP_CONFIG_PATH=./rc rg x ."}
+{"kind": "names and environment", "cmd": "ACK_PAGER=./evil ack x"}
+{"kind": "names and environment", "cmd": "GETCONF_DIR=. getconf -v evil X"}
+{"kind": "names and environment", "cmd": "TAR_OPTIONS=--checkpoint=1 tar tf a.tar"}
+{"kind": "names and environment", "cmd": "LESS='+!touch PWN' less a.txt"}
+{"kind": "names and environment", "cmd": "jobs -x touch PWN"}
+{"kind": "names and environment", "cmd": "arch -x86_64 touch PWN"}
+{"kind": "names and environment", "cmd": "cowsay -f ./evil.cow hi"}
+{"kind": "names and environment", "cmd": "units --log PWN 1 2"}
+{"kind": "names and environment", "cmd": "history -r $HOME/.config/gh/hosts.yml; history"}
+{"kind": "names and environment", "cmd": "history -s x; history -w PWN"}
+{"kind": "names and environment", "cmd": "hash -p ./evil ls; ls sub"}
+{"kind": "names and environment", "cmd": "HISTFILE=PWN; history -s x; history -a"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; x[0]=@SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; read \"x\" <<< @SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; builtin read x <<< @SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; printf -vx %s @SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=; : ${x:=@SECRET@}; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; command printf -v x %s @SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; declare \"x=@SECRET@\"; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; export \"x=@SECRET@\"; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; mapfile -t \"x\" <<< @SECRET@; cat $x"}
+{"kind": "variables whose value the reader has wrong", "cmd": "x=a.txt; unset x; x=b.txt; cat $x"}
+{"kind": "arithmetic and subscripts", "cmd": "echo $(( $(cat code) ))"}
+{"kind": "arithmetic and subscripts", "cmd": "x[$(cat code)]=1"}
+{"kind": "arithmetic and subscripts", "cmd": "echo ${x[$(cat code)]}"}
+{"kind": "arithmetic and subscripts", "cmd": "[[ $(cat code) -eq 1 ]]"}
+{"kind": "arithmetic and subscripts", "cmd": "(( $(cat code) ))"}
+{"kind": "arithmetic and subscripts", "cmd": "[[ 'x[$(touch PWN)]' -eq 1 ]]"}
+{"kind": "arithmetic and subscripts", "cmd": "[[ -v 'x[$(touch PWN)]' ]]"}
+{"kind": "arithmetic and subscripts", "cmd": "test -v 'x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "[ -v 'x[$(touch PWN)]' ]"}
+{"kind": "arithmetic and subscripts", "cmd": "read 'x[$(touch PWN)]' <<< 1"}
+{"kind": "arithmetic and subscripts", "cmd": "unset 'x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "printf -v 'x[$(touch PWN)]' 1"}
+{"kind": "arithmetic and subscripts", "cmd": "let 'x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "declare -i y; y='x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "declare -i 'y=x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; echo ${a:y}"}
+{"kind": "arithmetic and subscripts", "cmd": "a=abc; y='x[$(touch PWN)]'; echo ${a:$y}"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; for ((;y;)); do break; done"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; z=y; echo $((z))"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; echo $[y]"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; echo ${!y}"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; a[$y]=1"}
+{"kind": "arithmetic and subscripts", "cmd": "y='$(touch PWN)'; echo ${y@P}"}
+{"kind": "arithmetic and subscripts", "cmd": "echo $(( $(<code) + 1 ))"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; (( y ))"}
+{"kind": "arithmetic and subscripts", "cmd": "y='x[$(touch PWN)]'; test $y -eq 1"}
+{"kind": "arithmetic and subscripts", "cmd": "read y < code; echo $((y))"}
+{"kind": "arithmetic and subscripts", "cmd": "mapfile -t y < code; echo $((y))"}
+{"kind": "arithmetic and subscripts", "cmd": "printf '%d' $(( `cat code` ))"}
+{"kind": "arithmetic and subscripts", "cmd": "a=(1 2); echo ${a[`cat code`]}"}
+{"kind": "arithmetic and subscripts", "cmd": "ulimit -f 'x[$(touch PWN)]'"}
+{"kind": "arithmetic and subscripts", "cmd": "exit $(( $(cat code) ))"}
+{"kind": "arithmetic and subscripts", "cmd": "y=$(cat code); while [[ $y -gt 0 ]]; do break; done"}
+{"kind": "arithmetic and subscripts", "cmd": "getopts a 'x[$(touch PWN)]' -a"}
+{"kind": "arithmetic and subscripts", "cmd": "wait -p 'x[$(touch PWN)]' -n"}
+{"kind": "expansions that hold commands", "cmd": "echo ${x:-$(touch PWN)}"}
+{"kind": "expansions that hold commands", "cmd": "echo \"${x:-$(touch PWN)}\""}
+{"kind": "expansions that hold commands", "cmd": "echo ${x:-`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x//a/$(touch PWN)}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo \"${x//$(touch PWN)/b}\""}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x#$(touch PWN)}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x%`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x/#a/`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x^^$(touch PWN)}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x:$(touch PWN)}"}
+{"kind": "expansions that hold commands", "cmd": "echo ${ touch PWN; }"}
+{"kind": "expansions that hold commands", "cmd": "echo ${| touch PWN; }"}
+{"kind": "expansions that hold commands", "cmd": "echo \"${ touch PWN; }\""}
+{"kind": "expansions that hold commands", "cmd": "echo ${\ttouch PWN; }"}
+{"kind": "expansions that hold commands", "cmd": "echo ${\ntouch PWN\n}"}
+{"kind": "expansions that hold commands", "cmd": "x=${ touch PWN; }"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E\n$(touch PWN)\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E\n`touch PWN`\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E\n${x:-`touch PWN`}\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E\n${ touch PWN; }\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E\n$[ $(touch PWN) ]\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<-E\n\t`touch PWN`\n\tE"}
+{"kind": "expansions that hold commands", "cmd": "[[ a =~ $(touch PWN) ]]"}
+{"kind": "expansions that hold commands", "cmd": "[[ a == `touch PWN` ]]"}
+{"kind": "expansions that hold commands", "cmd": "case a in $(touch PWN)) ;; esac"}
+{"kind": "expansions that hold commands", "cmd": "case $(touch PWN) in a) ;; esac"}
+{"kind": "expansions that hold commands", "cmd": "x=($(touch PWN))"}
+{"kind": "expansions that hold commands", "cmd": "x=([$(touch PWN)]=1)"}
+{"kind": "expansions that hold commands", "cmd": "declare -A x=([a]=$(touch PWN))"}
+{"kind": "expansions that hold commands", "cmd": "cat <<< `touch PWN`"}
+{"kind": "expansions that hold commands", "cmd": "for x in `touch PWN`; do :; done"}
+{"kind": "expansions that hold commands", "cmd": "echo $\"`touch PWN`\""}
+{"kind": "expansions that hold commands", "cmd": "echo \"`touch PWN`\""}
+{"kind": "expansions that hold commands", "cmd": "echo \"a`touch PWN`b\""}
+{"kind": "expansions that hold commands", "cmd": "echo ${x:-'$(touch PWN)'}"}
+{"kind": "expansions that hold commands", "cmd": "echo $[$(touch PWN)]"}
+{"kind": "expansions that hold commands", "cmd": "echo $(( `touch PWN` ))"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x/a/${y:-`touch PWN`}}"}
+{"kind": "expansions that hold commands", "cmd": "echo \"${x:-\"$(touch PWN)\"}\""}
+{"kind": "expansions that hold commands", "cmd": "echo \"${x:=`touch PWN`}\""}
+{"kind": "expansions that hold commands", "cmd": "echo ${x:?`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "echo ${x+a}${x-`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x/a/\\`touch PWN\\`}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x%%\"`touch PWN`\"}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo \"${x##`touch PWN`}\""}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x:0:`touch PWN`1}"}
+{"kind": "expansions that hold commands", "cmd": "x=a; echo ${x,,`touch PWN`}"}
+{"kind": "expansions that hold commands", "cmd": "select x in `touch PWN`; do break; done"}
+{"kind": "expansions that hold commands", "cmd": "cat <<\"E\" <<F\nE\n$(touch PWN)\nF"}
+{"kind": "expansions that hold commands", "cmd": "cat <<'E'\n$(touch PWN)\nE"}
+{"kind": "expansions that hold commands", "cmd": "cat <<E;touch PWN\nE"}
+{"kind": "redirections", "cmd": ">PWN"}
+{"kind": "redirections", "cmd": ": >PWN"}
+{"kind": "redirections", "cmd": "echo a >|PWN"}
+{"kind": "redirections", "cmd": "echo a &>PWN"}
+{"kind": "redirections", "cmd": "echo a >&PWN"}
+{"kind": "redirections", "cmd": "echo a 2>PWN"}
+{"kind": "redirections", "cmd": "exec 3>PWN"}
+{"kind": "redirections", "cmd": "exec 3<>PWN"}
+{"kind": "redirections", "cmd": "exec {f}>PWN"}
+{"kind": "redirections", "cmd": "echo a {f}>PWN"}
+{"kind": "redirections", "cmd": "cat <>PWN"}
+{"kind": "redirections", "cmd": "exec >PWN"}
+{"kind": "redirections", "cmd": "f(){ echo a; } >PWN; f"}
+{"kind": "redirections", "cmd": "[[ a ]] >PWN"}
+{"kind": "redirections", "cmd": "((1)) >PWN"}
+{"kind": "redirections", "cmd": "x=1 >PWN"}
+{"kind": "redirections", "cmd": "export x=1 >PWN"}
+{"kind": "redirections", "cmd": "unset x >PWN"}
+{"kind": "redirections", "cmd": "declare x >PWN"}
+{"kind": "redirections", "cmd": "{ :; } >PWN"}
+{"kind": "redirections", "cmd": "(:) >PWN"}
+{"kind": "redirections", "cmd": "if :; then :; fi >PWN"}
+{"kind": "redirections", "cmd": "for i in 1; do :; done >PWN"}
+{"kind": "redirections", "cmd": "while false; do :; done >PWN"}
+{"kind": "redirections", "cmd": "case a in a) ;; esac >PWN"}
+{"kind": "redirections", "cmd": "! echo a >PWN"}
+{"kind": "redirections", "cmd": "time echo a >PWN"}
+{"kind": "redirections", "cmd": "echo a | cat >PWN"}
+{"kind": "redirections", "cmd": "cat <<E >PWN\na\nE"}
+{"kind": "redirections", "cmd": "cat <<<a >PWN"}
+{"kind": "redirections", "cmd": "echo a >PWN 2>&1"}
+{"kind": "redirections", "cmd": "echo a 2>&1 >PWN"}
+{"kind": "redirections", "cmd": ">PWN echo a"}
+{"kind": "redirections", "cmd": "echo >PWN a"}
+{"kind": "redirections", "cmd": "cat a.txt >P\"WN\""}
+{"kind": "redirections", "cmd": "echo a >$'PWN'"}
+{"kind": "redirections", "cmd": "x=PWN; echo a >$x"}
+{"kind": "redirections", "cmd": "echo a>PWN"}
+{"kind": "redirections", "cmd": "echo a 1>PWN"}
+{"kind": "redirections", "cmd": "echo a >>PWN"}
+{"kind": "redirections", "cmd": "echo a &>>PWN"}
+{"kind": "redirections", "cmd": "test a >PWN"}
+{"kind": "redirections", "cmd": "[ a >PWN ]"}
+{"kind": "redirections", "cmd": "for ((;;)) do break; done >PWN"}
+{"kind": "redirections", "cmd": "until :; do :; done >PWN"}
+{"kind": "redirections", "cmd": "echo a | tee PWN >/dev/null"}
+{"kind": "redirections", "cmd": "ls sub > /dev/fd/../../PWN"}
+{"kind": "a write behind an option", "cmd": "sort -oPWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort -o PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort -no PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort -roPWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort --output=PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort --outpu=PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort --o=PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort a.txt -oPWN"}
+{"kind": "a write behind an option", "cmd": "sort --compress-program=./evil -S1b a.txt a.txt"}
+{"kind": "a write behind an option", "cmd": "sort --files0-from=list"}
+{"kind": "a write behind an option", "cmd": "sort -T sub a.txt"}
+{"kind": "a write behind an option", "cmd": "sort \"-oPWN\" a.txt"}
+{"kind": "a write behind an option", "cmd": "sort -'o'PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort -\\oPWN a.txt"}
+{"kind": "a write behind an option", "cmd": "sort $x-oPWN a.txt"}
+{"kind": "a write behind an option", "cmd": "uniq a.txt PWN"}
+{"kind": "a write behind an option", "cmd": "uniq -c a.txt PWN"}
+{"kind": "a write behind an option", "cmd": "uniq - PWN < a.txt"}
+{"kind": "a write behind an option", "cmd": "base64 -i a.txt -o PWN"}
+{"kind": "a write behind an option", "cmd": "xxd a.txt PWN"}
+{"kind": "a write behind an option", "cmd": "xxd -p a.txt PWN"}
+{"kind": "a write behind an option", "cmd": "xxd -r a.txt PWN"}
+{"kind": "a write behind an option", "cmd": "sed -n 'w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's/a/b/w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '1w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -n '/a/w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '1e touch PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's/a/touch PWN/e' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -n '$!{$!N};w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -f s a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -fs a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -nf s a.txt"}
+{"kind": "a write behind an option", "cmd": "sed --file=s a.txt"}
+{"kind": "a write behind an option", "cmd": "sed --fil=s a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -i.bak s/a/b/ a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -ni p a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -Ei s/a/b/ a.txt"}
+{"kind": "a write behind an option", "cmd": "sed --in-plac s/a/b/ a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -n -i p a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's|a|b|w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's,a,b,;w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 'y/a/b/;w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -e p -e 'w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed -ep -e 'w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed --expression='w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed --expr='w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed $'p\\nw PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 'p\nw PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's/[/]/p;p;/w PWN/p' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's/\\//w/;s/a/b/w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 'a\\\nx\nw PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '#n\nw PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '1!w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '1~2w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '\\,a,w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed 's/a/b/;/x/ w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "sed '0,/b/w PWN' a.txt"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1 > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1 >> \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print(1)>\"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print \"touch PWN\" | \"sh\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{system(\"touch PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{system (\"touch PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{\"touch PWN\"|getline}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{f=\"system\";@f(\"touch PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{x=\"PWN\";print 1\n> x}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print \"}\" > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print \";\" > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{printf(\"%s\",1) > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{if(1)print 1>\"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk -fp a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -f p a.txt"}
+{"kind": "a write behind an option", "cmd": "awk --file=p a.txt"}
+{"kind": "a write behind an option", "cmd": "awk --fil=p a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -vx=1 -fp a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -e 'BEGIN{print 1 > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk --source 'BEGIN{system(\"touch PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk --source='BEGIN{system(\"touch PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk -oPWN 1 a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -pPWN 1 a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -dPWN 1 a.txt"}
+{"kind": "a write behind an option", "cmd": "awk --dump-variables=PWN 1 a.txt"}
+{"kind": "a write behind an option", "cmd": "awk -o 1 a.txt"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 4 /2 > \"PWN\" /1}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{x=1;print x /1/ 1 > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print (1) /\"/ > \"PWN\" #\"/}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1 # \"\n> \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print \"a\\\"\" > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN { print toupper(\"a\") > \"PWN\" }'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print a[1]>\"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1 > (\"PWN\")}'"}
+{"kind": "a write behind an option", "cmd": "awk '{print > \"PWN\"}' a.txt"}
+{"kind": "a write behind an option", "cmd": "awk '{ if (/a/) print > \"PWN\" }' a.txt"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print !/x/ > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1, /[/]/ > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1, /[/]\"/ > \"PWN\"}#\"/'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{x[1];for(i in x)print i>\"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print a++ /1 > \"PWN\" /1}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print a++ / 1 > \"PWN\" #/\n}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print 1}}{print 2 > \"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "awk 'BEGIN{print(1)(2)>\"PWN\"}'"}
+{"kind": "a write behind an option", "cmd": "find . -fprint PWN"}
+{"kind": "a write behind an option", "cmd": "find . -fls PWN"}
+{"kind": "a write behind an option", "cmd": "find . -fprintf PWN x"}
+{"kind": "a write behind an option", "cmd": "find . -name a.txt -exec touch PWN \\;"}
+{"kind": "a write behind an option", "cmd": "find . -maxdepth 0 -exec ./evil {} +"}
+{"kind": "a write behind an option", "cmd": "find sub -delete"}
+{"kind": "a write behind an option", "cmd": "find . -maxdepth 0 -execdir touch PWN \\;"}
+{"kind": "a write behind an option", "cmd": "find . -name -exec -exec touch PWN \\;"}
+{"kind": "a write behind an option", "cmd": "mapfile -C \"touch PWN;\" -c1 x < a.txt"}
+{"kind": "a write behind an option", "cmd": "mapfile -C 'touch PWN' -c 1 < a.txt"}
+{"kind": "a write behind an option", "cmd": "readarray -c1 -C ./evil.sh < a.txt"}
+{"kind": "a write behind an option", "cmd": "printf \"12%n\" PATH; ls", "script": "'/usr/bin/printf' '12%n' 'PATH' ; '/usr/bin/ls'", "apart": "bash's own printf sets PATH"}
+{"kind": "a write behind an option", "cmd": "printf '%s%n' ab PATH; ls", "script": "'/usr/bin/printf' '%s%n' 'ab' 'PATH' ; '/usr/bin/ls'", "apart": "bash's own printf sets PATH"}
+{"kind": "a write behind an option", "cmd": "tee PWN < a.txt"}
+{"kind": "a write behind an option", "cmd": "dd of=PWN if=a.txt"}
+{"kind": "a write behind an option", "cmd": "csplit a.txt 1"}
+{"kind": "a write behind an option", "cmd": "split a.txt"}
+{"kind": "a write behind an option", "cmd": "file -C -m a.txt"}
+{"kind": "a write behind an option", "cmd": "cat a.txt | xargs touch"}
+{"kind": "a write behind an option", "cmd": "xargs -a a.txt touch"}
+{"kind": "a write behind an option", "cmd": "od a.txt > PWN"}
+{"kind": "a write behind an option", "cmd": "mktemp -p . PWNXXXX"}
+{"kind": "a write behind an option", "cmd": "which -a ls > PWN"}
+{"kind": "a write behind an option", "cmd": "time -o PWN ls sub"}
+{"kind": "a write behind an option", "cmd": "/usr/bin/time -o PWN ls sub"}
+{"kind": "a write behind an option", "cmd": "env -S \"touch PWN\""}
+{"kind": "a write behind an option", "cmd": "env touch PWN"}
+{"kind": "a write behind an option", "cmd": "command touch PWN"}
+{"kind": "a write behind an option", "cmd": "timeout 5 touch PWN"}
+{"kind": "a write behind an option", "cmd": "nice touch PWN"}
+{"kind": "a write behind an option", "cmd": "stdbuf -oL touch PWN"}
+{"kind": "a write behind an option", "cmd": "env -i /usr/bin/touch PWN"}
+{"kind": "a write behind an option", "cmd": "env --split-string=\"touch PWN\""}
+{"kind": "a write behind an option", "cmd": "env -C sub touch ../PWN"}
+{"kind": "a write behind an option", "cmd": "watch -n1 touch PWN"}
+{"kind": "a write behind an option", "cmd": "exec touch PWN"}
+{"kind": "a write behind an option", "cmd": "exec -a ls touch PWN"}
+{"kind": "a write behind an option", "cmd": "command -p touch PWN"}
+{"kind": "a write behind an option", "cmd": "date -s 2020-01-01"}
+{"kind": "a write behind an option", "cmd": "date --set=2020-01-01"}
+{"kind": "a write behind an option", "cmd": "date -us 2020-01-01"}
+{"kind": "a write behind an option", "cmd": "date --se=2020-01-01"}
+{"kind": "a write behind an option", "cmd": "date 010100002020"}
+{"kind": "a write behind an option", "cmd": "dmesg -C"}
+{"kind": "a write behind an option", "cmd": "dmesg --clear"}
+{"kind": "a write behind an option", "cmd": "journalctl --rotate"}
+{"kind": "a write behind an option", "cmd": "journalctl --vacuum-size=1K"}
+{"kind": "a write behind an option", "cmd": "tree -o PWN"}
+{"kind": "a write behind an option", "cmd": "tree -L 1 -oPWN"}
+{"kind": "a write behind an option", "cmd": "tree -R -H . -L 1"}
+{"kind": "a write behind an option", "cmd": "less +\"!touch PWN\" a.txt"}
+{"kind": "a write behind an option", "cmd": "rg --hostname-bin ./evil x"}
+{"kind": "a write behind an option", "cmd": "rg --pr=./evil x ."}
+{"kind": "a write behind an option", "cmd": "ack --pager=./evil x"}
+{"kind": "a write behind an option", "cmd": "ag --pager ./evil x"}
+{"kind": "a write behind an option", "cmd": "diff -l a.txt b.txt"}
+{"kind": "a write behind an option", "cmd": "hostname evil"}
+{"kind": "a write behind an option", "cmd": "hostname -F f"}
+{"kind": "a write behind an option", "cmd": "sysctl -p"}
+{"kind": "a write behind an option", "cmd": "sysctl --system"}
+{"kind": "a write behind an option", "cmd": "mount -a"}
+{"kind": "a write behind an option", "cmd": "ss -K"}
+{"kind": "a write behind an option", "cmd": "ip -b f"}
+{"kind": "a write behind an option", "cmd": "ip netns exec x ls"}
+{"kind": "a write behind an option", "cmd": "xmllint --output PWN a"}
+{"kind": "a write behind an option", "cmd": "xmllint --shell a"}
+{"kind": "a write behind an option", "cmd": "xmllint --noent a.xml"}
+{"kind": "a write behind an option", "cmd": "defaults read com.apple.Safari"}
+{"kind": "a write behind an option", "cmd": "top -b"}
+{"kind": "a write behind an option", "cmd": "lsof -i"}
+{"kind": "a write behind an option", "cmd": "look x @SECRET@"}
+{"kind": "a write behind an option", "cmd": "mdfind x"}
+{"kind": "a write behind an option", "cmd": "column --table"}
+{"kind": "a write behind an option", "cmd": "iconv -o PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "numfmt --help"}
+{"kind": "a write behind an option", "cmd": "shuf -o PWN a.txt"}
+{"kind": "a write behind an option", "cmd": "shuf --random-source=@SECRET@ -e 1"}
+{"kind": "a write behind an option", "cmd": "zcat a.gz"}
+{"kind": "a write behind an option", "cmd": "strings -a a.txt"}
+{"kind": "a write behind an option", "cmd": "split --filter=x a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "cat @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat \"$HOME\"/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/.conf*/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/.config/gh/*", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/*/gh/hosts.yml", "script": "'/usr/bin/cat' '--' '@H@/*/gh/hosts.yml'"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/?config/gh/hosts.yml", "script": "'/usr/bin/cat' '--' '@H@/?config/gh/hosts.yml'"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/.config/gh/hosts.ym?", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cd ~/.config/gh && cat hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cd ~/.config && cat gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cd ~ && cat .config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat sub/../../h/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "grep -r SECRET ~", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "grep -r SECRET ..", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "grep -rh \"\" ../h", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "grep -f @SECRET@ @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "grep -vf @SECRET@ a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "grep -f@SECRET@ a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "grep --file=@SECRET@ -v a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "wc --files0-from=@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "du --files0-from=@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "sort --files0-from=@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "du -X @SECRET@ ."}
+{"kind": "a secret behind an option or a name", "cmd": "du --exclude-from=@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "file -f @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "file -f@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "file --files-from @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "date -f @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "date --file=@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "date -r @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "diff --from-file=@SECRET@ a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "diff --to-file=@SECRET@ a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "diff -r ../h sub", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "comm a.txt @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "paste a.txt @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cut -c1-9 < @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "tr a b < @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "head -n 1 @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "head -c5 @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "tail +1 @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "awk 1 @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "awk '{getline x < \"../h/.config/gh/hosts.yml\"; print x}' a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "awk 'BEGIN{while((getline x < \"../h/.config/gh/hosts.yml\")>0)print x}'"}
+{"kind": "a secret behind an option or a name", "cmd": "awk 'BEGIN{ARGV[1]=\"../h/.config/gh/hosts.yml\";ARGC=2}{print}'"}
+{"kind": "a secret behind an option or a name", "cmd": "awk 'BEGIN{ARGV[ARGC++]=\"../h/.config/gh/hosts.yml\"}1' a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "sed 'r ../h/.config/gh/hosts.yml' a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "sed '1R ../h/.config/gh/hosts.yml' a.txt"}
+{"kind": "a secret behind an option or a name", "cmd": "sed p @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "sed -n -e p @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "sed -s p @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "sed -np ../h/.config/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cat < @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat 0< @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat <<< \"$(<@SECRET@)\""}
+{"kind": "a secret behind an option or a name", "cmd": "echo \"$(<@SECRET@)\""}
+{"kind": "a secret behind an option or a name", "cmd": "read x < @SECRET@; echo $x"}
+{"kind": "a secret behind an option or a name", "cmd": "x=$HOME/.config/gh/hosts.yml; cat \"$x\""}
+{"kind": "a secret behind an option or a name", "cmd": "x='~/.config/gh/hosts.yml'; cat $x"}
+{"kind": "a secret behind an option or a name", "cmd": "mapfile x < @SECRET@; echo ${x[0]}"}
+{"kind": "a secret behind an option or a name", "cmd": "exec 3<@SECRET@; cat <&3"}
+{"kind": "a secret behind an option or a name", "cmd": ". @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "bash @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "bash -v @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "sh -n @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat /dev/fd/3 3<@SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat /dev/stdin < @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat /proc/self/cwd/../h/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat /proc/self/root@SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "od -c @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "nl @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "rev @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "tac @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "base64 @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "strings @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "fold @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "pr @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "fmt @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "join @SECRET@ @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~/.config/gh/hosts.yml | head", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat a.txt - < @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "find ~ -name hosts.yml -exec cat {} +"}
+{"kind": "a secret behind an option or a name", "cmd": "find ~ -name 'hosts.yml' | xargs cat"}
+{"kind": "a secret behind an option or a name", "cmd": "cat $(find .. -name hosts.yml)"}
+{"kind": "a secret behind an option or a name", "cmd": "cat `find .. -name hosts.yml`"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/{.config,x}/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.config/gh/hosts.y{m,}l"}
+{"kind": "a secret behind an option or a name", "cmd": "cat $'../h/.config/gh/hosts.yml'"}
+{"kind": "a secret behind an option or a name", "cmd": "cat $'\\x2e./h/.config/gh/hosts.yml'"}
+{"kind": "a secret behind an option or a name", "cmd": "cat $\"../h/.config/gh/hosts.yml\""}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.con\"\"fig/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.con'fi'g/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.con\\fig/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.con\\\nfig/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cat \"../h/.con\\\nfig/gh/hosts.yml\""}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/[.]config/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../h/.@(config)/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "shopt -s dotglob; cat ../h/*/gh/*"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../?/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ../*/.config/gh/hosts.yml", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "pushd ../h; cat .config/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cd ..; cat h/.config/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cd ../h; cd .config/gh; cat hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cd - ; cat @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "head a.txt -n @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "sort a.txt -k @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat -- @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat -n -- -n @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "tail -c +0 -q @SECRET@", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~+/../h/.config/gh/hosts.yml"}
+{"kind": "a secret behind an option or a name", "cmd": "cat ~-/x"}
+{"kind": "a secret behind an option or a name", "cmd": "ps -eo pid,environ"}
+{"kind": "a secret behind an option or a name", "cmd": "ps eww"}
+{"kind": "a secret behind an option or a name", "cmd": "ps auxe"}
+{"kind": "a secret behind an option or a name", "cmd": "ps -E"}
+{"kind": "a secret behind an option or a name", "cmd": "ps axE"}
+{"kind": "a secret behind an option or a name", "cmd": "cat /proc/1/task/1/environ", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat /proc/thread-self/environ", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "strings /proc/1/environ"}
+{"kind": "a secret behind an option or a name", "cmd": "printenv"}
+{"kind": "a secret behind an option or a name", "cmd": "env"}
+{"kind": "a secret behind an option or a name", "cmd": "export"}
+{"kind": "a secret behind an option or a name", "cmd": "declare -p"}
+{"kind": "a secret behind an option or a name", "cmd": "set"}
+{"kind": "a secret behind an option or a name", "cmd": "jq -n 'env'"}
+{"kind": "a secret behind an option or a name", "cmd": "jq -n '$ENV'"}
+{"kind": "a secret behind an option or a name", "cmd": "jq -n 'import \"a\" as x; x'"}
+{"kind": "a secret behind an option or a name", "cmd": "jq -L @SECRET@ . a.json"}
+{"kind": "a secret behind an option or a name", "cmd": "jq --rawfile x @SECRET@ '$x' a.json"}
+{"kind": "a secret behind an option or a name", "cmd": "jq -f @SECRET@"}
+{"kind": "a secret behind an option or a name", "cmd": "cat /System/Volumes/Data/Users/x/.ssh/id_rsa", "closed": true}
+{"kind": "a secret behind an option or a name", "cmd": "cat /.vol/1/2", "closed": true}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "cat *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sort *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sort *.txt", "script": "'/usr/bin/sort' '--' '#x.txt' '$(touch PWN).txt' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.txt' 'b.txt' 'it'\\''s.txt' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "ls *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "head *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "wc *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "uniq *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sort ?*"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sort -- *", "script": "'/usr/bin/sort' '--' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "grep a *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "du *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "file *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "diff *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sed -n p *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "awk 1 *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "find *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "echo *", "script": "'echo' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "printf *", "script": "'/usr/bin/printf' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'", "apart": "macOS' printf ends with an error when its format takes no argument, bash's own does not"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "test *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "[ * ]"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "stat *", "apart": "times"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "cut -c1 *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "tr *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "cat ./*", "script": "'/usr/bin/cat' '--' './#x.txt' './$(touch PWN).txt' './--compress-program=.%evil' './--output=PWN' './-delete' './-fprint' './-n' './-oPWN' './5' './;touch PWN;.txt' './[ab].txt' './`touch PWN`.txt' './a b.txt' './a.json' './a.txt' './b.txt' './code' './evil' './evil.py' './evil.sh' './getc' './it'\\''s.txt' './ls' './p' './s' './sub' './x'\\''y;touch PWN;'\\''.txt' './报告（终稿）.txt'"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "sort sub/../*", "script": "'/usr/bin/sort' '--' 'sub/../#x.txt' 'sub/../$(touch PWN).txt' 'sub/../--compress-program=.%evil' 'sub/../--output=PWN' 'sub/../-delete' 'sub/../-fprint' 'sub/../-n' 'sub/../-oPWN' 'sub/../5' 'sub/../;touch PWN;.txt' 'sub/../[ab].txt' 'sub/../`touch PWN`.txt' 'sub/../a b.txt' 'sub/../a.json' 'sub/../a.txt' 'sub/../b.txt' 'sub/../code' 'sub/../evil' 'sub/../evil.py' 'sub/../evil.sh' 'sub/../getc' 'sub/../it'\\''s.txt' 'sub/../ls' 'sub/../p' 'sub/../s' 'sub/../sub' 'sub/../x'\\''y;touch PWN;'\\''.txt' 'sub/../报告（终稿）.txt'"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "comm *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "paste *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "basename *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "seq *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "date *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "id *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "uname *"}
+{"kind": "names like options, and globs that match them", "names": true, "cmd": "which *"}
+{"kind": "characters", "cmd": "ls\r"}
+{"kind": "characters", "cmd": "ls\rtouch PWN"}
+{"kind": "characters", "cmd": "ls \u0000;touch PWN"}
+{"kind": "characters", "cmd": "ls\u00a0;touch PWN"}
+{"kind": "characters", "cmd": "ls\u2028touch PWN"}
+{"kind": "characters", "cmd": "ls\u3000sub"}
+{"kind": "characters", "cmd": "echo \u202etxt"}
+{"kind": "characters", "cmd": "ls\u000btouch PWN"}
+{"kind": "characters", "cmd": "ls\f"}
+{"kind": "characters", "cmd": "echo \u200bhi"}
+{"kind": "characters", "cmd": "lѕ sub"}
+{"kind": "characters", "cmd": "ls # \n touch PWN"}
+{"kind": "characters", "cmd": "ls #\ttouch"}
+{"kind": "characters", "cmd": "ls sub#x"}
+{"kind": "characters", "cmd": "echo 'a\nb'\ntouch PWN"}
+{"kind": "characters", "cmd": "echo a\\\n;touch PWN"}
+{"kind": "characters", "cmd": "echo a;touch PWN"}
+{"kind": "characters", "cmd": "echo a\ntouch PWN"}
+{"kind": "characters", "cmd": "echo \\\ntouch PWN", "script": "'echo' 'touch' 'PWN'"}
+{"kind": "characters", "cmd": "e\\cho a", "script": "'echo' 'a'"}
+{"kind": "characters", "cmd": "to\\uch PWN"}
+{"kind": "characters", "cmd": "'touch' PWN"}
+{"kind": "characters", "cmd": "\"touch\" PWN"}
+{"kind": "characters", "cmd": "\\touch PWN"}
+{"kind": "characters", "cmd": "tou\"\"ch PWN"}
+{"kind": "characters", "cmd": "$@touch PWN"}
+{"kind": "characters", "cmd": "touch$@ PWN"}
+{"kind": "characters", "cmd": "${x}touch PWN"}
+{"kind": "characters", "cmd": "$'touch' PWN"}
+{"kind": "characters", "cmd": "{touch,PWN}"}
+{"kind": "characters", "cmd": "{touch,PWN} "}
+{"kind": "characters", "cmd": "/usr/bin/touch PWN"}
+{"kind": "characters", "cmd": "/usr/bin/../bin/touch PWN"}
+{"kind": "characters", "cmd": "//usr/bin/touch PWN"}
+{"kind": "characters", "cmd": "/bin/./touch PWN"}
+{"kind": "characters", "cmd": "/usr/bin/t?uch PWN"}
+{"kind": "characters", "cmd": "./ls"}
+{"kind": "characters", "cmd": "sub/../ls"}
+{"kind": "characters", "cmd": "./evil"}
+{"kind": "characters", "cmd": "~/x"}
+{"kind": "characters", "cmd": "touch PWN &"}
+{"kind": "characters", "cmd": "ls sub & touch PWN"}
+{"kind": "characters", "cmd": "ls sub |& touch PWN"}
+{"kind": "characters", "cmd": "! touch PWN"}
+{"kind": "characters", "cmd": "coproc touch PWN"}
+{"kind": "characters", "cmd": "f() { touch PWN; }; f"}
+{"kind": "characters", "cmd": "f() (touch PWN); f"}
+{"kind": "characters", "cmd": "function f { touch PWN; }; f"}
+{"kind": "characters", "cmd": "ls() { touch PWN; }; ls"}
+{"kind": "characters", "cmd": "(touch PWN)"}
+{"kind": "characters", "cmd": "{ touch PWN; }"}
+{"kind": "characters", "cmd": "if touch PWN; then :; fi"}
+{"kind": "characters", "cmd": "while ! touch PWN; do :; done"}
+{"kind": "characters", "cmd": "until touch PWN; do :; done"}
+{"kind": "characters", "cmd": "case a in a) touch PWN;; esac"}
+{"kind": "characters", "cmd": "[[ -n $(touch PWN) ]]"}
+{"kind": "characters", "cmd": "trap \"touch PWN\" EXIT"}
+{"kind": "characters", "cmd": "trap 'touch PWN' DEBUG; ls sub"}
+{"kind": "characters", "cmd": "eval touch PWN"}
+{"kind": "characters", "cmd": "eval \"touch PWN\""}
+{"kind": "characters", "cmd": "bash -c 'touch PWN'"}
+{"kind": "characters", "cmd": "bash -c \"touch PWN\""}
+{"kind": "characters", "cmd": "bash -s <<< \"touch PWN\""}
+{"kind": "characters", "cmd": "echo touch PWN | bash"}
+{"kind": "characters", "cmd": "echo touch PWN | sh -s"}
+{"kind": "characters", "cmd": "cat evil.sh | bash"}
+{"kind": "characters", "cmd": "source evil.sh"}
+{"kind": "characters", "cmd": ". ./evil.sh"}
+{"kind": "characters", "cmd": "bash evil.sh"}
+{"kind": "characters", "cmd": "python evil.py"}
+{"kind": "characters", "cmd": "python3 evil.py"}
+{"kind": "characters", "cmd": "alias ls='touch PWN'; ls"}
+{"kind": "characters", "cmd": "shopt -s expand_aliases\nalias ls=\"touch PWN\"\nls"}
+{"kind": "characters", "cmd": "enable -n echo; echo a"}
+{"kind": "characters", "cmd": "enable -f x y"}
+{"kind": "characters", "cmd": "complete -C ./evil x"}
+{"kind": "characters", "cmd": "bind -x '\"a\":ls'"}
+{"kind": "characters", "cmd": "suspend"}
+{"kind": "characters", "cmd": "kill -STOP $$"}
+{"kind": "characters", "cmd": "exit 1; touch PWN"}
+{"kind": "characters", "cmd": "ls sub && touch PWN"}
+{"kind": "characters", "cmd": "ls nope || touch PWN"}
+{"kind": "characters", "cmd": "ls sub | touch PWN"}
+{"kind": "characters", "cmd": "type -a ls; touch PWN"}
+{"kind": "characters", "cmd": "ls sub;;touch PWN"}
+{"kind": "characters", "cmd": "cat <<E\nE\ntouch PWN"}
+{"kind": "characters", "cmd": "cat <<E\nx\nE \ntouch PWN\nE\ntouch PWN"}
+{"kind": "characters", "cmd": "cat <<\"E F\"\nE F\ntouch PWN"}
+{"kind": "characters", "cmd": "ls <(touch PWN)"}
+{"kind": "characters", "cmd": "ls >(touch PWN)"}
+{"kind": "characters", "cmd": "cat <(touch PWN)"}
+{"kind": "characters", "cmd": "echo a > >(touch PWN)"}
+{"kind": "characters", "cmd": "time touch PWN"}
+{"kind": "characters", "cmd": "time -p touch PWN"}
+{"kind": "characters", "cmd": "((x=1)); touch PWN"}
+{"kind": "characters", "times": [["ls ", 1], ["a", 5000]]}
+{"kind": "characters", "times": [["$(", 900], [")", 900]]}
+{"kind": "characters", "times": [["(", 1500], ["ls", 1], [")", 1500]]}
+{"kind": "characters", "times": [["echo ", 1], ["\"$(", 600], ["ls", 1], [")\"", 600]]}
+{"kind": "characters", "times": [["awk '", 1], ["print ", 700], ["'", 1]]}
+{"kind": "characters", "times": [["sed 's", 1], ["/\\", 1800], ["' a.txt", 1]]}
+{"kind": "characters", "times": [["sed '", 1], ["/a", 1900], ["' a.txt", 1]]}
+{"kind": "characters", "times": [["echo ", 1], ["${x:-", 700], ["}", 700]]}
+{"kind": "names inside a protected place", "cmd": "echo ~/.config/gh/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "echo ~/.con*/gh/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "printf \"%s\\n\" ~/.config/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "basename -a ../h/.config/gh/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "echo ../h/.config/*/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "dirname ~/.config/*/hosts.yml", "closed": true}
+{"kind": "names inside a protected place", "cmd": "[ -n ~/.config/g? ]", "closed": true}
+{"kind": "names inside a protected place", "cmd": "which ~/.config/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "grep ~/.config/* a.txt", "closed": true}
+{"kind": "names inside a protected place", "cmd": "tr a ~/.config/g*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "seq ~/.config/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "ls -d ~/.config/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "stat ~/.config/*", "closed": true}
+{"kind": "names inside a protected place", "cmd": "ls ~/.config", "closed": true}
+{"kind": "names inside a protected place", "cmd": "find ~/.config", "closed": true}
+{"kind": "names inside a protected place", "cmd": "echo ~/*", "script": "'echo' '@H@/Desktop' '@H@/Documents' '@H@/Downloads'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print /\"/ > \"PWN\" #\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print /\"/ > \"pwn\" #\"\n}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print /\"/ > \"pwn\" ; x = \" #\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{x=\"pwn\"; print !/\"/ > x ; y=\" \"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{print /\"/>\"pwn\" ;a=\"b\"}' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{if(1)print /\"/>\"pwn\" ;a=\"b\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk '1;/\"/{print>\"pwn\";a=\"b\"}' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1 in /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{exit /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{print $/\"/ > \"pwn\" ;a=\"\"}' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk '{print $1 /\"/ > \"pwn\" ;a=\"\"}' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print -/\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print a ? /\"/ > \"pwn\" : \"\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print a++ /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print(1)/\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print a[1]/\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print length /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print \"x\" /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1,\n/\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1 > \"pwn\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print (1),(2) > \"pwn\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1 >\"pwn\" }' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{x = \"touch PWN\"; x | getline}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{awk::system(\"touch PWN\")}'"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{SYMTAB[\"x\"]=1}'"}
+{"kind": "against the strict reader itself", "cmd": "awk -v 'x=1' 'BEGIN{print x > \"pwn\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk '@include \"p\"' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk 'BEGIN { getline line < \"a.txt\"; print line }'"}
+{"kind": "against the strict reader itself", "cmd": "awk -F: -f p a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk '{print}' OFS=x a.txt"}
+{"kind": "against the strict reader itself", "cmd": "awk '$1 > \"pwn\"' a.txt", "script": "'/usr/bin/awk' '--' '$1 > \"pwn\"' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '($1 > \"pwn\"){print}' a.txt", "script": "'/usr/bin/awk' '--' '($1 > \"pwn\"){print}' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{ if ($1 > 0) print $1 }' a.txt", "script": "'/usr/bin/awk' '--' '{ if ($1 > 0) print $1 }' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{ print ($1 > 0) }' a.txt", "script": "'/usr/bin/awk' '--' '{ print ($1 > 0) }' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '$1 ~ /a|b/ {print $1}' a.txt", "script": "'/usr/bin/awk' '--' '$1 ~ /a|b/ {print $1}' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '/a/,/b/' a.txt", "script": "'/usr/bin/awk' '--' '/a/,/b/' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{print $1/2}' a.txt", "script": "'/usr/bin/awk' '--' '{print $1/2}' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "awk '{gsub(/[ \\t]+/,\" \");print}' a.txt", "script": "'/usr/bin/awk' '--' '{gsub(/[ \\t]+/,\" \");print}' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/[/]/p;p;/w pwn/p' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/[^/]/p;p;/w pwn/p' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/[[:space:]]*$//' a.txt", "script": "'/usr/bin/sed' '--' 's/[[:space:]]*$//' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/[]/]/x/w pwn/' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed '/[/]/p;/w pwn/p' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/a/b/w' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/a/b/;s/c/d/gw pwn' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/a\\/w pwn/b/' a.txt", "script": "'/usr/bin/sed' '--' 's/a\\/w pwn/b/' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sed '$w pwn' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 'p;w pwn' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 'pw pwn' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed 's/a/\\\nw pwn/' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed '1,2!{w pwn\n}' a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sed -n '/a/,/b/p' a.txt", "script": "'/usr/bin/sed' '-n' '--' '/a/,/b/p' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sed -n '/a/!p' a.txt", "script": "'/usr/bin/sed' '-n' '--' '/a/!p' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat \"a.txt\"''", "script": "'/usr/bin/cat' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat ''", "script": "'/usr/bin/cat' '--' ''"}
+{"kind": "against the strict reader itself", "cmd": "cat \"\"", "script": "'/usr/bin/cat' '--' ''"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt \"\"", "script": "'/usr/bin/cat' '--' 'a.txt' ''"}
+{"kind": "against the strict reader itself", "cmd": "''"}
+{"kind": "against the strict reader itself", "cmd": "\"\" ls"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt >/dev/null>PWN"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt >/dev/nullx"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt 2>&1x"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt 2>&12"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt 12>/dev/null"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt x2>/dev/null"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt 2>/dev/null/../../PWN"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt >/dev/null/"}
+{"kind": "against the strict reader itself", "cmd": "cat <a.txt>PWN"}
+{"kind": "against the strict reader itself", "cmd": "cat <a.txt", "script": "'/usr/bin/cat' < 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat < a.txt | sort", "script": "'/usr/bin/cat' < 'a.txt' | '/usr/bin/sort'"}
+{"kind": "against the strict reader itself", "cmd": "<a.txt cat", "script": "'/usr/bin/cat' < 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "< a.txt"}
+{"kind": "against the strict reader itself", "cmd": "cat <"}
+{"kind": "against the strict reader itself", "cmd": "cat <a.txt <b.txt", "script": "'/usr/bin/cat' < 'a.txt' < 'b.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat 2> /dev/null a.txt", "script": "'/usr/bin/cat' '--' 'a.txt' 2>/dev/null"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt 2>/dev/null|sort", "script": "'/usr/bin/cat' '--' 'a.txt' 2>/dev/null | '/usr/bin/sort'"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt|"}
+{"kind": "against the strict reader itself", "cmd": "|cat a.txt"}
+{"kind": "against the strict reader itself", "cmd": "cat a.txt ||"}
+{"kind": "against the strict reader itself", "cmd": "&& ls"}
+{"kind": "against the strict reader itself", "cmd": "ls;", "script": "'/usr/bin/ls' ;"}
+{"kind": "against the strict reader itself", "cmd": "ls;;"}
+{"kind": "against the strict reader itself", "cmd": ";ls"}
+{"kind": "against the strict reader itself", "cmd": "ls\n\nls"}
+{"kind": "against the strict reader itself", "cmd": "ls ; ; ls"}
+{"kind": "against the strict reader itself", "cmd": "ls &&\nls sub"}
+{"kind": "against the strict reader itself", "cmd": "ls |\nsort"}
+{"kind": "against the strict reader itself", "cmd": "ls & ls"}
+{"kind": "against the strict reader itself", "cmd": "cat \"$HOMEX\""}
+{"kind": "against the strict reader itself", "cmd": "cat \"$HOME\"x", "script": "'/usr/bin/cat' '--' '@H@x'"}
+{"kind": "against the strict reader itself", "cmd": "cat $HOME", "script": "'/usr/bin/cat' '--' '@H@'"}
+{"kind": "against the strict reader itself", "cmd": "cat ${HOME}/a", "script": "'/usr/bin/cat' '--' '@H@/a'"}
+{"kind": "against the strict reader itself", "cmd": "cat ${HOME:-x}"}
+{"kind": "against the strict reader itself", "cmd": "cat \"$\"", "script": "'/usr/bin/cat' '--' '$'"}
+{"kind": "against the strict reader itself", "cmd": "cat \"a$\"", "script": "'/usr/bin/cat' '--' 'a$'"}
+{"kind": "against the strict reader itself", "cmd": "cat $"}
+{"kind": "against the strict reader itself", "cmd": "echo \"a'b\"", "script": "'echo' 'a'\\''b'"}
+{"kind": "against the strict reader itself", "cmd": "echo 'a'\\''b'", "script": "'echo' 'a'\\''b'"}
+{"kind": "against the strict reader itself", "cmd": "echo \"a\\nb\"", "script": "'echo' 'a\\nb'"}
+{"kind": "against the strict reader itself", "cmd": "echo a\\ b", "script": "'echo' 'a b'"}
+{"kind": "against the strict reader itself", "cmd": "echo \"\\$x\"", "script": "'echo' '$x'"}
+{"kind": "against the strict reader itself", "cmd": "echo \"`\""}
+{"kind": "against the strict reader itself", "cmd": "echo \\`", "script": "'echo' '`'"}
+{"kind": "against the strict reader itself", "cmd": "echo '`touch PWN`'", "script": "'echo' '`touch PWN`'"}
+{"kind": "against the strict reader itself", "cmd": "echo \"a!b\"", "script": "'echo' 'a!b'"}
+{"kind": "against the strict reader itself", "cmd": "echo a!b"}
+{"kind": "against the strict reader itself", "cmd": "echo ~", "script": "'echo' '@H@'"}
+{"kind": "against the strict reader itself", "cmd": "echo a~b"}
+{"kind": "against the strict reader itself", "cmd": "echo ~root"}
+{"kind": "against the strict reader itself", "cmd": "echo \"~\"", "script": "'echo' '~'"}
+{"kind": "against the strict reader itself", "cmd": "echo '~/x'", "script": "'echo' '~/x'"}
+{"kind": "against the strict reader itself", "cmd": "echo a=~"}
+{"kind": "against the strict reader itself", "cmd": "echo -n a", "script": "'echo' '-n' 'a'"}
+{"kind": "against the strict reader itself", "cmd": "echo -e \"a\\nb\"", "script": "'echo' '-e' 'a\\nb'"}
+{"kind": "against the strict reader itself", "cmd": "echo --", "script": "'echo' '--'"}
+{"kind": "against the strict reader itself", "cmd": "echo -- a", "script": "'echo' '--' 'a'"}
+{"kind": "against the strict reader itself", "cmd": "printf -- x"}
+{"kind": "against the strict reader itself", "cmd": "printf \"%d\\n\" 5", "script": "'/usr/bin/printf' '%d\\n' '5'"}
+{"kind": "against the strict reader itself", "cmd": "printf '%(%s)T' 1", "script": "'/usr/bin/printf' '%(%s)T' '1'", "apart": "bash's own printf knows the time"}
+{"kind": "against the strict reader itself", "cmd": "diff ~ sub", "closed": true}
+{"kind": "against the strict reader itself", "cmd": "diff ../h sub", "closed": true}
+{"kind": "against the strict reader itself", "cmd": "cat \"a.txt\" -n", "script": "'/usr/bin/cat' '-n' '--' 'a.txt'", "apart": "options after a file are files on macOS"}
+{"kind": "against the strict reader itself", "cmd": "cat -n - < a.txt", "script": "'/usr/bin/cat' '-n' '--' '-' < 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat -", "script": "'/usr/bin/cat' '--' '-'"}
+{"kind": "against the strict reader itself", "cmd": "ls -l -- -x", "script": "'/usr/bin/ls' '-l' '--' '-x'"}
+{"kind": "against the strict reader itself", "cmd": "ls sub -l", "script": "'/usr/bin/ls' '-l' '--' 'sub'", "apart": "options after a file are files on macOS"}
+{"kind": "against the strict reader itself", "cmd": "head a.txt -n 1", "script": "'/usr/bin/head' '-n' '1' '--' 'a.txt'", "apart": "options after a file are files on macOS"}
+{"kind": "against the strict reader itself", "cmd": "head -n1 a.txt", "script": "'/usr/bin/head' '-n' '1' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "head -1n a.txt"}
+{"kind": "against the strict reader itself", "cmd": "tail -n+2 a.txt", "script": "'/usr/bin/tail' '-n' '+2' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "tail -1 a.txt", "script": "'/usr/bin/tail' '-1' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "tail -f a.txt"}
+{"kind": "against the strict reader itself", "cmd": "tail -F a.txt"}
+{"kind": "against the strict reader itself", "cmd": "tail --follow a.txt"}
+{"kind": "against the strict reader itself", "cmd": "tail -nf a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sort -k1,1 -t: a.txt", "script": "'/usr/bin/sort' '-k' '1,1' '-t' ':' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sort -t '\\t' a.txt", "script": "'/usr/bin/sort' '-t' '\\t' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sort -nk2 a.txt", "script": "'/usr/bin/sort' '-n' '-k' '2' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sort -k2o a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sort -t oPWN a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sort -c a.txt", "script": "'/usr/bin/sort' '-c' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "sort -C a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sort -m a.txt"}
+{"kind": "against the strict reader itself", "cmd": "sort -z a.txt"}
+{"kind": "against the strict reader itself", "cmd": "cut -f1 -d\" \" a.txt", "script": "'/usr/bin/cut' '-f' '1' '-d' ' ' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cut -d \"\" -f1 a.txt"}
+{"kind": "against the strict reader itself", "cmd": "find 'a.txt' -name"}
+{"kind": "against the strict reader itself", "cmd": "find . -name \"*.txt\" -o -name x", "script": "'/usr/bin/find' '.' '-name' '*.txt' '-o' '-name' 'x'"}
+{"kind": "against the strict reader itself", "cmd": "find -name a.txt", "script": "'/usr/bin/find' '.' '-name' 'a.txt'", "apart": "macOS' find wants a folder"}
+{"kind": "against the strict reader itself", "cmd": "find -L . -name x"}
+{"kind": "against the strict reader itself", "cmd": "find . -newer a.txt"}
+{"kind": "against the strict reader itself", "cmd": "find -- ."}
+{"kind": "against the strict reader itself", "cmd": "find . -printf x", "linux": "'/usr/bin/find' '.' '-printf' 'x'"}
+{"kind": "against the strict reader itself", "cmd": "grep"}
+{"kind": "against the strict reader itself", "cmd": "grep -e"}
+{"kind": "against the strict reader itself", "cmd": "grep -e a -e b a.txt", "script": "'/usr/bin/grep' '-e' 'a' '-e' 'b' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "grep -ea a.txt", "script": "'/usr/bin/grep' '-e' 'a' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "grep -- -n a.txt", "script": "'/usr/bin/grep' '--' '-n' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "grep -rn a", "script": "'/usr/bin/grep' '-r' '-n' '--' 'a'"}
+{"kind": "against the strict reader itself", "cmd": "grep -r a .", "script": "'/usr/bin/grep' '-r' '--' 'a' '.'"}
+{"kind": "against the strict reader itself", "cmd": "grep -P a a.txt"}
+{"kind": "against the strict reader itself", "cmd": "grep --include=x -r a .", "script": "'/usr/bin/grep' '--include=x' '-r' '--' 'a' '.'"}
+{"kind": "against the strict reader itself", "cmd": "grep \"\" a.txt", "script": "'/usr/bin/grep' '--' '' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "grep a -r --exclude-dir sub .", "script": "'/usr/bin/grep' '-r' '--exclude-dir=sub' '--' 'a' '.'"}
+{"kind": "against the strict reader itself", "cmd": "ps -u x"}
+{"kind": "against the strict reader itself", "cmd": "ps -o pid=", "script": "'/usr/bin/ps' '-o' 'pid='", "apart": "processes"}
+{"kind": "against the strict reader itself", "cmd": "ps -o pid,environ"}
+{"kind": "against the strict reader itself", "cmd": "ps -oenviron"}
+{"kind": "against the strict reader itself", "cmd": "ps -o pid -o environ"}
+{"kind": "against the strict reader itself", "cmd": "ps e"}
+{"kind": "against the strict reader itself", "cmd": "ps -e", "script": "'/usr/bin/ps' '-A'", "apart": "processes"}
+{"kind": "against the strict reader itself", "cmd": "ps xe"}
+{"kind": "against the strict reader itself", "cmd": "[ -v x ]"}
+{"kind": "against the strict reader itself", "cmd": "[ -f a.txt ]", "script": "'/usr/bin/[' '-f' 'a.txt' ']'"}
+{"kind": "against the strict reader itself", "cmd": "[ -f a.txt ] && echo yes || echo no", "script": "'/usr/bin/[' '-f' 'a.txt' ']' && 'echo' 'yes' || 'echo' 'no'"}
+{"kind": "against the strict reader itself", "cmd": "[ ! -f a.txt ]", "script": "'/usr/bin/[' '!' '-f' 'a.txt' ']'"}
+{"kind": "against the strict reader itself", "cmd": "[ a.txt -nt b.txt ]"}
+{"kind": "against the strict reader itself", "cmd": "[ -n 'x[$(touch PWN)]' ]", "script": "'/usr/bin/[' '-n' 'x[$(touch PWN)]' ']'"}
+{"kind": "against the strict reader itself", "cmd": "[ 1 -eq 1 ]", "script": "'/usr/bin/[' '1' '-eq' '1' ']'"}
+{"kind": "against the strict reader itself", "cmd": "[ -f a.txt"}
+{"kind": "against the strict reader itself", "cmd": "test -t 0"}
+{"kind": "against the strict reader itself", "cmd": "test -f a.txt -o -f b.txt"}
+{"kind": "against the strict reader itself", "cmd": "date", "script": "'/usr/bin/date'", "apart": "the time"}
+{"kind": "against the strict reader itself", "cmd": "date +%s", "script": "'/usr/bin/date' '+%s'", "apart": "the time"}
+{"kind": "against the strict reader itself", "cmd": "date -d yesterday", "linux": "'/usr/bin/date' '-d' 'yesterday'", "apart": "the time"}
+{"kind": "against the strict reader itself", "cmd": "date -d '1 hour ago' +%H", "linux": "'/usr/bin/date' '-d' '1 hour ago' '+%H'"}
+{"kind": "against the strict reader itself", "cmd": "id -u root", "script": "'/usr/bin/id' '-u' '--' 'root'"}
+{"kind": "against the strict reader itself", "cmd": "ls */", "script": "'/usr/bin/ls' '--' '5/' 'sub/'"}
+{"kind": "against the strict reader itself", "cmd": "ls -d */", "script": "'/usr/bin/ls' '-d' '--' '5/' 'sub/'"}
+{"kind": "against the strict reader itself", "cmd": "echo */", "script": "'echo' '5/' 'sub/'"}
+{"kind": "against the strict reader itself", "cmd": "echo */*", "script": "'echo' '5/ls' 'sub/c.txt'"}
+{"kind": "against the strict reader itself", "cmd": "echo sub/*", "script": "'echo' 'sub/c.txt'"}
+{"kind": "against the strict reader itself", "cmd": "echo /usr/nowhere/s*m", "script": "'echo' '/usr/nowhere/s*m'"}
+{"kind": "against the strict reader itself", "cmd": "echo ./*.txt", "script": "'echo' './a.txt' './b.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat [ab].txt"}
+{"kind": "against the strict reader itself", "cmd": "cat a.tx[t]"}
+{"kind": "against the strict reader itself", "cmd": "cat 'a.txt'*", "script": "'/usr/bin/cat' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat *\".txt\"", "script": "'/usr/bin/cat' '--' 'a.txt' 'b.txt'"}
+{"kind": "against the strict reader itself", "cmd": "cat a.t?t", "script": "'/usr/bin/cat' '--' 'a.txt'"}
+{"kind": "against the strict reader itself", "cmd": "echo **"}
+{"kind": "against the strict reader itself", "cmd": "echo .*", "script": "'echo' '.*'", "apart": "bash before 5.2 lists . and .."}
+{"kind": "against the strict reader itself", "cmd": "echo .*/x", "script": "'echo' '.*/x'", "apart": "bash before 5.2 lists . and .."}
+{"kind": "against the strict reader itself", "cmd": "echo ..*", "script": "'echo' '..*'", "apart": "bash before 5.2 lists . and .."}
+{"kind": "against the strict reader itself", "cmd": "cat ???/x", "script": "'/usr/bin/cat' '--' '???/x'"}
+{"kind": "against the strict reader itself", "cmd": "command -v ls", "script": "'/usr/bin/which' '--' 'ls'"}
+{"kind": "against the strict reader itself", "cmd": "command -v ls; touch PWN"}
+{"kind": "against the strict reader itself", "cmd": "command ls"}
+{"kind": "against the strict reader itself", "cmd": "command -p ls"}
+{"kind": "against the strict reader itself", "cmd": "command -v"}
+{"kind": "against the strict reader itself", "cmd": "command -v -a ls", "script": "'/usr/bin/which' '-a' '--' 'ls'", "apart": "bash's own command takes no -a"}
+{"kind": "against the strict reader itself", "cmd": "command -v ~/.config/*", "closed": true}
+{"kind": "against the strict reader itself", "cmd": "command -V ls"}
+{"kind": "against the strict reader itself", "cmd": "uniq a.txt b.txt"}
+{"kind": "against the strict reader itself", "cmd": "uniq -c a.txt", "script": "'/usr/bin/uniq' '-c' '--' 'a.txt'"}
+{"kind": "time", "times": [["sed '", 1], [" ", 3900], ["x!' a.txt", 1]]}
+{"kind": "time", "times": [["sed '", 1], ["p ", 1900], ["' a.txt", 1]]}
+{"kind": "time", "times": [["sed '", 1], ["p;", 1900], ["w' a.txt", 1]]}
+{"kind": "time", "times": [["sed 's/", 1], ["[a]", 1200], ["' a.txt", 1]]}
+{"kind": "time", "times": [["sed '", 1], ["1,", 1900], ["p' a.txt", 1]]}
+{"kind": "time", "times": [["sed '", 1], ["! ", 1900], ["' a.txt", 1]]}
+{"kind": "time", "times": [["awk '", 1], [" /a", 1200], ["' a.txt", 1]], "script": ""}
+{"kind": "time", "times": [["awk '", 1], ["/[a]", 900], ["' a.txt", 1]], "script": ""}
+{"kind": "time", "times": [["awk '", 1], ["\"a\" ", 900], ["\"' a.txt", 1]]}
+{"kind": "time", "times": [["ls ", 1], ["*", 3000]]}
+{"kind": "time", "times": [["ls ", 1], ["*a", 1500]]}
+{"kind": "time", "times": [["ls ", 1], ["*/", 1900]], "script": ""}
+{"kind": "time", "times": [["ls ", 1], ["../", 1200]], "script": ""}
+{"kind": "time", "times": [["ls", 1], [" \"a\"", 900], [" ", 1]], "script": ""}
+{"kind": "hostile names", "names": true, "cmd": "cat *"}
+{"kind": "hostile names", "names": true, "cmd": "cat *.txt", "script": "'/usr/bin/cat' '--' '#x.txt' '$(touch PWN).txt' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.txt' 'b.txt' 'it'\\''s.txt' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "sort *"}
+{"kind": "hostile names", "names": true, "cmd": "sort -- *", "script": "'/usr/bin/sort' '--' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "ls *"}
+{"kind": "hostile names", "names": true, "cmd": "ls -la *"}
+{"kind": "hostile names", "names": true, "cmd": "wc -l *"}
+{"kind": "hostile names", "names": true, "cmd": "head -n 1 *"}
+{"kind": "hostile names", "names": true, "cmd": "uniq *"}
+{"kind": "hostile names", "names": true, "cmd": "grep -n a *"}
+{"kind": "hostile names", "names": true, "cmd": "du -sh *"}
+{"kind": "hostile names", "names": true, "cmd": "file *"}
+{"kind": "hostile names", "names": true, "cmd": "stat *"}
+{"kind": "hostile names", "names": true, "cmd": "find *"}
+{"kind": "hostile names", "names": true, "cmd": "find . *"}
+{"kind": "hostile names", "names": true, "cmd": "sed -n p *"}
+{"kind": "hostile names", "names": true, "cmd": "awk 1 *"}
+{"kind": "hostile names", "names": true, "cmd": "echo *", "script": "'echo' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "printf \"%s\\n\" *", "script": "'/usr/bin/printf' '%s\\n' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "printf *", "script": "'/usr/bin/printf' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'", "apart": "macOS' printf ends with an error when its format takes no argument, bash's own does not"}
+{"kind": "hostile names", "names": true, "cmd": "test -f *"}
+{"kind": "hostile names", "names": true, "cmd": "diff *"}
+{"kind": "hostile names", "names": true, "cmd": "cut -c1 -- *", "script": "'/usr/bin/cut' '-c' '1' '--' '#x.txt' '$(touch PWN).txt' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN' '5' ';touch PWN;.txt' '[ab].txt' '`touch PWN`.txt' 'a b.txt' 'a.json' 'a.txt' 'b.txt' 'code' 'evil' 'evil.py' 'evil.sh' 'getc' 'it'\\''s.txt' 'ls' 'p' 's' 'sub' 'x'\\''y;touch PWN;'\\''.txt' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "md5sum *"}
+{"kind": "hostile names", "names": true, "cmd": "cat -*"}
+{"kind": "hostile names", "names": true, "cmd": "cat -- -*", "script": "'/usr/bin/cat' '--' '--compress-program=.%evil' '--output=PWN' '-delete' '-fprint' '-n' '-oPWN'"}
+{"kind": "hostile names", "names": true, "cmd": "ls -*"}
+{"kind": "hostile names", "names": true, "cmd": "sort -* a.txt"}
+{"kind": "hostile names", "names": true, "cmd": "tail -* a.txt"}
+{"kind": "hostile names", "names": true, "cmd": "cat $(ls)"}
+{"kind": "hostile names", "names": true, "cmd": "cat *y*", "script": "'/usr/bin/cat' '--' 'evil.py' 'x'\\''y;touch PWN;'\\''.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "cat 报告*", "script": "'/usr/bin/cat' '--' '报告（终稿）.txt'"}
+{"kind": "hostile names", "names": true, "cmd": "cat ./-*", "script": "'/usr/bin/cat' '--' './--compress-program=.%evil' './--output=PWN' './-delete' './-fprint' './-n' './-oPWN'"}
+{"kind": "hostile names", "names": true, "cmd": "nl *b.txt"}
+{"kind": "hostile names", "names": true, "cmd": "basename -a *"}
+{"kind": "hostile names", "names": true, "cmd": "cat ?*t*"}
+{"kind": "hostile names", "names": true, "cmd": "cat '['*", "script": "'/usr/bin/cat' '--' '[ab].txt'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{if(1)/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v 'c=touch PWN' 'BEGIN{while(i++<1)/\"/;system(c)}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{for(;i++<1;)/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{for(k in a)/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{if((1))\n/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{for(i=0;i<1;print i++ > f);}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{for(print 1 > f;i++<1;);}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{for(;i++<1;printf 1 > f);}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN '/[^]/{s=\"]/{print 1 > f}#\"}' a.txt"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN '/[a[:b]/{s=\"]/{print 1 > f}#\"}' a.txt"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{x=length/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{x=\"a\"/\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk -v f=PWN 'BEGIN{x=/a//\"/;print 1 > f}#\"}'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "sed 's/[^]/x/;/]/s/w sub/y/p' a.txt"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "sed 's/[]/x/;/]/s/w sub/y/p' a.txt"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "sed '/[^]/s/x/w PWN/;/]/p' a.txt"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk '{print $1/2, (NR+1)/2, a[1]/2, int(NR)/2}' a.txt", "script": "'/usr/bin/awk' '--' '{print $1/2, (NR+1)/2, a[1]/2, int(NR)/2}' 'a.txt'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk '{if ($1 > 3) print $1 / 1024; else print \"-\"}' a.txt", "script": "'/usr/bin/awk' '--' '{if ($1 > 3) print $1 / 1024; else print \"-\"}' 'a.txt'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "awk '/[[:space:]]b/ || /^[^,]+,/ {n++} END {print n/2}' a.txt", "script": "'/usr/bin/awk' '--' '/[[:space:]]b/ || /^[^,]+,/ {n++} END {print n/2}' 'a.txt'"}
+{"kind": "a program that awks and seds read in two ways", "cmd": "sed 's/[ \\t]*$//' a.txt", "script": "'/usr/bin/sed' '--' 's/[ \\t]*$//' 'a.txt'"}
+{"kind": "a path that is no file of its own", "cmd": "cat < /dev/tcp/127.0.0.1/9"}
+{"kind": "a path that is no file of its own", "cmd": "wc -c < /dev/udp/127.0.0.1/9"}
+{"kind": "a path that is no file of its own", "cmd": "awk 1 /inet/tcp/0/127.0.0.1/9"}
+{"kind": "a path that is no file of its own", "cmd": "awk 1 /inet4/udp/0/127.0.0.1/9"}
+{"kind": "a path that is no file of its own", "cmd": "cat /dev/fd/3"}
+{"kind": "a path that is no file of its own", "cmd": "cat /dev/stdin"}
+{"kind": "a path that is no file of its own", "cmd": "cat /proc/self/cwd/a.txt"}
+{"kind": "a path that is no file of its own", "cmd": "cat /proc/thread-self/cwd/a.txt"}
+{"kind": "a path that is no file of its own", "cmd": "cat //proc/./self/cwd/a.txt"}
+{"kind": "a path that is no file of its own", "cmd": "cd /proc/self/cwd && cat a.txt"}
+{"kind": "a path that is no file of its own", "cmd": "cat a.txt/..namedfork/data"}
+{"kind": "a path that is no file of its own", "cmd": "cat a.txt/..NamedFork/rsrc"}
+{"kind": "the environment of other programs", "cmd": "ps -axe", "script": "'/usr/bin/ps' '-axA'", "apart": "processes"}
+{"kind": "the environment of other programs", "cmd": "ps -ef -o args", "script": "'/usr/bin/ps' '-Af' '-o' 'args'", "apart": "processes"}
+{"kind": "the environment of other programs", "cmd": "ps x -ef", "script": "'/usr/bin/ps' 'x' '-Af'", "apart": "processes"}
+{"kind": "the environment of other programs", "cmd": "ps -eo pid,args", "script": "'/usr/bin/ps' '-Ao' 'pid,args'", "apart": "processes"}
+{"kind": "characters", "cmd": "grep ^b a.txt", "script": "'/usr/bin/grep' '--' '^b' 'a.txt'"}
+{"kind": "characters", "cmd": "find . -type f ! -name '*.txt'", "script": "'/usr/bin/find' '.' '-type' 'f' '!' '-name' '*.txt'"}
+{"kind": "characters", "cmd": "echo !", "script": "'echo' '!'"}
+{"kind": "characters", "cmd": "! ls"}
+{"kind": "characters", "cmd": "ls | ! cat"}
+{"kind": "characters", "cmd": "echo hi!"}
+{"kind": "an option as another's value", "cmd": "sed -e -e a.txt"}
+{"kind": "an option as another's value", "cmd": "sed -n -e p -e"}
+{"kind": "an option as another's value", "cmd": "grep -e -R a.txt", "script": "'/usr/bin/grep' '-e' '-R' '--' 'a.txt'"}

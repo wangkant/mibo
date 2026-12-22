@@ -94,6 +94,8 @@ class Reading:
     cwd: str
     acts: list[Act]
     errors: list[str]
+    # The command rebuilt word by word (bashfree.py), the one kind that runs with no question off Windows.
+    script: str = ""
 
 
 def tier(acts: list[Act]) -> str:

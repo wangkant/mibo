@@ -10,7 +10,9 @@ import sys
 from mibo.shell import office, scratch
 from mibo.shell.acts import CODE_SIGNS, NEVER_KINDS, Act, Reading
 from mibo.shell.grants import known_folders, norm
+from mibo.shell.paths import names_share
 from mibo.shell.read import Verdict
+from mibo.system.spelling import one_path
 from mibo.text import i18n
 
 _NAMES: dict = {}
@@ -63,11 +65,12 @@ def _known() -> dict:
 
 def folder_name(path: str, lang: str) -> str:
     """A folder as the person knows it: the interface's name for Downloads or for a chat's scratch folder (scratch.py),
-    else its own name."""
-    key = _known().get(norm(path))
+    else its own name. A share is named by its text alone."""
+    place = one_path(os.path.normpath(path)) if names_share(path) else norm(path)
+    key = _known().get(place)
     if key:
         return t(f"folders.{key}", lang)
-    if os.path.dirname(os.path.dirname(norm(path))) == norm(scratch.BASE):
+    if os.path.dirname(os.path.dirname(place)) == norm(scratch.BASE):
         return t("scratch", lang)
     return os.path.basename(path.rstrip("\\/")) or path
 
@@ -354,6 +357,14 @@ def file_doing(op: str, args: dict, lang: str, done: bool = False) -> str:
     return t(f"file.{op}.{form}", lang, name=name, text=quote(str(args.get("text") or ""), lang))
 
 
+def away_title(shares: list[str], op: str, args: dict, lang: str) -> str:
+    """The question's title before a call reaches another computer's share: each share, then what is done there."""
+    hosts = dict.fromkeys(re.split(r"[\\/]+", share.strip("\\/"))[0] for share in shares)
+    first = t("listSep", lang).join(t("acts.share.ing", lang, name=visible(host)) for host in hosts)
+    then = file_doing(op, args, lang)
+    return t("then", lang, first=first, next=then[:1].lower() + then[1:] if t("thenCase", lang) == "lower" else then)
+
+
 def move_said(moves: list[dict], copy: bool, lang: str) -> str:
     """The step's words for a move: Renamed “a.txt” to “b.txt”, Moved 3 items to “Pictures”, “Documents”."""
     first = moves[0]
@@ -362,6 +373,23 @@ def move_said(moves: list[dict], copy: bool, lang: str) -> str:
                  new=quote(os.path.basename(first["to"]), lang))
     places = t("listSep", lang).join(dict.fromkeys(quote(os.path.basename(os.path.dirname(m["to"])), lang) for m in moves))
     return t("copiedTo" if copy else "movedTo", lang, count=len(moves), places=places)
+
+
+def move_told(moves: list[dict], copy: bool) -> str:
+    """A move for the later turns' model, with what "put them back" needs: the folders it was from and to and, for up to
+    three items, their names: Renamed “a.txt” to “b.txt” in “Trip”; Moved 40 items from “Trip” to “Lake”, renamed."""
+    def named(path: str) -> str:
+        return quote(os.path.basename(path) or path, "en")
+
+    def folders(key: str) -> str:
+        return ", ".join(dict.fromkeys(named(os.path.dirname(m[key])) for m in moves))
+    stays = all(os.path.dirname(m["from"]).lower() == os.path.dirname(m["to"]).lower() for m in moves)
+    new = [os.path.basename(m["from"]) != os.path.basename(m["to"]) for m in moves]
+    what, few = "Copied" if copy else "Renamed" if stays else "Moved", len(moves) <= 3
+    items = ", ".join(named(m["from"]) + (f" {'to' if what == 'Renamed' else 'as'} {named(m['to'])}" if other else "")
+                      for m, other in zip(moves, new)) if few else f"{len(moves)} items"
+    return (f"{what} {items} " + (f"in {folders('to')}" if stays else f"from {folders('from')} to {folders('to')}")
+            + (", renamed" if any(new) and not few and what != "Renamed" else ""))
 
 
 def folder_card(folder: str, lang: str, write: bool, turn_on: bool) -> dict:

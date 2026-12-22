@@ -8,7 +8,7 @@ import time
 import types
 
 from mibo.app import welcome
-from mibo.window import cocoa, native, winforms
+from mibo.window import app, cocoa, native, winforms
 
 
 class Event:
@@ -95,11 +95,16 @@ def stand_in_webview(monkeypatch) -> types.ModuleType:
             module.window.events.loaded.set()
         ready = threading.Thread(target=func)
         ready.start()
+        ready.join()
+        # What `func` began on a thread of the app's own (AppWindow.run).
+        opening = [thread for thread in threading.enumerate() if thread.name == app.OPENING]
         if module.shows:
-            ready.join()
+            for thread in opening:
+                thread.join()
             module.person(module.window)
         assert gone.wait(5), "the window never closed"
-        ready.join()
+        for thread in opening:
+            thread.join()
 
     module.create_window = create_window
     module.start = start

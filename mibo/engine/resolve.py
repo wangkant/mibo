@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
 from mibo.shell import grants
+from mibo.shell.paths import names_share, opened
 from mibo.system.spelling import one_path
 from mibo.text import i18n
 from mibo.text.fuzzy import CLOSE, FOUND, score
@@ -117,11 +118,13 @@ def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
     # A path: in full, or in the folder they named.
     base = folders.get(near, near if os.path.isabs(near) else "")
     found: list[str] = []
-    if os.path.isabs(os.path.expandvars(os.path.expanduser(name))):
-        whole = os.path.expandvars(os.path.expanduser(name))
-        found = [whole] if os.path.exists(whole) else []
+    mine = folders.values()
+    if os.path.isabs(opened(name)) or names_share(name):
+        whole = opened(name)
+        # A share is not looked at here: the file tools' gate asks first (shell/filejob.away).
+        found = [whole] if names_share(whole, mine) or os.path.exists(whole) else []
     elif base and as_ != "page":
-        found = _in_folder(name, base)
+        found = [os.path.join(base, name)] if names_share(base, mine) else _in_folder(name, base)
     if len(found) > 1:
         return Resolved("several", candidates=[os.path.basename(p) for p in found][:CANDIDATES])
     if found:
@@ -135,7 +138,8 @@ def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
             # A shortcut or a program elsewhere: only what Start and the Desktop list opens, by its name.
             name = stem
         else:
-            return Resolved("folder" if os.path.isdir(path) else "file", path, os.path.basename(path))
+            folder = not names_share(path, mine) and os.path.isdir(path)
+            return Resolved("folder" if folder else "file", path, os.path.basename(path))
     if as_ in ("", "program"):
         got = program(name)
         if got.hwnd:

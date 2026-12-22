@@ -88,6 +88,21 @@ def test_a_site_with_a_known_search_is_read_there_with_their_session(turn, platf
     assert got.index("零失败戚风蛋糕") < got.index("可颂的千层")
 
 
+def test_a_top_ten_on_a_site_gets_ten_items_each_of_which_can_be_the_card(turn, platforms):
+    searched = "https://search.bilibili.com/all?keyword=%E7%83%98%E7%84%99"
+    links = [f"https://www.bilibili.com/video/BV1{n:02d}4y1c7AA" for n in range(30)]
+    platforms.pages[searched] = {"url": searched, "title": "烘焙", "rows": [
+        {"title": f"第{n}个面包", "link": link, "text": f"做法{n}。"} for n, link in enumerate(links)]}
+    done = turn("给我B站上十个讲烘焙的视频", [call("find_on_site", site="B站", words="烘焙")],
+                [call("bring_find", url=links[9])], say("十个。"))
+    got = _result(done)
+    assert [link in got for link in links] == [n < search.SITE_MOST for n in range(30)]
+    # Those after the first come without their words, so a long list stays small.
+    assert "做法7。" in got and "做法8。" not in got
+    assert "as many as they asked for" in got and "the two to four that best fit" not in got
+    assert "第9个面包" in _result(done, "bring_find")
+
+
 def test_a_check_and_a_thin_search_bring_one_sentence_and_an_offer_to_open_the_site(turn, platforms):
     searched = "https://www.douyin.com/search/%E5%A5%BD%E7%8E%A9"
     platforms.pages[searched] = {"error": "verification"}

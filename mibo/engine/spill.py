@@ -8,12 +8,18 @@ import secrets
 import time
 
 from mibo.store.paths import spill_folder as folder
+from mibo.text.channels import PRIVATE_FILES
 
 KEPT_S = 7 * 86400
 
 
+def private(home) -> list[str]:
+    """The results kept for the home's temporary chats, each named after its chat."""
+    return [str(path) for path in folder(home).glob(f"*-{PRIVATE_FILES}*")]
+
+
 def save(home, text: str, name: str = "result") -> str:
-    """`text` in a new file of the home's spill folder, named after the tool it came from; the file's path."""
+    """`text` in a new file of the home's spill folder, `name` in the file's; the file's path."""
     place = folder(home)
     place.mkdir(parents=True, exist_ok=True)
     now = time.time()

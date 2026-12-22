@@ -766,11 +766,11 @@
     "console": "Ouvrir la console",
     "limit": "Limite mensuelle",
     "limitUsed": "{p} % utilisés",
-    "limitReached": "La limite de ce mois est atteinte. La consolidation de la mémoire, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus.",
+    "limitReached": "La limite de ce mois est atteinte. La consolidation de la mémoire, le tri des recommandations, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus.",
     "limitNear": "{p} % de la limite de ce mois sont utilisés.",
     "settings": "Paramètres d’utilisation…",
     "confirmTitle": "La limite de ce mois est atteinte",
-    "confirmText": "La consolidation de la mémoire, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus. Les messages envoyés ce mois-ci restent facturés.",
+    "confirmText": "La consolidation de la mémoire, le tri des recommandations, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus. Les messages envoyés ce mois-ci restent facturés.",
     "confirmOk": "Envoyer quand même",
     "lostPictures": "Le nouveau modèle ne prend pas en charge l’entrée d’images ; les images de cette discussion ne sont envoyées que sous forme de descriptions textuelles.",
     "lostTools": "Le nouveau modèle ne prend pas en charge l’appel d’outils ; l’utilisation du navigateur et l’utilisation de l’ordinateur ne sont pas disponibles.",
@@ -809,7 +809,7 @@
     "measuredAt": "Vérifié {t}",
     "usageTitle": "Utilisation et solde",
     "limitSwitch": "Limite d’utilisation mensuelle",
-    "limitText": "Une notification s’affiche à 80 %. Lorsque la limite est atteinte, la consolidation de la mémoire, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus, et le premier message envoyé ensuite nécessite une confirmation unique.",
+    "limitText": "Une notification s’affiche à 80 %. Lorsque la limite est atteinte, la consolidation de la mémoire, le tri des recommandations, les messages proactifs et les tâches planifiées qui utilisent le modèle sont suspendus, et le premier message envoyé ensuite nécessite une confirmation unique.",
     "limitAmount": "Limite",
     "limitKinds": {
       "cost": "Dollars US",
@@ -967,7 +967,8 @@
       "commands": "avec des commandes et des fichiers sur cet appareil",
       "programs": "dans la fenêtre d’un autre programme",
       "tools": "par un connecteur"
-    }
+    },
+    "askPrepares": "Chaque exécution prépare ce qui suit et affiche un bouton pour l’effectuer ; rien n’est effectué automatiquement : {scope}."
   },
   "made": {
     "panel": "Fichier",
@@ -1087,7 +1088,8 @@
       "update_unsigned": "Cette version n’est pas signée, alors que celle installée auparavant l’était ; elle n’a donc pas été installée.",
       "update_badsig": "La signature de cette version n’est pas valide ; rien n’a été installé.",
       "update_blocked": "Une protection de Windows (Smart App Control ou l’antivirus) a bloqué le programme d’installation. Rien n’a changé : téléchargez-le depuis la page de la version et lancez-le, ou autorisez-le dans Sécurité Windows.",
-      "update_failed": "Le programme d’installation n’a pas pu démarrer. Rien n’a changé : téléchargez-le depuis la page de la version."
+      "update_failed": "Le programme d’installation n’a pas pu démarrer. Rien n’a changé : téléchargez-le depuis la page de la version.",
+      "update_no_room": "L’espace disque disponible est insuffisant : {need} Mo sont nécessaires. Rien n’a été téléchargé ni modifié."
     },
     "macKeys": "Après une mise à jour, macOS peut demander si Mibo est autorisé à utiliser les clés API enregistrées. Saisissez votre mot de passe de session et sélectionnez « Toujours autoriser »."
   },
@@ -1182,9 +1184,12 @@
       "invalid_links": "Ce choix n’a pas été accepté. Rouvrez les Paramètres et réessayez.",
       "background_unavailable": "L’icône de la zone de notification n’est pas disponible ici.",
       "pet_unavailable": "Ce paramètre ne peut être modifié que sur l’appareil qui exécute Mibo.",
-      "quiet_invalid": "L’option n’a pas été modifiée. Rouvrez les Paramètres et réessayez."
+      "quiet_invalid": "L’option n’a pas été modifiée. Rouvrez les Paramètres et réessayez.",
+      "desk_bad_names": "La sauvegarde n'a pas été créée, car les noms de fichiers suivants ne sont pas pris en charge par tous les systèmes : {names}. Renommez les fichiers, puis réessayez.",
+      "desk_no_room": "L'espace libre est insuffisant sur le disque qui contient les données de Mibo. La restauration nécessite {size} Go."
     },
-    "startTextMac": "Mibo démarre réduit dans le Dock lorsque vous ouvrez une session sur cet appareil."
+    "startTextMac": "Mibo démarre réduit dans le Dock lorsque vous ouvrez une session sur cet appareil.",
+    "resetLeft": "La réinitialisation n'a pas pu supprimer les fichiers suivants, car un autre programme les utilise : {names}. Mibo tentera de nouveau de les supprimer à son prochain démarrage."
   },
   "setup_language": {
     "errors": {
@@ -2387,7 +2392,9 @@
     "noWindow": "Aucune fenêtre ne s'est ouverte ; la page s'est donc ouverte dans votre navigateur.",
     "update": "Mibo {version} est disponible : {url}. Consultez Paramètres › À propos pour savoir comment mettre à jour cette installation.",
     "backgroundMac": "démarre réduit dans le Dock",
-    "keysRefused": "Mibo n'a pas pu lire les clés API enregistrées, car l'accès n'a pas été autorisé. Rouvrez Mibo et autorisez l'accès ; sous macOS, sélectionnez « Toujours autoriser »."
+    "keysRefused": "Mibo n'a pas pu lire les clés API enregistrées, car l'accès n'a pas été autorisé. Rouvrez Mibo et autorisez l'accès ; sous macOS, sélectionnez « Toujours autoriser ».",
+    "quit": "Quitter le Mibo en cours d'exécution",
+    "stillRunning": "Mibo est toujours en cours d'exécution. Quittez-le depuis son icône ou sa fenêtre."
   },
   "tray": {
     "open": "Ouvrir Mibo",
@@ -2677,7 +2684,8 @@
         "closed": "Mibo a été fermé pendant l’exécution.",
         "limit": "La limite d’utilisation de ce mois est atteinte. Les tâches planifiées qui utilisent le modèle sont suspendues jusqu’au mois prochain ou jusqu’au relèvement de la limite.",
         "held": "Tâches planifiées suspendues, car leur exécution est prévue plus souvent que toutes les {minutes} minutes ou leur lecture dans le fichier a échoué : {titles}. Vous pouvez les modifier dans la discussion.",
-        "unreadable": "Le fichier des tâches planifiées n’a pas pu être lu ; il a été conservé sous le nom schedule.unreadable.json et la liste repart de zéro."
+        "unreadable": "Le fichier des tâches planifiées n’a pas pu être lu ; il a été conservé sous le nom schedule.unreadable.json et la liste repart de zéro.",
+        "heldMinute": "Tâches planifiées suspendues, car leur exécution est prévue plus d’une fois par minute ou leur lecture dans le fichier a échoué : {titles}. Vous pouvez les modifier dans la discussion."
       },
       "rhythm": {
         "once": "Une seule fois · {when}",

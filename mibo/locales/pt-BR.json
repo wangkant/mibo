@@ -766,11 +766,11 @@
     "console": "Abrir o console",
     "limit": "Limite mensal",
     "limitUsed": "{p}% usado",
-    "limitReached": "O limite deste mês foi atingido. A consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas.",
+    "limitReached": "O limite deste mês foi atingido. A consolidação da memória, a organização das recomendações, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas.",
     "limitNear": "{p}% do limite deste mês foram usados.",
     "settings": "Configurações de uso…",
     "confirmTitle": "O limite deste mês foi atingido",
-    "confirmText": "A consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas. As mensagens enviadas este mês continuam gerando custos.",
+    "confirmText": "A consolidação da memória, a organização das recomendações, as mensagens proativas e as tarefas agendadas que usam o modelo estão pausadas. As mensagens enviadas este mês continuam gerando custos.",
     "confirmOk": "Enviar mesmo assim",
     "lostPictures": "O novo modelo não oferece suporte à entrada de imagem; as imagens desta conversa são enviadas apenas como descrições em texto.",
     "lostTools": "O novo modelo não oferece suporte à chamada de ferramentas; o uso do navegador e o uso do computador não estão disponíveis.",
@@ -809,7 +809,7 @@
     "measuredAt": "Verificado {t}",
     "usageTitle": "Uso e saldo",
     "limitSwitch": "Limite de uso mensal",
-    "limitText": "Uma notificação aparece em 80%. No limite, a consolidação da memória, as mensagens proativas e as tarefas agendadas que usam o modelo são pausadas, e a primeira mensagem enviada depois disso requer uma confirmação única.",
+    "limitText": "Uma notificação aparece em 80%. No limite, a consolidação da memória, a organização das recomendações, as mensagens proativas e as tarefas agendadas que usam o modelo são pausadas, e a primeira mensagem enviada depois disso requer uma confirmação única.",
     "limitAmount": "Limite",
     "limitKinds": {
       "cost": "Dólares americanos",
@@ -967,7 +967,8 @@
       "commands": "com comandos e arquivos neste dispositivo",
       "programs": "na janela de outro programa",
       "tools": "por meio de um conector"
-    }
+    },
+    "askPrepares": "Cada execução prepara o seguinte e exibe um botão para realizá-lo; nada é realizado automaticamente: {scope}."
   },
   "made": {
     "panel": "Arquivo",
@@ -1087,7 +1088,8 @@
       "update_unsigned": "Esta versão não tem assinatura, embora a instalada antes tivesse; por isso não foi instalada.",
       "update_badsig": "A assinatura desta versão não é válida; nada foi instalado.",
       "update_blocked": "Uma proteção do Windows (Controle Inteligente de Aplicativos ou o antivírus) bloqueou o instalador. Nada mudou: baixe o instalador na página da versão e execute-o, ou permita-o na Segurança do Windows.",
-      "update_failed": "Não foi possível iniciar o instalador. Nada mudou: baixe-o na página da versão."
+      "update_failed": "Não foi possível iniciar o instalador. Nada mudou: baixe-o na página da versão.",
+      "update_no_room": "Não há espaço livre suficiente no disco: são necessários {need} MB. Nada foi baixado nem alterado."
     },
     "macKeys": "Após uma atualização, o macOS pode solicitar permissão para que o Mibo use as chaves de API salvas. Digite sua senha de login e selecione “Permitir Sempre”."
   },
@@ -1182,9 +1184,12 @@
       "invalid_links": "Essa opção não foi aceita. Reabra as Configurações e tente novamente.",
       "background_unavailable": "O ícone da área de notificação não está disponível aqui.",
       "pet_unavailable": "Isso só pode ser alterado no dispositivo que executa o Mibo.",
-      "quiet_invalid": "A opção não foi alterada. Reabra as Configurações e tente novamente."
+      "quiet_invalid": "A opção não foi alterada. Reabra as Configurações e tente novamente.",
+      "desk_bad_names": "O backup não foi criado porque os seguintes nomes de arquivo não são compatíveis com todos os sistemas: {names}. Renomeie os arquivos e tente novamente.",
+      "desk_no_room": "Não há espaço livre suficiente na unidade que contém os dados do Mibo. A restauração requer {size} GB."
     },
-    "startTextMac": "O Mibo inicia minimizado no Dock quando você entra no sistema."
+    "startTextMac": "O Mibo inicia minimizado no Dock quando você entra no sistema.",
+    "resetLeft": "A redefinição não conseguiu excluir os seguintes arquivos porque outro programa os está usando: {names}. O Mibo tentará excluí-los novamente na próxima vez que for iniciado."
   },
   "setup_language": {
     "errors": {
@@ -2387,7 +2392,9 @@
     "noWindow": "Nenhuma janela foi aberta; por isso, a página foi aberta no navegador.",
     "update": "O Mibo {version} está disponível: {url}. Consulte Configurações › Sobre para saber como atualizar esta instalação.",
     "backgroundMac": "inicia minimizado no Dock",
-    "keysRefused": "O Mibo não conseguiu ler as chaves de API salvas porque o acesso não foi permitido. Abra o Mibo novamente e permita o acesso; no macOS, selecione “Permitir Sempre”."
+    "keysRefused": "O Mibo não conseguiu ler as chaves de API salvas porque o acesso não foi permitido. Abra o Mibo novamente e permita o acesso; no macOS, selecione “Permitir Sempre”.",
+    "quit": "Encerrar o Mibo em execução",
+    "stillRunning": "O Mibo ainda está em execução. Encerre-o pelo ícone ou pela janela."
   },
   "tray": {
     "open": "Abrir o Mibo",
@@ -2677,7 +2684,8 @@
         "closed": "O Mibo foi fechado durante a execução.",
         "limit": "O limite de uso deste mês foi atingido. As tarefas agendadas que usam o modelo estão pausadas até o próximo mês ou até que você aumente o limite.",
         "held": "Entradas pausadas no arquivo de tarefas agendadas: {titles}. Motivo: execução com mais frequência do que a cada {minutes} minutos ou falha na leitura da entrada. Você pode fazer alterações na conversa.",
-        "unreadable": "Não foi possível ler o arquivo de tarefas agendadas; ele foi guardado como schedule.unreadable.json e a lista começa vazia."
+        "unreadable": "Não foi possível ler o arquivo de tarefas agendadas; ele foi guardado como schedule.unreadable.json e a lista começa vazia.",
+        "heldMinute": "Entradas pausadas no arquivo de tarefas agendadas: {titles}. Motivo: execução mais de uma vez por minuto ou falha na leitura da entrada. Você pode fazer alterações na conversa."
       },
       "rhythm": {
         "once": "Uma vez · {when}",

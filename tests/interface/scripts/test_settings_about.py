@@ -29,6 +29,7 @@ STATES = {
     "opened": ("macos", {"state": "opened", "done": 74 * MB, "total": 74 * MB}, NEW, None),
     "blocked": ("installer", {"state": "failed", "error": "update_blocked"}, NEW, None),
     "mismatch": ("installer", {"state": "failed", "error": "update_mismatch"}, NEW, None),
+    "no-room": ("installer", {"state": "failed", "error": "update_no_room", "need": 500 * MB - 1}, NEW, None),
     "updated": ("installer", None, updates.__version__, True),
     "not-updated": ("installer", None, "99.0.1", False),
 }
@@ -91,6 +92,7 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
         "opened": [words["opened"].replace("{v}", NEW)],
         "blocked": [words["errors"]["update_blocked"]],
         "mismatch": [words["errors"]["update_mismatch"]],
+        "no-room": [words["errors"]["update_no_room"].replace("{need}", "500")],
         "updated": [words["updated"].replace("{v}", updates.__version__)],
         "not-updated": [words["updateFailed"].replace("{v}", "99.0.1").replace("{current}", updates.__version__)],
     }
@@ -114,7 +116,7 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
     assert seen["found-mac"]["button"] == words["download"].replace("{v}", NEW)
     # After an update that did not finish, the same version is offered again.
     assert [name for name, one in seen.items() if one["button"]] == ["found", "found-mac", "blocked", "mismatch",
-                                                                      "not-updated"]
+                                                                      "no-room", "not-updated"]
     assert seen["found-pip"]["command"].endswith("-m pip install -U mibo")
     assert seen["found-checkout"]["command"].startswith("git -C ")
     assert [name for name, one in seen.items() if one["command"]] == ["found-pip", "found-checkout"]

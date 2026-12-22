@@ -28,7 +28,7 @@ def asked(monkeypatch):
     seen = SimpleNamespace(cards=[], answer=None)
 
     async def ask(self, card, conversation, what, ended=None, *, yes=True, no=False, risk="act", typed=True,
-                  always=None):
+                  always=None, alone=False):
         seen.cards.append((card["feature"], conversation, what["en"]))
         return seen.answer
 

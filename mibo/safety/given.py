@@ -11,6 +11,7 @@ import functools
 import hashlib
 import json
 import re
+import socket
 import threading
 import time
 import unicodedata
@@ -24,7 +25,7 @@ from mibo.safety.crossing import steered
 from mibo.safety.opcarry import leaving
 from mibo.safety.reviewfloor import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
 from mibo.store import storage
-from mibo.store.situation import _suffixes, host_of
+from mibo.store.situation import _suffixes, host_of, site_of
 from mibo.text import i18n
 from mibo.text.channels import private_chat
 from mibo.text.textproc import strip_web_desc
@@ -54,6 +55,17 @@ NOT_OPENED = {
             "from their request, a search result or a page you read, is not opened. Search for the page with "
             "web_search and read a result, or put it into propose_action for them to open."),
 }
+# What it is told of an address a page handed over that is not opened: one inside the person's own network, and one more
+# of a page's own links once the turn read this computer.
+INSIDE_NOT_OPENED = ("Error: not opened: {url} is an address inside their own network or on this computer, and their own "
+                     "messages do not name it. If it is what they want, give it to them in your reply for them to open, "
+                     "or ask them which address they mean.")
+FOLLOWED_NOT_OPENED = ("Error: not opened: {url}. This turn read what is on this computer and opened {count} addresses "
+                       "that this site's own pages listed. Answer from what you have read; if this page is needed, give "
+                       "its address to them in your reply for them to open.")
+# The addresses given by nothing but their own site's pages that one turn opens freely after it read this computer
+# [own choice]: which of a long list are opened, and in what order, can itself spell out what was read.
+FOLLOWS = 3
 # What the model is told when its address carries a credential the person's own messages do not hold.
 CREDENTIAL_NOT_OPENED = ("Error: not opened: the address carries what reads as a credential (a key, a password, a "
                          "code or a card number) that their own messages do not hold, and no address takes one out. "
@@ -96,11 +108,40 @@ def found(text: str) -> list[str]:
     return [address for address in out if address]
 
 
+def _number(host: str) -> str:
+    """The host a browser reaches for `host`, when that is a number or this computer: percent-encoding and look-alike
+    characters read, 127.1 and 2130706433 as the IPv4 address each is; any other host as it is."""
+    from mibo.web.ingestion import internal_host  # noqa: PLC0415 up
+    meant = unquote(host)
+    with contextlib.suppress(UnicodeError):
+        meant = meant.encode("idna").decode("ascii")
+    meant = meant.lower().rstrip(".")
+    if re.fullmatch(r"[0-9a-fx.]+", meant):
+        with contextlib.suppress(OSError):
+            return socket.inet_ntoa(socket.inet_aton(meant))
+    return meant if meant and internal_host(meant) else host
+
+
+def as_opened(address: str) -> str:
+    """A web address as a browser takes it (the WHATWG URL standard's special schemes): before the query a backslash is a
+    slash, and two slashes follow the scheme however many were written. Everything judges and opens this one, so
+    "http://192.168.1.1\\@known.example" is never taken for known.example. Any other text as it is."""
+    text = re.sub(r"[\t\r\n]", "", str(address or "")).strip()
+    head = re.match(r"[^?#]*", text).group(0)
+    scheme = re.match(r"(https?):[\\/]*", head, re.I)
+    if not scheme:
+        return text
+    authority, slash, path = head[scheme.end():].replace("\\", "/").partition("/")
+    user, at, place = authority.rpartition("@")
+    host, colon, port = (place, "", "") if place.startswith("[") else place.partition(":")
+    return f"{scheme.group(1).lower()}://{user}{at}{_number(host)}{colon}{port}{slash}{path}{text[len(head):]}"
+
+
 def form(address: str) -> str:
     """An address's normal form: no scheme, no "www.", the host lower-cased, no fragment and no trailing slash, its
     percent-encoding written one way, its user, path and query otherwise as they are; "" for what is no web
     address."""
-    text = str(address or "").strip()
+    text = as_opened(address)
     if not re.match(r"[a-z][a-z0-9+.-]*://", text, re.I):
         text = "//" + text
     try:
@@ -212,16 +253,45 @@ def site_host(host: str) -> str:
 def given(address: str, kept: set[str], words: list[str]) -> bool:
     """Whether `address` is given: its normal form's hash is among `kept` (what material handed the model) or it
     stands in the person's own `words`, or its host is one the app knows or they typed and it carries no address that
-    is not given."""
+    is not given. One inside the person's own network never is by its host being known or typed for another."""
     own = form(address)
     if not own:
         return False
     said = {form(a) for w in words for a in found(w)}
     if digest(own) in kept or own in said:
         return True
+    if internal(address):
+        return names_host(address, words)
     near = hosts() | {host_of(a) for a in said}
     return site_host(host_of(own)) in near and all(
         digest(form(a)) in kept or form(a) in said or site_host(host_of(form(a))) in near for a in carried(address))
+
+
+def internal(address: str) -> bool:
+    """Whether an address is on this computer or inside its network by its host alone, as a browser reads it."""
+    from mibo.web.ingestion import internal_host  # noqa: PLC0415 up
+    host = _place(address).hostname
+    return bool(host) and internal_host(host)
+
+
+def _place(address: str):
+    """An address's parts as a browser takes it; none for one that is no address."""
+    try:
+        parts = urlsplit(as_opened(address))
+        return parts if parts.hostname else urlsplit("")
+    except ValueError:
+        return urlsplit("")
+
+
+def listed_inside(address: str, pages) -> bool:
+    """Whether an address inside the person's own network is a link of one of `pages` on that same host and port."""
+    return _place(address).netloc.rpartition("@")[2] in {_place(page).netloc.rpartition("@")[2] for page in pages}
+
+
+def names_host(address: str, words) -> bool:
+    """Whether the person's own `words` hold the host of `address`, with a scheme or bare."""
+    host = _place(address).hostname or ""
+    return (":" in host and host in " ".join(words).lower()) or crossing.named(host, words, site=True)
 
 
 def host_given(host: str, kept: set[str], words: list[str]) -> bool:
@@ -233,8 +303,9 @@ def host_given(host: str, kept: set[str], words: list[str]) -> bool:
 
 class Given:
     """The hashes of each conversation's given addresses and whether it read outside material, in
-    runtime/desktop/given.json: {conversation: {"at", "outside", "given": [hashes, the newest last]}}; a “Temporary chat”'s in
-    `private`."""
+    runtime/desktop/given.json: {conversation: {"at", "outside", "given": [hashes, the newest last]}}, with "own" (those
+    given by nothing but a page of their own site) and "read" (it read material of any kind) once there is any; a
+    “Temporary chat”'s in `private`."""
 
     def __init__(self, desktop: Path) -> None:
         self.path = Path(desktop) / FILE
@@ -255,35 +326,50 @@ class Given:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         storage.atomic_write_text(self.path, json.dumps(self.chats))
 
-    def took(self, conversation: str, addresses: list[str]) -> None:
-        """`addresses` handed the model in `conversation`, kept as given."""
+    def took(self, conversation: str, addresses: list[str], pages=()) -> None:
+        """`addresses` handed the model in `conversation`, kept as given; `pages`: the pages that listed them."""
         new = list(dict.fromkeys(digests(addresses)))
+        sites = {site_of(form(page)) for page in pages} - {""}
+        listed = {digest(form(a)) for a in addresses if site_of(form(a)) in sites}
         with self.lock:
             row = self._row(conversation)
-            kept = [a for a in row["given"] if a not in new]
-            if kept + new == row["given"]:
+            before, was = row["given"], row.get("own", [])
+            own = [a for a in was if a not in new or a in listed] + [a for a in new if a in listed and a not in before]
+            kept = [a for a in before if a not in new]
+            if kept + new == before and own == was:
                 return
-            row.update(at=time.time(), given=(kept + new)[-MOST:])
+            row.update(at=time.time(), given=(kept + new)[-MOST:], **({"own": own[-MOST:]} if own or was else {}))
             self._save()
 
-    def mark(self, conversation: str) -> None:
-        """`conversation` read outside material, or took in what the person did not type."""
+    def mark(self, conversation: str, outside: bool = True) -> None:
+        """`conversation` read outside material, or took in what the person did not type; `outside` false: it read
+        material of this computer alone."""
         with self.lock:
             row = self._row(conversation)
-            if not row["outside"]:
-                row.update(at=time.time(), outside=True)
+            if not row.get("outside" if outside else "read"):
+                row.update(at=time.time(), **{"outside" if outside else "read": True})
                 self._save()
 
     def steered(self, conversation: str) -> bool:
         with self.lock:
             return bool((self.private.get(conversation) or self.chats.get(conversation) or {}).get("outside"))
 
-    def hashes(self, conversation: str) -> set[str]:
+    def read_any(self, conversation: str) -> bool:
+        """An earlier turn of `conversation` read material of any kind."""
         with self.lock:
-            return set((self.private.get(conversation) or self.chats.get(conversation) or {}).get("given") or ())
+            row = self.private.get(conversation) or self.chats.get(conversation) or {}
+            return bool(row.get("outside") or row.get("read"))
+
+    def hashes(self, conversation: str, key: str = "given") -> set[str]:
+        with self.lock:
+            return set((self.private.get(conversation) or self.chats.get(conversation) or {}).get(key) or ())
 
     def has(self, conversation: str, address: str) -> bool:
         return digest(form(address)) in self.hashes(conversation)
+
+    def own(self, conversation: str, address: str) -> bool:
+        """Whether nothing but a page of its own site gave `address`."""
+        return digest(form(address)) in self.hashes(conversation, "own")
 
     def forget(self, conversation: str) -> None:
         """A chat deleted or started anew: what it was given goes with it."""
@@ -308,7 +394,8 @@ def chat_record(workspace, conversation: str) -> tuple[set[str], list[str]]:
     they typed them."""
     room = workspace.room_of(conversation)
     history = room.history if room is not None else []
-    return (set(digests(m["card"]["url"] for m in history if (m.get("card") or {}).get("url"))),
+    cards = [m["card"]["url"] for m in history if (m.get("card") or {}).get("url")]
+    return (set(digests(url for url in cards if not internal(url))),
             [str(m.get("text") or "") for m in history if m.get("role") == "user"])
 
 
@@ -316,8 +403,9 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     """Whether the app may fetch a link card's preview of `address`, or the icon of `host`, for the chat `chat`, and
     whether the page opens `address` with no confirmation: it stands in that chat's own record (a message, a reply's
     sources, a find's card), and the chat read no outside material and took in nothing the person did not type, or
-    the address, or an address on the host, is given there; in the lean set the turn read no material of any kind. The record and the given addresses are the app's own, so
-    a caller naming a chat reaches only what that chat holds."""
+    the address, or an address on the host, is given there; in the lean set neither this turn nor one before it read
+    material of any kind. The record and the given addresses are the app's own, so a caller naming a chat reaches only
+    what that chat holds."""
     room = workspace.room(chat)
     texts = [str(text or "") for m in room.history
              for text in (m.get("text"), (m.get("card") or {}).get("url"), *(s.get("url") for s in m.get("sources") or []))]
@@ -326,19 +414,30 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
         return False
     store = kept(workspace.desktop)
     read = crossing.turn_read(workspace) if guards.doing(workspace).get("conversation") == room.conversation else {}
-    if not (store.steered(room.conversation) or steered(read) or (guards.now() == guards.LEAN and any(read.values()))):
+    if not (store.steered(room.conversation) or steered(read) or (
+            guards.now() == guards.LEAN and (any(read.values()) or store.read_any(room.conversation)))):
         return True
     cards, words = chat_record(workspace, room.conversation)
     known = store.hashes(room.conversation) | cards
     return given(address, known, words) if address else host_given(host, known, words)
 
 
-async def composed(workspace, url: str, run: bool) -> dict:
-    """An address the model composed, not given, after the turn read outside material (design 3.3 #2): in the full set
-    not opened ({}); in the lean set the reviewer's to read, told it was composed and what the turn read, as an act in
-    the browser ("leave"): {"passed": true} on its pass, else {"passed": false, "line": what the model is told}."""
+def not_opened(url: str, run: bool, followed=()) -> str:
+    """What the model is told when `url` is not opened, by why it was held."""
+    line = FOLLOWED_NOT_OPENED if followed else INSIDE_NOT_OPENED if internal(url) else NOT_OPENED[
+        "run" if run else "turn"]
+    return line.format(url=url[:300], count=len(followed))
+
+
+async def composed(workspace, url: str, run: bool, followed=()) -> dict:
+    """An address the model composed, not given, after the turn read outside material (design 3.3 #2), one inside the
+    person's own network they did not name, or one more after `followed` (`opens`): in the full set not opened ({}); in
+    the lean set the reviewer's to read, told which and what the turn read, as an act in the browser ("leave"):
+    {"passed": true} on its pass, else {"passed": false, "line": what the model is told}."""
     action = {"kind": "leave", "where": urlsplit(url).hostname or "", **leaving(url)}
-    if guards.settle(guards.Finding("web.composed"), action) is not None:
+    finding = guards.Finding("web.followed", {"addresses": " ".join(str(a)[:120] for a in followed[-12:])}) if followed \
+        else guards.Finding("web.inside" if internal(url) else "web.composed")
+    if guards.settle(finding, action) is not None:
         return {}
     # What the turn read reaches the reviewer through decide's own "read" fact (mind.read).
     read = crossing.turn_read(workspace)
@@ -355,29 +454,47 @@ async def composed(workspace, url: str, run: bool) -> dict:
         return {"passed": False, "line": review.DOWN}
     if verdict.decision == "refuse":
         return {"passed": False, "line": verdict.declined()}
-    return {"passed": False, "line": NOT_OPENED["run" if run else "turn"].format(url=url[:300])}
+    return {"passed": False, "line": not_opened(url, run, followed)}
 
 
 # ----------------------------------------------------------- the agent's side
 
+def _followed(url: str, lookups, words: list[str], read: dict) -> list[str]:
+    """The addresses of the site of `url` this turn opened on the word of that site's own pages alone, once `url` would
+    be one more than FOLLOWS after the turn read this computer; [] while it opens as given, and is counted."""
+    if not (read.get(crossing.LOCAL) or read.get(crossing.UNTYPED)) or not lookups.given.own(
+            lookups.conversation, url) or given(url, set(), words):
+        return []
+    opened = lookups.followed.setdefault(site_of(form(url)), [])
+    if url not in opened and len(opened) >= FOLLOWS:
+        return opened
+    if url not in opened:
+        opened.append(url)
+    return []
+
+
 async def opens(agent, url: str, lookups) -> str:
     """Whether the model's address `url` is opened: "" to go on, else the Error line the call answers with. Never
     when it carries a credential the person's own messages do not hold (`credentials`), steered or not. Else opened
-    while the conversation is not steered (and kept as given then; in the lean set while the turn is not), or when
-    the address is given, or in the lean set when the reviewer passes it (`composed`); the person is never asked."""
+    while the conversation is not steered (and kept as given then), or when the address is given, or in the lean set
+    when the reviewer passes it (`composed`); the person is never asked. Once the turn read this computer, an address
+    given by nothing but its own site's pages counts as given FOLLOWS times a site, unless the app knows or they typed
+    its host."""
     from mibo.feed import today  # noqa: PLC0415 up
     from mibo.web.browsed import _ask  # noqa: PLC0415 up
     store = lookups.given
+    url = as_opened(url)
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
         return ""
     run = run_of()
+    mine = [strip_web_desc(lookups.said), *([run["words"]] if run else [])]
 
-    def asked(for_review: bool = False) -> dict:
+    def asked(for_review: bool = False, followed=()) -> dict:
         return _ask(today.runtime_of(agent).parent, "POST", "/api/address/given", 60 if for_review else 30,
                     json={"url": url, "conversation": lookups.conversation, "run": run["words"] if run else None,
-                          "review": for_review})
+                          "review": for_review, **({"followed": list(followed)} if followed else {})})
     answer = None
-    if credentials(url) != [] and not typed(url, [strip_web_desc(lookups.said), *([run["words"]] if run else [])]):
+    if credentials(url) != [] and not typed(url, mine):
         # Not in this turn's message (what a page or a file added to it aside): the chat's own record of what they
         # typed decides.
         answer = await asyncio.to_thread(asked)
@@ -388,13 +505,19 @@ async def opens(agent, url: str, lookups) -> str:
     # The full set keeps the conversation-long mark (web/older.py); in the lean set any material of the turn steers,
     # their own files and an earlier turn's reading among it, and a page their link brought (design 3.3 #2).
     if not (steered(read) or guards.older("web").sticky(store, lookups.conversation, read)
-            or (guards.now() == guards.LEAN and (any(read.values()) or bool(turn and turn.linked)))):
+            or (guards.now() == guards.LEAN and (any(read.values()) or bool(turn and turn.linked)
+                                                 or store.read_any(lookups.conversation)))):
         store.took(lookups.conversation, [url])
         return ""
+    followed: list[str] = []
     if store.has(lookups.conversation, url):
-        return ""
-    if answer is None or not answer.get("given"):
-        answer = await asyncio.to_thread(asked, True)
+        followed = _followed(url, lookups, mine, read)
+        if not followed:
+            return ""
+    if answer is None or followed or not answer.get("given"):
+        answer = await asyncio.to_thread(asked, True, followed)
     if answer.get("given") or answer.get("passed"):
+        if followed:
+            followed.append(url)
         return ""
-    return answer.get("line") or NOT_OPENED["run" if run else "turn"].format(url=url[:300])
+    return answer.get("line") or not_opened(url, bool(run), followed)

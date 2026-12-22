@@ -234,11 +234,10 @@ def _file(skill, name: str, part: int, loaded: set) -> str:
         return f"(no file {name!r} in the skill; its files: {', '.join(_files(base)) or 'none'})"
     if target.stat().st_size > MAX_FILE:
         return "(that file is too large to read here)"
-    raw = target.read_bytes()
-    if b"\x00" in raw[:4096]:
+    text = store.readable(target.read_bytes())
+    if text is None:
         return ("(not a text file; it can only be used by a command, through use_computer)" if sys.platform == "win32"
                 else "(not a text file; only a command could use it, and commands do not run on this system)")
-    text = raw.decode("utf-8", "replace")
     if target.name == store.SKILL_FILE and target.parent == base:
         loaded.add(skill.name)
         return instructions(skill, store._front(text)[1], part)

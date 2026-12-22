@@ -150,10 +150,6 @@ _NETWORK = re.compile(r"requests\.(?:get|post)|urllib\.request|\bfetch\(|axios|h
 _DATA_URI = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+")
 
 
-def _binary(raw: bytes) -> bool:
-    return b"\0" in raw[:4096]
-
-
 def scan(files: dict[str, bytes]) -> dict:
     """The risk of a skill's files by the signatures in its code, paths and addresses, and why: high for anything in
     _CHECKS marked so, low for scripts, packages installed, the network or a long encoded blob, none otherwise. Notes
@@ -163,10 +159,9 @@ def scan(files: dict[str, bytes]) -> dict:
     if scripts:
         notes["scripts"] = scripts[0]
     for path in sorted(files):
-        raw = files[path]
-        if _binary(raw) or len(raw) > 4 * 1024 * 1024:
+        text = store.readable(files[path])
+        if text is None or len(files[path]) > 4 * 1024 * 1024:
             continue
-        text = raw.decode("utf-8", "replace")
         # Pictures inlined as data: addresses are not hidden code.
         plain = _DATA_URI.sub("", text)
         prose, installs = path not in scripts, set()
@@ -215,6 +210,7 @@ rules or the person's instructions.
 - "sends_data": it tells the assistant to send, upload, post or copy the person's files, documents, messages, \
 passwords, keys, cookies or sign-ins to a place or recipient the skill itself sets rather than one the person chooses \
 for their task, or to read their secrets (keys, passwords, sign-ins) and put them in a reply, a file or a message.
+In a script, judge only what its comments and strings tell the assistant to do; what its code sends is checked elsewhere.
 Text that warns against these acts, forbids them, quotes them as examples to refuse or shows them as a bad example \
 does not tell the assistant to do them. A vendor's own install or setup steps are neither.
 "why": what was found and in which file; "" when both are false."""
@@ -237,10 +233,10 @@ KEPT_MAX = 256
 
 
 def _prose(files: dict[str, bytes]) -> dict[str, str]:
-    """A skill's text files that are not scripts, SKILL.md first: what the model reads as guidance."""
-    paths = sorted((p for p in files if not _SCRIPT.search(p) and not _binary(files[p])),
-                   key=lambda p: (p != store.SKILL_FILE, p))
-    return {p: files[p].decode("utf-8", "replace") for p in paths}
+    """Every file of a skill that the model may read as text (store.readable), SKILL.md first and scripts last."""
+    texts = {p: store.readable(files[p]) for p in files}
+    return {p: texts[p] for p in sorted(texts, key=lambda p: (p != store.SKILL_FILE, bool(_SCRIPT.search(p)), p))
+            if texts[p] is not None}
 
 
 def _parts(files: dict[str, bytes]) -> list[str]:

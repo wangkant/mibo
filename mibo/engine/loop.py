@@ -42,7 +42,7 @@ from mibo.safety import cardwait, crossing, given, review
 from mibo.safety.answered import LONGEST_S
 from mibo.shell import written as _written
 from mibo.skills import tool as skill_tool
-from mibo.text import i18n
+from mibo.text import channels, i18n
 from mibo.text.textproc import fence_search_results, typed_part
 
 if TYPE_CHECKING:
@@ -439,10 +439,14 @@ class _Rounds:
         # Every request fitted to the reply's budget, the system prompt and the tools being its fixed part.
         self.lead = [{"role": "system", "content": system}]
         self.ratio = context.ratio(agent.models, url, model)
+        # A temporary chat's results are named after it, so they go when it does (workspace.forget_private).
+        private = channels.private_chat(lookups.conversation)
+        kept_as = channels.file_name(lookups.conversation) if private else "result"
         self.fit = context.Fit(self.planned(), lambda c: context.count(agent.models, url, model,
                                                                        {"messages": self.lead + c,
                                                                         "tools": lookups.tools}),
-                               self.ratio, TOOL_PICTURES, lambda text: spill.save(today.runtime_of(agent).parent, text),
+                               self.ratio, TOOL_PICTURES,
+                               lambda text: spill.save(today.runtime_of(agent).parent, text, kept_as),
                                helpers=subagent.NAME in offer.schemas)
         self.brought: dict = {}
         self.document_tools = False
@@ -871,6 +875,7 @@ class ToolLoop:
         if lookups.faults.get(mcp_offer.counted(name, arguments), 0) >= (guards.limits("mind").faults or math.inf):
             return _fault(name, lookups.faults[mcp_offer.counted(name, arguments)])
         lookups.wrote.append(arguments)
+        read = len(lookups._read)
         # A module that reads the call's own text gets the arguments as they were taken (`invalid`), not as sent.
         taken = arguments if _same(arguments, args) else json.dumps(args, ensure_ascii=False)
         # What a guardrail or the reviewer did while it ran goes on its event (guards.mark).
@@ -893,7 +898,9 @@ class ToolLoop:
                 # Not their typing either.
                 lookups.crossing.untyped.append(_line(name, args))
         if name in given.SOURCES and not result.startswith("Error:"):
-            lookups.took(result)
+            # A page read gives its own site's links as that page's word alone (given.opens).
+            lookups.took(result, [str(args.get("url") or ""), *(page["url"] for page in lookups._read[read:])]
+                         if name in given.READS else [])
         return result
 
     async def _run_once(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:
@@ -928,7 +935,8 @@ class ToolLoop:
                 return refusal
         if name in given.READS:
             # An address it composed after reading outside material is not opened (safety/given.py).
-            refusal = await given.opens(self, str(args.get("url") or "").strip(), lookups)
+            args = {**args, "url": given.as_opened(args.get("url"))}
+            refusal = await given.opens(self, args["url"], lookups)
             if refusal:
                 return refusal
         limit = _TOOL_WITHIN_S.get(name)

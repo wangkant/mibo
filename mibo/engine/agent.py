@@ -246,7 +246,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
             # Off: no line of any chat stays on disk in a log either.
             self.chat_log.clear()
         else:
-            # Once: the page's copy of what the record pruned by age before it was kept with its chat.
+            # The page's copy of what the record lacks: once, and after a restore.
             self.chat_log.backfill(self.persona_name, _THEM)
         if not getattr(self.settings, "memory_keep_recent", True):
             store.delete()
@@ -261,8 +261,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
 
     def _load_recent_entry(self, conv: str, entry: dict) -> None:
         """A chat's saved entry into the running state; what is held wins."""
-        self.window_seq[conv] = max(int(entry.get("seq") or 0),
-                                    self.window_seq.get(conv, 0))
+        self.window_seq[conv] = max(int(entry.get("seq") or 0), self._numbered_to(conv))
         uid = channels.dm_user(conv)
         if entry.get("dm"):
             self.dm_history.setdefault(uid, list(entry["dm"]))
@@ -285,9 +284,13 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         snap = self._recent.snapshot(conv)
         if snap:
             self._load_recent_entry(conv, snap)
-        # Numbers stay ahead of the log's, should recent.json have been lost.
+        self.window_seq[conv] = self._numbered_to(conv)
+
+    def _numbered_to(self, conv: str) -> int:
+        """The highest number a line of the chat has had: held, in its record, which a recent.json lost or restored from an
+        older backup is behind, or read by memory."""
         logged = self.chat_log.last_seq(conv) if self.chat_log.on else 0
-        self.window_seq[conv] = max(self.window_seq.get(conv, 0), logged)
+        return max(self.window_seq.get(conv, 0), logged, self.read_to(conv))
 
     def _recent_entry(self, conv: str) -> dict | None:
         """A chat's entry for recent.json from what is held now; None when

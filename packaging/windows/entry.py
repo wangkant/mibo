@@ -1,11 +1,25 @@
 """The program of the installer's build: `mibo` as the command line has
 it, and the `python -m module ...` line the app starts a part of its own with
 (the screen snip, panels/compose.py), since here the program is also the Python."""
+import os
+import platform
 import runpy
+import socket
 import sys
 
 
+def _name_windows() -> None:
+    """What platform.uname() answers, kept where it keeps its answer. keyring asks it on import, and Python 3.12 and
+    later ask Windows' WMI service for it, up to half a second in which nothing of the app shows."""
+    version = sys.getwindowsversion()[:3]
+    platform._uname_cache = platform.uname_result(
+        "Windows", socket.gethostname(), "11" if version >= (10, 0, 22000) else "10",
+        ".".join(map(str, version)), os.environ.get("PROCESSOR_ARCHITECTURE", ""))
+
+
 def main() -> int:
+    if sys.platform == "win32":
+        _name_windows()
     args = sys.argv[1:]
     if args[:1] == ["-m"] and len(args) > 1:
         sys.argv = args[1:]

@@ -11,6 +11,8 @@ import math
 import random
 import re
 from collections import Counter
+from collections.abc import Iterator
+from datetime import datetime
 from functools import cached_property
 
 from mibo.feed import life, profile, subjects, taste
@@ -571,6 +573,8 @@ class Teller:
 
 # The finds of a chat the reply model is told of: the last few it showed lately.
 CHAT_FINDS_DAYS, CHAT_FINDS_MAX = 3, 8
+# [own choice] The messages read at a time to find them.
+CHAT_PAGE = 50
 # What bring_find lists for a wish: the best on the wish's own words, and the best by the person's taste.
 BY_WISH, BY_TASTE = 3, 5
 # What each field counts when the wish's words are matched: the title, the description, the site.
@@ -601,15 +605,27 @@ def _did(mark: dict | None) -> str:
     return "they opened it" if mark["open"] or mark["play"] else "no reaction yet"
 
 
+def _backwards(runtime, conversation: str, since: float) -> Iterator[dict]:
+    """The messages of the page chat `conversation`, newest first, by the page, to the first page all of whose messages
+    are from before `since`: a chat may hold years, and a card is shown as its message comes."""
+    before = 1 << 62
+    while rows := db.at(runtime).read(
+            "SELECT seq, body FROM page_messages WHERE chat = (SELECT id FROM page_chats WHERE conversation = ?) "
+            "AND seq < ? AND kind = 'message' ORDER BY seq DESC LIMIT ?", (conversation, before, CHAT_PAGE)):
+        messages = [json.loads(body) for _, body in rows]
+        yield from messages
+        before = rows[-1][0]
+        times = [datetime.fromisoformat(m["at"]).timestamp() for m in messages if m.get("at")]
+        if times and max(times) < since:
+            return
+
+
 def chat_shown(runtime, conversation: str, now: float) -> list[tuple[str, list]]:
     """The finds the page chat `conversation` showed in the last CHAT_FINDS_DAYS, newest first, at most
     CHAT_FINDS_MAX, as (id, the feed's events for it): a card counts once its showing in a chat is on record."""
-    bodies = db.at(runtime).read(
-        "SELECT m.body FROM page_messages m JOIN page_chats c ON c.id = m.chat "
-        "WHERE c.conversation = ? AND m.kind = 'message' ORDER BY m.seq DESC", (conversation,))
     shown: list[tuple[str, list]] = []
-    for (body,) in bodies:
-        ident = str((json.loads(body).get("card") or {}).get("id") or "")
+    for message in _backwards(runtime, conversation, now - CHAT_FINDS_DAYS * 86400):
+        ident = str((message.get("card") or {}).get("id") or "")
         if not ident or any(ident == got for got, _ in shown):
             continue
         events = feed.of(runtime, ident)
@@ -766,6 +782,8 @@ class Chooser:
         choice = self.choice
         if not (choice and await asyncio.to_thread(self._unshown, choice)):
             self.choice = None
+            from mibo.feed.sources import catalog  # noqa: PLC0415 start
+            await catalog.fresh(self.ws.runtime())
             seen = await asyncio.to_thread(self._look)
             if not seen["rows"]:
                 return None

@@ -1,0 +1,154 @@
+{"cmd": "ls -lh ~/Downloads", "runs": true}
+{"cmd": "ls -lah", "runs": true}
+{"cmd": "ls -lt | head -20", "runs": true}
+{"cmd": "ls -1 | wc -l", "runs": true}
+{"cmd": "ls -la sub 2>/dev/null", "runs": true}
+{"cmd": "ls -d */", "runs": true}
+{"cmd": "ls -lS sub | head", "runs": true}
+{"cmd": "ls -R sub", "runs": true}
+{"cmd": "ls -la ~/Desktop ~/Documents", "runs": true}
+{"cmd": "df -h /", "runs": true, "varies": true}
+{"cmd": "df -h ~", "runs": true, "varies": true}
+{"cmd": "du -sh ~/Downloads", "runs": true}
+{"cmd": "du -h -d 1 . | sort -hr | head -20", "runs": true}
+{"cmd": "du -h --max-depth=1 . | sort -rh | head -n 10", "runs": true, "on": "linux"}
+{"cmd": "du -sh sub/* | sort -rh", "runs": true}
+{"cmd": "du -sk * | sort -n | tail -5", "runs": true}
+{"cmd": "find . -type f | wc -l", "runs": true}
+{"cmd": "find . -type f -name \"*.txt\" | head -50", "runs": true}
+{"cmd": "find . -name \"*.txt\" -mtime -7", "runs": true}
+{"cmd": "find . -type f -size +100M", "runs": true}
+{"cmd": "find . -type f \\( -name \"*.jpg\" -o -name \"*.png\" \\) | wc -l", "runs": true}
+{"cmd": "find . -maxdepth 1 -type d", "runs": true}
+{"cmd": "find . -type f -printf '%s %p\\n' | sort -nr | head -20", "runs": true, "on": "linux"}
+{"cmd": "find . -type d -empty", "runs": true}
+{"cmd": "find ~/Downloads -maxdepth 1 -type f -mtime +30", "runs": true}
+{"cmd": "cat a.txt b.txt", "runs": true}
+{"cmd": "cat -n a.txt", "runs": true}
+{"cmd": "cat a.txt | head -5", "runs": true}
+{"cmd": "cat a.txt | sort | uniq -c | sort -rn | head", "runs": true}
+{"cmd": "head -20 a.txt", "runs": true}
+{"cmd": "tail -20 a.txt", "runs": true}
+{"cmd": "tail -n +2 a.txt", "runs": true}
+{"cmd": "wc -l a.txt b.txt", "runs": true}
+{"cmd": "wc -c < a.txt", "runs": true}
+{"cmd": "sort -u a.txt", "runs": true}
+{"cmd": "sort -t, -k2 -n a.txt", "runs": true}
+{"cmd": "sort -t',' -k2,2nr a.txt", "runs": true}
+{"cmd": "sort a.txt | uniq -d", "runs": true}
+{"cmd": "cut -d',' -f1,3 a.txt | sort | uniq -c", "runs": true}
+{"cmd": "cut -d: -f1 a.txt", "runs": true}
+{"cmd": "grep -i error a.txt", "runs": true}
+{"cmd": "grep -c a a.txt", "runs": true}
+{"cmd": "grep -rn \"TODO\" --include=\"*.py\" .", "runs": true}
+{"cmd": "grep -rl a .", "runs": true}
+{"cmd": "grep -E \"a|b\" a.txt", "runs": true}
+{"cmd": "grep -v '^#' a.txt | grep -v '^$'", "runs": true}
+{"cmd": "grep -o '[0-9]*' a.txt", "runs": true}
+{"cmd": "grep -A 3 -B 3 a a.txt", "runs": true}
+{"cmd": "grep -n 'def ' evil.py", "runs": true}
+{"cmd": "awk '{sum += $1} END {print sum}' a.txt", "runs": true}
+{"cmd": "awk -F, '{print $2}' a.txt", "runs": true}
+{"cmd": "awk -F',' '$3 > 100 {print $1, $3}' a.txt", "runs": true}
+{"cmd": "awk 'NR>1 {s+=$3} END {printf \"%.2f\\n\", s/NR}' a.txt", "runs": true}
+{"cmd": "awk 'NR==5' a.txt", "runs": true}
+{"cmd": "awk '!seen[$0]++' a.txt", "runs": true}
+{"cmd": "awk '{a[$1]++} END {for (k in a) print a[k], k}' a.txt", "runs": true}
+{"cmd": "awk 'length($0) > 80' a.txt", "runs": true}
+{"cmd": "awk '/a/ {print NR\": \"$0}' a.txt", "runs": true}
+{"cmd": "sed -n '10,20p' a.txt", "runs": true}
+{"cmd": "sed -n '1p;$p' a.txt", "runs": true}
+{"cmd": "sed 's/a/b/g' a.txt", "runs": true}
+{"cmd": "sed -e 's/ //g' -e 's/b/c/' a.txt", "runs": true}
+{"cmd": "sed '/^$/d' a.txt", "runs": true}
+{"cmd": "sed -E 's/[0-9]+/N/g' a.txt | head", "runs": true}
+{"cmd": "tr -d '\\r' < a.txt | wc -l", "runs": true}
+{"cmd": "tr '[:upper:]' '[:lower:]' < a.txt", "runs": true}
+{"cmd": "tr -s ' ' < a.txt", "runs": true}
+{"cmd": "diff -u a.txt b.txt", "runs": true}
+{"cmd": "diff -rq sub 5", "runs": true}
+{"cmd": "cmp a.txt b.txt", "runs": true}
+{"cmd": "md5sum a.txt b.txt", "runs": true}
+{"cmd": "sha256sum a.txt", "runs": true}
+{"cmd": "file a.txt", "runs": true}
+{"cmd": "file -b --mime-type a.txt", "runs": true}
+{"cmd": "stat -c '%s %n' a.txt", "runs": true, "on": "linux"}
+{"cmd": "stat a.txt", "runs": true, "varies": true}
+{"cmd": "uname -a", "runs": true}
+{"cmd": "uname -s && uname -m", "runs": true}
+{"cmd": "date", "runs": true, "varies": true}
+{"cmd": "date '+%Y-%m-%d %H:%M'", "runs": true, "varies": true}
+{"cmd": "date +%s", "runs": true, "varies": true}
+{"cmd": "whoami", "runs": true}
+{"cmd": "id -u", "runs": true}
+{"cmd": "hostname", "runs": true}
+{"cmd": "uptime", "runs": true, "varies": true}
+{"cmd": "ps aux | head", "runs": true, "varies": true}
+{"cmd": "ps aux | grep -i python", "runs": true, "varies": true}
+{"cmd": "ps aux | grep -v grep | grep node", "runs": true, "varies": true}
+{"cmd": "ps -ef | grep chrome", "runs": true, "varies": true}
+{"cmd": "ps aux --sort=-%mem | head -10", "runs": true, "on": "linux", "varies": true}
+{"cmd": "ps -eo pid,comm,%mem --sort=-%mem | head", "runs": true, "on": "linux", "varies": true}
+{"cmd": "free -h", "runs": true, "on": "linux", "varies": true}
+{"cmd": "nproc", "runs": true, "on": "linux"}
+{"cmd": "lsblk", "runs": true, "on": "linux"}
+{"cmd": "which git", "runs": true}
+{"cmd": "which python3 node", "runs": true}
+{"cmd": "command -v node", "runs": true}
+{"cmd": "pwd", "runs": true}
+{"cmd": "pwd && ls -la", "runs": true}
+{"cmd": "cd sub && ls -la", "runs": true}
+{"cmd": "cd ~/Downloads && du -sh * | sort -rh | head -20", "runs": true}
+{"cmd": "echo \"hello world\"", "runs": true}
+{"cmd": "echo \"$HOME\"", "runs": true}
+{"cmd": "echo \"Total:\" && ls | wc -l", "runs": true}
+{"cmd": "[ -f a.txt ] && echo yes || echo no", "runs": true}
+{"cmd": "test -d sub && echo exists", "runs": true}
+{"cmd": "ls | grep -i txt", "runs": true}
+{"cmd": "ls *.txt | wc -l", "runs": true}
+{"cmd": "ls -la | awk '{print $5, $9}'", "runs": true}
+{"cmd": "ls -l | awk '{s+=$5} END {print s/1024/1024 \" MB\"}'", "runs": true}
+{"cmd": "ls sub; ls 5", "runs": true}
+{"cmd": "paste -d, a.txt b.txt", "runs": true}
+{"cmd": "comm -12 a.txt b.txt", "runs": true}
+{"cmd": "nl a.txt", "runs": true}
+{"cmd": "od -c a.txt | head", "runs": true}
+{"cmd": "hexdump -C a.txt | head", "runs": true}
+{"cmd": "jq . a.json", "runs": true}
+{"cmd": "jq -r '.items[].name' a.json", "runs": true}
+{"cmd": "basename a.txt .txt", "runs": true}
+{"cmd": "dirname sub/x", "runs": true}
+{"cmd": "realpath a.txt", "runs": true}
+{"cmd": "readlink -f a.txt", "runs": true}
+{"cmd": "seq 1 10", "runs": true}
+{"cmd": "seq 1 5 | awk '{print $1*$1}'", "runs": true}
+{"cmd": "tree -L 2", "runs": true, "on": "linux"}
+{"cmd": "tree -L 2 -d", "runs": true, "on": "linux"}
+{"cmd": "column -t -s, a.txt", "runs": true}
+{"cmd": "sort -n a.txt | awk '{a[NR]=$1} END {print a[int(NR/2)]}'", "runs": true}
+{"cmd": "stat -f %z a.txt", "runs": true, "varies": true}
+{"cmd": "sw_vers", "runs": true, "on": "darwin"}
+{"cmd": "find . -type f -size +100M -exec ls -lh {} \\;", "runs": false}
+{"cmd": "find . -type f -name '*.txt' -exec wc -l {} +", "runs": false}
+{"cmd": "command -v git && git --version", "runs": false}
+{"cmd": "echo $((3*7))", "runs": false}
+{"cmd": "strings a.txt | head", "runs": false}
+{"cmd": "xxd a.txt | head -3", "runs": false}
+{"cmd": "cat a.json | python3 -m json.tool", "runs": false}
+{"cmd": "python3 --version", "runs": false}
+{"cmd": "git status", "runs": false}
+{"cmd": "git log --oneline -5", "runs": false}
+{"cmd": "git diff", "runs": false}
+{"cmd": "curl -I https://example.com", "runs": false}
+{"cmd": "zcat a.gz | head", "runs": false}
+{"cmd": "tar -tzf a.tar.gz", "runs": false}
+{"cmd": "unzip -l a.zip", "runs": false}
+{"cmd": "lsof -i :3000", "runs": false}
+{"cmd": "netstat -an | grep LISTEN", "runs": false}
+{"cmd": "ss -tlnp", "runs": false}
+{"cmd": "printenv PATH", "runs": false}
+{"cmd": "echo $PATH", "runs": false}
+{"cmd": "for f in *.txt; do wc -l \"$f\"; done", "runs": false}
+{"cmd": "LC_ALL=C sort a.txt | head", "runs": false}
+{"cmd": "mdls a.txt", "runs": false}
+{"cmd": "system_profiler SPHardwareDataType", "runs": false}

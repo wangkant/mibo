@@ -245,11 +245,15 @@ window.paPlus = (() => {
       }
     }
     async function bringFind() {
+      // A first find waits for the sources to be read.
+      const looking = setTimeout(() => env.flash(paI18n.t("activity.live.pick")), 700);
       try {
         const value = await ctx.api("compose/recommend", {});
+        clearTimeout(looking);
         if (!value.count) env.flash(say("noFind"));
         env.refresh();
       } catch {
+        clearTimeout(looking);
         env.flash(say("failed"));
       }
     }

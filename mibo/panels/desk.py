@@ -7,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
+import math
 import os
 import re
 import shutil
@@ -15,6 +17,7 @@ import sys
 import time
 import zipfile
 import zlib
+from collections.abc import Collection, Iterable
 from pathlib import Path, PureWindowsPath
 
 from fastapi import Request
@@ -23,20 +26,24 @@ from keyring.errors import KeyringError
 from mibo import __version__
 from mibo.connectors import mcp_market, mcp_tools
 from mibo.engine import schedule, search
+from mibo.panels.page import Refused
 from mibo.recall import tooltrace
-from mibo.shell import guards
+from mibo.shell import guards, library
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
 from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
+from mibo.shell.paths import _is_link as linked
 from mibo.store import db, secretstore, settingsfile
 from mibo.store.appfiles import read_json
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, file_stamp, num, remove
 from mibo.system.shown import open_path
 from mibo.window import autostart
 
+logger = logging.getLogger("agent")
+
 ERRORS: frozenset[str] = frozenset({
     "desk_unsupported", "desk_shortcut_failed", "desk_invalid_place", "desk_missing",
-    "desk_open_failed", "desk_backup_failed", "desk_invalid_backup"})
+    "desk_open_failed", "desk_backup_failed", "desk_invalid_backup", "desk_bad_names", "desk_no_room"})
 
 # Where an archive may be written and found; nothing from a request is ever a path.
 TARGETS = ("desktop", "documents", "backups")
@@ -47,8 +54,9 @@ MANIFEST = "mibo-backup.json"
 # back there.
 KEYS = "mibo-keys.json"
 KEY_NAME = re.compile(r"[A-Za-z0-9_]{1,120}")
-# What the next start does ({"restore": path} or {"reset": true}), what a restore came to, and where the next
-# start unpacks an archive and checks it before anything of the home changes.
+# What the next start does ({"restore": path}, {"reset": true} or, once a reset is through, {"left": ...}, the files it
+# could not delete, each with its stamp), what a restore came to, and where the next start unpacks an archive and checks
+# it before anything of the home changes.
 PENDING = ("runtime", "desktop", "pending.json")
 RESTORED = ("runtime", "desktop", "restored.json")
 STAGING = ("runtime", "desktop", "restoring")
@@ -62,6 +70,8 @@ NEVER = ("backups", "runtime/desktop/webview", "runtime/visitor", ".env", "/".jo
          "/".join(STAGING))
 NEVER_NAMES = frozenset({"welcome.json", "__pycache__", secretstore.FILE, *tooltrace.NAMES})
 NEVER_SUFFIXES = (".lock", ".tmp", ".part", ".pyc", ".log", "-wal", "-shm", "-journal")
+# Where these names are the person's own files, not the app's: what they were given (shell/library.py).
+GIVEN = "library/files/"
 # What stays on this computer: a backup leaves it out and a restore leaves this computer's own as it is (an
 # older archive's copy is passed over).
 # - The browser's profiles and what is kept beside them: the pane's (runtime/desktop/browser: its WebView2
@@ -91,9 +101,14 @@ HERE = ("runtime/desktop/browser", "runtime/desktop/electron", "runtime/desktop/
 # record, which a forget must reach in full (db.snapshot); a restore takes it back table by table.
 DB = f"runtime/{db.FILE}"
 # What a reset leaves besides the archives: what the start doing it holds open.
-HELD = frozenset({"runtime/desktop/welcome.lock", "runtime/desktop/app.log"})
-MAX_MEMBERS = 50_000
-MAX_UNPACKED = 4 * 1024 ** 3
+HELD = frozenset({"runtime/desktop/welcome.lock", "runtime/desktop/app.log", "/".join(PENDING)})
+# [own choice] The starts that take a reset up which was cut short or failed, before the app opens without it; and the
+# tries, 50 ms apart, at the files another program holds: the page's WebView2 may still be closing.
+RESET_STARTS = 3
+RESET_TRIES = 200
+# [own choice] The drive's space a restore leaves free, and what a file takes at least (a cluster of NTFS or APFS).
+SPARE = 512 * 1024 ** 2
+CLUSTER = 4096
 
 
 def _known_folder(kind: str) -> Path | None:
@@ -124,6 +139,8 @@ def _under(member: str, places: tuple[str, ...]) -> bool:
 
 def _never(member: str) -> bool:
     """A normalized name no backup holds (NEVER)."""
+    if member.startswith(GIVEN):
+        return False
     parts = member.split("/")
     return _under(member, NEVER) or bool(NEVER_NAMES & set(parts)) or parts[-1].endswith(NEVER_SUFFIXES)
 
@@ -134,13 +151,28 @@ def _left_out(member: str) -> bool:
     return _never(member) or _under(member, HERE) or member.startswith("runtime/desktop/rules.json.")
 
 
-def members(home: Path) -> list[tuple[Path, str]]:
-    """(file on disk, name in the archive) for everything an archive of `home` holds."""
+def _unfit(names: list[str]) -> list[str]:
+    """Those of an archive's file names that leave the home or that a restore could not take on every system: Windows
+    reads one otherwise than it is written (a drive, a device), or it is another's as the file system matches names."""
+    unfit, seen = [], set()
+    for name in names:
+        normal = _norm(name)
+        if ("\\" in name or name.startswith("/") or ":" in name or "" in normal.split("/") or normal in seen
+                # CON, NUL, COM1 and the rest open a device in any folder (pathlib.PureWindowsPath.is_reserved).
+                or any(PureWindowsPath(part).is_reserved() for part in name.split("/"))):
+            unfit.append(name)
+        seen.add(normal)
+    return unfit
+
+
+def members(home: Path, through_links: bool = True) -> list[tuple[Path, str]]:
+    """(file on disk, name in the archive) for everything an archive of `home` holds; without `through_links`, none in
+    a folder the home only links to."""
     found = []
     for folder, dirs, files in os.walk(home):
         base = Path(folder).relative_to(home).as_posix()
         prefix = "" if base == "." else base + "/"
-        dirs[:] = [d for d in dirs if not _left_out(prefix + d)]
+        dirs[:] = [d for d in dirs if not _left_out(prefix + d) and (through_links or not linked(Path(folder) / d))]
         for name in files:
             path = Path(folder) / name
             if not path.is_symlink() and not _left_out(prefix + name) and _norm(prefix + name) != DB:
@@ -156,6 +188,7 @@ def _folders(home: Path) -> list[Path]:
         prefix = "" if base == "." else base + "/"
         dirs[:] = [d for d in dirs if not _left_out(prefix + d)]
         found.extend(Path(folder) / d for d in dirs)
+        dirs[:] = [d for d in dirs if not linked(Path(folder) / d)]
     return found[::-1]
 
 
@@ -169,21 +202,43 @@ def key_names(home: Path) -> list[str]:
             *(f"MIBO_OAUTH_{server}" for server in servers)]
 
 
+def _entry(source: Path, member: str) -> zipfile.ZipInfo:
+    # A ZIP holds no date before 1980 or after 2107, which a file taken out of another archive may carry.
+    return zipfile.ZipInfo.from_file(source, member, strict_timestamps=False)
+
+
 def _opened(source: Path, member: str):
     """(its entry, `source` open to read). On Windows a file the running app is replacing (storage.replace) refuses
     an open for an instant: waited out as safety.rules.Rules._read does, before anything goes into the archive."""
     for _ in range(19):
         try:
-            return zipfile.ZipInfo.from_file(source, member), open(source, "rb")
+            return _entry(source, member), open(source, "rb")
         except PermissionError:
             time.sleep(0.05)
-    return zipfile.ZipInfo.from_file(source, member), open(source, "rb")
+    return _entry(source, member), open(source, "rb")
 
 
-def write(home: Path, folder: Path, secrets: bool, tag: str = "") -> Path:
-    """One archive of `home` in `folder`; what the credential store holds for it only when `secrets`."""
+def _of_turn(member: str, turns: set[str]) -> bool:
+    """Whether an archive's member is a file given in one of `turns`, or the list of them (shell/library.py)."""
+    parts = member.split("/")
+    return parts[0] == "library" and len(parts) > 2 and parts[2].removesuffix(".json") in turns
+
+
+def write(home: Path, folder: Path, secrets: bool, tag: str = "", without: Collection[str] = ()) -> Path:
+    """One archive of `home` in `folder`; what the credential store holds for it only when `secrets`. Nothing of a
+    temporary chat: not the files it gave, nor those named in `without`, what an open one shows."""
     # Moves a .env, or a key typed into settings.json, where it belongs before anything is copied.
     settingsfile.values(home, keys=False)
+    try:
+        library.fit_names(home)
+        unkept = library.unkept(home)
+    except OSError:
+        # One of them is held: its name, or whose it is, cannot be told.
+        raise ValueError("desk_backup_failed") from None
+    found = [(source, member) for source, member in members(home)
+             if not _of_turn(member, unkept) and source.name not in without]
+    if unfit := _unfit([member for _, member in found]):
+        raise Refused("desk_bad_names", names=", ".join(unfit[:5]))
     keys = {name: value for name in key_names(home) if secrets and (value := secretstore.get(home, name))}
     stamp = time.strftime("%Y%m%d-%H%M%S")
     path, n = folder / f"{PREFIX}{stamp}{tag}.zip", 1
@@ -198,7 +253,7 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "") -> Path:
                                                    "secrets": secrets}))
             if keys:
                 archive.writestr(KEYS, json.dumps(keys))
-            for source, member in members(home):
+            for source, member in found:
                 try:
                     info, held = _opened(source, member)
                 except FileNotFoundError:
@@ -213,12 +268,15 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "") -> Path:
                     archive.write(copy, DB)
             finally:
                 copy.unlink(missing_ok=True)
+        # One a restore would refuse is no backup, and a reset asked for with it must not follow.
+        _inspect(partial)
         partial.replace(path)
-    except (OSError, sqlite3.Error):
+    except (OSError, ValueError, sqlite3.Error):
+        raise ValueError("desk_backup_failed") from None
+    finally:
         # The folder itself may be what is wrong, so tidying up can fail too.
         with contextlib.suppress(OSError):
             partial.unlink()
-        raise ValueError("desk_backup_failed") from None
     return path
 
 
@@ -241,22 +299,18 @@ def _inspect(path: Path) -> tuple[list[zipfile.ZipInfo], dict, dict]:
     except (OSError, KeyError, ValueError, EOFError, zipfile.BadZipFile, zlib.error):
         raise ValueError("desk_invalid_backup") from None
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("secrets", False), bool)
-            or len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_UNPACKED):
+            or _unfit([i.filename for i in infos if not i.is_dir()])):
         raise ValueError("desk_invalid_backup")
     if keys is not None and (manifest.get("secrets") is not True or not isinstance(keys, dict)
                              or not all(isinstance(value, str) for value in keys.values())):
         raise ValueError("desk_invalid_backup")
-    plan, seen = [], set()
+    plan = []
     for info in infos:
         name, normal = info.filename, _norm(info.filename)
         if info.is_dir():
             continue
-        if ("\\" in name or name.startswith("/") or ":" in name or "" in normal.split("/")
-                # CON, NUL, COM1 and the rest open a device in any folder (pathlib.PureWindowsPath.is_reserved).
-                or any(PureWindowsPath(part).is_reserved() for part in name.split("/"))
-                or normal in seen or _never(normal) or (normal in (MANIFEST, KEYS)) != (name in (MANIFEST, KEYS))):
+        if _never(normal) or (normal in (MANIFEST, KEYS)) != (name in (MANIFEST, KEYS)):
             raise ValueError("desk_invalid_backup")
-        seen.add(normal)
         if name not in (MANIFEST, KEYS) and not _under(normal, HERE):
             plan.append(info)
     # A name no credential store entry may have (a connector's sign-in named after a server with a dash) is
@@ -268,6 +322,16 @@ def check(path: Path) -> tuple[list[zipfile.ZipInfo], dict]:
     """The members an archive puts back and its manifest; ValueError if it is not one of ours."""
     plan, manifest, _ = _inspect(path)
     return plan, manifest
+
+
+def _room(home: Path, plan: list[zipfile.ZipInfo]) -> None:
+    """Refused unless the home's drive holds what a restore needs of it beside what is there: the archive unpacked,
+    its database twice more while it is taken back, and the backup of the present, at most as large as that."""
+    unpacked = sum(max(info.file_size, CLUSTER) * (3 if _norm(info.filename) == DB else 1) for info in plan)
+    present = sum(_size(source) for source, _ in members(home)) + _size(home / DB)
+    need = unpacked + present + SPARE
+    if need > shutil.disk_usage(home).free:
+        raise Refused("desk_no_room", size=math.ceil(need / 1024 ** 3))
 
 
 def _reaches(home: Path, name: str) -> str:
@@ -329,8 +393,8 @@ def _stage(home: Path, path: Path, plan: list[zipfile.ZipInfo]) -> Path | None:
 def _swap(home: Path, plan: list[zipfile.ZipInfo], archived: Path | None, keys: dict) -> None:
     """The staged archive in place of the home's own, and the keys it carries in the credential store; keys an
     archive without them does not carry, and what stays on this computer, stay as they are."""
-    for source, _ in members(home):
-        source.unlink()
+    if remove(source for source, _ in members(home, through_links=False)):
+        raise PermissionError("a file of the home is in use")
     for folder in _folders(home):
         # Only the ones the archive's members left empty go.
         with contextlib.suppress(OSError):
@@ -361,11 +425,15 @@ def _take(home: Path, path: Path) -> None:
 
 def _restore(home: Path, path: Path) -> str:
     """Put the archive back, checked whole before anything of the home changes and the present kept in backups/
-    first; '' or what went wrong. A failure midway puts the present back whole and leaves its backup there."""
+    first; '' or what went wrong, Refused where its sentence names something. A failure midway puts the present back
+    whole and leaves its backup there."""
     try:
         try:
             plan, manifest, keys = _inspect(path)
+            _room(home, plan)
             archived = _stage(home, path, plan)
+        except Refused:
+            raise
         except (ValueError, EOFError, zipfile.BadZipFile, zlib.error):
             # A member damaged past its header: zlib's and zipfile's own errors as it is read.
             return "desk_invalid_backup"
@@ -381,6 +449,8 @@ def _restore(home: Path, path: Path) -> str:
             addresses = {name: value for name, value in _addresses(home).items() if name in held}
             acting = schedule.acts_of(home / "runtime")
             servers = mcp_tools.load_config(home)["mcpServers"]
+        except Refused:
+            raise
         except ValueError as error:
             return str(error)
         except KeyringError:
@@ -410,39 +480,81 @@ def _restore(home: Path, path: Path) -> str:
         shutil.rmtree(home.joinpath(*STAGING), ignore_errors=True)
 
 
-def _reset(home: Path) -> None:
-    """Everything of the home but its archives, as before the first run, its keys in the credential store too."""
+def _reset(home: Path, keys: Iterable[str] = ()) -> list[Path]:
+    """Everything of the home but its archives, as before the first run, a folder it links to as the link; then its keys
+    in the credential store, `keys` among them. The files that could not be deleted."""
     db.close(home / "runtime")
-    for name in key_names(home):
-        secretstore.delete(home, name)
-    for folder, _, files in os.walk(home, topdown=False):
+    names = {*keys, *key_names(home)}
+    files, folders = [], []
+    for folder, dirs, held in os.walk(home):
         here = Path(folder)
-        if here.relative_to(home).parts[:1] == ("backups",):
-            continue
-        for name in files:
-            if (here / name).relative_to(home).as_posix() not in HELD:
-                (here / name).unlink()
-        if here != home:
-            # A folder still holding what this start keeps open stays.
-            with contextlib.suppress(OSError):
-                here.rmdir()
+        if here == home:
+            dirs[:] = [d for d in dirs if d != "backups"]
+        links = [d for d in dirs if linked(here / d)]
+        dirs[:] = [d for d in dirs if d not in links]
+        files += [here / name for name in (*held, *links) if (here / name).relative_to(home).as_posix() not in HELD]
+        folders += [here / d for d in dirs]
+    left = remove(files, RESET_TRIES)
+    if home / DB in left:
+        # Its rows go all the same: a new start would show the chats again, and write its own into the file.
+        db.empty(home / "runtime")
+        left.remove(home / DB)
+    for folder in reversed(folders):
+        # A folder still holding what this start keeps open stays.
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+    for name in sorted(names):
+        secretstore.delete(home, name)
+    return left
+
+
+def _start_over(home: Path, pending: Path, asked: dict) -> None:
+    """The reset the page asked for. The request stays until the home is empty, so a start cut short or failed is
+    followed by one that goes on with it, RESET_STARTS in all."""
+    starts = num(asked.get("starts"), int) + 1
+    if starts > RESET_STARTS:
+        pending.unlink()
+        return
+    # Named here too: mcp.json, which names the connectors' own, goes before the keys do.
+    keys = sorted({*asked.get("keys", ()), *key_names(home)})
+    atomic_write_text(pending, json.dumps({"reset": True, "starts": starts, "keys": keys}))
+    if sys.platform == "win32":
+        # The entries the app placed for its commands go first, with the record of them in the home.
+        guards.keeper(home).remove(everything=True)
+    _note_left(home, pending, _reset(home, keys))
+
+
+def _note_left(home: Path, pending: Path, left: list[Path]) -> None:
+    """Kept for Settings and the next start: the files a reset could not delete, each as it is now."""
+    if not left:
+        pending.unlink()
+        return
+    names = {path.relative_to(home).as_posix(): file_stamp(path) for path in left}
+    logger.warning("the reset left %d file(s) another program holds", len(names))
+    atomic_write_text(pending, json.dumps({"left": names}, ensure_ascii=False))
+
+
+def _left(home: Path, asked: dict) -> list[Path]:
+    """The files the last reset could not delete, still as they were: one changed since is the home's anew."""
+    return [home / name for name, stamp in (asked.get("left") or {}).items()
+            if stamp and stamp == list(file_stamp(home / name) or ())]
 
 
 def apply_pending(home: Path) -> None:
     """The restore or reset the page asked for, before this start opens anything of the home."""
     pending = home.joinpath(*PENDING)
     asked = read_json(pending)
-    if not asked:
-        return
-    pending.unlink()
-    if asked.get("reset"):
-        if sys.platform == "win32":
-            # The entries the app placed for its commands go first, with the record of them in the home.
-            guards.keeper(home).remove(everything=True)
-        _reset(home)
+    if asked.get("left"):
+        _note_left(home, pending, remove(_left(home, asked), 1))
+    elif asked.get("reset"):
+        _start_over(home, pending, asked)
     elif isinstance(asked.get("restore"), str):
-        error = _restore(home, Path(asked["restore"]))
-        atomic_write_text(home.joinpath(*RESTORED), json.dumps({"error": error}))
+        pending.unlink()
+        try:
+            told = {"error": _restore(home, Path(asked["restore"]))}
+        except Refused as refused:
+            told = {"error": str(refused), "slots": refused.slots}
+        atomic_write_text(home.joinpath(*RESTORED), json.dumps(told))
 
 
 class Desk:
@@ -488,7 +600,9 @@ class Desk:
         restored.unlink(missing_ok=True)
         return {"targets": [{"id": name, "path": str(path)} for name in TARGETS
                             if (path := self.target(name)) is not None],
-                "backups": self.backups(), "restored": told or None, "settings": self.settings()}
+                "backups": self.backups(), "restored": told or None, "settings": self.settings(),
+                "left": [path.relative_to(self.home).as_posix()
+                         for path in _left(self.home, read_json(self.home.joinpath(*PENDING)))]}
 
     def settings(self) -> dict:
         """Where the settings and the keys are kept, and the names in settings.json that change nothing."""
@@ -509,7 +623,7 @@ class Desk:
         return sorted(found, key=lambda item: -item["when"])[:20]
 
     def backup(self, to: str, secrets: bool) -> dict:
-        path = write(self.home, self._folder(to), secrets)
+        path = write(self.home, self._folder(to), secrets, without=self.workspace.private_media())
         return {"path": str(path), "name": path.name, "size": _size(path), "backups": self.backups()}
 
     def open(self, place: str) -> dict:
@@ -531,12 +645,13 @@ class Desk:
         path = folder / name
         if not path.is_file():
             raise ValueError("desk_missing")
-        check(path)
+        _room(self.home, check(path)[0])
         self._ask({"restore": str(path)})
         return {"restarting": True}
 
     def reset(self, backup_to: str, secrets: bool) -> dict:
-        saved = str(write(self.home, self._folder(backup_to), secrets)) if backup_to else ""
+        saved = str(write(self.home, self._folder(backup_to), secrets, without=self.workspace.private_media())
+                    ) if backup_to else ""
         self._ask({"reset": True})
         return {"restarting": True, "path": saved}
 

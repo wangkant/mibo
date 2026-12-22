@@ -549,7 +549,10 @@ class DirectMessages:
             # What it did on the way, short: the next turns read it (prompt._recent_steps), in the model's
             # words where the page's differ (`told`, shell/tool.py), with how each ended where it was not
             # done: a step refused or not run is never read back later as done.
-            history[-1]["steps"] = [_step_line(s) for s in lookups.trace[-12:]]
+            earlier, latest = lookups.trace[:-12], lookups.trace[-12:]
+            # What takes the turn's changes back is kept however many steps came after the first change.
+            history[-1]["steps"] = [_step_line(s) for s in [
+                *(s for s in earlier if s["tool"] == "changes"), *latest]]
         return history
 
     def _after_commit(self, pkey: str, asked: str, reply: str, unsaid, texts: list[dict], lookups: ChatLookups, *,
@@ -592,9 +595,10 @@ class DirectMessages:
             sets=lookups.sets, reviewer=self.model, stopped=lookups.stopped))
         if lookups.crossing.outside or lookups.crossing.came_in:
             self._read_outside.add(conversation)
-        if crossing.steered(lookups.crossing.summary()):
+        read = lookups.crossing.summary()
+        if any(read.values()):
             # Kept with the chat's given addresses, so its link cards and a restart still know (safety/given.py).
-            lookups.given.mark(conversation)
+            lookups.given.mark(conversation, outside=crossing.steered(read))
         lookups.done()
         if self._page_turns.get(conversation) is lookups:
             del self._page_turns[conversation]

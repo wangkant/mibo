@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS hosts (
 """
 # Columns added since a table was first made, which a database from before gets when it opens.
 ADDED = {"feed_platforms": ("fed INTEGER NOT NULL DEFAULT 0",)}
+# The meta row that says the chat record took in the page's copy of what it lacked (recall/chatlog.ChatLog.backfill).
+BACKFILLED = "chatlog_backfilled"
 # What a backup carries: everything but the chat record, which a forget must reach in full.
 BACKED_UP = ("page_chats", "page_messages", "embeddings", "library", "feed_events", "feed_topics", "feed_platforms",
              "shown", "browsed", "source_state", "own_feeds", "source_reads", "situation", "hosts")
@@ -185,8 +187,8 @@ def snapshot(runtime: Path, target: Path) -> bool:
 
 def take_back(runtime: Path, archived: Path | None) -> None:
     """A restore: what a backup carries, from the database `archived` (None: an archive with none), in place of
-    the runtime's own; the chat record stays as it is. A table an older backup does not have is left empty, and a
-    column it does not have takes its default."""
+    the runtime's own; the chat record stays as it is, and the next start takes in what it lacks of the chats brought
+    (BACKFILLED). A table an older backup does not have is left empty, and a column it does not have takes its default."""
     db = at(runtime)
     with db._lock:
         held: set[str] = set()
@@ -203,9 +205,19 @@ def take_back(runtime: Path, archived: Path | None) -> None:
                         kept = {row[1] for row in conn.execute(f"PRAGMA archived.table_info({table})")}
                         columns = ", ".join(name for name in own if name in kept)
                         conn.execute(f"INSERT INTO {table} ({columns}) SELECT {columns} FROM archived.{table}")
+                conn.execute("DELETE FROM meta WHERE key = ?", (BACKFILLED,))
         finally:
             if archived is not None:
                 db._conn.execute("DETACH DATABASE archived")
+    db.scrubbed()
+
+
+def empty(runtime: Path) -> None:
+    """Every row goes, the chat record's too: for a reset, where another program keeps the file from being deleted."""
+    db = at(runtime)
+    with db.write() as conn:
+        for table in ("meta", "chatlog", *BACKED_UP):
+            conn.execute(f"DELETE FROM {table}")
     db.scrubbed()
 
 

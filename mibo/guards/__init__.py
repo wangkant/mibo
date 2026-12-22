@@ -48,6 +48,8 @@ FACTS = {
     "copied": "the text is copied from material read this turn",
     "from_web": "the file came from the web",
     "composed": "the address was composed, not given",
+    "inside": "the address is inside the person's own network or on this computer, and their words do not name it",
+    "followed": "addresses of this site opened this turn, each listed by the site's own pages alone: {addresses}",
     "page_words": "the address carries words read on a page",
     "unattended": "nobody is present: a scheduled run, scope {scope}",
     "hidden_window": "the app's window is hidden",

@@ -17,6 +17,7 @@ from mibo.safety import given
 from mibo.shell import scratch
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import norm
+from mibo.shell.paths import names_share
 from mibo.system.spelling import one_path
 from mibo.text import i18n
 from mibo.text.textproc import fence_pages
@@ -270,7 +271,7 @@ async def _open_file(agent, found: resolve.Resolved, show: bool, lookups) -> str
     # (shell/library.py): its program is not started over their screen for them, as Claude.ai presents the files it
     # made in the conversation and leaves opening them to the person.
     home = today.runtime_of(agent).parent
-    if _made_now(home, lookups.turn, path) or _in_scratch(home, lookups.conversation, path):
+    if not names_share(path) and (_made_now(home, lookups.turn, path) or _in_scratch(home, lookups.conversation, path)):
         return (f"Not opened: {path} is a file made in this chat; give it to them with present_files, a card under "
                 f"your reply that opens it in the app. It is place {place.id}; look with place {place.id} reads it.")
     opened = await shell_tool.use_file(agent, "open", {"path": path}, lookups)
@@ -430,7 +431,9 @@ def file_floor(steps: list[dict], lookups) -> str:
     for step in steps:
         if step.get("do") == "upload_file" or step.get("file"):
             path = str(step.get("file") or "")
-            if not (os.path.isabs(path) and os.path.isfile(path)):
+            # A share they did not name is not looked at.
+            unread = names_share(path) and not _named(path, lookups)
+            if not (os.path.isabs(path) and (unread or os.path.isfile(path))):
                 return f"Error: invalid arguments: upload_file needs the full path of a file that exists, not {path!r}"
             if not _named(path, lookups):
                 return (f"Error: {path} was neither named by them nor found by a tool this turn; nothing was done. "
@@ -529,7 +532,12 @@ async def act(agent, args: dict, lookups) -> str:
     if not steps or not all(isinstance(step, dict) for step in steps):
         # ACT's minItems and its items' type, which loop.invalid does not check.
         return "Error: invalid arguments: steps must be a list of one or more step objects"
+    verbs = _STEP["properties"]["do"]["enum"]
     for n, step in enumerate(steps, 1):
+        if step.get("do") not in verbs:
+            wrong = f"`do` {str(step['do'])[:20]!r} is no step" if step.get("do") else "`do` is missing"
+            return (f"Error: invalid arguments: {wrong} (step {n}); it is one of {', '.join(verbs)}; "
+                    "nothing was done")
         # A type with no text would empty the field, a select_option with no values the choice.
         if (step.get("do") == "type" and step.get("text") is None) or (
                 step.get("do") == "select_option" and not step.get("values")):
@@ -538,7 +546,8 @@ async def act(agent, args: dict, lookups) -> str:
     refused = file_floor(steps, lookups)
     for step in steps:
         if not refused and step.get("do") == "go":
-            refused = await given.opens(agent, str(step.get("url") or "").strip(), lookups)
+            step["url"] = given.as_opened(step.get("url"))
+            refused = await given.opens(agent, step["url"], lookups)
     if refused:
         return refused
     what = next((str(s.get("what") or "") for s in steps if s.get("what")), "")[:80] or place.title[:80]

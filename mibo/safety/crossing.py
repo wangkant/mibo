@@ -235,14 +235,14 @@ def scope_given(fields: dict) -> dict | None:
 def scope_of(fields: dict, words: list[str]) -> dict | None:
     """The scope of a standing request as schedule_create gave it, kept only where the person's own messages `words`
     give each part code can check: the site and the recipient named there, and a fixed text said word for word in
-    one of them. What the act is stays the reviewer's to judge in each run (`standing`). None when no scope was given
-    or a part is not theirs: the task then keeps no scope, and each run's outward act goes to the person."""
+    one of them. What the act is stays the reviewer's to judge in each run (`standing`). None when no scope was given,
+    a part is not theirs, or it acts outside the app's browser, where alone the full set's runs act: the task then
+    keeps no scope, and each run's outward act goes to the person."""
     scope = scope_given(fields)
-    if (scope is None or not named(scope["site"], words, site=True)
+    if (scope is None or scope["area"] != "browser" or not named(scope["site"], words, site=True)
             or (scope.get("to") and not named(scope["to"], words))
             or (scope.get("text") and not any(_squeeze(scope["text"]) in _squeeze(w) for w in words))):
         return None
-    # The full set's runs act in the app's browser alone.
     return {key: value for key, value in scope.items() if key != "area"}
 
 
@@ -272,6 +272,11 @@ def own_words(text: str, words) -> bool:
     return bool(re.search(head + re.escape(t) + tail, " ".join(said.split())))
 
 
+def titled(program: str, title: str) -> list[str]:
+    """What a window's title says besides its program's own name: the chat, the document."""
+    return [p for p in re.split(r"\s+[—–-]\s+", title) if p.strip() and _fold(p) != _fold(program)]
+
+
 def held(area: str, action: dict, words, read: dict) -> str:
     """Why code asks about an outward act whatever the reviewer says, or "": the turn read material ("outside", or
     "local" when only this computer's) and the act goes to a site or a window the person's own words do
@@ -290,8 +295,7 @@ def held(area: str, action: dict, words, read: dict) -> str:
         # A program's window, "Program — title": the title's parts besides the program's own name (the chat, the
         # document), or the program when its title says nothing else.
         program, _, title = str(action.get("where") or "").partition(" — ")
-        parts = [p for p in re.split(r"\s+[—–-]\s+", title) if p.strip() and _fold(p) != _fold(program)] or [program]
-        unnamed = not any(named(p, words) for p in parts)
+        unnamed = not any(named(p, words) for p in titled(program, title) or [program])
     if not unnamed:
         return ""
     return OUTSIDE if outside else LOCAL

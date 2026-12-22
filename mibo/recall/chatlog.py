@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mibo.store import db
+from mibo.store.db import BACKFILLED
 from mibo.text import channels, ranking
 from mibo.text.textproc import focus_tokens
 
@@ -18,8 +19,6 @@ __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 
 logger = logging.getLogger("agent")
 
-#: The meta row that says the record took in the page's copy of what it lacked (ChatLog.backfill).
-BACKFILLED = "chatlog_backfilled"
 # How far apart the page's time of a message and its turn's time in the record may be (compaction._HEARD_AFTER_S).
 _SKEW_S = 60.0
 #: The most lines one search returns.
@@ -122,6 +121,10 @@ class ChatLog:
 
     def last_seq(self, conv: str) -> int:
         return self.db.read("SELECT max(seq) FROM chatlog WHERE conv = ?", (conv,))[0][0] or 0
+
+    def paged(self, conv: str) -> bool:
+        """Whether the record took in the page's copy of the chat's earlier messages (`backfill`)."""
+        return bool(self.db.read("SELECT 1 FROM chatlog WHERE conv = ? AND seq < 0 LIMIT 1", (conv,)))
 
     def since(self, conv: str, seq: int, limit: int) -> list[dict]:
         """The chat's first `limit` lines after number `seq`, in seq order."""
@@ -242,7 +245,8 @@ class ChatLog:
         return chats
 
     def backfill(self, name: str, them: str) -> int:
-        """Once, in one transaction: each listed chat gets the page's copy of its earlier messages, numbered -n to -1,
+        """Once, and once more after a restore (db.take_back), in one transaction: each listed chat gets the page's copy of
+        its messages from before the record's own first line, after those an earlier copy brought, numbered -n to -1,
         which no fold reads and no item cites; `name` and `them` label the two sides. Returns how many lines."""
         written = 0
         with self.db.write() as conn:
@@ -252,14 +256,17 @@ class ChatLog:
                 reader = f"{channels.PAGE_PLATFORM}:{conversation}"
                 conv = channels.dm_routing_key(reader)
                 first = [_row(r) for r in conn.execute(
-                    f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? ORDER BY seq LIMIT 3", (conv,))]
+                    f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND seq > 0 ORDER BY seq LIMIT 3", (conv,))]
+                before = [_row(r) for r in conn.execute(
+                    f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND seq < 0 ORDER BY seq", (conv,))]
                 rows = []
                 for (body,) in conn.execute("SELECT body FROM page_messages WHERE chat = ? AND kind = 'message' "
                                             "ORDER BY seq", (ident,)):
                     message = json.loads(body)
                     role, text, at = message.get("role"), message.get("text"), message.get("at")
                     at = datetime.fromisoformat(at).timestamp() if isinstance(at, str) and at else 0.0
-                    if role not in ("user", "assistant") or not isinstance(text, str) or not text.strip() or not at:
+                    if role not in ("user", "assistant") or not isinstance(text, str) or not text.strip() or not at \
+                            or (before and at <= before[-1]["t"]):
                         continue
                     # The record starts here: at its first line's time, or a little before it with that line's words
                     # (the page stamps a message to the second, the record its turn when it was taken in).
@@ -269,10 +276,13 @@ class ChatLog:
                     mine = role == "assistant"
                     rows.append({"t": at, "user_id": "" if mine else reader, "name": name if mine else them,
                                  "text": text[:TEXT_MAX], "self": mine})
-                rows.sort(key=lambda r: r["t"])
+                if not rows:
+                    continue
+                written += len(rows)
+                rows = before + sorted(rows, key=lambda r: r["t"])
+                conn.execute("DELETE FROM chatlog WHERE conv = ? AND seq < 0", (conv,))
                 conn.executemany("INSERT INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)",
                                  [row_args(conv, {**r, "seq": n - len(rows)}) for n, r in enumerate(rows)])
-                written += len(rows)
             conn.execute("INSERT INTO meta VALUES (?, '1')", (BACKFILLED,))
         if written:
             logger.info("[Agent] chat record: %d earlier line(s) taken from the page's copy", written)

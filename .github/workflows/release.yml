@@ -120,7 +120,8 @@ jobs:
         # A copy of this commit whose version is 0.0.0 and whose release source is a stand-in on 127.0.0.1
         # (tools/update_e2e.py lower; nothing else differs) is built and installed. The stand-in offers this
         # build's setup.exe with its real size and SHA-256; the old app's own update route downloads, checks and
-        # runs it, and the app must open again from the same folder on the same home as this version. A failure
+        # runs it, and the app must open again from the same folder on the same home as this version; with a file of
+        # the program held, as the old version. The installer and the uninstaller must close an open app. A failure
         # here stops the release: PyPI and the GitHub Release need this job.
         shell: pwsh
         run: |

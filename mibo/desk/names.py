@@ -182,9 +182,10 @@ def own_link(asked: str) -> App | None:
     use): that shortcut, as the Desktop's own are listed. None for any other path or name."""
     from mibo.engine.resolve import on_desktop, profile_folders  # noqa: PLC0415 up
     path = os.path.normpath(asked.strip().strip('"'))
-    if not (os.path.isabs(path) and path.lower().endswith((".lnk", ".url")) and os.path.isfile(path)):
+    if not (os.path.isabs(path) and path.lower().endswith((".lnk", ".url"))):
         return None
-    if not on_desktop(path, profile_folders()):
+    # On the Desktop first, by its text: a file anywhere else, a share above all, is not looked at.
+    if not (on_desktop(path, profile_folders()) and os.path.isfile(path)):
         return None
     return App(Path(path).stem, "", win32.link_reader()(path), path)
 

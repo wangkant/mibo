@@ -17,11 +17,20 @@ from pathlib import Path
 from mibo import __version__, updates
 from mibo.config import setup_wizard as sw
 from mibo.config import setupform
-from mibo.engine import agentchats, kepthelpers
+from mibo.engine import agentchats, kepthelpers, spill
 from mibo.engine.character import PERSON_ACTIONS, Character, NotReady
 from mibo.engine.chatmedia import ChatMedia, read_attachments
 from mibo.engine.dm import OWN_FAULTS
-from mibo.engine.pagechat import MAIN_CHAT, TITLE_FIRST, TITLE_MAX, PageChat, memories, now_iso, updated
+from mibo.engine.pagechat import (
+    MAIN_CHAT,
+    TITLE_FIRST,
+    TITLE_MAX,
+    PageChat,
+    memories,
+    now_iso,
+    stored_names,
+    updated,
+)
 from mibo.feed import life, recommend, suggest, taste
 from mibo.feed.chatfinds import ChatFinds
 from mibo.model import abilities, turns
@@ -30,7 +39,7 @@ from mibo.model.llm import ProviderError
 from mibo.model.turns import TURN_CHOICES
 from mibo.recall import person, tooltrace
 from mibo.safety import acting, given
-from mibo.shell import checkpoint, library, scratch
+from mibo.shell import checkpoint, files, library, scratch
 from mibo.store import db, settingsfile
 from mibo.store.appfiles import read_json
 from mibo.store.media import own_avatar_kind
@@ -768,17 +777,40 @@ class Workspace(ChatFinds):
             del self._chats[chat.id]
             self.media.prune(chat.delete())
             given.kept(self.desktop).forget(chat.conversation)
-            # Its scratch folder goes with it (shell/scratch.py), and the files it gave the person (shell/library.py).
-            await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
-            await asyncio.to_thread(library.forget, self.home, chat.conversation)
-            # Its checkpoints too, the copies of their files that its turns' undo keeps (shell/checkpoint.py).
-            await asyncio.to_thread(checkpoint.forget, self.home, chat.conversation)
-            # And the developers' record of its turns' tool calls.
-            await asyncio.to_thread(tooltrace.forget, self.runtime(), [chat.conversation])
             # Its chat record goes with it (what was kept about them stays), so no search of past chats finds it.
             with contextlib.suppress(NotReady):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
+            # And the developers' record of its turns' tool calls.
+            await asyncio.to_thread(tooltrace.forget, self.runtime(), [chat.conversation])
+            if chat.private:
+                await asyncio.to_thread(self.forget_private)
+                return {"ok": True}
+            # Its scratch folder (shell/scratch.py), the files it gave the person (shell/library.py) and its checkpoints,
+            # the copies of their files that its turns' undo keeps (shell/checkpoint.py).
+            await asyncio.to_thread(scratch.forget, self.home, chat.conversation)
+            for kept in (library, checkpoint):
+                await asyncio.to_thread(kept.forget, self.home, lambda conversation: conversation == chat.conversation)
         return {"ok": True}
+
+    def private_media(self) -> set[str]:
+        """The stored pictures and attached files that temporary chats alone show."""
+        shown: dict[bool, set[str]] = {True: set(), False: set()}
+        for chat in self._all_chats():
+            shown[chat.private].update(*map(stored_names, chat.history))
+        return shown[True] - shown[False]
+
+    def forget_private(self) -> None:
+        """What the temporary chats no longer open left on the disk: their scratch folders, the files they gave the
+        person, their turns' undo copies and the tool results kept for the model. What a program still holds goes the
+        next time (panels/shell.tidy)."""
+        def gone(conversation: str) -> bool:
+            return channels.private_chat(conversation) and self.room_of(conversation) is None
+        for kept in (library, checkpoint):
+            kept.forget(self.home, gone)
+        left = [*scratch.private(self.home), *spill.private(self.runtime().parent)]
+        # Named after the files, so a chat opened meanwhile keeps its own.
+        held = [channels.file_name(chat.conversation) for chat in self._all_chats() if chat.private]
+        files.destroy([path for path in left if not any(name in os.path.basename(path) for name in held)])
 
     def _entry(self, item: dict) -> dict | None:
         """A reply item as a chat message: text, or a picture stored for the page
@@ -1381,4 +1413,9 @@ class Workspace(ChatFinds):
     def close(self) -> None:
         with self.setup_lock:
             self.closed = True
+        private = [ident for ident, chat in self._chats.items() if chat.private]
+        if private:
+            for ident in private:
+                self.media.prune(self._chats.pop(ident).delete())
+            self.forget_private()
         taste.settle(self.runtime())

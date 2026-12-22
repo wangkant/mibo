@@ -26,7 +26,7 @@ def mount(app, workspace, body) -> None:
         if feature not in await asyncio.to_thread(turnon.off, home):
             return {"status": "on"}
         card = turnon.card_of(feature)
-        yes = await cards.ask(card, conversation, {code: card[code]["title"] for code in CODES})
+        yes = await cards.ask(card, conversation, {code: card[code]["title"] for code in CODES}, alone=True)
         if yes:
             await asyncio.to_thread(turnon.switch, home)
         return {"status": "on" if yes else "declined" if yes is False else "unanswered"}

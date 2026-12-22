@@ -1,4 +1,5 @@
-"""Excel workbooks: made from the tables a model writes, and changed by exact replacement of a cell's text.
+"""Excel workbooks: made from the tables a model writes, read as lines of cells, and changed by exact replacement of
+a cell's text.
 
 One table per sheet, as Markdown, CSV or tab-separated rows; a "# name" line names the next sheet. What a cell is
 comes from how it is written, never its words: digits a number would change stay text, and formulas are checked
@@ -12,16 +13,20 @@ import unicodedata
 import zipfile
 from collections import Counter
 from decimal import Decimal
+from posixpath import join, normpath
+from xml.etree import ElementTree
 
 from lxml import etree
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import TokenizerError
+from openpyxl.formula.translate import Translator
 from openpyxl.reader.excel import ExcelReader
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles.numbers import BUILTIN_FORMATS, is_date_format, is_timedelta_format
 from openpyxl.utils import column_index_from_string, get_column_letter, quote_sheetname
-from openpyxl.utils.datetime import to_excel
+from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel, to_excel
 from openpyxl.utils.formulas import FORMULAE
 
 from mibo.shell.office import design, text_width
@@ -38,6 +43,7 @@ _HEADING = re.compile(r"#{1,6}\s+(.*?)\s*#*")
 # A number as people write it: a sign, a currency sign, thousands separators, decimals, a percent sign.
 _NUMBER = re.compile(rf"([-+]?)({design.MONEY}?)(\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.(\d+))?\s*(%|％)?")
 _DATE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?")
+_CLOCK = re.compile(r"(\d+):(\d{2})(?::(\d{2}))?")
 # A header or a row's label that names a share: a formula under it shows as a percentage.
 _PERCENT_HEADER = re.compile(r"%|％")
 _DATE_FUNCTIONS = ("=TODAY(", "=DATE(", "=EDATE(", "=EOMONTH(", "=WORKDAY(", "=DATEVALUE(")
@@ -565,6 +571,130 @@ def make(text: str) -> bytes:
     return _finished(out.getvalue(), digits, {})
 
 
+# ---------------------------------------------------------------- reading a workbook
+
+# Said for a formula whose result the file does not hold: openpyxl, which saves a changed workbook, stores none.
+_UNWORKED = "worked out when Excel opens it"
+# The built-in formats East Asian Excels show dates in, which openpyxl takes for General (ECMA-376 part 1, 18.8.30).
+_EAST_DATES = frozenset([*range(27, 37), *range(50, 59)])
+
+
+def _local(node) -> str:
+    return node.tag.rpartition("}")[2]
+
+
+def _words(item) -> str:
+    """A stored text without the reading Japanese Excel keeps beside its characters (rPh)."""
+    return "".join(t.text or "" for part in item if _local(part) != "rPh" for t in part.iter() if _local(t) == "t")
+
+
+def _workbook(z: zipfile.ZipFile) -> tuple[list[tuple[str, str]], datetime.datetime]:
+    """Each sheet's heading and part, in the workbook's order, and the day its dates count from."""
+    named, epoch, places = [], WINDOWS_EPOCH, set(z.namelist())
+    if {"xl/workbook.xml", "xl/_rels/workbook.xml.rels"} <= places:
+        parts = {rel.get("Id"): normpath(join("/xl", rel.get("Target", ""))).lstrip("/")
+                 for rel in ElementTree.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+                 if rel.get("Type", "").endswith("/worksheet")}
+        for node in ElementTree.fromstring(z.read("xl/workbook.xml")).iter():
+            if _local(node) == "workbookPr" and node.get("date1904") in ("1", "true"):
+                epoch = MAC_EPOCH
+            elif _local(node) == "sheet":
+                part = parts.get(next((v for k, v in node.items() if k.endswith("}id")), ""))
+                if part in places:
+                    hidden = " (hidden)" if node.get("state", "visible") != "visible" else ""
+                    named.append((f": {node.get('name')}]{hidden}", part))
+    if not named:
+        # A package that does not say: by the parts' numbers.
+        found = [n for n in places if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
+        named = [("]", n) for n in sorted(found, key=lambda n: int(re.findall(r"\d+", n)[0]))]
+    return [(f"[sheet {n}{rest}", part) for n, (rest, part) in enumerate(named, 1)], epoch
+
+
+def _kinds(z: zipfile.ZipFile) -> list[str]:
+    """What the number in a cell of each style is shown as: "date" (a day, a time of day or both), "span" (hours past
+    24), "percent" or "" for a plain number."""
+    if "xl/styles.xml" not in z.namelist():
+        return []
+    root = ElementTree.fromstring(z.read("xl/styles.xml"))
+    own = {node.get("numFmtId"): node.get("formatCode", "") for node in root.iter() if _local(node) == "numFmt"}
+    kinds = []
+    for style in (xf for node in root if _local(node) == "cellXfs" for xf in node):
+        ident = style.get("numFmtId", "0")
+        code = own.get(ident) or BUILTIN_FORMATS.get(int(ident), "")
+        kinds.append("span" if is_timedelta_format(code) else
+                     "date" if is_date_format(code) or (not code and int(ident) in _EAST_DATES) else
+                     "percent" if code.split(";")[0].rstrip().endswith("%") else "")
+    return kinds
+
+
+def _moment(value: datetime.date | datetime.time | datetime.timedelta) -> str:
+    """A day, a time or a length of time as read_file shows it and edit_file finds it: 2026-11-22, 14:30, 26:15."""
+    if isinstance(value, datetime.timedelta):
+        minutes, seconds = divmod(round(value.total_seconds()), 60)
+        return f"{minutes // 60}:{minutes % 60:02d}" + (f":{seconds:02d}" if seconds else "")
+    if isinstance(value, datetime.time) or (isinstance(value, datetime.datetime) and value.time() != datetime.time()):
+        day = "" if isinstance(value, datetime.time) else f"{value:%Y-%m-%d} "
+        return f"{day}{value:%H:%M}" + (f":{value:%S}" if value.second else "")
+    return f"{value:%Y-%m-%d}"
+
+
+def _number(text: str, kind: str, epoch: datetime.datetime) -> str:
+    """A stored number as its cell shows it (`_kinds`); as stored where that gives no date."""
+    if not kind:
+        return text
+    try:
+        if kind == "percent":
+            return f"{float(text) * 100:.10g}%"
+        return _moment(from_excel(float(text), epoch, timedelta=kind == "span"))
+    except (OverflowError, ValueError):
+        return text
+
+
+def lines(z: zipfile.ZipFile, results: bool = True) -> list[str]:
+    """The workbook as read_file gives it: each sheet under its name, a line a row, each cell as B3=value, a formula in
+    brackets after its value. Without `results` a formula stands alone, so that two versions of a workbook compare by
+    what is written in them."""
+    names = z.namelist()
+    shared = [] if "xl/sharedStrings.xml" not in names else [
+        _words(si) for si in ElementTree.fromstring(z.read("xl/sharedStrings.xml")) if _local(si) == "si"]
+    kinds = _kinds(z)
+    sheets, epoch = _workbook(z)
+
+    def cell(c, first: dict[str, Translator]) -> str:
+        place, kind, style = c.get("r", ""), c.get("t", "n"), int(c.get("s", 0))
+        inside = {_local(node): node for node in c}
+        stored = inside["v"].text if "v" in inside else None
+        if kind == "s" and stored is not None:
+            stored = shared[int(stored)] if int(stored) < len(shared) else stored
+        elif kind == "b" and stored is not None:
+            stored = "TRUE" if stored == "1" else "FALSE"
+        elif kind == "n" and stored is not None:
+            stored = _number(stored, kinds[style] if style < len(kinds) else "", epoch)
+        shown = _words(inside["is"]) if "is" in inside else stored or ""
+        if "f" not in inside:
+            return f"{place}={shown}"
+        formula, group = inside["f"], inside["f"].get("si", "")
+        text = f"={formula.text}" if formula.text else ""
+        if not results:
+            if text and group and place:
+                first[group] = Translator(text, place)
+            elif not text and group in first:
+                text = first[group].translate_formula(place)
+            return f"{place}={text or 'formula'}"
+        text = text or "formula"
+        return f"{place}={shown} ({text})" if shown or (kind == "str" and "v" in inside) else \
+            f"{place}=({text}, {_UNWORKED})"
+
+    rows = []
+    for heading, part in sheets:
+        rows.append(heading)
+        # A formula filled down is written out once, in its first cell.
+        first: dict[str, Translator] = {}
+        rows += ["\t".join(cell(c, first) for c in row)
+                 for row in ElementTree.fromstring(z.read(part)).iter() if _local(row) == "row"]
+    return rows
+
+
 # ---------------------------------------------------------------- changing a workbook
 
 def _lost(z: zipfile.ZipFile) -> list[str]:
@@ -612,7 +742,8 @@ def _lists(z: zipfile.ZipFile, places: list[str]) -> dict[int, str]:
 
 def _hits(value, old: str) -> tuple[int, bool]:
     """How often `old` is in the cell, and whether it is the whole cell. Text and formulas match in part;
-    numbers, dates and true/false only as a whole, written as make() would read them or as stored."""
+    numbers, dates, times and true/false only as a whole, written as make() would read them, as stored or as `lines`
+    shows them."""
     if isinstance(value, (str, CellRichText)):
         words = str(value)
         return (1, True) if words == old else (words.count(old), False)
@@ -620,8 +751,12 @@ def _hits(value, old: str) -> tuple[int, bool]:
         return int(str(value).upper() == old.upper()), True
     said = _typed(old)
     if isinstance(value, (int, float)):
-        same = said.kind in ("number", "percent", "money") and abs(said.value - value) < 1e-9 * max(1, abs(value))
-        return int(same), True
+        # A date in a format openpyxl takes for General (_EAST_DATES) is its number here.
+        meant = to_excel(said.value) if said.kind in ("date", "datetime") else said.value if said.kind in (
+            "number", "percent", "money") else None
+        return int(meant is not None and abs(meant - value) < 1e-9 * max(1, abs(value))), True
+    if isinstance(value, (datetime.time, datetime.timedelta)):
+        return int(old.strip() == _moment(value)), True
     if isinstance(value, (datetime.date, datetime.datetime)):
         moment = value if isinstance(value, datetime.datetime) else datetime.datetime.combine(value, datetime.time())
         stored = said.value if said.kind in ("date", "datetime") else None
@@ -683,7 +818,8 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
             raise ValueError("old_string spans more than one cell: in a workbook, replace the text of one cell at "
                              "a time")
         raise ValueError("old_string was not found in the workbook (it must match the text of one cell, or part "
-                         "of it, exactly; a number or date matches only as the whole cell)")
+                         "of it, exactly; a number or date matches only as the whole cell, a formula without the "
+                         "value and brackets read_file gives it with)")
     if found > 1 and not every:
         where = ", ".join(f"{ws.title}!{cell.coordinate}" for ws, cell, _, _ in hits[:5])
         raise ValueError(f"old_string is in the workbook {found} times ({where}{', …' if len(hits) > 5 else ''}): "
@@ -712,7 +848,11 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
 def _replace(ws, cell, whole: bool, old: str, new: str, every: bool, sheets: dict[str, str], names: set[str]) -> None:
     """One matched cell changed: a whole match typed as make() types it, a part match within the text or formula."""
     before = cell.value
-    if whole:
+    if isinstance(before, (datetime.time, datetime.timedelta)) and (clock := _CLOCK.fullmatch(new.strip())):
+        hours, minutes, seconds = (int(part or 0) for part in clock.groups())
+        cell.value = datetime.time(hours, minutes, seconds) if isinstance(before, datetime.time) else \
+            datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
+    elif whole:
         typed = _typed(new.strip(), cell.number_format == "@") if cell.row > 1 else _Typed(new, "text")
         if typed.kind == "empty":
             cell.value = None

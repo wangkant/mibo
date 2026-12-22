@@ -58,6 +58,14 @@ GUARDS: tuple[Guard, ...] = (
           floors=(f"{_FLOORS}/injection/test_given_addresses.py", _FACTS),
           why="An address the model composed after outside material: not opened in full (Anthropic's web fetch, "
               "OpenAI's url_safe); in lean the review reads it with what was read (design 3.3 #2, W16)."),
+    Guard("web.inside", lean=FACT, full=REFUSE, fact="inside", said="composed",
+          floors=("tests/parts/going_out/test_which_given_addresses_open.py",),
+          why="An address inside the person's own network is given by their words alone, never by a page: an older "
+              "router or a developer's local tool may act on the request itself."),
+    Guard("web.followed", lean=FACT, full=REFUSE, fact="followed", said="composed",
+          floors=("tests/parts/going_out/test_which_given_addresses_open.py",),
+          why="Past given.FOLLOWS links of a site's own list in a turn that read this computer: which are opened, and "
+              "in what order, can spell out what was read."),
 )
 
 

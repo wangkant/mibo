@@ -18,7 +18,7 @@ import socket
 import subprocess
 import sys
 import threading
-import webbrowser
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,16 +41,19 @@ from mibo.panels import rules as rulespage
 from mibo.panels import shell as shell_routes
 from mibo.panels import skills as skills_panel
 from mibo.panels.look import pet_figure
-from mibo.panels.page import MAX_BODY, error_response
+from mibo.panels.page import MAX_BODY, Refused, error_response
 from mibo.see import when
 from mibo.store import settingsfile
 from mibo.store.appfiles import ASSETS as ASSETS  # re-export: floors read welcome.ASSETS
 from mibo.store.appfiles import (
+    CODE_HEADER,
+    CODE_ROUTE,
     PERSONA_LIMIT,
     TOKEN_HEADER,
     app_settings,
     page_info,
     save_app_settings,
+    settings_to_change,
 )
 from mibo.store.homeperms import secure_home
 from mibo.store.library import item_id
@@ -91,20 +94,41 @@ PAGE_HOST = "127.0.0.1"
 STOP_S = 5
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 FORWARDED = ("x-forwarded-host", "forwarded", "x-forwarded-for")
+# Where a page opened with a one-time code gets the token for it, and how long a code holds.
+CODE_PATH = "/token"
+CODE_S = 60
+
+
+class Codes:
+    """The one-time codes a browser is started with in place of the page's token (running.open_page)."""
+
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.until: dict[str, float] = {}
+
+    def new(self) -> str:
+        code = secrets.token_urlsafe(32)
+        self.until[code] = time.monotonic() + CODE_S
+        return code
+
+    def spend(self, code: str) -> str:
+        """The token for a code not used before and not older than CODE_S, "" for any other."""
+        return self.token if time.monotonic() < self.until.pop(code, 0.0) else ""
 
 
 def _judge(request: Request, token: str) -> JSONResponse | None:
-    """None when the request may go on: addressed to a loopback name, and to the
-    API only with the token, from the page's own origin, through no proxy."""
+    """None when the request may go on: addressed to a loopback name, and to the API only with the token; there and
+    where a code is spent, only from the page's own origin, through no proxy."""
     try:
         host = urlsplit("//" + request.headers.get("host", "")).hostname
     except ValueError:
         return error_response("forbidden", 403)
     if host not in LOOPBACK:
         return error_response("forbidden", 403)
-    if request.url.path.startswith("/api/"):
-        if not secrets.compare_digest(request.headers.get(TOKEN_HEADER, "").encode(), token.encode()):
-            return error_response("forbidden", 403)
+    api = request.url.path.startswith("/api/")
+    if api and not secrets.compare_digest(request.headers.get(TOKEN_HEADER, "").encode(), token.encode()):
+        return error_response("forbidden", 403)
+    if api or request.url.path == CODE_PATH:
         origin = request.headers.get("origin")
         if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
             return error_response("forbidden", 403)
@@ -142,12 +166,14 @@ def _lifespan(workspace: Workspace):
             workspace.keep(),
             # Games and fullscreen in front: the background loops wait and the pet hides (system/quiet.py).
             quiet.watch(workspace.runtime),
-            # The public sources need no model: they are read whenever the page runs.
+            # The public sources need no model: they are read while finds are of use to the person (catalog.Rounds).
             app.state.sources.loop(),
             # The person's MCP servers run with the page and stop with it (connectors/mcp_hub.py).
             app.state.mcp.run(),
             # Scheduled tasks run when due, whether or not the window is open (panels/schedule.py).
             app.state.schedule.loop(),
+            # What the app itself keeps for a time goes when it is over, in an app that runs for weeks too (panels/shell.py).
+            shell_routes.tidy_daily(workspace),
             # Now and then a line about what the person is doing (feed/remarks.py).
             app.state.remarks.loop())]
         try:
@@ -199,14 +225,30 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
     @app.exception_handler(ValueError)
     async def bad_value(request, exc):
         error = str(exc)
-        return JSONResponse({"error": error if error in known else "generic"}, status_code=400)
+        slots = {"slots": exc.slots} if isinstance(exc, Refused) else {}
+        return JSONResponse({"error": error if error in known else "generic", **slots}, status_code=400)
 
     _mount_areas(app, workspace, token, panels)
     return app
 
 
+def _mount_codes(app: FastAPI, token: str) -> None:
+    codes = app.state.codes = Codes(token)
+
+    @app.post(CODE_ROUTE)
+    async def new_code():
+        """A second start's (running.show): a code for the page it opens in the browser."""
+        return {"code": codes.new()}
+
+    @app.get(CODE_PATH)
+    async def spend_code(request: Request):
+        found = codes.spend(request.headers.get(CODE_HEADER, ""))
+        return {"token": found} if found else error_response("forbidden", 403)
+
+
 def _mount_areas(app: FastAPI, workspace: Workspace, token: str, panels: list) -> None:
     pagefiles.mount(app, workspace)
+    _mount_codes(app, token)
     _mount_setup(app, workspace)
     chatroutes.mount(app, workspace, _body)
     _mount_controls(app)
@@ -327,9 +369,11 @@ def _mount_controls(app: FastAPI) -> None:
 def settle_keeping(desktop: Path) -> None:
     """Whether finds are kept for the person (foryou.SWITCH), set once: on in a home that had a model connected
     before the switch existed, where finds came by themselves; off on a new install."""
-    settings = app_settings(desktop)
-    if foryou.SWITCH not in settings:
-        save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
+    # A file another program holds all the while is asked at the next start.
+    with contextlib.suppress(PermissionError):
+        settings = settings_to_change(desktop)
+        if foryou.SWITCH not in settings:
+            save_app_settings(desktop, **{foryou.SWITCH: bool(settings.get("toured"))})
 
 
 def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindow.AppWindow:
@@ -424,7 +468,7 @@ def _serve_in_window(app: FastAPI, server, sockets: list, url: str, desktop: Pat
             app.state.show = None
             print(i18n.t("start.noWindow", i18n.lang(app.state.workspace.config()))
                   + f" ({window.error})", flush=True)
-            webbrowser.open(url)
+            running.open_page(url, app.state.codes.new())
             while serving.is_alive():
                 serving.join(0.5)
     except KeyboardInterrupt:
@@ -512,7 +556,7 @@ def _serve(args: argparse.Namespace, home: Path, sockets: list[socket.socket], i
         return 0
     if not args.no_browser:
         # The socket already listens, so an early request waits its turn.
-        timer = threading.Timer(0, webbrowser.open, args=(url,))
+        timer = threading.Timer(0, lambda: running.open_page(url, app.state.codes.new()))
         timer.daemon = True
         timer.start()
     app.state.shutdown = lambda: setattr(server, "should_exit", True)

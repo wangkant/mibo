@@ -56,6 +56,8 @@ FADE_STEPS, FADE_STEP_S = 8, 0.016
 NEAR_PX = 240
 NEAR_STEP_S = 0.12
 AWAY_S = 300
+# [own choice] How often it looks for them while they are away: a wave a second late is still a welcome.
+AWAY_STEP_S = 1.0
 
 
 class PetApi:
@@ -186,6 +188,8 @@ class PetWindow:
         # The tray brings it back, and then it stays until quiet starts again.
         self._hushed = False
         self._by_hand = False
+        # Nobody has touched the computer for AWAY_S (_watch_cursor).
+        self._gone = False
         # Hidden from its own menu: it stays so until the tray brings it back.
         self._tucked = False
         # Moving: its window takes the pointer round all of it (_pet_room).
@@ -638,8 +642,9 @@ class PetWindow:
 
     def _watch_cursor(self) -> None:
         """Tell the pet where the cursor is while it is near (its eyes follow
-        it), and when the person is back after a while away. Two cheap reads
-        a few times a second; the page is told only when something changed."""
+        it), and when the person goes and comes back. Two cheap reads a few
+        times a second, one a second while they are away; the page is told
+        only when something changed."""
         import ctypes  # noqa: PLC0415 platform
         from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
@@ -648,23 +653,29 @@ class PetWindow:
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD
         last = win32.LASTINPUTINFO(ctypes.sizeof(win32.LASTINPUTINFO), 0)
-        told, away = None, False
+        told, step = None, NEAR_STEP_S
         while self.opened:
-            time.sleep(NEAR_STEP_S)
+            time.sleep(step)
             if self._hushed or not self._pet_hwnd:
                 continue
             if user32.GetLastInputInfo(byref(last)):
-                idle = (kernel32.GetTickCount() - last.dwTime) / 1000
-                if idle > AWAY_S:
-                    away = True
-                elif away and idle < 1:
-                    away = False
-                    self._tell(self._pet, "window.petBack && petBack()")
+                step = self._looked_for((kernel32.GetTickCount() - last.dwTime) / 1000)
+                if self._gone:
+                    continue
             near = self._cursor_near()
             if near != told and (near is None or told is None or near[2] != told[2]
                                  or max(abs(near[0] - told[0]), abs(near[1] - told[1])) > 3):
                 told = near
                 self._tell(self._pet, f"window.petCursor && petCursor({json.dumps(near)})")
+
+    def _looked_for(self, idle: float) -> float:
+        """The page told once that nobody has touched the computer for a while, when it stands at rest, and once
+        that they are back; the seconds until the next look."""
+        gone = idle > AWAY_S
+        if gone != self._gone:
+            self._gone = gone
+            self._tell(self._pet, "window.petAway && petAway()" if gone else "window.petBack && petBack()")
+        return AWAY_STEP_S if gone else NEAR_STEP_S
 
     def _cursor_near(self) -> tuple[int, int, bool] | None:
         """Where the cursor is in the standing pet's window, CSS px, and whether the button is held;

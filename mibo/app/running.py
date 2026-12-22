@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from mibo import home as homes
-from mibo.store.appfiles import TOKEN_HEADER, page_info, read_json
+from mibo.store.appfiles import CODE_ROUTE, TOKEN_HEADER, page_info, read_json
 from mibo.store.homeperms import secure_home
 from mibo.store.storage import FileLock, LockUnavailable
 from mibo.text import i18n, langs
@@ -30,6 +30,10 @@ STARTING_S = 30.0
 STARTING_STEP_S = 0.2
 # Seconds the first start may take to have its window up (window/app.SHOWN_WITHIN) and answer.
 SHOW_WAIT_S = 35
+# Seconds the running app may take to give a second start a code for its page.
+CODE_WAIT_S = 5
+# Seconds `mibo quit` gives the app to end what it is doing and let its home go.
+QUIT_WAIT_S = 30.0
 # What a macOS terminal's PATH is made from (path_helper(8)).
 PATHS, PATHS_D = Path("/etc/paths"), Path("/etc/paths.d")
 
@@ -108,8 +112,14 @@ def show(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lan
         return refuse(i18n.t("start.starting", lang))
     print(url, flush=True)
     if not args.no_browser and (args.browser or not _raise_window(url)):
-        webbrowser.open(url)
+        open_page(url, str(_post(url, CODE_ROUTE, CODE_WAIT_S).get("code") or ""))
     return 0
+
+
+def open_page(url: str, code: str) -> None:
+    """The page in the default browser, with a one-time code in place of the token: on Linux every user of the computer
+    can read the address a browser was started with. A running app of an earlier version gives no code."""
+    webbrowser.open(f"{url.partition('#')[0]}#code={code}" if code else url)
 
 
 def terminal_path() -> None:
@@ -126,21 +136,48 @@ def terminal_path() -> None:
     os.environ["PATH"] = os.pathsep.join(now)
 
 
+def _post(url: str, path: str, timeout: float) -> dict:
+    """What the mibo running at `url` answers to a press on `path`; {} when it does not answer."""
+    address = urlsplit(url)
+    try:
+        answer = httpx.post(f"{address.scheme}://{address.netloc}{path}", json={}, timeout=timeout, trust_env=False,
+                            headers={TOKEN_HEADER: address.fragment.partition("token=")[2]}).json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    return answer if isinstance(answer, dict) else {}
+
+
 def _raise_window(url: str) -> bool:
     """Ask the mibo already running to bring its window to the front."""
-    address = urlsplit(url)
     if os.name == "nt":
         import ctypes  # noqa: PLC0415 platform
         # Windows lets a window take the foreground only when the process the
         # person just started says it may.
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
-    try:
-        answer = httpx.post(f"{address.scheme}://{address.netloc}/api/show", json={}, timeout=SHOW_WAIT_S,
-                            trust_env=False,
-                            headers={TOKEN_HEADER: address.fragment.partition("token=")[2]})
-        return bool(answer.json().get("window"))
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return False
+    return bool(_post(url, "/api/show", SHOW_WAIT_S).get("window"))
+
+
+def quit_running(argv: list[str] | None = None, prog: str = "mibo quit") -> int:
+    """`mibo quit`: the app running for this home closes, as its own Quit closes it. 0 once the home is free, or when none
+    ran. The installer and the uninstaller ask this before they touch the program (packaging/windows/mibo.iss)."""
+    lang = i18n.lang()
+    argparse.ArgumentParser(prog=prog, description=i18n.t("start.quit", lang)).parse_args(argv)
+    info = page_info(homes.find_home())
+    lock = FileLock(info.with_suffix(".lock"), timeout=0)
+    if not lock.path.is_file():
+        return 0
+    asked, end = False, time.monotonic() + QUIT_WAIT_S
+    while time.monotonic() < end:
+        try:
+            lock.acquire().release()
+            return 0
+        except LockUnavailable:
+            # Still opening, it has no address yet, or answers once it is up.
+            url = read_json(info).get("url")
+            asked = asked or bool(url and _post(url, "/api/exit", end - time.monotonic()).get("ok"))
+        time.sleep(STARTING_STEP_S)
+    print(i18n.t("start.stillRunning", lang), flush=True)
+    return 1
 
 
 def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:

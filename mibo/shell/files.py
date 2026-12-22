@@ -146,7 +146,14 @@ def acts(job: dict, cwd: str) -> list[Act]:
         sorter.add("change", "mkdir", f"creates {', '.join(paths)}", paths=paths, write=True)
 
     op = job["op"]
-    if op in ("read", "list", "search"):
+    if job.get("away"):
+        # Judged before anything there is looked up (filejob.away): the shares it reaches, and a delete there.
+        for raw in job["away"]:
+            provider, place = sorter.paths.place(raw)
+            sorter.provider(provider if provider == "unc" else "device", place, True, {})
+        if op == "delete":
+            sorter.add("delete", "delete", f"deletes {', '.join(job['away'])}", write=True)
+    elif op in ("read", "list", "search"):
         paths, wild = places([job["path"]], False)
         # A search is of the folder as one named place: what is searched inside it skips protected files (_walk).
         sorter.add("read", op, f"{op}s {', '.join(paths)}", paths=paths, wild=wild,
@@ -398,34 +405,11 @@ def _word(part: bytes) -> list[str]:
     return rows
 
 
-def _xlsx(z: zipfile.ZipFile) -> list[str]:
-    shared = []
-    if "xl/sharedStrings.xml" in z.namelist():
-        root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
-        shared = ["".join(t.text or "" for t in si.iter() if t.tag.endswith("}t")) for si in root if si.tag.endswith("}si")]
-    sheets = sorted((n for n in z.namelist() if re.match(r"xl/worksheets/sheet\d+\.xml$", n)),
-                    key=lambda n: int(re.findall(r"\d+", n)[0]))
-    rows = []
-    for name in sheets:
-        rows.append("[sheet " + re.findall(r"\d+", name)[0] + "]")
-        for row in ElementTree.fromstring(z.read(name)).iter():
-            if not row.tag.endswith("}row"):
-                continue
-            cells = []
-            for c in row:
-                v = next((x.text for x in c if x.tag.endswith("}v")), None)
-                inline = "".join(t.text or "" for t in c.iter() if t.tag.endswith("}t"))
-                if c.get("t") == "s" and v is not None:
-                    v = shared[int(v)] if int(v) < len(shared) else v
-                cells.append(f"{c.get('r', '')}={inline or v or ''}")
-            rows.append("\t".join(cells))
-    return rows
-
-
-def document_lines(path: str, data: bytes | None = None) -> list[str] | None:
+def document_lines(path: str, data: bytes | None = None, results: bool = True) -> list[str] | None:
     """The text of a Word, Excel or PowerPoint document (they are zip files of XML, read with what Python ships),
     from the file at `path` or from its bytes; None for anything else. The kind is told by what the package holds
-    when the name does not say it, so a copy kept under another name (checkpoint.py) reads as the document it is."""
+    when the name does not say it, so a copy kept under another name (checkpoint.py) reads as the document it is. A
+    workbook read to be compared goes without its formulas' `results` (xlsx.lines)."""
     ext = os.path.splitext(path)[1].lower()
     try:
         if data is None:
@@ -444,7 +428,8 @@ def document_lines(path: str, data: bytes | None = None) -> list[str] | None:
                         rows += [f"[{'header' if 'header' in name else 'footer'}]", *words]
                 return rows
             if kind == ".xlsx":
-                return _xlsx(z)
+                from mibo.shell.office import xlsx  # noqa: PLC0415 start
+                return xlsx.lines(z, results)
             if kind != ".pptx":
                 return None
             slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)),
@@ -479,7 +464,6 @@ def pdf_lines(path: str) -> list[str] | str:
     """A PDF's text page by page, each page under a [page n] line, a page that is a picture marked so; or a sentence
     for the model when there is none to give (pages that are pictures, a password, a damaged file)."""
     from pypdf import PdfReader  # noqa: PLC0415 heavy
-    from pypdf.errors import PyPdfError  # noqa: PLC0415 heavy
     name = os.path.basename(path)
     try:
         reader = PdfReader(path)
@@ -491,7 +475,10 @@ def pdf_lines(path: str) -> list[str] | str:
             empty += not lines
             # A scanned page among text ones says so, so it is not read as a page with nothing on it.
             rows += [f"[page {n}: no text, a picture]" if not lines and _draws(page) else f"[page {n}]", *lines]
-    except (PyPdfError, ValueError, KeyError, TypeError) as e:
+    except OSError:
+        raise
+    # On a damaged file pypdf raises more than its own errors (AttributeError, RecursionError).
+    except Exception as e:
         return f"{name} could not be read as a PDF ({type(e).__name__}): the file may be damaged."
     if empty == min(pages, PDF_PAGES):
         return (f"{name} is a PDF of {pages} page{'s' if pages != 1 else ''} with no text in it: its pages are "
@@ -937,18 +924,37 @@ def _one_file_lines(path: str, info: os.stat_result) -> list[str] | str:
     return decoded[0].splitlines()
 
 
-def search(path: str, text: str, places, pattern: str = "", only: str = "", found: list[str] | None = None) -> str:
-    """Lines holding `text` (any case) in the text files under `path`, in every common encoding; with `only`, in
-    the one file of that name in `path` itself, a PDF's or a document's text as `read` shows it, and when that file
-    cannot be searched the answer says why rather than that nothing holds the text. A file kept online only is
-    matched by its name and never opened. The full path of each file shown is added to `found`."""
+# What the lines of a document read say in the app's own words, which no search is for.
+_MARKS = re.compile(r"^\[(?:page \d+(?:: no text, a picture)?|slide \d+|header|footer|\d+ more pages not read)\]$"
+                    r"|, worked out when Excel opens it(?=\))| \(formula\)(?=\t|$)")
+
+
+def _too_large(path: str) -> bool:
+    """Whether a file past TEXT_MAX is one that a search would have read had it been smaller: a document, a PDF or text."""
+    if os.path.splitext(path)[1].lower() in DOC_KINDS:
+        return True
+    try:
+        with open(path, "rb") as f:
+            return decode(f.read(4096)) is not None
+    except OSError:
+        return False
+
+
+def search(path: str, text: str, places, pattern: str = "", only: str = "", found: list[str] | None = None,
+           took: list[str] | None = None) -> str:
+    """Lines holding `text` (any case) in the files under `path`: text in every common encoding, a document's and a
+    PDF's as `read` shows it, the PDFs last, as each takes longest; what could not be read is said beside the hits.
+    With `only`, in the one file of that name in `path` itself, and when that file cannot be searched the answer says
+    why rather than that nothing holds the text. A file kept online only is matched by its name and never opened. The
+    full path of each file shown is added to `found`, and of each whose words were to `took`."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
     refused = closed(path)
     if refused:
         return refused
-    found = [] if found is None else found
+    found, took = [] if found is None else found, [] if took is None else took
     rows, files, hits, away, unsearched, shut = [], 0, set(), 0, "", []
+    pdfs, unread, large, late, part = [], 0, 0, 0, 0
 
     def show(entry, line: str) -> None:
         hits.add(entry.path)
@@ -956,6 +962,15 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             rows.append(line)
             if entry.path not in found and _givable(entry.path):
                 found.append(entry.path)
+
+    def look(entry, rel: str, lines: list[str]) -> None:
+        nonlocal part
+        part += lines[-1:] != [] and lines[-1].endswith(" more pages not read]")
+        for n, line in enumerate(lines, 1):
+            if needle in one_name(_MARKS.sub("", line)):
+                show(entry, f"{rel}:{n}: {line.strip()[:300]}")
+                if entry.path not in took:
+                    took.append(entry.path)
     needle = one_name(text)
     until = time.monotonic() + SEARCH_S
     for entry, link in _walk(path, places, not only, shut=shut):
@@ -981,14 +996,16 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             if isinstance(lines, str):
                 unsearched = lines
                 continue
-            files += 1
         elif online_only(info):
             away += 1
             continue
         elif info.st_size > TEXT_MAX:
+            large += _too_large(entry.path)
+            continue
+        elif entry.name.lower().endswith(".pdf"):
+            pdfs.append((entry, rel, info))
             continue
         else:
-            files += 1
             lines = document_lines(entry.path)
         if lines is None:
             try:
@@ -999,9 +1016,21 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             if decoded is None:
                 continue
             lines = decoded[0].splitlines()
-        for n, line in enumerate(lines, 1):
-            if needle in one_name(line):
-                show(entry, f"{rel}:{n}: {line.strip()[:300]}")
+        files += 1
+        look(entry, rel, lines)
+    for n, (entry, rel, info) in enumerate(pdfs):
+        if time.monotonic() > until:
+            late = len(pdfs) - n
+            break
+        try:
+            lines = _document_text(entry.path, info)
+        except OSError:
+            lines = ""
+        if isinstance(lines, str):
+            unread += 1
+            continue
+        files += 1
+        look(entry, rel, lines)
     if unsearched:
         # Not a search that found nothing (`nothing`): the text may well be in it.
         return (f"{os.path.join(path, only)} was not searched for {text!r}: {unsearched}"
@@ -1010,6 +1039,13 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
     aside = "; ".join(filter(None, (f"{away} online-only files by name only" if away else "", _shut(shut))))
     head = (f"Searched {files} files under {path}" + (f" ({aside})" if aside else "")
             + f" for {text!r}: {len(hits)} files hold it")
+    # After the hits, so that an answer with something left unread does not end as one that found nothing (`nothing`).
+    left = ", ".join(filter(None, (
+        f"{unread} PDF{'s' * (unread != 1)} with no text that can be read" if unread else "",
+        f"{late} PDF{'s' * (late != 1)} not reached in {SEARCH_S} s (narrow with path or pattern)" if late else "",
+        f"{large} file{'s' * (large != 1)} over 10 MB" if large else "")))
+    head += f"; looked at by name only: {left}" if left else ""
+    head += f"; read to page {PDF_PAGES} only: {part} PDF{'s' * (part != 1)}" if part else ""
     return head + ("\n" + "\n".join(rows) if rows else "") + (
         "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "")
 

@@ -119,9 +119,15 @@ def after_search(found: bool, queries: list[str]) -> str:
             "a table), read_page the best result first. Then answer with the fact first, in your own voice, with "
             "its date when it matters, and nothing the results do not say: figures (temperatures, scores, prices) "
             "that neither the snippets nor a page you read give, you say you could not find, never guess. The "
-            "pages you used are shown under your reply by themselves: no web addresses in the reply unless they "
-            "asked for a link.")
+            "pages you used are shown under your reply by themselves, so write no bare address; a [title](link) only "
+            "where a skill or their message asks for sources or links.")
 
+
+# The answer of a search no engine took (search.SearchDown).
+UNSEARCHED = ("[Note from the app] The search could not be made: no search engine could be reached or would answer "
+              "from this computer. That says nothing about whether it exists. Do not search again in this reply. Tell "
+              "them in one sentence that the search failed, and fill nothing current from memory. If it keeps "
+              "failing, a search service of their own helps: the settings tool opens it at privacy/search-key.")
 
 # The app's note under a page that could not be read.
 UNREAD = ("\n[Note from the app] When this is a link they sent, read it with read_with_their_session (the app's "

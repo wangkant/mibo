@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+import runpy
+import shutil
 import sys
 import time
 from pathlib import Path
 
 import yaml
 
-from mibo import ed25519, home, updates
+from mibo import cli, ed25519, home, updates
 from mibo.app import welcome
 
 ROOT = Path(__file__).resolve().parents[3]
+WINDOWS = ROOT / "packaging" / "windows"
 
 
 def _frozen_at(monkeypatch, program: Path, platform: str) -> None:
@@ -69,6 +73,63 @@ def test_the_installer_is_told_to_wait_for_the_app_and_open_it_again_on_its_home
     # Setup's own guard against junctions passes to the app it starts, which then cannot enter a home that is one
     # (WinError 448 on the installer's last page): it is off, and Setup asks not to be run as an administrator.
     assert "RedirectionGuard=no" in script and "function InitializeSetup" in script
+
+
+def _script(start: str = "", end: str = "") -> str:
+    """mibo.iss, or its part from `start` up to `end`."""
+    text = (WINDOWS / "mibo.iss").read_text(encoding="utf-8")
+    return text[text.index(start):text.index(end, text.index(start))] if start else text
+
+
+def test_the_installer_keeps_the_version_before_until_the_new_one_is_whole():
+    """Inno Setup runs [InstallDelete] before it copies a file, so a copy that then fails would leave no Mibo: the
+    program and its libraries are renamed instead, and removed only after the new ones stand."""
+    assert "[InstallDelete]" not in _script()
+    prepare = _script("function PrepareToInstall", "\nend;")
+    assert prepare.index("WaitForSingleObject") < prepare.index("AppClosed(Home)")
+    # What a cut-off update kept is deleted only once it is back in its place.
+    assert prepare.index("or not PutBack then\n    Exit;") < prepare.index("DelTree(")
+    assert prepare.index("GetSpaceOnDisk") < prepare.index("SetAside"), "nothing moves without the room"
+    done = _script("procedure CurStepChanged", "\nend;")
+    assert "ssPostInstall" in done and done.index("DeleteFile") < done.index("DelTree")
+    ended = _script("procedure DeinitializeSetup", "\nend;")
+    assert ended.index("PutBack") < ended.index("Exec(")
+    # The room asked for is measured from what is packed.
+    assert '"/DAppMegabytes=$megabytes"' in (WINDOWS / "build.ps1").read_text(encoding="utf-8")
+
+
+def test_the_installer_and_the_uninstaller_close_the_open_app_themselves():
+    script = _script()
+    assert "'quit --home \"' + Home" in script and "quit" in cli.COMMANDS
+    uninstall = _script("procedure CurUninstallStepChanged", "\nend;")
+    # Inno Setup's step after the question whether to uninstall, before [UninstallRun] and before a file goes.
+    assert uninstall.index("usAppMutexCheck") < uninstall.index("AppClosed(DataHome(''))") < uninstall.index("Abort")
+    # Checked as Setup starts, it would stop an update whose app is still closing.
+    assert "AppMutex=" not in script
+
+
+def test_the_installers_own_messages_are_in_both_its_languages():
+    english = dict(re.findall(r"^en\.(\w+)=(.+)$", _script(), re.MULTILINE))
+    chinese = dict(re.findall(r"^(\w+)=(.+)$", (WINDOWS / "ChineseSimplified.isl").read_text(encoding="utf-8-sig"),
+                              re.MULTILINE))
+    assert set(re.findall(r"CustomMessage\('(\w+)'\)", _script())) <= set(english)
+    for name, text in english.items():
+        assert sorted(re.findall(r"%\d", text)) == sorted(re.findall(r"%\d", chinese[name])), name
+
+
+def test_the_releases_update_test_can_lower_this_version(tmp_path, monkeypatch):
+    """tools/update_e2e.py changes a copy of these files by their text before the release tries the update on it."""
+    for name in ("pyproject.toml", "mibo/__init__.py", "mibo/updates.py"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        shutil.copy(ROOT / name, tmp_path / name)
+    monkeypatch.syspath_prepend(ROOT / "tools")
+    tool = runpy.run_path(str(ROOT / "tools" / "update_e2e.py"))
+    tool["lower"](tmp_path)
+    text = (tmp_path / "mibo" / "updates.py").read_text(encoding="utf-8")
+    reach = text[text.index("async def _reach"):]
+    assert reach.index(f'if url.startswith("{tool["STANDIN"]}/")') < reach.index("urlsplit(url)")
+    assert 'SIGNING_KEY = ""' in text and "github.com/wangkant/mibo/releases/download" not in text
+    compile(text, "updates.py", "exec")
 
 
 def test_the_start_after_an_update_says_what_became_of_it_once(tmp_path, monkeypatch):

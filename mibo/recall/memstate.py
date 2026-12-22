@@ -88,9 +88,15 @@ class CallBudget:
         calls = self.state.data.get("calls")
         calls = [float(c) for c in calls if isinstance(c, (int, float))] \
             if isinstance(calls, list) else []
-        calls = [c for c in calls if now - c < DAY_S]
+        calls = [c for c in calls if 0 <= now - c < DAY_S]
         self.state.data["calls"] = calls
         return calls
+
+    def _until(self, value, now: float, longest: float) -> float:
+        """The time a wait of at most `longest` ends, 0 when it is over; one further ahead was set by a clock that ran
+        ahead, as is a call later than now, and holds nothing back once the clock is right."""
+        until = float(value or 0.0)
+        return until if now < until <= now + longest else 0.0
 
     def allowed(self, conv: str, now: float, per_day_total: int,
                 per_conv: int = PER_CONV_PER_DAY, min_gap_s: float = MIN_GAP_S) -> str | None:
@@ -98,13 +104,13 @@ class CallBudget:
         gap, chat_cap or day_cap."""
         if per_day_total <= 0:
             return "off"
-        if now < float(self.state.data.get("paused_until") or 0.0):
+        if self._until(self.state.data.get("paused_until"), now, PAUSE_S):
             return "paused"
         row = self.state._map("per_conv").get(conv)
         if isinstance(row, dict):
-            if now < float(row.get("next_at") or 0.0):
+            if self._until(row.get("next_at"), now, BACKOFF_MAX_S):
                 return "backoff"
-            if now - float(row.get("last") or 0.0) < min_gap_s:
+            if 0 <= now - float(row.get("last") or 0.0) < min_gap_s:
                 return "gap"
             if row.get("day") == _day(now) and int(row.get("count") or 0) >= per_conv:
                 return "chat_cap"
@@ -150,12 +156,9 @@ class CallBudget:
         """What the page shows: calls in the last 24 hours against the cap,
         a pause, and for one chat its next try."""
         row = self.state._map("per_conv").get(conv) if conv else None
-        paused = float(self.state.data.get("paused_until") or 0.0)
         return {
             "calls_today": len(self._calls(now)),
             "cap": cap,
-            "paused_until": paused if paused > now else 0.0,
-            "next_at": (float(row.get("next_at") or 0.0)
-                        if isinstance(row, dict)
-                        and float(row.get("next_at") or 0.0) > now else 0.0),
+            "paused_until": self._until(self.state.data.get("paused_until"), now, PAUSE_S),
+            "next_at": self._until(row.get("next_at"), now, BACKOFF_MAX_S) if isinstance(row, dict) else 0.0,
         }

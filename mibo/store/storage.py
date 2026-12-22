@@ -9,9 +9,10 @@ import json
 import logging
 import os
 import shutil
+import stat
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TypeVar
 
@@ -166,17 +167,66 @@ class FileLock:
 _WINDOWS = os.name == "nt"
 
 
+def _waited(do: Callable[[], _T]) -> _T:
+    """What `do` gives once no other program holds its file: antivirus, a backup or a sync program holds one on Windows
+    for an instant. Held for longer than a second, its PermissionError is raised."""
+    for _ in range(19):
+        try:
+            return do()
+        except PermissionError:
+            if not _WINDOWS:
+                raise
+            time.sleep(0.05)
+    return do()
+
+
 def replace(source: str | Path, target: str | Path) -> None:
     """os.replace that waits out a reader. On Windows a file someone has open
     for an instant cannot be replaced, and the page reads settings.json on every poll."""
-    for attempt in range(20):
+    _waited(lambda: os.replace(source, target))
+
+
+def read_text_waiting(path: str | Path, encoding: str = "utf-8") -> str:
+    """The text of a file that is written back after it is read: one that is held is waited for, and never taken for
+    one that is not there, or the save after it would write over it."""
+    return _waited(lambda: Path(path).read_text(encoding=encoding))
+
+
+def unlock(path: str | Path) -> None:
+    """Clears what keeps a file from being changed or deleted: Windows' read-only attribute, the Finder's Locked."""
+    info = os.stat(path)
+    if hasattr(os, "chflags"):
+        os.chflags(path, info.st_flags & ~stat.UF_IMMUTABLE)
+    os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_IWUSR)
+
+
+def _removed(path: str | Path) -> bool:
+    try:
         try:
-            os.replace(source, target)
-            return
+            os.unlink(path)
         except PermissionError:
-            if not _WINDOWS or attempt == 19:
-                raise
-            time.sleep(0.05)
+            # A link's target is not the app's.
+            if os.path.islink(path):
+                return False
+            unlock(path)
+            os.unlink(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def remove(paths: Iterable[str | Path], tries: int = 20) -> list:
+    """Deletes each file for good, a read-only one too; on Windows one another program holds is tried again every 50 ms,
+    `tries` times in all. Those still there."""
+    left = [path for path in paths if not _removed(path)]
+    for _ in range(tries - 1 if _WINDOWS else 0):
+        if not left:
+            break
+        time.sleep(0.05)
+        left = [path for path in left if not _removed(path)]
+    return left
 
 
 def atomic_write_text(path: str | Path, text: str, *,

@@ -194,7 +194,7 @@ window.paKit = (() => {
       credentials: "same-origin",
     });
     const value = await response.json().catch(() => ({}));
-    if (!response.ok || value.error) throw new Error(value.error || value.detail || "generic");
+    if (!response.ok || value.error) throw Object.assign(new Error(value.error || value.detail || "generic"), { slots: value.slots });
     return value;
   }
   // A file behind the API, which an <img> or a plain fetch cannot ask for without the token: `as` names the

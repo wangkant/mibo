@@ -8,11 +8,13 @@ import ipaddress
 import os
 import re
 import socket
+import sys
 import zipfile
 
 from mibo.shell import run as running
 from mibo.shell.psnodes import _items
 from mibo.shell.pstables import LOOPBACK
+from mibo.system.spelling import one_path
 
 # More items than this are not listed first: what they are is known only as the command runs.
 LIST_MOST = 5000
@@ -20,6 +22,8 @@ LIST_MOST = 5000
 # Windows' default data stream named outright: "a.cmd::$DATA" is the file a.cmd itself.
 _DEFAULT_STREAM = re.compile(r"::\$DATA$", re.IGNORECASE)
 _NAMED = re.compile(r"^\$(?:(\w+)|\{(\w+)\})$")
+# A device path's head: \\?\, \\.\ and \??\, which Windows takes past its own reading of a path.
+_DEVICE = re.compile(r"(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/]+")
 
 
 class Paths:
@@ -147,6 +151,34 @@ class Paths:
         return "file", _DEFAULT_STREAM.sub("", os.path.abspath(os.path.join(self.cwd, text)))
 
 
+def opened(raw) -> str:
+    """A path as a file tool takes it: its quotes off, ~ and %VARS% written out."""
+    return os.path.expandvars(os.path.expanduser(str(raw or "").strip().strip('"')))
+
+
+def names_share(raw, mine=()) -> bool:
+    """Whether a path names another computer's share, or a device path that is no drive's, by its text alone: Windows
+    looks the name up, and offers the sign-in, as soon as anything touches it. Not one in a folder of `mine`."""
+    text = opened(raw)
+    if sys.platform != "win32":
+        return False
+    device = _DEVICE.match(text)
+    if device:
+        rest = text[device.end():]
+        share = re.match(r"UNC[\\/]+([^\\/]*)", rest, re.IGNORECASE)
+        if not share:
+            return not re.match(r"[A-Za-z]:", rest)
+    else:
+        share = re.match(r"[\\/]{2,}([^\\/]*)", text)
+        if not share:
+            return False
+    if share.group(1) and _local_host(share.group(1)):
+        return False
+    place = one_path(os.path.normpath(text))
+    folders = [one_path(os.path.normpath(folder)).rstrip("\\/") for folder in mine]
+    return not any(place == folder or place.startswith(folder + os.sep) for folder in folders)
+
+
 def _base(path: str) -> tuple[str, bool]:
     """The part of a path before its first wildcard, and whether it had one."""
     parts = re.split(r"[\\/]", path)
@@ -169,6 +201,9 @@ def _local_host(host: str) -> bool:
         return address.is_loopback or address.is_unspecified or bool(mapped and mapped.is_loopback)
     except ValueError:
         pass
+    if host.split() != [host]:
+        # inet_aton reads "127.0.0.1 x" as 127.0.0.1; as a host's name it is another one.
+        return False
     try:
         # The old numeric forms a URL may use: 2130706433, 0x7f.1, 127.1.
         return socket.inet_aton(host)[0] in (0, 127)
