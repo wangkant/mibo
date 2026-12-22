@@ -127,10 +127,6 @@
 .browse-card:hover {
   border-color: var(--pa-line-strong);
 }
-.browse-card:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 .browse-card[aria-disabled="true"] {
   border-color: var(--pa-line);
   cursor: default;
@@ -152,9 +148,6 @@
   background: var(--pa-sunken);
   object-fit: cover;
   object-position: top;
-}
-.browse-card-picture[hidden] {
-  display: none;
 }
 .browse-card-page {
   display: flex;
@@ -440,10 +433,6 @@
 .act-src-open:hover {
   border-color: var(--pa-line-strong);
   background: var(--pa-hover);
-}
-.act-src-open:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
 }
 .act-src-open[aria-expanded="true"] {
   border-color: var(--pa-line-strong);

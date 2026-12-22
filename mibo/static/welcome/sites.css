@@ -1,8 +1,7 @@
 /* Settings › Connections: the sites signed in to in Mibo's browser (sites.js). The places-* rules come
-   first: the root, rows, pills, buttons, switches and the panel the section draws with. */
+   first: the root, rows and pills, and what the section's buttons, switches and panel add to controls.css. */
 .places-root {
   --places-ok-soft: color-mix(in srgb, var(--pa-green600) 9%, var(--pa-surface));
-  --places-ok-line: color-mix(in srgb, var(--pa-green600) 26%, var(--pa-surface));
   container-type: inline-size;
   color: var(--pa-text);
   font-size: var(--pa-fs-md);
@@ -12,9 +11,6 @@
 .places-root *::before,
 .places-root *::after {
   box-sizing: border-box;
-}
-.places-root [hidden] {
-  display: none !important;
 }
 .places-root p,
 .places-root h1,
@@ -90,13 +86,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.places-service[data-state="problem"] .places-service-line,
-.places-service[data-state="broken"] .places-service-line {
-  color: var(--pa-error);
-}
-.places-service[data-state="soon"] .places-service-main {
-  opacity: 0.62;
-}
 .places-service > .places-btn {
   min-width: 64px;
 }
@@ -146,20 +135,6 @@
 }
 .places-service[data-state="on"] .places-pill::before {
   opacity: 1;
-}
-.places-service[data-state="problem"] .places-pill,
-.places-service[data-state="broken"] .places-pill {
-  background: var(--pa-error-soft);
-  color: var(--pa-error);
-}
-.places-service[data-state="soon"] .places-pill,
-.places-service[data-state="paused"] .places-pill {
-  background: var(--pa-amber50);
-  color: var(--pa-amber700);
-}
-.places-service[data-state="pending"] .places-pill {
-  background: var(--pa-accent-soft);
-  color: var(--pa-accent);
 }
 .places-sheet {
   width: min(560px, calc(100vw - 32px));
@@ -253,7 +228,6 @@
   background: var(--pa-error-soft);
   color: var(--pa-error);
   font-size: var(--pa-fs-sm);
-  animation: places-rise var(--pa-t) var(--pa-ease);
 }
 .places-alert-mark {
   flex: none;
@@ -292,9 +266,6 @@
 .places-input:focus,
 .places-input:focus-visible {
   outline: none;
-}
-.places-input[aria-invalid="true"]:focus {
-  box-shadow: var(--pa-ring-error);
 }
 .places-actions {
   display: flex;

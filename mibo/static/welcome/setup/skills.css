@@ -1,4 +1,4 @@
-/* Settings › Skills (setup/skills.js): the installed skills and the market, both tiles in one grid, in setup.css's kit and tokens.css's tokens,
+/* Settings › Skills (setup/skills.js): the installed skills and the market, both tiles in one grid, in controls.css's controls and tokens.css's tokens,
    light and dark alike. Grey throughout; the accent only on the one action that matters and on what is chosen. */
 
 .skm-head {
@@ -201,10 +201,6 @@
   background: var(--pa-ink);
   color: var(--pa-surface);
 }
-.skm-chip:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 /* A category's places: a lighter row under the categories. */
 .skm-chips-inner .skm-chip {
   height: 26px;
@@ -285,21 +281,12 @@
 .skm-card-off .skm-card-about {
   opacity: 0.6;
 }
-.skm-card:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 .skm-card-loading {
   height: 128px;
   cursor: default;
   background: linear-gradient(90deg, var(--pa-sunken), var(--pa-surface), var(--pa-sunken));
   background-size: 200% 100%;
-  animation: skm-shimmer 1.4s linear infinite;
-}
-@keyframes skm-shimmer {
-  to {
-    background-position: -200% 0;
-  }
+  animation: pa-sweep 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .skm-card-loading {

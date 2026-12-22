@@ -9,9 +9,6 @@
      beside a page in the app's browser (the @container chat rules below). */
   container: chat / inline-size;
 }
-.chat[hidden] {
-  display: none;
-}
 .chat {
   flex: 1;
   min-width: 0;
@@ -87,9 +84,6 @@
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.chat-summary[hidden] {
-  display: none;
 }
 
 /* ---- A day's line */
@@ -172,13 +166,7 @@
   margin-top: var(--pa-s2);
 }
 .line.arrived {
-  animation: chat-in var(--pa-t-slow) var(--pa-ease);
-}
-@keyframes chat-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
+  animation: pa-fade-up var(--pa-t-slow) var(--pa-ease);
 }
 .pic {
   display: inline-block;
@@ -1127,7 +1115,7 @@ button.find-why:hover,
   padding: 0 var(--pa-s4);
   color: var(--pa-faint);
   font-size: var(--pa-fs-sm);
-  animation: chat-fade var(--pa-t-slow) ease-out;
+  animation: pa-fade-in var(--pa-t-slow) ease-out;
 }
 .find-folded-line .i {
   width: 15px;
@@ -1144,11 +1132,6 @@ button.find-why:hover,
 .find-undo:hover {
   color: var(--pa-ink);
   text-decoration: underline;
-}
-@keyframes chat-fade {
-  from {
-    opacity: 0;
-  }
 }
 /* A narrow column stacks the cover over the body. */
 @container (max-width: 520px) {
@@ -1491,9 +1474,6 @@ button.find-why:hover,
   font-size: var(--pa-fs-sm);
   line-height: 1.5;
 }
-.chat-refused[hidden] {
-  display: none;
-}
 .chat-refused > .i {
   flex: none;
   width: 16px;
@@ -1513,9 +1493,6 @@ button.find-why:hover,
   border: 1px solid var(--pa-line-strong);
   border-radius: var(--pa-r-md);
   background: var(--pa-surface);
-}
-.chat-queue[hidden] {
-  display: none;
 }
 .chat-queue-row {
   display: flex;
@@ -1970,10 +1947,6 @@ button.find-why:hover,
   background: none;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-}
-.chat-private[hidden],
-.chat-private-toggle[hidden] {
-  display: none;
 }
 .chat-private-toggle .i {
   width: 16px;

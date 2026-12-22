@@ -9,9 +9,6 @@
   gap: var(--pa-s2);
   margin-top: var(--pa-s3);
 }
-.made-files[hidden] {
-  display: none;
-}
 .made-card {
   display: flex;
   align-items: center;
@@ -31,10 +28,6 @@
 .made-card:hover {
   border-color: var(--pa-line-strong);
   background: var(--pa-hover);
-}
-.made-card:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
 }
 /* The file the panel shows. */
 .made-card[aria-expanded="true"] {

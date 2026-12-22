@@ -22,11 +22,6 @@
   gap: var(--pa-s2);
   margin: 0 0 var(--pa-s3);
 }
-.fv-count {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-variant-numeric: tabular-nums;
-}
 .fv-switch {
   display: inline-flex;
   padding: 2px;

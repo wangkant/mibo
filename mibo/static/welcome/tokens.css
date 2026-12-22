@@ -42,7 +42,6 @@
   --pa-a500: #5d88c2;
   --pa-a600: #3e6aa4;
   --pa-a700: #30578b;
-  --pa-a800: #234572;
 
   /* Danger, warning and success at the accent's lightness, none louder than it; success text keeps 4.5:1 on
      the greys and green tints it sits on. */
@@ -140,7 +139,6 @@
   --pa-shadow-raise: 0 1px 2px rgba(20, 20, 24, 0.06);
   --pa-shadow-pop: 0 1px 2px rgba(20, 20, 24, 0.06), 0 12px 32px -8px rgba(20, 20, 24, 0.2);
   --pa-shadow-composer: 0 1px 2px rgba(20, 20, 24, 0.04), 0 10px 32px -12px rgba(20, 20, 24, 0.16);
-  --pa-shadow-composer-focus: 0 1px 2px rgba(20, 20, 24, 0.05), 0 14px 36px -12px rgba(20, 20, 24, 0.24);
   /* A field's faint inner shade and a switch's knob, the same in both themes. */
   --pa-shadow-inset: inset 0 1px 1px rgba(20, 20, 24, 0.02);
   --pa-shadow-knob: 0 1px 2px rgba(20, 20, 24, 0.2);
@@ -155,7 +153,6 @@
 
   /* The frame: the bar along the top, the sidebar, its rail, and the window's corner. */
   --pa-bar: 48px;
-  --pa-titlebar: var(--pa-bar);
   --pa-side-width: 264px;
   --pa-rail: 60px;
   --pa-col: 712px;
@@ -269,7 +266,6 @@
     --pa-a500: #618bc3;
     --pa-a600: #79a4dd;
     --pa-a700: #94baed;
-    --pa-a800: #b1d0fa;
     --pa-red600: #ed8176;
     --pa-red50: #3a2321;
     --pa-red200: #653530;
@@ -299,7 +295,6 @@
     --pa-shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.35);
     --pa-shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 36px -8px rgba(0, 0, 0, 0.6);
     --pa-shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -12px rgba(0, 0, 0, 0.6);
-    --pa-shadow-composer-focus: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 40px -12px rgba(0, 0, 0, 0.75);
     --pa-ring: 0 0 0 3px color-mix(in srgb, var(--pa-a500) 28%, transparent);
     --pa-float-bg: #242426;
     --pa-float-line: #414145;

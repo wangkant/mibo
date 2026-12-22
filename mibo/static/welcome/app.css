@@ -59,19 +59,6 @@ button {
   background: var(--pa-a200);
   color: var(--pa-ink);
 }
-/* A key on the keyboard, in a hint. */
-.pa-kbd {
-  display: inline-block;
-  min-width: 20px;
-  padding: 1px 5px;
-  border: 1px solid var(--pa-line-strong);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  background: var(--pa-surface);
-  color: var(--pa-muted);
-  font: 500 11px/1.4 var(--pa-font);
-  text-align: center;
-}
 
 /* The character's face: its figure's first frame, cropped to the head. */
 .pa-face {
@@ -125,9 +112,7 @@ button {
 
 /* Nothing here yet, or no longer kept: a quiet filled panel with a hairline, never a dashed outline. The places
    below only add their own size and spacing. */
-.pa-empty,
 .places-empty,
-.onboard-none,
 .pic.gone,
 .att-text.gone,
 .find.folded,
@@ -149,7 +134,6 @@ button {
   stroke-linejoin: round;
 }
 /* Something to add: a solid hairline tile or chip that fills on hover. */
-.pa-add,
 .mp-tile-more,
 .browse-context-add,
 .pac-own .pac-stage:has(.pac-plus) {
@@ -158,7 +142,6 @@ button {
   color: var(--pa-muted);
   transition: background var(--pa-t) var(--pa-ease), border-color var(--pa-t) var(--pa-ease);
 }
-.pa-add:hover:not(:disabled),
 .mp-tile-more:hover:not(:disabled),
 .browse-context-add:hover,
 .pac-own .pac-card:hover:not(:disabled) .pac-stage:has(.pac-plus) {
@@ -851,9 +834,6 @@ body.side-rail:not(.side-open) .who-count {
   line-height: 16px;
   box-shadow: 0 0 0 2px var(--pa-chrome);
 }
-body.side-rail:not(.side-open) .who-count[hidden] {
-  display: none;
-}
 body.side-rail:not(.side-open) .side-item {
   justify-content: center;
   width: 40px;
@@ -903,17 +883,12 @@ body.side-rail.side-open .side-scrim {
   z-index: var(--pa-z29);
   inset: 0;
   background: var(--pa-scrim);
-  animation: side-scrim-in var(--pa-t) ease-out;
+  animation: pa-fade-in var(--pa-t) ease-out;
 }
 @keyframes side-in {
   from {
     transform: translateX(-24px);
     opacity: 0.6;
-  }
-}
-@keyframes side-scrim-in {
-  from {
-    opacity: 0;
   }
 }
 @media (max-width: 999.98px) {

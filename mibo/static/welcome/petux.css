@@ -208,24 +208,6 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.box-row {
-  display: block;
-  width: 100%;
-  padding: 5px 6px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: var(--card-ink);
-  font: 13px/1.4 var(--pa-font);
-  text-align: left;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.box-row:hover {
-  background: var(--card-wash);
-}
 .box-actions {
   display: flex;
   align-items: center;

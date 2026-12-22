@@ -23,9 +23,6 @@
   font-size: var(--pa-fs-md);
   line-height: 1.6;
 }
-.reply-panel[hidden] {
-  display: none;
-}
 .reply-panel-head {
   flex: none;
   display: flex;
@@ -72,10 +69,6 @@
   background: var(--pa-hover);
   color: var(--pa-ink);
 }
-.reply-panel-close:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 .reply-panel-close .i {
   width: 16px;
   height: 16px;
@@ -94,9 +87,6 @@
   gap: var(--pa-s2);
   padding: 12px 20px;
   border-top: 1px solid var(--pa-line);
-}
-.reply-panel-actions[hidden] {
-  display: none;
 }
 
 /* A chat too narrow for both: the panel lies over the conversation [own choice: under 800px, where the panel at its

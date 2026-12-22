@@ -35,10 +35,6 @@
 .pac-card:disabled {
   cursor: default;
 }
-.pac-card:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 2px;
-}
 .pac-card[aria-pressed="true"],
 .pac-card[aria-expanded="true"] {
   border-color: var(--pa-char);

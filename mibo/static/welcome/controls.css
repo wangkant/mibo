@@ -178,12 +178,6 @@ svg.i {
 .pa-btn-sm {
   border-radius: var(--pa-r-sm);
 }
-.pa-btn-lg {
-  height: 42px;
-  padding: 0 22px;
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-lg);
-}
 
 /* ---- Fields. */
 .pa-input,
@@ -244,8 +238,7 @@ textarea.pa-input {
   background: var(--pa-sunken);
 }
 .pa-input[aria-invalid="true"],
-.setup-input[aria-invalid="true"],
-.places-input[aria-invalid="true"] {
+.setup-input[aria-invalid="true"] {
   border-color: var(--pa-error);
 }
 .pa-select,
@@ -365,6 +358,28 @@ textarea.pa-input {
   }
   to {
     background-position: 0 0;
+  }
+}
+/* The motions several sheets run, each written once. */
+@keyframes pa-sweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes pa-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pa-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pa-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 /* Read aloud, never drawn. */

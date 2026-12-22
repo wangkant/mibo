@@ -48,9 +48,6 @@
 .side-agent-state:empty {
   display: none;
 }
-#agent-stop[hidden] {
-  display: none;
-}
 .side-agent-state::before {
   content: "";
   flex: none;
@@ -111,9 +108,6 @@
   box-shadow: var(--pa-shadow-pop);
   animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
 }
-.agent-form[hidden] {
-  display: none;
-}
 .agent-form-title {
   margin: 0;
   color: var(--pa-ink);
@@ -128,9 +122,6 @@
   color: var(--pa-text);
   font-size: var(--pa-fs-sm);
   font-weight: 500;
-}
-.agent-field[hidden] {
-  display: none;
 }
 .agent-field textarea.pa-input {
   min-height: 112px;
@@ -152,9 +143,6 @@
   gap: var(--pa-s3);
   cursor: pointer;
 }
-.agent-switch[hidden] {
-  display: none;
-}
 .agent-switch-text {
   flex: 1;
   min-width: 0;
@@ -168,9 +156,6 @@
   margin: 0;
   color: var(--pa-error);
   font-size: var(--pa-fs-sm);
-}
-.agent-error[hidden] {
-  display: none;
 }
 .agent-actions {
   display: flex;

@@ -1,4 +1,4 @@
-/* The composer's "+" menu (plus.js): the sidebar's menu (app.css .side-menu), opening upward from the
+/* The composer's "+" menu (plus.js): the sidebar's menu (controls.css .side-menu), opening upward from the
    button, three small headings with thin rules between them; the choices for a message as chips beside it. */
 .plus-wrap {
   position: relative;
@@ -89,9 +89,6 @@
   gap: 6px;
   min-width: 0;
   overflow: hidden;
-}
-.plus-chips[hidden] {
-  display: none;
 }
 .plus-chip {
   display: inline-flex;

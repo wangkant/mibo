@@ -13,9 +13,6 @@ body {
   border-top: 1px solid var(--pa-line);
   background: var(--pa-canvas);
 }
-.browse[hidden] {
-  display: none;
-}
 /* The bar: in the title bar, over the page, from the chat beside it up to the figure's corner and the window's
    buttons. Its empty parts still move the window. It lays itself out by its own width (the narrow rules at the
    end). */
@@ -29,9 +26,6 @@ body {
   height: 40px;
   padding: 0 6px;
   container: browsebar / inline-size;
-}
-.browse-bar[hidden] {
-  display: none;
 }
 body.beside:not(.beside-over):not(.beside-tight) .browse-bar {
   margin-left: var(--pa-beside);
@@ -159,9 +153,6 @@ body.frameless .browse-run-pill {
   color: var(--pa-error);
   white-space: nowrap;
 }
-.browse-mark[hidden] {
-  display: none;
-}
 .browse-mark svg {
   width: 15px;
   height: 15px;
@@ -180,9 +171,6 @@ body.frameless .browse-run-pill {
   border-radius: var(--pa-r-lg);
   background: var(--pa-surface);
   box-shadow: var(--pa-shadow-2);
-}
-.browse-suggest[hidden] {
-  display: none;
 }
 .browse-option {
   display: flex;
@@ -251,9 +239,6 @@ body.frameless .browse-run-pill {
   color: var(--pa-canvas);
   font: var(--pa-fs-sm) / 1.4 var(--pa-font);
 }
-.browse-zoom[hidden] {
-  display: none;
-}
 /* A page minimized, or left for Settings, waits behind this chip, on the right, clear of the day line in the
    middle: the speaker while it plays, its title to go back, the cross to close it. */
 .browse-return {
@@ -271,10 +256,6 @@ body.frameless .browse-run-pill {
   border-radius: 999px;
   background: var(--pa-surface);
   box-shadow: var(--pa-shadow-1);
-}
-.browse-return[hidden],
-.browse-btn[hidden] {
-  display: none;
 }
 .browse-return .browse-btn {
   width: 28px;
@@ -463,9 +444,6 @@ body.frameless .browse-run-pill {
   padding-right: 2px;
   border-radius: 999px;
   background: var(--pa-accent-tint);
-}
-.browse-run-pill[hidden] {
-  display: none;
 }
 /* A press on it brings the chat, as the chat's own button would. */
 .browse-run-pill:not([hidden]) ~ .browse-beside {
@@ -751,7 +729,7 @@ body.beside-over #chat-view {
 .browse-step.is-doing .browse-step-mark {
   border: 2px solid var(--pa-accent-tint);
   border-top-color: var(--pa-accent);
-  animation: browse-spin 0.9s linear infinite;
+  animation: pa-spin 0.9s linear infinite;
 }
 .browse-step.is-waiting .browse-step-mark {
   border: 2px solid var(--pa-accent);
@@ -764,11 +742,6 @@ body.beside-over #chat-view {
 .browse-step.is-stopped .browse-step-mark,
 .browse-step.is-cancelled .browse-step-mark {
   color: var(--pa-faint);
-}
-@keyframes browse-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 .browse-step-words {
   min-width: 0;
@@ -881,9 +854,6 @@ body.beside-over #chat-view {
   color: var(--pa-ink);
   overflow-wrap: anywhere;
 }
-.browse-run-end[hidden] {
-  display: none;
-}
 .browse-run-actions {
   display: flex;
   flex-wrap: wrap;
@@ -970,9 +940,6 @@ body.beside-over #chat-view {
   border-radius: var(--pa-r-lg);
   background: var(--pa-surface);
   box-shadow: var(--pa-shadow-2);
-}
-.browse-menu[hidden] {
-  display: none;
 }
 .browse-menu svg {
   flex: none;
@@ -1119,9 +1086,6 @@ body.beside-over #chat-view {
   z-index: var(--pa-z7);
   width: 400px;
   margin: 0;
-}
-.browse-prompt[hidden] {
-  display: none;
 }
 .browse-prompt .browse-ask-title {
   font-size: var(--pa-fs-sm);
