@@ -14,17 +14,21 @@ import os
 from datetime import date, timedelta
 from pathlib import Path
 
+import httpx2 as httpx
+import openai
 import pytest
 from harness.app import App
 from harness.character import agent_of
-from harness.model import call, fail, say
+from harness.model import call, drop, fail, say
 from harness.turn import run_turn
 from harness.wait import until
 
-from mibo.engine import loop, schedule_tool
+from mibo import guards
+from mibo.engine import dm, lookups, loop, schedule_tool, search
 from mibo.engine.retrieval import Retrieval
 from mibo.feed import today
-from mibo.model import turnctx
+from mibo.model import turnctx, turns
+from mibo.model.llm import ProviderError, home_only
 from mibo.panels.schedule import Board
 from mibo.recall import pastchats
 from mibo.recall.memory import Memory
@@ -32,6 +36,12 @@ from mibo.text import i18n
 
 # "tomorrow at 9am", as the model gives its rule.
 TOMORROW_NINE = {"repeat": "once", "at": f"{date.today() + timedelta(days=1)} 09:00"}
+
+
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    """A service that failed mid-turn is not waited for, unless the test says so."""
+    monkeypatch.setattr(loop, "UNREACHED_S", 0.0)
 
 
 def _broken(*args, **kwargs):
@@ -86,6 +96,8 @@ def test_an_answer_that_fails_after_a_call_is_asked_once_more_for_what_was_done(
     last = done.asked()[-1]
     assert "tools" not in last and loop.ANSWER_NOW in last["messages"][-1]["content"]
     assert "an error cut off your work on this message" in last["messages"][-1]["content"]
+    # What its calls returned is with it.
+    assert "Plan kept (0 of 1 done)" in _said(last)
 
 
 def test_when_that_fails_too_the_turn_is_kept_with_what_was_done_and_its_words_wait_no_more(turn):
@@ -227,3 +239,89 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
     other = agent()
     said = aio.run(followup.FollowUp.follow_up(other, 1_800_000_000.0, ["main"]))
     assert said[1] == "How did the interview go?" and other.person_store.data["followed_day"] != ""
+
+
+def test_a_service_out_of_reach_mid_turn_is_asked_again_until_it_answers_and_the_turn_goes_on(turn, monkeypatch):
+    monkeypatch.setattr(loop, "UNREACHED_S", 120.0)
+    monkeypatch.setattr(loop, "_RETRY_FIRST_S", 0.0)
+    shown, real = [], loop.ChatLookups.doing
+    monkeypatch.setattr(loop.ChatLookups, "doing",
+                        lambda self, tool, *args, **kwargs: (shown.append(tool), real(self, tool, *args, **kwargs))[1])
+    done = turn("Plan the weekend", _PLAN, drop(), fail(503), drop(), call("update_plan", steps=[
+        {"step": "pick a beach", "status": "completed"}]), say("The beach is picked."))
+    assert (done.status, done.reply) == (200, "The beach is picked.")
+    # The same request each time, the call's result in it, and the waiting row says what is waited for.
+    asked = done.asked()
+    assert all(b["tools"] and "Plan kept" in _said(b) for b in asked[1:])
+    assert shown.count("reconnect") == 3
+
+
+def test_a_service_out_of_reach_before_any_call_is_not_waited_for(app, monkeypatch):
+    monkeypatch.setattr(loop, "UNREACHED_S", 120.0)
+    monkeypatch.setattr(loop, "_RETRY_FIRST_S", 0.0)
+    app.model.script(fail(503))
+    assert _failure(app, "hello") == (502, {"error": "chat_failed"}, "chat_failed")
+
+
+def test_only_a_service_out_of_reach_is_worth_the_wait():
+    asked = httpx.Request("POST", "http://127.0.0.1/v1")
+
+    def status(code: int) -> openai.APIStatusError:
+        return openai.APIStatusError("no", response=httpx.Response(code, request=asked), body=None)
+    assert all(map(loop._unreached, [openai.APIConnectionError(request=asked), status(502),
+                                     ProviderError({"error": {"code": 503}})]))
+    # A relay that answers an empty account with a 500 is not one that comes back.
+    spent = ProviderError({"error": {"code": 500, "message": "insufficient quota"}})
+    assert not any(map(loop._unreached, [openai.APITimeoutError(request=asked), status(401), status(429), spent,
+                                         ProviderError({"error": {"message": "?"}}), ValueError()]))
+
+
+def test_the_last_call_of_a_turn_that_holds_a_windows_picture_stays_with_its_service(app, turn, monkeypatch):
+    held, agent = [], agent_of(app)
+    real = agent.models.ask
+
+    async def ask(*args, **kwargs):
+        held.append(home_only.get())
+        return await real(*args, **kwargs)
+    monkeypatch.setattr(agent.models, "ask", ask)
+
+    async def use(agent, called, lookups):
+        lookups.pictures.append("data:image/jpeg;base64,/9j/4AAQ")
+        return "(looked)"
+    monkeypatch.setattr(schedule_tool, "use", use)
+    turn("What is on it?", call("schedule_list"), fail(500), say("A chart."))
+    turn("And the plan?", _PLAN, fail(500), say("One step."))
+    assert held == [True, False] and home_only.get() is False
+
+
+@pytest.mark.parametrize("placed", [guards.FULL, guards.LEAN])
+def test_a_scheduled_run_near_its_limit_answers_from_what_it_has(app, monkeypatch, placed):
+    monkeypatch.setattr(guards, "resolve", lambda *args, **kwargs: placed)
+
+    async def searched(agent, name, args, lookups):
+        # An hour of reading.
+        lookups.most -= 3600
+        return "High water is at 06:12."
+    monkeypatch.setattr(search, "web_tool", searched)
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": {
+        "title": "Tides", "kind": "task", "request": "Look up the tides of every harbour",
+        "when": "tomorrow at 9am", "rule": TOMORROW_NINE}}).json()["tasks"]
+    app.model.script(call("web_search", query="tides"), say("High water is at 06:12; the rest is not read."))
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    row = until(lambda: (r := app.get("/api/schedule").json()["tasks"][0])["runs"] and r, 30, 0.05, "the run")
+    app.model.check()
+    assert row["runs"][0]["state"] == "done"
+    last = app.model.asked()[-1]["body"]
+    assert (last["tool_choice"], last["messages"][-1]["content"]) == ("none", loop.ANSWER_NOW)
+
+
+def test_a_scheduled_run_leaves_the_time_of_one_answer_before_its_board_ends_it(app):
+    agent = agent_of(app)
+
+    def most(run: dict | None) -> float:
+        token = turns.current_turn.set(turns.Turn((), run))
+        try:
+            return agent._turn_lookups("c", []).most
+        finally:
+            turns.current_turn.reset(token)
+    assert most(None) == lookups.UNBOUNDED_S and most({"id": "t1"}) == dm.RUN_S - agent.llm_timeout_s < dm.RUN_S

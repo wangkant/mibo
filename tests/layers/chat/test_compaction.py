@@ -21,6 +21,7 @@ from harness.wait import until
 
 from mibo.engine import loop
 from mibo.engine.prompt import _CHECKPOINT_OPEN
+from mibo.model import context
 from mibo.recall import chatlog, pastchats
 from mibo.store import db
 from mibo.text.channels import chat_key
@@ -222,6 +223,50 @@ def test_a_forget_while_the_checkpoint_is_written_is_not_undone(app, turn):
     assert "芒果" not in json.dumps(after["messages"], ensure_ascii=False)
 
 
+def test_a_checkpoint_written_while_the_chat_goes_on_is_kept_and_only_one_is_written_at_a_time(app, turn):
+    _setup(app)
+    gate = threading.Event()
+    app.model.script(held(gate, _summary(0)), purpose="compact")
+    agent = agent_of(app)
+    said = 0
+    while not app.model.asked("compact"):
+        turn(_line(said, 12), say(_line(said, 12)))
+        said += 1
+        until(lambda: app.model.asked("compact") or not agent._compacting, 15, what="the reply's compaction")
+    # Its answer waits; the person goes on meanwhile, past the share after each reply.
+    for n in range(said, said + 2):
+        assert turn(_line(n, 3), say(_line(n, 3))).status == 200
+    assert len(app.model.asked("compact")) == 1
+    gate.set()
+    kept = _kept(app)
+    until(lambda: not agent._compacting, 15, what="the compaction's end")
+    assert "公园散步" in kept["text"]
+    after = turn("还记得吗？", say("记得。")).asked()[0]
+    words = json.dumps(after["messages"], ensure_ascii=False)
+    assert len(_checkpoints(after)) == 1 and _line(0, 12) not in words
+    assert all(_line(n, 3) in words for n in range(said, said + 2))
+
+
+def test_a_checkpoint_written_while_they_clear_the_chat_is_not_put_back(app, turn):
+    _setup(app)
+    gate = threading.Event()
+    app.model.script(held(gate, _summary(0)), purpose="compact")
+    agent = agent_of(app)
+    said = 0
+    while not app.model.asked("compact"):
+        turn(_line(said, 12), say(_line(said, 12)))
+        said += 1
+        until(lambda: app.model.asked("compact") or not agent._compacting, 15, what="the reply's compaction")
+    assert app.post("/api/chat/clear").status_code == 200
+    # They go on with more turns than the chat had.
+    for n in range(100, 101 + said):
+        turn(f"word {n}", say(f"yes {n}"))
+    gate.set()
+    until(lambda: not agent._compacting, 15, what="the compaction's end")
+    after = turn("还记得吗？", say("不记得了。")).asked()[0]
+    assert not _checkpoints(after) and "word 100" in json.dumps(after["messages"])
+
+
 def test_a_forget_from_settings_while_compact_now_waits_is_not_undone(app, turn):
     _setup(app, 65536)
     chat = app.post("/api/chats", {}).json()["id"]
@@ -334,7 +379,7 @@ def test_an_overflow_refused_again_after_the_refit_at_a_small_window_makes_no_fu
         assert not second.get("tools")
 
 
-def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn_is_kept(app, turn, caplog):
+def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn_is_kept(app, turn):
     _setup(app)
     gate = threading.Event()
     app.model.script(held(gate, _summary(0)), *[_summary(n) for n in range(1, 5)], purpose="compact")
@@ -351,8 +396,7 @@ def test_a_message_sent_while_the_checkpoint_is_written_is_answered_and_its_turn
     began = time.monotonic()
     assert turn("顺便问一下，周末去哪儿？", say("去海边。")).status == 200  # copy: voice
     assert time.monotonic() - began < 10 and not gate.is_set()
-    with caplog.at_level("INFO", logger="agent"):
-        gate.set()
-        # The summary written from the chat as it was before that turn is not put over it.
-        until(lambda: "it was not kept" in caplog.text, what="the checkpoint's end")
-    assert "去海边。" in json.dumps(agent.dm_history.get(user_id), ensure_ascii=False)
+    gate.set()
+    # The summary written from the chat as it was before that turn goes before it, not over it.
+    until(lambda: agent.dm_history[user_id][0]["role"] == context.CHECKPOINT, what="the checkpoint's end")
+    assert agent.dm_history[user_id][-1]["content"] == "去海边。"

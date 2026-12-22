@@ -67,7 +67,7 @@ def go(url: str):
 
 async def drive(hands, plan: list) -> dict:
     """The plan worked as the chat's model works a page with act: a look, then one entry's steps through act's
-    file floor (surface.file_floor, with what the person said and no tool results) and Hands.steps, until the plan
+    file floor (surface.file_floor, with what the person said and no file found) and Hands.steps, until the plan
     ends, an entry says done or a step does not go. `status` is "done" when every step went and the plan ended,
     else the status of the steps that stopped."""
     from types import SimpleNamespace
@@ -86,7 +86,7 @@ async def drive(hands, plan: list) -> dict:
         actions = actions if isinstance(actions, list) else [actions]
         if any(a.get("do") == "done" for a in actions):
             break
-        refused = surface.file_floor(actions, SimpleNamespace(said=hands.said(), results=[]))
+        refused = surface.file_floor(actions, SimpleNamespace(said=hands.said()))
         if refused:
             return {"status": "refused", "steps": [*lines, refused], "noticed": noticed}
         got = await hands.steps(actions)

@@ -408,11 +408,12 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
 # ---------------------------------------------------------------- act
 
 def _named(path: str, lookups) -> bool:
-    """A file the person named in their message, or that a file tool's result gave this turn (loop.FINDS_FILES): the
-    only files an upload may give a page."""
+    """A file the person named in their message, or that this turn's file tools showed or made: the only files an
+    upload may give a page. No text a tool returned names one."""
     want = os.path.normcase(os.path.normpath(path))
-    texts = [lookups.said, *lookups.results]
-    return any(want in os.path.normcase(text.replace("/", os.sep)) for text in texts)
+    shown = [*getattr(lookups, "found", ()), *getattr(lookups, "files", ()), *getattr(lookups, "outputs", {}).values()]
+    return (want in os.path.normcase(lookups.said.replace("/", os.sep))
+            or want in {os.path.normcase(os.path.normpath(p)) for p in shown})
 
 
 def file_floor(steps: list[dict], lookups) -> str:

@@ -17,7 +17,7 @@ from harness.wait import until
 
 from mibo import toolcounts
 from mibo.config.prompts import PersonaStyle, dm_style_guide
-from mibo.engine import decision, dm, lookups, prompt, schedule_tool
+from mibo.engine import decision, dm, lookups, loop, prompt, schedule_tool
 from mibo.model import abilities, turnctx, turns
 from mibo.model.endpoints import chat_completions_url
 from mibo.recall import pastchats
@@ -170,7 +170,10 @@ def test_out_of_time_after_calls_were_made_the_reply_says_what_was_done(hurried)
                     call("schedule_edit", id="t1", action="pause"), say("I listed them; the pause did not finish."))
     assert (done.status, done.reply) == (200, "I listed them; the pause did not finish.")
     last = done.asked()[-1]
-    assert "tools" not in last and "schedule_list" in _context(last)
+    # The last call reads what the first call returned, and that the second may have been done.
+    said = json.dumps(last["messages"], ensure_ascii=False)
+    assert "tools" not in last and "ran out" in _context(last) and "[called schedule_list" in said
+    assert loop.OUTCOME_UNKNOWN in said
 
 
 def test_the_page_waits_past_every_limit_the_turn_sets_itself(hurried):

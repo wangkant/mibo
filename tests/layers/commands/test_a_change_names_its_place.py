@@ -17,7 +17,7 @@ def test_a_change_with_a_relative_name_and_no_folder_is_sent_back_and_changes_no
                 "move_files": {"moves": [{"from": "a.txt", "to": "c.txt"}]}, "delete_files": {"paths": ["a.txt"]}}
     # The reads leave repo as the folder in use; each change that names no folder is sent back.
     done = turn("Add b.txt to the repo", call("read_file", path="a.txt", folder=str(place / "repo")),  # copy: voice
-                [call(name, **args) for name, args in floating.items()],
+                *(call(name, **args) for name, args in floating.items()),
                 call("write_file", path="repo/b.txt", content="b\n", folder=str(place)), say("Added."), cards="no")
     said = [done.result_of(c["id"]) for c in done.calls()]
     assert all(line.startswith(f"{name}: Not done: a change names its place in full")

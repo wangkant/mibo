@@ -1,6 +1,7 @@
 """The waiting row's step under way and the finished reply's steps (activity.js, chat.css) against the app: a long
 round of the model says "Thinking" with the time it has run; a skill read, a helper at work and a search of past
-chats are named in the page's words, a helper's own step with its name; the time stays whole beside a step whose
+chats are named in the page's words, a helper's own step with its name, and a wait for the model service to answer
+again as that; the time stays whole beside a step whose
 sentence is longer than the row; and a plan of the task is titled by the step it is on, its list in the fold."""
 from __future__ import annotations
 
@@ -74,6 +75,17 @@ def test_a_skill_a_helper_and_a_search_of_past_chats_are_named_while_under_way(a
     row.locator(".act-live-head").wait_for()
     assert row.locator(".act-live-head").inner_text() == i18n.t(f"activity.live.{kind}", "en")
     assert row.locator(".act-live-what").inner_text() == "tide tables"
+    _stop(page)
+    assert page.errors == [] and page.missing_words("en") == []
+
+
+def test_a_wait_for_the_model_service_to_answer_again_is_said(app, model, browser):
+    page = _chat(browser, app)
+    _under_way(page, app, model, {"tool": "reconnect", "what": ""})
+    row = page.page.locator(".line.typing .doing")
+    row.locator(".act-live-head").wait_for()
+    assert row.locator(".act-live-head").inner_text() == i18n.t("activity.live.reconnect", "en")
+    assert page.page.locator(".line.typing .act-live-icon path").count() == 1
     _stop(page)
     assert page.errors == [] and page.missing_words("en") == []
 

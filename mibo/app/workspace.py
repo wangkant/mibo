@@ -50,8 +50,8 @@ STOP_AWAITS_S = 4
 THINKING_EVERY_S = 0.1
 # The steps a reply in progress names above the chat (lookups.ChatLookups.doing), and those that may wait minutes on
 # the person's press or on work of their own: a step in the browser, a command, a program or a helper.
-DOING_TOOLS = ("recall", "search", "read", "pick", "write", "look", "pages", "operate", "shell", "desk", "mcp",
-               "skill", "helper", "chats", "other", "turn_on", "settings")
+DOING_TOOLS = ("recall", "search", "read", "pick", "write", "reconnect", "look", "pages", "operate", "shell", "desk",
+               "mcp", "skill", "helper", "chats", "other", "turn_on", "settings")
 DOING_LONG = ("operate", "shell", "desk", "mcp", "helper")
 # [own choice] Seconds a step without a clock of its own has run before the page is told how long (`history`): a
 # step shorter than this is over before a clock beside it would say anything.
@@ -126,10 +126,22 @@ def _seconds(value) -> float:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
 
 
+# The steps of a long task a reply keeps [own choice], and those it keeps whatever their number: the changes and their
+# undo, the files given, the page worked in, a run's proposals and the plan are each drawn from their step.
+STEPS_KEPT = 32
+DRAWN_FROM = frozenset({"changes", "presented", "browser", "propose", "plan"})
+
+
+def _latest(steps: list[dict]) -> list[dict]:
+    """The steps a reply keeps, in their order: those of DRAWN_FROM and the latest of the rest."""
+    drawn = [n for n, step in enumerate(steps) if step.get("tool") in DRAWN_FROM]
+    rest = [n for n, step in enumerate(steps) if step.get("tool") not in DRAWN_FROM]
+    return [steps[n] for n in sorted([*drawn, *rest[-max(STEPS_KEPT - len(drawn), STEPS_KEPT // 2):]])]
+
+
 def _trace(item: dict) -> list[dict]:
     """What the character looked up for a reply: each call's tool and what it was, with what the step log shows."""
-    # At most 32 steps of a long task (engine/loop.py allows up to 50 rounds).
-    steps = [t for t in item.get("trace") or [] if isinstance(t, dict)][:32]
+    steps = _latest([t for t in item.get("trace") or [] if isinstance(t, dict)])
     whole = _whole(steps)
     return [{k: str(t.get(k) or "")[:200] for k in ("tool", "what")}
             # A command keeps what was run and how it ended, for the step log (shell/tool.py).

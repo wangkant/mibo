@@ -3,6 +3,7 @@
     "live": {
       "recall": "Recalling",
       "write": "Thinking",
+      "reconnect": "Waiting for the model provider to respond",
       "search": "Searching",
       "read": "Reading",
       "pick": "Choosing a recommendation",

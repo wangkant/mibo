@@ -1323,7 +1323,6 @@ class Shell:
             if outcome:
                 return {**outcome, "took": took}
             kept = self.checkpoints.turn(turn, conversation)
-            moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
             await asyncio.to_thread(kept.before, [job["path"]] if job["op"] == "write" else
                                     [m["to"] for m in job["moves"]] if job["op"] == "move" else [])
             try:
@@ -1333,7 +1332,11 @@ class Shell:
                 self.log(command, context["cwd"], context["read"], context["verdict"], "failed",
                          {"code": 1, "out": out, "seconds": 0, "timed_out": False, "stopped": False})
                 return {"status": "error", "message": out,
-                        "changes": await asyncio.to_thread(self._kept, kept, moves, [])}
+                        "changes": await asyncio.to_thread(self._kept, kept, [], [])}
+            moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
+            for path in job.get("only_copy") or []:
+                # Undo would take it away as a folder the turn made.
+                kept.pending.pop(path, None)
             if job.get("span"):
                 await asyncio.to_thread(self._read_lines, conversation, job["path"], job["span"])
             elif job["op"] == "write" and not stale:
@@ -1369,6 +1372,7 @@ class Shell:
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"]),
                     **({"pictures": job["pictures"]} if job.get("pictures") else {}),
+                    **{k: job[k] for k in ("found", "partly") if job.get(k)},
                     **({"past_bin": past} if past else {}), **({"scratch": True} if context.get("scratch") else {})}
 
     def present(self, paths: list, conversation: str, folder: str, turn: str) -> dict:

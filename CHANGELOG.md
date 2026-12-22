@@ -13,6 +13,7 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Changed
 
+- A command may run for up to 30 minutes, and up to an hour under Standard protection (before, 5 and 10 minutes), so converting a film or backing up a folder can finish. Stop ends it as before.
 - With a web page open, the chat keeps the middle of the window and the page comes at its right, with its bar over it; before, the page was at the left and the chat in a column at the window's right edge. In a window too narrow for both, the chat lies over the page's left side.
 - The sidebar no longer collapses by itself when a web page opens, and the switch for it in Settings › This computer is gone; its own button still folds it.
 - When a web page opens, the window grows to hold the sidebar, the chat and the page side by side: up to nine tenths of the screen's width, and more where the three need it. Before, it stopped at three quarters, which on a laptop screen left the page alone with the chat put away.
@@ -29,6 +30,14 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- A file found by listing or searching a folder, or written in the same reply, can be given to a web page's file field; before, it was refused unless the message named its full path.
+- Moving several files goes item by item: one that is open in another program stays where it was, whole, the others are moved, and the reply says which is which. A move to another drive deletes the original only after the copy is complete, and one that fails leaves nothing behind. A copy of a folder with a file that cannot be read takes the rest and names that file.
+- After a file step that failed, the later changes the model sent with it wait, so originals are no longer deleted after a copy that did not succeed.
+- A long task keeps its file cards, its undo and a scheduled task's suggested actions under the reply; only the first 32 steps were kept, and these come near the end.
+- A connection lost for a moment no longer ends a long task: the model provider is asked again for up to two minutes, and an answer given after an error or at the time limit has the results of the steps before it.
+- A scheduled task that nears its time limit answers with what it has instead of being cut off.
+- In a chat that goes on while its earlier part is being summarized, the summary is kept; before, it was discarded and written again after each reply.
+- Under Strict protection, pressing Next through a list, or looking at a page again after acting on it, no longer counts as repeating a call.
 - A model service that had refused the switch that turns thinking off no longer fails every later request that
   carries no thinking setting; the page had shown the model as unreachable.
 - Short calls beside the chat (the reviewer, remarks, the profile) no longer send again a setting the service is

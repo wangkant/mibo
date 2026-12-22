@@ -12,10 +12,17 @@ from mibo.text import i18n
 if TYPE_CHECKING:
     from mibo.engine.lookups import ChatLookups
 
+# Seconds a scheduled task's run may take, its waits on the person aside (panels/schedule.py ends it there): a digest
+# of several pages on a slower model.
+RUN_S = 1800
+
 # A turn's model time for its answer, in LLM_TIMEOUT_S: one full-length call
 # and half of another, however many calls, retries and models it goes through.
 # A turn with tools has, before that, the time its tool loop may take (lookups.WITHIN_S).
 _TURN_BUDGET_CALLS = 1.5
+
+# Seconds an abandoned turn's work has to end, its calls answered on the way [own choice].
+_ENDS_S = 5.0
 
 #: What the person may choose for one message in the chat: no web search this time,
 #: do it in the app's browser, do it in other programs or by commands. A message typed beside the page in the app's browser carries "page", or
@@ -159,7 +166,7 @@ async def within_turn_budget(model_work, timeout_s: float):
 def budget_s(llm_timeout_s: float, which: str = "full") -> float:
     """The most a turn of the chat takes under the guardrail set `which`, the time it waits on the person aside: its
     tool loop's (lookups.within_s) and its answer's (`within_turn_budget`), then the one last call that says what was
-    done once those ran out (engine/dm.py, `done`)."""
+    done once those ran out (loop._answer_cut)."""
     from mibo.engine.lookups import within_s  # noqa: PLC0415 up
     return llm_timeout_s * (_TURN_BUDGET_CALLS + 1) + within_s({which})
 
@@ -174,6 +181,8 @@ async def within(work, limit):
         while True:
             left = began + limit() - loop.time()
             if left <= 0:
+                work.cancel()
+                await asyncio.wait({work}, timeout=_ENDS_S)
                 raise OutOfTime(f"no answer within {limit():g} s")
             done, _ = await asyncio.wait({work}, timeout=left)
             if done:

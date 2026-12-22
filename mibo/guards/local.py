@@ -85,8 +85,9 @@ GUARDS: tuple[Guard, ...] = (
 @dataclass(frozen=True)
 class Limits:
     """This computer's numbers in one set; None is no limit."""
-    # The longest a command may run, in seconds (shell/run.py); Claude Code's Bash tool allows 600 s at most.
-    time_max_s: int = 300
+    # The longest a command may run, in seconds (shell/run.py) [own choice]: a film converted, a folder backed up. The
+    # person sees its time and its last line, and Stop ends it.
+    time_max_s: int = 1800
     # A desk errand's model calls and actions (desk/operate.py) [own choice, L25].
     desk_calls: int = 12
     desk_actions: int = 60
@@ -97,6 +98,6 @@ class Limits:
 
 # The lean column (design 3.1, the lead's Q5): terminals, system and security settings and password managers stay
 # never; errands get raised bounds, the stuck detector still stopping a loop [own choice, L25's proposal].
-LIMITS = {LEAN: Limits(time_max_s=600, desk_calls=40, desk_actions=300,
+LIMITS = {LEAN: Limits(time_max_s=3600, desk_calls=40, desk_actions=300,
                        desk_never=frozenset({"terminals", "system", "passwords"})),
           FULL: Limits()}

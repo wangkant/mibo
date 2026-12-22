@@ -14,6 +14,7 @@ import pytest
 from harness.folders import granted
 from harness.model import call, hang, say
 
+from mibo import guards
 from mibo.app import workspace
 from mibo.shell import panel, tool, words
 from mibo.shell import run as running
@@ -97,6 +98,21 @@ def test_a_reply_keeps_the_code_of_its_last_steps_only():
     assert len(kept[0]["cmd"]) == 600 and (kept[0]["lang"], kept[0]["secs"]) == ("powershell", 1.0)
 
 
+def test_a_long_task_keeps_what_is_drawn_from_its_steps_and_the_latest_of_the_rest():
+    reads = [{"tool": "read", "what": f"r{n}"} for n in range(100)]
+    drawn = [{"tool": tool, "what": tool} for tool in ("browser", "plan", "changes", "presented", "propose")]
+    # The browser's record and the plan come early, the files and the proposal at the end, a last read after them.
+    steps = [*drawn[:2], *reads[:99], *drawn[2:], reads[99]]
+    kept = workspace._trace({"trace": steps})
+    assert [s["what"] for s in kept if s["tool"] != "read"] == [s["what"] for s in drawn]
+    assert [s["what"] for s in kept if s["tool"] == "read"] == [
+        f"r{n}" for n in range(100 - workspace.STEPS_KEPT + len(drawn), 100)]
+    assert kept[-1]["what"] == "r99" and kept[0]["tool"] == "browser"
+    # Many proposals leave room for the steps before them.
+    many = workspace._trace({"trace": [*reads, *({"tool": "propose", "what": f"p{n}"} for n in range(40))]})
+    assert sum(s["tool"] == "propose" for s in many) == 40 and len(many) == 40 + workspace.STEPS_KEPT // 2
+
+
 def test_the_end_of_a_long_output_is_kept_and_how_a_command_was_stopped():
     out = "\n".join(f"row {n}" for n in range(2000)) + "\nSUMMARY: 3 failed"
     view = tool._command_view({"out": out, "err": "", "seconds": 4.2, "timed_out": True, "cwd": "D:\\w"})
@@ -113,6 +129,22 @@ def test_the_end_of_a_long_output_is_kept_and_how_a_command_was_stopped():
     assert tool._bin_view(None) == {}
     kept = workspace._trace({"trace": [{"tool": "shell", "what": "w", "bin_gone": 1, "bin_left": 2}]})[0]
     assert (kept["bin_gone"], kept["bin_left"]) == (1, 2)
+
+
+def test_a_command_may_run_for_as_long_as_the_work_needs_and_one_ended_says_what_may_be_left(turn, folder, monkeypatch):
+    limits: list = []
+
+    def run(command, cwd, *, limit_s, **kwargs):
+        limits.append(limit_s)
+        return {"code": 1, "out": "frame 900", "err": "", "native": "", "clipped": False, "timed_out": True,
+                "unready": False, "stopped": False, "seconds": float(limit_s), "recycled": [], "unbinned": []}
+    monkeypatch.setattr(running, "run", run)
+    long = call("use_computer", command="ls", folder=str(folder), seconds=1500)
+    done = turn("Convert the film", long, call("use_computer", command="ls", folder=str(folder), seconds=99999),  # copy: voice
+                say("It needs longer."))
+    assert limits == [1500, guards.limits("local").time_max_s]
+    ended = done.result_of(done.calls()[0]["id"])
+    assert "It was ended after 1500.0 s" in ended and "half done" in ended and "a larger `seconds`" in ended
 
 
 def test_what_a_program_printed_is_kept_as_a_console_leaves_it():

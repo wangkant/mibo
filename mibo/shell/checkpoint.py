@@ -372,8 +372,10 @@ class Turn:
             elif op == "moved":
                 if _kind(item["dest"]) and not os.path.lexists(path):
                     os.makedirs(os.path.dirname(path), exist_ok=True)
-                    shutil.move(item["dest"], path)
-                    ok, back = True, path
+                    try:
+                        ok, back = files.relocate(item["dest"], path), path
+                    except OSError:
+                        ok = False
             elif op == "deleted":
                 ok = unrecycle(path, item["at"])
                 back = path if ok else ""

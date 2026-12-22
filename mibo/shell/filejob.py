@@ -311,16 +311,44 @@ def _write_file(job: dict) -> str:
     return done + "."
 
 
+def _moved(job: dict) -> str:
+    """The moves or copies made, each told as it went. The job then holds those made (`moves`), whether any was not
+    made whole (`partly`), and the folders whose copy may be their only whole one (`only_copy`)."""
+    copy, made, whole, lines, first = job["copy"], [], [], [], None
+    for m, failed, short in files.move(job["moves"], copy):
+        src, to = m["from"], m["to"]
+        if failed is not None:
+            first = first or failed
+            lines.append(f"Not {'copied' if copy else 'moved, still where it was'}: {src} ({failed.strerror or failed})")
+            continue
+        made.append(m)
+        if not short:
+            whole.append(m)
+            lines.append(f"{'Copied' if copy else 'Moved'} {src} -> {to}")
+        elif copy:
+            lines.append(f"Copied {src} -> {to}, but not all of it. Left out: {short}")
+        else:
+            lines.append(f"Copied whole {src} -> {to}, but {short}")
+            if os.path.isdir(to):
+                job.setdefault("only_copy", []).append(to)
+    if not made:
+        raise first
+    if len(whole) < len(job["moves"]):
+        # The step's line says no more than was done: a move whose original is still there is a copy.
+        told, as_copy = (made, True) if copy or not whole else (whole, False)
+        job.update(partly=True, moves=made, said=words.each(lambda lang: words.move_said(told, as_copy, lang)))
+    return "\n".join(lines)
+
+
 def perform(job: dict, grants: Grants, home) -> str:
     """Does a judged file tool's work; what came of it, for the model. OSError says what failed."""
     op = job["op"]
     # A folder given to read_file is listed, which is what the model was after, with no round lost: the gate judged
     # a read of what it holds, and a listing takes less.
     if op == "read" and os.path.isdir(job["path"]):
-        return files.listing(job["path"], grants.places, "", False, "name")
+        return files.listing(job["path"], grants.places, found=job.setdefault("found", []))
     # A file given to list_files is listed alone, as its folder would list it (files.listing), and never read: the
-    # gate judged a listing, which takes names alone, and what a listing answers counts as found by a tool, which
-    # a file's own text must not.
+    # gate judged a listing, which takes names alone.
     if op == "read":
         shown = files.picture(job["path"])
         if shown:
@@ -335,21 +363,21 @@ def perform(job: dict, grants: Grants, home) -> str:
             job["pictures"] = pictures
         return out
     if op == "list":
-        return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"])
+        return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"],
+                             job.setdefault("found", []))
     if op == "search" and os.path.isfile(job["path"]):
         # A file given to search_files: that file alone is searched, in its folder.
         return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
-                            os.path.basename(job["path"]))
+                            os.path.basename(job["path"]), job.setdefault("found", []))
     if op == "search":
-        return files.search(job["path"], job["text"], grants.places, job["pattern"])
+        return files.search(job["path"], job["text"], grants.places, job["pattern"],
+                            found=job.setdefault("found", []))
     if op == "open":
         return _open(job["path"], home)
     if op == "write":
         return _write_file(job)
     if op == "move":
-        files.move(job["moves"], job["copy"])
-        verb = "Copied" if job["copy"] else "Moved"
-        return "\n".join(f"{verb} {m['from']} -> {m['to']}" for m in job["moves"])
+        return _moved(job)
     if op == "delete":
         started = time.time()
         if files.recycle(job["paths"]):

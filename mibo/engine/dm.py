@@ -12,13 +12,22 @@ from dataclasses import dataclass
 from mibo.engine import agentchats, catalog
 from mibo.engine.compaction import foldable, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
-from mibo.engine.loop import ANSWER_NOW, ChatLookups, stopped_reply
+from mibo.engine.loop import ChatLookups, stopped_reply
 from mibo.engine.messages import UNTYPED_PARTS, turn_pictures
 from mibo.engine.prompt import SHRINK, history_messages
 from mibo.feed import life, today
 from mibo.model import abilities, context, turnctx
 from mibo.model.llm import FROM_BUDGET, classify_error, purpose
-from mibo.model.turns import OutOfTime, Turn, chat_lookups, current_turn, failure_excuse, run_of, within_turn_budget
+from mibo.model.turns import (
+    RUN_S,
+    OutOfTime,
+    Turn,
+    chat_lookups,
+    current_turn,
+    failure_excuse,
+    run_of,
+    within_turn_budget,
+)
 from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing
 from mibo.shell import tool as shell_tool
@@ -81,32 +90,20 @@ class Setup:
 CHAT_DOING_FILE = "chat-doing.json"
 
 
-def _with_found(messages: list[dict], found: str) -> list[dict]:
-    """`messages` with what this turn's lookups found ahead of the last turn,
-    for the answer asked for without tools."""
-    last = messages[-1]
-    head = f"[What you looked up this turn]\n{found}\n\n"
-    content = last["content"]
-    if isinstance(content, list):
-        content = [{**content[0], "text": head + content[0]["text"]}, *content[1:]]
-    else:
-        content = head + content
-    return [*messages[:-1], {**last, "content": content}]
-
-
-def _done_so_far(lookups: ChatLookups, why: str = "the time for this message ran out while you were working") -> str:
-    """What a turn had done when it ended before its answer (`why`): the steps in its trace and each call it made,
-    a call that may have acted told as of unknown outcome."""
+def _done_so_far(lookups: ChatLookups) -> str:
+    """What a turn had done when an error ended it before its answer: the steps in its trace and each call it made, a
+    call that may have acted told as of unknown outcome."""
     steps = "; ".join(f"{step['tool']} {step.get('told') or step['what']}".strip() for step in lookups.trace)
     calls = "; ".join(f"{entry['line']} ({'outcome unknown' if entry.get('unknown') else entry['status']})"
                       for entry in lookups.activity)
-    # The calls' results went with the work that ended: said, so the answer does not speak as if it held them.
-    return (f"({why}; steps taken: {steps or 'none finished'}"
+    # The calls' results are not kept with the turn: said, so the next answer does not speak as if it held them.
+    return (f"({_CUT_OFF}; steps taken: {steps or 'none finished'}"
             + (f"; calls made: {calls}; their results are not with you now" if calls else "") + ")")
 
 
-# The model's answer failed with work under way: what the one last call is told ended it (`_done_so_far`).
+# What the one last call of a turn with work under way is told ended it.
 _CUT_OFF = "an error cut off your work on this message"
+_RAN_OUT = "the time for this message ran out while you were working"
 # A turn whose answer failed after its calls is kept with what was done, so its words do not come back with the next
 # message and its calls are not asked for again: the reply row the next turns read, the app's words, not the model's.
 _UNFINISHED = ("[Note from the app, not from them] Your reply to this message could not be finished; they were told "
@@ -261,8 +258,17 @@ class DirectMessages:
     async def _compact_after(self, user_id: str, pkey: str, sent: tuple) -> None:
         """After a committed reply: once the checkpoint and the verbatim turns pass the history's share, the older
         turns become one checkpoint, the newest whole turns up to half the share kept as they are. The chat's lock is
-        held to read the turns and not while the summary is written, so a message sent meanwhile is answered; the
-        summary of a chat that changed in that time is not kept (`_compacted`), and the next reply starts another."""
+        held to read the turns and not while the summary is written, so a message sent meanwhile is answered and its
+        turn stays after the checkpoint. One summary of a chat at a time."""
+        if pkey in self._compacting:
+            return
+        self._compacting.add(pkey)
+        try:
+            await self._compact(user_id, pkey, sent)
+        finally:
+            self._compacting.discard(pkey)
+
+    async def _compact(self, user_id: str, pkey: str, sent: tuple) -> None:
         async with self.locks[pkey]:
             rows = self.dm_history.get(user_id)
             if not rows:
@@ -274,9 +280,9 @@ class DirectMessages:
             # The next request with this history and a full turn context would pass the ceiling T.
             over = plan.limit - plan.available + held + plan.turn > plan.ceiling
             start = context.tail_from(rows, plan.tail / ratio)
-        done = await self._compacted(user_id, rows, start, sent, plan, now=over)
+        done = await self._compacted(user_id, rows, start, sent, plan, now=over, grown=True)
         if done is not None:
-            # Nothing was awaited since `_compacted` saw the chat unchanged.
+            # Nothing was awaited since `_compacted` read the chat.
             self.dm_history[user_id] = done[0]
             self._recent_dirty.add(pkey)
             self._maybe_flush_recent()
@@ -302,11 +308,12 @@ class DirectMessages:
         return fit(convo)
 
     async def _compacted(self, user_id: str, rows: list[dict], start: int, sent: tuple, plan: context.Budget, *,
-                         now: bool) -> tuple[list[dict], bool] | None:
+                         now: bool, grown: bool = False) -> tuple[list[dict], bool] | None:
         """(`rows` with those before `start` made one checkpoint, the one before merged into it, and kept as the
         page's summary row; whether it was a cut without a summary, `Compaction.checkpoint`). None when there is
         nothing to fold, when a forget, a clear or another compaction changed the chat while the summary was written
-        (what was read then is not written back), or when the summary failed and the turns can wait."""
+        (what was read then is not written back), or when the summary failed and the turns can wait. `grown`: `rows`
+        are the chat's own, and the turns added to them meanwhile follow the checkpoint too."""
         if not foldable(rows, start):
             return None
         span = rows[:start]
@@ -314,15 +321,17 @@ class DirectMessages:
         held, forgets = self.dm_history.get(user_id), self._memory_gen(pkey)
         size = len(held or ())
         summary = await self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang)
-        # A turn answered meanwhile is added to the same list: its length tells.
-        if (self.dm_history.get(user_id) is not held or len(held or ()) != size
-                or self._memory_gen(pkey) != forgets):
+        after = self.dm_history.get(user_id)
+        # Each reply commits a new list of the same rows, so what the summary read is still there when they are.
+        same = (len(after or ()) >= len(rows) and all(a is b for a, b in zip(after, rows[:start + 1])) if grown
+                else after is held and len(held or ()) == size)
+        if not same or self._memory_gen(pkey) != forgets:
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
         head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz())
         if head is None:
             return None
-        return [head, *rows[start:]], summary is None
+        return [head, *(after if grown else rows)[start:]], summary is None
 
     # ---- one turn of the model ------------------------------------------------------------------------
 
@@ -374,7 +383,7 @@ class DirectMessages:
                 if self._excused(e, lookups):
                     return
                 unfinished = True
-                reply = _UNFINISHED + _done_so_far(lookups, _CUT_OFF)
+                reply = _UNFINISHED + _done_so_far(lookups)
 
             answered = not (unfinished or lookups.stopped)
             spoken = await self._speak(reply, lookups, conversation, unfinished=unfinished, answered=answered)
@@ -407,6 +416,9 @@ class DirectMessages:
         """The lookups of a turn in the chat `conversation`, with what earlier turns read and what came with the
         message (`untyped`)."""
         lookups = ChatLookups(self.memory_file.parent / "desktop" / CHAT_DOING_FILE, conversation)
+        if run_of():
+            # The run answers from what it did before its Board ends it: the time of one call is left for that.
+            lookups.most = RUN_S - self.llm_timeout_s
         # Outside material an earlier turn of the chat read still counts for code (crossing.code_outside).
         lookups.crossing.earlier = conversation in self._read_outside
         lookups.crossing.untyped += untyped
@@ -438,16 +450,15 @@ class DirectMessages:
 
     async def _turn_reply(self, history: list[dict], pkey: str, cue: dict, lookups: ChatLookups) -> str:
         """The model's reply to the turn under its time budget. Once work was under way, a turn out of time, or an
-        answer that failed by anything but the key or the account, asks once more for what was done."""
+        answer that failed by anything but the key or the account, asks once more, with what the calls returned
+        (loop._answer_cut)."""
         try:
             reply = await within_turn_budget(self._chat_dm(history, pkey=pkey, **cue), self.llm_timeout_s)
         except OutOfTime:
             if not (lookups.trace or lookups.activity):
                 raise
             # Work was under way: one more call says what was done, in place of a failure line.
-            lookups.cut_short = True
-            reply = await asyncio.wait_for(self._chat_dm(
-                history, pkey=pkey, done=_done_so_far(lookups), **cue), self.llm_timeout_s)
+            reply = await asyncio.wait_for(self._answer_cut(lookups, _RAN_OUT), self.llm_timeout_s)
         except Exception as e:
             # The same one call after a failure once work was under way, unless the key or the account
             # is what failed: no call can help that, and one could cost them.
@@ -455,9 +466,7 @@ class DirectMessages:
                 raise
             logger.warning("[Agent] the answer failed after the turn's calls; asked once more for what "
                            "was done: %r", e, exc_info=True)
-            lookups.cut_short = True
-            reply = await asyncio.wait_for(self._chat_dm(
-                history, pkey=pkey, done=_done_so_far(lookups, _CUT_OFF), **cue), self.llm_timeout_s)
+            reply = await asyncio.wait_for(self._answer_cut(lookups, _CUT_OFF), self.llm_timeout_s)
         if not reply:
             # No words even when asked without tools: a failure, as below.
             raise ValueError("the answer had no words")
@@ -633,11 +642,10 @@ class DirectMessages:
     # ---- the request of a turn ---------------------------------------------------------------------------
 
     async def _chat_dm(self, history: list[dict], pkey: str = "", follow_up: str = "",
-                       pictures: list[bytes] = (), done: str = "") -> str:
+                       pictures: list[bytes] = ()) -> str:
         """One model turn of the chat `pkey` (LLM_DM_MODEL): the reply, plain text. `follow_up`: nobody
         wrote; the note says which plan of theirs to ask after (followup.py), and the turn uses no tools.
-        `pictures` go with the last turn for the model to see itself. `done`: what the turn had done when its
-        time ran out or its answer failed (`_done_so_far`), so this call only says what was done, without tools."""
+        `pictures` go with the last turn for the model to see itself."""
         await self._prepare_retrieval(self._last_user_text(history), pkey)
         setup = self._turn_setup(tools=not follow_up)
         system, plan, ratio = setup.system, setup.plan, setup.ratio
@@ -659,10 +667,7 @@ class DirectMessages:
         messages = prompt.messages_with_context(prompt.messages)
         if pictures:
             messages = await self._with_pictures(messages, pictures, plan, ratio)
-        if lookups is None or done:
-            if done:
-                messages = _with_found(messages, done + "\n" + ANSWER_NOW)
-                lookups.sent = (system, None)
+        if lookups is None:
             with purpose("reply"):
                 return await self.models.ask(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
         return await self._reply(system, messages, self.llm_dm_model, lookups, said=self._last_user_text(history))

@@ -82,10 +82,10 @@ class ChatLookups:
         self.away_since: float | None = None
         # How the person ended an act this turn (stopped, took the page, declined): no new one until they ask.
         self.errand_held = ""
-        # The person's message, which the pages read this turn are fitted to (engine/search.py); the results of this
-        # turn's file finds (an upload gives a page only a file they named or a file tool gave, surface.act).
+        # The person's message, which the pages read this turn are fitted to (engine/search.py); the files this turn's
+        # listings and searches showed, by full path (surface.file_floor).
         self.said = ""
-        self.results: list[str] = []
+        self.found: set[str] = set()
         # Pictures a tool returned this round (data URLs, mcp_offer.py), shown to the model after its results.
         self.pictures: list[str] = []
         # The app tools this turn reaches through find_tools (catalog.offered); the turn's tools as its next request
@@ -159,6 +159,13 @@ class ChatLookups:
         self.reads_only = False
         self.within = WITHIN_S
         self.began = time.monotonic()
+        # The seconds a scheduled run's loop may take under either set (dm._turn_lookups).
+        self.most = UNBOUNDED_S
+        # The turn's rounds (loop._Rounds), whose conversation holds every result: what its last call answers from
+        # when the turn is cut short.
+        self.requests = None
+        # The turn's requests carry a picture that stays with its model service (llm.home_only).
+        self.stays_home = False
 
     def away(self) -> float:
         """The seconds spent in the app's browser so far, the act under way included."""
@@ -174,7 +181,7 @@ class ChatLookups:
         return shown[:4]
 
     def doing(self, tool: str, what: str = "", *, seconds: int | None = None, last: str = "") -> None:
-        """The step under way: "recall", "search", "read", "pick" or "write".
+        """The step under way: "recall", "search", "read", "pick", "write" or "reconnect".
         Searches, reads and picks stay in the trace under the reply. A step that says how long it has run
         (`seconds`, and the last line it printed) has that time counted on by the page."""
         if tool in _TRACED:
@@ -196,8 +203,8 @@ class ChatLookups:
     def browsed(self, host: str, title: str) -> None:
         """The turn opened or acted in a page of the app's browser on `host`, titled `title`: one browser record in
         the trace for the whole turn, naming the page worked in last and the turn ({"tool": "browser", "what",
-        "title", "turn"}), which the chat's box is drawn from again (browsechip.js); first, as the page keeps a
-        trace's first steps (workspace._trace). The site said in the status file at once."""
+        "title", "turn"}), which the chat's box is drawn from again (browsechip.js). The site said in the status file
+        at once."""
         self.browser = host
         record = next((step for step in self.trace if step.get("tool") == "browser"), None)
         if record is None:
@@ -270,7 +277,8 @@ class ChatLookups:
         # No helper of its own, as Claude Code's ("subagents cannot spawn other subagents"), and no find card: the
         # chat's cards are the turn's.
         child.without = self.without | {subagent.NAME, *(t["function"]["name"] for t in findtool.TOOLS)}
-        child.within = max(0.0, self.within - (time.monotonic() - self.began - self.away()))
+        spent = time.monotonic() - self.began - self.away()
+        child.within, child.most = max(0.0, self.within - spent), max(0.0, self.most - spent)
         return child
 
     def merge(self, helper: ChatLookups, status: str) -> None:

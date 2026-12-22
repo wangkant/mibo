@@ -3,6 +3,7 @@
     "live": {
       "recall": "Se souvient",
       "write": "Réfléchit",
+      "reconnect": "En attente de la réponse du fournisseur de modèles",
       "search": "Recherche",
       "read": "Lit",
       "pick": "Choisit une recommandation",

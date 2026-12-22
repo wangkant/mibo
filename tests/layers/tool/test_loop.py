@@ -6,6 +6,7 @@ import base64
 import contextlib
 import hashlib
 import io
+import itertools
 import json
 import threading
 import time
@@ -132,6 +133,34 @@ def test_an_identical_call_is_run_again_with_a_growing_reminder(turn):
     assert "<system-reminder>" not in results[0] + results[1]
     assert "made this exact call 3 times" in results[2] and "made this exact call 5 times" in results[4]
     assert "<system-reminder>" not in results[3]
+
+
+def _pages(monkeypatch, acted, looked) -> None:
+    """act and look on a page of a stand-in: each answers with the next of its texts and a new snapshot number."""
+    numbers = itertools.count(1)
+
+    def tool(texts):
+        async def answer(agent, args, lookups):
+            return f"Place p1 · snapshot {next(numbers)}\n{next(texts)}"
+        return answer
+    monkeypatch.setattr(surface, "act", tool(acted))
+    monkeypatch.setattr(surface, "look", tool(looked))
+
+
+NEXT = call("act", steps=[{"do": "click", "ref": 48, "what": "next page"}])
+
+
+def test_pressing_next_again_and_looking_again_after_it_are_no_repeat(turn, monkeypatch):
+    _pages(monkeypatch, (f"rows {n}" for n in itertools.count()), itertools.repeat("the same frame"))
+    done = turn("Go through the list", *[one for _ in range(6) for one in (NEXT, call("look"))], say("All read."))
+    assert all("exact call" not in done.result_of(c["id"]) for c in done.calls())
+
+
+def test_a_press_that_changes_nothing_is_a_repeat_whatever_its_snapshot_is_called(turn, monkeypatch):
+    _pages(monkeypatch, itertools.repeat("the last page"), itertools.repeat("the last page"))
+    done = turn("Go through the list", *[one for _ in range(3) for one in (NEXT, call("look"))], say("That is all."))
+    results = [done.result_of(c["id"]) for c in done.calls()]
+    assert "exact call 3 times" in results[4] and all("exact call" not in r for r in results[:4])
 
 
 def test_an_invalid_or_unknown_call_made_again_and_again_gets_the_same_reminder(turn):

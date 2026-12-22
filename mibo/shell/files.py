@@ -8,6 +8,7 @@ import base64
 import codecs
 import contextlib
 import difflib
+import errno
 import fnmatch
 import functools
 import io
@@ -756,22 +757,32 @@ def _online_only(info: os.stat_result) -> bool:
     return bool(getattr(info, "st_file_attributes", 0) & _ONLINE_ONLY)
 
 
-def _listed_file(path: str, places, keys: bool) -> str:
+def _givable(path: str) -> bool:
+    """Whether a file a listing or a search shows counts as found for an upload (engine/surface.py): a key file's name
+    may be shown, its contents never go anywhere."""
+    return not key_name(os.path.basename(path).lower())
+
+
+def _listed_file(path: str, places, keys: bool, found: list[str]) -> str:
     """A file given where a folder was meant, as its folder's listing shows it: its date, its size and its name,
     and nothing of what it holds. One a listing leaves out (a protected place) is only said to be a file."""
     name = os.path.basename(path)
     if places.blocked(norm(path), False, kept=True) and not (keys and key_name(name.lower())):
         return f"{path} is a file: read it with read_file."
+    if _givable(path):
+        found.append(path)
     info = os.stat(path)
     return (f"{path} is a file, not a folder (read_file reads it). As {os.path.dirname(path)} lists it:\n"
             f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}  {size(info.st_size):>9}  {name}")
 
 
-def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name") -> str:
+def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name",
+            found: list[str] | None = None) -> str:
     """Files and folders under `path` with sizes and dates; a folder's own total when not recursive. A file at
-    `path` is listed alone (`_listed_file`)."""
+    `path` is listed alone (`_listed_file`). The full path of each file shown is added to `found`."""
+    found = [] if found is None else found
     if os.path.isfile(path):
-        return _listed_file(path, places, not guards.older("shell").key_names())
+        return _listed_file(path, places, not guards.older("shell").key_names(), found)
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}." if not os.path.exists(path) else f"{path} is a file: read it with read_file."
     rows, cut, budget, unsized, partly = [], False, WALK_MOST, 0, 0
@@ -820,6 +831,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             + (f"; stopped after {WALK_MOST} entries" if cut else "")
             + (f"; totals stopped early: {short}" if short else ""))
     lines = []
+    found += [full for full, _, _, what in rows[:LIST_ROWS] if not what and _givable(full)]
     for full, n, mtime, what in rows[:LIST_ROWS]:
         rel = os.path.relpath(full, path)
         shown = "" if what == "link" or n is None else size(n) if (not what or not recursive) else ""
@@ -857,22 +869,30 @@ def _one_file_lines(path: str, info: os.stat_result) -> list[str] | str:
     return decoded[0].splitlines()
 
 
-def search(path: str, text: str, places, pattern: str = "", only: str = "") -> str:
+def search(path: str, text: str, places, pattern: str = "", only: str = "", found: list[str] | None = None) -> str:
     """Lines holding `text` (any case) in the text files under `path`, in every common encoding; with `only`, in
     the one file of that name in `path` itself, a PDF's or a document's text as `read` shows it, and when that file
     cannot be searched the answer says why rather than that nothing holds the text. A file kept online only is
-    matched by its name and never opened."""
+    matched by its name and never opened. The full path of each file shown is added to `found`."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
-    found, files, hits, away, unsearched = [], 0, set(), 0, ""
+    found = [] if found is None else found
+    rows, files, hits, away, unsearched = [], 0, set(), 0, ""
+
+    def show(entry, line: str) -> None:
+        hits.add(entry.path)
+        if len(rows) < SEARCH_ROWS:
+            rows.append(line)
+            if entry.path not in found and _givable(entry.path):
+                found.append(entry.path)
     needle = text.lower()
     until = time.monotonic() + SEARCH_S
     for entry, link in _walk(path, places, not only):
         if entry is None:
-            found.append(f"[stopped after {WALK_MOST} entries]")
+            rows.append(f"[stopped after {WALK_MOST} entries]")
             break
         if time.monotonic() > until:
-            found.append(f"[stopped after {SEARCH_S} s: narrow with path or pattern]")
+            rows.append(f"[stopped after {SEARCH_S} s: narrow with path or pattern]")
             break
         if link or not entry.is_file(follow_symlinks=False):
             continue
@@ -882,9 +902,7 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "") -> s
             continue
         # The name is matched first, so a binary or a large file is found by it too.
         if needle in entry.name.lower():
-            hits.add(entry.path)
-            if len(found) < SEARCH_ROWS:
-                found.append(f"{os.path.relpath(entry.path, path)}: (the name holds it)")
+            show(entry, f"{os.path.relpath(entry.path, path)}: (the name holds it)")
         info = entry.stat(follow_symlinks=False)
         if only:
             lines = _one_file_lines(entry.path, info)
@@ -911,18 +929,16 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "") -> s
             lines = decoded[0].splitlines()
         for n, line in enumerate(lines, 1):
             if needle in line.lower():
-                hits.add(entry.path)
-                if len(found) < SEARCH_ROWS:
-                    found.append(f"{os.path.relpath(entry.path, path)}:{n}: {line.strip()[:300]}")
+                show(entry, f"{os.path.relpath(entry.path, path)}:{n}: {line.strip()[:300]}")
     if unsearched:
         # Not a search that found nothing (`nothing`): the text may well be in it.
         return (f"{os.path.join(path, only)} was not searched for {text!r}: {unsearched}"
-                + ("\n" + "\n".join(found) if found else ""))
+                + ("\n" + "\n".join(rows) if rows else ""))
     # What was not opened is said inside the head, which still ends as `nothing` reads a search with no hits.
     head = (f"Searched {files} files under {path}" + (f" ({away} online-only files by name only)" if away else "")
             + f" for {text!r}: {len(hits)} files hold it")
-    return head + ("\n" + "\n".join(found) if found else "") + (
-        "\n[more lines not shown: narrow with path or pattern]" if len(found) >= SEARCH_ROWS else "")
+    return head + ("\n" + "\n".join(rows) if rows else "") + (
+        "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "")
 
 
 # ---------------------------------------------------------------- changes
@@ -1253,14 +1269,64 @@ def _larger(path: str, limit: int) -> bool:
     return False
 
 
-def move(moves: list[dict], copy: bool) -> None:
-    """Does the moves or copies in turn, never replacing a file."""
-    for m in moves:
-        if m["folder"]:
-            os.makedirs(m["folder"], exist_ok=True)
-        if copy and os.path.isdir(m["from"]):
-            shutil.copytree(m["from"], m["to"], symlinks=True)
-        elif copy:
-            shutil.copy2(m["from"], m["to"])
+def _copy(src: str, to: str, whole: bool = False) -> str:
+    """A file or a folder copied to `to`, where nothing is yet; what could not be copied of a folder is said and the
+    rest stays, as Explorer's skip leaves it. With `whole` (a move's copy) it is all or nothing, a link copied as
+    itself. A copy that failed is taken away again."""
+    if os.path.lexists(to):
+        raise FileExistsError(errno.EEXIST, "something is already there", to)
+    try:
+        if os.path.isdir(src) and not (whole and os.path.islink(src)):
+            shutil.copytree(src, to, symlinks=True)
         else:
-            shutil.move(m["from"], m["to"])
+            shutil.copy2(src, to, follow_symlinks=not whole)
+    except shutil.Error as e:
+        # copytree went on past each item it could not copy, and lists them.
+        missed = e.args[0]
+        told = "; ".join(str(why) for _, _, why in missed[:3]) + (
+            f"; and {len(missed) - 3} more" if len(missed) > 3 else "")
+        # A file cut off part way would look whole.
+        destroy([to] if whole else [part for _, part, _ in missed if not os.path.isdir(part)])
+        if whole:
+            raise OSError(errno.EIO, told, src) from e
+        return told
+    except OSError:
+        destroy([to])
+        raise
+    return ""
+
+
+def relocate(src: str, to: str) -> bool:
+    """One item moved: a rename, which takes all of it or changes nothing; onto another volume, copied whole before
+    the original goes. False when what is left of the original could not be deleted after that."""
+    if os.path.lexists(to) and not (os.path.exists(to) and os.path.samefile(src, to)):
+        # Made since the move was judged: a rename would replace it on macOS and Linux.
+        raise FileExistsError(errno.EEXIST, "something is already there", to)
+    try:
+        os.rename(src, to)
+        return True
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    _copy(src, to, whole=True)
+    destroy([src])
+    return not os.path.lexists(src)
+
+
+def move(moves: list[dict], copy: bool) -> list[tuple[dict, OSError | None, str]]:
+    """Does each move or copy on its own, never replacing a file: (the move, why it was not made, what of it was
+    not: what a copy left out, or what became of an original that is still there)."""
+    done = []
+    for m in moves:
+        failed, short = None, ""
+        try:
+            if m["folder"]:
+                os.makedirs(m["folder"], exist_ok=True)
+            if copy:
+                short = _copy(m["from"], m["to"])
+            elif not relocate(m["from"], m["to"]):
+                short = "the original could not be deleted whole (in use, or no access): what is left of it is still there"
+        except OSError as e:
+            failed = e
+        done.append((m, failed, short))
+    return done
