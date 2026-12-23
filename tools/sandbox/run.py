@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="what", required=True)
     s = sub.add_parser("start")
-    s.add_argument("--suites", default="window,firstrun,pet,pane,programs")
+    s.add_argument("--suites", default="window,firstrun,pet,pane,screens,programs")
     s.add_argument("--systems", default=",".join(SYSTEMS))
     s.add_argument("--ref", default="main")
     s.add_argument("--into", type=Path, required=True)

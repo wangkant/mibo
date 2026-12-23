@@ -78,7 +78,7 @@ def test_a_file_that_is_not_a_vrm_is_refused_in_words_and_nothing_is_kept(app, b
     form.locator('input[type=file][accept=".vrm"]').set_input_files(
         {"name": "ami.vrm", "mimeType": "application/octet-stream", "buffer": b"PK\x03\x04 not a model at all"})
     form.locator(".pac-primary").click()
-    error = page.page.locator(".pac-error")
+    error = page.page.locator(".pac .setup-note")
     error.wait_for()
     assert error.inner_text() == "This file is not a VRM model. Choose a VRM 0.x or 1.0 file."
     assert app.get("/api/characters").json()["model"]["kept"] is False
@@ -121,5 +121,5 @@ def test_where_no_model_can_be_drawn_the_import_keeps_it_and_the_card_shows_mibo
     listed = app.get("/api/characters").json()
     assert listed["model"]["kept"] is True and listed["model"]["face"] is False
     assert listed["custom"]["figure"] == "mibo"
-    assert page.page.locator(".pac-error").is_hidden()
+    assert page.page.locator(".pac .setup-note").is_hidden()
     assert page.errors == [] and page.refused == []

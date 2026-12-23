@@ -35,11 +35,12 @@ logger = logging.getLogger("mibo.web")
 
 # Requests the page makes while the character operates that are paused and looked at: navigations, and the kinds
 # that can send or change something. Images, scripts, styles, fonts and media load untouched until something is
-# typed (TYPED_WATCHED): from then on a picture's address could carry it to another site.
+# typed (TYPED_WATCHED): from then on a picture's address could carry it to another site. An event stream comes with
+# XHR: named by its own kind, a WebView2 runtime of version 131 refuses the whole watch, and so the typing.
 WATCHED = [{"urlPattern": "*", "resourceType": kind, "requestStage": "Request"}
            for kind in ("Document", "XHR", "Fetch", "Ping", "Other")]
 TYPED_WATCHED = WATCHED + [{"urlPattern": "*", "resourceType": kind, "requestStage": "Request"}
-                           for kind in ("Image", "Script", "Stylesheet", "Font", "Media", "EventSource")]
+                           for kind in ("Image", "Script", "Stylesheet", "Font", "Media")]
 # After a link the run followed or an address it was let go to, how long the page may go on to other sites by
 # itself (a redirect, a search result's hop) without a card [own choice].
 FOLLOW_S = 10.0

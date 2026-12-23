@@ -8,13 +8,17 @@
 // chatask.js, the looks at what came chatpoll.js; the thread (the questions among it) is drawn by chatthread.js, a
 // find by findcard.js, what rides on a message by attach.js, the way to a model while none is connected by start.js.
 window.paChat = (() => {
-  const { I, el, button, svg, iconButton, anchor, fill, motion, composing, files: { LIMITS, charsOf } } = window.paKit;
+  const { I, el, button, svg, mark, iconButton, anchor, fill, motion, composing, files: { LIMITS, charsOf } } = window.paKit;
   const MAIN = "main";
   // Past the service's own wait for a reply (state.turnS, workspace.turn_s) and this margin, a reply is not
   // coming: the wait ends [own choice].
   const TURN_MARGIN_S = 30;
   // Closer to the end than this, the chat counts as read to the end and stays there as it grows.
   const END_PX = 80;
+  // A screen reader is told the next step of a reply under way no sooner than this, and nothing of a history as it is
+  // drawn, whose changes a browser tells a little after they are made [own choices].
+  const TELL_MS = 5000;
+  const QUIET_MS = 500;
   const IDEA_ICONS = { main: [I.folder, I.globe, I.alarm], plain: [I.talk, I.calendar, I.help] };
   // The one of the main chat's ideas a model that cannot call tools does too: the app searches for it.
   const WEB_IDEA = 1;
@@ -37,18 +41,22 @@ window.paChat = (() => {
       // the reply answers, as drawn.
       waiting: null,
       mine: null,
+      // That message as it was sent ({text, quote, attachments, choices}).
+      said: null,
       // The wait's own limit, drawn out while a step may wait on the person.
       turnLimit: null,
-      // The question in the chat waiting on the person (safety/cardwait.py): its ask, with its sentence as `text`. Their
-      // next message answers it (answer).
+      // The question in the chat waiting on the person (safety/cardwait.py): its ask, with its sentence as `text` and its
+      // number in the chat as `seq`. Their next message answers it (answer).
       question: null,
       // Messages waiting for the reply on its way to end, in order: {text, quote, files, choices} typed meanwhile, each
-      // a row above the box; or their words under a question that were not a yes, drawn already as `node` (with the
+      // a row in the box; or their words under a question that were not a yes, drawn already as `node` (with the
       // chat's `seq`), which go first and have no row; or ones the service has already, by their `mark` (chatsend.js
       // onWay).
       queue: [],
       polling: false,
       pollTimer: null,
+      // The page the reply under way works in in the app's browser ({ turn, host }), as the last look had it.
+      browsing: null,
       title: "",
       replying: null,
       // A temporary chat: it reads no memory and leaves none (app/welcome.py PageChat.private).
@@ -84,6 +92,13 @@ window.paChat = (() => {
       const held = document.activeElement;
       return !held || held === document.body || root.contains(held);
     };
+    // Whether the box may take the keys back as a reply ends or asks: nothing else has them, not a menu of the box, a
+    // card of the thread or a line being read in it.
+    const atBox = () => {
+      const held = document.activeElement;
+      return !held || held === document.body || (parts.form.contains(held) && !held.closest('[role="menu"]')
+        && !parts.form.querySelector('[aria-expanded="true"]'));
+    };
     const history = (after, mark = "") =>
       ctx.api(`chat/history?chat=${encodeURIComponent(id)}${after === undefined ? "" : `&after=${after}`}${mark && `&mark=${mark}`}`);
     const blob = (path) => {
@@ -109,14 +124,25 @@ window.paChat = (() => {
     parts.messages.setAttribute("role", "log");
     column.append(parts.messages);
     parts.scroll.append(column);
+    // The step of a reply under way, for a screen reader: the thread's own row changes by the second and is silent.
+    parts.status = el("span", "chat-sr");
+    parts.status.setAttribute("role", "status");
+    let toldAt = 0;
+    function tell(line) {
+      if (line === parts.status.textContent || (line && Date.now() - toldAt < TELL_MS)) return;
+      if (line) toldAt = Date.now();
+      parts.status.textContent = line;
+    }
     // Only the person scrolling up leaves the end, as use-stick-to-bottom has it (isScrollingUp). A scroll the
     // browser makes itself when the thread is laid out anew (scroll anchoring, as the chat goes beside a page and
     // its text wraps taller) comes before the ResizeObserver below and moves down, away from the end, not up.
     let lastTop = 0;
     parts.scroll.addEventListener("scroll", () => {
       const box = parts.scroll;
-      if (box.scrollHeight - box.scrollTop - box.clientHeight < END_PX) atEnd = true;
-      else if (box.scrollTop < lastTop) atEnd = false;
+      const left = box.scrollHeight - box.scrollTop - box.clientHeight;
+      // The least move up leaves it, or a reply that grows as it is written would pull them back.
+      if (box.scrollTop < lastTop && left > 1) atEnd = false;
+      else if (left < END_PX) atEnd = true;
       lastTop = box.scrollTop;
       finds.closeMenus();
     });
@@ -148,7 +174,7 @@ window.paChat = (() => {
     const { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore } =
       window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName,
         quoteNode: (card) => thread.quoteNode(card),
-        keepEnd: () => keepEnd(), poll: () => poll(), setPrivate, learned });
+        keepEnd: () => keepEnd(), poll: () => poll(), setPrivate, learned, limited: () => paintBanner() });
     // Which model was just connected, over the box that takes the place of what connected it.
     parts.connected = el("p", "chat-connected");
     parts.connected.setAttribute("role", "status");
@@ -164,15 +190,15 @@ window.paChat = (() => {
     dockCol.append(parts.off, parts.compose);
     // Files dragged over the chat: a frame saying they can be let go here.
     parts.dropZone = el("div", "chat-drop");
-    root.append(parts.scroll, parts.empty, parts.dock, parts.dropZone);
+    root.append(parts.scroll, parts.status, parts.empty, parts.dock, parts.dropZone);
 
     // A find as this chat draws one (findcard.js); its reply rides on this chat's composer.
     const finds = window.paFindCard.create({ api: ctx.api, picture: blob, say, reply: (card) => setReply(card),
       grew: () => keepEnd(), root });
-    const thread = window.paThread.create({ messages: parts.messages, id, say, words, displayName, face: ctx.face,
+    const thread = window.paThread.create({ messages: parts.messages, id, say, words, displayName,
+      face: (cls) => (agent() ? mark(agent(), el("span", `agent-mark ${cls}`)) : ctx.face(cls)),
       picture: blob, attachedText: ctx.attachedText, links, findCard: finds.card,
-      choices: (list) => plus.sent(list), ask: (text) => ask(text), grew: () => keepEnd(),
-      answer: (ident, choice) => view.question?.id === ident && answer("", choice) });
+      choices: (list) => plus.sent(list), ask: (text) => ask(text), grew: () => keepEnd() });
 
     const carriesFiles = (event) => Boolean(view.state?.configured) && [...(event.dataTransfer?.types || [])].includes("Files");
     root.addEventListener("dragenter", (event) => {
@@ -339,6 +365,8 @@ window.paChat = (() => {
     function paintHello() {
       const own = agent();
       root.classList.toggle("chat-agent", Boolean(own));
+      hello.querySelector(".agent-mark")?.remove();
+      if (own) hello.prepend(mark(own));
       parts.greet.replaceChildren(...(own ? [own.name] : clauses(off() && main ? paI18n.t("start_screen.title") : greeting())));
       paintAbout(own);
       paintIdeas(own);
@@ -366,6 +394,7 @@ window.paChat = (() => {
       parts.dropZone.textContent = say("dropHere");
       attached.paint();
       for (const name of parts.messages.querySelectorAll(".ai-name")) name.textContent = displayName();
+      if (agent()) for (const face of parts.messages.querySelectorAll(".agent-mark")) mark(agent(), face);
       paintQuote();
       parts.mark.replaceChildren(svg(I.ghost), el("strong", "", say("privateMark")), el("span", "", say("privateNote")));
       parts.privateToggle.replaceChildren(svg(I.ghost), el("span", "", say("privateLeave")));
@@ -395,6 +424,14 @@ window.paChat = (() => {
       start.load();
     }
 
+    // To another place with the keys, the caret and a word half written in it, for a node appended elsewhere loses them.
+    function carry(node, place) {
+      if (node.parentNode === place) return;
+      const held = node.contains(document.activeElement) && document.activeElement;
+      if (held && place.moveBefore) place.moveBefore(node, null);
+      else place.append(node);
+      if (held && document.activeElement !== held) held.focus({ preventScroll: true });
+    }
     // Which the page shows: the thread, or the empty start. The composer is in one or the other; with no model what
     // connects one stands in its place and it waits in the dock out of sight, its text kept.
     function renderSetup() {
@@ -404,15 +441,10 @@ window.paChat = (() => {
       parts.empty.hidden = !empty;
       parts.empty.classList.toggle("chat-start", Boolean(start));
       parts.scroll.hidden = empty;
-      // Moved only when it changes place: moving a node takes the focus out of its box.
-      const place = empty && configured ? parts.emptySlot : dockCol;
-      if (parts.compose.parentNode !== place) place.append(parts.compose);
+      carry(parts.compose, empty && configured ? parts.emptySlot : dockCol);
       parts.compose.hidden = Boolean(start);
       parts.off.hidden = !start;
-      if (start) {
-        const at = empty ? parts.emptySlot : parts.off;
-        if (start.node.parentNode !== at) at.append(start.node);
-      }
+      if (start) carry(start.node, empty ? parts.emptySlot : parts.off);
       parts.dock.hidden = empty || !(configured || start?.ready);
       parts.compose.classList.toggle("in-empty", empty);
       // The mark heads the empty start or the thread; the way back is a temporary chat's, before its first message.
@@ -421,16 +453,24 @@ window.paChat = (() => {
       if (parts.mark.parentNode !== marked) marked.prepend(parts.mark);
       parts.privateToggle.hidden = !view.privateChat;
       paintPlaceholder(empty);
-      parts.banner.replaceChildren();
-      // The model out of reach; else, in the start after an update, what became of it (updates.outcome).
-      const updated = view.state?.updated;
-      parts.banner.hidden = !((configured && view.state.modelUnreachable) || updated);
-      if (configured && view.state.modelUnreachable)
-        parts.banner.append(svg(I.alert), el("span", "chat-banner-text", say("unreachable")),
-          settingsButton("pa-btn pa-btn-link chat-banner-link"));
-      else if (updated) parts.banner.append(...updateLine(updated));
-      parts.banner.classList.toggle("chat-banner-done", Boolean(updated?.ok) && !(configured && view.state.modelUnreachable));
+      paintBanner();
       syncSend();
+    }
+    // One line over the box: the model out of reach; else, in the start after an update, what became of it
+    // (updates.outcome); else the month's limit near or reached (modelbar.js).
+    function paintBanner() {
+      const unreachable = Boolean(view.state?.configured && view.state.modelUnreachable);
+      const updated = !unreachable && view.state?.updated;
+      const limit = !unreachable && !updated && bar.limitLine();
+      parts.banner.hidden = !(unreachable || updated || limit);
+      parts.banner.replaceChildren(...(unreachable
+        ? [svg(I.alert), el("span", "chat-banner-text", say("unreachable")), settingsButton("pa-btn pa-btn-link chat-banner-link")]
+        : updated ? updateLine(updated)
+          : limit ? [svg(I.alert), el("span", "chat-banner-text", limit.text),
+            button("pa-btn pa-btn-link chat-banner-link", limit.label, limit.open),
+            iconButton("chat-banner-close", I.x, words().dismiss, limit.close)]
+            : []));
+      parts.banner.classList.toggle("chat-banner-done", Boolean(updated?.ok));
     }
     // One line: the version it is now, or that the update did not finish and where the installer is; closed once read.
     function updateLine(updated) {
@@ -451,10 +491,16 @@ window.paChat = (() => {
     }
     function toBottom() {
       parts.scroll.scrollTop = parts.scroll.scrollHeight;
+      // Known at once: a move up by the person in the same frame is told from it by one event for both.
+      lastTop = parts.scroll.scrollTop;
       atEnd = true;
     }
     // Something above grew after it was drawn: the end stays in sight only if it was.
     const keepEnd = () => atEnd && toBottom();
+    // What is being read moved `by` pixels as something above it changed: a reader away from the end goes with it.
+    const keepPlace = (by) => {
+      if (!atEnd) parts.scroll.scrollTop += by;
+    };
     // The same when the thread's own box changes size (the window, the chat set beside a page, the box growing) and
     // when what it holds does (a picture or a card that comes late, text wrapping anew), as use-stick-to-bottom
     // watches both the scroller and its content.
@@ -476,33 +522,38 @@ window.paChat = (() => {
         failed(node, lapsed, item.text, item.answers ? null : item.seq, item.quote, item.attachments || [],
           item.choices || [], item.answers ? { seq: item.seq, node } : {});
       node.dataset.seq = item.seq || "";
-      if (item.ask) asked({ ...item.ask, text: item.text }, true);
-      if (arrived) node.classList.add("arrived");
+      if (item.ask) asked({ ...item.ask, text: item.text, seq: item.seq }, true);
+      if (arrived && item.role !== "user") node.classList.add("arrived");
       view.seen = Math.max(view.seen, item.seq || 0);
       parts.empty.hidden = true;
       parts.connected.textContent = "";
       if (loading) return node;
       // The main chat's last words from the character stand in when what it is doing is not known.
       if (main && item.role !== "user" && item.text) hooks.said?.(id, item.text);
-      // What arrives on its own does not pull someone reading further up down to it.
+      // What arrives does not pull someone reading further up down to it, their own message as kept neither.
       if (arrived) keepEnd();
       else toBottom();
       if (visible()) hooks.seen(id, view.seen);
       return node;
     }
-    // What came, shown at once and in order; a question drawn before shows how it now stands.
+    // What came, shown at once and in order; a question drawn before shows how it ended.
     function reveal(items) {
       for (const item of items) {
         if (!(item.seq && item.seq <= view.seen)) {
-          if (!adopt(item)) showMessage(item, item.role !== "user");
-        } else if (item.ask) asked({ ...item.ask, text: item.text });
+          if (!adopt(item)) showMessage(item, true);
+        } else if (item.ask && item.ask.state !== "waiting") asked({ ...item.ask, text: item.text, seq: item.seq });
       }
     }
     // The marks of a reply being waited for go.
     function stopReveal() {
       for (const node of parts.messages.querySelectorAll(".line.typing")) thread.unline(node);
     }
+    let quiet = 0;
     function showHistory(value) {
+      // What was said before is not news.
+      parts.messages.setAttribute("aria-live", "off");
+      clearTimeout(quiet);
+      quiet = setTimeout(() => parts.messages.removeAttribute("aria-live"), QUIET_MS);
       stopReveal();
       // A video playing in the thread drawn before stops with it, and how long it ran is told.
       for (const node of parts.messages.querySelectorAll(".find.is-playing")) window.paFindCard.stop(node);
@@ -523,6 +574,14 @@ window.paChat = (() => {
       view.seen = Math.max(view.seen, value.last || 0);
       if (visible()) hooks.seen(id, view.seen);
       toBottom();
+    }
+    // The chat as read while a message of theirs may have gone: that one, and the wait for its reply, stay under it.
+    function showWhole(value) {
+      const own = view.sending && value.sent?.find((one) => one.mark === view.mark)?.seq;
+      showHistory(own ? { ...value, messages: value.messages.filter((item) => item.seq < own), last: own - 1 } : value);
+      if (!view.sending) return;
+      view.mine = showMessage(view.said);
+      view.waiting &&= typing();
     }
     // A plain chat deleted from another window: the shell lets it go.
     function lost(error) {
@@ -579,7 +638,7 @@ window.paChat = (() => {
     async function loadHistory() {
       try {
         const value = await history();
-        showHistory(value);
+        showWhole(value);
         loaded = true;
         onWay(value);
         sendQueued();
@@ -611,15 +670,15 @@ window.paChat = (() => {
 
     // ---- The rest of the chat, each in a file of its own: the questions a reply waits on (chatask.js), sending
     // (chatsend.js) and the looks (chatpoll.js). What one takes of another made after it is called through here.
-    const { answer, asked, syncAsk, adopt, during } = window.paChatAsk.create({ view, parts, thread, visible, free,
-      keepEnd, showMessage, plus, grow, paintPlaceholder, syncSend,
+    const { answer, asked, syncAsk, adopt, during, stand } = window.paChatAsk.create({ view, parts, thread, body: ctx.body,
+      picture: blob, visible, atBox, keepEnd, showMessage, plus, attached, grow, paintPlaceholder, syncSend,
       typing: () => typing(), sendQueued: () => sendQueued() });
     const { failed, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits } = window.paChatSend.create({
-      view, id, main, ctx, hooks, parts, thread, say, visible, free, history, turnMs, settingsButton,
-      keepEnd, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, poll: () => poll() });
+      view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
+      keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
+      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll: () => poll() });
     const { poll } = window.paChatPoll.create({ view, id, parts, ctx, hooks, thread, links, history, asking, turnMs,
-      displayName, keepEnd, showHistory, reveal, renderSetup, lost, during, stopReply, follow, waits });
+      displayName, keepEnd, showWhole, reveal, renderSetup, lost, tell, during, syncAsk, stand, stopReply, follow, waits });
 
     renderText();
     renderSetup();
@@ -660,7 +719,7 @@ window.paChat = (() => {
           stopReveal();
           try {
             const value = await history(view.seen);
-            if (value.chat !== view.tag) showHistory(await history());
+            if (value.chat !== view.tag) showWhole(await history());
             else for (const message of value.messages) if (message.seq > view.seen) showMessage(message);
           } catch {
             return;
@@ -669,6 +728,11 @@ window.paChat = (() => {
           node = parts.messages.querySelector(`[data-seq="${seq}"]`) || byItem(item);
         }
         if (node) flashOn(node);
+      },
+      // A recommendation now, as its "+" menu gets one.
+      async find(shown) {
+        await shown;
+        plus.find();
       },
       title(text) {
         view.title = text;
@@ -681,6 +745,7 @@ window.paChat = (() => {
       },
       drop() {
         clearTimeout(view.pollTimer);
+        clearTimeout(quiet);
         for (const [type, run] of Object.entries(listeners)) document.removeEventListener(type, run);
         removeEventListener("focus", lookAgain);
         start?.drop();

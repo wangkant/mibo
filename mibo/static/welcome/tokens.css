@@ -49,6 +49,11 @@
   --pa-amber700: #905c16;
   --pa-amber50: #fff6e7;
   --pa-green600: #317649;
+  /* The person's turn in the page the character works in: the line round it, the same on every page in both themes
+     (3:1 on white and on dark), and the ground of the strip over it. The ring round a control asked about draws the
+     line's colour in the site's page (web/pagejs.py HOLD_JS). */
+  --pa-turn: #bd7b15;
+  --pa-turn-tint: #fdecd0;
   /* Windows' own close button. */
   --pa-close: #c42b1c;
   --pa-close-press: #a92a1d;
@@ -57,7 +62,20 @@
   --pa-chrome: var(--pa-n50);
   /* A row of the sidebar and of Settings' list under the pointer, and the one that is open. */
   --pa-side-hover: var(--pa-n100);
-  --pa-side-on: var(--pa-n150);
+  --pa-side-on: #e9e9ec;
+  /* An agent's mark: a fill and the letter on it, one pair kept with each agent (engine/kepthelpers.py TONES). */
+  --pa-tint0: #dfeafb;
+  --pa-tone0: #2c5a96;
+  --pa-tint1: #dcf0e4;
+  --pa-tone1: #24653c;
+  --pa-tint2: #fbe8d2;
+  --pa-tone2: #84500f;
+  --pa-tint3: #ebe3fa;
+  --pa-tone3: #654299;
+  --pa-tint4: #fbe1e4;
+  --pa-tone4: #a03345;
+  --pa-tint5: #d9eff0;
+  --pa-tone5: #1f6268;
   --pa-canvas: var(--pa-n25);
   --pa-surface: var(--pa-n0);
   /* The pale fill of a thing one step off the page: a field, a tile, a note. What lies on such a fill takes the
@@ -72,8 +90,6 @@
   --pa-field-line: var(--pa-n500);
   /* A field on a pale fill. */
   --pa-field-raised: var(--pa-surface);
-  /* A field too round to carry a line, while it is typed in. */
-  --pa-field-on: var(--pa-n150);
   --pa-line: var(--pa-n150);
   --pa-line-strong: var(--pa-n200);
   --pa-ink: var(--pa-n900);
@@ -114,13 +130,14 @@
   --pa-error: var(--pa-red600);
   --pa-error-soft: var(--pa-red50);
   --pa-love: #ce435b;
-  --pa-live: #48a165;
-  --pa-bubble: var(--pa-n100);
+  --pa-bubble: var(--pa-accent-tint);
   --pa-bubble-ink: var(--pa-n900);
   --pa-send: var(--pa-n900);
   --pa-send-ink: #ffffff;
   --pa-cover-filter: none;
   --pa-scrim: rgba(20, 20, 24, 0.18);
+  /* The page behind a dialog. */
+  --pa-backdrop: rgba(20, 20, 24, 0.28);
   --pa-tip-bg: #1a1a1c;
   --pa-tip-ink: #f7f7f8;
 
@@ -132,6 +149,7 @@
   --pa-fs-xl: 17px;
   --pa-fs-2xl: 20px;
   --pa-fs-3xl: 24px;
+  --pa-fs-page: 28px;
   --pa-fs-4xl: 32px;
   --pa-lh-tight: 1.3;
   --pa-lh: 1.55;
@@ -150,6 +168,10 @@
 
   --pa-r-xs: 6px;
   --pa-r-sm: 8px;
+  /* A row of the sidebar, a menu, a dialog. */
+  --pa-r-row: 10px;
+  --pa-r-menu: 14px;
+  --pa-r-sheet: 22px;
   --pa-r-md: 12px;
   --pa-r-lg: 16px;
   --pa-r-2xl: 24px;
@@ -157,7 +179,8 @@
 
   /* Shadows in plain grey, no brown in them. */
   --pa-shadow-raise: 0 1px 2px rgba(20, 20, 24, 0.06);
-  --pa-shadow-pop: 0 1px 2px rgba(20, 20, 24, 0.06), 0 12px 32px -8px rgba(20, 20, 24, 0.2);
+  /* A menu or a dialog: its edge is part of the shadow. */
+  --pa-shadow-dialog: 0 0 0 1px rgba(20, 20, 24, 0.07), 0 1px 2px rgba(20, 20, 24, 0.05), 0 16px 40px -8px rgba(20, 20, 24, 0.22);
   --pa-shadow-composer: 0 0 0 1px rgba(20, 20, 24, 0.08), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.12);
   --pa-shadow-composer-on: 0 0 0 1px rgba(20, 20, 24, 0.16), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.14);
   /* A switch's knob, the same in both themes. */
@@ -172,8 +195,8 @@
   /* The frame: the bar along the top, the sidebar, its rail, and the window's corner. */
   --pa-bar: 48px;
   --pa-side-width: 264px;
-  --pa-rail: 60px;
-  --pa-col: 712px;
+  --pa-rail: 68px;
+  --pa-col: 768px;
   --pa-wc: 138px;
   /* Drag-only room left of the window's buttons: the desktop pet peeks over the
      window's top edge here (window/pet.py: 160px wide, 190px in from the right). */
@@ -186,13 +209,11 @@
   --pa-z4: 4;
   --pa-z5: 5;
   --pa-z6: 6;
-  --pa-z7: 7;
   --pa-z8: 8;
   --pa-z20: 20;
   --pa-z29: 29;
   --pa-z30: 30;
   --pa-z40: 40;
-  --pa-z50: 50;
 }
 /* Type, per language. Latin draws in Segoe UI Variable; then comes the font Windows gives the language's own
    interface (learn.microsoft.com, Typography in Windows: Microsoft YaHei UI for Simplified Chinese, JhengHei UI
@@ -249,15 +270,11 @@
   --char: #b5532f;
   --char-hi: #f0a07a;
 }
-/* The pet's window and its card, which load no app sheet but this one: a plain white float with a hairline
-   round it. CARD_RADIUS in window/pet.py cuts the window's corners as round as the card. */
+/* What the desktop pet brings lies on whatever is behind it: its edge and shadow in one, and its corners, which
+   CARD_RADIUS in window/pet.py cuts the window by. */
 :root {
-  --pa-float-bg: #ffffff;
-  --pa-float-line: #d8d8dc;
-  --pa-float-ink: #1a1a1c;
-  --pa-float-text: #68686f;
-  --pa-float-wash: rgba(20, 20, 24, 0.06);
-  --pa-card-radius: 14px;
+  --pa-float-shadow: 0 0 0 1px rgba(20, 20, 28, 0.12), 0 2px 7px rgba(20, 20, 28, 0.14);
+  --pa-card-radius: 16px;
 }
 /* Dark: the same rooms with the lights down. */
 @media (prefers-color-scheme: dark) {
@@ -287,10 +304,23 @@
     --pa-red50: #3a2321;
     --pa-amber700: #e7b369;
     --pa-amber50: #332819;
+    --pa-turn-tint: #43331b;
     --pa-green600: #72c78b;
     --pa-faint: #8e8e94;
     --pa-side-hover: #252527;
-    --pa-side-on: #323235;
+    --pa-side-on: #2f2f32;
+    --pa-tint0: #253a57;
+    --pa-tone0: #a9ccff;
+    --pa-tint1: #21412d;
+    --pa-tone1: #94dcac;
+    --pa-tint2: #493419;
+    --pa-tone2: #f0c387;
+    --pa-tint3: #3b2f55;
+    --pa-tone3: #cdb7f8;
+    --pa-tint4: #4f2b31;
+    --pa-tone4: #ffb0ba;
+    --pa-tint5: #1f4044;
+    --pa-tone5: #92d9df;
     --pa-pale: #262628;
     --pa-pale-raised: #2f2f31;
     --pa-field-raised: var(--pa-n150);
@@ -301,23 +331,18 @@
     --pa-accent-ring: color-mix(in srgb, var(--pa-a500) 16%, transparent);
     --pa-on-accent: #14161c;
     --pa-love: #f37988;
-    --pa-live: #58b575;
-    --pa-bubble: #333335;
     --pa-bubble-ink: #e5e5e8;
     --pa-send: #f1f1f3;
     --pa-send-ink: #1a1a1c;
     --pa-cover-filter: brightness(0.82) saturate(0.92);
     --pa-scrim: rgba(0, 0, 0, 0.4);
+    --pa-backdrop: rgba(0, 0, 0, 0.55);
     --pa-tip-bg: #f1f1f3;
     --pa-tip-ink: #1a1a1c;
     --pa-shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --pa-shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 36px -8px rgba(0, 0, 0, 0.6);
+    --pa-shadow-dialog: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
     --pa-shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
     --pa-shadow-composer-on: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
-    --pa-float-bg: #242426;
-    --pa-float-line: #414145;
-    --pa-float-ink: #f2f2f4;
-    --pa-float-text: #b9b9bf;
-    --pa-float-wash: rgba(255, 255, 255, 0.08);
+    --pa-float-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 7px rgba(0, 0, 0, 0.5);
   }
 }

@@ -1,6 +1,5 @@
-/* Scheduled tasks' marks in the chat (schedulechat.js): a task's message, its notes and what waits for a press,
-   in tokens.css's tokens, light and dark alike. Grey throughout; the clock alone has the colour schedules have
-   on the home, and what waits for a press the accent. */
+/* Scheduled tasks in the chat (schedulechat.js): a task's message under its mark, and what waits for a press. A task made
+   or changed is a row (chat.css .out). */
 
 .task-mark-wrap {
   margin: 0 0 6px;
@@ -10,17 +9,17 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin: 0 0 6px;
+  margin: 0 0 var(--pa-s1);
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
+  font-size: var(--pa-fs-sm);
 }
 .task-mark-wrap .task-mark {
   margin: 0;
 }
 .task-mark-icon {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   color: var(--pa-amber700);
 }
 .task-mark-off .task-mark-icon {
@@ -29,7 +28,7 @@
 .task-mark-title {
   min-width: 0;
   overflow: hidden;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-weight: var(--pa-fw-label);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -46,43 +45,50 @@
   color: var(--pa-faint);
   font-size: var(--pa-fs-xs);
 }
-.task-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 10px 0 0;
-  color: var(--pa-text);
+.task-note-done {
+  flex: none;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
 }
-.task-note-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--pa-amber700);
+/* A task kept off as an offer: its row, its facts and its two buttons on the row's words' edge. */
+.task-offer {
+  position: relative;
+  padding-bottom: 12px;
 }
-.task-note-text {
-  flex: 0 1 auto;
-  min-width: 0;
+.task-offer.answered {
+  padding-bottom: 0;
+}
+.task-offer.answered .task-offer-facts {
+  display: none;
+}
+.task-offer-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0 12px 0 66px;
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.task-offer-facts dt {
+  color: var(--pa-muted);
+}
+.task-offer-facts dd {
+  margin: 0;
+  color: var(--pa-text);
   overflow-wrap: anywhere;
 }
-.task-note-done {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-}
-.task-offer .ask-card-facts dd {
-  overflow-wrap: anywhere;
+.task-offer .ask-buttons {
+  padding: 14px 12px 0 66px;
 }
 .task-proposals {
-  margin: 8px 0 0;
-  padding: 12px 16px;
-  border-radius: var(--pa-r-lg);
-  font-size: var(--pa-fs-sm);
+  margin: var(--pa-s3) 0 0;
+  font-size: var(--pa-fs-md);
 }
 .task-proposals-head {
-  margin: 0 0 6px;
+  margin: 0;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
+  font-size: var(--pa-fs-sm);
 }
 .task-proposal {
   display: flex;
@@ -90,14 +96,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px 12px;
+  padding: 8px 0;
 }
 .task-proposal + .task-proposal {
-  margin-top: 6px;
-  padding-top: 6px;
   border-top: 1px solid var(--pa-line);
 }
 .task-proposal > .pa-btn {
-  margin-right: -8px;
+  margin-right: -12px;
 }
 .task-proposal-text {
   flex: 1 1 200px;

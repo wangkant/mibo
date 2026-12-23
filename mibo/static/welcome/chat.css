@@ -1,6 +1,7 @@
-/* The chats, calm: a 712px reading column on the warm canvas. The character's words
-   run without bubbles beside a small face, its name and time once per run; the
-   person's sit in soft bubbles on the right. Tokens are tokens.css's. */
+/* The chats, calm: a 720px reading column whose words, tables, results and message box share both edges. The
+   character's words run without bubbles, its face outside the column, its name and time once per run; the person's sit
+   in pale blue bubbles on the right. The message box is the one bright surface, and what needs an answer is asked at
+   it. Tokens are tokens.css's. */
 #chat-view {
   overflow: hidden;
   display: flex;
@@ -84,19 +85,16 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- A day's line */
+/* ---- A day: its name on the left edge, one hairline to the right edge */
 .day {
   display: flex;
   align-items: center;
-  gap: var(--pa-s4);
-  margin: var(--pa-s10) 0 var(--pa-s8);
+  gap: 14px;
+  margin: 44px 0 28px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 500;
-  letter-spacing: calc(0.04em * var(--pa-track));
   white-space: nowrap;
 }
-.day::before,
 .day::after {
   content: "";
   flex: 1;
@@ -109,34 +107,31 @@
   margin-top: var(--pa-s4);
 }
 
-/* ---- The character: a run of its messages, its face beside the first line */
+/* ---- The character: a run of its messages, its face outside the column beside the first line */
 .ai {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: var(--pa-s4);
-  margin-bottom: var(--pa-s8);
+  position: relative;
+  margin-bottom: 36px;
 }
 .ai-face {
-  width: 28px;
-  height: 28px;
-  margin-top: -2px;
-}
-.ai-body {
-  min-width: 0;
+  position: absolute;
+  top: -3px;
+  left: -46px;
+  width: 30px;
+  height: 30px;
 }
 .ai-meta {
   display: flex;
   align-items: baseline;
   gap: var(--pa-s2);
-  margin-bottom: 2px;
+  margin-bottom: var(--pa-s1);
   line-height: 24px;
   white-space: nowrap;
 }
 .ai-name {
   overflow: hidden;
-  color: var(--pa-muted);
+  color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
-  font-weight: 500;
+  font-weight: 600;
   text-overflow: ellipsis;
 }
 .ai-time {
@@ -150,21 +145,38 @@
 .line.has-find + .line {
   margin-top: var(--pa-s6);
 }
+/* Words keep a line one can read; tables, code and rows take the column. */
 .say {
+  max-width: 656px;
   margin: 0;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-size: var(--pa-fs-lg);
-  line-height: 1.75;
+  line-height: var(--pa-lh-loose);
   letter-spacing: calc(0.01em * var(--pa-track));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+.say.rich {
+  max-width: none;
+}
+.say.rich > :not(.code, .say-table) {
+  max-width: 656px;
+}
 .say + .find {
-  margin-top: var(--pa-s2);
+  margin-top: 14px;
 }
 .line.arrived {
   animation: pa-fade-up var(--pa-t-slow) var(--pa-ease);
+}
+/* A finished reply whose words stood elsewhere while they were written (chatsend.js settle). */
+.line.moved {
+  animation: line-moved var(--pa-t-slow) var(--pa-ease);
+}
+@keyframes line-moved {
+  from {
+    transform: translateY(var(--moved));
+  }
 }
 .pic {
   display: inline-block;
@@ -190,13 +202,44 @@
 }
 /* The typing mark: three dots where the next words will be. */
 .line.typing {
-  height: 28px;
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: var(--pa-s3);
+  min-height: 32px;
+}
+/* What has a line of its own on it. */
+.line.typing > :is(.cv-past, .think, .say, .cv-run, .browse-cards) {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+/* The words as they are written stand in the place of the dots and the step, as the finished reply's do. */
+.line.typing:has(> .say) {
+  min-height: 0;
+}
+.line.typing:has(> .say) > :is(.dots, .doing, .act-live-icon) {
+  display: none;
+}
+/* After the last word written so far: more is coming. It takes no room of its own, so no line breaks for it. */
+.say-coming {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 -14px 0 6px;
+  border-radius: 50%;
+  background: var(--pa-accent);
+  animation: say-coming 1.2s infinite ease-in-out;
+}
+@keyframes say-coming {
+  50% {
+    opacity: 0.35;
+  }
 }
 .dots {
   display: inline-flex;
+  align-items: center;
   gap: 5px;
+  height: 32px;
 }
 .dots i {
   width: 6px;
@@ -223,40 +266,31 @@
     opacity: 1;
   }
 }
-/* Beside the dots: what it is looking up for the reply. */
+/* In place of the dots: the step under way. A long one is cut short before how long it has run is: the time stays
+   whole. What a command printed last stands under it. */
 .line.typing .doing {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-  margin-left: var(--pa-s3);
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* A long step is cut short before how long it has run is: the time stays whole, and what the step printed last
-   takes the room left over. */
-.line.typing .doing :is(.act-live-head, .act-live-what, .chat-waits) {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.line.typing .doing .act-live-head {
-  flex: 0 1 auto;
-}
-.line.typing .doing .act-live-what {
+  display: grid;
   flex: 1 1 0;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, max-content);
+  justify-content: start;
+  column-gap: var(--pa-s2);
+  min-width: 0;
+  padding: 6px 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
 }
-.line.typing .doing .act-live-time {
-  flex: none;
+.line.typing .doing > :is(.act-live-head, .act-live-what, .act-live-print, .chat-waits) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* What a message waits for and the press that stops it: a line each where one has no room for both. */
-.line.typing:has(.chat-waits-stop) {
-  flex-wrap: wrap;
-  column-gap: var(--pa-s2);
-  height: auto;
+.line.typing:has(.chat-waits-stop) .doing {
+  flex: 0 1 auto;
 }
 .chat-waits-stop {
   display: block;
@@ -266,29 +300,21 @@
 }
 
 /* The character's words, drawn from their Markdown (chattext.js sayNode). */
-.say.rich > * + *,
-.say.rich li > * + *,
-.say.rich blockquote > * + * {
-  margin-top: var(--pa-s2);
-}
-.say.rich > * + :is(.code, .say-table),
-.say.rich > :is(.code, .say-table) + * {
-  margin-top: var(--pa-s3);
-}
 .say.rich p {
   margin: 0;
 }
 .say.rich ul,
 .say.rich ol {
   margin: 0;
-  padding-left: 1.4em;
+  padding-left: 1.5em;
   white-space: normal;
 }
 .say.rich li {
   white-space: pre-wrap;
 }
-.say.rich li + li {
-  margin-top: 2px;
+.say.rich li::marker {
+  color: var(--pa-muted);
+  font-variant-numeric: tabular-nums;
 }
 .say.rich h3,
 .say.rich h4,
@@ -306,8 +332,17 @@
 .say.rich h4 {
   font-size: var(--pa-fs-xl);
 }
-.say.rich > * + :is(h3, h4, h5, h6) {
-  margin-top: var(--pa-s4);
+/* The space between blocks, over each one's own margin of 0. */
+.say.rich > :not(:first-child),
+.say.rich li > :not(:first-child),
+.say.rich blockquote > :not(:first-child) {
+  margin-top: var(--pa-s3);
+}
+.say.rich > :is(h3, h4, h5, h6):not(:first-child) {
+  margin-top: 22px;
+}
+.say.rich li:not(:first-child) {
+  margin-top: 6px;
 }
 .say.rich strong {
   color: var(--pa-ink);
@@ -344,6 +379,7 @@
    rather than breaking every word. */
 .say-table table {
   width: max-content;
+  min-width: min(340px, 100%);
   border-collapse: collapse;
   font-size: var(--pa-fs-md);
   line-height: var(--pa-lh);
@@ -351,11 +387,15 @@
 .say-table th,
 .say-table td {
   max-width: 22em;
-  padding: 8px 24px 8px 0;
+  padding: 8px 28px 8px 0;
   border-bottom: 1px solid var(--pa-line);
+  font-variant-numeric: tabular-nums;
   text-align: left;
   vertical-align: top;
   overflow-wrap: normal;
+}
+.say-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 /* A column's side, as the table's rule line set it. */
 .say-table [data-align="center"] {
@@ -368,9 +408,9 @@
   padding-right: 0;
 }
 .say-table th {
-  border-bottom-color: var(--pa-line-strong);
-  color: var(--pa-ink);
-  font-weight: 600;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  font-weight: 400;
   white-space: nowrap;
 }
 .say-link {
@@ -381,9 +421,8 @@
 }
 /* A code block: the sunken ground with no frame, its language as faint text, as the step log's code (codeview.css). */
 .code {
-  --pa-faint: var(--pa-muted);
   overflow: hidden;
-  border-radius: var(--pa-r-md);
+  border-radius: 14px;
   background: var(--pa-sunken);
   white-space: normal;
 }
@@ -391,8 +430,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 6px 0 12px;
-  color: var(--pa-faint);
+  padding: 8px 8px 0 16px;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
 }
 .code-copy {
@@ -401,16 +440,17 @@
   border: 0;
   border-radius: var(--pa-r-sm);
   background: transparent;
-  color: var(--pa-muted);
+  color: var(--pa-accent);
   font: inherit;
+  font-weight: var(--pa-fw-label);
   cursor: pointer;
 }
 .code-copy:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
+  background: var(--pa-accent-hover-fill);
+  color: var(--pa-accent-hover);
 }
 .code-copy:active {
-  background: var(--pa-press);
+  background: var(--pa-accent-press-fill);
 }
 .code-copy:focus-visible {
   outline: var(--pa-focus);
@@ -418,7 +458,7 @@
 }
 .code pre {
   margin: 0;
-  padding: 4px 12px 10px;
+  padding: 4px 16px 14px;
   overflow-x: auto;
   color: var(--pa-text);
   font-family: var(--pa-font-mono);
@@ -431,7 +471,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--pa-s3);
-  margin: 0 0 var(--pa-s8) 44px;
+  margin: 0 0 var(--pa-s8);
   color: var(--pa-muted);
   font-size: var(--pa-fs-md);
   line-height: 1.7;
@@ -452,21 +492,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- The person: soft bubbles on the right */
+/* ---- The person: pale blue bubbles on the right, what one looks for when scrolling back */
 .me {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   margin: 0 0 var(--pa-s8) var(--pa-s12);
 }
 .bubble {
-  max-width: min(100%, 520px);
-  padding: 10px 16px;
-  border-radius: 18px;
+  max-width: min(100%, 560px);
+  padding: 9px 16px 10px;
+  border-radius: 20px 20px 6px;
   background: var(--pa-bubble);
   color: var(--pa-bubble-ink);
   font-size: var(--pa-fs-lg);
-  line-height: 1.7;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .bubble-text {
@@ -486,7 +527,7 @@
   align-items: flex-start;
   justify-content: flex-end;
   gap: var(--pa-s2);
-  max-width: min(100%, 520px);
+  max-width: min(100%, 560px);
 }
 .me-att + .bubble {
   margin-top: var(--pa-s2);
@@ -506,15 +547,19 @@
   flex-basis: 100%;
 }
 .att-sent .att-file {
-  background: var(--pa-pale);
+  background: var(--pa-bubble);
   font: inherit;
   text-align: left;
+}
+.att-sent .att-icon {
+  background: var(--pa-surface);
+  color: var(--pa-accent);
 }
 button.att-file {
   cursor: pointer;
 }
 button.att-file:hover {
-  background: var(--pa-n150);
+  background: var(--pa-a200);
 }
 .att-text {
   width: min(520px, 100%);
@@ -568,61 +613,204 @@ button.att-file:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Set back, its words still at 4.5:1. */
-.me.unanswered .bubble {
-  opacity: 0.7;
-}
-/* Stopped by the person: not an error, said in the quiet colour. */
-.me.stopped .msg-mark,
-.me .msg-cut {
+/* Longer than the model reads at once. */
+.msg-mark {
   color: var(--pa-faint);
+  font-size: var(--pa-fs-xs);
 }
 .me .msg-cut {
-  font-weight: 400;
+  margin-top: 6px;
+}
+/* Under a reply stopped part way through its words. */
+.msg-stopped {
+  display: block;
+  margin-top: 6px;
+}
+/* Under a message that went unanswered: why, and the way to send it again; one the person stopped, quietly. */
+.notice.out,
+.notice.quiet {
+  margin-block: -16px var(--pa-s8);
 }
 .notice.quiet {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.notice.quiet .notice-actions {
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
-  margin-top: 0;
+  gap: var(--pa-s1);
 }
-.notice.quiet .notice-actions > .pa-btn:last-child {
+.notice.quiet > .pa-btn {
   margin-right: -12px;
 }
-.msg-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-  color: var(--pa-error);
-  font-size: var(--pa-fs-xs);
-  font-weight: 500;
-}
-.msg-mark .i,
-.chat-banner .i {
-  width: 14px;
-  height: 14px;
-}
-/* Why it went unanswered, said quietly under it. */
-.notice {
-  margin: calc(-1 * var(--pa-s5)) 0 var(--pa-s8) 44px;
-  padding: 12px 16px;
-  border-radius: var(--pa-r-lg);
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  line-height: var(--pa-lh);
-}
-.notice p {
-  margin: 0;
-}
-.notice-actions {
+/* ---- What a reply leaves behind, whatever its kind: rows on the page itself, a hairline between two of them
+   (kit.js outRow). A row's words stand on the column's edges and its fill under the pointer reaches past them. */
+.out {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
-  margin-top: 10px;
+  flex-direction: column;
+  margin: 4px -12px 0;
+}
+.out:not([hidden]) ~ .out {
+  margin-top: 0;
+}
+.out-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--pa-r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.out > :is(.out-row, .task-offer) + :is(.out-row, .task-offer)::before,
+.out:not([hidden]) ~ .out > :first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 12px;
+  left: 12px;
+  height: 1px;
+  background: var(--pa-line);
+}
+:is(a, button, summary).out-row {
+  cursor: pointer;
+  list-style: none;
+  transition: background var(--pa-t-fast);
+}
+summary.out-row::-webkit-details-marker {
+  display: none;
+}
+:is(a, button, summary).out-row:not([aria-disabled="true"]):hover,
+.out-row:has(> .out-words .act-chg-head:hover) {
+  background: var(--pa-hover);
+}
+:is(a, button, summary).out-row:not([aria-disabled="true"]):active,
+.out-row[aria-expanded="true"] {
+  background: var(--pa-press);
+}
+.out-row:focus-visible {
+  outline-offset: -2px;
+}
+.out-tile {
+  --tone: var(--pa-accent);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--pa-r-md);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  color: var(--tone);
+  font-size: var(--pa-fs-lg);
+  font-weight: 600;
+  line-height: 1;
+}
+.out-tile .i {
+  width: 20px;
+  height: 20px;
+}
+/* A site's icon: drawn for a light tab bar, so on white in the dark too. */
+.out-tile.has-img {
+  background: var(--pa-white);
+  box-shadow: inset 0 0 0 1px var(--pa-line);
+}
+.out-tile img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+/* The home's three: files in the accent, pages and a yes green, schedules amber. */
+.out-tile:is(.web, .done) {
+  --tone: var(--pa-green600);
+}
+.out-tile.time {
+  --tone: var(--pa-amber700);
+}
+.out-tile.err {
+  --tone: var(--pa-error);
+}
+.out-tile.not {
+  --tone: var(--pa-muted);
+}
+.out-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.out-name,
+.out-about {
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.out-name {
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+}
+.out-about {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.out-about:empty {
+  display: none;
+}
+.wraps > .out-words > *,
+details[open] > .out-row > .out-words > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* An action at the right: a button of words alone ends with its words on the column's edge. */
+.out-act.pa-btn {
+  position: relative;
+  flex: none;
+}
+.out-act.pa-btn:last-child {
+  margin-right: -12px;
+}
+.out-go.i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--pa-faint);
+  transition: transform var(--pa-t-fast) var(--pa-ease);
+}
+details[open] > summary > .out-go,
+.act-chg.open > .out-row > .out-go {
+  transform: rotate(90deg);
+}
+.out-pic {
+  flex: none;
+  width: 84px;
+  height: 54px;
+  border-radius: var(--pa-r-sm);
+  box-shadow: 0 0 0 1px var(--pa-line);
+  object-fit: cover;
+  object-position: top;
+  filter: var(--pa-cover-filter);
+}
+/* What a row opens to, on its words' edge. */
+.out-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pa-s3);
+  padding: 0 12px 12px 66px;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.out-in p {
+  margin: 0;
 }
 .chat-error {
   margin: var(--pa-s10) auto;
@@ -646,18 +834,16 @@ button.att-file:hover {
 .find {
   position: relative;
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
-  overflow: hidden;
-  border-radius: var(--pa-r-lg);
-  transition:
-    background var(--pa-t-fast),
-    height var(--pa-t-slow) ease;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: var(--pa-s5);
+  transition: height var(--pa-t-slow) ease;
 }
 .cover {
   position: relative;
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
+  border-radius: 14px;
   background: var(--pa-sunken);
 }
 .cover img {
@@ -722,7 +908,6 @@ button.att-file:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--pa-s3) var(--pa-s3) var(--pa-s3) var(--pa-s4);
 }
 .find-top {
   display: flex;
@@ -789,13 +974,10 @@ button.find-why:hover,
 }
 .find h3 {
   display: -webkit-box;
-  margin: 6px 0 0;
+  margin: var(--pa-s1) 0 0;
   overflow: hidden;
   color: var(--pa-ink);
-  font-size: var(--pa-fs-lg);
-  font-weight: 600;
-  line-height: 22px;
-  letter-spacing: calc(0.005em * var(--pa-track));
+  font: 600 var(--pa-fs-xl) / 25px var(--pa-font-display);
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -819,11 +1001,11 @@ button.find-why:hover,
 }
 .find-text {
   display: -webkit-box;
-  margin: 2px 0 0;
+  margin: var(--pa-s1) 0 0;
   overflow: hidden;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.6;
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
   overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -834,9 +1016,8 @@ button.find-why:hover,
   gap: var(--pa-s3);
   height: 32px;
   margin-top: auto;
-  padding-top: 4px;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
+  font-size: var(--pa-fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -866,8 +1047,9 @@ button.find-why:hover,
   border: 0;
   border-radius: var(--pa-r-xs);
   background: none;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
+  color: var(--pa-accent);
+  font-size: var(--pa-fs-sm);
+  font-weight: var(--pa-fw-label);
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
@@ -877,11 +1059,8 @@ button.find-why:hover,
   height: 14px;
 }
 .reply-btn:hover {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-.find:hover .reply-btn {
-  color: var(--pa-accent-ink);
+  background: var(--pa-accent-hover-fill);
+  color: var(--pa-accent-hover);
 }
 .chat .icon-btn.loved,
 .chat .icon-btn.loved:hover {
@@ -920,22 +1099,10 @@ button.find-why:hover,
   height: 16px;
   color: var(--pa-muted);
 }
-/* The menu needs room above the foot; the card lets it out while open. */
-.find:has(.find-more-wrap.open) {
-  overflow: visible;
-}
-.find:has(.find-more-wrap.open) .cover {
-  border-radius: var(--pa-r-md) 0 0 var(--pa-r-md);
-}
-
-/* The text card, for a find with no picture: no cover, the title carries it, and the summary has the room the
-   picture would have had. The site's icon, its author and its age are one quiet line over it. */
+/* A find with no picture: the title carries it, and the summary has the room the picture would have had. The site's
+   icon, its author and its age are one quiet line over it. */
 .find-plain {
   grid-template-columns: minmax(0, 1fr);
-  min-height: 132px;
-}
-.find-plain .find-body {
-  padding: var(--pa-s4) var(--pa-s5) var(--pa-s3);
 }
 .find-plain .site {
   place-items: center;
@@ -952,15 +1119,10 @@ button.find-why:hover,
   max-width: 40%;
 }
 .find-plain h3 {
-  margin-top: var(--pa-s3);
-  font: 600 var(--pa-fs-xl) / 1.45 var(--pa-font-display);
   -webkit-line-clamp: 3;
 }
 .find-plain .find-text {
-  max-width: 68ch;
-  margin-top: var(--pa-s2);
-  font-size: var(--pa-fs-md);
-  line-height: 1.65;
+  max-width: 656px;
   -webkit-line-clamp: 4;
 }
 .find-plain .find-foot {
@@ -1018,6 +1180,7 @@ button.find-why:hover,
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
+  border-radius: 14px;
   background: #000;
 }
 .player iframe {
@@ -1054,7 +1217,7 @@ button.find-why:hover,
   height: 14px;
 }
 .find.is-playing .find-body {
-  padding: var(--pa-s3) var(--pa-s3) var(--pa-s2) var(--pa-s4);
+  padding-top: var(--pa-s3);
 }
 .find.is-playing h3 {
   -webkit-line-clamp: 1;
@@ -1103,7 +1266,6 @@ button.find-why:hover,
   align-items: center;
   gap: var(--pa-s2);
   min-height: 42px;
-  padding: 0 var(--pa-s4);
   color: var(--pa-faint);
   font-size: var(--pa-fs-sm);
   animation: pa-fade-in var(--pa-t-slow) ease-out;
@@ -1130,6 +1292,7 @@ button.find-why:hover,
 @container (max-width: 520px) {
   .find:not(.folded):not(.is-playing) {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--pa-s3);
   }
   .cover {
     aspect-ratio: 16 / 9;
@@ -1137,11 +1300,12 @@ button.find-why:hover,
 }
 
 /* ---- The composer: two rows at rest, growing with the text; + and send on a row below */
-/* The composer rests 28px off the window's bottom; the hint lives in that room. */
+/* The composer rests 28px off the window's bottom; the hint lives in that room. At its sides the scroller's own
+   gutters, so the box and the thread share their edges at every width. */
 .chat-dock {
   flex: none;
   position: relative;
-  padding-bottom: 28px;
+  padding: 0 10px 28px;
 }
 .chat-dock::before {
   content: "";
@@ -1155,6 +1319,8 @@ button.find-why:hover,
 }
 .chat-composer {
   position: relative;
+  /* Over the feet of the character that stands on it. */
+  z-index: var(--pa-z1);
   /* The hairline is the shadow's; this edge shows in a contrast theme. */
   border: 1px solid transparent;
   border-radius: 22px;
@@ -1188,10 +1354,10 @@ button.find-why:hover,
 .chat-input {
   display: block;
   width: 100%;
-  min-height: 62px;
+  min-height: 58px;
   max-height: 220px;
   margin: 0;
-  padding: 14px 20px 0;
+  padding: 15px 20px 0;
   border: 0;
   outline: none;
   resize: none;
@@ -1421,51 +1587,59 @@ button.find-why:hover,
   height: 11px;
   stroke-width: 3;
 }
-/* A file that could not be added: what happened and which kinds work, until closed. */
-.chat-refused {
+/* What is pending lies in the box, over its text and a hairline. What could not be done (a file added, a model
+   changed) and why, until closed; how the model stands, or an update. */
+:is(.chat-refused, .chat-banner, .chat-queue) {
+  border-bottom: 1px solid var(--pa-line);
+}
+.chat-refused,
+.chat-banner {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 10px 10px 10px 14px;
-  border-radius: var(--pa-r-md);
+  gap: 10px;
+  padding: 11px 12px 11px 20px;
   color: var(--pa-ink);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.5;
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
 }
-.chat-refused > .i {
-  flex: none;
+:is(.chat-refused, .chat-banner) > .i {
   width: 16px;
   height: 16px;
-  margin-top: 2px;
+  margin-top: 3px;
+}
+.chat-refused > .i {
   color: var(--pa-error);
+}
+.chat-banner > .i {
+  color: var(--pa-amber700);
+}
+.chat-banner-done > .i {
+  color: var(--pa-green600);
 }
 .chat-refused-text {
   flex: 1;
   min-width: 0;
 }
-/* Messages typed while a reply is on its way, a quiet row each above the box until they are sent. */
+/* Messages typed while a reply is on its way, a row each until they are sent; three and a part of the next in sight. */
 .chat-queue {
-  max-height: 124px;
-  margin-bottom: 10px;
+  max-height: 160px;
   overflow-y: auto;
-  border-radius: var(--pa-r-md);
 }
 .chat-queue-row {
   display: flex;
   align-items: center;
   gap: var(--pa-s2);
-  min-height: 40px;
-  padding: 4px 8px 4px 14px;
-  font-size: var(--pa-fs-sm);
+  min-height: 46px;
+  padding: 4px 12px 4px 20px;
+  font-size: var(--pa-fs-md);
 }
 .chat-queue-row + .chat-queue-row {
   border-top: 1px solid var(--pa-line);
 }
 .chat-queue-mark {
   flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
 }
 .chat-queue-text {
   flex: 1;
@@ -1545,26 +1719,191 @@ button.find-why:hover,
   right: 0;
   margin: 0;
 }
-.chat-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-bottom: 10px;
-  padding: 10px 14px;
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.5;
-}
 .chat-banner-text {
   flex: 1;
-  min-width: 200px;
-  color: var(--pa-text);
+  min-width: 0;
+}
+/* A press in the box's own row, as the others in it: words in the accent, with no line under them. */
+.chat-banner-link {
+  flex: none;
+  text-decoration: none;
 }
 .chat-banner-close {
   width: 24px;
   height: 24px;
   border-radius: var(--pa-r-xs);
+}
+
+/* ---- A question a step waits on, and a server's form (chatask.js): it is the page's heading over the box, the
+   character on the box beside it; in the box what it is decided on and its buttons, over the text. */
+.asktop {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pa-s5);
+}
+.asklead {
+  flex: 1;
+  min-width: 0;
+}
+/* Any length of it leaves the box and its buttons in the window: where there is no room the question scrolls, over what
+   it costs, which stays in sight. */
+.chat-dock.asking,
+.asking :is(.chat-col, .chat-compose) {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.asking .chat-composer {
+  flex: none;
+}
+.asking .asktop {
+  min-height: 0;
+}
+.asking .asklead {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+.asking .asktop {
+  padding-right: 26px;
+  animation: ask-in var(--pa-t) var(--pa-ease);
+}
+@keyframes ask-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.asking .asklead {
+  padding-bottom: 18px;
+}
+.asklead h2 {
+  margin: auto 0 0;
+  overflow-y: auto;
+  color: var(--pa-ink);
+  font: 600 var(--pa-fs-3xl) / 32px var(--pa-font-display);
+  text-spacing-trim: trim-start;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* A scheduled task's question, or a long one of any kind: a sentence to read. */
+.asktop.long h2 {
+  font-size: var(--pa-fs-xl);
+  line-height: 26px;
+  text-wrap: pretty;
+}
+.asktop.apart .ask-sentence {
+  display: inline-block;
+}
+.asklead p {
+  flex: none;
+  margin: var(--pa-s1) 0 0;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
+  line-height: 21px;
+}
+.askfig {
+  --askfig: 116px;
+  flex: none;
+  width: calc(var(--askfig) * 320 / 380);
+  margin-bottom: -4px;
+}
+/* In a window with room for the words alone. */
+@media (max-height: 620px) {
+  .askfig {
+    display: none;
+  }
+}
+/* Beside a page it stands on the page's strip, and in the small chat it is the pet. */
+:is(body.beside, body.compact) .askfig {
+  display: none;
+}
+:is(body.beside, body.compact) .asking .asktop {
+  padding-right: 0;
+}
+.askbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s4);
+  padding: var(--pa-s4) var(--pa-s5);
+  border-bottom: 1px solid var(--pa-line);
+  cursor: default;
+}
+/* The buttons stay in sight under a long list. */
+.askfacts {
+  max-height: clamp(66px, 100vh - 456px, 240px);
+  overflow-y: auto;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
+}
+.askfacts > :not(:first-child) {
+  margin-top: var(--pa-s3);
+}
+.askfacts :where(p, blockquote:not(.ask-quote)) {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* A form is filled in, not read: it has the height there is. */
+.askfacts:has(> .ask-form) {
+  max-height: clamp(66px, 100vh - 456px, 420px);
+}
+.ask-foot > p {
+  margin: 0;
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+/* The page as it was when it asked, beside what the press does or the words it sends. */
+.askpage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pa-s4);
+}
+.askpic {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+}
+.askpic img {
+  display: block;
+  width: 176px;
+  height: 110px;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--pa-line), 0 0 0 1px var(--pa-line);
+  object-fit: cover;
+  object-position: top;
+}
+/* The page itself is in sight. */
+body.beside .askpic {
+  display: none;
+}
+.ask-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pa-s2);
+}
+.ask-buttons > .pa-btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A button of words alone that starts the line has its words on the text's edge. */
+.ask-buttons > .pa-btn-secondary:first-child {
+  margin-left: -12px;
+}
+/* The one act that loses something for good. */
+.ask-buttons > .loses,
+.ask-buttons > .loses:hover:not(:disabled) {
+  background: var(--pa-error);
+  color: var(--pa-on-accent);
+}
+.asking .chat-input {
+  min-height: 44px;
+  padding-top: 14px;
 }
 
 /* ---- Nothing yet: a greeting, the character on the composer's edge, first things to ask for */
@@ -1624,7 +1963,8 @@ button.find-why:hover,
 }
 /* Mibo's feet are near black: light on the floor keeps them seen. */
 @media (prefers-color-scheme: dark) {
-  .chat-figure {
+  .chat-figure,
+  .askfig[data-figure="mibo"] {
     background: radial-gradient(ellipse 44% 16% at 50% 92%, color-mix(in srgb, var(--pa-ink) 26%, transparent), transparent);
   }
 }
@@ -1734,32 +2074,110 @@ button.find-why:hover,
   animation: pa-fade-in 160ms var(--pa-ease);
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-compose.arrived {
+  .chat-compose.arrived,
+  .asking .asktop {
     animation: none;
   }
 }
 
-@container chat (max-width: 760px) {
-  .chat-col {
-    padding: 0 var(--pa-s5);
+/* No room beside the column for the face: it stands in the line of its name. */
+@container chat (max-width: 860px) {
+  .ai-face {
+    top: 0;
+    left: 0;
+    width: 24px;
+    height: 24px;
+  }
+  .ai-meta {
+    margin-bottom: 6px;
+    padding-left: 32px;
   }
   .me {
-    margin-left: var(--pa-s8);
+    margin-left: var(--pa-s10);
   }
 }
-@container chat (max-width: 500px) {
+@container chat (max-width: 520px) {
   .chat-col {
     padding: 0 var(--pa-s4);
   }
-  .ai {
-    column-gap: var(--pa-s3);
+  .chat-dock {
+    padding-bottom: 16px;
   }
-  .aside,
-  .notice {
-    margin-left: 40px;
+  .chat-dock .chat-hint {
+    top: calc(100% + 1px);
+    height: 14px;
+    line-height: 14px;
   }
-  .me {
-    margin-left: var(--pa-s6);
+  .asktop {
+    gap: var(--pa-s3);
+  }
+  .asking .asktop {
+    padding-right: 12px;
+  }
+  .asking .asklead {
+    padding-bottom: 14px;
+  }
+  .asklead h2 {
+    font-size: var(--pa-fs-2xl);
+    line-height: 27px;
+  }
+  .askfig {
+    --askfig: 84px;
+  }
+  .askpage {
+    gap: var(--pa-s3);
+  }
+  .askpic img {
+    width: 128px;
+    height: 80px;
+  }
+  /* The placeholder's second line, which German and Russian need here. */
+  .asking .chat-input {
+    min-height: 66px;
+  }
+  /* Over a page in the smallest window, the question has the room of what can wait for its answer. */
+  @media (max-height: 620px) {
+    .asking .chat-input:placeholder-shown {
+      height: auto !important;
+      min-height: 44px;
+      field-sizing: content;
+    }
+    body.beside .asking .browse-context {
+      display: none;
+    }
+    body.beside .askbody {
+      gap: var(--pa-s3);
+      padding: var(--pa-s3) var(--pa-s5);
+    }
+    body.beside .askfacts {
+      max-height: 44px;
+    }
+  }
+  /* A row's actions go under its words, where there is no room beside them. */
+  .out-row:has(> .out-act) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 0;
+  }
+  .out-row:has(> .out-act) > .out-words {
+    flex-basis: calc(100% - 84px);
+  }
+  .out-row > .out-act.pa-btn,
+  .out-row > .out-act.pa-btn:last-child {
+    margin: 0 0 0 42px;
+  }
+  .out-row > .out-act.pa-btn ~ .out-act {
+    margin-left: 0;
+  }
+  .out-row > .out-act ~ .out-go {
+    order: -1;
+    margin: 12px 0 0 auto;
+  }
+  .out-row:has(> .out-act) > :is(.out-tile, .out-words) {
+    order: -2;
+  }
+  .out-pic {
+    display: none;
   }
   .chat-hello h1 {
     font-size: var(--pa-fs-3xl);
@@ -1791,106 +2209,40 @@ button.find-why:hover,
     height: 18px;
   }
 }
-/* A very important step's question (chatthread.js, cardwait.ALONE): the app's sentence with the decisive facts, the
-   step's first lines, a fold for the rest, and two buttons, the act's the filled one; once answered, one quiet line
-   of what was decided. A task's offer (schedulechat.js) and a form an MCP server asks for (toolcard.js) look the
-   same. */
-.ask-card {
-  padding: 14px 16px;
-  border-radius: var(--pa-r-lg);
-  color: var(--pa-text);
-  font: var(--pa-fs-md) / 1.6 var(--pa-font);
-}
-.ask-card-text {
-  margin: 0;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-lg);
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-.ask-card-meta {
-  margin: 2px 0 0;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  overflow-wrap: anywhere;
-}
-/* The words a page's press sends, the page's own question or what a server says with its form, quoted under the
-   question's sentence. */
+/* The words of a server with its form, and those a page's press sent, once the question is over. */
 .ask-quote {
-  margin: 8px 0 0;
+  max-height: 12em;
+  margin: 0;
   padding-left: var(--pa-s3);
+  overflow-y: auto;
   border-left: 3px solid var(--pa-line-strong);
   color: var(--pa-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 12em;
-  overflow-y: auto;
 }
 /* The step's own lines (which files, what is sent), each on a row of its own. */
-.ask-card-lines {
-  margin: 10px 0 0;
+.ask-lines {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.ask-card-lines li {
-  padding: 6px 0;
-  border-top: 1px solid var(--pa-line);
-  font-size: var(--pa-fs-sm);
+.ask-lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 3px 0;
   overflow-wrap: anywhere;
 }
-.ask-card-lines li:last-child {
-  padding-bottom: 0;
-}
-.ask-card > .act-more {
-  margin-top: 8px;
-}
-.ask-card-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 12px;
-  margin: 10px 0 0;
-  font-size: var(--pa-fs-sm);
-}
-.ask-card-facts dt {
+.ask-lines .i {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
   color: var(--pa-muted);
-}
-.ask-card-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.ask-card-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-.ask-card.answered .ask-card-buttons {
-  display: none;
-}
-/* Under a plain question: its "Always allow" reply (activity.js reply). */
-.ask-replies {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-.ask-replies .pa-btn {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ask-card-told {
-  margin: 10px 0 0;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
 }
 /* A server's form (toolcard.js): one labelled field a row. */
 .ask-form {
   display: grid;
   gap: 12px;
-  margin: 12px 0 8px;
 }
 .ask-field {
   display: grid;
@@ -1906,17 +2258,19 @@ button.find-why:hover,
 .ask-form .pa-check[aria-invalid="true"] {
   border-color: var(--pa-error);
 }
-.ask-form-missing {
-  margin: 0;
+:is(.ask-form-missing, .ask-form-told) {
   color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
 }
-.ask-form-missing:empty {
+:is(.ask-form-missing, .ask-form-told):empty {
   display: none;
+}
+.ask-form-note {
+  color: var(--pa-muted);
 }
 .ask-field-check {
   grid-template-columns: auto 1fr;
   align-items: center;
+  column-gap: var(--pa-s2);
 }
 .ask-field-check .ask-field-name {
   order: 2;
@@ -1934,9 +2288,6 @@ button.find-why:hover,
   display: inline-flex;
   gap: 6px;
   align-items: center;
-}
-.line.typing + .mcp-form {
-  margin-top: var(--pa-s2);
 }
 /* A temporary chat (chat.js): its mark heads the chat, and its empty start offers the way back under its ideas. */
 .chat-private {

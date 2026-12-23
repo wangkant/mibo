@@ -92,7 +92,7 @@ def test_a_running_command_with_no_words_in_the_page_language_is_said_by_the_pag
     row = page.page.locator(".line.typing .doing")
     row.locator(".act-live-time").wait_for()
     assert row.locator(".act-live-head").inner_text() == "Führt einen Befehl aus"
-    assert row.locator(".act-live-what").inner_text() == "· notes.txt"
+    assert row.locator(".act-live-print").inner_text() == "notes.txt"
     page.page.locator(".chat-send.stopping").click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert page.errors == []

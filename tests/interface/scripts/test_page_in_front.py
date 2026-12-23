@@ -111,7 +111,7 @@ OPEN = "paBrowse({ open: true, url: 'https://example.org/', title: 'Example' })"
 
 
 # The page has a desktop layout's 1024 px before the chat takes more than its least, and the rest past the chat's most.
-@pytest.mark.parametrize("width, chat", [(1280, 380), (1500, 380), (1700, 411), (1760, 471), (1800, 480), (2560, 480)])
+@pytest.mark.parametrize("width, chat", [(1280, 380), (1500, 380), (1700, 412), (1760, 472), (1800, 480), (2560, 480)])
 def test_the_chat_beside_a_page_widens_once_the_page_has_a_desktop_s_width(app, browser, width, chat):
     page = _page_at(app, browser, width)
     p = page.page
@@ -165,7 +165,7 @@ def test_the_room_asked_counts_the_sidebar_the_grown_window_will_have(app, brows
     # Folded by the person, it stays folded.
     app.post("/api/page", {"side": "collapsed"})
     folded = _asked(_page_at(app, browser, 1200).page, OPEN)
-    assert (folded["wide"], folded["least"]) == (whole["wide"] - 204, whole["least"] - 204)
+    assert (folded["wide"], folded["least"]) == (whole["wide"] - 196, whole["least"] - 196)
     # The person put the chat away: the site's width alone, and no least.
     app.post("/api/page", {"side": "open", "beside": "closed"})
     alone = _asked(_page_at(app, browser, 1200).page, OPEN)
@@ -175,7 +175,7 @@ def test_the_room_asked_counts_the_sidebar_the_grown_window_will_have(app, brows
 def test_the_page_s_bar_lies_over_the_chat_too_where_the_page_alone_leaves_it_no_room(app, browser):
     # The app's own window keeps the title bar's right end for the pet and its buttons: at the least width that holds
     # the chat beside the page, the bar over the page alone had 223 px for 320 px of buttons.
-    page = _page_at(app, browser, 1245, frameless=True)
+    page = _page_at(app, browser, 1244, frameless=True)
     p = page.page
     p.evaluate(OPEN)
     p.wait_for_function("() => document.body.classList.contains('beside-tight')")
@@ -211,7 +211,7 @@ def test_in_a_narrow_window_the_chat_lies_over_the_page_s_left_side(app, browser
     assert area == stage and chat == [stage[0], stage[0] + 380]
     p.wait_for_timeout(300)
     box, cuts = told[-1]["box"], told[-1]["cuts"]
-    assert cuts == [[0, 0, 380, box[3]]], "the site's view is cut where the chat lies"
+    assert cuts == [[0, 0, 380, box[3], 0]], "the site's view is cut where the chat lies"
     assert page.errors == []
 
 
@@ -222,7 +222,7 @@ def test_the_chat_set_beside_a_page_stays_on_its_newest_message(app, model, brow
     box = p.locator(".chat-input:visible")
     box.fill("What are tide pools?")
     box.press("Enter")
-    p.get_by_text("Tide pools fill at high water.").wait_for()
+    p.locator(".line:not(.typing)").get_by_text("Tide pools fill at high water.").wait_for()
     p.evaluate("""() => {
       const log = document.querySelector('#chat-view .chat-messages');
       for (let n = 0; n < 40; n++) {
@@ -378,3 +378,182 @@ def test_a_video_out_of_view_for_a_while_stops_and_one_scrolled_back_in_time_pla
     assert time.time() - started >= away_ms / 1000 - 0.5
     assert cards["tube"].locator(".player iframe").count() == 1 and "pauseVideo" not in heard, "in view, it plays on"
     assert page.errors == []
+
+
+def test_a_dialog_and_a_menu_over_a_web_page_are_cut_out_of_it(app, browser):
+    app.post("/api/agents", {"name": "Reviewer", "task": "Read it."}, own_page=True)
+    page = _page_at(app, browser, 1300)
+    p = page.page
+    p.evaluate(OPEN)
+    p.wait_for_function("() => document.body.classList.contains('beside')")
+    page.settle()
+    told = _places(p)
+
+    def cut(act) -> list:
+        """The one place told when `act` is done, in the window's own pixels."""
+        before = len(told)
+        with p.expect_request("**/api/browser/place"):
+            act()
+        assert len(told) == before + 1
+        box = told[-1]["box"]
+        return [[box[0] + x, box[1] + y, w, h] for x, y, w, h, _ in told[-1]["cuts"]]
+
+    def covers(cuts, node) -> bool:
+        """All of `node` that lies over the page is cut out of it."""
+        (x, y, w, h), at = cuts[0], node.bounding_box()
+        return len(cuts) == 1 and x <= at["x"] and x + w >= at["x"] + at["width"] and y <= at["y"] and y + h >= at["y"] + at["height"]
+
+    form = p.locator("#agent-form")
+    assert covers(cut(lambda: p.locator("#side-agent-new").click()), form)
+    assert cut(lambda: p.keyboard.press("Escape")) == []
+    row = p.locator(".side-agent")
+    row.hover()
+    row.locator(".side-chat-more").click()
+    assert covers(cut(lambda: p.locator("#agent-delete").click()), p.locator("dialog.confirm"))
+    assert cut(lambda: p.locator(".confirm-btn:not(.confirm-ok)").click()) == []
+    assert page.errors == []
+
+
+def test_escape_that_closes_something_leaves_the_run_in_the_page_going(app, browser):
+    app.post("/api/agents", {"name": "Reviewer", "task": "Read it."}, own_page=True)
+    page = _page_at(app, browser, 1300)
+    p = page.page
+    p.evaluate(OPEN)
+    p.evaluate("paBrowse({ operating: { task: 'read', steps: [{ text: 'Reading', state: 'doing' }] } })")
+    page.in_front()
+    done = []
+    p.on("request", lambda request: done.append(request.post_data_json) if "/api/browser/do" in request.url else None)
+    row = p.locator(".side-agent")
+
+    def menu() -> None:
+        row.hover()
+        row.locator(".side-chat-more").click()
+
+    menu()
+    p.keyboard.press("Escape")
+    assert p.locator("#agent-menu").is_hidden()
+    menu()
+    p.locator("#agent-delete").click()
+    p.locator("dialog.confirm").wait_for()
+    p.keyboard.press("Escape")
+    p.locator("dialog.confirm").wait_for(state="detached")
+    p.locator(".mb-pill:visible").click()
+    p.keyboard.press("Escape")
+    assert p.locator(".mb-menu:visible").count() == 0
+    # The sidebar over the page of a narrower window.
+    p.set_viewport_size({"width": 980, "height": 820})
+    p.locator("body.side-rail").wait_for()
+    p.locator("#side-toggle").click()
+    p.keyboard.press("Escape")
+    p.locator("body:not(.side-open)").wait_for()
+    page.settle()
+    assert done == []
+    # With nothing open it stops the run.
+    p.locator("#side-toggle").focus()
+    with p.expect_request("**/api/browser/do") as stopped:
+        p.keyboard.press("Escape")
+    assert stopped.value.post_data_json == {"action": "op_stop"} and page.errors == []
+
+
+ASKS = """paBrowse({ operating: { task: 'buy', end: '%s', steps: [{ text: 'Place the order', state: 'waiting' }],
+  card: { id: 'c1', kind: 'order' } } })"""
+RUNS = "paBrowse({ operating: { task: 'buy', end: '%s', steps: [{ text: 'Click “Place order”', state: 'doing' }], card: null } })"
+LAID = "() => ['beside', 'beside-over'].map((name) => document.body.classList.contains(name))"
+
+
+def test_a_question_about_the_page_stands_beside_it_until_the_run_ends_in_a_window_too_narrow_for_both(app, browser):
+    page = _page_at(app, browser, 1200, frameless=True)
+    p = page.page
+    p.evaluate(OPEN)
+    p.evaluate(RUNS % "")
+    assert p.evaluate(LAID) == [False, False], "the page alone while the character works"
+    p.evaluate(ASKS % "")
+    assert p.evaluate(LAID) == [True, False], "the chat lay over the very button it asks about"
+    asked = p.evaluate(RECTS)
+    assert 512 <= asked[".browse-area"][1] - asked[".browse-area"][0] < 600
+    assert asked[".browse-area"][0] >= asked["#chat-view"][1]
+    # The page keeps that width through the yes and the press, and while the question is still open after the turn.
+    p.evaluate(RUNS % "")
+    assert p.evaluate(LAID) == [True, False] and p.evaluate(RECTS)[".browse-area"] == asked[".browse-area"]
+    p.evaluate(ASKS % "waiting")
+    assert p.evaluate(LAID) == [True, False] and p.evaluate(RECTS)[".browse-area"] == asked[".browse-area"]
+    p.evaluate(RUNS % "done")
+    assert p.evaluate(LAID) == [True, True], "ended, the chat lies over the page as it did"
+    assert page.errors == []
+
+
+def test_under_the_width_for_both_the_question_lies_under_the_strip_which_puts_it_away_and_brings_it_back(app, browser):
+    page = _page_at(app, browser, 900, frameless=True)
+    p = page.page
+    told = _places(p)
+    p.evaluate(OPEN)
+    p.evaluate(ASKS % "")
+    strip, chat = (p.locator(one).bounding_box() for one in (".browse-run-strip", "#chat-view"))
+    assert abs(chat["y"] - strip["y"] - strip["height"]) <= 1, "Stop and Take over stay in sight"
+    page.settle()
+    box, [cut] = told[-1]["box"], told[-1]["cuts"]
+    assert box[1] >= strip["y"] + strip["height"] - 1 and cut[:2] == [0, 0] and cut[3] == box[3]
+    words = p.evaluate("paI18n.words('browse')")
+    toggle = p.locator(".browse-run-actions [data-act=chat]")
+    assert toggle.inner_text() == words["besideOn"]
+    toggle.click()
+    assert p.evaluate(LAID) == [False, False] and toggle.inner_text() == words["col"]["open"]
+    toggle.click()
+    assert p.evaluate(LAID) == [True, True]
+    # A sign-in is done in the page: the chat goes out of its way.
+    p.evaluate("""paBrowse({ operating: { task: 'buy', end: '', steps: [{ text: 'Waiting', state: 'doing' }], card: null,
+      wait: { wall: 'sign_in', site: 'example.org', to: '', say: 'Sign in', go: '', pass: 'Skip' } } })""")
+    assert p.evaluate(LAID) == [False, False] and page.errors == []
+
+
+INSIDE = """() => { const controls = document.getElementById('window-controls').getBoundingClientRect();
+  const bar = document.querySelector('.browse-bar');
+  const seen = [...document.querySelectorAll('.browse-bar button, .browse-strip button, .browse-field')]
+    .filter((node) => node.checkVisibility()).map((node) => [node.className, node.getBoundingClientRect()]);
+  return { beyond: seen.filter(([, r]) => r.right > innerWidth + 1 || r.width < 16).map(([name]) => name),
+    under: seen.filter(([, r]) => r.top < controls.bottom - 1 && r.right > controls.left + 1).map(([name]) => name),
+    bar: bar.scrollWidth <= bar.clientWidth + 1, field: document.querySelector('.browse-field').offsetWidth >= 80 }; }"""
+
+
+@pytest.mark.parametrize("width", [400, 500, 700, 900, 1200, 1920])
+def test_the_bar_and_the_strips_stay_in_the_window_at_every_width(app, browser, width):
+    page = _page_at(app, browser, width, frameless=True)
+    p = page.page
+    p.evaluate(OPEN)
+    p.evaluate(ASKS % "")
+    p.evaluate("paBrowse({ prompt: { id: 1, kind: 'permission', what: ['camera', 'microphone'], host: 'meet.example' } })")
+    page.settle()
+    assert p.evaluate(INSIDE) == {"beyond": [], "under": [], "bar": True, "field": True} and page.errors == []
+
+
+def test_in_the_smallest_window_the_sidebar_is_reached_over_the_page_and_says_that_the_chat_under_it_waits(app, browser):
+    page = _page_at(app, browser, 400, frameless=True)
+    p = page.page
+    told = _places(p)
+
+    def asking(route) -> None:
+        value = route.fetch().json()
+        value["main"]["asking"] = True
+        route.fulfill(json=value)
+    p.route("**/api/chats", asking)
+    p.evaluate("window.paChats()")
+    sign = p.locator("#side-toggle-badge[data-run='asking']")
+    page.settle()
+    assert sign.count() == 0, "the question is on screen"
+    p.evaluate(OPEN)
+    sign.wait_for()
+    # Nothing of the page lies over the button; the sidebar it opens lies over the site.
+    toggle = p.locator("#side-toggle")
+    x, y, w, h = (toggle.bounding_box()[key] for key in ("x", "y", "width", "height"))
+    assert p.evaluate("([x, y]) => document.elementFromPoint(x, y).closest('button')?.id", [x + w / 2, y + h / 2]) == "side-toggle"
+    page.settle()
+    assert told[-1]["cuts"] == []
+    toggle.click()
+    page.settle()
+    p.wait_for_function("() => !document.getElementById('side').getAnimations().length")
+    side, (left, _, _, _) = p.locator("#side").bounding_box(), told[-1]["box"]
+    [cut] = told[-1]["cuts"]
+    assert cut[0] + left <= side["x"] and cut[0] + left + cut[2] >= side["x"] + side["width"] and sign.count() == 0
+    p.keyboard.press("Escape")
+    page.settle()
+    assert told[-1]["cuts"] == [] and page.errors == []

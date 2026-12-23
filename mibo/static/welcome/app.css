@@ -97,39 +97,6 @@ button {
   aspect-ratio: 320 / 380;
   overflow: hidden;
 }
-/* The mark before the words of an empty list or a folded line. */
-.pa-empty-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: var(--pa-faint);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* ---- The character's colour as one hairline along the window's top edge,
-   strongest where the pet peeks over it. */
-.topline {
-  position: fixed;
-  z-index: var(--pa-z50);
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0,
-    transparent 30%,
-    color-mix(in srgb, var(--pa-char) 40%, transparent) calc(100% - var(--pa-wc) - var(--pa-pet-zone) - 160px),
-    var(--pa-char) calc(100% - var(--pa-wc) - var(--pa-pet-zone)),
-    var(--pa-char) calc(100% - var(--pa-wc)),
-    transparent 100%
-  );
-  opacity: 0.55;
-}
 
 /* ---- The bar along the top of the page: a drag strip with a plain chat's
    title on the column's left edge, then nothing until the window's buttons,
@@ -151,7 +118,8 @@ body.frameless .side-top {
 }
 body.frameless .titlebar button,
 body.frameless .titlebar input,
-body.frameless .side-top button {
+body.frameless .side-top button,
+body.frameless dialog {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
@@ -164,7 +132,6 @@ body.frameless .side-top button {
   display: flex;
   align-items: center;
   min-width: 0;
-  overflow: hidden;
   padding: 0 var(--pa-s6);
   pointer-events: none;
 }
@@ -178,24 +145,28 @@ body.frameless .side-top button {
 .titlebar-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
   max-width: 100%;
-  height: 32px;
+  height: 36px;
   margin-left: -10px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--pa-r-sm);
+  border-radius: var(--pa-r-row);
   background: none;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
+  font-weight: 600;
   pointer-events: auto;
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
 }
-.titlebar-title span {
+/* A chat with nothing in it yet says its own name (chat.js). */
+body:not(:has(#chat-view > .chat:not([hidden]) .chat-messages > *)) .titlebar-title {
+  display: none;
+}
+.titlebar-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -205,28 +176,42 @@ body.frameless .side-top button {
   flex: none;
   width: 14px;
   height: 14px;
-  color: var(--pa-faint);
-  opacity: 0.6;
-  transition: opacity var(--pa-t-fast);
+  color: var(--pa-muted);
 }
 .titlebar-title:hover {
   background: var(--pa-hover);
 }
-.titlebar-title:hover .i,
-.titlebar-title:focus-visible .i {
-  opacity: 1;
-}
-.titlebar-input {
-  width: min(320px, 100%);
-  height: 32px;
-  margin-left: -10px;
-  padding: 0 10px;
-  font-weight: var(--pa-fw-label);
+/* Renamed there: the name where it stood, a refusal on a sheet of its own under it, in words the bar has no room for. */
+.titlebar .rename {
+  position: relative;
+  flex: 0 1 272px;
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  min-width: 0;
   pointer-events: auto;
 }
+.titlebar .rename-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.titlebar .rename-error {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: var(--pa-s8);
+  width: max-content;
+  max-width: 240px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-dialog);
+}
 .pet-zone {
-  flex: none;
-  width: var(--pa-pet-zone);
+  /* The buttons keep their room in a window too narrow for both. */
+  flex: 0 1 var(--pa-pet-zone);
   margin-left: auto;
 }
 .window-controls {
@@ -241,7 +226,7 @@ body.frameless .side-top button {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--pa-muted);
+  color: var(--pa-text);
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
@@ -272,11 +257,13 @@ body.frameless .side-top button {
   color: var(--pa-white);
 }
 /* Another window is in front: the bar steps back, as Windows' own does. */
-body.behind .titlebar-title:not(:hover) {
-  color: var(--pa-faint);
-}
+body.behind .titlebar-title:not(:hover),
+body.behind .titlebar-title:not(:hover) .i,
 body.behind .window-controls button:not(:hover) {
-  color: var(--pa-n500);
+  color: var(--pa-n400);
+}
+body.behind .titlebar-title:not(:hover) .agent-mark {
+  opacity: 0.6;
 }
 .window-controls .when-maximized,
 body.maximized .window-controls .when-normal {
@@ -306,7 +293,7 @@ body.starting .side {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--pa-s3) var(--pa-s3);
+  padding: 0 var(--pa-s2) var(--pa-s2);
   background: var(--pa-chrome);
 }
 .side button {
@@ -317,59 +304,54 @@ body.starting .side {
   display: flex;
   align-items: center;
   height: var(--pa-bar);
-  padding: 0 var(--pa-s1);
+  padding: 0 var(--pa-s2);
 }
 .side-icon {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 36px;
+  height: 36px;
   border-radius: var(--pa-r-sm);
 }
 
-/* The character's card, the main chat: face with whether it is about, its name,
-   what it is doing now, and how many messages are new. */
-.who {
-  position: relative;
-  flex: none;
+/* Rows with a mark (the character, an agent, New agent, Settings): the marks stand in one column, the words in another,
+   and folding takes the words alone. */
+.who,
+.side-item,
+.side-chat-open {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: var(--pa-s3);
-  width: 100%;
-  padding: var(--pa-s2) var(--pa-s3) var(--pa-s2) var(--pa-s2);
+  padding: 0 var(--pa-s3) 0 var(--pa-s2);
   border: 0;
-  border-radius: var(--pa-r-md);
+  border-radius: var(--pa-r-row);
   background: none;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
   text-align: left;
-  transition: background var(--pa-t-fast);
+  transition:
+    background var(--pa-t-fast),
+    color var(--pa-t-fast);
 }
-.who-avatar {
+.side-slot {
   position: relative;
   flex: none;
+  display: grid;
+  place-items: center;
   width: 36px;
   height: 36px;
+}
+:is(.who, .side-item, .side-chat-open, .side-chat-more):focus-visible {
+  outline-offset: -2px;
+}
+/* The character, the main chat: its face, its name, what it is doing now, and how many messages are new. */
+.who {
+  flex: none;
+  height: 56px;
 }
 .who-face {
   width: 36px;
   height: 36px;
-}
-.who-live {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--pa-live);
-  box-shadow: 0 0 0 2px var(--pa-chrome);
-  transition: box-shadow var(--pa-t-fast);
-}
-.who:hover .who-live {
-  box-shadow: 0 0 0 2px var(--pa-side-hover);
-}
-.who.active .who-live {
-  box-shadow: 0 0 0 2px var(--pa-side-on);
-}
-.who-live[data-state="off"] {
-  display: none;
 }
 .who-text {
   flex: 1;
@@ -380,22 +362,10 @@ body.starting .side {
 .who-name {
   overflow: hidden;
   color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
+  font-weight: 600;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.who-sub {
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.who-sub:empty {
-  display: none;
 }
 .who-count {
   flex: none;
@@ -405,70 +375,67 @@ body.starting .side {
   border-radius: 10px;
   background: var(--pa-accent);
   color: var(--pa-on-accent);
-  font-size: 11px;
+  font-size: var(--pa-fs-xs);
   font-weight: 600;
   line-height: 20px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-
-/* One row of the sidebar: the list in the rail, Settings. */
-.side-item,
-.side-chat-open {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s3);
-  border: 0;
-  border-radius: var(--pa-r-sm);
-  background: transparent;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  text-align: left;
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
+/* What a chat is at, under its name: the step as it happens, or its state in a word. */
+.who-sub,
+.side-state {
+  display: block;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.who-sub, .side-state):empty {
+  display: none;
+}
+[data-run="asking"] :is(.who-sub, .side-state) {
+  color: var(--pa-amber700);
+  font-weight: var(--pa-fw-label);
 }
 .side-item {
   flex: none;
   height: 36px;
-  padding: 0 var(--pa-s3);
 }
-.side-item .i {
+.side-item > .i {
+  margin: 0 9px;
   color: var(--pa-muted);
 }
-.side-item.active {
-  font-weight: 500;
-}
-.side-item:focus-visible,
-.side-chat-open:focus-visible,
-.side-chat-more:focus-visible,
-.who:focus-visible {
-  outline-offset: -2px;
-}
-.who + .side-chats {
-  margin-top: var(--pa-s2);
+.side-item > span:not(.side-slot) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The earlier chats and the temporary chat, under Today / Previous 7 days / Earlier. */
+/* The agents, then the earlier chats and the temporary chat, under Today / Previous 7 days / Earlier. The list reaches the
+   sidebar's edges, so its scrollbar stands in their margin. */
 .side-chats {
   flex: 1;
   min-height: 0;
-  margin: 0 -4px;
-  padding: 0 4px var(--pa-s2);
+  margin: 0 calc(-1 * var(--pa-s2));
+  padding: 0 0 var(--pa-s5) var(--pa-s2);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.side-chats::-webkit-scrollbar {
+  width: 8px;
+}
+.side-chats::-webkit-scrollbar-thumb {
+  border-width: 2px;
 }
 .side-group-label {
-  margin: var(--pa-s5) var(--pa-s3) 6px;
+  margin: var(--pa-s5) 0 6px 10px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 18px;
-  letter-spacing: calc(0.02em * var(--pa-track));
-}
-.side-group:first-child .side-group-label {
-  margin-top: var(--pa-s6);
 }
 .side-group ul {
   margin: 0;
@@ -477,102 +444,153 @@ body.starting .side {
 }
 .side-chat {
   position: relative;
-  margin-bottom: 1px;
 }
+.side-chat + .side-chat {
+  margin-top: 1px;
+}
+/* A past chat is its name alone, on the labels' own edge. */
 .side-chat-open {
-  height: 34px;
-  padding: 0 var(--pa-s3);
+  gap: var(--pa-s2);
+  min-height: 34px;
+  padding-left: 10px;
 }
-.side-chat-title {
+.side-chat[data-run] .side-chat-open {
+  min-height: 44px;
+}
+.side-words {
   flex: 1;
   min-width: 0;
+}
+.side-chat-title {
+  display: block;
   overflow: hidden;
+  color: var(--pa-ink);
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.side-chat.untitled .side-chat-title {
-  color: var(--pa-muted);
+.side-state-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
-/* A temporary chat: the ghost before its title (app.js paintRow). */
+.side-chat:not([data-run]) .side-state-line {
+  display: none;
+}
+/* A temporary chat: the ghost before its name (sidechats.js). */
 .side-chat.private .side-chat-open::before {
   content: "";
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin-right: calc(6px - var(--pa-s3));
+  width: 16px;
+  height: 16px;
   background: var(--pa-muted);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-/* On hover the title fades under one ⋯ button instead of being cut twice. */
-.side-chat:hover .side-chat-title,
-.side-chat:focus-within .side-chat-title,
-.side-chat.menu-open .side-chat-title {
+/* Under the pointer the name fades under one ⋯ button instead of being cut twice, and the line under it ends before it. */
+:is(.side-chat:hover, .side-chat:focus-within, .side-chat.menu-open) .side-chat-title {
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent calc(100% - 16px));
   mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent calc(100% - 16px));
 }
+:is(.side-chat:hover, .side-chat:focus-within, .side-chat.menu-open) .side-state {
+  margin-right: 28px;
+}
 .side-chat-more {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--pa-r-xs);
+  top: calc(50% - 14px);
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   opacity: 0;
 }
 .side-chat-more .i {
   width: 16px;
   height: 16px;
 }
-.side-chat:hover .side-chat-more,
-.side-chat:focus-within .side-chat-more,
-.side-chat.menu-open .side-chat-more {
+:is(.side-chat:hover, .side-chat:focus-within, .side-chat.menu-open) .side-chat-more {
   opacity: 1;
 }
 .side-chat.menu-open .side-chat-more {
   background: var(--pa-press);
   color: var(--pa-ink);
 }
-.side-chat.renaming .side-chat-open,
-.side-chat.renaming .side-chat-more {
+.side-chat.renaming :is(.side-chat-open, .side-chat-more) {
   display: none;
 }
-.side-chat-input {
+/* A name being changed (kit.js renaming): the brightest thing in the list, over a line of ink. */
+.rename-input {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--pa-r-sm) var(--pa-r-sm) 0 0;
+  background: var(--pa-surface);
+}
+.side-chat:not(.side-agent) .rename-input {
   height: 34px;
 }
-.side-spacer {
+.rename-error {
+  margin: 4px 10px;
+  color: var(--pa-error);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.rename-error:empty {
   display: none;
 }
-.side-foot {
-  flex: none;
-  margin-top: var(--pa-s2);
-  padding-top: var(--pa-s2);
-  border-top: 1px solid var(--pa-line);
+/* While Settings is open, its sections in the place of the agents and the chats (setup.js). */
+.side-sections {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 14px;
 }
-/* A chat's menu, over everything. */
+/* On the rail, with the sections over the page, what stands at the foot stays there. */
+.side-chats[hidden] ~ .side-foot {
+  margin-top: auto;
+}
+.side-foot {
+  position: relative;
+  flex: none;
+  padding-top: var(--pa-s2);
+}
+/* The list fades out over what stands at the foot, never cut through a line. */
+.side-foot::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 20px;
+  background: linear-gradient(transparent, var(--pa-chrome));
+  pointer-events: none;
+}
+/* A newer version is out: quiet, in the accent. */
+#side-update {
+  margin-bottom: 2px;
+  font-size: var(--pa-fs-sm);
+}
+#side-update,
+#side-update > .i {
+  color: var(--pa-accent-ink);
+}
+/* A row's menu, over everything, as wide as its longest entry wants. */
 .side-menu {
   position: fixed;
   z-index: var(--pa-z40);
-  width: 148px;
+  min-width: 164px;
+  max-width: 256px;
   animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
+}
+#agent-menu {
+  min-width: 184px;
 }
 @keyframes side-menu-in {
   from {
     opacity: 0;
     transform: translateY(-3px);
   }
-}
-.side-menu-item svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  color: var(--pa-muted);
 }
 .side-menu-danger,
 .side-menu-danger svg {
@@ -586,20 +604,13 @@ body.starting .side {
 
 /* ---- One question in the middle of the window (app.js confirmBox). */
 .confirm {
-  width: min(360px, calc(100vw - 48px));
-  padding: var(--pa-s5);
-  color: var(--pa-text);
-}
-.confirm-title {
-  margin: 0;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-lg);
-  font-weight: 650;
+  width: 400px;
 }
 .confirm-text {
   margin: var(--pa-s2) 0 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-md);
+  line-height: 22px;
 }
 .confirm-also {
   display: flex;
@@ -610,21 +621,15 @@ body.starting .side {
   font-size: var(--pa-fs-md);
   cursor: pointer;
 }
-.confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--pa-s2);
-  margin-top: var(--pa-s5);
-}
-.confirm-ok {
+.confirm-danger {
   background: var(--pa-error);
   color: var(--pa-on-accent);
 }
-.confirm-ok:hover {
+.confirm-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--pa-error) 86%, var(--pa-ink));
 }
 
-/* The page: under the bar, the canvas, with a hairline against the sidebar. */
+/* The page: under the bar, the canvas. */
 .stage {
   grid-column: 2;
   grid-row: 1;
@@ -634,7 +639,6 @@ body.starting .side {
   display: flex;
   padding-top: var(--pa-bar);
   background: var(--pa-canvas);
-  border-left: 1px solid var(--pa-line);
 }
 .page {
   flex: 1;
@@ -648,7 +652,7 @@ body.starting .side {
 }
 /* Content slides softly under the bar: a fade of the canvas laid over the top edge, as the chat's (chat.css). A
    mask on the scroller had the browser draw the whole page anew at every scroll position, so text thickened while
-   it moved. Where the sections fold to a row of tabs, that row (z-index 1, later in the page) is drawn over it. */
+   it moved. The line of sections (setup.css), later in the page, is drawn over it. */
 #setup-view::before {
   content: "";
   position: sticky;
@@ -661,74 +665,62 @@ body.starting .side {
   pointer-events: none;
 }
 
-/* ---- The rail: below 1000px, or when folded, the sidebar is a 60px strip of
-   icons with tooltips; opening it lays the whole sidebar over the page behind
-   a scrim, and the column under it never reflows. */
+/* ---- The rail: below 1000px, or when folded, the sidebar is a strip of its marks, each where it stood, with a
+   tooltip; opening it lays the whole sidebar over the page behind a scrim, and the column under it never reflows. */
 .side-scrim {
   display: none;
 }
 body.side-rail {
   --side-col: var(--pa-rail);
 }
-body.side-rail:not(.side-open) .side {
-  align-items: center;
-  padding: 0 var(--pa-s2) var(--pa-s3);
-}
-body.side-rail:not(.side-open) .side-top {
-  justify-content: center;
-  padding: 0;
-}
-body.side-rail:not(.side-open) :is(.who-text, .side-item > span, .side-chats) {
+body.side-rail:not(.side-open) :is(.side-group-label, .side-agents-about, .side-chat-more, .side-group:not(.side-agents)) {
   display: none;
 }
-body.side-rail:not(.side-open) .who {
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
+/* The words go out of sight and stay the names of what they stand in. */
+body.side-rail:not(.side-open) :is(.who-text, .side-words, .side-item > span) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+body.side-rail:not(.side-open) .side-agents {
+  margin-top: 18px;
 }
 body.side-rail:not(.side-open) .who-count {
-  display: block;
   position: absolute;
-  top: -2px;
-  right: -4px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  font-size: 10px;
-  line-height: 16px;
-  box-shadow: 0 0 0 2px var(--pa-chrome);
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  box-shadow: 0 0 0 2px var(--row);
 }
-body.side-rail:not(.side-open) .side-item {
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-}
-body.side-rail:not(.side-open) .side-spacer {
-  display: block;
-  flex: 1;
-}
-body.side-rail:not(.side-open) .side-foot {
-  border-top: 0;
-}
-body.side-rail:not(.side-open) [data-tip]:hover::after,
-body.side-rail:not(.side-open) [data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute;
-  z-index: var(--pa-z6);
-  left: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 4px 8px;
-  border-radius: var(--pa-r-xs);
+/* A mark's name beside it, and what it is at (app.js showTip). */
+.side-tip {
+  position: fixed;
+  z-index: var(--pa-z40);
+  left: 64px;
+  max-width: 264px;
+  padding: 5px 10px;
+  border-radius: 7px;
   background: var(--pa-tip-bg);
   color: var(--pa-tip-ink);
   font-size: var(--pa-fs-xs);
-  font-weight: 500;
   line-height: 18px;
-  white-space: nowrap;
   pointer-events: none;
+}
+.side-tip :is(span, small) {
+  display: block;
+  overflow: hidden;
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-tip small {
+  opacity: 0.75;
 }
 body.side-rail.side-open .side {
   position: fixed;
@@ -761,12 +753,41 @@ body.side-rail.side-open .side-scrim {
     padding: 0 var(--pa-s5);
   }
 }
+/* A very small window: no rail, its button alone over the page's corner, with one sign for what is out of sight. */
+@media (max-width: 560px) {
+  body.side-rail {
+    --side-col: 0px;
+  }
+  body.side-rail .titlebar {
+    left: 52px;
+  }
+  /* The chat's name takes what little there is, up to the window's buttons. */
+  .titlebar-page {
+    right: var(--pa-wc);
+    padding: 0 var(--pa-s1) 0 10px;
+  }
+  body.side-rail:not(.side-open) .side {
+    --row: var(--pa-canvas);
+    position: absolute;
+    /* Over the ground a page in the app's browser lays under the title bar. */
+    z-index: var(--pa-z6);
+    top: 0;
+    left: 0;
+    height: var(--pa-bar);
+    padding: 0;
+    background: none;
+  }
+  body.side-rail:not(.side-open) .side > :not(.side-top) {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    /* None, not a short one: a short one on every property leaves a size read in the same frame as it was before. */
+    transition: none !important;
   }
 }

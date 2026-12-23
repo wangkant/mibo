@@ -42,6 +42,9 @@ def open_permissions(app, browser, width):
     measured(app)
     app.post("/api/look/toured")
     page = browser.open(app, width=width, settle=False)
+    if width <= 560:
+        # So narrow a window has the sidebar's button alone.
+        page.page.locator("#side-toggle").click()
     page.page.locator("#side-settings").click()
     page.page.locator('.setup-nav-item[data-part="privacy"]').click()
     page.page.locator('[data-item="rules"] > summary').click()
@@ -57,7 +60,9 @@ def test_a_long_path_stays_inside_its_row(app, browser, folders, width):
       const box = row.getBoundingClientRect(), card = row.closest(".setup-card").getBoundingClientRect();
       return [...row.querySelectorAll(".setup-option-name, .setup-option-text, select, button")].map((node) => {
         const at = node.getBoundingClientRect();
-        return at.left >= box.left - 0.5 && at.right <= box.right + 0.5 && at.right <= card.right + 0.5;
+        // A control's clear side room (setup.css) hangs outside the line, so that what is drawn in it stands on the line.
+        const [before, after] = node.matches("select, button") ? [10, 6] : [0, 0];
+        return at.left >= box.left - before - 0.5 && at.right <= Math.min(box.right, card.right) + after + 0.5;
       });
     })""")
     assert len(rows) >= 3 and all(all(inside) for inside in rows)
@@ -83,11 +88,12 @@ def test_the_select_sets_view_only_or_sorting_too(app, browser, folders):
 
     assert values() == ["allow:change", "allow:read"]
     ids = [row["id"] for row in app.get("/api/rules").json()["rows"] if row["key"] in (str(long), str(short))]
-    # The rows are drawn again from each answer: the next choice is made in the new rows, not the ones on their way out.
-    page.page.evaluate("document.querySelectorAll('.setup-shell-row').forEach((row) => { row.dataset.before = '1'; })")
+    selects[0].focus()
     with page.page.expect_response(lambda r: r.url.endswith("/api/rules") and r.request.method == "POST"):
         selects[0].select_option("allow:read")
-    page.page.wait_for_function("() => !document.querySelector('.setup-shell-row[data-before]')")
+    # The rows are told anew in place from the answer: the list that was used keeps the keys.
+    expect(selects[0]).to_have_value("allow:read")
+    expect(selects[0]).to_be_focused()
     with page.page.expect_response(lambda r: r.url.endswith("/api/rules") and r.request.method == "POST"):
         selects[1].select_option("allow:change")
     assert sent == [{"change": {"id": ids[0], "decision": "allow", "access": "read"}},

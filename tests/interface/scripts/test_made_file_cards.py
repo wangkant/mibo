@@ -1,5 +1,5 @@
-"""Under a reply whose turn gave the person files (present_files, madefiles.js): a card for each file still there, across the reply's
-width and as tall as a 44px icon block with room around it, naming the file and, under the name, the type its name
+"""Under a reply whose turn gave the person files (present_files, madefiles.js): a row for each file still there, across
+the reply's width and as tall as its tile with room around it, naming the file and, under the name, the type its name
 gives and its size. A press, or Enter on a focused card, opens the file in the panel beside the chat (replypanel.js),
 a column of its own on a wide chat and over the chat on a narrow one, with its text (a page's markup as text), its
 picture, or a line saying it cannot be shown here; Markdown is drawn as it reads with its source a press away, and a
@@ -23,7 +23,7 @@ PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 PLAN = "# Plan\n<b>Three steps</b>\n"
 PROGRAM = b"MZ\x00\x00binary"
-# The card's least height: its 44px block and the room around it (madefiles.css).
+# The row's least height: its 40px tile and the room around it (chat.css .out-row).
 CARD_HEIGHT = 64
 
 
@@ -63,16 +63,18 @@ def _bytes(page, count: int) -> str:
 def test_each_file_is_a_card_across_the_reply_that_opens_it_beside_a_wide_chat(app, turn, browser, folder):
     page = _replied(app, turn, browser, folder)
     cards = page.page.locator(".made-card")
-    told = "(nodes) => nodes.map((n) => [n.querySelector('.made-card-name').textContent, " \
-           "n.querySelector('.made-card-about').textContent, n.title])"
+    told = "(nodes) => nodes.map((n) => [n.querySelector('.out-name').textContent, " \
+           "n.querySelector('.out-about').textContent, n.title])"
     assert cards.evaluate_all(told) == [
         ["plan.md", f"MD · {_bytes(page, (folder / 'plan.md').stat().st_size)}", str(folder / "plan.md")],
         ["dot.png", f"PNG · {_bytes(page, len(PNG))}", str(folder / "dot.png")],
         ["setup.exe", f"EXE · {_bytes(page, len(PROGRAM))}", str(folder / "setup.exe")]]
-    # A card is a large press: as wide as the reply's line, and as tall as its icon block with room around it.
-    for width, line, height in cards.evaluate_all(
-            "(nodes) => nodes.map((n) => [n.offsetWidth, n.closest('.line').clientWidth, n.offsetHeight])"):
-        assert abs(width - line) <= 1 and height >= CARD_HEIGHT
+    # A row is a large press: its words stand on both edges of the reply's line, its fill reaching past them, and it is as
+    # tall as its tile with room around it.
+    for left, right, height in cards.evaluate_all("""(nodes) => nodes.map((n) => {
+            const line = n.closest(".line").getBoundingClientRect(), mark = n.lastElementChild.getBoundingClientRect();
+            return [n.firstElementChild.getBoundingClientRect().left - line.left, line.right - mark.right, n.offsetHeight]; })"""):
+        assert abs(left) <= 1 and abs(right) <= 1 and height >= CARD_HEIGHT
     page.in_front()
     cards.nth(0).focus()
     page.page.keyboard.press("Enter")
@@ -96,6 +98,8 @@ def test_each_file_is_a_card_across_the_reply_that_opens_it_beside_a_wide_chat(a
     # Beside the conversation, not over it.
     thread, side = page.page.locator(".chat-main .chat-scroll").bounding_box(), panel.bounding_box()
     assert thread["x"] + thread["width"] <= side["x"] + 1
+    # The conversation is laid out by the width it is left: the character's face is whole in it.
+    assert page.page.locator(".chat-main .ai-face").first.bounding_box()["x"] >= thread["x"]
     assert cards.nth(0).get_attribute("aria-expanded") == "true"
     assert cards.nth(0).get_attribute("aria-controls") == panel.get_attribute("id")
     # Esc closes it from its text too, where a click focuses nothing.

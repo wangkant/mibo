@@ -245,7 +245,7 @@ def test_a_question_of_the_turn_a_message_waits_behind_is_asked_in_the_chat_and_
     box = p.locator(".chat-input:visible")
     asks = i18n.t("chat.confirmAsk", "en")
     assert box.get_attribute("placeholder") == asks
-    assert p.locator(".chat-messages .me").all_inner_texts()[0].startswith("Hello?")
+    assert p.locator(".chat-messages .me .bubble").first.inner_text() == "Hello?"
     if stop:
         # Stop takes the message back; the run's question is still there to answer.
         p.locator(".chat-send.stopping").click()

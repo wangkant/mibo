@@ -1,10 +1,11 @@
 // Settings › Connections: the sites signed in to in Mibo's own browser, one way for every site, mail too
-// (panels/signins.py). On top, the general switches every signed-in site follows unless it has a choice of its
-// own. The rows are the sites signed in to and those signed out with a saved password: each is the site's icon and
-// name, when it was last used, its state and whether a password is saved, and Sign out or Sign in; the row opens the
-// site's own choices. The first time a site is signed in, one line says what can now be asked there. Sign in to a site opens
-// a picker of the well-known sites and a field for any other address; the row comes once the person has signed in,
-// in the pane, however long it took. Below, how many other sites keep cookies here and the two ways to clear all.
+// (panels/signins.py). On the page's surface, the sites signed in to and those signed out with a saved password: each is
+// the site's icon and name, when it was last used, whether a password is saved, and its state or Sign in; the row opens
+// the site's own choices, where it is signed out. The first time a site is signed in, one line says what can now be asked
+// there. With no site yet the surface holds the well-known sites and a field for any other address, which Sign in to a
+// site opens in a dialog afterwards; the row comes once the person has signed in, in the pane, however long it took.
+// Under it the general switches every signed-in site follows unless it has a choice of its own, and how many other sites
+// keep cookies here with the two ways to clear all.
 // The app never reads a cookie or a password; setup/connect.js mounts this inside its own root, with its kit.
 (() => {
   "use strict";
@@ -18,7 +19,11 @@
   // among those a mailbox or a sensitive site) takes neither from the general switch.
   const GUARDED = ["background", "auto"];
 
-  let kit, ctx, t, about, list, kept, said, waitLine, freshLine, general;
+  // The well-known sites offered while there is none yet.
+  const FIRST_SITES = 10;
+  const FIRST_MAIL = 2;
+
+  let kit, ctx, t, add, list, empty, kept, said, waitLine, freshLine, general;
   let data = null;
   let polling = null;
   // The site whose first sign-in the line above the list tells of.
@@ -56,7 +61,7 @@
   }
   // The site's own icon (as the browser kept it, or its mark), else its first letter.
   function mark(row) {
-    const badge = el("span", "places-mark sites-mark");
+    const badge = el("span", "sites-mark");
     badge.setAttribute("aria-hidden", "true");
     const src = row.icon || row.mark;
     if (src) {
@@ -65,7 +70,7 @@
       img.alt = "";
       badge.append(img);
     } else {
-      badge.append(el("span", "places-mark-text", [...row.name][0].toUpperCase()));
+      badge.append([...row.name][0].toUpperCase());
     }
     return badge;
   }
@@ -75,12 +80,12 @@
     if (row.at) return paI18n.t("sites.signedAt", { when: ago(row.at) });
     return new URL(row.home).hostname.replace(/^www\./, "");
   }
-  // A button that is disabled and says so while `work` runs.
+  // A button that takes no press and says so while `work` runs.
   async function busy(node, work) {
     // The words come after the mark.
     const label = node.lastElementChild;
     const was = label.textContent;
-    node.disabled = true;
+    kit.hold(node, true);
     label.textContent = t.working;
     try {
       return await work();
@@ -89,7 +94,7 @@
       return null;
     } finally {
       if (node.isConnected) {
-        node.disabled = false;
+        kit.hold(node, false);
         label.textContent = was;
       }
     }
@@ -100,17 +105,29 @@
   }
 
   // ---- the list
+  let drawn = "";
   function paint() {
     if (!data) return;
-    for (const [name, item] of Object.entries(general)) item.querySelector(".places-switch").checked = data.general[name];
-    list.replaceChildren(...data.sites.map(rowOf));
-    list.hidden = !data.sites.length;
-    // With no site yet, beside the button that adds one: what signing in to one gives.
-    about.textContent = data.sites.length ? t.about : t.empty;
-    about.classList.toggle("places-empty", !data.sites.length);
+    for (const [name, one] of Object.entries(general)) one.box.checked = data.general[name];
+    // Asked every two seconds while a sign-in waits: what is unchanged stays, with the focus in it.
+    const shown = JSON.stringify(data.sites.map((row) => [row, line(row)]));
+    if (shown !== drawn) {
+      drawn = shown;
+      const held = list.contains(document.activeElement) && document.activeElement.closest(".sites-row").dataset.site;
+      list.replaceChildren(...data.sites.map(rowOf));
+      if (held) list.querySelector(`[data-site="${CSS.escape(held)}"] button`)?.focus();
+    }
+    const none = !data.sites.length;
+    list.hidden = add.hidden = none;
+    empty.hidden = !none;
+    if (none && !empty.children.length)
+      empty.append(el("h2", "setup-card-title", t.add), el("p", "setup-option-text", t.pickAbout),
+        pickGrid([...data.picks.filter((p) => !p.mail).slice(0, FIRST_SITES), ...data.picks.filter((p) => p.mail).slice(0, FIRST_MAIL)]),
+        addressForm("places-btn-primary"));
     const name = data.waiting && (data.picks.find((p) => p.site === data.waiting)?.name || data.waiting);
     waitLine.hidden = !data.waiting;
-    waitLine.textContent = data.waiting ? paI18n.t("sites.waiting", { name }) : "";
+    const words = data.waiting ? paI18n.t("sites.waiting", { name }) : "";
+    if (waitLine.lastChild.textContent !== words) waitLine.lastChild.textContent = words;
     // The first time a site is signed in, it takes the general switches and one line says so, once.
     for (const row of data.sites.filter((one) => one.fresh && one.state === "in")) {
       told = row;
@@ -122,21 +139,26 @@
     paintKept();
     if (sheet.site) sheet.draw();
   }
+  function stateOf(row) {
+    const node = el("span", "sites-state", t.state[row.state]);
+    node.dataset.state = row.state;
+    return node;
+  }
   function rowOf(row) {
-    const node = el("div", "places-service sites-row");
-    node.dataset.state = row.state === "in" ? "on" : "off";
-    const main = el("button", "places-service-main");
+    const node = el("div", "sites-row");
+    node.dataset.site = row.site;
+    const main = el("button", "sites-row-main");
     main.type = "button";
-    const words = el("span", "places-service-words");
-    words.append(el("span", "places-service-name", row.name), el("span", "places-service-line", line(row)));
+    const words = el("span", "sites-row-words");
+    words.append(el("span", "setup-option-name", row.name),
+      el("span", "setup-option-text", [line(row), row.saved && t.saved].filter(Boolean).join(" · ")));
     main.append(mark(row), words);
-    if (row.saved) main.append(el("span", "places-pill sites-saved", t.saved));
-    main.append(el("span", "places-pill", t.state[row.state]));
     main.addEventListener("click", () => sheet.open(row.site));
-    const action = row.state === "in"
-      ? button("places-btn-secondary places-btn-quiet places-btn-sm", t.signOut, () => signOut(row, action))
-      : button("places-btn-secondary places-btn-sm", t.signIn, () => signIn({ url: row.home }, action));
-    node.append(main, action);
+    node.append(main);
+    if (row.state === "out") {
+      const action = button("places-btn-secondary places-btn-sm", t.signIn, () => signIn({ url: row.home }, action));
+      node.append(action);
+    } else main.append(stateOf(row), kit.icon("chevron", "setup-icon setup-icon-sm sites-row-go"));
     return node;
   }
   // Sign in: the site's sign-in comes up in the pane; the list is asked again until the wait there ends.
@@ -163,7 +185,7 @@
     }, POLL_MS);
   }
   async function signOut(row, node) {
-    const sure = await ctx.confirm({ ...t.sureOut, title: paI18n.t("sites.sureOut.title", { name: row.name }) });
+    const sure = await ctx.confirm({ ...t.sureOut, title: paI18n.t("sites.sureOut.title", { name: row.name }), danger: true });
     if (!sure) return;
     const next = await busy(node, () => call("signins", { op: "signout", site: row.site }));
     if (next) {
@@ -186,29 +208,39 @@
 
   // ---- what the browser keeps on this computer besides the sites listed above
   function paintKept() {
-    kept.replaceChildren();
-    const head = el("div", "sites-kept-head");
-    head.append(el("h3", "sites-title", t.keptTitle), el("p", "sites-about", t.keptAbout));
-    kept.append(head);
-    if (data.others) kept.append(el("p", "sites-faint", paI18n.t("sites.others", { count: data.others })));
+    if (kept.others !== data.others) {
+      kept.others = data.others;
+      kept.about.textContent = [t.keptAbout, data.others ? paI18n.t("sites.others", { count: data.others }) : "", t.passwordsNote]
+        .filter(Boolean).join(paI18n.t("setup_device.join"));
+    }
+  }
+  function buildKept() {
+    const card = kit.card(t.keptTitle);
+    const about = el("p", "setup-help");
     const all = button("places-btn-secondary places-btn-sm", t.clearSessions, async () => {
-      if (await ctx.confirm(t.sureSessions)) change({ op: "clear", what: "sessions" }, all);
+      if (await ctx.confirm({ ...t.sureSessions, danger: true })) change({ op: "clear", what: "sessions" }, all);
     });
     const passwords = button("places-btn-secondary places-btn-sm", t.clearPasswords, async () => {
-      if (await ctx.confirm(t.surePasswords)) change({ op: "clear", what: "passwords" }, passwords);
+      if (await ctx.confirm({ ...t.surePasswords, danger: true })) change({ op: "clear", what: "passwords" }, passwords);
     });
-    const row = el("div", "places-actions sites-kept-actions");
+    const row = el("div", "setup-acts");
     row.append(all, passwords);
-    kept.append(row, el("p", "sites-faint", t.passwordsNote));
+    card.append(about, row);
+    kept = { about };
+    return card;
   }
 
   // A panel in the look every place in Connections opens: a head with a badge, a title and ×, a body, a foot.
   function panel(cls, onClose) {
-    const dialog = el("dialog", `places-root places-sheet ${cls}`);
+    const dialog = el("dialog", `places-sheet ${cls}`);
     dialog.lang = document.documentElement.lang;
     const head = el("header", "places-sheet-head");
     const badge = el("span", "");
-    const title = el("h2", "places-sheet-title");
+    const words = el("div", "places-sheet-words");
+    const title = el("h2", "confirm-title");
+    const under = el("p", "setup-option-text");
+    under.hidden = true;
+    words.append(title, under);
     title.id = `${cls}-title`;
     dialog.setAttribute("aria-labelledby", title.id);
     const close = el("button", "places-sheet-close");
@@ -217,7 +249,7 @@
     close.setAttribute("aria-label", t.close);
     close.append(icon(CROSS));
     close.addEventListener("click", onClose);
-    head.append(badge, title, close);
+    head.append(badge, words, close);
     const body = el("div", "places-sheet-body");
     const foot = el("footer", "places-sheet-foot");
     dialog.append(head, body, foot);
@@ -227,52 +259,60 @@
     });
     dialog.addEventListener("click", (event) => event.target === dialog && onClose());
     document.body.append(dialog);
-    return { dialog, badge, title, body, foot };
+    return { dialog, badge, title, under, body, foot };
   }
 
   // ---- Sign in to a site: the well-known sites by their own marks, mail after, and any other address
+  // `done`: the sign-in has come up in the pane.
+  function pickGrid(picks, done = () => {}) {
+    const grid = el("div", "sites-pick-grid");
+    for (const pick of picks) {
+      const item = el("button", "sites-pick");
+      item.type = "button";
+      if (pick.icon || pick.mark) item.append(mark(pick));
+      item.append(el("span", "sites-pick-name", pick.name));
+      item.addEventListener("click", async () => {
+        kit.hold(grid, true);
+        const went = await signIn({ id: pick.id }, item);
+        kit.hold(grid, false);
+        if (went) done();
+      });
+      grid.append(item);
+    }
+    return grid;
+  }
+  function addressForm(look, done = () => {}) {
+    const form = el("form", "sites-add");
+    const input = el("input", "places-input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.placeholder = t.otherHint;
+    input.setAttribute("aria-label", t.otherHint);
+    const go = el("button", `places-btn ${look}`);
+    go.type = "submit";
+    go.append(el("span", "", t.other));
+    form.append(input, go);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!input.value.trim()) return input.focus();
+      if (await signIn({ url: input.value.trim() }, go)) done();
+    });
+    return form;
+  }
   const picker = {
     open() {
       if (!this.dialog) Object.assign(this, panel("sites-picker", () => this.close()));
-      this.badge.replaceWith((this.badge = el("span", "places-mark sites-mark")));
+      this.badge.replaceWith((this.badge = el("span", "sites-mark")));
       this.badge.append(icon(PLUS));
       this.title.textContent = t.pickTitle;
-      const groups = [[t.pickSites, data.picks.filter((p) => !p.mail)], [t.pickMail, data.picks.filter((p) => p.mail)]];
-      const nodes = [el("p", "sites-about", t.pickAbout)];
-      for (const [label, picks] of groups) {
-        const grid = el("div", "sites-pick-grid");
-        for (const pick of picks) {
-          const item = el("button", "sites-pick");
-          item.type = "button";
-          item.append(mark(pick), el("span", "sites-pick-name", pick.name));
-          item.addEventListener("click", async () => {
-            for (const b of grid.querySelectorAll("button")) b.disabled = true;
-            if (await signIn({ id: pick.id }, item)) this.close();
-            for (const b of grid.querySelectorAll("button")) b.disabled = false;
-          });
-          grid.append(item);
-        }
-        nodes.push(el("p", "sites-choices-title sites-pick-label", label), grid);
-      }
-      const form = el("form", "sites-add");
-      const input = el("input", "places-input");
-      input.type = "text";
-      input.spellcheck = false;
-      input.autocomplete = "off";
-      input.placeholder = t.otherHint;
-      input.setAttribute("aria-label", t.otherHint);
-      const go = el("button", "places-btn places-btn-secondary places-btn-sm");
-      go.type = "submit";
-      go.append(el("span", "", t.other));
-      form.append(input, go);
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        if (!input.value.trim()) return input.focus();
-        if (await signIn({ url: input.value.trim() }, go)) this.close();
-      });
-      nodes.push(form);
+      const done = () => this.close();
+      const nodes = [el("p", "setup-option-text", t.pickAbout)];
+      for (const [label, picks] of [[t.pickSites, data.picks.filter((p) => !p.mail)], [t.pickMail, data.picks.filter((p) => p.mail)]])
+        nodes.push(el("p", "sites-label", label), pickGrid(picks, done));
+      nodes.push(addressForm("places-btn-secondary", done));
       this.body.replaceChildren(...nodes);
-      this.foot.replaceChildren(el("span", "places-gap"), button("places-btn-secondary places-btn-quiet", t.close, () => this.close()));
+      this.foot.replaceChildren(el("span", "places-gap"), button("places-btn-secondary places-btn-quiet", t.close, done));
       if (!this.dialog.open) this.dialog.showModal();
     },
     close() {
@@ -280,29 +320,15 @@
     },
   };
 
-  // One choice in `item`: its name, what it does and any `more` lines under them, and its switch, `changed` with it.
-  function choice(item, name, on, changed, more = []) {
-    const words = el("span", "sites-choice-words");
-    words.append(el("span", "sites-choice-name", t.choices[name].name), el("span", "sites-choice-help", t.choices[name].help), ...more);
-    const box = el("input", "places-switch");
-    box.type = "checkbox";
-    box.setAttribute("role", "switch");
-    box.checked = on;
-    box.addEventListener("change", () => changed(box));
-    item.append(words, box);
-    return item;
-  }
-
   // ---- the general switches, each an item of the character's catalogue of Settings (engine/appmap.py)
   function generalSwitches() {
-    const items = {
-      here: kit.item("sites-here", el("label", "sites-choice")),
-      task: kit.item("sites-task", el("label", "sites-choice")),
-      background: kit.item("sites-background", el("label", "sites-choice")),
-      auto: kit.item("sites-auto", el("label", "sites-choice")),
+    const of = (name) => [t.choices[name].name, t.choices[name].help, (box) => setGeneral(name, box)];
+    return {
+      here: kit.switchRow("sites-here", ...of("here")),
+      task: kit.switchRow("sites-task", ...of("task")),
+      background: kit.switchRow("sites-background", ...of("background")),
+      auto: kit.switchRow("sites-auto", ...of("auto")),
     };
-    for (const [name, item] of Object.entries(items)) choice(item, name, false, (box) => setGeneral(name, box));
-    return items;
   }
   // Turning background browsing on says the sites' terms first, for every site or for one, as a site's own switch does
   // in Settings › Privacy; until the yes the switch stays off.
@@ -324,7 +350,6 @@
     site: "",
     open(site) {
       if (!this.dialog) Object.assign(this, panel("sites-sheet", () => this.close()));
-      this.body.classList.add("sites-sheet-body");
       this.site = site;
       this.draw();
       if (!this.dialog.open) this.dialog.showModal();
@@ -332,70 +357,67 @@
     draw() {
       const row = data.sites.find((r) => r.site === this.site);
       if (!row) return this.close();
+      // Drawn again after each change made in it: the control that was used has the keys again, or Done once it is gone.
+      const used = this.dialog.contains(document.activeElement) && document.activeElement;
       this.badge.replaceWith((this.badge = mark(row)));
       this.title.textContent = row.name;
+      this.under.replaceChildren(stateOf(row), " ", [line(row), row.saved && t.saved].filter(Boolean).join(" · "));
+      this.under.hidden = false;
       const nodes = [];
-      const state = el("div", "sites-sheet-state");
-      state.dataset.state = row.state;
-      state.append(el("span", "places-pill", t.state[row.state]));
-      if (row.saved) state.append(el("span", "places-pill sites-saved", t.saved));
-      state.append(el("span", "sites-faint", line(row)));
-      nodes.push(state);
-      const group = el("div", "sites-choices");
-      group.append(el("p", "sites-choices-title", t.allowTitle));
+      const group = el("div", "setup-options");
       for (const name of ["here", "task", "background", "auto"]) {
-        const on = name === "auto" ? row.auto === "always" : row[name];
-        const more = [];
-        if (name === "background" && row.stopped) more.push(el("span", "sites-choice-help sites-choice-warn", t.stopped));
-        const source = el("span", "sites-choice-help sites-choice-source");
+        const one = kit.switchRow(`site-${name}`, t.choices[name].name, t.choices[name].help, async (box) => {
+          if (!(await agreed(name, box, paI18n.t("setup_privacy.feedAsk")))) return;
+          if (!(await change({ op: "choose", site: row.site, name, on: box.checked }))) box.checked = !box.checked;
+        });
+        one.row.classList.add("sites-choice");
+        one.box.checked = name === "auto" ? row.auto === "always" : row[name];
+        if (name === "background" && row.stopped) one.words.append(el("p", "setup-option-now", t.stopped));
+        const source = el("p", "setup-option-text sites-choice-source");
         if (row.own.includes(name)) {
           const back = el("button", "sites-follow", t.follow);
           back.type = "button";
-          // Not the label's switch: the choice goes back to the general one.
-          back.addEventListener("click", (event) => {
-            event.preventDefault();
-            change({ op: "follow", site: row.site, name });
+          // The choice goes back to the general one, and its link with it.
+          back.addEventListener("click", async () => {
+            one.box.focus();
+            await change({ op: "follow", site: row.site, name });
           });
           source.append(el("span", "", t.own), back);
         } else {
           source.textContent = row.guarded && GUARDED.includes(name) ? t.guarded : t.follows;
         }
-        more.push(source);
-        group.append(choice(el("label", "sites-choice"), name, on, async (box) => {
-          if (!(await agreed(name, box, paI18n.t("setup_privacy.feedAsk")))) return;
-          if (!(await change({ op: "choose", site: row.site, name, on: box.checked }))) box.checked = !box.checked;
-        }, more));
+        one.words.append(source);
+        group.append(one.row);
       }
-      nodes.push(group);
+      nodes.push(el("p", "sites-label", t.allowTitle), group);
       // What the person chose Always allow for on this site, each taken back here.
       if (row.allowed.length) {
-        const allowed = el("div", "sites-choices");
-        allowed.append(el("p", "sites-choices-title", t.allowedTitle));
+        const allowed = el("div", "setup-options");
         for (const kind of row.allowed) {
-          const item = el("div", "sites-choice");
-          const words = el("span", "sites-choice-words");
-          words.append(el("span", "sites-choice-name", t.allowedKind[kind] || kind));
           const off = button("places-btn-secondary places-btn-quiet places-btn-sm", t.allowedOff, async () => {
             const done = await busy(off, () => call("browser/allowed", { site: row.site, kind, on: false }));
             if (done) load();
           });
-          item.append(words, off);
-          allowed.append(item);
+          allowed.append(kit.optionRow(t.allowedKind[kind] || kind, "", off).row);
         }
-        nodes.push(allowed, el("p", "sites-faint", t.allowedNote));
+        nodes.push(el("p", "sites-label", t.allowedTitle), allowed, el("p", "setup-help", t.allowedNote));
       }
       this.body.replaceChildren(...nodes);
       const act = row.state === "in"
-        ? button("places-btn-secondary places-btn-quiet places-btn-sm", t.signOut, () => signOut(row, act))
-        : button("places-btn-secondary places-btn-sm", t.signIn, () => {
+        ? button("places-btn-secondary", t.signOut, () => signOut(row, act))
+        : button("places-btn-secondary", t.signIn, () => {
           this.close();
           signIn({ url: row.home }, act);
         });
       this.foot.replaceChildren(act, el("span", "places-gap"), button("places-btn-primary", t.done, () => this.close()));
+      if (used && !used.isConnected) (document.getElementById(used.id) || this.foot.lastChild).focus();
     },
     close() {
+      const site = this.site;
       this.site = "";
       if (this.dialog?.open) this.dialog.close();
+      // The row it opened from may have been drawn anew meanwhile.
+      list.querySelector(`[data-site="${CSS.escape(site)}"] button`)?.focus({ preventScroll: true });
     },
   };
 
@@ -409,31 +431,34 @@
     }
   }
 
-  function mount(root, setupKit) {
+  function mount(root, setupKit, head) {
     kit = setupKit;
     ctx = kit.ctx;
     t = paI18n.words("sites");
-    const box = el("section", "sites");
-    const head = el("div", "sites-head");
-    const titles = el("div", "sites-head-words");
-    about = el("p", "sites-about", t.about);
-    titles.append(el("h3", "sites-title", t.title), about);
-    const add = button("places-btn-secondary places-btn-sm", t.add, () => data && picker.open(), PLUS);
-    head.append(titles, add);
+    add = button("places-btn-primary sites-open", t.add, () => data && picker.open(), PLUS);
+    add.hidden = true;
+    head.append(el("p", "setup-section-hint", t.about), add);
     said = el("div", "places-alert");
     said.setAttribute("role", "alert");
     said.hidden = true;
-    general = generalSwitches();
-    const switches = el("div", "sites-choices");
-    switches.append(el("p", "sites-choices-title", t.generalTitle), ...Object.values(general));
-    freshLine = el("p", "sites-fresh");
-    freshLine.hidden = true;
+    const stage = kit.stage("sites");
     waitLine = el("p", "sites-wait");
+    waitLine.setAttribute("role", "status");
+    waitLine.append(el("span", "sites-wait-turn"), el("span"));
     waitLine.hidden = true;
-    list = el("div", "places-services sites-list");
-    kept = el("div", "sites-kept");
-    box.append(head, said, switches, el("p", "sites-faint", t.generalAbout), freshLine, waitLine, list, kept);
-    root.append(box);
+    freshLine = el("p", "sites-wait");
+    freshLine.setAttribute("role", "status");
+    freshLine.hidden = true;
+    list = el("div", "sites-list");
+    empty = el("div", "sites-empty");
+    empty.hidden = true;
+    stage.append(waitLine, freshLine, list, empty);
+    general = generalSwitches();
+    const defaults = kit.card(t.generalTitle);
+    const rows = el("div", "setup-options");
+    rows.append(...Object.values(general).map((one) => one.row));
+    defaults.append(el("p", "setup-help", t.generalAbout), rows);
+    root.append(said, stage, defaults, buildKept());
     // Back to the window after signing in elsewhere in it: the list as it is now.
     document.addEventListener("visibilitychange", () => !document.hidden && data && load());
   }

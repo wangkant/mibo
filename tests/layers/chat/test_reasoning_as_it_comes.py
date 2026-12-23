@@ -48,7 +48,7 @@ def test_the_page_hears_the_reasoning_while_the_reply_is_under_way(app, thinks):
     sending.start()
     text, events = "", _heard(app)
     for event in events:
-        text = event.get("text", text + event.get("add", ""))
+        text = event.get("text", text + event.get("textAdd", ""))
         if text == REASONING:
             break
     # All of it has come, and the model has not yet moved on to its words: the reply is not in.
@@ -92,14 +92,15 @@ def test_a_chat_that_is_not_there_has_no_stream(app):
 
 
 @pytest.mark.parametrize("message, said", [
-    ({"reasoning_content": "so", "content": ""}, ("so", False)),
-    ({"reasoning": "so", "content": "391"}, ("so", True)),
-    ({"reasoning_content": "so", "content": "", "tool_calls": [{}]}, ("so", True)),
-    ({"content": "<thi"}, ("", False)),
-    ({"content": "<think>so"}, ("so", False)),
-    ({"content": "<think>so</think>391"}, ("so", True)),
-    ({"content": [{"type": "thinking", "thinking": [{"type": "text", "text": "so"}]}]}, ("so", False)),
-    ({"content": "391"}, ("", True)),
+    ({"reasoning_content": "so", "content": ""}, ("so", "", False)),
+    ({"reasoning": "so", "content": "391"}, ("so", "391", True)),
+    ({"reasoning_content": "so", "content": "", "tool_calls": [{}]}, ("so", "", True)),
+    ({"content": "Let me look.", "tool_calls": [{}]}, ("", "", True)),
+    ({"content": "<thi"}, ("", "", False)),
+    ({"content": "<think>so"}, ("so", "", False)),
+    ({"content": "<think>so</think>391"}, ("so", "391", True)),
+    ({"content": [{"type": "thinking", "thinking": [{"type": "text", "text": "so"}]}]}, ("so", "", False)),
+    ({"content": "391"}, ("", "391", True)),
 ])
 def test_what_an_answer_holds_so_far(message, said):
     assert llmstream.so_far(message) == said

@@ -4,7 +4,7 @@
 //
 //   const view = await open(data, { slow() {}, lost() {} });   data: the .vrm as an ArrayBuffer
 //   view.canvas          the figure's box, 160 by 190 CSS px, its feet at FEET as every figure's
-//   view.shape()         where the figure is in that box (top, bottom, left, right, eyes), as petlife.js measures
+//   view.shape()         where the figure is in that box (top, bottom, soles, left, right, eyes), as petlife.js measures
 //   view.face(name)      the pet's face names (pet.js setFace) as the model's expressions, those it has
 //   view.ready           settles once its first frames came in time; `slow` is called instead when they did not
 //   await view.still()   a PNG of its head in the frame the faces crop (faces.js), 320 by 380
@@ -124,6 +124,7 @@ export async function open(data, { slow, lost }) {
   const shape = {
     top: px(box.max.y),
     bottom: FEET,
+    soles: FEET,
     left: BOX[0] / 2 + (box.min.x - middle) * k,
     right: BOX[0] / 2 + (box.max.x - middle) * k,
     eyes: px(eyes.y),

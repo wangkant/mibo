@@ -34,6 +34,11 @@ class OutputFilter:
             reply = f["regex"].sub(f["replacement"], reply)
         return reply
 
+    def idle(self) -> bool:
+        """Whether there are no rules, so a reply still being written reads as it will once it is whole."""
+        self._reload_if_stale()
+        return not self._rules
+
     def _reload_if_stale(self) -> None:
         try:
             stamp = _file_stamp(self.path)

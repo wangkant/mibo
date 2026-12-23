@@ -42,6 +42,8 @@ SEARCH = "https://www.bing.com/search?q={q}&setlang={lang}"
 # What the bar takes as a site: localhost, an IP, or dotted names ending in a name of letters; a port may follow.
 _SITE = re.compile(r"(localhost|\[[0-9a-f:.]+\]|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?", re.IGNORECASE)
+# An address of this computer or one in numbers has no certificate, as Chrome takes it.
+_BARE = re.compile(r"(localhost|\[[0-9a-f:.]+\]|(\d{1,3}\.){3}\d{1,3})(:\d{1,5})?", re.IGNORECASE)
 # Settings lists this many sites read lately, besides those with something kept.
 SITES_LATELY = 8
 # The newest turns whose box in the chat still brings their tab to the front [own choice: a few hundred bytes].
@@ -52,10 +54,12 @@ TURN = re.compile(r"[0-9a-f]{16}")
 
 def address_of(text: str, lang: str, region: str = "") -> tuple[str, bool]:
     """What the bar's text opens, as every browser's address bar reads it: the site it names (https:// added when
-    it names no scheme), else a search for the words in `lang`, for `region` (ISO 3166-1 alpha-2) when it is known.
+    it names no scheme, http:// to a bare address), else a search for the words in `lang`, for `region` (ISO 3166-1 alpha-2) when it is known.
     (address, whether it is a search)"""
     text = text.strip()
     parts = urlsplit(text if "://" in text else f"https://{text}")
+    if "://" not in text and _BARE.fullmatch(parts.netloc):
+        parts = parts._replace(scheme="http")
     if parts.scheme in ("http", "https") and _SITE.fullmatch(parts.netloc):
         return parts.geturl(), False
     return SEARCH.format(q=quote_plus(text), lang=lang) + (f"&cc={region}" if region else ""), True
@@ -68,6 +72,12 @@ def _number(value) -> bool:
 
 def _pixels(value) -> bool:
     return _number(value) and 0 <= value < 100000
+
+
+def _cut(value) -> bool:
+    """What lies over the site's view: its left and top, which may be before the view's own, its size, how round it is."""
+    return (isinstance(value, list) and len(value) == 5 and all(_number(v) and abs(v) < 100000 for v in value[:2])
+            and all(map(_pixels, value[2:])))
 
 
 def _scale(value) -> bool:
@@ -463,8 +473,8 @@ def mount(app, workspace, body) -> None:
         window = own_window(request)
         payload = await body(request)
         box, scale, cuts = payload.get("box"), payload.get("scale"), payload.get("cuts", [])
-        rects = [box, *cuts] if isinstance(cuts, list) and len(cuts) <= 4 else [None]
-        if not (all(isinstance(r, list) and len(r) == 4 and all(map(_pixels, r)) for r in rects) and _scale(scale)):
+        if not (isinstance(box, list) and len(box) == 4 and all(map(_pixels, box)) and _scale(scale)
+                and isinstance(cuts, list) and len(cuts) <= 4 and all(map(_cut, cuts))):
             raise ValueError("browse_invalid")
         return {"ok": window.browse_place([float(v) for v in box], float(scale), [[float(v) for v in r] for r in cuts])}
 

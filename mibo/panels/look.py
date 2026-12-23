@@ -15,7 +15,7 @@ from mibo.config import setup_wizard as sw
 from mibo.panels import vrm
 from mibo.panels.modelbar import probe_error
 from mibo.store import settingsfile
-from mibo.store.appfiles import PERSONA_LIMIT, PET_FIGURES, app_settings, save_app_settings
+from mibo.store.appfiles import ASSETS, PERSONA_LIMIT, PET_FIGURES, app_settings, save_app_settings
 from mibo.store.storage import atomic_write_text
 from mibo.text import i18n, langs
 
@@ -192,6 +192,16 @@ def names(workspace, lang: str) -> list[dict]:
         rows.append((CUSTOM, listed["custom"]["name"]))
     return [{"key": listed["figure"] if key == listed["chosen"] else f"character:{key}", "name": name}
             for key, name in rows]
+
+
+def face(desktop: Path, key: str) -> Path | None:
+    """The picture a character's round face is cut from, its head in the square at the top left, by its key in
+    `names`; None for one that has none."""
+    key = key.removeprefix("character:")
+    if key == CUSTOM:
+        return vrm.kept_file(vrm.folder(desktop), "face.webp")
+    static = ASSETS.parent
+    return static / "mibo-face.png" if key == "mibo" else static / "characters" / f"{key}.webp"
 
 
 def choose_figure(workspace, key: str) -> None:

@@ -60,7 +60,7 @@ def test_a_tool_that_needs_the_person_every_time_shows_the_mark_and_has_no_alway
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".setup-section-abilities .setup-segment[data-value=tools]").click()
+    p.locator(".setup-tab[data-value=tools]").click()
     p.locator(".setup-section-tools .setup-mcp-server").wait_for()
     p.evaluate("for (const d of document.querySelectorAll('.setup-section-tools details')) d.open = true")
     rows = p.locator(".setup-section-tools .setup-mcp-server .setup-option", has=p.locator(".setup-segment[data-value=ask]"))

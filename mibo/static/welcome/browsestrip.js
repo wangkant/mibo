@@ -1,10 +1,10 @@
 "use strict";
-// What a site asks of the person, under the pane's bar at the page's top left, as browsers ask: the camera, the
-// microphone, the location and the rest (Allow / Always allow / Don't allow), a link that would start a program of this
-// computer (Open / Cancel), and a popup the page opened by itself, which was stopped (Open / Close). It has the look of
-// the run's sign-in cards (browse.css .browse-ask). window/browser.py keeps what each tab asked and tells the first of the
-// tab in front; nothing a site asks is granted but by a press here. browse.js mounts it and hands it what it is told.
-window.paBrowseStrip = ({ pane, area, stage, post, place, answered }) => {
+// What a site asks of the person, in a row of its own between the pane's bar and the page, outside what the site can
+// draw: the camera, the microphone, the location and the rest (Allow / Always allow / Don't allow), a link that would
+// start a program of this computer (Open / Cancel), and a popup the page opened by itself, which was stopped (Open /
+// Close). window/browser.py keeps what each tab asked and tells the first of the tab in front; nothing a site asks is
+// granted but by a press here. browse.js mounts it, hands it what it is told and lays the page out after it.
+window.paBrowseStrip = ({ pane, post, answered }) => {
   const { I, el, svg, button: press } = window.paKit;
   const ICONS = {
     camera: '<path d="M3.5 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z" /><path d="M15.5 10.5 20.5 7.5v9l-5-3" />',
@@ -17,79 +17,58 @@ window.paBrowseStrip = ({ pane, area, stage, post, place, answered }) => {
   };
   // The buttons of each kind, as the page's data-act and what window/browser.py is told.
   const BUTTONS = {
-    permission: [["once", "pa-btn-primary", "allow_once"], ["always", "pa-btn-secondary", "allow_always"], ["no", "pa-btn-ghost", "refuse"]],
-    app: [["open", "pa-btn-primary", "allow_once"], ["cancel", "pa-btn-secondary", "refuse"]],
-    popup: [["open", "pa-btn-primary", "allow_once"], ["close", "pa-btn-secondary", "refuse"]],
+    permission: [["no", "pa-btn-ghost", "refuse"], ["always", "pa-btn-secondary", "allow_always"], ["once", "pa-btn-primary", "allow_once"]],
+    app: [["cancel", "pa-btn-ghost", "refuse"], ["open", "pa-btn-primary", "allow_once"]],
+    popup: [["close", "pa-btn-ghost", "refuse"], ["open", "pa-btn-primary", "allow_once"]],
   };
-  const words = () => paI18n.words("browse").prompt;
-  const strip = el("div", "browse-ask browse-prompt browse-over");
+  const strip = el("div", "browse-strip browse-prompt");
   strip.setAttribute("role", "dialog");
   strip.setAttribute("aria-live", "polite");
   strip.hidden = true;
-  stage.append(strip);
+  pane.append(strip);
   let prompt = null;
   let drawn = "";
 
   function draw() {
-    const said = words();
+    const said = paI18n.words("browse").prompt;
     const site = prompt.host || said.thisPage;
     let icon = prompt.kind;
     let title = "";
-    let meta = "";
     if (prompt.kind === "permission") {
       icon = ICONS[prompt.what[0]] && prompt.what.length === 1 ? prompt.what[0] : prompt.what.includes("camera") ? "camera" : "ask";
       const what = new Intl.ListFormat(paI18n.locale, { type: "conjunction" }).format(prompt.what.map((kind) => said.kinds[kind]));
       title = paI18n.fill(said.permission, { site, what });
     } else {
       title = paI18n.fill(said[prompt.kind], { site });
-      meta = prompt.url.length > 120 ? `${prompt.url.slice(0, 120)}…` : prompt.url;
     }
-    const head = el("div", "browse-ask-head");
-    const tile = el("span", "browse-ask-icon");
-    tile.append(svg(ICONS[icon]));
-    const text = el("div", "browse-ask-words");
-    text.append(el("p", "browse-ask-title", title));
-    if (meta) text.append(el("p", "browse-ask-meta", meta));
-    head.append(tile, text);
-    const row = el("div", "browse-ask-buttons");
+    const words = el("div", "browse-strip-words");
+    const mark = el("span", "browse-ask-icon");
+    mark.append(svg(ICONS[icon]));
+    words.append(mark, el("p", "browse-strip-lead", title));
+    words.title = title;
+    if (prompt.kind !== "permission") {
+      words.append(el("p", "browse-strip-line", prompt.url));
+      words.title += `\n${prompt.url}`;
+    }
+    const row = el("div", "browse-strip-acts");
     for (const [act, look, action] of BUTTONS[prompt.kind]) {
       const button = press(`pa-btn ${look} pa-btn-sm`, said[act], () => {
         answered();
-        for (const other of row.querySelectorAll("button")) other.disabled = true;
+        for (const other of row.children) other.disabled = true;
         post("browser/do", { action, tab: prompt.id });
       });
       button.dataset.act = act;
       row.append(button);
     }
-    strip.replaceChildren(head, row);
+    strip.replaceChildren(words, row);
     strip.setAttribute("aria-label", title);
   }
-  // At the page's top left, under the bar, within the page.
-  function position() {
-    const box = area.getBoundingClientRect();
-    const room = stage.getBoundingClientRect();
-    strip.style.left = `${box.left - room.left + 8}px`;
-    strip.style.top = `${box.top - room.top + 8}px`;
-    strip.style.maxWidth = `${Math.max(240, box.width - 16)}px`;
-  }
   function show() {
-    const shown = Boolean(prompt) && !pane.hidden;
-    if (shown) {
-      const key = JSON.stringify([prompt, paI18n.lang]);
-      if (key !== drawn) draw();
-      drawn = key;
-      position();
-    } else drawn = "";
-    if (strip.hidden === !shown && !shown) return;
-    strip.hidden = !shown;
-    place();
+    const key = prompt ? JSON.stringify([prompt, paI18n.lang]) : "";
+    if (prompt && key !== drawn) draw();
+    drawn = key;
+    strip.hidden = !prompt;
   }
-  new ResizeObserver(() => {
-    if (!strip.hidden) {
-      position();
-      place();
-    }
-  }).observe(area);
 
   return (state) => {
     if (state.open === false) prompt = null;

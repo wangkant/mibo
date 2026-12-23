@@ -56,8 +56,8 @@ REPLY_MARGIN_S = 15
 # on the way, and on a slow computer the press can arrive before that message has been taken in. Shorter than the
 # page waits for the stop's answer (chatsend.js), so the next message cannot be the one stopped.
 STOP_AWAITS_S = 4
-# [own choice] Seconds between two looks at the reasoning of the reply under way, for the page's stream of it.
-THINKING_EVERY_S = 0.1
+# [own choice] Seconds between two looks at the reply under way, for the page's stream of it as it is written.
+WRITING_EVERY_S = 0.1
 # [own choice] Seconds the answer to a message stays to be asked for once it is there: the page that waits for it asks
 # within a look (chatpoll.js), and one that comes later reads the chat.
 ANSWER_KEPT_S = 120
@@ -850,7 +850,9 @@ class Workspace(ChatFinds):
         return {"role": "assistant", "text": str(item["text"]), **({"card": card} if card else {}),
                 **({"sources": sources} if sources else {}), **({"trace": trace} if trace else {}),
                 **({"activity": activity} if activity else {}),
-                **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {})}
+                **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {}),
+                # Stopped part way through its words (engine/dm.py).
+                **({"stopped": True} if item.get("stopped") else {})}
 
     def chat_entries(self, items: list) -> list[dict]:
         return [entry for entry in map(self._entry, items) if entry]
@@ -942,33 +944,41 @@ class Workspace(ChatFinds):
                 await asyncio.wait_for(ended.wait(), 10)
         return {"stopped": stopped}
 
-    def thinking(self, chat: str = MAIN_CHAT):
-        """The reasoning of the reply under way in `chat`, as server-sent events for as long as it is on its way: each
-        holds "text" (all of it) or "add" (what followed), "s" (the seconds spent on it) and "going" (the model is at
-        it). The way chat services send a reply's reasoning, as deltas of one stream (DeepSeek `reasoning_content`
-        deltas, Anthropic `thinking_delta`). A chat that is not there is refused before anything is streamed; a request
+    def writing(self, chat: str = MAIN_CHAT):
+        """The reply under way in `chat` as it is written, as server-sent events for as long as it is on its way. Each
+        holds its reasoning, "text" (all of it) or "textAdd" (what followed), "s" (the seconds spent on it) and "going"
+        (the model is at it), and its words, "words" or "wordsAdd", both as the chat's page may show them now. The way
+        chat services send a reply, as deltas of one stream (DeepSeek `reasoning_content` and `content` deltas, Anthropic
+        `thinking_delta` and `text_delta`). A chat that is not there is refused before anything is streamed; a request
         that arrives before its message's reply has begun waits for it, as a stop does."""
         room = self.room(chat)
 
+        def piece(name: str, before: str, now: str) -> dict:
+            return {f"{name}Add": now[len(before):]} if now.startswith(before) else {name: now}
+
         async def events():
             waited = time.monotonic() + STOP_AWAITS_S
-            text, state, seen = "", None, False
+            read = sent = {"text": "", "words": "", "s": 0, "going": False}
+            seen = False
             while True:
+                began = time.monotonic()
                 if self._replying is not None and self._replying[0] is room:
                     seen = True
-                    now = self.character.thinking(room.conversation)
-                    if now is not None and now["text"] and (now["text"], now["s"], now["going"]) != state:
-                        state = (now["text"], now["s"], now["going"])
-                        more = ({"add": now["text"][len(text):]} if now["text"].startswith(text)
-                                else {"text": now["text"]})
-                        text = now["text"]
-                        event = json.dumps({**more, "s": now["s"], "going": now["going"]}, ensure_ascii=False)
-                        yield f"data: {event}\n\n"
+                    now = self.character.writing(room.conversation)
+                    if now is not None and now != read:
+                        read = now
+                        shown = {**now, **{name: room.masked_so_far(now[name]) for name in ("text", "words")}}
+                        if shown != sent:
+                            event = {**piece("text", sent["text"], shown["text"]), "s": shown["s"],
+                                     **piece("words", sent["words"], shown["words"]), "going": shown["going"]}
+                            sent = shown
+                            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
                 elif seen or self._replying is not None or (time.monotonic() > waited and not self._chat_lock.locked()):
                     # Another chat's reply is under way: the page asks again once this one's turn has come, as a
                     # stream held open meanwhile takes one of the few connections a browser gives the app.
                     return
-                await asyncio.sleep(THINKING_EVERY_S)
+                # A long reply takes longer to look over: the looks then come further apart, not one after another.
+                await asyncio.sleep(max(WRITING_EVERY_S, 4 * (time.monotonic() - began)))
         return events()
 
     async def forget_chat(self) -> dict:

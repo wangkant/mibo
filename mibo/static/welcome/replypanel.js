@@ -83,7 +83,9 @@ window.paPanel = (() => {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || composing(event) || document.body.classList.contains("side-open")) return;
     const root = [...document.querySelectorAll(".chat.panel-open")].find((one) => !one.closest("[hidden]"));
-    if (root && (event.target === document.body || root.contains(event.target))) panels.get(root).shut();
+    if (!root || (event.target !== document.body && !root.contains(event.target))) return;
+    panels.get(root).shut();
+    event.preventDefault();
   });
 
   // The panel of the chat view a card under a reply is in; null for a card no longer in one.

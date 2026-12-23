@@ -31,17 +31,21 @@ from mibo.window.native import (
 )
 
 # The pet's window: the character drawn in the 200 by 214 at its bottom (PET_FIGURE);
-# the 64 above hold its dial and the line of what it is doing (pet.js HEAD_ROOM),
-# taking the pointer only while they show.
-PET_SIZE = (200, 278)
+# the 112 above hold its dial (petbox.js HEAD_ROOM), over a figure standing on its line too,
+# taking the pointer only while it shows.
+PET_SIZE = (200, 326)
 PET_FIGURE = (200, 214)
 # How far from the right edge of the screen it first stands.
 PET_MARGIN = 80
 # How tall the strip of the figure that peeks over the app window is, from
 # above its head to just under its eyes, until the page has measured the figure (CSS px).
 PEEK_HEAD = 110
-# How round the corners of the card beside it are: --pa-card-radius in tokens.css (CSS px).
-CARD_RADIUS = 14
+# The surface it stands on (card.css), CSS px: how round its corners are (--pa-card-radius in tokens.css), how far it
+# lies in from the side of the figure's cell and from the window's bottom and other side, and how much of the shadow
+# round it the window shows, a pixel short of the window's side.
+CARD_RADIUS = 16
+CARD_SIDE, CARD_EDGE = 10, 8
+SHADOW = 7
 # How far left of the app window's right edge it peeks: clear of the corner,
 # and of the window's buttons when it has to peek from inside (CSS px).
 PEEK_INSET = 190
@@ -94,9 +98,9 @@ class PetApi:
     def drop(self) -> None:
         self._owner._dragging = False
 
-    def words(self) -> dict:
-        """The labels of the small actions beside the pet: the same as its menu's."""
-        return self._owner.words()
+    def scaled(self, ratio: float) -> None:
+        """The device px the page draws a CSS px with: its monitor's scale times the person's text size."""
+        self._owner._pet_scaled(ratio)
 
     def room(self, on: bool) -> None:
         """While it moves, its window takes the pointer round all of it, so a
@@ -116,15 +120,26 @@ class PetApi:
         included: [left, top, right, bottom]. CSS px."""
         self._owner._pet_measured(head, outline)
 
-    def card(self, width: float, height: float, box: list | None = None) -> str:
-        return self._owner._pet_card(width, height, box)
+    def card(self, width: float, height: float, need: float) -> list:
+        """Room for a surface under the figure `width` by `height` CSS px, which lifts it by `need`; 0 by 0 takes it
+        away. Which side of the figure it goes to, "left", "right", or "" when there is none, and how far the
+        window's bottom went down for it below where the figure stood."""
+        return self._owner._pet_card(width, height, need)
+
+    def drawn(self) -> None:
+        """The page is laid out for the window's new size: it shows, once that is on the screen."""
+        self._owner._show_grown()
+
+    def lifted(self, need: float) -> None:
+        """The figure steps up onto a line in the window as it is, `need` CSS px, or down from it (0)."""
+        self._owner._pet_lifted(need)
 
     def open_at(self, target: str) -> None:
         self._owner.open_at(target)
 
     def spots(self, boxes: list, bare: bool = False) -> None:
         """What else takes the pointer round the figure: [x, y, width, height, corner] CSS px
-        of the pet's 200 by 278 cell; `bare` while the figure itself takes none (tucked)."""
+        of the pet's 200 by 326 cell; `bare` while the figure itself takes none (tucked)."""
         self._owner._pet_spots(boxes, bare)
 
     def chat(self, how: str, payload: dict | None = None) -> None:
@@ -153,6 +168,8 @@ class PetWindow:
         # Device px per CSS px of the monitor the pet is on (native.watch_scale), and its handler,
         # which .NET holds no reference to; and the pet's walk: where it began, CSS px and device px.
         self._pet_scale = 1.0
+        # What of it is the person's text size, which their monitor's scale leaves out; the page tells it (PetApi.scaled).
+        self._pet_text = 1.0
         self._pet_scale_watch = None
         self._rescaling = False
         self._walk_from = (None, 0)
@@ -166,11 +183,15 @@ class PetWindow:
         self._ground = (0, 0)
         # How tall the peeking pet's window is, CSS px; the page measures each figure.
         self._head = PEEK_HEAD
-        # Where the figure is drawn in its box, room for its moves included, and
-        # where the card is: the window takes the pointer over these alone.
+        # Where the figure is drawn in its box, room for its moves included, and how big the
+        # surface under it is: the window takes the pointer over these alone.
         self._outline = (0, 0, *PET_SIZE)
-        self._card_box = (0, 0, 0, 0)
-        # What else the page shows round the figure (its dial, the line above it, a tucked head):
+        self._card_size = (0, 0)
+        # How high the figure stands on what is under it, and the most of that and of what it came from: CSS px;
+        # and how far the window's bottom lies below the ground it stood on, device px.
+        self._lift = self._lift_most = 0
+        self._drop = 0
+        # What else the page shows round the figure (its dial, the line under it, a tucked head):
         # [x, y, width, height, corner] CSS px of the window; with `_bare` the figure itself takes nothing.
         self._spots: list = []
         self._bare = False
@@ -178,6 +199,8 @@ class PetWindow:
         self._compact = None
         # One way at a time: to the window or back to the ground.
         self._turn = threading.Lock()
+        # What waits until the app window has risen into its place (_rise), None at rest.
+        self._rising: list | None = None
         self._dragging = False
         self._walking = False
         # The app window's move handler; .NET holds no reference.
@@ -294,7 +317,7 @@ class PetWindow:
         form = self._pet.native
 
         def place() -> None:
-            scale = form._scale
+            scale = form._scale * self._pet_text
             form.Hide()
             form.MinimumSize = Size(1, 1)
             form.Size = Size(int(PET_SIZE[0] * scale), int(PET_SIZE[1] * scale))
@@ -404,6 +427,7 @@ class PetWindow:
         place = {}
 
         def begin() -> None:
+            self._rising = []
             # A maximized window has nowhere to rise from: it only fades in.
             lift = 0 if self.maximized else round(RISE_PX * form._scale)
             place["at"], place["lift"] = (form.Left, form.Top), lift
@@ -415,11 +439,26 @@ class PetWindow:
             form.Location = Point(left, top + round(lift * (1 - share)))
             form.Opacity = share
 
+        def there() -> None:
+            waited, self._rising = self._rising, None
+            for action in waited:
+                action()
+
         self._on_ui(begin)
-        self._window.show()
-        for i in range(1, RISE_STEPS + 1):
-            self._on_ui(lambda share=1 - (1 - i / RISE_STEPS) ** 3: step(share))
-            time.sleep(RISE_STEP_S)
+        try:
+            self._window.show()
+            for i in range(1, RISE_STEPS + 1):
+                self._on_ui(lambda share=1 - (1 - i / RISE_STEPS) ** 3: step(share))
+                time.sleep(RISE_STEP_S)
+        finally:
+            self._on_ui(there)
+
+    def _once_risen(self, action: Callable[[], object]) -> None:
+        """On the app window's thread: `action` changes the window's place, which its rise would take back."""
+        if self._rising is None:
+            action()
+        else:
+            self._rising.append(action)
 
     def _fade_out(self) -> None:
         form = self._window.native
@@ -440,7 +479,9 @@ class PetWindow:
 
     def _leave_ground(self) -> None:
         """On the pet's thread: put any card away and keep where it stood."""
-        self._fit_card(0, 0)
+        self._fit_card(0, 0, 0)
+        if not self._hushed:
+            self._user32.ShowWindow(self._pet_hwnd, SW_SHOWNOACTIVATE)
         form = self._pet.native
         self._ground = (form.Left, form.Bottom)
 
@@ -511,10 +552,22 @@ class PetWindow:
         self._head, self._outline = max(1, round(head)), tuple(outline)
         self._on_pet(self._reshape)
 
+    def _set_lift(self, need: float) -> None:
+        self._lift, self._lift_most = need, max(self._lift, need)
+
+    def _pet_lifted(self, need: float) -> None:
+        self._set_lift(need)
+        if self._pet_hwnd and not self._attached:
+            self._on_pet(self._shape)
+
     def _pet_spots(self, boxes: list, bare: bool) -> None:
+        was = self._bare
         self._spots, self._bare = [tuple(box) for box in boxes], bool(bare)
         if self._pet_hwnd and not self._attached:
             self._on_pet(self._shape)
+        elif self._pet_hwnd and self._bare != was:
+            # Turned on or off in Settings, with the app window open: its head comes over the window's edge, or goes.
+            self._on_pet(self._reshape)
 
     def _reshape(self) -> None:
         """Another figure: its window cut to it again. Shown anew after, as a
@@ -537,23 +590,22 @@ class PetWindow:
         if self._attached:
             # The strip over the window's edge: as wide as the figure, all of its height.
             return [] if self._bare else [(x0, 0, x1, high, 0)]
-        # The figure keeps the window's bottom corner (pet.css).
+        # The figure keeps the window's bottom corner (pet.css), as high as it stands.
         fx = wide - round(PET_SIZE[0] * scale) if self._card == "left" else 0
-        fy = high - round(PET_FIGURE[1] * scale)
+        fy = high - round((PET_FIGURE[1] + self._lift) * scale)
         parts = [] if self._bare and not self._room else [
-            (fx, fy, fx + round(PET_SIZE[0] * scale), high, 0) if self._room
-            else (fx + x0, fy + y0, fx + x1, fy + y1, 0)]
+            (fx, high - round((PET_FIGURE[1] + self._lift_most) * scale), fx + round(PET_SIZE[0] * scale), high, 0)
+            if self._room else (fx + x0, fy + y0, fx + x1, fy + y1, 0)]
         parts += [(fx + round(x * scale), high - round((PET_SIZE[1] - y) * scale),
                    fx + round((x + w) * scale), high - round((PET_SIZE[1] - y - h) * scale), round(2 * r * scale))
                   for x, y, w, h, r in self._spots]
         if self._card:
-            cx, cy, cw, ch = (round(v * scale) for v in self._card_box)
-            if self._card == "right":
-                cx = wide - cx - cw
-            # Round as the card is: the see-through corners outside it come
+            cw, ch = (round(v * scale) for v in self._card_size)
+            cx = wide - round(CARD_SIDE * scale) - cw if self._card == "left" else round(CARD_SIDE * scale)
+            cy, more = high - round(CARD_EDGE * scale) - ch, round(SHADOW * scale)
+            # Round as the surface's shadow is: the see-through corners outside it come
             # out white where they touch the window's side.
-            # A pixel more all round: the card's drawn edge is soft, and a region's is not.
-            parts.append((cx - 1, cy - 1, cx + cw + 1, cy + ch + 1, round(2 * CARD_RADIUS * scale) + 2))
+            parts.append((cx - more, cy - more, cx + cw + more, cy + ch + more, round(2 * (CARD_RADIUS + SHADOW) * scale)))
         return parts
 
     def _shape(self) -> None:
@@ -626,7 +678,7 @@ class PetWindow:
 
     def _put_away(self) -> None:
         """On the pet's thread, which is the app window's too: _attach, _land,
-        _reshape and _fit_card show the pet's window unless it is hushed.
+        _reshape and _show_grown show the pet's window unless it is hushed.
         Its page rests before the window hides (winforms.rest)."""
         self._hushed = True
         winforms.rest(self._pet.native.browser.webview)

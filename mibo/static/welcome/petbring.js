@@ -1,14 +1,14 @@
 // What the pet brings (pet.js): a find on a card when its menu asks for one, a line of its own in a bubble, and
 // its "do not disturb". It never brings a find by itself: while finds kept for the person wait, a small still
-// mark beside its head says so, and a press on it brings the first.
+// mark by its head says so, and a press on it brings the first.
 
 // "Do not disturb for an hour", from its menu.
 const SNOOZE_MS = 3600000;
 // A find that takes longer than this to come is one it is looking for [own choice].
 const LOOKING_MS = 700;
 
-// ---- something it found, asked for from its menu: a card opens beside it, it turns to it, holds it
-// up, points at it and looks hopeful. Liked, it cheers; put away, it droops.
+// ---- something it found, asked for from its menu: a card opens under its feet, it turns to it, points
+// down at it and looks hopeful. Liked, it cheers; put away, it droops.
 async function bringNews(path = `/api/feed/next?now=true&lang=${encodeURIComponent(card.lang)}`) {
   if (resting() || press || opening) return false;
   let item = null;
@@ -35,12 +35,12 @@ let keptTold = "";
 function showKept() {
   const yes = keptWaiting > 0 && !resting() && !petSnoozed() && !quick.classList.contains("on") && !("off" in pet.dataset) && !press && !opening;
   if (yes) {
-    keptMark.style.top = `${(rig?.room ?? 24) + 2}px`;
+    keptMark.style.top = `${(rig?.head ?? PAD[1]) - 14}px`;
     keptMark.title = keptMark.ariaLabel = paI18n.t("app.keptNote", { count: keptWaiting });
   }
   keptMark.hidden = !yes;
   // Where the window takes the pointer for it, told again only when it changed.
-  const box = yes ? JSON.stringify([petUx.boxOf(keptMark, 11)]) : "";
+  const box = yes ? JSON.stringify([petUx.boxOf(keptMark, keptMark.offsetHeight / 2)]) : "";
   if (box === keptTold) return;
   keptTold = box;
   petUx.spot("kept", box ? JSON.parse(box) : null);
@@ -89,7 +89,7 @@ new MutationObserver(() => {
   else if (rig?.kind === "mibo" && hopping() && !("off" in pet.dataset)) walk(false, true);
 }).observe(cardBox, { attributes: true, attributeFilter: ["hidden"] });
 
-// ---- a line of its own about what the person is doing: a bubble beside it,
+// ---- a line of its own about what the person is doing, or one a scheduled task says: on the surface under it,
 // and the line is in the main chat too (the service puts it there). True when
 // it is out, or when a video plays in a window in front, or while it is not
 // to disturb.
@@ -113,7 +113,7 @@ async function bringRemark() {
   if (!remark || peeking || resting() || press || opening) return false;
   if (!(await card.say(remark))) return false;
   await flip(!document.body.classList.contains("card-right"));
-  play("talk");
+  play(remark.kind ? "wave" : "talk");
   return true;
 }
 function lookOut() {
@@ -123,11 +123,14 @@ function lookOut() {
 function petLook() {
   if (timers) lookOut();
 }
-// From its menu: something found, now, even while not to disturb; with
-// nothing to bring it shakes its head. "Do not disturb for an hour", on or
+// From its menu: something found, now, even while not to disturb, in place of whatever is out; with
+// nothing to bring it shakes its head. Where no card can show (over the app window, tucked at a side, the chat out, a
+// reply on its way), it is brought into the main chat. "Do not disturb for an hour", on or
 // off, kept by this page (it ends when the page is loaded again); and whether it is on, for the menu's label.
 async function petBring() {
-  if (!timers || pose !== "standing") return;
+  if (!timers) return;
+  if (pose !== "standing" || activity || petUx.busy()) return window.pywebview.api.open_at("find");
+  await card.close("seen");
   const news = bringNews();
   // A first find waits for the sources to be read: it looks about meanwhile.
   const looking = setTimeout(() => !resting() && play("busy", "searching", news), LOOKING_MS);

@@ -1,8 +1,9 @@
 """The pane suite: the built-in browser in the app's real window, through tools/'s own measuring scripts, each on a
 new home with its stand-in model and practice site: a page of tools/opsite opened and a request typed beside it done
-in the page (panedock.py), the one compact bar at four window widths (panebar.py), tabs, a sign-in popup and the
-private tab (panetabs.py), and the sign-in wait card with its “Go to sign in” and the character never typing a password
-(signincheck.py), and a profile above an endless feed read for its numbers in one call with nothing scrolled (window/panereading.py). Their
+in the page (panedock.py), the window grown to hold the chat beside it, the one compact bar at four window widths (panebar.py), tabs, a sign-in popup and the
+private tab (panetabs.py), and the sign-in a read in the chat waits on and the character never typing a password
+(signincheck.py), and a profile above an endless feed read for its numbers in one call with nothing scrolled
+(panereading.py). Their
 pictures and results.json are kept under <out>/<script>.
 
     python tools/sandbox/pane.py --out <folder> [--ports 59400] [--only panetabs,panereading]
@@ -40,14 +41,20 @@ def judge(suite: Suite, feature: str, script: str, r: dict) -> None:
         o, q = r.get("open", {}), r.get("request", {})
         suite.check(feature, "a page of tools/opsite opens in the pane, shown and not cut",
                     o.get("pane") is True and o.get("shown") is True and o.get("cut") is False, o)
+        before, wide = r.get("before", {}).get("form", [0]), o.get("form", [0])
+        suite.check(feature, "the window grows for the page, which leaves the chat's box in sight beside it",
+                    wide[0] > before[0] and o.get("box_in_sight") is True, {"before": before, "open": wide,
+                                                                            "box_in_sight": o.get("box_in_sight")})
         suite.check(feature, "a request typed beside the page is done in the page (the site's own record)",
                     q.get("site_got_it") is True, {k: q.get(k) for k in ("site_says", "reply", "steps", "cards")})
         suite.check(feature, "the page stays in sight while it acts", q.get("page_in_sight_all_the_way") is True)
     elif script == "panebar.py":
         for width, row in r.items():
             if isinstance(row, dict) and "lines" in row:
-                suite.check(feature, f"{width}: one row, nothing past its end, the page gets 90 % of the height or more",
-                            row["lines"] == 1 and not row["past_end"] and row["page_share"] >= 0.9,
+                # A run's strip takes 62 px of the page's height.
+                least = 0.86 if width.endswith("run") else 0.9
+                suite.check(feature, f"{width}: one row, nothing past its end, the page gets {least:.0%} of the height or more",
+                            row["lines"] == 1 and not row["past_end"] and row["page_share"] >= least,
                             {k: row.get(k) for k in ("lines", "past_end", "page_share", "bar")})
     elif script == "panetabs.py":
         link, popup, private, keys = (r.get(k, {}) for k in ("blank_link", "popup_signin", "private", "keys"))
@@ -71,13 +78,17 @@ def judge(suite: Suite, feature: str, script: str, r: dict) -> None:
     else:
         b, c, d = r.get("b", {}), r.get("c", {}), r.get("d", {})
         suite.check(feature, "a page behind a sign-in raises the wait card with its sentence",
-                    b.get("waited") is True and bool(b.get("wait_line")), b)
-        suite.check(feature, "a code page keeps the wait", c.get("still_waiting") is True, c)
+                    b.get("waited") is True and b.get("shown") is True, b)
+        suite.check(feature, "a code page keeps the wait", c.get("on_code_page") == "/code" and c.get("still_waiting") is True, c)
         suite.check(feature, "a provider's popup comes to the front and hands the sign-in back",
                     d.get("popup_in_front") is True and d.get("back_on") == "/inbox", d)
-        typed = {k: (v.get("status"), v.get("field_after")) for k, v in r.items() if k.startswith("i_")}
+        suite.check(feature, "once they are in, the read goes on and the chat has it",
+                    all(case.get("read") is True for case in (b, c, d)), {"b": b, "c": c, "d": d})
+        # Turned down as theirs to type, which the step's line says.
+        typed = {k: (v.get("status"), v.get("field_after"), "is a secret field" in (v.get("steps") or [""])[-1])
+                 for k, v in r.items() if k.startswith("i_")}
         suite.check(feature, "a password, a code or a card number is never typed by the character",
-                    bool(typed) and all(v == ("handover", "empty") for v in typed.values()), typed)
+                    bool(typed) and all(v == ("refused", "empty", True) for v in typed.values()), typed)
         leaks = {where: [k for k in ("pw", "pw2", "prov", "code", "card") if row.get(k)] + (["cookies"] if row.get("cookies") else [])
                  for where, row in r.get("secrets", {}).items() if isinstance(row, dict)}
         suite.check(feature, "no test secret or session cookie reaches the model, the home's files or Settings",

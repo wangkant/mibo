@@ -50,39 +50,49 @@
     const node = kit.section("privacy");
     const acting = kit.card(t.actTitle);
     acting.classList.add("setup-options");
-    acting.append(buildMode(), buildGuards(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
+    acting.append(buildGuards(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
     const privacy = kit.card(t.privacyTitle);
     privacy.classList.add("setup-options");
-    privacy.append(buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
-    node.append(acting, privacy);
+    privacy.append(...buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
+    node.append(buildMode(), acting, privacy);
 
     // ============================================================ what it may do on this computer ==
 
     // ---- How much it does by itself: the one acting mode, for every place it acts in (safety/acting.py), as Claude Code's
-    // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes). Raising it from off says
-    // what that means first.
+    // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes), each with its own sentence, and
+    // under them what no mode changes. Raising it from off says what that means first.
     function buildMode() {
-      const select = el("select", "setup-input setup-select setup-input-sm");
-      select.setAttribute("aria-label", t.modeName);
-      for (const value of MODES) select.append(new Option(t.modes[value], value));
-      select.disabled = true;
-      select.addEventListener("change", () => setMode(select.value));
-      const { row, about } = kit.optionRow(t.modeName, t.modeText, select);
-      kit.item("mode", row);
+      const box = kit.item("mode", kit.stage());
+      const options = MODES.map((value) => [value, t.modes[value]]);
+      const mode = kit.among(el("div", "setup-modes"), t.modeName, options, setMode, {
+        cls: "setup-mode",
+        draw(one, text, value) {
+          const words = el("span", "setup-option-words");
+          words.append(el("span", "setup-option-name", text), el("span", "setup-option-text", t.modeTexts[value]));
+          one.append(el("span", "setup-mode-ring"), words);
+        },
+      });
+      kit.hold(mode.group, true);
       const elevated = el("p", "setup-error", sh.elevated);
       elevated.hidden = true;
       const error = kit.errorLine();
-      about.after(...(DESK ? [] : [el("p", "setup-option-text", t.onlyWindows)]), elevated, error);
-      Object.assign(act, { mode: select, elevated, modeError: error });
-      return row;
+      const always = el("p", "setup-always");
+      always.append(kit.icon("lock"), el("span", "", t.modeAlways));
+      box.append(el("h2", "setup-card-title", t.modeName), el("p", "setup-option-text", t.modeScope),
+        ...(DESK ? [] : [el("p", "setup-option-text", t.onlyWindows)]), mode.group, elevated, error, always);
+      Object.assign(act, { mode, elevated, modeError: error });
+      return box;
     }
 
     async function setMode(value) {
+      if (value === act.view.mode) return;
+      const pressed = document.activeElement;
       if (act.view.mode === "off") {
-        act.mode.value = "off";
         const sure = await ctx.confirm({ title: t.modeAsk, text: t.modeAskText, ok: t.modeYes });
+        pressed.focus();
         if (!sure) return;
       }
+      act.mode.set(value);
       await shellChange({ mode: value }, act.modeError);
     }
 
@@ -90,11 +100,8 @@
     // lets the person keep the full set for every model. Back to "by model" is taken from the app's own page only
     // (/api/guardset).
     function buildGuards() {
-      const select = el("select", "setup-input setup-select setup-input-sm setup-select-wide");
-      select.setAttribute("aria-label", g.name);
-      select.append(new Option(g.by_model, "model"), new Option(g.full_always, "full"));
+      const select = kit.select(g.name, [["model", g.by_model], ["full", g.full_always]], (choice) => loadGuards({ choice }));
       select.disabled = true;
-      select.addEventListener("change", () => loadGuards({ choice: select.value }));
       const { row, about } = kit.optionRow(g.name, "", select);
       kit.item("guards", row);
       const error = kit.errorLine();
@@ -152,19 +159,16 @@
     // that lets it do more only from the app window's own page); a folder is also added with the system's folder
     // dialog (/api/shell/pick). A kept program's tier is changed at /api/programs.
     function buildRules() {
-      const fold = kit.fold(paI18n.t("setup_rules.fold", { count: 0 }));
+      const fold = kit.fold(r.fold_zero);
       kit.item("rules", fold.node);
-      const list = el("div", "setup-shell-list");
+      const list = el("div");
       const said = el("div", "setup-allow-rules");
       kit.item("standing", said);
-      const saidList = el("div", "setup-shell-list");
+      const saidList = el("div");
       said.append(el("p", "setup-option-name", r.saidTitle), el("p", "setup-help", t.standingText), saidList);
-      const kind = el("select", "setup-input setup-select setup-input-sm");
-      kind.setAttribute("aria-label", r.addKind);
-      for (const value of ADDED) kind.append(new Option(r.kinds[value], value));
+      const kind = kit.select(r.addKind, ADDED.map((value) => [value, r.kinds[value]]));
       const input = kit.input();
-      const decision = el("select", "setup-input setup-select setup-input-sm");
-      decision.setAttribute("aria-label", r.addDecision);
+      const decision = kit.select(r.addDecision, []);
       const error = kit.errorLine();
       const add = kit.button("setup-button-secondary setup-button-sm", r.add, addRule);
       input.addEventListener("keydown", (event) => {
@@ -172,11 +176,13 @@
       });
       kind.addEventListener("change", fillAdd);
       const addRow = el("div", "setup-shell-add");
-      addRow.append(kind, input, decision, add);
-      fold.body.append(el("p", "setup-help", r.text), el("p", "setup-help", sh.foldersText), list, said, addRow, error);
+      addRow.append(kind, input, decision);
+      const acts = el("div", "setup-acts");
+      acts.append(add);
       // In the app window: the system's own folder dialog (pywebview), and the folder picked is allowed.
-      if (ctx.told) addRow.after(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
-      Object.assign(rules, { fold, list, saidList, kind, input, decision, add, error, rows: [] });
+      if (ctx.told) acts.append(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
+      fold.body.append(el("p", "setup-help", r.text), el("p", "setup-help", sh.foldersText), list, addRow, acts, error, said);
+      Object.assign(rules, { fold, list, saidList, kind, input, decision, add, error, rows: [], kept: new Map(), said: new Map() });
       fillAdd();
       return fold.node;
     }
@@ -217,49 +223,84 @@
         [kind, row.within ? paI18n.t("setup_rules.within", { folder: row.within }) : "", row.exe || row.key]];
     }
 
-    function ruleRow(row) {
-      const [name, line] = named(row);
+    // A rule's row, and how it is told anew in place.
+    function ruleRow() {
+      let row;
       const controls = el("div", "setup-programs-controls");
-      const pick = el("select", "setup-input setup-select setup-input-sm");
-      pick.setAttribute("aria-label", paI18n.t("setup_rules.decisionOf", { name }));
-      for (const [value, label] of choices(row)) pick.append(new Option(label, value));
-      pick.value = chosen(row);
-      pick.addEventListener("change", () => changeRules({
-        change: { ...(row.id === null ? { kind: row.kind, key: row.key } : { id: row.id }), ...sent(pick.value) } }));
+      const pick = kit.select("", [], (value) => changeRules({
+        change: { ...(row.id === null ? { kind: row.kind, key: row.key } : { id: row.id }), ...sent(value) } }));
+      // What a kept program may do in its windows: full, clicks only or look only, never more than its category
+      // allows (desk/grants.py: a tier is lowered, never raised past it). /api/programs gives that most; until it
+      // has answered only the tier as kept is offered, and the list is filled again when the control is used.
+      const tier = kit.select("", [], (value) => deskChange({ tier: { key: row.key, tier: value } }, rules.error).then(loadRules));
+      const fill = () => {
+        const kept = act.desk?.grants.find((one) => one.key === row.key);
+        const tiers = ["full", "click", "view"];
+        tier.replaceChildren(...(kept ? tiers.slice(tiers.indexOf(kept.most)) : [row.tier])
+          .map((value) => new Option(pr.tiers[value], value)));
+        tier.value = kept ? kept.tier : row.tier;
+      };
+      tier.addEventListener("focus", fill);
       controls.append(pick);
-      if (row.tier && DESK) {
-        // What a kept program may do in its windows: full, clicks only or look only, never more than its category
-        // allows (desk/grants.py: a tier is lowered, never raised past it). /api/programs gives that most; until it
-        // has answered only the tier as kept is offered, and the list is filled again when the control is used.
-        const tier = el("select", "setup-input setup-select setup-input-sm");
-        const fill = () => {
-          const kept = act.desk?.grants.find((one) => one.key === row.key);
-          const tiers = ["full", "click", "view"];
-          tier.replaceChildren(...(kept ? tiers.slice(tiers.indexOf(kept.most)) : [row.tier])
-            .map((value) => new Option(pr.tiers[value], value)));
-          tier.value = kept ? kept.tier : row.tier;
-        };
-        fill();
-        tier.addEventListener("focus", fill);
-        tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name }));
-        tier.addEventListener("change", () => deskChange({ tier: { key: row.key, tier: tier.value } }, rules.error)
-          .then(loadRules));
-        controls.append(tier);
-      }
-      const words = line.filter(Boolean).join(" · ");
-      return listRow(name, words, [name, words].join("\n"), controls, paI18n.t("setup_rules.remove", { name }),
-        row.id === null ? null : () => changeRules({ remove: row.id }));
+      const made = listRow(controls, () => changeRules({ remove: row.id }));
+      return {
+        node: made.node,
+        control: pick,
+        update(now) {
+          row = now;
+          const [name, line] = named(row);
+          const words = line.filter(Boolean).join(" · ");
+          made.say(name, words, [name, words].join("\n"), row.id === null ? "" : paI18n.t("setup_rules.remove", { name }));
+          pick.setAttribute("aria-label", paI18n.t("setup_rules.decisionOf", { name }));
+          pick.replaceChildren(...choices(row).map(([value, label]) => new Option(label, value)));
+          pick.value = chosen(row);
+          tier.setAttribute("aria-label", paI18n.t("setup_programs.tierOf", { name }));
+          if (!row.tier || !DESK) return tier.remove();
+          fill();
+          controls.append(tier);
+        },
+      };
     }
 
     // A sentence of theirs, with its day, its decision when it is a limit (safety/standing.py: ask), and the app's question
     // it followed (standing.asked_before).
-    function saidRow(row) {
-      const limit = row.decision === "ask" ? [r.decisions.ask] : [];
-      return listRow(row.key,
-        [new Date(row.at * 1000).toLocaleDateString(paI18n.locale), ...limit, ...(row.about || []).slice(-1)]
-          .join(" · "),
-        [row.key, ...(row.about || [])].join("\n"), null,
-        paI18n.t("setup_privacy.standingRemove", { text: row.key }), () => changeRules({ remove: row.id }));
+    function saidRow() {
+      let row;
+      const made = listRow(null, () => changeRules({ remove: row.id }));
+      return {
+        node: made.node,
+        control: made.off,
+        update(now) {
+          row = now;
+          const limit = row.decision === "ask" ? [r.decisions.ask] : [];
+          made.say(row.key, [new Date(row.at * 1000).toLocaleDateString(paI18n.locale), ...limit, ...(row.about || []).slice(-1)].join(" · "),
+            [row.key, ...(row.about || [])].join("\n"), paI18n.t("setup_privacy.standingRemove", { text: row.key }));
+        },
+      };
+    }
+
+    // The rows of `list` as they now are, each kept by what it names, so a control in one keeps the focus while it is told
+    // anew. A row that went with the focus in it hands it to the row in its place, else to the field that adds one.
+    function drawList(list, kept, rows, make, none) {
+      const names = rows.map((row) => JSON.stringify([row.kind, row.match, row.key, row.tool, row.within]));
+      const held = list.contains(document.activeElement) && document.activeElement;
+      const at = held ? [...kept.values()].findIndex((one) => one.node.contains(held)) : -1;
+      for (const [name, one] of [...kept])
+        if (!names.includes(name)) {
+          one.node.remove();
+          kept.delete(name);
+        }
+      list.querySelector(":scope > .setup-help")?.remove();
+      rows.forEach((row, n) => {
+        const one = kept.get(names[n]) || make();
+        one.update(row);
+        kept.set(names[n], one);
+        if (list.children[n] !== one.node) list.insertBefore(one.node, list.children[n] || null);
+      });
+      if (!rows.length) list.append(el("p", "setup-help", none));
+      if (!held || held === document.activeElement) return;
+      const next = kept.get(names[Math.min(at, names.length - 1)]);
+      (held.isConnected ? held : next ? next.control : rules.input).focus();
     }
 
     function drawRules() {
@@ -267,10 +308,12 @@
       const rows = rules.rows.filter((row) => row.kind !== "said");
       // The person's own folders shown as default rows are no rules of theirs.
       const count = rules.rows.filter((row) => row.id !== null).length;
-      rules.fold.summary.lastChild.textContent = paI18n.t("setup_rules.fold", { count });
-      rules.list.replaceChildren(...(rows.length ? rows.map(ruleRow) : [el("p", "setup-help", r.none)]));
-      rules.saidList.replaceChildren(...(said.length ? said.map(saidRow) : [el("p", "setup-help", t.standingNone)]));
+      rules.fold.value(counted(count));
+      drawList(rules.list, rules.kept, rows, ruleRow, r.none);
+      drawList(rules.saidList, rules.said, said, saidRow, t.standingNone);
     }
+
+    const counted = (count) => (count ? count.toLocaleString(paI18n.locale) : "");
 
     function fillAdd() {
       const kind = rules.kind.value;
@@ -281,11 +324,13 @@
 
     async function addRule() {
       const key = rules.input.value.trim();
-      if (rules.add.disabled) return;
+      if (rules.adding) return;
       if (!key) return rules.input.focus();
+      rules.adding = true;
       kit.busy(rules.add, true);
       const done = await changeRules({ add: { kind: rules.kind.value, key, ...sent(rules.decision.value) } });
       kit.busy(rules.add, false);
+      rules.adding = false;
       if (done) rules.input.value = "";
     }
 
@@ -314,17 +359,27 @@
     }
 
     // A row of a list: a name with its line under it (cut short, the whole in the tooltip), what is set for it, and
-    // its cross (none for a default row).
-    function listRow(name, line, tip, control, label, remove) {
-      const item = el("div", "setup-shell-row");
+    // its cross (none for a default row); `say` tells it.
+    function listRow(control, remove) {
+      const node = el("div", "setup-shell-row");
       const words = el("div", "setup-option-words");
-      words.append(el("p", "setup-option-name", name), el("p", "setup-option-text", line));
-      words.title = tip;
+      const name = el("p", "setup-option-name");
+      const line = el("p", "setup-option-text");
+      words.append(name, line);
       const end = el("div", "setup-shell-row-end");
       if (control) end.append(control);
-      if (remove) end.append(kit.iconButton("setup-word-off", "cross", label, remove));
-      item.append(words, end);
-      return item;
+      const off = kit.iconButton("setup-word-off", "cross", "", remove);
+      node.append(words, end);
+      function say(called, about, tip, label) {
+        name.textContent = called;
+        line.textContent = about;
+        words.title = tip;
+        if (!label) return off.remove();
+        off.title = label;
+        off.setAttribute("aria-label", label);
+        if (!off.isConnected) end.append(off);
+      }
+      return { node, off, say };
     }
 
     // ---- Never: the commands never run and the programs never operated, whatever a rule says.
@@ -353,17 +408,14 @@
     // (developers.openai.com/codex): off, standard (the guards, shell/guards.py), strong (the guards and the hardening
     // set up through the administrator prompt, shell/netguard.py). A step down, or up to strong, says what it does first.
     function buildLimits() {
-      const select = el("select", "setup-input setup-select setup-input-sm");
-      select.setAttribute("aria-label", sh.limitsTitle);
-      for (const value of LIMITS) select.append(new Option(t.limits[value], value));
-      select.addEventListener("change", () => setLimits(select.value));
-      const { row, about } = kit.optionRow(sh.limitsTitle, t.limitsText, select);
+      const select = kit.select(sh.limitsTitle, LIMITS.map((value) => [value, t.limits[value]]), setLimits);
+      const { row, about } = kit.optionRow(sh.limitsTitle, " ", select);
       kit.item("limits", row);
       row.hidden = true;
       const failed = el("div");
       const error = kit.errorLine();
       about.after(failed, error);
-      Object.assign(act, { limitsRow: row, limits: select, limitsFailed: failed, limitsError: error });
+      Object.assign(act, { limitsRow: row, limitsAbout: about, limits: select, limitsFailed: failed, limitsError: error });
       return row;
     }
 
@@ -372,7 +424,8 @@
       act.limitsRow.hidden = !kept;
       if (!kept) return;
       act.limits.value = kept.level;
-      act.limits.disabled = false;
+      kit.hold(act.limits, false);
+      act.limitsAbout.replaceChildren(t.limitsScope, el("br"), el("b", "", t.limits[kept.level]), " ", t.limitsTexts[kept.level]);
       act.limitsFailed.replaceChildren(...(kept.level === "off" ? [] : kept.failed).map((path) =>
         el("p", "setup-option-text", paI18n.t("setup_shell.placeFailed", { path }))));
       if (kept.hardening.error) {
@@ -389,7 +442,7 @@
           : now === "strong" ? [sh.hardeningOffAsk, sh.hardeningOffText, sh.hardeningOff] : null;
       if (ask && !(await ctx.confirm({ title: ask[0], text: ask[1], ok: ask[2] }))) return;
       act.limits.value = level;
-      act.limits.disabled = true;
+      kit.hold(act.limits, true);
       await shellChange({ limits: level }, act.limitsError);
     }
 
@@ -422,7 +475,7 @@
         + (sh.hows[row.how] ? ` · ${sh.hows[row.how]}` : "");
       item.append(el("p", "setup-option-name", said), el("p", "setup-help", `${when(row.at)} · ${outcome}`));
       if (row.command) {
-        const more = kit.fold(sh.command);
+        const more = kit.fold(sh.command, true);
         more.body.append(el("pre", "setup-shell-pre", row.command));
         if (row.out) more.body.append(el("p", "setup-help", sh.result), el("pre", "setup-shell-pre", row.out));
         item.append(more.node);
@@ -444,7 +497,7 @@
       const where = [row.program, row.window].filter(Boolean).join(" · ");
       item.append(el("p", "setup-option-name", programSaid(row)), el("p", "setup-help", [row.t, where].filter(Boolean).join(" · ")));
       if (row.text) {
-        const more = kit.fold(pr.typed);
+        const more = kit.fold(pr.typed, true);
         more.body.append(el("pre", "setup-shell-pre", row.text));
         item.append(more.node);
       }
@@ -468,7 +521,7 @@
     }
 
     async function clearRecord() {
-      if (!(await ctx.confirm({ title: pr.logClearAsk, text: pr.logClearText, ok: pr.logClear }))) return;
+      if (!(await ctx.confirm({ title: pr.logClearAsk, text: pr.logClearText, ok: pr.logClear, danger: true }))) return;
       try {
         await Promise.all([ctx.api("shell/log", { clear: true }), act.desk && ctx.api("programs/log", { clear: true })]);
       } catch (error) {
@@ -479,8 +532,7 @@
 
     function renderAct() {
       const { view, desk } = act;
-      act.mode.value = view.mode;
-      act.mode.disabled = false;
+      act.mode.set(view.mode);
       act.elevated.hidden = !view.elevated;
       act.pictures.row.hidden = !desk || view.mode === "off";
       if (desk) {
@@ -512,7 +564,7 @@
     // "shell/pick": the folder dialog in place of a change sent.
     async function shellChange(what, line, path = "shell") {
       line.hidden = true;
-      act.mode.disabled = true;
+      kit.hold(act.mode.group, true);
       const mine = ++act.asked;
       try {
         const view = await ctx.api(path, what ?? {});
@@ -546,9 +598,8 @@
         (node) => saveRemarks({ on: node.checked }));
       const error = kit.errorLine();
       about.after(error);
-      // Folded under the switch, across the whole row; shown only while the switch is on.
-      const fold = kit.fold(paI18n.t("setup_privacy.ignoreFold", { count: 0 }));
-      fold.node.classList.add("setup-ignore");
+      // Shown only while the switch is on.
+      const fold = kit.fold(t.ignoreFold_zero);
       const list = el("div", "setup-words");
       const help = el("p", "setup-help", t.ignoreHelp);
       help.id = "setup-ignore-help";
@@ -571,10 +622,9 @@
           add.focus();
         });
       });
-      fold.body.append(list, help);
-      row.append(fold.node);
+      fold.body.append(help, list);
       Object.assign(remarks, { box: on, error, fold, list, add });
-      return row;
+      return [row, fold.node];
     }
 
     // ---- Fewer lines of its own: also what asking for fewer messages in the chat turns on, taken back here.
@@ -587,27 +637,30 @@
     function renderRemarks() {
       const { box: on, fold, list, add, ignore, saving, known } = remarks;
       on.checked = remarks.on;
-      on.disabled = saving || !known;
+      for (const one of [on, remarks.fewerBox]) {
+        one.disabled = !known;
+        kit.hold(one, saving);
+      }
       remarks.fewerRow.hidden = !remarks.on;
       remarks.fewerBox.checked = remarks.fewer;
-      remarks.fewerBox.disabled = saving || !known;
       fold.node.hidden = !remarks.on;
-      fold.summary.lastChild.textContent = paI18n.t("setup_privacy.ignoreFold", { count: ignore.length });
+      fold.value(counted(ignore.length));
       list.replaceChildren(
         ...ignore.map((name) => {
           const chip = el("span", "setup-word");
           const off = kit.iconButton("setup-word-off", "cross", paI18n.t("setup_privacy.ignoreRemove", { name }), () => unignore(name));
-          off.disabled = saving;
+          kit.hold(off, saving);
           chip.append(el("span", "", name), off);
           return chip;
         }),
       );
       if (ignore.length < IGNORE_MAX) list.append(add);
-      add.disabled = saving || !known;
+      add.disabled = !known;
+      add.readOnly = saving;
     }
 
     async function unignore(name) {
-      const sure = await ctx.confirm({ title: paI18n.t("setup_privacy.ignoreAsk", { name }), text: t.ignoreAskText, ok: t.remove });
+      const sure = await ctx.confirm({ title: paI18n.t("setup_privacy.ignoreAsk", { name }), text: t.ignoreAskText, ok: t.remove, danger: true });
       if (!sure) return;
       await saveRemarks({ ignore: remarks.ignore.filter((n) => n !== name) });
       remarks.add.focus();
@@ -628,6 +681,8 @@
 
     // The server answers with the cleaned whole: names trimmed, no doubles.
     async function saveRemarks(change) {
+      const { on, fewer, ignore } = remarks;
+      Object.assign(remarks, change);
       remarks.saving = true;
       remarks.error.hidden = true;
       renderRemarks();
@@ -636,6 +691,7 @@
         Object.assign(remarks, { on: value.on, fewer: value.fewer, ignore: value.ignore });
         return true;
       } catch (error) {
+        Object.assign(remarks, { on, fewer, ignore });
         kit.failed(remarks.error, error, t);
         return false;
       } finally {
@@ -652,13 +708,7 @@
       const error = kit.errorLine();
       about.after(error);
       on.disabled = true;
-      const range = el("select", "setup-input setup-select setup-input-sm setup-history-range");
-      range.setAttribute("aria-label", t.clearRange);
-      for (const key of ["hour", "day", "all"]) {
-        const option = el("option", "", t.ranges[key]);
-        option.value = key;
-        range.append(option);
-      }
+      const range = kit.select(t.clearRange, ["hour", "day", "all"].map((key) => [key, t.ranges[key]]));
       const clear = kit.button("setup-button-secondary setup-button-sm setup-history-clear", t.clear, clearBrowsing);
       const tools = el("div", "setup-history-tools");
       tools.append(range, clear);
@@ -667,13 +717,13 @@
       const done = el("p", "setup-option-now", t.cleared);
       done.hidden = true;
       wipe.about.after(done);
-      wipe.row.append(buildHistory());
-      row.hidden = wipe.row.hidden = true;
-      Object.assign(browsing, { row, box: on, error, range, clear, wipeRow: wipe.row, done });
-      return [row, wipe.row];
+      const past = buildHistory();
+      row.hidden = wipe.row.hidden = past.hidden = true;
+      Object.assign(browsing, { row, box: on, error, range, clear, wipeRow: wipe.row, past, done });
+      return [row, wipe.row, past];
     }
 
-    // The history, folded under its row: searched, a page opened again (a link opens in the app's browser), an
+    // The history, folded: searched, a page opened again (a link opens in the app's browser), an
     // entry deleted; read a page at a time from /api/browser/history once unfolded.
     function buildHistory() {
       const fold = kit.fold(t.historyFold);
@@ -684,11 +734,13 @@
       search.placeholder = t.historySearch;
       search.setAttribute("aria-label", t.historySearch);
       search.addEventListener("input", paKit.debounce(() => loadHistory(true), 250));
-      const list = el("div", "setup-history-list");
+      const list = el("div");
       const more = kit.button("setup-button-secondary setup-button-sm", t.historyMore, () => loadHistory(false));
       more.hidden = true;
       const error = kit.errorLine();
-      fold.body.append(search, list, more, error);
+      const box = el("label", "mp-search");
+      box.append(kit.icon("search", "setup-icon setup-icon-sm"), search);
+      fold.body.append(box, list, more, error);
       fold.node.addEventListener("toggle", () => fold.node.open && loadHistory(true));
       Object.assign(history, { fold: fold.node, search, list, more, error });
       return fold.node;
@@ -699,7 +751,7 @@
       const mine = first ? ++history.turn : history.turn;
       const query = new URLSearchParams({ q: history.search.value.trim() });
       if (!first) query.set("before", history.next);
-      history.more.disabled = true;
+      kit.busy(history.more, true);
       try {
         const value = await ctx.api(`browser/history?${query}`);
         if (mine !== history.turn) return;
@@ -717,7 +769,7 @@
       } catch (error) {
         kit.failed(history.error, error, t);
       } finally {
-        history.more.disabled = false;
+        kit.busy(history.more, false);
       }
     }
 
@@ -745,16 +797,20 @@
     }
 
     async function removeEntry(page, row, off) {
-      off.disabled = true;
+      kit.hold(off, true);
       try {
         await ctx.api("browser/history", { url: page.url, day: page.day });
       } catch (error) {
-        off.disabled = false;
+        kit.hold(off, false);
         return kit.failed(history.error, error, t);
       }
       // A day left with no entry loses its line.
       const before = row.previousElementSibling;
       const after = row.nextElementSibling;
+      const crosses = [...history.list.querySelectorAll(".setup-history-off")];
+      const at = crosses.indexOf(off);
+      const next = crosses[at + 1] || crosses[at - 1] || history.search;
+      if (document.activeElement === off) next.focus();
       row.remove();
       if (before?.classList.contains("setup-history-day") && (!after || after.classList.contains("setup-history-day"))) {
         before.remove();
@@ -765,7 +821,7 @@
     async function loadBrowsing() {
       try {
         const value = await ctx.api("browser");
-        browsing.row.hidden = browsing.wipeRow.hidden = permits.fold.node.hidden = !value.builtin;
+        browsing.row.hidden = browsing.wipeRow.hidden = browsing.past.hidden = permits.fold.node.hidden = !value.builtin;
         browsing.box.checked = value.shared;
         browsing.box.disabled = false;
         browsing.error.hidden = true;
@@ -775,7 +831,7 @@
     }
 
     async function saveBrowsing(on) {
-      browsing.box.disabled = true;
+      kit.hold(browsing.box, true);
       browsing.error.hidden = true;
       try {
         browsing.box.checked = (await ctx.api("browser", { shared: on })).shared;
@@ -783,13 +839,13 @@
         browsing.box.checked = !on;
         kit.failed(browsing.error, error, t);
       } finally {
-        browsing.box.disabled = false;
+        kit.hold(browsing.box, false);
       }
     }
 
     async function clearBrowsing() {
       const range = browsing.range.value;
-      const sure = await ctx.confirm({ title: t.clearAsk[range], text: t.clearAskText, ok: t.clear });
+      const sure = await ctx.confirm({ title: t.clearAsk[range], text: t.clearAskText, ok: t.clear, danger: true });
       if (!sure) return;
       kit.busy(browsing.clear, true);
       browsing.done.hidden = true;
@@ -809,7 +865,7 @@
     function buildPermits() {
       const fold = kit.fold(t.permitsFold);
       kit.item("permits", fold.node).classList.add("setup-permits");
-      const list = el("div", "setup-sites-list");
+      const list = el("div");
       const error = kit.errorLine();
       fold.body.append(list, error);
       fold.node.hidden = true;
@@ -850,9 +906,9 @@
 
     // ---- Per site: what the character may do there without asking, the feed read in the background, the ways kept.
     function buildSites() {
-      const fold = kit.fold(paI18n.t("setup_privacy.sitesFold", { count: 0 }));
-      kit.item("sites", fold.node).classList.add("setup-sites");
-      const list = el("div", "setup-sites-list");
+      const fold = kit.fold(t.sitesFold_zero);
+      kit.item("sites", fold.node);
+      const list = el("div");
       const error = kit.errorLine();
       fold.body.append(list, error);
       fold.node.hidden = true;
@@ -861,7 +917,7 @@
     }
 
     function renderSites(rows) {
-      places.fold.summary.lastChild.textContent = paI18n.t("setup_privacy.sitesFold", { count: rows.length });
+      places.fold.value(counted(rows.length));
       if (!rows.length) return places.list.replaceChildren(el("p", "setup-help", t.sitesNone));
       places.list.replaceChildren(...rows.map((row) => {
         const item = el("div", "setup-site");
@@ -879,10 +935,10 @@
           });
         feed.box.checked = row.feed.on;
         item.append(feed.row);
-        const tools = el("div", "setup-site-tools");
+        const tools = el("div");
         if (row.learned || row.allowed.length || row.feed.on) {
           tools.append(kit.button("setup-button-secondary setup-button-sm", t.forget, async () => {
-            const sure = await ctx.confirm({ title: paI18n.t("setup_privacy.forgetAsk", { site: row.site }), text: t.forgetText, ok: t.forget });
+            const sure = await ctx.confirm({ title: paI18n.t("setup_privacy.forgetAsk", { site: row.site }), text: t.forgetText, ok: t.forget, danger: true });
             if (sure) changeSites("browser/sites", { site: row.site, forget: "all" });
           }));
         }
@@ -944,7 +1000,7 @@
       const keyRow = el("div", "setup-inline");
       keyRow.append(keyField.wrap, save);
       fold.body.append(using.row, apiRow.row, keyRow, error);
-      Object.assign(search, { remove, using, apis, apiRow, key, keyField, keyRow, error });
+      Object.assign(search, { fold, remove, using, apis, apiRow, key, keyField, keyRow, error });
       return fold.node;
     }
 
@@ -960,13 +1016,14 @@
       const chosen = SEARCH_APIS[search.now];
       search.using.about.hidden = search.now === null;
       search.using.about.replaceChildren(...(chosen ? [searchMark(search.now), el("span", "", chosen.name)] : [t.searchKeyless]));
+      search.fold.value(chosen ? chosen.name : search.now === null ? "" : t.searchKeyless);
       search.remove.hidden = !chosen;
-      search.remove.disabled = search.posting;
+      kit.hold(search.remove, search.posting);
       search.apiRow.row.hidden = search.keyRow.hidden = Boolean(chosen);
       search.apis.set(search.api, search.posting);
       const get = paI18n.t("setup_privacy.searchGet", { name: SEARCH_APIS[search.api].name });
       search.keyField.help([kit.link(get, SEARCH_APIS[search.api].keys)]);
-      search.key.disabled = search.posting;
+      search.key.readOnly = search.posting;
     }
 
     // The service in use, after the change `change` names when it names one.

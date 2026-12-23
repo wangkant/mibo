@@ -13,6 +13,7 @@ import urllib.parse
 import pytest
 from harness.wait import until_async
 
+from mibo.store.appfiles import ASSETS
 from mibo.web import installed_browser
 from mibo.web.opsteps import Steps
 from mibo.web.pageops import Page
@@ -120,3 +121,17 @@ async def test_a_page_nobody_watches_is_told_to_no_one(pane) -> None:
     page, marks = await opened(pane)
     page.cues = None
     assert (await page.click(ref(page, r'button "Add to cart"'))).startswith("[ok]") and marks == []
+
+
+@pytest.mark.browser
+async def test_the_control_a_question_is_about_is_ringed_in_the_colour_of_the_person_s_turn(pane) -> None:
+    page, _ = await opened(pane)
+    await page.hold_ring(ref(page, r'button "Add to cart"'))
+    ring = await page.tab.evaluate("""() => { const node = document.querySelector('[data-pa-ring]'), s = getComputedStyle(node),
+      r = node.getBoundingClientRect();
+      return [s.borderTopColor, s.borderTopLeftRadius, r.x, r.y, r.width, r.height, s.pointerEvents]; }""")
+    turn = re.search(r"--pa-turn: #(\w+);", (ASSETS / "tokens.css").read_text(encoding="utf-8")).group(1)
+    # 5 px outside the control, as round as it is.
+    assert ring == [f"rgb{tuple(bytes.fromhex(turn))}", "25px", 295, 195, 130, 50, "none"]
+    await page.hold_ring(None)
+    assert not await page.tab.evaluate("() => Boolean(document.querySelector('[data-pa-ring]'))")

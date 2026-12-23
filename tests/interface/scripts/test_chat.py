@@ -135,7 +135,7 @@ def test_a_message_still_being_answered_when_the_page_opens_shows_as_waiting(app
     # Its looks ask from that message on, not with the whole chat read again each time.
     page.page.wait_for_event("request", predicate=lambda request: "/history?chat=main&after=1&mark=" in request.url)
     gate.set()
-    page.page.locator(".chat-messages").get_by_text("Low tide is at six.").wait_for()
+    page.page.locator(".chat-messages .line:not(.typing)").get_by_text("Low tide is at six.").wait_for()
     # The waiting row goes as the answer is drawn.
     assert page.page.locator(".line.typing").count() == 0
     page.page.locator(".chat-send:not(.stopping)").wait_for()
@@ -163,7 +163,7 @@ def test_a_message_the_service_kept_unanswered_is_offered_again(app, model, brow
     model.script(fail(500))
     page.type("What are tide pools?")
     page.page.locator(".unanswered").wait_for()
-    assert page.page.locator(".notice-actions button").count() >= 1
+    assert page.page.locator(".notice button.msg-again").count() == 1
     assert page.errors == []
 
 
@@ -175,7 +175,7 @@ def test_a_message_sent_while_the_service_is_out_of_reach_is_offered_again_and_i
     page.type("What are tide pools?")
     note = page.page.locator(".unanswered + .notice")
     note.wait_for()
-    assert note.locator("p").inner_text() == words["network"]
+    assert note.locator(".out-about").inner_text() == words["network"]
     page.page.unroute(chat)
     model.script(say("Tide pools fill at high water."))
     note.get_by_role("button", name=words["retry"], exact=True).click()
@@ -214,7 +214,7 @@ def test_a_lost_reply_is_offered_again_once_the_service_cannot_be_asked_what_bec
     try:
         note = page.page.locator(".unanswered + .notice")
         note.wait_for()
-        assert note.locator("p").inner_text() == page.page.evaluate("() => paI18n.words('chat').network")
+        assert note.locator(".out-about").inner_text() == page.page.evaluate("() => paI18n.words('chat').network")
     finally:
         gate.set()
     # What the service answered meanwhile still comes with the page's next look.
@@ -235,7 +235,7 @@ def test_a_reply_already_reasoning_when_the_page_opens_shows_its_reasoning_on_th
         page.page.locator(".line.typing .think-said", has_text="Seventeen twenties first.").wait_for()
     finally:
         gate.set()
-    page.page.get_by_text("It is 391.", exact=True).wait_for()
+    page.page.locator(".line:not(.typing)").get_by_text("It is 391.", exact=True).wait_for()
     assert page.page.locator(".line.typing").count() == 0 and page.errors == []
 
 
@@ -260,7 +260,7 @@ def test_a_reply_that_outlasts_the_wait_is_stopped_and_its_message_is_offered_ag
     page.page.evaluate("() => window.waits.at(-1)()")
     note = page.page.locator(".unanswered + .notice")
     note.wait_for()
-    assert note.locator("p").inner_text() == page.page.evaluate("() => paI18n.words('chat').timeout")
+    assert note.locator(".out-about").inner_text() == page.page.evaluate("() => paI18n.words('chat').timeout")
     # Not stopped by the person: the words stay in the thread and out of the box.
     assert page.page.locator(".chat-input:visible").input_value() == ""
     (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
@@ -615,12 +615,12 @@ def test_a_running_command_is_said_by_what_it_does_and_its_time_counts_on_each_s
     clock.wait_for()
     # The sentence itself, with no "Running a command" before it.
     assert row.locator(".act-live-head").inner_text() == "Listing the files in Kim"
-    assert row.locator(".act-live-what").inner_text() == "· notes.txt"
+    assert row.locator(".act-live-print").inner_text() == "notes.txt"
     # Its words carry the light while the step is under way; its icon stands still.
     moves = "(n) => getComputedStyle(n).animationName"
     assert row.locator(".act-live-head").evaluate(moves) == "act-shine"
     assert page.page.locator(".line.typing .act-live-icon").evaluate(moves) == "none"
-    first = int(re.fullmatch(r"· (\d+)s", clock.inner_text()).group(1))
+    first = int(re.fullmatch(r"(\d+)s", clock.inner_text()).group(1))
     assert first >= 24
     # Counted on by the page itself: the same words change with no new answer from the service, which draws
     # them afresh every three seconds.
@@ -649,7 +649,9 @@ def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_no
     box.press("Enter")
     page.page.get_by_text("It is 391.", exact=True).wait_for()
     fold = page.page.locator(".chat-messages details.think")
-    assert fold.locator(".think-said").inner_text() == "Thought process"
+    # Its time is said from a second on, which a slow computer takes.
+    said = re.compile(r"Thought (process|for \d+s)")
+    assert said.fullmatch(fold.locator(".think-said").inner_text())
     thought = fold.locator(".think-text")
     assert not thought.is_visible()
     fold.locator("summary").click()
@@ -665,7 +667,7 @@ def test_the_models_reasoning_is_kept_folded_above_its_reply_and_a_reply_with_no
     assert page.page.locator(".chat-messages details.think").count() == 1
     # Kept with the chat: there again when the page is opened anew.
     page.reload()
-    page.page.locator(".chat-messages details.think .think-said", has_text="Thought process").wait_for()
+    page.page.locator(".chat-messages details.think .think-said", has_text=said).wait_for()
     assert page.errors == []
 
 
@@ -699,7 +701,7 @@ def test_reasoning_shows_as_one_line_while_it_is_written_then_says_the_time_it_t
     }"""
     was = live.locator("summary").evaluate(place)
     gate.set()
-    page.page.get_by_text("It is 391.", exact=True).wait_for()
+    page.page.locator(".line:not(.typing)").get_by_text("It is 391.", exact=True).wait_for()
     assert page.page.locator(".line.typing").count() == 0
     fold = page.page.locator(".chat-messages details.think:not([open])")
     assert re.fullmatch(r"Thought for \d+s", fold.locator(".think-said").inner_text())
@@ -766,18 +768,18 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
                                   "reason": "stand-in"})), purpose="reviewer")
     model.script(call("use_tool", server="notes", tool="write_file", arguments={"path": "a.txt"}), say("Saved a.txt."))
     page.type("Save a.txt")
-    reply = page.page.locator(".chat-messages .line[data-ask] .ask-replies button")
+    reply = page.page.locator(".askbody .ask-buttons button")
     reply.wait_for()
     label = reply.inner_text()
     assert "write_file" in label and reply.is_enabled() and reply.get_attribute("title")
     assert _mode(app) == "auto"
     reply.focus()
-    assert page.page.evaluate("document.activeElement.closest('.ask-replies') !== null")
+    assert page.page.evaluate("document.activeElement.closest('.askbody') !== null")
     reply.click()
     page.page.get_by_text("Saved a.txt.").wait_for()
     # The press is their message in the chat, the reply is gone, and the rule is kept.
     assert page.page.locator(".chat-messages .me").get_by_text(label, exact=True).count() == 1
-    assert page.page.locator(".ask-replies").count() == 0
+    assert page.page.locator(".askbody button").count() == 0
     assert _mode(app) == "always"
     # The next call of that tool runs with no question: the reviewer reads it for its cost alone and finds none.
     model.script(text(json.dumps({"does": "write a file", "costly": "", "kind_asked": True, "target_named": True,

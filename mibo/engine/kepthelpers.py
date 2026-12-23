@@ -24,6 +24,8 @@ MOST = 20
 # [own choice] The longest name, and the longest standing instructions (a page or so).
 NAME_MAX = 40
 TASK_MAX = 2000
+# The colours an agent's mark comes in: --pa-tint0 to 5 and --pa-tone0 to 5 of tokens.css.
+TONES = 6
 # [own choice] The words of a kept helper's task the list shows.
 TASK_SHOWN = 160
 
@@ -49,9 +51,10 @@ def _path(runtime: Path) -> Path:
 
 
 def load(runtime: Path) -> dict:
-    """{"kept": [{"id", "name", "task", "reads_only", "asked", "at", "used"}]}. `asked` is the person's message of the
-    turn it was kept in, "" for one made on the page. A helper kept before helpers had ids is given one from when it
-    was kept and its name, the same at every read until a save keeps it."""
+    """{"kept": [{"id", "name", "task", "reads_only", "asked", "at", "used", "tone"}]}. `asked` is the person's message
+    of the turn it was kept in, "" for one made on the page. A helper kept before helpers had ids or colours is given
+    an id from when it was kept and its name, and the colour of its place in the sidebar, the same at every read until
+    a save keeps them."""
     try:
         data = json.loads(read_text_waiting(_path(runtime)))
     except (FileNotFoundError, ValueError):
@@ -60,7 +63,19 @@ def load(runtime: Path) -> dict:
     kept = [h for h in data.get("kept") or [] if isinstance(h, dict) and h.get("name")]
     for helper in kept:
         helper.setdefault("id", hashlib.sha256(f"{helper.get('at')}:{helper['name']}".encode()).hexdigest()[:16])
+    for place, helper in enumerate(sorted(kept, key=made_at)):
+        helper.setdefault("tone", place % TONES)
     return {"kept": kept}
+
+
+def made_at(helper: dict) -> float:
+    return float(helper.get("at") or 0)
+
+
+def next_tone(kept: list[dict]) -> int:
+    """The colour the next helper takes: the one used least, the lowest number first."""
+    used_by = [helper["tone"] for helper in kept]
+    return min(range(TONES), key=used_by.count)
 
 
 def _save(runtime: Path, data: dict) -> None:
@@ -122,7 +137,7 @@ def make(runtime: Path, name: str, task: str, reads_only: bool, now: float) -> d
         raise ValueError("agent_too_many")
     name, task = _written(data, name, task)
     helper = {"id": secrets.token_hex(8), "name": name, "task": task, "reads_only": reads_only is True, "asked": "",
-              "at": now, "used": now}
+              "at": now, "used": now, "tone": next_tone(data["kept"])}
     _save(runtime, {**data, "kept": [*data["kept"], helper]})
     return helper
 
@@ -241,13 +256,14 @@ async def use(agent, args: dict, lookups) -> str:
     if yes is not True:
         vars(lookups.parent or lookups)[DECLINED] = True
         return "(not kept: they said no)"
-    # Kept again under its name, it keeps its id and its place, and with them its chat in the sidebar (agentchats.py).
+    # Kept again under its name, it keeps its id, place and colour, and with them its chat in the sidebar (agentchats.py).
     old = next((h for h in data["kept"] if _key(h["name"]) == _key(name)), None)
     if not same(old, before):
         return "(not kept: that agent changed while they were asked; nothing was kept)"
     kept = [h for h in data["kept"] if h is not old]
     kept.append({"id": old["id"] if old else secrets.token_hex(8), "name": name, "task": task,
-                 "reads_only": reads, "asked": asked, "at": old["at"] if old else now, "used": now})
+                 "reads_only": reads, "asked": asked, "at": old["at"] if old else now, "used": now,
+                 "tone": old["tone"] if old else next_tone(kept)})
     kept.sort(key=lambda h: -float(h.get("used") or 0))
     _save(runtime, {**data, "kept": kept[:MOST]})
     return f"(kept: the helper \"{name}\"; start it with subagent and this name)"

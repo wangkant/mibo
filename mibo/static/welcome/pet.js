@@ -34,8 +34,8 @@ const BOX = [160, 190];
 // Room round the figure's box in its window, at the sides and above, so that
 // nothing it does (a hop, arms up, a lean while carried, what it holds) is
 // cut at the window's edge; the window takes the pointer there only while it
-// moves (room). The figure's 200 by 214 is at the window's bottom; 64 more above it hold
-// its dial and the line of what it is doing (PET_SIZE in window/pet.py, petdial.js, petline.js).
+// moves (room). The figure's 200 by 214 is at the window's bottom; 112 more above it hold
+// its dial, over a figure standing on its line too (PET_SIZE in window/pet.py, petdial.js, petline.js).
 const PAD = [20, 24];
 
 const between = (low, high) => low + Math.random() * (high - low);
@@ -134,6 +134,49 @@ const poseCss = ([x = 0, y = 0, turn = 0, wide = 1, tall = wide] = [], k = 1) =>
 const OUT = "cubic-bezier(0.2, 0.7, 0.3, 1)";
 const IN = "cubic-bezier(0.55, 0, 0.85, 0.45)";
 const SOFT = "cubic-bezier(0.45, 0, 0.25, 1)";
+// ---- what it stands on: a surface under its feet (card.js, petline.js) lifts it by `lift` CSS px, its soles on the
+// surface's top edge. Where the screen had room below the ground it stood on, the window's bottom went down by
+// `fall` of them (window/petmoves.py), so that much of the lift only keeps the figure where it was.
+const STEP_UP_MS = 220;
+const STEP_DOWN_MS = 160;
+const APPEAR_MS = 120;
+let lift = 0;
+let fall = 0;
+// In whole px, or a painted figure would be drawn between two.
+const needOf = (surface) =>
+  Math.floor(surface.offsetHeight + parseFloat(getComputedStyle(surface).bottom) - PAD[1] - BOX[1] + (rig?.soles ?? BOX[1]));
+// How high the figure is drawn at this moment, a move under way included.
+const raised = () => -parseFloat(getComputedStyle(pet).translate.split(" ")[1] || 0);
+// The figure `at` px up at once, and `surface`, which it needs `need` px for, with its top edge at the soles.
+function hold(surface, need, at) {
+  for (const node of [pet, surface]) for (const motion of node?.getAnimations() || []) motion.cancel();
+  pet.style.translate = at ? `0 ${-at}px` : "";
+  if (surface) surface.style.translate = need === at ? "" : `0 ${need - at}px`;
+}
+// Both from where they are to `to` px up, together; true unless another move took over.
+async function stepTo(surface, need, to, ms) {
+  const from = raised();
+  hold(surface, need, to);
+  if (lift !== to) {
+    lift = to;
+    pet.dispatchEvent(new Event("lift"));
+  }
+  if (from === to || plain.matches) return true;
+  room(true);
+  const how = { duration: ms, easing: "ease-out" };
+  surface?.animate([{ translate: `0 ${need - from}px` }, { translate: `0 ${need - to}px` }], how);
+  const over = await pet.animate([{ translate: `0 ${-from}px` }, { translate: `0 ${-to}px` }], how).finished.then(() => true, () => false);
+  if (over && !scene && !carry) room(false);
+  return over;
+}
+// Off the ground, or out of sight: down at once.
+function stepOff() {
+  hold(null, 0, 0);
+  lift = fall = 0;
+}
+// A surface that comes where the figure need not move fades in.
+const appear = (surface) => plain.matches || surface.animate([{ opacity: 0 }, { opacity: 1 }], { duration: APPEAR_MS });
+
 // The parts whose swing may differ a little from one time to the next; the
 // arms, feet and what they hold keep to their poses.
 const LOOSE = new Set(["body", "antenna", "tip", "earL", "earR", "visor"]);

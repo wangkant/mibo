@@ -1,8 +1,8 @@
 """The agents in the sidebar (sideagents.js, panels/agents.py): under the character's card a row for each agent of
-theirs and a button that makes one in a small form on the page, which refuses an empty name, a name already taken
-and empty instructions in the app's own words; pressing a row opens the agent's own chat, whose turns carry its
-instructions; its menu renames it, edits its instructions and deletes it after one question, its chat with it. A
-helper the model kept on their yes is listed the same way."""
+theirs, its mark in a colour that stays its own, and a button that makes one in a dialog, which refuses an empty name, a
+name already taken and empty instructions in the app's own words; pressing a row opens the agent's own chat, whose turns
+carry its instructions; its menu renames it in place, edits its instructions and deletes it after one question, its chat
+with it. A helper the model kept on their yes is listed the same way."""
 from __future__ import annotations
 
 import json
@@ -43,8 +43,8 @@ def _kept(app) -> list[dict]:
 
 
 def _refused(page, code: str, lang: str = "en") -> None:
-    """The form says the app's refusal `code`, on its own line."""
-    error = page.page.locator("#agent-form .agent-error")
+    """The form says the app's refusal `code`, on one line alone."""
+    error = page.page.locator("#agent-form .agent-error:not(:empty)")
     error.wait_for()
     assert error.text_content() == i18n.t(f"agents.errors.{code}", lang)
 
@@ -59,15 +59,18 @@ def test_a_long_agent_name_leaves_its_state_visible_when_the_menu_appears(app, b
     for state in ("queued", "running", "finished", "failed"):
         app.workspace.agent_runs[ident] = state
         page.page.evaluate("window.paChats()")
-        label = page.page.locator(f'.side-agent[data-run="{state}"] .side-agent-state')
+        label = page.page.locator(f'.side-agent[data-run="{state}"] .side-state')
         label.wait_for()
         assert label.inner_text() == i18n.t(f"agents.{state}", "de")
         assert row.locator(".side-chat-title").text_content() == name
         assert label.evaluate("""node => {
           const menu = node.closest("li").querySelector(".side-chat-more");
-          return node.scrollWidth <= node.clientWidth &&
+          return node.clientWidth && node.scrollWidth <= node.clientWidth &&
             node.getBoundingClientRect().right <= menu.getBoundingClientRect().left;
         }""")
+    # A step longer than the row is cut short on its one line.
+    assert label.evaluate("""(node) => { const high = node.offsetHeight; node.textContent = "Reading ".repeat(60);
+      return node.scrollWidth > node.clientWidth && node.offsetHeight === high; }""")
     assert page.errors == []
 
 
@@ -97,7 +100,7 @@ def test_the_menu_stops_only_the_assignment_it_opened_on(app, browser, monkeypat
     button.click()
     page.page.locator('.side-agent[data-run="stopped"]').wait_for()
     assert seen == [(ident, "first")]
-    assert row.locator(".side-agent-state").inner_text() == i18n.t("chat.stopped", "zh")
+    assert row.locator(".side-state").inner_text() == i18n.t("chat.stopped", "zh")
     row.hover()
     row.locator(".side-chat-more").click()
     assert button.is_hidden() and page.errors == []
@@ -119,15 +122,16 @@ def test_the_new_agent_button_opens_a_form_that_refuses_what_the_app_refuses_and
     _refused(page, "agent_name_required", "zh")
     assert p.locator("#agent-name").get_attribute("aria-invalid") == "true"
     # The refusal is read out with the field it is about, and with no other.
-    about = "(id) => document.getElementById(document.getElementById(id).getAttribute('aria-describedby'))?.textContent"
-    assert p.evaluate(about, "agent-name") == i18n.t("agents.errors.agent_name_required", "zh")
-    assert p.evaluate(about, "agent-task") is None
+    about = """(id) => document.getElementById(id).getAttribute("aria-describedby").split(" ").filter(Boolean)
+      .map((one) => document.getElementById(one).textContent)"""
+    assert p.evaluate(about, "agent-name") == [i18n.t("agents.errors.agent_name_required", "zh")]
+    assert p.evaluate(about, "agent-task") == [i18n.t("agents.instructionsHint", "zh")]
     assert form.get_by_role("switch").count() == 1
     # Taken, its case and spacing aside.
     p.locator("#agent-name").fill(" 查机票 ")
     p.locator("#agent-task").fill("Draft the weekly report.")
     form.locator("button[type=submit]").click()
-    form.locator(".agent-error").filter(has_text="同名").wait_for()
+    form.locator(".agent-error", has_text="同名").wait_for()
     _refused(page, "agent_name_taken", "zh")
     p.locator("#agent-name").fill("周报助手")
     p.locator("#agent-task").fill("  ")
@@ -144,8 +148,12 @@ def test_the_new_agent_button_opens_a_form_that_refuses_what_the_app_refuses_and
     assert made["task"] == "Draft the weekly report from my notes.\nKeep it under a page." and not made["reads_only"]
     p.locator(".side-agent.active .side-chat-title").filter(has_text="周报助手").wait_for()
     assert p.locator(".side-agent .side-chat-title").all_text_contents() == ["查机票", "周报助手"]
-    assert p.locator("#page-title .titlebar-title span").text_content() == "周报助手"
+    # Its empty chat says its name once: the title bar waits for the first message.
+    assert p.locator("#page-title .titlebar-title").is_hidden()
+    assert p.locator(".chat-agent:visible .chat-hello .agent-mark").text_content() == "周"
     assert p.locator(".chat-agent:visible .chat-hello h1").text_content() == "周报助手"
+    # Chinese puts no space before a Chinese name.
+    p.locator(".chat-agent:visible .chat-input[placeholder='发送消息给周报助手…']").wait_for()
     assert p.locator(".chat-agent:visible .chat-hello p").text_content() == made["task"]
     assert page.missing_words("zh") == [] and page.errors == [] and page.refused == []
 
@@ -171,43 +179,206 @@ def test_a_row_opens_the_agents_own_chat_whose_message_reaches_the_model_with_it
     (opened,) = listed["agents"]
     assert opened["chat"] and listed["chats"] == []
     assert p.locator(".chat-agent:visible .ai-name").first.text_content() == "Flight finder"
+    assert p.locator(".chat-agent:visible .ai .agent-mark").text_content() == "F"
+    assert p.locator("#page-title .titlebar-title").inner_text() == "F\nFlight finder"
     p.locator("#side-main").click()
     p.locator("#side-main[aria-current='page']").wait_for()
     assert p.locator(".chat-main .chat-messages").get_by_text("Beijing to Shanghai on Friday").count() == 0
     assert page.errors == []
 
 
-def test_its_menu_renames_it_and_edits_its_instructions_in_the_form(app, browser):
+def _chosen(page, row, entry: str) -> None:
+    """An entry of the row's menu pressed."""
+    row.hover()
+    row.locator(".side-chat-more").click()
+    page.page.locator(entry).click()
+
+
+def test_its_menu_renames_it_in_its_row_where_a_refusal_stays_until_it_is_mended_or_left(app, browser):
     _make(app, "Flight finder")
     _make(app, "Weekly report", "Draft the weekly report.")
     page = _page(browser, app)
+    page.in_front()
     p = page.page
     first = p.locator(".side-agent").first
-    first.hover()
-    first.locator(".side-chat-more").click()
-    p.locator("#agent-rename").click()
+    colour = first.locator(".agent-mark").first.get_attribute("data-tone")
+    place = "(row) => row.querySelector('.rename .agent-mark, .side-chat-open .agent-mark').getBoundingClientRect().top"
+    stood = first.evaluate(place)
+
+    _chosen(page, first, "#agent-rename")
+    field = first.locator(".rename-input")
+    assert field.input_value() == "Flight finder" and first.locator(".rename .agent-mark").inner_text() == "F"
+    field.fill("weekly REPORT")
+    field.press("Enter")
+    said = first.locator(".rename-error:not(:empty)")
+    said.wait_for()
+    assert said.inner_text() == i18n.t("agents.errors.agent_name_taken", "en")
+    assert field.get_attribute("aria-invalid") == "true" and field.evaluate("(node) => node === document.activeElement")
+    assert first.evaluate(place) == stood, "the mark stays where it was"
+    # Left as refused, the old name is back; Escape puts it back too.
+    p.locator("#side-main").click()
+    field.wait_for(state="detached")
+    _chosen(page, first, "#agent-rename")
+    field.fill("Nothing")
+    field.press("Escape")
+    assert field.count() == 0 and first.locator(".side-chat-title").inner_text() == "Flight finder"
+    assert first.locator(".side-chat-open").evaluate("(node) => node === document.activeElement")
+    assert [h["name"] for h in _kept(app)] == ["Flight finder", "Weekly report"]
+
+    _chosen(page, first, "#agent-rename")
+    field.fill("Cheap flights")
+    p.locator("#side-main").click()
+    p.locator(".side-agent .side-chat-title", has_text="Cheap flights").wait_for()
+    assert first.locator(".agent-mark").text_content() == "C"
+    assert first.locator(".agent-mark").get_attribute("data-tone") == colour, "a new name keeps the colour"
+    # The sidebar folded meanwhile has no room for the field: the name is kept as written.
+    _chosen(page, first, "#agent-rename")
+    field.fill("Flights")
+    p.set_viewport_size({"width": 900, "height": 700})
+    field.wait_for(state="detached")
+    until(lambda: _kept(app)[0]["name"] == "Flights", 30, 0.02, "the name kept")
+    assert page.errors == []
+
+
+def test_the_name_in_the_title_bar_renames_the_agent_there(app, browser):
+    chat = app.post("/api/agents/chat", {"id": _make(app, "Flight finder")}).json()["chat"]["id"]
+    _make(app, "Weekly report")
+    app.model.script(say("Three flights."))
+    app.post("/api/chat", {"text": "Friday", "chat": chat, "attachments": []})
+    page = _page(browser, app)
+    p = page.page
+    p.locator(".side-agent .side-chat-open").first.click()
+    p.locator(".titlebar-title:visible").click()
+    field = p.locator("#page-title .rename-input")
+    field.fill("Weekly report")
+    field.press("Enter")
+    said = p.locator("#page-title .rename-error:not(:empty)")
+    said.wait_for()
+    # Whole under the field, in the smallest window too.
+    whole = """(node) => { const at = node.getBoundingClientRect();
+      return at.top >= document.querySelector("#page-title .rename-input").getBoundingClientRect().bottom && at.right <= innerWidth &&
+        [[at.left + 4, at.top + 4], [at.right - 4, at.bottom - 4]].every(([x, y]) => node.contains(document.elementFromPoint(x, y))); }"""
+    for width, height in ((1200, 820), (400, 560), (1200, 820)):
+        p.set_viewport_size({"width": width, "height": height})
+        # The sidebar folds a moment after the window has its new size.
+        p.wait_for_function("([wide, side]) => innerWidth === wide && document.querySelector('.stage').getBoundingClientRect().left === side",
+                            arg=[width, 264 if width > 1000 else 0])
+        assert said.evaluate(whole), width
+        assert field.bounding_box()["width"] >= 120, width
+    field.fill("Cheap flights")
+    field.press("Enter")
+    p.locator(".titlebar-title .titlebar-name", has_text="Cheap flights").wait_for()
+    # Said again where the chat names it.
+    p.locator(".ai-name", has_text="Cheap flights").wait_for()
+    assert p.locator(".ai .agent-mark").text_content() == "C"
+    # A window as small as it gets still says whose chat it is, between the sidebar's button and the window's.
+    p.set_viewport_size({"width": 400, "height": 560})
+    p.wait_for_function("() => document.querySelector('.stage').getBoundingClientRect().left === 0")
+    at, words = p.locator(".titlebar-title").bounding_box(), p.locator(".titlebar-name").bounding_box()
+    assert at["x"] >= 52 and at["x"] + at["width"] <= 400 - 138 and words["width"] > 60
+    assert page.errors == []
+
+
+def test_its_menu_edits_its_instructions_in_the_dialog(app, browser):
+    _make(app, "Flight finder")
+    page = _page(browser, app)
+    page.in_front()
+    p = page.page
+    row = p.locator(".side-agent")
+    _chosen(page, row, "#agent-edit")
     form = p.locator("#agent-form")
     form.wait_for()
-    assert p.locator("#agent-task").is_hidden() and p.locator("#agent-name").input_value() == "Flight finder"
-    p.locator("#agent-name").fill("weekly REPORT")
-    form.locator("button[type=submit]").click()
-    _refused(page, "agent_name_taken")
-    p.locator("#agent-name").fill("Cheap flights")
-    form.locator("button[type=submit]").click()
-    form.wait_for(state="hidden")
-    p.locator(".side-agent .side-chat-title").filter(has_text="Cheap flights").wait_for()
-
-    first.hover()
-    first.locator(".side-chat-more").click()
-    p.locator("#agent-edit").click()
-    form.wait_for()
     assert p.locator("#agent-name").is_hidden() and p.locator("#agent-task").input_value() == FLIGHTS
+    assert form.locator(".agent-who").inner_text() == "F\nFlight finder"
+    # Put away with nothing changed: the keyboard is back where it was opened from.
+    p.keyboard.press("Escape")
+    form.wait_for(state="hidden")
+    assert row.locator(".side-chat-more").evaluate("(node) => node === document.activeElement")
+    _chosen(page, row, "#agent-edit")
     p.locator("#agent-task").fill("Look up flights and list the cheapest one.")
+    # A press on the page behind loses nothing that was written.
+    p.mouse.click(4, 400)
+    assert form.is_visible()
     p.locator(".agent-switch").click()
     form.locator("button[type=submit]").click()
     form.wait_for(state="hidden")
-    (edited,) = [h for h in _kept(app) if h["name"] == "Cheap flights"]
-    assert (edited["task"], edited["reads_only"]) == ("Look up flights and list the cheapest one.", True)
+    (edited,) = _kept(app)
+    assert (edited["name"], edited["task"], edited["reads_only"]) == (
+        "Flight finder", "Look up flights and list the cheapest one.", True)
+    _chosen(page, row, "#agent-edit")
+    p.mouse.click(4, 400)
+    form.wait_for(state="hidden")
+    assert page.errors == []
+
+
+def test_each_agent_has_a_colour_of_its_own_that_the_dialog_shows_before_it_is_made(app, browser):
+    for name in ("Flight finder", "Weekly report", "Reviewer"):
+        _make(app, name)
+    page = _page(browser, app)
+    p = page.page
+    marks = p.locator(".side-agent .side-chat-open .agent-mark")
+    assert marks.evaluate_all("(nodes) => nodes.map((one) => one.dataset.tone)") == ["0", "1", "2"]
+    fills = marks.evaluate_all("(nodes) => nodes.map((one) => getComputedStyle(one).backgroundColor)")
+    assert len(set(fills)) == 3
+    # The colour of one deleted is the next one's.
+    app.post("/api/agents/delete", {"id": _kept(app)[1]["id"]}, own_page=True)
+    p.evaluate("window.paChats()")
+    marks.nth(2).wait_for(state="detached")
+    p.locator("#side-agent-new").click()
+    mine = p.locator("#agent-form .agent-mark[data-tone='1']")
+    mine.wait_for()
+    assert mine.text_content() == "" and mine.locator("svg").count() == 1
+    p.locator("#agent-name").fill("news")
+    assert mine.text_content() == "N"
+    p.locator("#agent-task").fill("Collect the news.")
+    p.locator("#agent-form button[type=submit]").click()
+    p.locator(".side-agent.active .agent-mark[data-tone='1']").wait_for()
+    assert page.errors == []
+
+
+def test_what_an_agent_is_for_is_said_until_there_is_one(app, browser):
+    page = _page(browser, app, lang="de")
+    p = page.page
+    about = p.locator(".side-agents-about")
+    assert about.inner_text() == i18n.t("agents.about", "de") and about.is_visible()
+    _make(app, "Flugsuche")
+    p.evaluate("window.paChats()")
+    p.locator(".side-agent").wait_for()
+    assert about.is_hidden() and page.errors == []
+
+
+def test_a_result_is_marked_until_its_chat_is_opened_and_again_when_the_agent_runs_again(app, browser):
+    ident = _make(app, "Reviewer")
+    app.post("/api/agents/chat", {"id": ident})
+    app.workspace.agent_runs[ident] = "finished"
+    page = _page(browser, app)
+    p = page.page
+    row = p.locator(".side-agent")
+    badge = row.locator(".run-badge")
+    # A shape for each state, not a colour alone; the row is as high at rest.
+    high = row.evaluate("(node) => node.offsetHeight")
+    shapes = {}
+    for state in ("finished", "failed", "stopped", "queued", "running"):
+        app.workspace.agent_runs[ident] = state
+        p.evaluate("window.paChats()")
+        p.locator(f".side-agent[data-run='{state}'] .run-badge[data-run='{state}'] svg").wait_for()
+        shapes[state] = badge.inner_html()
+        assert row.evaluate("(node) => node.offsetHeight") == high
+    assert len(set(shapes.values())) == 5
+    app.workspace.agent_runs[ident] = "finished"
+    p.evaluate("window.paChats()")
+    p.locator(".side-agent[data-run='finished']").wait_for()
+    row.locator(".side-chat-open").click()
+    p.locator(".side-agent.active:not([data-run])").wait_for()
+    assert badge.is_hidden() and row.locator(".side-state").text_content() == ""
+    p.locator("#side-main").click()
+    p.evaluate("window.paChats()")
+    page.settle()
+    assert row.get_attribute("data-run") is None, "seen, it stays at rest"
+    for state in ("running", "failed"):
+        app.workspace.agent_runs[ident] = state
+        p.evaluate("window.paChats()")
+        p.locator(f".side-agent[data-run='{state}']").wait_for()
     assert page.errors == []
 
 
@@ -228,10 +399,12 @@ def test_deleting_an_agent_asks_once_and_takes_its_chat_with_it(app, browser):
         assert p.locator(".confirm-title").text_content() == i18n.t("agents.deleteAsk", "en")
         assert p.get_by_role("dialog", name=i18n.t("agents.deleteAsk", "en"), exact=True).count() == 1
 
+    page.in_front()
     ask()
     p.locator(".confirm-btn:not(.confirm-ok)").click()
     p.locator("dialog.confirm").wait_for(state="detached")
     assert len(_kept(app)) == 1
+    assert row.locator(".side-chat-more").evaluate("(node) => node === document.activeElement"), "a no gives the keyboard back"
     ask()
     p.locator(".confirm-ok").click()
     row.wait_for(state="detached")
@@ -239,6 +412,29 @@ def test_deleting_an_agent_asks_once_and_takes_its_chat_with_it(app, browser):
     assert app.get(f"/api/chat/history?chat={chat}").json() == {"error": "invalid_chat"}
     p.locator("#side-main[aria-current='page']").wait_for()
     assert page.errors == []
+
+
+def test_after_a_delete_the_keyboard_is_on_the_row_beside(app, browser):
+    names = ["Flight finder", "Reviewer", "Weekly report"]
+    for name in names:
+        _make(app, name)
+    page = _page(browser, app)
+    page.in_front()
+    p = page.page
+    for name, beside in (("Reviewer", "Weekly report"), ("Weekly report", "Flight finder"), ("Flight finder", "Mibo")):
+        row = p.locator(".side-agent", has_text=name)
+        _chosen(page, row, "#agent-delete")
+        ask = p.locator("dialog.confirm")
+        ask.wait_for()
+        # Its own margin is not the page behind it.
+        at = ask.bounding_box()
+        p.mouse.click(at["x"] + 6, at["y"] + at["height"] / 2)
+        assert ask.is_visible()
+        p.locator(".confirm-ok").click()
+        row.wait_for(state="detached")
+        p.wait_for_function("(name) => document.activeElement.matches('.side-chat-open, #side-main') && document.activeElement.innerText.includes(name)",
+                            arg=beside)
+    assert _kept(app) == [] and page.errors == []
 
 
 def test_a_helper_the_model_kept_before_helpers_had_ids_is_listed_and_opens_its_chat(app, browser):
@@ -279,7 +475,7 @@ def test_a_question_waiting_in_another_chat_is_said_on_its_row_which_opens_it(ap
         page.settle(quiet_ms=50)
         if row.count():
             break
-    state = row.locator(".side-agent-state")
+    state = row.locator(".side-state")
     assert state.inner_text() == i18n.t("petline.asked", "en") and state.get_attribute("aria-live") == "polite"
     row.locator(".side-chat-open").click()
     p.locator(".chat-messages:visible .line[data-ask]").wait_for()
@@ -309,9 +505,10 @@ def test_a_step_of_a_reply_is_said_under_its_own_chats_name_and_not_the_characte
     model.script(call("update_plan", steps=[{"step": "Pick a beach", "status": "in_progress"}]), held(gate, say("Done.")))
     page.type("Plan the weekend")
     try:
-        row = p.locator(".side-chat[data-run='running'] .side-agent-state")
-        row.wait_for()
-        assert row.inner_text() == p.locator(".chat:visible .line.typing .act-live-head").inner_text()
+        row = p.locator(".side-chat[data-run='running'] .side-state")
+        step = p.locator(".chat:visible .line.typing .act-live-head")
+        step.wait_for()
+        assert row.inner_text() == step.inner_text()
         # It changes with every step: seen, and not read out each time.
         assert row.get_attribute("aria-live") == "off" and p.locator("#side-main-sub").inner_text() == before
     finally:
@@ -349,10 +546,10 @@ def test_an_agent_that_never_had_its_turn_before_the_app_closed_is_told_on_its_r
         page = _page(browser, again)
         p = page.page
         row = p.locator(".side-agent[data-run='failed']")
-        assert row.locator(".side-agent-state").inner_text() == i18n.t("agents.failed", "en")
+        assert row.locator(".side-state").inner_text() == i18n.t("agents.failed", "en")
         row.locator(".side-chat-open").click()
-        assert p.locator(".chat:visible .me").inner_text().startswith("Review item A.")
-        assert p.locator(".chat:visible .notice p").inner_text() == i18n.t("chat.interrupted", "en")
+        assert p.locator(".chat:visible .me .bubble").inner_text() == "Review item A."
+        assert p.locator(".chat:visible .notice .out-about").inner_text() == i18n.t("chat.interrupted", "en")
         again.model.script(say("The evidence holds."))
         p.get_by_role("button", name=i18n.t("chat.retry", "en"), exact=True).click()
         p.get_by_text("The evidence holds.").wait_for()

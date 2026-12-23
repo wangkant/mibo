@@ -106,9 +106,6 @@ COPIES: dict[str, dict[str, list[str]]] = {
     "petbox.js": {
         "text": ["hostOf"],
     },
-    "petline.js": {
-        "icon": ["<<svg>"],
-    },
     "petmodel.js": {
         "net": ["<X-Mibo-Setup-Token>"],
     },

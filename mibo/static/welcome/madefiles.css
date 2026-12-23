@@ -1,56 +1,5 @@
-/* What a reply's turn made or changed (madefiles.js): a card for each file under the reply, and what the panel beside
-   the chat shows of one (replypanel.css holds the panel). The card is Claude.ai's for a file or an artifact under a
-   message: across the reply's width, an icon on the left, the name and under it the type and size. */
-.made-files {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s2);
-  margin-top: var(--pa-s3);
-}
-.made-card {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s3);
-  width: 100%;
-  min-height: 64px;
-  padding: 9px 16px;
-  border-radius: var(--pa-r-lg);
-  color: var(--pa-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.made-card-icon {
-  display: grid;
-  flex: none;
-  color: var(--pa-accent);
-}
-.made-card-icon .i {
-  width: 22px;
-  height: 22px;
-}
-.made-card-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.made-card-name {
-  overflow: hidden;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.made-card-about {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-}
+/* What the panel beside the chat shows of a file a reply made or changed (madefiles.js, replypanel.css holds the panel);
+   under the reply it is a row (chat.css .out). */
 
 /* ---- In the panel: the file's text, its picture, or a line saying it cannot be shown, and the presses' words. */
 .made-text {

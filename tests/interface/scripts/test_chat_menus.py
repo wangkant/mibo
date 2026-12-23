@@ -7,12 +7,15 @@ import sys
 import pytest
 from harness.page import measured
 
+from mibo.text import i18n
+
 pytestmark = pytest.mark.browser
 
 # A page short enough that the composer's menus cannot open above their button (kit.js placeAbove).
 SHORT = 400
-# What placeAbove set on the button's menu (left, max-height, bottom), whether the menu is too tall for the room above
-# its button, and what the button's, the chat's and the menu's own geometry as they stand ask for beside it.
+# What placeAbove set on the button's menu (left, max-height, bottom), whether the menu fits neither under its button in
+# an empty chat nor above it, and what the button's, the chat's and the menu's own geometry as they stand ask for
+# beside it.
 PLACED = """(button) => {
   const wrap = button.parentElement;
   const menu = wrap.querySelector(".side-menu");
@@ -21,8 +24,10 @@ PLACED = """(button) => {
   const tall = menu.scrollHeight;
   const room = view.height - 24;
   const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
+  const under = Boolean(wrap.closest(".chat-empty")) && at.bottom + tall + 20 <= view.bottom;
   return {
-    beside: tall > at.top - view.top - 20,
+    beside: !under && tall > at.top - view.top - 20,
+    under, down: menu.classList.contains("down"),
     shown: [menu.style.left, menu.style.maxHeight, menu.style.bottom],
     want: [at.width + 8, room, wrap.getBoundingClientRect().bottom - bottom],
   };
@@ -41,10 +46,11 @@ def _chat(app, browser, height=820):
 
 
 def _placed(button) -> bool:
-    """The menu stands where placeAbove puts it for the geometry as it stands: above its button with nothing set
-    where it fits there, beside it otherwise; True when beside. The browser writes a style's length to a few
-    decimals, so each is compared to within a hundredth of a pixel."""
+    """The menu stands where placeAbove puts it for the geometry as it stands: under its button or above it with
+    nothing set where it fits there, beside it otherwise; True when beside. The browser writes a style's length to a
+    few decimals, so each is compared to within a hundredth of a pixel."""
     found = button.evaluate(PLACED)
+    assert found["down"] == found["under"], found
     if not found["beside"]:
         assert found["shown"] == ["", "", ""], found
         return False
@@ -153,7 +159,7 @@ def test_the_model_menu_stands_beside_its_button_where_the_chat_leaves_too_littl
         json={"current": "", "recent": recent, "models": listed, "free": [], "listed": True}))
     pill = p.locator(".mb-pill:visible")
     pill.click()
-    more = p.locator(".mb-menu:visible .mb-item.more.mb-plain")
+    more = p.locator(".mb-menu:visible .mb-more")
     more.wait_for()
     _placed(pill)
     # The models view places again as it is drawn, and again as the search narrows its list (paintList).
@@ -244,7 +250,7 @@ def test_home_and_end_go_to_the_ends_of_the_model_menu_and_stay_the_caret_s_in_i
     pill = p.locator(".mb-pill:visible")
     pill.focus()
     p.keyboard.press("ArrowDown")
-    more = p.locator(".mb-menu:visible .mb-item.more.mb-plain")
+    more = p.locator(".mb-menu:visible .mb-more")
     more.wait_for()
     count = p.locator(".mb-menu:visible .mb-item").count()
     walked = []
@@ -266,3 +272,75 @@ def test_home_and_end_go_to_the_ends_of_the_model_menu_and_stay_the_caret_s_in_i
     assert p.evaluate(FOCUSED, ".mb-list .mb-item") == len(listed) - 1
     p.keyboard.press("Home")
     assert p.evaluate("() => document.activeElement.matches('.mb-back')") and page.errors == []
+
+
+def test_in_an_empty_chat_a_menu_opens_under_its_button_where_there_is_room(app, browser):
+    page = _chat(app, browser, height=1000)
+    p = page.page
+    for button, menu in ((".chat-attach:visible", ".plus-menu:visible"), (".mb-pill:visible", ".mb-menu:visible")):
+        p.locator(button).click()
+        p.locator(menu).wait_for()
+        page.settle()
+        assert _placed(p.locator(button)) is False
+        above, below = p.locator(button).bounding_box(), p.locator(menu).bounding_box()
+        assert below["y"] >= above["y"] + above["height"] and below["height"] > 100, "the greeting stays in view"
+        p.keyboard.press("Escape")
+    assert page.errors == []
+
+
+def test_an_entry_chosen_gives_the_keyboard_back_to_the_button_of_its_menu(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    page.in_front()
+    words = p.evaluate("() => paI18n.words('plus')")
+    p.route("**/api/modelbar/models", lambda route: route.fulfill(
+        json={"current": "", "recent": ["vendor/reef-1"], "models": [], "free": ["vendor/reef-1"], "listed": True}))
+    p.route("**/api/modelbar/model", lambda route: route.fulfill(status=400, json={"error": "model_not_found"}))
+    p.route("**/api/compose/recommend", lambda route: route.fulfill(json={"count": 0}))
+    held = "(cls) => document.activeElement.matches(cls)"
+    p.locator(".mb-pill:visible").click()
+    row = p.locator(".mb-menu:visible .mb-model")
+    assert row.locator(".mb-free").inner_text() == i18n.t("modelbar.free", "en")
+    row.click()
+    # What went wrong is read out, and there until it is closed.
+    said = p.locator(".chat-refused[role=alert]:visible .chat-refused-text")
+    said.wait_for()
+    assert said.inner_text() == i18n.t("modelbar.errors.model_not_found", "en") and p.evaluate(held, ".mb-pill")
+    p.locator(".chat-attach:visible").click()
+    p.locator(".plus-menu:visible .plus-item").get_by_text(words["find"], exact=True).click()
+    p.locator(".chat-hint.flash:visible", has_text=words["noFind"]).wait_for()
+    assert p.evaluate(held, ".chat-attach") and page.errors == []
+
+
+def test_the_months_limit_is_said_over_the_box_until_it_is_closed(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    page = browser.open(app)
+    p = page.page
+    limit = {"kind": "cost", "value": 10, "share": 0.83, "state": "near", "told": []}
+    p.route(re.compile(r"/api/usage(\?.*)?$"), lambda route: route.fulfill(json={**route.fetch().json(), "limit": limit}))
+    told = []
+    p.on("request", lambda request: told.append(request.post_data_json) if request.url.endswith("/api/usage/told") else None)
+    page.reload()
+    line = p.locator(".chat-banner[role=status]:visible")
+    line.wait_for()
+    assert line.locator(".chat-banner-text").inner_text() == i18n.t("modelbar.limitNear", "en", p=83)
+    page.settle()
+    assert told == [], "shown is not yet seen"
+    with p.expect_response("**/api/usage/told"):
+        line.locator(".chat-banner-close").click()
+    assert told == [{"what": "near"}] and p.locator(".chat-banner:visible").count() == 0
+    # Another chat does not say it again.
+    p.locator(".chat-attach:visible").click()
+    p.locator(".plus-menu:visible .plus-item").get_by_text(i18n.t("plus.private", "en"), exact=True).click()
+    p.locator(".chat-plain:visible .chat-input").wait_for()
+    page.settle()
+    assert p.locator(".chat-banner:visible").count() == 0
+    # The next line, at the limit, is one of its own.
+    limit.update(share=1.0, state="reached")
+    page.reload()
+    line.wait_for()
+    assert line.locator(".chat-banner-text").inner_text() == i18n.t("modelbar.limitReached", "en")
+    line.locator(".chat-banner-link").click()
+    p.locator(".setup-nav-item.active[data-part='model']").wait_for()
+    assert page.errors == []

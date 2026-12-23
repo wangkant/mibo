@@ -17,6 +17,7 @@ Windows-only"); on Linux and macOS the suite says so.
 """
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import subprocess
@@ -134,7 +135,6 @@ class AsPerson:
     """subprocess.Popen for desk_manners' programs: the command started as the runner's standard user, on this desktop."""
 
     def __init__(self, cmd: list[str], **_) -> None:
-        import ctypes
         from ctypes import wintypes
 
         class StartupInfo(ctypes.Structure):
@@ -165,7 +165,6 @@ class AsPerson:
 
 def on_screen(win32) -> list[str]:
     """The visible top windows: class, process and title, the foreground one first."""
-    import ctypes
     front = win32.top_of(win32.foreground())
     rows = []
     for h in [front] + [h for h in win32.top_windows() if h != front]:
@@ -231,11 +230,20 @@ def main() -> int:
     (suite.out / "box.json").write_text(json.dumps(result["box"], ensure_ascii=False, indent=1), encoding="utf-8")
     judge(suite, result)
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    marks = subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "window", "-p", "no:cacheprovider", MARKS_TEST],
-                           cwd=root, env={**os.environ, "CI": "true", "MIBO_SANDBOX": "1"}, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace")
-    suite.check(FEATURES[6], "they show, take nothing from the window and leave no trace", marks.returncode == 0,
-                (marks.stdout + marks.stderr)[-1200:])
+    # SPI_SETCLIENTAREAANIMATION: a hosted Windows Server has animations off, where the marks are an outline alone.
+    ctypes.windll.user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 0)
+    # Held up, the run says where each thread stands, and the suite goes on.
+    try:
+        marks = subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "window", "-p", "no:cacheprovider",
+                                "-o", "faulthandler_timeout=60", MARKS_TEST],
+                               cwd=root, env={**os.environ, "CI": "true", "MIBO_SANDBOX": "1"}, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, timeout=180)
+        said, code = marks.stdout, marks.returncode
+    except subprocess.TimeoutExpired as late:
+        said, code = late.stdout or b"", -1
+    said = said.decode("utf-8", "replace")
+    (suite.out / "marks.txt").write_text(said, encoding="utf-8")
+    suite.check(FEATURES[6], "they show, take nothing from the window and leave no trace", code == 0, said[-1200:])
     return suite.finish()
 
 

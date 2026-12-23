@@ -13,44 +13,54 @@
   const HOW = { installer: "installerText", macos: "macText", zip: "zipText", pip: "pipText", checkout: "checkoutText" };
 
   window.paSetup.part("about", (kit) => {
-    const { el, fill } = kit;
+    const { el, fill, ctx } = kit;
     const t = kit.words("setup_about");
     const l = kit.words("licences");
-    const ctx = kit.ctx;
     const node = kit.section("about");
-    const box = kit.card();
-    box.classList.add("setup-options");
-    const version = kit.optionRow(t.version, "", el("span", "setup-option-value"));
-    const up = buildUpdates();
+    const up = buildVersion();
+    const more = kit.card();
+    more.classList.add("setup-options");
     const licences = kit.optionRow(t.licences, t.licenceText);
     const notice = kit.link(t.licenceLink, "", true);
-    licences.words.append(notice, buildNotices());
-    box.append(kit.item("version", version.row), kit.item("updates", up.row), kit.item("licences", licences.row));
-    node.append(box);
+    licences.words.append(notice);
+    more.append(kit.item("licences", licences.row), buildNotices());
+    node.append(up.stage, more);
     let info = null;
     let checking = false;
     let starting = false;
     let timer = null;
 
-    function buildUpdates() {
-      const go = kit.button("setup-button-primary setup-button-sm", "", update);
-      const check = kit.button("setup-button-secondary setup-button-sm", t.check, checkNow);
-      const buttons = el("div", "setup-option-actions");
-      buttons.append(go, check);
-      const { row, about } = kit.optionRow(t.updateTitle, "", buttons);
-      row.hidden = true;
+    // The version with its state, the one thing to do about it at the right, and under them what a press does.
+    function buildVersion() {
+      const box = kit.item("updates", kit.stage("setup-stage-figure"));
+      const top = el("div", "setup-now");
+      const words = el("div", "setup-now-words");
+      const version = kit.item("version", el("p", "setup-now-name"));
+      // Drawn: the figures as they grow. Heard: the state alone, once each time it changes.
+      const state = el("p", "setup-option-text");
+      state.setAttribute("aria-hidden", "true");
+      const heard = el("p", "setup-heard");
+      heard.setAttribute("role", "status");
+      words.append(version, state, heard);
+      const go = kit.button("setup-button-primary", "", update);
+      const check = kit.button("setup-button-secondary", t.check, checkNow);
+      top.append(words, check, go);
       const meter = el("div", "setup-meter");
       meter.setAttribute("role", "progressbar");
       meter.setAttribute("aria-valuemin", "0");
       meter.setAttribute("aria-valuemax", "100");
+      meter.setAttribute("aria-label", t.updateTitle);
       const detail = el("p", "setup-option-text");
       const command = el("code", "setup-command");
       const keys = el("p", "setup-option-text", t.macKeys);
-      keys.hidden = true;
-      const notes = kit.link(t.notes, "", true);
       const error = kit.errorLine();
-      about.after(meter, detail, command, keys, notes, error);
-      return { row, about, meter, detail, command, keys, notes, go, check, error };
+      const links = el("div", "setup-links");
+      const notes = kit.link(t.notes, "", true);
+      links.append(notes);
+      // Until the state is read there is the version alone.
+      for (const one of [go, meter, detail, command, keys, links]) one.hidden = true;
+      box.append(ctx.body("setup-figure"), top, meter, detail, command, keys, error, links);
+      return { stage: box, top, version, state, heard, meter, detail, command, keys, notes, links, go, check, error };
     }
 
     // The licences of the software this copy carries, read the first time the fold opens. The text comes through
@@ -83,7 +93,8 @@
       const opened = job?.state === "opened";
       const found = info.update;
       const lines = [];
-      if (busy || opened)
+      if (checking) lines.push(t.checking);
+      else if (busy || opened)
         lines.push(fill(t[job.state], { v: job.version, done: megabytes(job.done), total: megabytes(job.total) }));
       else {
         const was = info.updated;
@@ -92,8 +103,9 @@
         else if (info.checkFailed) lines.push(t.unknown);
         else if (!was) lines.push(info.checked ? t.latest : t.never);
       }
-      up.about.textContent = lines.join(t.join);
-      up.about.hidden = false;
+      up.state.textContent = lines.join(t.join);
+      const said = job?.state === "downloading" ? fill(t.update, { v: job.version }) : up.state.textContent;
+      if (up.heard.textContent !== said) up.heard.textContent = said;
       // The bar while the file comes in.
       const share = job?.total ? Math.round((job.done / job.total) * 100) : 0;
       up.meter.hidden = job?.state !== "downloading";
@@ -119,8 +131,16 @@
       up.go.hidden = !(offer && OWN.has(info.how));
       if (found) kit.busy(up.go, starting, fill(info.how === "macos" ? t.download : t.update, { v: found.version }));
       kit.busy(up.check, checking, checking ? t.checking : t.check);
-      up.check.disabled = checking || busy;
-      up.row.hidden = false;
+      up.check.hidden = busy;
+      // Beside a newer version to be had, looking for one is a link under it.
+      const aside = !up.go.hidden;
+      const held = document.activeElement === up.check;
+      up.check.classList.toggle("setup-button-link", aside);
+      up.check.classList.toggle("setup-button-secondary", !aside);
+      if (aside && up.check.parentNode !== up.links) up.links.append(up.check);
+      else if (!aside && up.check.parentNode !== up.top) up.go.before(up.check);
+      if (held) up.check.focus();
+      up.links.hidden = up.notes.hidden && !aside;
     }
 
     function follow() {
@@ -133,9 +153,7 @@
         info = await ctx.api("runtime");
       } catch (error) {
         // Installing: the app has closed for the installer, and its window goes with it.
-        if (info?.job?.state === "installing") return;
-        up.row.hidden = false;
-        kit.failed(up.error, error, t);
+        if (info?.job?.state !== "installing") kit.failed(up.error, error, t);
         return;
       }
       render();
@@ -173,7 +191,7 @@
     }
 
     function show() {
-      version.row.lastChild.textContent = kit.state.version;
+      up.version.textContent = `Mibo ${kit.state.version}`;
       notice.href = NOTICE.replace("{v}", kit.state.version);
       up.error.hidden = true;
       load();

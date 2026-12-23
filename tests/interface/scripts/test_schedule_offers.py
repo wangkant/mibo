@@ -31,9 +31,9 @@ def test_an_offer_answered_before_reads_the_tasks_with_the_token_alone(app, brow
         window.paScheduleChat.decorate(window.__card, {schedule: [{id: "t1", state: "offer", title: "Tide walk",
             kind: "remind", rhythm: "Daily"}]}, () => false);
     }""")
-    page.page.wait_for_function("() => window.__card.querySelector('.ask-card-told')")
+    page.page.wait_for_function("() => window.__card.querySelector('.task-offer.answered')")
     shown = page.page.evaluate(
-        "() => [window.__card.querySelector('.ask-card-told').textContent, window.__card.querySelectorAll('button').length]")
+        "() => [window.__card.querySelector('.out-about').textContent, window.__card.querySelectorAll('button').length]")
     words = page.page.evaluate("() => window.paI18n.words('schedulechat')")
     token = page.page.evaluate("() => sessionStorage.getItem('mibo-setup-token')")
     assert shown == [words[told], 0]

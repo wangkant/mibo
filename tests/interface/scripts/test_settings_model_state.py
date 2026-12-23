@@ -24,7 +24,7 @@ def test_the_card_says_why_replies_fail_though_a_test_passed_before(app, model, 
     words = p.evaluate("paI18n.words('setup_model')")
     state = p.locator(".mp-now .mp-state")
     _model(p)
-    p.locator(".mp-now-actions button").get_by_text(words["test"], exact=True).click()
+    p.locator(".mp-now .setup-links button").get_by_text(words["test"], exact=True).click()
     expect(state).to_have_text(words["tested"])
     # The key is taken back at the service, and a reply fails.
     model.script(fail(401))
@@ -35,7 +35,9 @@ def test_the_card_says_why_replies_fail_though_a_test_passed_before(app, model, 
     expect(state).to_have_text(words["states"]["key"])
     fix = p.locator(".mp-now .mp-fix")
     expect(fix.locator(".mp-fix-words")).to_have_text(words["fixes"]["key"])
-    assert fix.get_by_text(words["replaceKey"], exact=True).is_visible()
+    # The one next step is the button at the right; the others are links under it.
+    assert p.locator(".mp-now .setup-button-primary").all_inner_texts() == [words["replaceKey"]]
+    assert p.locator(".mp-now .setup-links button").all_inner_texts() == [words["changeModel"], words["changeService"], words["test"]]
     # A reply that comes ends it.
     model.script(say("At six."))
     p.locator("#side-main").click()

@@ -38,6 +38,18 @@ def until(holds, seconds: float = 3.0) -> bool:
     return bool(holds())
 
 
+def picture(hwnd: int) -> bytes:
+    """The window's own picture, once it stays the same: a window just made is composed a moment after it is drawn."""
+    seen = [b""]
+
+    def still() -> bool:
+        time.sleep(0.2)
+        seen.append(win32.capture(hwnd)[0].tobytes())
+        return seen[-1] == seen[-2]
+    assert until(still, 5.0), "its picture keeps changing"
+    return seen[-1]
+
+
 class Shown:
     """A plain window of the test's own at `box` (x, y, wide, high), made and answered on a thread of its own as a
     program's is: UI Automation and PrintWindow ask the window's thread, and a hit test from the window's own thread
@@ -52,6 +64,7 @@ class Shown:
             # WS_POPUP | WS_VISIBLE | SS_NOTIFY.
             self.hwnd = user32.CreateWindowExW(ex, "STATIC", "marks", 0x80000000 | 0x10000000 | 0x100, *box, None,
                                                None, None, None) or 0
+            user32.UpdateWindow(self.hwnd)
             self.thread_id = win32.kernel32.GetCurrentThreadId()
             made.set()
             msg = w.MSG()
@@ -79,7 +92,7 @@ def target():
 
 def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(target) -> None:
     marks = layer.Layer(lambda: (0, 0), lambda hwnd: win32.top_of(hwnd) == target)
-    front, plain = win32.foreground(), win32.capture(target)[0].tobytes()
+    front, plain = win32.foreground(), picture(target)
     try:
         marks.click(400, 300, (340, 280, 120, 40), 1.0)
         marks.reading((100, 100, 600, 400), 1.0)
@@ -91,6 +104,8 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
             affinity = win32.DWORD()
             user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(affinity))
             assert affinity.value == WDA_EXCLUDEFROMCAPTURE
+            left, top, right, bottom = win32.rect(hwnd)
+            assert right - left > 1 and bottom - top > 1, "its picture is drawn, which gives it its size"
         assert win32.foreground() == front, "no mark took the front"
         assert win32.window_at(400, 300) == target, "a click there reaches the window, not a mark"
         # UI Automation, which the character finds a control at a point with, sees the window too.
@@ -98,7 +113,9 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
         from mibo.system import uia
         found = uia.automation().AutomationElement.FromPoint(_point_type()(400, 300))
         assert win32.top_of(found.Current.NativeWindowHandle) == target
-        assert win32.capture(target)[0].tobytes() == plain, "the window's own picture holds none of them"
+        # Told as yes or no: pytest takes minutes to lay two such pictures side by side.
+        same = win32.capture(target)[0].tobytes() == plain
+        assert same, "the window's own picture holds none of them"
         # Covered by another window there, nothing is drawn over it.
         cover = Shown((80, 80, 700, 500), ex=0x00000008)  # WS_EX_TOPMOST
         try:

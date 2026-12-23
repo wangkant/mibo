@@ -1,9 +1,8 @@
 "use strict";
-// Settings › Model. At the top, what is in use: the service, the model, its state, and the two things
-// people do most, change the model (the service's own list) and test the connection.
-// Under it the chooser (setup/modelpick.js; open while nothing is connected, else behind Change service), the
-// measured abilities and the usage (modelbar.js), and a fold for the backup model
-// and the models for other uses.
+// Settings › Model. On the page's surface what is in use: the model, its service, how it stands, and the one next step
+// (change the model from the service's own list, or what mends a failure); the others are links under it. While a
+// service is chosen the chooser (setup/modelpick.js) has the surface, and what is in use is a line over it. Then the
+// measured abilities and the usage (modelbar.js), and a fold for the backup model and the models for other uses.
 (() => {
   const POLL_MS = 2500;
   // How long "working" stays beside the state after a test.
@@ -50,47 +49,55 @@
     const more = { loaded: false, saving: false };
 
     const node = kit.section("model");
+    // Said under the heading while there is no model at all.
+    const lead = el("p", "setup-section-hint", t.noneText);
+    node.firstChild.append(lead);
 
     // ---- The model in use.
-    const now = el("div", "setup-card mp mp-now");
-    const top = el("div", "mp-now-top");
+    const now = el("div", "mp mp-now");
+    const top = el("div", "setup-now");
     const markSlot = el("span", "mp-now-mark");
-    const words = el("div", "mp-now-words");
-    const modelName = el("p", "mp-now-model");
+    const words = el("div", "setup-now-words");
+    const modelName = el("p", "setup-now-name");
     const line = el("p", "mp-now-line");
-    const serviceName = el("span", "mp-now-service");
+    const serviceName = el("span");
     const state = el("span", "mp-state");
+    state.setAttribute("role", "status");
     line.append(serviceName, state);
-    const marks = el("div", "mp-abilities");
     words.append(modelName, line);
     const actions = el("div", "mp-now-actions");
     const pickWrap = el("div", "mp-pick");
-    const pickButton = button("setup-button-secondary setup-button-sm mp-pick-button", t.changeModel, () => toggleList());
+    const pickButton = button("mp-pick-button", t.changeModel, () => toggleList());
     pickButton.append(icon("down", "setup-icon setup-icon-sm"));
     pickButton.setAttribute("aria-haspopup", "listbox");
     pickButton.setAttribute("aria-expanded", "false");
     const listBox = el("div", "mp-list");
     listBox.hidden = true;
     pickWrap.append(pickButton, listBox);
-    const testButton = button("setup-button-secondary setup-button-sm", t.test, runTest);
-    const chatButton = button("setup-button-primary setup-button-sm", t.toChat, () => ctx.go("chat"));
-    actions.append(chatButton, pickWrap, testButton);
-    top.append(markSlot, words, actions, marks);
+    const chatButton = button("", t.toChat, () => ctx.go("chat"));
+    const keyButton = button("", t.replaceKey, () => openChooser(true));
+    const testButton = button("", t.test, runTest);
+    const serviceButton = button("mp-change-service", t.changeService, () => {
+      openChooser();
+      picker.focus();
+    });
+    top.append(markSlot, words, actions);
 
-    // A failure: what happened, and what to do about it.
-    const fix = el("div", "mp-fix");
+    // A failure: what happened, and where it can be put right outside Mibo.
+    const fix = el("div", "setup-note mp-fix");
     fix.setAttribute("role", "alert");
-    const fixWords = el("p", "mp-fix-words");
-    const fixActions = el("div", "mp-fix-actions");
-    fix.append(fixWords, fixActions);
-    const changeService = button("setup-button-link mp-change-service", t.changeService, () => openChooser());
-    const nowFoot = el("div", "mp-now-foot");
-    nowFoot.append(changeService);
-    now.append(top, fix, nowFoot);
+    const fixWords = el("div", "setup-note-words");
+    const fixText = el("p", "mp-fix-words");
+    const fixLinks = el("p", "mp-fix-links");
+    fixWords.append(fixText, fixLinks);
+    fix.append(fixWords);
+    const links = el("div", "setup-links");
+    now.append(top, fix, links);
 
-    // ---- The chooser, in a card of its own.
-    const chooseCard = el("div", "setup-card mp-choose-card");
-    const chooseTitle = el("h3", "setup-card-title");
+    // ---- The chooser.
+    const chooseCard = kit.stage("mp-choose-card");
+    const chooseTitle = el("h2", "setup-card-title");
+    const chooseHead = el("div", "setup-card-head");
     const picker = window.paModelPick.chooser({
       api: ctx.api,
       catalog: kit.catalog.providers,
@@ -100,24 +107,28 @@
         return { name: s.name || "", character: s.character || "custom", lang: (s.configured && s.lang) || paI18n.lang };
       },
       done: connected,
-      cancel: () => {
-        view.choosing = false;
-        paint();
-        changeService.focus();
-      },
     });
-    chooseCard.append(chooseTitle, picker.node);
+    const cancel = button("setup-button-ghost setup-button-sm mp-choose-cancel", t.cancel, () => {
+      if (picker.working()) return;
+      view.choosing = false;
+      paint();
+      serviceButton.focus();
+    });
+    chooseHead.append(chooseTitle, cancel);
+    chooseCard.append(chooseHead, picker.node);
 
     node.append(kit.item("service", now), chooseCard);
     // What the model can do, measured, and what it spent (modelbar.js).
     const info = window.paModelBar.settings(kit, node);
-    node.append(kit.item("more", buildMore()));
+    const last = kit.card();
+    last.classList.add("setup-options");
+    last.append(kit.item("more", buildMore()));
+    node.append(last);
 
     function openChooser(focusKey = false) {
       view.choosing = true;
       paint();
       picker.open(kit.state.configured ? kit.state.provider : "", focusKey);
-      chooseCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     async function connected(fresh) {
@@ -131,7 +142,8 @@
       paint();
       await loadBar();
       info.show();
-      now.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      now.scrollIntoView({ behavior: paKit.motion(), block: "nearest" });
+      chatButton.focus({ preventScroll: true });
     }
 
     // The state as best known: this visit's test, else what the last failed call was answered with, else the last
@@ -149,72 +161,69 @@
     function paint() {
       const s = kit.state;
       const on = Boolean(s.configured);
-      now.classList.toggle("mp-now-off", !on);
-      markSlot.replaceChildren(on ? n.mark(s.provider, "mp-mark-lg") : n.mark("", "mp-mark-lg mp-mark-empty"));
-      actions.hidden = !on;
-      marks.hidden = !on;
-      nowFoot.hidden = !on || view.choosing;
-      if (!on) {
-        modelName.textContent = t.noneTitle;
-        serviceName.textContent = t.noneText;
-        state.hidden = true;
-        fix.hidden = true;
-        view.choosing = true;
-      } else {
-        modelName.textContent = view.switching ? view.switching : s.model;
-        modelName.title = s.model;
-        serviceName.textContent = n.name(s.provider);
-        const now_ = stateNow();
-        state.hidden = false;
-        state.className = `mp-state mp-state-${now_}`;
-        const fresh = view.tested && view.tested.state === "ok" && Date.now() - view.tested.at < TESTED_MS && !view.done;
-        state.textContent = view.switching ? t.switching : fresh ? t.tested : t.states[now_];
-        paintFix(now_);
-      }
-      chatButton.hidden = !(on && view.done);
-      busy(testButton, view.testing, view.testing ? t.testing : t.test);
-      pickButton.disabled = Boolean(view.switching) || view.testing;
-      paintMarks();
+      if (!on) view.choosing = true;
+      lead.hidden = on;
+      now.hidden = !on;
+      // While another service is chosen, what is in use is a line over the surface.
+      now.classList.toggle("setup-stage", !view.choosing);
+      now.classList.toggle("mp-now-small", view.choosing);
       chooseCard.hidden = !view.choosing;
       chooseTitle.textContent = on ? t.changeTitle : t.chooseTitle;
+      cancel.hidden = !on;
       parts.more.hidden = !on;
+      if (!on) return;
+      markSlot.replaceChildren(n.mark(s.provider));
+      modelName.textContent = view.switching ? view.switching : s.model;
+      modelName.title = s.model;
+      serviceName.textContent = n.name(s.provider);
+      const at = stateNow();
+      state.className = `mp-state mp-state-${at}`;
+      // Said anew only when the state is another: a passed test says so once, and its resting word is not read out.
+      const fresh = view.tested && view.tested.state === "ok" && Date.now() - view.tested.at < TESTED_MS && !view.done;
+      const word = view.switching ? t.switching : fresh ? t.tested : t.states[at];
+      state.setAttribute("aria-live", fresh || at !== "ok" || view.switching ? "polite" : "off");
+      if (state.textContent !== word) state.textContent = word;
+      paintSteps(at);
+      paintFix(at);
     }
 
-    function paintFix(now_) {
-      const problem = view.problem;
-      const failing = !["ok", "testing"].includes(now_);
-      fix.hidden = !failing && !problem;
+    // The one next step at the right, by how the model stands; the other steps are links under it. A button is moved, not
+    // made anew, so the one that was pressed keeps the focus.
+    const FAILING = { key: keyButton, not_found: pickButton, no_balance: testButton, limited: testButton, unreachable: testButton };
+    function paintSteps(at) {
+      const held = [pickButton, chatButton, keyButton, testButton, serviceButton].find((one) => one === document.activeElement);
+      const failing = at === "testing" ? view.failed : FAILING[at];
+      const main = failing || (view.done ? chatButton : pickButton);
+      const shown = view.choosing ? [] : view.done && !failing ? [pickButton, chatButton] : [main];
+      const under = [pickButton, serviceButton, testButton].filter((one) => !shown.includes(one));
+      for (const one of [pickButton, chatButton, keyButton, testButton, serviceButton]) {
+        one.classList.toggle("setup-button-primary", one === main);
+        one.classList.toggle("setup-button-secondary", shown.includes(one) && one !== main);
+        one.classList.toggle("setup-button-link", under.includes(one));
+      }
+      const place = (box, ones) => {
+        const nodes = ones.map((one) => (one === pickButton ? pickWrap : one));
+        if (nodes.length !== box.children.length || nodes.some((one, i) => box.children[i] !== one)) box.replaceChildren(...nodes);
+      };
+      place(actions, shown);
+      place(links, view.choosing ? [] : under);
+      actions.hidden = links.hidden = view.choosing;
+      if (held?.isConnected && document.activeElement !== held) held.focus();
+      busy(testButton, view.testing, view.testing ? t.testing : t.test);
+      kit.hold(pickButton, Boolean(view.switching) || view.testing);
+      view.failed = failing;
+    }
+
+    function paintFix(at) {
+      fix.hidden = view.choosing || (["ok", "testing"].includes(at) && !view.problem);
       if (fix.hidden) return;
-      fixWords.textContent = problem || t.fixes[now_];
-      fixActions.replaceChildren();
+      const said = view.problem || t.fixes[at];
+      if (fixText.textContent !== said) fixText.textContent = said;
       const spec = n.spec(kit.state.provider);
-      if (now_ === "key") {
-        fixActions.append(button("setup-button-secondary setup-button-sm", t.replaceKey, () => openChooser(true)));
-        if (spec?.keyUrl) fixActions.append(link(t.getKey, spec.keyUrl, true));
-      }
-      if (now_ === "no_balance" && view.bar?.console) fixActions.append(link(t.topUp, view.bar.console, true));
-      if (now_ === "not_found") fixActions.append(button("setup-button-secondary setup-button-sm", t.changeModel, () => toggleList(true)));
-      fixActions.hidden = !fixActions.children.length;
-    }
-
-    // The measured abilities as small marks under the model's name.
-    function paintMarks() {
-      marks.replaceChildren();
-      const bar = view.bar;
-      if (!bar?.configured) return;
-      if (bar.checking) {
-        marks.append(el("span", "mp-ability mp-ability-wait", t.checkingAbilities));
-        return;
-      }
-      const rec = bar.abilities;
-      if (!rec) return;
-      for (const name of ["tools", "pictures", "thinking"]) {
-        // Only what works shows here; the card below says what is missing and why.
-        if (rec[name] !== "yes") continue;
-        const chip = el("span", "mp-ability");
-        chip.append(icon(name, "setup-icon mp-ability-icon"), el("span", "", t.abilities[name]));
-        marks.append(chip);
-      }
+      const out = [at === "key" && spec?.keyUrl && link(t.getKey, spec.keyUrl, true),
+        at === "no_balance" && view.bar?.console && link(t.topUp, view.bar.console, true)].filter(Boolean);
+      fixLinks.replaceChildren(...out);
+      fixLinks.hidden = !out.length;
     }
 
     async function loadBar() {
@@ -356,7 +365,11 @@
       item.append(el("span", "mp-row-name", model));
       if (free.has(model)) item.append(el("span", "mp-row-tag", t.free));
       if (current) item.append(icon("check", "setup-icon setup-icon-sm mp-row-tick"));
-      item.addEventListener("click", () => (current ? closeList() : switchTo(model)));
+      item.addEventListener("click", () => {
+        if (!current) return switchTo(model);
+        closeList();
+        pickButton.focus();
+      });
       return item;
     }
 
@@ -370,6 +383,7 @@
       try {
         view.bar = await ctx.api("modelbar/model", { model });
         kit.state = { ...kit.state, model };
+        if (more.loaded) loadMore(true);
         view.tested = { state: "ok", at: Date.now() };
         view.list = null;
         ctx.changed();
@@ -388,7 +402,6 @@
     // ---- The backup model and the models for other uses (GET/POST /api/tuning).
     function buildMore() {
       const box = fold(t.more);
-      box.node.classList.add("setup-card");
       const form = el("form", "mp-more-form");
       form.noValidate = true;
       const fields = {};
@@ -411,7 +424,7 @@
         (name.startsWith("LLM_FALLBACK_") && name !== "LLM_FALLBACK_MODEL" ? pair : form).append(one.wrap);
       }
       const footRow = el("div", "setup-foot");
-      const save = button("setup-button-secondary", t.save);
+      const save = button("setup-button-primary", t.save);
       save.type = "submit";
       const note = el("p", "setup-foot-note");
       note.setAttribute("aria-live", "polite");
@@ -430,16 +443,19 @@
       parts.more = box.node;
       return box.node;
     }
-    async function loadMore() {
+    // `kept`: another model is in use, and what was typed here stays.
+    async function loadMore(kept = false) {
       try {
         const value = await ctx.api("tuning");
         for (const [name] of MORE) {
           const one = more.fields[name].control;
-          if (name === "LLM_FALLBACK_API_KEY") {
-            one.value = "";
-            one.placeholder = value.secrets[name] ? t.fallbackKeyKeep : "";
-          } else one.value = value.values[name] || "";
+          if (name === "LLM_FALLBACK_API_KEY") one.placeholder = value.secrets[name] ? t.fallbackKeyKeep : "";
+          if (!kept) one.value = value.values[name] || "";
         }
+        // A model left empty is another one, as its help says: that one stands in the field.
+        const at = (name) => more.fields[name].control;
+        at("LLM_JUDGE_MODEL").placeholder = value.values.LLM_FALLBACK_MODEL || kit.state.model;
+        at("LLM_DM_MODEL").placeholder = kit.state.model;
         more.fields.LLM_FALLBACK_BASE_URL.control.placeholder = value.llmBaseUrl || "";
         const room = value.contextWindow;
         more.fields.CONTEXT_WINDOW.control.placeholder = String(room.tokens);
@@ -503,6 +519,7 @@
         if (fresh.configured !== s.configured || fresh.provider !== s.provider || fresh.model !== s.model) {
           view.list = null;
           kit.state = fresh;
+          if (more.loaded) loadMore(true);
           if (!fresh.configured) picker.open("");
         } else kit.state = fresh;
       } catch {

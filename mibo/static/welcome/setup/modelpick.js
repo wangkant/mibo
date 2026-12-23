@@ -3,7 +3,7 @@
 // what it needs (a program on this computer, a sign-in, a key). The start screen (start.js): one way to a model at a
 // time. Both save through /api/config, which tests first. Its controls are Settings' own (setup.js kit).
 (() => {
-  const { el, icon, fill, button, busy, field, input, fold, link, errorCode } = window.paSetup.kit;
+  const { el, icon, fill, button, busy, hold, field, input, fold, link, errorCode } = window.paSetup.kit;
   // Each service's mark where it has no picture of its own: two letters on a plain tile.
   const MARKS = {
     deepseek: "DS", bailian: "QW", zhipu: "GL", moonshot: "Ki", ark: "DB", siliconflow: "SF", minimax: "MM",
@@ -13,7 +13,7 @@
   // Where to get a program that runs models on this computer.
   const LOCAL_GET = { ollama: "https://ollama.com/download", lmstudio: "https://lmstudio.ai/download" };
   // Tiles shown before "more services": in Settings, and on the start screen.
-  const TILES = 8;
+  const TILES = 9;
   const START_TILES = 5;
   // Narrower than this the start screen's tiles stand in two columns, the chosen one and "more" (start.css).
   const NARROW_PX = 480;
@@ -28,8 +28,8 @@
       spec,
       name: (id) => (services[id] ? services[id].name : spec(id) ? spec(id).name : id),
       sub: (id) => services[id]?.sub || "",
-      mark(id, cls = "") {
-        const box = el("span", `mp-mark ${cls}`.trim());
+      mark(id) {
+        const box = el("span", "mp-mark");
         box.setAttribute("aria-hidden", "true");
         // The service's own mark (providermarks.js); else two letters; else a server for one's own, a chip for the rest.
         const own = window.paProviderMarks?.[id];
@@ -45,7 +45,7 @@
 
   // ---- The chooser.
   // env: {api, catalog (providers), state() {configured, provider, baseUrl, model},
-  //       who() {name, character, lang}, done(state), cancel() (offered once a model is connected),
+  //       who() {name, character, lang}, done(state),
   //       start (the start screen's layout: the way it opens on and its service, /api/catalog),
   //       kept (what kept() of the chooser before gave: the start screen drawn again in another language)}
   function chooser(env) {
@@ -99,11 +99,8 @@
 
     // (b) Signing in with OpenRouter.
     const signinBox = el("div", "mp-signin");
-    const signinGo = button("setup-button-secondary mp-signin-button", t.signin, signinStart);
-    signinGo.prepend(icon("spark"));
+    const signinGo = button("mp-signin-button", t.signin, signinStart);
     const signinCancel = button("setup-button-ghost setup-button-sm", t.cancel, signinStop);
-    const signinRow = el("div", "mp-inline-actions");
-    signinRow.append(signinGo, signinCancel);
     const signinLine = el("p", "setup-help");
     signinLine.setAttribute("aria-live", "polite");
     const signinOpen = link(t.signinOpenPage, "#", true);
@@ -113,7 +110,7 @@
     const signinNote = el("p", "setup-fine");
     const signinOr = el("div", "mp-or");
     signinOr.append(el("span", "", t.signinOr));
-    signinBox.append(signinRow, signinNote, signinLine, signinOpen, signinError, signinOr);
+    signinBox.append(signinGo, signinNote, signinLine, signinOpen, signinCancel, signinError, signinOr);
 
     // (c) A key.
     const keyBox = el("div", "setup-secret");
@@ -137,7 +134,6 @@
     keyBox.append(key, reveal);
     const keyField = field(t.key, keyBox);
     const getKey = link(t.getKey, "#", true);
-    getKey.classList.add("setup-link-head");
     keyField.head.append(getKey);
     // A key already saved for this service: never shown again, only replaced.
     const savedRow = el("div", "mp-saved");
@@ -156,10 +152,11 @@
     keyField.wrap.append(envLine);
     key.addEventListener("input", () => {
       keyField.error("");
+      paintMain();
       start?.paint();
     });
     // Where the key stays and where the model's service is, under the field, are in sight before it is sent.
-    key.addEventListener("focus", () => (sends.hidden ? stays : sends).scrollIntoView({ block: "nearest" }));
+    key.addEventListener("focus", () => fine.scrollIntoView({ block: "nearest" }));
 
     // The address and the model: open for a custom service, folded for the rest.
     const base = input();
@@ -169,7 +166,7 @@
     const modelInput = input();
     const modelField = field(t.model, modelInput, t.modelHelp);
     const open = el("div", "mp-open");
-    const adv = fold(t.advanced);
+    const adv = fold(t.advanced, true);
     adv.node.classList.add("mp-advanced");
     const noteLine = el("p", "setup-help");
     adv.body.append(noteLine);
@@ -179,21 +176,21 @@
     });
     modelInput.addEventListener("input", () => modelField.error(""));
 
-    const foot = el("div", "setup-foot mp-foot");
-    const go = button("setup-button-primary", t.connect);
+    const foot = el("div", "setup-foot");
+    const go = button("mp-go", t.connect);
     go.type = "submit";
-    const cancel = button("setup-button-ghost", t.cancel, () => env.cancel());
     const progress = el("p", "setup-progress");
     progress.setAttribute("aria-live", "polite");
-    foot.append(go, cancel, progress);
     const error = el("p", "setup-error mp-error");
     error.setAttribute("role", "alert");
     error.hidden = true;
-    const stays = el("p", "setup-fine", t.keyStays);
+    const fine = el("p", "setup-fine");
+    const stays = el("span", "", t.keyStays);
     // Where page text, window pictures and file text go: said once for each service's host (see/when.py), never
     // asked per action. The host last told comes from /api/model/notice; a save tells the new one.
-    const sends = el("p", "setup-fine mp-sends");
+    const sends = el("span", "mp-sends");
     sends.hidden = true;
+    fine.append(stays, paI18n.t("setup_device.join"), sends);
     let told = null;
     // The start screen says it every time.
     if (!env.start) env.api("model/notice").then((value) => {
@@ -206,17 +203,29 @@
       submit();
     });
     const start = env.start ? startLayout() : null;
+    // The button stands beside the key, or, where there is none, at the foot.
+    const keyLine = el("div", "mp-key-line");
     if (!start) {
-      details.append(local, signinBox, keyField.wrap, open, adv.node, foot, error, stays, sends);
+      savedRow.before(keyLine);
+      keyLine.append(savedRow, keyBox, go);
+      details.append(local, signinBox, open, keyField.wrap, foot, progress, error, fine, adv.node);
       root.append(foundBox, grid, details);
+    }
+    // One main button: the sign-in where there is one, until a key is typed.
+    function paintMain() {
+      const byKey = selected !== "openrouter" || Boolean(key.value.trim()) || !savedRow.hidden;
+      for (const [node, main] of [[go, byKey], [signinGo, !byKey]]) {
+        node.classList.toggle("setup-button-primary", main);
+        node.classList.toggle("setup-button-secondary", !main);
+      }
     }
 
     function paintGrid() {
       const ids = start ? start.services : env.catalog.map((p) => p.id);
       const most = start ? start.tiles() : TILES;
       const shown = expanded ? ids : ids.slice(0, most);
-      // The chosen one stays in sight, on the start screen in the last one's place.
-      if (selected && !shown.includes(selected)) shown.splice(start ? most - 1 : shown.length, 1, selected);
+      // The chosen one stays in sight, in the last one's place.
+      if (selected && !shown.includes(selected)) shown.splice(most - 1, 1, selected);
       grid.replaceChildren();
       for (const id of shown) {
         const tile = el("button", "mp-tile");
@@ -225,22 +234,19 @@
         tile.setAttribute("aria-checked", String(id === selected));
         tile.tabIndex = id === selected ? 0 : -1;
         tile.dataset.id = id;
-        tile.title = n.spec(id).name;
+        tile.title = [n.spec(id).name, start ? "" : n.sub(id)].filter(Boolean).join(" · ");
         const words = el("span", "mp-tile-words");
         words.append(el("span", "mp-tile-name", n.name(id)));
-        const sub = [start ? "" : n.sub(id), n.spec(id).free ? t.free : ""].filter(Boolean).join(" · ");
-        if (sub) words.append(el("span", "mp-tile-sub", sub));
+        if (n.spec(id).free) words.append(el("span", "mp-tile-sub", t.free));
         tile.append(n.mark(id), words);
         if (id === selected) tile.append(icon("check", "setup-icon mp-tile-tick"));
-        tile.disabled = working;
         tile.addEventListener("click", () => choose(id));
         grid.append(tile);
       }
       if (ids.length > most) {
-        const more = start ? t.moreServices : `${t.moreServices} (${ids.length - shown.length})`;
-        const parts = [el("span", "mp-tile-name", expanded ? t.fewerServices : more),
-          icon("down", `setup-icon mp-more-icon${expanded ? " mp-more-up" : ""}`)];
-        moreTile.replaceChildren(...(start ? parts.reverse() : parts));
+        moreTile.replaceChildren(icon("down", `setup-icon mp-more-icon${expanded ? " mp-more-up" : ""}`),
+          el("span", "mp-tile-name", expanded ? t.fewerServices : t.moreServices));
+        if (!start && !expanded) moreTile.append(el("span", "mp-tile-sub", String(ids.length - shown.length)));
         moreTile.setAttribute("aria-expanded", String(expanded));
         grid.append(moreTile);
       }
@@ -334,9 +340,10 @@
         if (isLocal && !running) adv.node.open = true;
       }
       open.hidden = !custom;
-      // Nothing to go back to before a first connection.
-      cancel.hidden = !s.configured;
+      if (!start) (isLocal ? foot : keyLine).append(go);
+      foot.hidden = !isLocal;
       stays.hidden = isLocal;
+      paintMain();
       paintSends();
       paintWorking();
     }
@@ -358,10 +365,8 @@
       busy(go, working, working ? t.connecting : t.connect);
       progress.textContent = working ? fill(t.connectingLine, { name: n.name(trying) }) : "";
       for (const one of [key, base, modelInput]) one.readOnly = working;
-      cancel.disabled = working;
-      envUse.disabled = working;
-      for (const tile of grid.querySelectorAll(".mp-tile")) tile.disabled = working;
-      if (working) signinGo.disabled = true;
+      for (const one of [envUse, grid]) hold(one, working);
+      if (working) hold(signinGo, true);
       start?.paint();
     }
 
@@ -439,7 +444,7 @@
       const opening = signin.phase === "opening";
       busy(signinGo, opening || waiting || verifying,
         opening ? t.signinOpening : waiting || verifying ? t.signinPending : t.signin);
-      if (working) signinGo.disabled = true;
+      if (working) hold(signinGo, true);
       signinCancel.hidden = !waiting;
       signinLine.hidden = !(waiting || verifying);
       signinLine.textContent = verifying ? t.signinVerifying : t.signinWaiting;
@@ -785,6 +790,8 @@
           key.focus();
         }
       },
+      working: () => working,
+      focus: () => grid.querySelector('[aria-checked="true"]').focus({ preventScroll: true }),
       busy: () => working || signin.phase === "waiting" || signin.phase === "verifying",
     };
   }

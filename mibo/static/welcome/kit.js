@@ -20,6 +20,10 @@ window.paKit = (() => {
     post: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
     shrink: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
+    // A file with what was written in it.
+    edit: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M19.3 12.7 14 18l-.6 2.6 2.6-.6 5.3-5.3a1.4 1.4 0 0 0-2-2z"/>',
+    // It waits for the person.
+    bang: '<path d="M12 5v8.5M12 18.5v.01"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     skip: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
     less: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
@@ -38,7 +42,7 @@ window.paKit = (() => {
     desk: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
     chevron: '<path d="m9 6 6 6-6 6"/>',
     square: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
-    minimize: '<path d="M6 18h12" />',
+    minimize: '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M14.5 4v16M7 9.5l2.5 2.5L7 14.5" />',
     search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
     external: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
@@ -47,6 +51,16 @@ window.paKit = (() => {
     down: '<path d="m6 9 6 6 6-6"/>',
     right: '<path d="m9 18 6-6-6-6"/>',
     left: '<path d="m15 18-6-6 6-6"/>',
+    pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+  };
+  // What a chat is at, a shape each, so it is told without its colour too.
+  const RUNS = {
+    running: '<path d="M12 3a9 9 0 1 1-8.5 6"/>',
+    queued: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    asking: '<path d="M12 5v8M12 19v.01"/>',
+    finished: '<path d="M19 7 10 17l-5-5"/>',
+    failed: '<path d="M17 7 7 17M7 7l10 10"/>',
+    stopped: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
   };
 
   function el(tag, className = "", text = "") {
@@ -91,6 +105,22 @@ window.paKit = (() => {
     node.title = label;
     return node;
   }
+  // One row for what a reply leaves behind, whatever its kind: `node` holds a tinted tile, a name, a line about it, and
+  // `tail` at the right. `tile`: an icon's paths, or a node of its own (a site's mark); `about`: words or a node.
+  function outRow(node, { tone = "", tile, name, about = "" }, ...tail) {
+    const mark = typeof tile === "string" ? el("span") : tile;
+    if (typeof tile === "string") mark.append(svg(tile));
+    mark.className = `out-tile ${tone} ${mark.className}`.replace(/ +/g, " ").trim();
+    const line = el("span", "out-about");
+    if (about) line.append(about);
+    const words = el("span", "out-words");
+    words.append(el("span", "out-name", name), line);
+    node.classList.add("out-row");
+    node.append(mark, words, ...tail);
+    return node;
+  }
+  // The mark at the end of what opens something.
+  const goes = () => svg(I.chevron, "i out-go");
   // A link opened the way every link in the app opens.
   function anchor(url, className = "") {
     const node = el("a", className);
@@ -99,13 +129,75 @@ window.paKit = (() => {
     node.rel = "noopener noreferrer";
     return node;
   }
-  // Upward from the button; where the chat leaves too little room above, beside it, sliding down until it fits.
+  const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  // An agent's mark (agents.css): its first letter, as a contact without a picture shows one, in the colour kept with it.
+  function mark(agent, node = el("span", "agent-mark")) {
+    node.setAttribute("aria-hidden", "true");
+    node.dataset.tone = agent.tone;
+    node.textContent = segments.segment(agent.name)[Symbol.iterator]().next().value?.segment.toLocaleUpperCase() || "";
+    return node;
+  }
+  // The badge `node` (agents.css .run-badge) saying what a chat is at: a name of RUNS, "new" for a plain dot, or "".
+  function badge(node, run) {
+    if (node.dataset.run === run) return;
+    node.dataset.run = run;
+    node.setAttribute("aria-hidden", "true");
+    node.replaceChildren(...(RUNS[run] ? [svg(RUNS[run], "")] : []));
+  }
+  // A name changed where it stands: Enter or leaving the field keeps it, Escape leaves it as it was. `save(name)` gives
+  // the sentence of a refusal, which stays with the field until the name is mended or left; `done()` draws the name again.
+  function renaming({ name, placeholder = "", label, max, save, done }) {
+    const box = el("div", "rename");
+    const field = el("input", "rename-input");
+    if (max) field.maxLength = max;
+    field.value = name;
+    field.placeholder = placeholder;
+    field.setAttribute("aria-label", label);
+    const error = el("p", "rename-error");
+    error.id = "rename-error";
+    error.setAttribute("role", "alert");
+    box.append(field, error);
+    let over = false,
+      saving = false;
+    function end() {
+      over = true;
+      box.remove();
+      done();
+    }
+    async function keep(left) {
+      if (over || saving) return;
+      const wanted = field.value.trim();
+      if (!wanted || wanted === name || (left && error.textContent)) return end();
+      saving = true;
+      const refused = await save(wanted);
+      saving = false;
+      if (!refused || ![field, document.body].includes(document.activeElement)) return end();
+      error.textContent = refused;
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", error.id);
+      field.focus();
+    }
+    field.addEventListener("keydown", (event) => {
+      if (composing(event) || !["Enter", "Escape"].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Enter") keep(false);
+      else end();
+    });
+    // The window losing the front is no leaving: the field still has the keys when it comes back.
+    field.addEventListener("blur", () => document.activeElement !== field && keep(true));
+    return { box, start: () => (field.focus(), field.select()) };
+  }
+  // Downward from the button of an empty chat, whose greeting stays in view; upward from one at a thread's foot; where
+  // the chat leaves too little room there, beside it, sliding down until it fits.
   function placeAbove(menu, button, wrap) {
     const view = (wrap.closest(".chat") || document.body).getBoundingClientRect();
     const at = button.getBoundingClientRect();
     menu.style.maxHeight = menu.style.bottom = menu.style.left = "";
     const tall = menu.scrollHeight;
-    if (tall <= at.top - view.top - 20) return;
+    const down = Boolean(wrap.closest(".chat-empty")) && at.bottom + tall + 20 <= view.bottom;
+    menu.classList.toggle("down", down);
+    if (down || tall <= at.top - view.top - 20) return;
     const room = view.height - 24;
     const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
     menu.style.maxHeight = `${room}px`;
@@ -119,12 +211,14 @@ window.paKit = (() => {
     box.style.left = `${Math.max(8, at.right - box.offsetWidth)}px`;
     box.style.top = `${below ? at.bottom + 4 : at.top - 4 - box.offsetHeight}px`;
   }
-  // The arrow keys walk `items()` round, as a menu's do; Home and End go to its ends.
-  function rove(box, items) {
+  // The arrow keys walk `items()` round, as a menu's do; Home and End go to its ends. `across`: choices side by side,
+  // which the left and right keys walk too.
+  function rove(box, items, across = false) {
     box.addEventListener("keydown", (event) => {
       const shown = items();
       const at = shown.indexOf(document.activeElement);
-      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1,
+        ...(across ? { ArrowRight: at + 1, ArrowLeft: at - 1 } : {}) }[event.key];
       if (to === undefined) return;
       event.preventDefault();
       shown.at(to % shown.length).focus();
@@ -140,6 +234,19 @@ window.paKit = (() => {
       event.preventDefault();
       choose(all[(at + step + all.length) % all.length]);
     });
+  }
+  // A list that saves at once: closed, Chromium on Windows and Linux chooses in it on an arrow key or a letter, so such
+  // a key opens it instead and Enter chooses. WebKit opens it by itself.
+  const CHOOSING = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
+  function chooseOpen(select) {
+    if (!select.showPicker) return select;
+    select.addEventListener("keydown", (event) => {
+      const typed = event.key.length === 1 && event.key !== " ";
+      if (event.ctrlKey || event.altKey || event.metaKey || !(typed || CHOOSING.has(event.key))) return;
+      event.preventDefault();
+      select.showPicker();
+    });
+    return select;
   }
   function debounce(fn, ms) {
     let timer = 0;
@@ -260,7 +367,8 @@ window.paKit = (() => {
   const files = { LIMITS, PICTURES, TEXT_KINDS, charsOf, extOf, base64Of, sendable };
 
   return {
-    I, el, button, svg, strokes, iconButton, anchor, placeAbove, placeBelow, rove, radios, debounce, hostOf, fill, motion, toBox,
+    I, el, button, svg, strokes, iconButton, outRow, goes, anchor, mark, badge, renaming, placeAbove, placeBelow, rove, radios, chooseOpen, debounce,
+    hostOf, fill, motion, toBox,
     composing, pressHeaders, token, frame, api, file, dayLabel, files,
   };
 })();

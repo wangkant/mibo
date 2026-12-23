@@ -22,7 +22,7 @@
     // A line with a count in it, in the language's plural form.
     const counted = (key, count) => paI18n.t(`setup_tools.${key}`, { count });
     const ctx = kit.ctx;
-    const node = kit.section("tools", t.hint);
+    const node = el("div", "setup-section-tools");
     let view = null;
     let market = null;
     let timer = null;
@@ -31,12 +31,10 @@
     let detailOf = null;
 
     // ---- The two views
-    const head = el("div", "skm-head");
     const tabs = kit.choices(t.views, [["installed", t.installedTab], ["market", t.marketTab]], (value) => switchTo(value));
-    head.append(tabs.group);
     const installedPane = el("div", "skm-pane");
     const marketPane = el("div", "skm-pane");
-    node.append(head, installedPane, marketPane);
+    node.append(installedPane, marketPane);
 
     // ================================================================ installed
 
@@ -48,7 +46,7 @@
     const actions = el("div", "skm-toolbar-actions");
     actions.append(updateAll, importOpen);
     toolbar.append(countLine, actions);
-    const installedNote = el("p", "setup-help skm-done");
+    const installedNote = el("p", "setup-help");
     installedNote.setAttribute("role", "status");
     installedNote.hidden = true;
 
@@ -59,20 +57,29 @@
     const importGo = kit.button("setup-button-primary setup-button-sm", counted("importGo", 0), () => importChosen());
     const importClose = kit.button("setup-button-ghost setup-button-sm", t.importClose, () => {
       importCard.hidden = true;
+      importOpen.focus();
     });
-    const importButtons = el("div", "skm-row");
+    const importButtons = el("div", "skm-row-actions");
     importButtons.append(importGo, importClose);
     importCard.append(el("p", "setup-help", t.importHelp), importList, importError, importButtons);
 
-    const listCard = kit.card(t.listTitle);
+    // With none yet: what to do about it, in the place of the count and the rows.
+    const none = el("div", "skm-none");
+    const noneActs = el("div", "setup-acts");
+    noneActs.append(kit.button("setup-button-primary", t.marketTab, () => {
+      switchTo("market");
+      search.focus();
+    }));
+    none.append(el("p", "", t.none), noneActs);
+    none.hidden = true;
     const notes = el("div");
-    const list = el("div", "setup-options");
+    const list = el("div", "setup-options skm-list");
     const listError = kit.errorLine();
-    listCard.append(notes, list, listError);
 
     // Pasting: a configuration, an address or a command, for a server the market does not have.
     const addFold = kit.fold(t.addTitle);
     addFold.node.classList.add("skm-add");
+    const more = el("div", "setup-options");
     const paste = el("textarea", "setup-input setup-textarea");
     paste.spellcheck = false;
     paste.placeholder = PASTE_EXAMPLE;
@@ -84,16 +91,16 @@
     const addButton = kit.button("setup-button-primary setup-button-sm", t.add, () =>
       paste.value.trim() ? adding(addButton, { add: paste.value }) : paste.focus());
     const pickButton = kit.button("setup-button-secondary setup-button-sm", t.pickFile, () => picker.click());
-    const addRow = el("div", "setup-shell-add");
+    const addRow = el("div", "setup-acts");
     addRow.append(addButton, pickButton, picker);
     const addError = kit.errorLine();
     const addDone = el("p", "setup-help", t.added);
     addDone.hidden = true;
-    addFold.body.append(el("p", "setup-help", t.addText), el("p", "setup-help", paI18n.t("connectors_page.addTrust")), paste, addRow, el("p", "setup-help", t.secretNote), addError, addDone);
+    addFold.body.append(el("p", "setup-help", t.addText), el("p", "setup-help", paI18n.t("connectors_page.addTrust")), paste,
+      el("p", "setup-fine", t.secretNote), addRow, addError, addDone);
 
     // The record.
-    const record = kit.fold(counted("logFold", 0));
-    record.node.classList.add("setup-card");
+    const record = kit.fold(t.logFold_zero);
     const logList = el("div", "setup-shell-log");
     const clear = kit.button("setup-button-secondary setup-button-sm", t.logClear, clearLog);
     const logError = kit.errorLine();
@@ -101,7 +108,8 @@
     record.node.addEventListener("toggle", () => {
       if (record.node.open) loadLog();
     });
-    installedPane.append(toolbar, installedNote, importCard, listCard, addFold.node, record.node);
+    more.append(addFold.node, record.node);
+    installedPane.append(el("p", "setup-section-hint", t.hint), none, toolbar, installedNote, importCard, notes, list, listError, more);
 
     // ---- Talking to the page.
     // `name`: the server whose row was pressed, drawn afresh with the answer; `sent`: the field whose value went, emptied
@@ -195,35 +203,25 @@
 
     // A server's row, and `now(row)`: how it stands said in place, in a row left as it is.
     function serverRow(row) {
-      const box = el("div", "setup-option setup-mcp-server");
+      const box = el("div", "setup-option skm-row setup-mcp-server");
       const line = kit.errorLine();
       const act = (what, sent = null, under = line) => change(what, under, row.name, sent);
       box.dataset.server = row.name;
-      box.style.flexDirection = "column";
-      box.style.alignItems = "stretch";
-      const top = el("div", "setup-option");
-      top.style.padding = "0";
       const words = el("div", "setup-option-words");
       const title = el("p", "setup-option-name", row.name);
       const pill = el("span");
-      const pillWord = el("span");
-      pill.append(el("span", "setup-pill-dot"), pillWord);
-      pill.style.marginLeft = "8px";
       title.append(pill);
       const stands = el("p", "setup-option-text");
       const retry = el("p", "setup-help");
       const now = (row) => {
-        pill.className = `setup-pill ${row.state === "connected" ? "setup-pill-up" : row.state === "failed" || row.state === "signin" ? "setup-pill-down" : ""}`;
-        pillWord.textContent = t.pill[row.state] || row.state;
+        pill.className = `skm-state skm-state-${row.state}`;
+        pill.textContent = t.pill[row.state] || row.state;
         stands.textContent = stateLine(row);
         retry.hidden = !(row.state === "failed" && !row.need && row.retry_in);
         retry.textContent = retry.hidden ? "" : kit.fill(t.retryIn, { s: row.retry_in });
       };
       now(row);
       words.append(title, stands);
-      const meta = versionLine(row);
-      if (meta) words.append(meta);
-      const switches = el("div", "setup-option-actions");
       const on = el("input", "setup-switch");
       on.type = "checkbox";
       on.setAttribute("role", "switch");
@@ -233,16 +231,22 @@
       on.addEventListener("change", async () => {
         if (!(await act({ server: row.name, disabled: !on.checked }, null, listError))) on.checked = !row.disabled;
       });
-      switches.append(on, kit.iconButton("setup-word-off", "cross", kit.fill(t.remove, { name: row.name }), () => removeServer(row)));
-      top.append(words, switches);
-      box.append(top);
-      // What it runs, or where it is.
-      box.append(el("code", "setup-command", row.kind === "program" ? row.command : row.url.replace(HIDDEN, "…")));
-      if (row.kind === "program") box.append(el("p", "setup-help", kit.fill(t.folder, { path: row.folder })));
-      if (row.cut) box.append(el("p", "setup-help", kit.fill(t.cut, { n: row.cut })));
-      if (row.always_start) box.append(el("p", "setup-help", t.alwaysStart));
+      const mark = el("span", "skm-mark skm-mark-sm");
+      mark.append(icon("plug", "skm-mark-icon"));
+      box.append(mark, words, on, kit.iconButton("setup-word-off", "cross", kit.fill(t.remove, { name: row.name }), () => removeServer(row)));
+      // What it runs, or where it is: whole while the person is asked to allow it, else a line.
+      const runs = row.kind === "program" ? row.command : row.url.replace(HIDDEN, "…");
+      const asked = row.state === "waiting" || row.state === "declined";
+      const command = el("code", asked ? "setup-command" : "skm-runs", runs);
+      command.title = runs;
+      words.append(command);
+      const meta = versionLine(row);
+      if (meta) words.append(meta);
+      if (row.kind === "program") words.append(el("p", "setup-fine", kit.fill(t.folder, { path: row.folder })));
+      if (row.cut) words.append(el("p", "setup-fine", kit.fill(t.cut, { n: row.cut })));
+      if (row.always_start) words.append(el("p", "setup-fine", t.alwaysStart));
       // What to do now.
-      const buttons = el("div", "setup-shell-add");
+      const buttons = el("div", "setup-acts");
       const add = (cls, text, run) => buttons.append(kit.button(`${cls} setup-button-sm`, text, run));
       if (row.state === "waiting" || row.state === "declined") {
         add("setup-button-primary", row.state === "declined" ? t.allowAgain : t.once, () => act({ start: row.name, answer: "once" }));
@@ -254,28 +258,28 @@
         if (row.signin_url) {
           const where = el("p", "setup-help");
           where.append(link(t.signinOpen, row.signin_url));
-          box.append(where);
+          words.append(where);
         }
         add("setup-button-secondary", t.signinCancel, () => act({ signin_cancel: row.name }));
       }
-      if (row.state === "connected" && row.signed_in) add("setup-button-ghost", t.signout, () => signOut(row, line));
+      if (row.state === "connected" && row.signed_in) add("setup-button-secondary", t.signout, () => signOut(row, line));
       // A missing npx or uvx: one press downloads Node.js or uv (connectors/runtimes.py), and the server goes on by itself.
       if (row.need) {
         if (runtime(row).state !== "fetching")
           add("setup-button-primary", kit.fill(t.runtimeGet, runtime(row)), () => act({ runtime: row.need }));
       } else if (row.state === "failed") {
-        box.append(retry);
+        words.append(retry);
         if (row.detail && row.error !== "missing_value" && row.error !== "not_found") {
-          const out = kit.fold(t.output);
+          const out = kit.fold(t.output, true);
           out.body.append(el("pre", "setup-shell-pre", row.detail));
-          box.append(out.node);
+          words.append(out.node);
         }
         add("setup-button-secondary", t.retry, () => act({ retry: row.name }));
       }
-      if (buttons.childElementCount) box.append(buttons);
+      if (buttons.childElementCount) words.append(buttons);
       // Saved values: the names only; a new value may be written, never read back.
       if (row.values.length) {
-        const fold = kit.fold(t.values);
+        const fold = kit.fold(t.values, true);
         fold.node.open = row.error === "missing_value";
         for (const value of row.values) {
           const input = kit.input();
@@ -292,7 +296,7 @@
           r.words.append(inline);
           fold.body.append(r.row);
         }
-        box.append(fold.node);
+        words.append(fold.node);
       }
       // Its tools in two groups (Claude's connectors): those marked read-only run without asking, each may be set
       // to ask every time or never; those that write or delete are set at once to auto review, ask every time ("Needs approval") or
@@ -300,7 +304,7 @@
       // account (mcp_floor.hard), which asks every time. Each choice is a row of the permission rules (safety/rules.py).
       const modeNames = ["auto", "always", "ask", "never"].map((mode) => [mode, t.mode[mode]]);
       if (row.tools.length) {
-        const fold = kit.fold(kit.fill(t.tools, { n: row.tools.length }));
+        const fold = kit.fold(kit.fill(t.tools, { n: row.tools.length }), true);
         for (const group of ["read", "write"]) {
           const tools = row.tools.filter((tool) => tool.group === group);
           if (!tools.length) continue;
@@ -329,9 +333,9 @@
             fold.body.append(r.row);
           }
         }
-        box.append(fold.node);
+        words.append(fold.node);
       }
-      box.append(line);
+      words.append(line);
       return { node: box, now };
     }
 
@@ -377,8 +381,6 @@
           node.remove();
           drawn.delete(gone);
         }
-      if (!names.size) list.replaceChildren(el("p", "setup-help", t.none));
-      else for (const child of [...list.children]) if (!child.dataset.server) child.remove();
       view.servers.forEach((row, n) => {
         const json = JSON.stringify([{ ...row, retry_in: Boolean(row.retry_in) }, view.runtimes[row.need]]);
         let one = drawn.get(row.name);
@@ -391,11 +393,15 @@
         drawn.set(row.name, one);
         if (list.children[n] !== one.node) list.insertBefore(one.node, list.children[n] || null);
       });
-      if (lost) (list.querySelector("input") || addFold.summary).focus();
+      if (lost) (list.querySelector("input") || noneActs.firstChild).focus();
       return waits;
     }
 
     function render(name = "") {
+      const empty = !view.servers.length;
+      none.hidden = !empty;
+      toolbar.hidden = empty;
+      if (importOpen.parentNode !== (empty ? noneActs : actions)) (empty ? noneActs : actions).append(importOpen);
       countLine.textContent = counted("count", view.servers.length);
       updateAll.hidden = !view.updates;
       kit.relabel(updateAll, counted("updateAll", view.updates));
@@ -427,7 +433,7 @@
     }
 
     async function removeServer(row) {
-      const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name: row.name }), text: t.removeText, ok: t.removeOk });
+      const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name: row.name }), text: t.removeText, ok: t.removeOk, danger: true });
       if (sure && await change({ remove: row.name })) market = null;
     }
 
@@ -504,6 +510,7 @@
         const value = await ctx.api("mcp/market", { import: [...chosen] });
         took(value);
         importCard.hidden = true;
+        importOpen.focus();
         said(kit.fill(t.addedNames, { names: paI18n.list(value.added) }));
       } catch (error) {
         kit.failed(importError, error, t);
@@ -560,6 +567,7 @@
     function renderChips() {
       // The categories skills use too, named in the locales.
       const names = kit.words("setup_skills").categories;
+      const held = [...chips.children].indexOf(document.activeElement);
       const used = new Set(market.servers.map((one) => one.category));
       const keys = ["", ...Object.keys(market.categories || {}).filter((key) => used.has(key))];
       chips.replaceChildren(...keys.map((key) => {
@@ -573,6 +581,7 @@
         });
         return chip;
       }));
+      if (held >= 0) chips.children[held].focus();
     }
 
     // What a search reads of an entry: its names, uses in every language, tags and publisher (kit.match ranks it).
@@ -594,7 +603,7 @@
       return row;
     }
 
-    const publisherMark = (one, size) => kit.publisherMark(one.owner, "plug", size);
+    const publisherMark = (one, size) => kit.publisherMark(one.owner, icon("plug", "skm-mark-icon"), size);
 
     function installedMark() {
       const done = el("span", "skm-installed");
@@ -604,9 +613,10 @@
 
     function cardOf(one) {
       const card = kit.pressable(el("article", "skm-card"), paI18n.pick(one.title), () => openDetail(one));
+      card.dataset.entry = one.id;
       const top = el("div", "skm-card-top");
       const names = el("div", "skm-card-names");
-      names.append(el("h4", "skm-card-title", paI18n.pick(one.title)), el("p", "skm-card-by", one.publisher));
+      names.append(el("h2", "skm-card-title", paI18n.pick(one.title)), el("p", "skm-card-by", one.publisher));
       top.append(publisherMark(one, "sm"), names);
       const foot = el("div", "skm-card-foot");
       foot.append(badges(one));
@@ -628,6 +638,7 @@
             search.value = query.text = "";
             renderGrid();
             searchRegistry();
+            search.focus();
           }));
         }
         return grid.replaceChildren(empty);
@@ -641,19 +652,19 @@
       const q = query.text;
       asked = q;
       if (q.trim().length < 3 || !/^[\x20-\x7e]+$/.test(q)) return registry.replaceChildren();
-      registry.replaceChildren(el("h4", "skm-card-title", t.registryTitle), el("p", "setup-help", t.registryLoading));
+      registry.replaceChildren(el("h2", "setup-card-title", t.registryTitle), el("p", "setup-help", t.registryLoading));
       try {
         const rows = (await ctx.api(`mcp/market/search?q=${encodeURIComponent(q)}`)).servers;
         if (asked !== q) return;
         const box = el("div", "skm-grid");
         box.append(...rows.map(cardOf));
-        registry.replaceChildren(el("h4", "skm-card-title", t.registryTitle),
+        registry.replaceChildren(el("h2", "setup-card-title", t.registryTitle),
           el("p", "setup-help", rows.length ? t.registryNote : kit.fill(t.registryNone, { q })), ...(rows.length ? [box] : []));
       } catch (error) {
         if (asked !== q) return;
         const line = kit.errorLine();
         kit.failed(line, error, t);
-        registry.replaceChildren(el("h4", "skm-card-title", t.registryTitle), line);
+        registry.replaceChildren(el("h2", "setup-card-title", t.registryTitle), line);
       }
     }
 
@@ -662,10 +673,14 @@
       detailOf = one;
       renderDetail(one);
       node.closest(".setup-page")?.parentElement?.scrollTo({ top: 0 });
+      // The tile that was pressed is gone; back, the focus goes to it again.
+      detail.querySelector("h1").focus({ preventScroll: true });
     }
     function closeDetail() {
+      const was = detailOf.id;
       detailOf = null;
       renderGrid();
+      [...grid.children].find((card) => card.dataset.entry === was)?.focus();
     }
 
     let wayAt = 0;
@@ -681,7 +696,9 @@
 
       const top = el("div", "skm-detail-top");
       const names = el("div", "skm-detail-names");
-      names.append(el("h3", "skm-detail-title", paI18n.pick(one.title)));
+      const heading = el("h1", "skm-detail-title", paI18n.pick(one.title));
+      heading.tabIndex = -1;
+      names.append(heading);
       const by = el("p", "skm-detail-by");
       by.append(el("span", "", one.publisher), el("span", "", one.id));
       names.append(by);
@@ -706,6 +723,7 @@
         const pickWay = kit.choices(t.way, one.ways.map((w, i) => [String(i), t.ways[w.kind]]), (value) => {
           wayAt = Number(value);
           renderDetail(one);
+          kit.onward(detail.querySelector(".skm-facts [aria-checked=true]"));
         });
         pickWay.set(String(wayAt));
         fact(dl, t.way, pickWay.group);
@@ -737,7 +755,7 @@
         return { row, field };
       });
       if (fields.length) {
-        form.append(el("h4", "skm-card-title", t.form), ...fields.map((f) => f.field.wrap));
+        form.append(el("h2", "setup-card-title", t.form), ...fields.map((f) => f.field.wrap));
         if (way.inputs.some((row) => row.secret)) form.append(el("p", "setup-help", t.secretSaved));
       }
       const error = kit.errorLine();
@@ -755,12 +773,13 @@
           took(value);
           switchTo("installed");
           said(kit.fill(t.installedDone, { name: value.added[0] }));
+          kit.onward(drawn.get(value.added[0]).node.querySelector("button, input"));
         } catch (failure) {
           kit.busy(go, false, t.install);
           kit.failed(error, failure, t);
         }
       });
-      const row = el("div", "skm-row");
+      const row = el("div", "skm-row-actions");
       row.append(go);
       form.append(note, row, error);
       return [dl, form];
@@ -799,9 +818,9 @@
           kit.busy(go, false, t.syncGo);
         }
       });
-      const row = el("div", "skm-row");
+      const row = el("div", "skm-row-actions");
       row.append(go);
-      form.append(el("h4", "skm-card-title", t.syncTitle), el("p", "setup-help", t.syncText), field.wrap,
+      form.append(el("h2", "setup-card-title", t.syncTitle), el("p", "setup-help", t.syncText), field.wrap,
         el("p", "setup-help", t.secretSaved), el("p", "setup-help", t.remoteNote), row, error, done);
       return [form];
     }
@@ -816,7 +835,7 @@
     async function loadLog() {
       try {
         const rows = (await ctx.api("mcp/log?n=60")).rows;
-        record.summary.lastChild.textContent = counted("logFold", rows.length);
+        record.value(rows.length ? rows.length.toLocaleString(paI18n.locale) : "");
         logError.hidden = true;
         clear.hidden = !rows.length;
         if (!rows.length) return logList.replaceChildren(el("p", "setup-help", t.logNone));
@@ -825,7 +844,7 @@
           const at = row.at ? new Date(row.at * 1000).toLocaleString(paI18n.locale) : "";
           item.append(el("p", "setup-option-name", saidRow(row)), el("p", "setup-help", at));
           if (row.args || row.out) {
-            const more = kit.fold(t.output);
+            const more = kit.fold(t.output, true);
             more.body.append(el("pre", "setup-shell-pre", [row.args, row.out].filter(Boolean).join("\n\n")));
             item.append(more.node);
           }
@@ -837,7 +856,7 @@
     }
 
     async function clearLog() {
-      const sure = await ctx.confirm({ title: t.logClearAsk, text: t.logClearText, ok: t.logClear });
+      const sure = await ctx.confirm({ title: t.logClearAsk, text: t.logClearText, ok: t.logClear, danger: true });
       if (!sure) return;
       try {
         await ctx.api("mcp/log", { clear: true });
@@ -874,6 +893,6 @@
       if (record.node.open) loadLog();
     }
 
-    return { node, show };
+    return { node, views: tabs.group, show };
   });
 })();

@@ -27,7 +27,7 @@
     <script src="/assets/petbring.js" defer></script>
     <script src="/assets/pethand.js" defer></script>
     <script src="/assets/petpointer.js" defer></script>
-    <!-- What shows round the figure besides its finds: drops; the line over its head; tucking at a side of
+    <!-- What shows round the figure besides its finds: drops; the line under its feet; tucking at a side of
          the screen; the dial; a click for the compact chat; Show the desktop pet off. -->
     <script src="/assets/petbox.js" defer></script>
     <script src="/assets/petline.js" defer></script>
@@ -48,32 +48,20 @@
             <circle cx="118" cy="26" r="4" />
             <circle cx="132" cy="18" r="4" />
           </g>
-          <!-- Do not disturb, on a painted figure. -->
-          <g class="dnd-badge" transform="translate(126 16)">
-            <circle r="10" />
-            <path d="M-5 2v-1.5a5 5 0 0 1 10 0V2" />
-            <rect x="-6.6" y="0.8" width="3" height="5" rx="1.2" />
-            <rect x="3.6" y="0.8" width="3" height="5" rx="1.2" />
-          </g>
         </svg>
+        <!-- Do not disturb, on a painted figure. -->
+        <div class="dnd-badge stand" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 14.5V12a8 8 0 0 1 16 0v2.5" /><rect x="2.8" y="13" width="4.4" height="7.4" rx="1.8" /><rect x="16.8" y="13" width="4.4" height="7.4" rx="1.8" /></svg>
+        </div>
       </div>
-      <!-- Finds kept for the person wait (petbring.js): a small still mark beside its head, pressed for the first. -->
-      <button id="kept" class="kept-mark" type="button" hidden>
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8l1.6 4.1 4.4.3-3.4 2.8 1.1 4.3L8 10.9l-3.7 2.4 1.1-4.3L2 6.2l4.4-.3z" /></svg>
+      <!-- Finds kept for the person wait (petbring.js): a small still mark by its head, pressed for the first. -->
+      <button id="kept" class="kept-mark stand" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2 5.6 5.9.3-4.6 3.7 1.6 5.7L12 15.5l-4.9 3.3 1.6-5.7-4.6-3.7 5.9-.3z" /></svg>
       </button>
-      <!-- Its small actions, beside its head while the pointer stays on it (petpointer.js). -->
-      <div id="quick" class="quick">
-        <button class="quick-chat" type="button">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3.5h10a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5v-2.5H3A1.5 1.5 0 0 1 1.5 10V5A1.5 1.5 0 0 1 3 3.5z" /></svg>
-        </button>
-        <button class="quick-find" type="button">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.8l1.6 4.1 4.4.3-3.4 2.8 1.1 4.3L8 10.9l-3.7 2.4 1.1-4.3L2 6.2l4.4-.3z" /></svg>
-        </button>
-        <button class="quick-quiet" type="button">
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 9.5V8a5 5 0 0 1 10 0v1.5" /><rect x="1.8" y="8.6" width="3" height="5" rx="1.2" /><rect x="11.2" y="8.6" width="3" height="5" rx="1.2" /></svg>
-        </button>
-      </div>
+      <!-- Its small actions in one bar over its head while the pointer stays on it (petdial.js). -->
+      <div id="quick" class="quick stand"></div>
     </div>
-    <div id="card" class="card" role="button" tabindex="-1" hidden></div>
+    <!-- What it brings, which it stands on (card.js). -->
+    <div id="card" class="card stand" role="button" tabindex="-1" hidden></div>
   </body>
 </html>

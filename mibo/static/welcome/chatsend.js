@@ -4,7 +4,7 @@
 // (chat.js) makes one of these per chat view; the box it reads is chatcompose.js's, a question the reply waits on is
 // chatask.js's, the looks while it waits are chatpoll.js's.
 window.paChatSend = (() => {
-  const { I, el, button, svg, iconButton, files: { LIMITS, charsOf } } = window.paKit;
+  const { I, el, button, svg, iconButton, outRow, files: { LIMITS, charsOf } } = window.paKit;
   // Failures that the settings page can fix get a way there.
   const SETTINGS_FIXES = new Set(["key_required", "chat_failed", "model_no_balance", "model_window_small",
     "key_rejected", "model_not_found", "model_limited", "model_context"]);
@@ -13,19 +13,19 @@ window.paChatSend = (() => {
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), id (the chat's), main, ctx (the
   // shell's), hooks (the shell's), parts (the chat's named nodes), thread (chatthread.js); of the chat: say(key),
-  // visible(), free(), history(after), turnMs(), settingsButton(className), keepEnd(), toBottom(), showMessage(item),
-  // reveal(items), stopReveal(), showHistory(value), renderSetup(), refreshState(), lost(error); of the composer:
-  // suggestion, attached, plus, bar,
-  // typed(), grow(), syncSend(), setReply(card), restore(message); of the questions: answer(text), asked(ask); and poll().
+  // tell(line), visible(), atBox(), history(after), turnMs(), settingsButton(className), keepEnd(), keepPlace(by),
+  // toBottom(), showMessage(item), reveal(items), stopReveal(), showHistory(value), renderSetup(), refreshState(),
+  // lost(error); of the composer: suggestion, attached, plus, bar, typed(), grow(), syncSend(), setReply(card),
+  // restore(message); of the questions: answer(text), asked(ask), stand; and poll().
   function create(env) {
-    const { view, id, main, ctx, hooks, parts, thread, say, visible, free, history, turnMs, settingsButton,
-      keepEnd, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, poll } = env;
+    const { view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
+      keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
+      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll } = env;
     // Ends the wait for the reply (the stop button, or past turnMs), and the stop's own request.
     let cut = null,
       stopping = null,
-      // The reasoning of the reply under way as last heard (activity.js), for whichever typing row waits.
-      reasoning = null,
+      // The reply under way as last heard, its reasoning and its words (activity.js), for whichever typing row waits.
+      heard = null,
       // Its stream, while one is open.
       following = null,
       // Whether the message on its way still waited for its turn at the last look; ends the wait for that (`turnComes`).
@@ -36,33 +36,27 @@ window.paChatSend = (() => {
       // Send now stopped the reply: the stop does not hold the queue, and the stopped words stay out of the box.
       jumping = false;
 
-    // Under a message that went unanswered: why, and a way to send it again.
+    // Under a message that went unanswered: a row that says why, with a way to send it again; under one the person stopped
+    // only that, quietly.
     // `held`: an answer that was not a yes ({seq, node}), sent again where it stands.
     function failed(mine, code, text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
-      // Stopped by the person: said quietly, with only the way to send it again.
       const quiet = code === "stopped";
+      const again = button("pa-btn pa-btn-secondary pa-btn-sm msg-again", say("retry"), () => {
+        note.remove();
+        if (held.seq) mine.classList.remove("unanswered", "stopped");
+        else mine.remove();
+        parts.input.focus();
+        send(text, retrySeq, quote, files, choices, held);
+      });
       mine.classList.add("unanswered");
       mine.classList.toggle("stopped", quiet);
-      const mark = el("small", "msg-mark");
-      if (quiet) mark.append(el("span", "", say("stopped")));
-      else mark.append(svg(I.alert), el("span", "", say("unanswered")));
-      mine.append(mark);
-      const note = el("div", quiet ? "notice quiet" : "notice");
-      if (!quiet) note.append(bar.problem(code) || el("p", "", say(code)));
-      const actions = el("div", "notice-actions");
-      actions.append(
-        button("pa-btn pa-btn-secondary pa-btn-sm msg-again", say("retry"), () => {
-          note.remove();
-          if (held.seq) {
-            mark.remove();
-            mine.classList.remove("unanswered", "stopped");
-          } else mine.remove();
-          parts.input.focus();
-          send(text, retrySeq, quote, files, choices, held);
-        }),
-      );
-      if (SETTINGS_FIXES.has(code)) actions.append(settingsButton("pa-btn pa-btn-ghost pa-btn-sm"));
-      note.append(actions);
+      const note = el("div", quiet ? "notice quiet" : "notice out");
+      if (quiet) note.append(el("small", "msg-mark", say("stopped")), again);
+      else {
+        again.classList.add("out-act");
+        note.append(outRow(el("div", "wraps"), { tone: "err", tile: I.alert, name: say("unanswered"), about: bar.problem(code) || say(code) },
+          ...(SETTINGS_FIXES.has(code) ? [settingsButton("pa-btn pa-btn-ghost pa-btn-sm out-act")] : []), again));
+      }
       mine.after(note);
       syncSend();
       toBottom();
@@ -88,22 +82,63 @@ window.paChatSend = (() => {
       } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
       return value && history().catch(() => null);
     }
-    // The typing row of the reply under way, with its reasoning so far.
+    // The typing row of the reply under way, with what was heard of it so far.
     function typing() {
       const row = thread.typingRow();
-      window.paActivity.liveThinking(row, reasoning);
+      tell(say("typing"));
+      // Its line in the sidebar goes with the row: a look at what it does is up to POLL_MS away.
+      if (!view.question) hooks.doing(id, paI18n.words("app").now.answering);
+      paintHeard(row);
       return row;
     }
-    // The reasoning of the reply under way, followed as it comes and shown on the typing row `row()` gives then, while
-    // this chat is in view: a stream is held open for it, and a browser gives the app six connections in all. Asked at
-    // each look, so it is followed again once back in view. Where it cannot be followed the row keeps its dots.
+    function paintHeard(row) {
+      if (!row || !heard) return;
+      window.paActivity.liveThinking(row, heard);
+      thread.liveWords(row, heard.words);
+    }
+    // What came drawn (`draw`) in place of the typing row: words read as they were written stay where the reader has
+    // them, or glide there when the steps above them became one line, and do not come in anew. Reasoning they opened
+    // stays open.
+    function settle(draw) {
+      const read = view.waiting?.querySelector(":scope > .say");
+      const opened = view.waiting?.querySelector(":scope > .think")?.open;
+      const top = read?.getBoundingClientRect().top;
+      if (view.waiting) thread.unline(view.waiting);
+      const last = () => [...parts.messages.querySelectorAll(".line > .say")].at(-1);
+      const before = last();
+      draw();
+      const said = last();
+      if (!read || said === before) return;
+      const line = said.closest(".line");
+      line.classList.remove("arrived");
+      const thought = line.querySelector(":scope > .think");
+      if (thought && opened) {
+        thought.open = true;
+        keepEnd();
+      }
+      keepPlace(said.getBoundingClientRect().top - top);
+      const moved = Math.round(top - said.getBoundingClientRect().top);
+      if (!moved) return;
+      line.style.setProperty("--moved", `${moved}px`);
+      line.classList.add("moved");
+    }
+    // The chat as recorded: anything sent meanwhile, this message and the reply. Words the chat numbered already stay
+    // where they are.
+    function recorded(value) {
+      if (!view.mine.dataset.seq) view.mine.remove();
+      reveal(value.messages);
+    }
+    // The reply under way, followed as it is written and shown on the typing row `row()` gives then, while this chat is
+    // in view: a stream is held open for it, and a browser gives the app six connections in all. Asked at each look, so
+    // it is followed again once back in view. Where it cannot be followed the row keeps its dots.
     function follow(row) {
       if (!visible()) return unfollow();
       if (following) return;
       const mine = (following = new AbortController());
-      window.paActivity.followThinking(id, mine.signal, (state) => {
-        reasoning = state;
-        window.paActivity.liveThinking(row(), state);
+      window.paActivity.followReply(id, mine.signal, (state) => {
+        heard = state;
+        if (state.words) hooks.doing(id, paI18n.words("app").now.answering);
+        paintHeard(row());
         keepEnd();
       }).catch(() => {}).finally(() => {
         if (following === mine) following = null;
@@ -181,7 +216,7 @@ window.paChatSend = (() => {
       parts.input.value = "";
       setReply(null);
       grow();
-      // While a reply is on its way it waits in a row above the box.
+      // While a reply is on its way it waits in a row of the box.
       if (view.sending) queue(message);
       else send(message.text, null, message.quote, message.files, message.choices);
     }
@@ -246,11 +281,12 @@ window.paChatSend = (() => {
       syncSend();
       // What the character was sending on its own comes back in order with the answer.
       stopReveal();
-      view.mine = held.node || showMessage({ role: "user", text, quote, attachments: files, choices, at: new Date().toISOString() });
+      view.said = { role: "user", text, quote, attachments: files, choices, at: new Date().toISOString() };
+      view.mine = held.node || showMessage(view.said);
       renderSetup();
       // The looks for what it sends on its own say meanwhile what it is looking up.
-      view.waiting = held.mark && view.question ? null : thread.typingRow();
-      reasoning = null;
+      heard = null;
+      view.waiting = held.mark && view.question ? null : typing();
       // A question waiting already is of a turn this message waits behind.
       behind = Boolean(view.question);
       view.mark = held.mark || `${Date.now()}-${Math.random()}`;
@@ -277,23 +313,19 @@ window.paChatSend = (() => {
           await turnComes(cut.signal);
           value = await outcome();
         }
-        // Stopped from another window or the sidebar: marked as the chat keeps it, and the queue waits for the person.
+        // Stopped from another window or the sidebar: marked as the chat keeps it, or as far as it was answered, and the
+        // queue waits for the person.
         ended = !value.stopped;
         for (const item of files) if (item.url) URL.revokeObjectURL(item.url);
-        // The chat as recorded: anything sent meanwhile, this message and the reply. Words the chat numbered
-        // already stay where they are.
-        if (!view.mine.dataset.seq) view.mine.remove();
-        if (view.waiting) thread.unline(view.waiting);
-        if (value.forgotLines || value.stopped || value.chat !== view.tag) {
+        if (value.forgotLines || (value.stopped && !value.reply) || value.chat !== view.tag) {
           const whole = await history();
           showHistory(whole);
           onWay(whole);
         } else {
-          reveal(value.messages);
+          settle(() => recorded(value));
           thread.mark(value.summary);
         }
       } catch (error) {
-        if (view.waiting) thread.unline(view.waiting);
         if (lost(error)) return;
         const why = cut.signal.aborted ? String(cut.signal.reason) : "";
         // The service marks the message stopped once its reply has ended; a page process that hangs is not waited for.
@@ -304,22 +336,25 @@ window.paChatSend = (() => {
         const seq = held.seq || held.own;
         let kept = await history(undefined, view.mark).catch(() => null);
         if (kept && keptAs(kept, text, after, seq) === "pending") {
-          view.waiting = typing();
+          view.waiting ??= typing();
           kept = await settled(text, after, seq);
-          if (view.waiting) thread.unline(view.waiting);
         }
         const as = kept ? keptAs(kept, text, after, seq) : "missing";
         // Stopped: the words go back in the box, to edit and send again. Only now, with nothing left to wait for
         // before this send ends: put back sooner, an Enter on them would queue them behind the reply that was
         // stopped, and a stopped reply holds the queue.
-        if (why === "stopped" && !held.seq && !jumping) restore({ text, quote, files, choices });
+        // One stopped part way through its words answered them: what was read of it stays.
+        const read = why && as === "answered" && heard?.words && kept.chat === view.tag;
+        if (why === "stopped" && !held.seq && !jumping && !read) restore({ text, quote, files, choices });
         // Kept unanswered, it shows as kept, so it can be sent again after a reload too; answered, it shows with its
         // reply and is not marked.
         if (as === "failed" || as === "answered") {
-          showHistory(kept);
+          if (read) {
+            settle(() => recorded(kept));
+          } else showHistory(kept);
           ended = as === "answered" && why !== "stopped";
         } else {
-          if (kept) reveal(kept.messages);
+          settle(() => kept && reveal(kept.messages));
           failed(view.mine, as === "pending" ? "timeout" : why || (error instanceof TypeError ? "network" : error.message),
             text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : {});
         }
@@ -328,18 +363,19 @@ window.paChatSend = (() => {
       } finally {
         unfollow();
         clearTimeout(view.turnLimit);
-        window.paToolCard.show(null, null);
+        window.paToolCard.show(stand, null);
         // A question of this reply no longer waits once the reply has ended; that of a turn it waited behind still does.
         if (view.question && (ended || !behind)) asked({ ...view.question, state: "unanswered" });
         cut = stopping = turnCame = null;
         hooks.doing(id, "");
         view.sending = false;
-        view.waiting = view.mine = null;
+        view.waiting = view.mine = view.browsing = null;
+        tell("");
         view.mark = "";
         paused = !ended && !jumping;
         jumping = false;
         syncSend();
-        if (visible() && free()) parts.input.focus({ preventScroll: true });
+        if (visible() && atBox()) parts.input.focus({ preventScroll: true });
         // The banner is of the state as last read, and the reply found the model again.
         if (ended && view.state?.modelUnreachable) refreshState();
         hooks.changed();

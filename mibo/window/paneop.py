@@ -31,6 +31,8 @@ QUIET_KEYS = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C, 
 # until they say to go on, and for how long a run going on from one of those keeps its steps.
 STEPS_KEPT = 40
 THEIRS = ("handover", "asked", "paused", "cap", "waiting")
+# Those among them whose way on is a button of the strip; the others are answered in the chat.
+LEFT = ("handover", "paused", "cap")
 GO_ON_S = 30 * 60.0
 # What the column is told of a run.
 SHOWN = ("task", "step", "note", "held", "end", "why", "steps", "card", "wait")
@@ -64,7 +66,7 @@ def on_page(x: float, y: float, wide: float, high: float, cuts: list, scale: flo
     if not (0 <= x < wide and 0 <= y < high):
         return False
     return not any(cx * scale <= x < (cx + cw) * scale and cy * scale <= y < (cy + ch) * scale
-                   for cx, cy, cw, ch in cuts)
+                   for cx, cy, cw, ch, *_ in cuts)
 
 
 def cuts_at(tick: int, before: list, now: list) -> list:
@@ -122,6 +124,11 @@ class OperatedPane:
             found.append(str(core.Source) if core is not None else shown.pending if shown is not None else "")
         self.ui(read)
         return found[0] if found else ""
+
+    def opened_from(self) -> str:
+        """The site of the page that opened the one in front (a popup, a link's new tab), "" for none."""
+        tab = self._tab
+        return site_of(tab.opener.url) if tab is not None and tab.opener in self._tabs else ""
 
     def bar_address(self) -> str:
         """The address its bar shows: the page open, or the one on its way while a slow page has not answered."""
@@ -214,12 +221,18 @@ class OperatedPane:
         if not (go_on and last and last["end"] in THEIRS and time.monotonic() - last["at"] < GO_ON_S):
             last = None
         self.op = {"task": last["task"] if last else task[:200], "step": 0, "note": "", "held": "", "end": "",
-                   "why": "", "steps": last["steps"] if last else [], "card": None}
+                   "why": "", "steps": last["steps"] if last else [], "card": None, "asked": self.asked()}
         with contextlib.suppress(RuntimeError):
             self.cdp("Page.enable")
         self.ui(self._watch_input)
         self.ui(self._hush)
         self._tell_op()
+
+    def asked(self) -> bool:
+        """Whether the run in the page has asked the person something, from then until it has ended (browse.js showOp
+        keeps the page's width by the same rule)."""
+        run = self.op or self._op_last or {}
+        return bool(run.get("asked")) and run["end"] in ("", "waiting")
 
     def op_step(self, n: int, note: str) -> None:
         if self.op is not None:
@@ -302,7 +315,10 @@ class OperatedPane:
                 if step["state"] == "waiting":
                     step["state"] = "done" if yes else "cancelled"
             last.update(card=None, **({} if yes else {"end": "declined"}))
-            self.tell({"operating": {k: last.get(k) for k in SHOWN}})
+            self._tell_last()
+
+    def _tell_last(self) -> None:
+        self.tell({"operating": {k: self._op_last.get(k) for k in SHOWN}})
 
     def op_steps(self) -> list:
         """The steps of the run under way, else of the last one."""
@@ -310,14 +326,20 @@ class OperatedPane:
 
     def _tell_op(self) -> None:
         op = self.op
+        if op is not None and op.get("card"):
+            op["asked"] = True
         self.tell({"operating": None if op is None else {k: op.get(k) for k in SHOWN}})
 
     def _take(self, stop: bool) -> None:
-        """The bar's “Stop” (or Esc) and “Take over”: the run stops at its next step."""
+        """The strip's “Stop” (or Esc) and “Take over”: the run stops at its next step. “Stop” of one that left the
+        page to the person ends it: nothing goes on with it."""
         if self.op is not None:
             self.op["held"] = "stopped" if stop else "paused"
             self._uncue()
             self._tell_op()
+        elif stop and self._op_last is not None and self._op_last["end"] in LEFT:
+            self._op_last["end"] = "stopped"
+            self._tell_last()
 
     def _watch_input(self) -> None:
         from System.Windows.Forms import Timer  # noqa: PLC0415 platform

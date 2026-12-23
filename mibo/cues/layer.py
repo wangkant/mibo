@@ -18,7 +18,9 @@ from mibo.cues.plan import Scene, Sprite
 logger = logging.getLogger("mibo.cues")
 
 # WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE; WS_POPUP.
-EX_STYLE = 0x00080000 | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000
+LAYERED = 0x00080000
+EX_STYLE = LAYERED | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000
+GWL_EXSTYLE = -20
 STYLE = 0x80000000
 WDA_EXCLUDEFROMCAPTURE = 0x11
 SPI_GETCLIENTAREAANIMATION = 0x1042
@@ -118,6 +120,7 @@ class Screen:
         user32.DestroyWindow.argtypes = [w.HWND]
         user32.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
         user32.SetWindowDisplayAffinity.argtypes = [w.HWND, w.DWORD]
+        user32.SetWindowLongPtrW.argtypes = [w.HWND, ctypes.c_int, ctypes.c_ssize_t]
         user32.UpdateLayeredWindow.argtypes = [w.HWND, w.HDC, ctypes.POINTER(w.POINT), ctypes.POINTER(w.SIZE), w.HDC,
                                                ctypes.POINTER(w.POINT), w.COLORREF, ctypes.POINTER(BLENDFUNCTION),
                                                w.DWORD]
@@ -136,9 +139,12 @@ class Screen:
         self.excluded = True
 
     def window(self) -> int:
-        hwnd = self.user32.CreateWindowExW(EX_STYLE, CLASS, "", STYLE, 0, 0, 1, 1, None, None, self.instance, None)
+        # Layered only once it is excluded: Windows Server 2022 refuses an affinity to a new layered window.
+        hwnd = self.user32.CreateWindowExW(EX_STYLE & ~LAYERED, CLASS, "", STYLE, 0, 0, 1, 1, None, None, self.instance,
+                                           None)
         if not self.user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE):
             self.excluded = False
+        self.user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, EX_STYLE)
         return hwnd
 
     def draw(self, sprite: Sprite):

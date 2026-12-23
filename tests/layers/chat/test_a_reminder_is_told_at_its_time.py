@@ -61,6 +61,8 @@ async def test_a_reminder_due_while_the_chat_is_held_is_notified_then_and_said_o
         waiting = asyncio.ensure_future(made.run(made._due(clock.now), clock.now))
         await until_async(lambda: told == ["pet", DRINK["request"]], step=0.01, what="the reminder told")
         assert told == ["pet", DRINK["request"]] and made.app.state.remarks.pending["text"] == DRINK["request"]
+        # The pet says it as the reminder it is (card.js).
+        assert made.app.state.remarks.pending["kind"] == "remind"
         # The line itself waits for the chat, its due time still pending.
         assert saved == [] and not waiting.done()
         assert "running" in stored(tmp_path) and stored(tmp_path)["runs"] == []
@@ -217,9 +219,12 @@ async def test_a_reminder_is_notified_with_the_window_in_front_too_and_a_tasks_r
     made.make(DRINK, "settings", NOW)
     made.make(DIGEST, "settings", NOW)
     clock.move(90 * 60)
+    kinds = set()
     for _ in range(2):
         await made.run(made._due(clock.now), clock.now)
+        kinds.add(made.app.state.remarks.pending["kind"])
     assert sorted(notified) == [("Nothing new.", False), (DRINK["request"], True)]
+    assert kinds == {"remind", DIGEST["kind"]}
 
 
 def test_the_page_hands_a_reminder_to_its_window_as_one_to_show_in_front(app):

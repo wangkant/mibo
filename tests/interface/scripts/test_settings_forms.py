@@ -4,7 +4,6 @@ line's end stands on the line's edge; headings step down in size; the list of se
 list has a name."""
 from __future__ import annotations
 
-import json
 import re
 
 import pytest
@@ -22,7 +21,7 @@ TOOLS = ".setup-section-tools"
 # How far a text button's words stand from the right edge of the line it ends.
 SHORT_OF_THE_EDGE = """(line) => {
   const words = document.createRange();
-  words.selectNodeContents([...[...line.querySelectorAll("button")].at(-1).querySelectorAll("span")].at(-1));
+  words.selectNodeContents([...[...line.querySelectorAll("button:not([hidden])")].at(-1).querySelectorAll("span")].at(-1));
   return Math.abs(line.getBoundingClientRect().right - words.getBoundingClientRect().right);
 }"""
 SITES = [{"site": "tides.example", "name": "Tides", "state": "in", "home": "https://tides.example/", "at": 0, "used": 0,
@@ -46,6 +45,9 @@ def settings(app, browser, part: str, routes=lambda page: None, **opened):
     page = browser.open(app, lang="en", settle=False, **opened)
     page.page.route("**/api/mcp/market/search*", lambda route: route.fulfill(json={"servers": []}))
     routes(page.page)
+    if opened.get("width", 1200) <= 560:
+        # So narrow a window has the sidebar's button alone.
+        page.page.locator("#side-toggle").click()
     page.page.locator("#side-settings").click()
     page.page.locator(f".setup-nav-item[data-part={part}]").click()
     page.settle()
@@ -88,9 +90,8 @@ def test_adding_with_nothing_typed_goes_to_the_box_beside_the_button(app, browse
     page, p, sent = settings(app, browser, "privacy")
     rules = p.locator("[data-item=rules]")
     rules.locator("> summary").click()
-    row = rules.locator(".setup-shell-add")
-    row.locator("button").click()
-    expect(row.locator("input")).to_be_focused()
+    rules.locator(".setup-acts button").first.click()
+    expect(rules.locator(".setup-shell-add input")).to_be_focused()
     p.locator(".setup-nav-item[data-part=abilities]").click()
     skills = p.locator(".setup-section-skills")
     skills.locator(".skm-add > summary").click()
@@ -98,7 +99,7 @@ def test_adding_with_nothing_typed_goes_to_the_box_beside_the_button(app, browse
     skills.locator(".setup-shell-add input:not([type=file]) + button").click()
     expect(address).to_be_focused()
     expect(address).to_have_accessible_name(i18n.t("setup_skills.addressPlaceholder", "en"))
-    p.locator(".setup-section-abilities .setup-segment[data-value=tools]").click()
+    p.locator(".setup-tab[data-value=tools]").click()
     tools = p.locator(TOOLS)
     tools.locator(".skm-add > summary").click()
     tools.locator(".skm-add .setup-button-primary").click()
@@ -112,14 +113,16 @@ def test_importing_with_none_ticked_goes_to_the_first_that_can_be(app, browser):
             for key, have in (("had", True), ("notes", False))]
     page, p, sent = settings(app, browser, "abilities")
     p.route("**/api/mcp/market", lambda route: route.fulfill(json={"found": rows}))
-    p.locator(".setup-section-abilities .setup-segment[data-value=tools]").click()
+    p.locator(".setup-tab[data-value=tools]").click()
     tools = p.locator(TOOLS)
-    tools.locator(".skm-toolbar .setup-button-secondary").click()
+    tools.locator(".skm-none .setup-button-secondary").click()
     boxes = tools.locator(".skm-check")
     expect(boxes).to_have_count(2)
     del sent[:]
     tools.locator(".setup-card:has(.skm-check) .setup-button-primary").click()
     expect(boxes.nth(1)).to_be_focused()
+    tools.locator(".setup-card:has(.skm-check) .setup-button-ghost").click()
+    expect(tools.locator(".skm-none .setup-button-secondary")).to_be_focused()
     assert sent == [] and page.errors == []
 
 
@@ -137,9 +140,9 @@ def test_words_typed_before_the_marketplace_is_in_choose_what_it_shows(app, brow
 
     page, p, _ = settings(app, browser, "model", lambda p: p.route(address, hold))
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(f".setup-section-abilities .setup-segment[data-value={tab}]").click()
+    p.locator(f".setup-tab[data-value={tab}]").click()
     section = p.locator(f".setup-section-{tab}")
-    section.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     section.locator(".skm-search-input").fill(name)
     # Longer than the page waits before it searches.
     p.wait_for_timeout(300)
@@ -155,15 +158,15 @@ def test_words_typed_before_the_marketplace_is_in_choose_what_it_shows(app, brow
 
 def test_installing_a_connector_with_a_field_left_empty_goes_to_the_first(app, browser):
     page, p, sent = settings(app, browser, "abilities")
-    p.locator(".setup-section-abilities .setup-segment[data-value=tools]").click()
+    p.locator(".setup-tab[data-value=tools]").click()
     tools = p.locator(TOOLS)
-    tools.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     one = next(one for one in mcp_market.shipped()["servers"]
                if not one["sync"] and any(row.get("required") for row in one["ways"][0]["inputs"]))
     tools.locator(".skm-search-input").fill(one["title"]["en"])
     tools.locator(".skm-grid > .skm-card").first.click()
     detail = tools.locator(".skm-detail")
-    detail.locator(".skm-row .setup-button-primary").click()
+    detail.locator(".skm-row-actions .setup-button-primary").click()
     first = [bool(row.get("required")) for row in one["ways"][0]["inputs"]].index(True)
     field = detail.locator(".setup-field input").nth(first)
     wrong(field, i18n.t("setup_tools.errors.tools_required", "en"))
@@ -182,10 +185,24 @@ def test_a_character_saved_with_nothing_written_says_so_at_its_name(app, browser
     expect(name).to_have_attribute("aria-invalid", "true")
     expect(form.get_by_text(words)).to_be_visible()
     assert name.evaluate("(node) => document.getElementById(node.getAttribute('aria-describedby')).textContent") == words
-    form.locator("textarea").press_sequentially("Calm")
+    name.press_sequentially("Mira")
     expect(name).to_have_attribute("aria-invalid", "false")
     expect(form.get_by_text(words)).to_have_count(0)
+    # With a name alone, at the personality.
+    form.locator(".pac-primary").click()
+    about = form.locator("textarea")
+    expect(about).to_be_focused()
+    expect(about).to_have_attribute("aria-invalid", "true")
+    assert about.evaluate("(node) => document.getElementById(node.getAttribute('aria-describedby')).textContent") == words
+    about.press_sequentially("Calm")
+    expect(form.get_by_text(words)).to_have_count(0)
     assert sent == [] and page.errors == []
+    # Refused by the app, the form stays with the focus on Save.
+    p.route("**/api/character", lambda route: route.fulfill(status=500, body=""))
+    form.locator(".pac-primary").focus()
+    p.keyboard.press("Enter")
+    expect(p.locator(".pac .setup-note")).to_be_visible()
+    expect(form.locator(".pac-primary")).to_be_focused()
 
 
 def test_a_model_setting_the_app_refuses_takes_the_focus(app, browser):
@@ -200,6 +217,29 @@ def test_a_model_setting_the_app_refuses_takes_the_focus(app, browser):
     expect(address).to_be_focused()
     expect(address).to_have_attribute("aria-invalid", "true")
     assert page.errors == []
+
+
+def test_another_model_stands_in_the_fields_left_empty_and_what_was_typed_stays(app, browser):
+    page, p, _ = settings(app, browser, "model", lambda p: p.route("**/api/modelbar/models*", lambda route: route.fulfill(
+        json={"models": ["tide-1"], "recent": [], "free": []})))
+    more = p.locator(".setup-section-model [data-item=more]")
+    with p.expect_response("**/api/tuning"):
+        more.locator("> summary").click()
+    private = more.get_by_label(i18n.t("setup_model.dm", "en"))
+    was = p.locator(".mp-now .setup-now-name").inner_text()
+    expect(private).to_have_attribute("placeholder", was)
+    backup = more.locator("input").first
+    backup.fill("half-typed")
+    p.route("**/api/modelbar/model", lambda route: route.fulfill(json={"configured": True, "model": "tide-1"}))
+    pick = p.locator(".mp-pick-button")
+    pick.click()
+    # The one in use closes the list and changes nothing.
+    p.locator(".mp-row").first.click()
+    expect(pick).to_be_focused()
+    pick.click()
+    p.locator(".mp-row", has_text="tide-1").click()
+    expect(private).to_have_attribute("placeholder", "tide-1")
+    assert backup.input_value() == "half-typed" and page.errors == []
 
 
 def test_the_ends_of_the_model_list_are_a_key_away_and_the_list_has_a_name(app, browser):
@@ -219,8 +259,8 @@ def test_the_ends_of_the_model_list_are_a_key_away_and_the_list_has_a_name(app, 
 
 
 def test_signing_in_to_a_site_keeps_its_mark_and_an_empty_address_is_gone_to(app, browser):
-    page, p, sent = settings(app, browser, "connect")
-    p.locator(".sites-head button").click()
+    page, p, sent = settings(app, browser, "connect", with_sites)
+    p.locator(".sites-open").click()
     sheet = p.locator("dialog.sites-picker")
     expect(sheet).to_have_accessible_name(i18n.t("sites.pickTitle", "en"))
     sheet.locator(".sites-add button").click()
@@ -236,24 +276,41 @@ def test_signing_in_to_a_site_keeps_its_mark_and_an_empty_address_is_gone_to(app
     assert page.errors == []
 
 
-def test_with_no_site_yet_the_words_stand_beside_the_button_that_adds_one(app, browser):
-    page, p, _ = settings(app, browser, "connect")
-    head = p.locator(".sites-head")
-    expect(head.get_by_text(i18n.t("sites.empty", "en"))).to_be_visible()
+def test_with_no_site_yet_the_surface_offers_the_well_known_ones_and_an_address(app, browser):
+    page, p, sent = settings(app, browser, "connect")
+    empty = p.locator(".sites-empty")
+    assert empty.locator(".sites-pick").count() == 12
+    # One way to it: the button over the list comes with the first site.
+    expect(p.locator(".sites-open")).to_be_hidden()
+    empty.locator(".sites-add button").click()
+    expect(empty.locator("input")).to_be_focused()
+    assert sent == []
     with_sites(p)
     p.locator(".setup-nav-item[data-part=language]").click()
     p.locator(".setup-nav-item[data-part=connect]").click()
     expect(p.locator(".sites-row")).to_have_count(1)
-    expect(head.get_by_text(i18n.t("sites.about", "en"))).to_be_visible()
-    p.locator(".sites-row .places-service-main").click()
-    expect(p.locator("dialog.sites-sheet")).to_have_accessible_name("Tides")
+    expect(empty).to_be_hidden()
+    expect(p.locator(".sites-open")).to_be_visible()
+    p.locator(".sites-row-main").click()
+    sheet = p.locator("dialog.sites-sheet")
+    expect(sheet).to_have_accessible_name("Tides")
+    # Signed in, the row says so; signing out is in the site's own dialog.
+    expect(sheet.locator(".places-sheet-foot button").first).to_have_text(i18n.t("sites.signOut", "en"))
+    # A change there draws the list anew; closed, the keys are on the site's row.
+    changed = {**p.evaluate("fetch('/api/signins', {headers: {'X-Mibo-Setup-Token': sessionStorage.getItem('mibo-setup-token')}}).then((r) => r.json())"),
+               "sites": [{**SITES[0], "here": True, "own": ["here"]}]}
+    p.route("**/api/signins", lambda route: route.fulfill(json=changed))
+    sheet.locator("#setup-switch-site-here").click()
+    expect(sheet.locator(".sites-follow")).to_be_visible()
+    sheet.locator(".places-btn-primary").click()
+    expect(p.locator(".sites-row-main")).to_be_focused()
     assert page.errors == []
 
 
 def test_a_text_button_that_ends_a_line_stands_on_its_edge(app, browser):
-    page, p, _ = settings(app, browser, "device", with_sites)
-    lines = {"device": ".setup-option:has(> .setup-button)", "connect": ".sites-row, .sites-head",
-             "model": ".mb-card-head"}
+    page, p, _ = settings(app, browser, "device")
+    lines = {"device": ".setup-option:has(> .setup-button:not([hidden]))", "model": ".setup-card-head:has(.setup-button)",
+             "about": ".setup-now"}
     for part, lines_of in lines.items():
         p.locator(f".setup-nav-item[data-part={part}]").click()
         page.settle()
@@ -266,7 +323,7 @@ def test_a_text_button_that_ends_a_line_stands_on_its_edge(app, browser):
 def test_a_fold_among_lines_starts_where_they_do_with_a_line_between(app, browser):
     page, p, _ = settings(app, browser, "privacy")
     found = p.locator("[data-item=rules], [data-item=never], [data-item=record]").evaluate_all("""(folds) => folds.map((fold) => {
-      const words = fold.querySelector("summary span").getBoundingClientRect();
+      const words = fold.querySelector(".setup-fold-name").getBoundingClientRect();
       const row = fold.closest(".setup-options").querySelector(".setup-option-name").getBoundingClientRect();
       return [Math.abs(words.left - row.left) < 1, getComputedStyle(fold).borderTopWidth];
     })""")
@@ -277,7 +334,7 @@ def test_a_fold_among_lines_starts_where_they_do_with_a_line_between(app, browse
 def test_the_list_of_sections_keeps_its_place_whichever_is_open(app, browser):
     page, p, _ = settings(app, browser, "model", width=1700)
     seen = []
-    for step in (".setup-nav-item[data-part=abilities]", ".setup-section-abilities .setup-segment[data-value=tools]",
+    for step in (".setup-nav-item[data-part=abilities]", ".setup-tab[data-value=tools]",
                  ".setup-nav-item[data-part=privacy]"):
         seen.append(p.locator(".setup-nav").bounding_box()["x"])
         p.locator(step).click()
@@ -304,11 +361,11 @@ def test_the_sign_in_page_takes_the_apps_own_colours_and_type():
     assert "#" not in sheet and "var(--pa-font)" in sheet and "prefers-color-scheme" not in sheet
 
 
-def test_in_a_narrow_window_the_open_tab_has_its_bar_under_it(app, browser):
+def test_in_a_narrow_window_the_open_section_has_its_bar_under_it(app, browser):
     page, p, _ = settings(app, browser, "model", width=600)
-    bar = "(tab) => { const look = getComputedStyle(tab); return [look.backgroundPosition, look.backgroundSize]; }"
-    where, size = p.locator(".setup-nav-item.active").evaluate(bar)
-    assert where.endswith("100%") and size.endswith("2px"), json.dumps([where, size])
+    bar = "(tab) => { const look = getComputedStyle(tab, '::after'); return [look.bottom, look.height, parseFloat(look.width)]; }"
+    bottom, high, wide = p.locator(".setup-nav-item.active").evaluate(bar)
+    assert (bottom, high) == ("0px", "3px") and wide > 20
     assert page.errors == []
 
 

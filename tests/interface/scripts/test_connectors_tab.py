@@ -51,13 +51,13 @@ def _connectors(page) -> None:
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".setup-section-abilities .setup-segment[data-value=tools]").click()
-    p.locator(f"{TOOLS} .skm-head").wait_for()
+    p.locator(".setup-tab[data-value=tools]").click()
+    p.locator(f"{TOOLS} :is(.skm-none, .skm-toolbar):visible").wait_for()
     page.settle()
 
 
 def _market(page) -> None:
-    page.page.locator(f"{TOOLS} .skm-head .setup-segment[data-value=market]").click()
+    page.page.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     page.page.locator(f"{TOOLS} .skm-grid > .skm-card").first.wait_for()
     page.settle()
 

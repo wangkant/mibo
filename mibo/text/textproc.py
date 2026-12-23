@@ -314,6 +314,18 @@ def detect_image_mime(data: bytes) -> str:
 _JSON_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 
 
+def without_unseen(text: str) -> str:
+    """`text` without the characters no reader sees (`_UNSEEN_RE`)."""
+    return _UNSEEN_RE.sub("", text)
+
+
+def without_end(text: str, wholes) -> str:
+    """`text` without an end that may be the start of one of `wholes`, still being written."""
+    end = max((n for whole in wholes for n in range(1, min(len(whole), len(text) + 1)) if text.endswith(whole[:n])),
+              default=0)
+    return text[:len(text) - end]
+
+
 def strip_json_fences(raw: str) -> str:
     """Drop the markdown fences a model wraps around a JSON reply."""
     return _JSON_FENCE_RE.sub("", (raw or "").strip()).strip()
@@ -364,7 +376,7 @@ class TextProcessing:
     @staticmethod
     def _sanitize_reply(text: str) -> str:
         """A reply as it is sent: the model's words whole, without the characters of `_UNSEEN_RE`."""
-        return _UNSEEN_RE.sub("", text.replace("\r\n", "\n").replace("\r", "\n")).strip()
+        return without_unseen(text.replace("\r\n", "\n").replace("\r", "\n")).strip()
 
     @staticmethod
     def _current_time_str() -> str:

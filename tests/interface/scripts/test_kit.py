@@ -15,8 +15,9 @@ pytestmark = pytest.mark.browser
 KIT = Path(mibo.__file__).parent / "static" / "welcome" / "kit.js"
 PROBE = ("<!doctype html><meta charset=utf-8><body><script src=/assets/i18n.js></script>"
          "<script src=/locale.js></script><script src=/assets/kit.js></script>")
-MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "anchor", "placeAbove", "placeBelow", "rove", "radios", "debounce",
-           "motion", "toBox", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing", "api", "file", "files"}
+MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "outRow", "goes", "anchor", "mark", "badge", "renaming", "placeAbove", "placeBelow",
+           "rove", "radios", "chooseOpen", "debounce", "motion", "toBox", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing",
+           "api", "file", "files"}
 SVG_NS = "http://www.w3.org/2000/svg"
 HTML_NS = "http://www.w3.org/1999/xhtml"
 # Every icon the pages draw from the shared table, by name.
@@ -34,6 +35,9 @@ ICONS = {
     "post": '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
     "shrink": '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
+    "edit": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/>'
+            '<path d="M19.3 12.7 14 18l-.6 2.6 2.6-.6 5.3-5.3a1.4 1.4 0 0 0-2-2z"/>',
+    "bang": '<path d="M12 5v8.5M12 18.5v.01"/>',
     "x": '<path d="M18 6 6 18M6 6l12 12"/>',
     "skip": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
     "less": '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
@@ -51,7 +55,7 @@ ICONS = {
     "desk": '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
     "chevron": '<path d="m9 6 6 6-6 6"/>',
     "square": '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
-    "minimize": '<path d="M6 18h12" />',
+    "minimize": '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M14.5 4v16M7 9.5l2.5 2.5L7 14.5" />',
     "search": '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
     "external": '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     "private": '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
@@ -60,6 +64,7 @@ ICONS = {
     "down": '<path d="m6 9 6 6 6-6"/>',
     "right": '<path d="m9 18 6-6-6-6"/>',
     "left": '<path d="m15 18-6-6 6-6"/>',
+    "pencil": '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
 }
 TEXT_KINDS = ["txt", "text", "md", "markdown", "rst", "csv", "tsv", "json", "jsonl", "yaml", "yml", "toml", "ini", "cfg", "conf", "log", "xml", "html", "htm", "css", "scss", "js", "mjs", "cjs", "ts", "tsx", "jsx", "vue", "py", "ipynb", "java", "kt", "kts", "scala", "go", "rs", "c", "h", "cc", "cpp", "hpp", "cs", "m", "mm", "swift", "rb", "php", "pl", "lua", "r", "sql", "sh", "bash", "zsh", "ps1", "bat", "cmd", "tex", "bib", "srt", "vtt", "diff", "patch"]
 
@@ -76,6 +81,22 @@ def test_the_kit_holds_its_members_and_every_shared_icon(app, browser):
     page = kit_page(app, browser)
     assert set(page.page.evaluate("() => Object.keys(window.paKit)")) == MEMBERS
     assert page.page.evaluate("() => window.paKit.I") == ICONS
+    assert page.errors == []
+
+
+def test_a_row_holds_a_tile_a_name_a_line_and_what_it_ends_in(app, browser):
+    page = kit_page(app, browser)
+    drawn = page.page.evaluate("""() => {
+      const { el, outRow, goes } = paKit;
+      const mark = Object.assign(el("span", "mine"), { textContent: "S" });
+      const text = (row) => [row.className, ...[...row.children].map((n) => [n.getAttribute("class"), n.textContent])];
+      return [text(outRow(el("div", "made"), { tone: "web", tile: mark, name: "<b>Tides</b>", about: "Low at six" }, goes())),
+              text(outRow(el("button"), { tile: paKit.I.file, name: "a.txt" })),
+              outRow(el("div"), { tile: "", name: "x", about: el("em", "", "said") }).querySelector(".out-about > em").textContent];
+    }""")
+    # Words are text; a tile of one's own keeps its class.
+    assert drawn[0] == ["made out-row", ["out-tile web mine", "S"], ["out-words", "<b>Tides</b>Low at six"], ["i out-go", ""]]
+    assert drawn[1] == ["out-row", ["out-tile", ""], ["out-words", "a.txt"]] and drawn[2] == "said"
     assert page.errors == []
 
 

@@ -82,7 +82,8 @@ WATCH = """
 BRIDGE = """
 (() => {
   const calls = (window.__bridge = []);
-  const answers = { words: {}, card: "right" };
+  // A card opens to the right, its window's bottom where it was.
+  const answers = { card: ["right", 0] };
   window.pywebview = {
     api: new Proxy({}, {
       get: (target, name) => (...args) => {

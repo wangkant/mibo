@@ -1,7 +1,7 @@
-/* The code view (codeview.js): a command, what it printed, a file written or edited. One fold a step in the step
-   log's own quiet scale: shut, a muted line of code; open, the code on the sunken ground with no frame, what it
-   printed under a hairline. Colour is spent on open code alone, from the app's own inks: the accent for what acts,
-   green for text, amber for values, a quiet grey for remarks; red marks a failure. [own choice] Sizes. */
+/* The code view (codeview.js): a command, what it printed, a file written or edited. A step's line (activity.css
+   .run-step) opens to the code on the sunken ground with no frame, what it printed under a hairline. Colour is spent on
+   open code alone, from the app's own inks: the accent for what acts, green for text, amber for values, a quiet grey
+   for remarks; red marks a failure. [own choice] Sizes. */
 :root {
   --cv-act: var(--pa-accent-ink);
   --cv-text: var(--pa-green600);
@@ -22,23 +22,17 @@
   }
 }
 
-/* ---- Shut: one line that fits its content, as the step log's own fold (.act-head). */
+/* ---- Shut: one line. */
 .cv {
   position: relative;
-  margin-top: 2px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   line-height: 20px;
 }
 .cv-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  width: fit-content;
   max-width: 100%;
-  margin-left: -6px;
-  padding: 2px 6px;
-  border-radius: var(--pa-r-sm);
-  vertical-align: top;
+  border-radius: var(--pa-r-xs);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -47,11 +41,7 @@
   display: none;
 }
 .cv-head:hover {
-  background: var(--pa-hover);
-  color: var(--pa-text);
-}
-.cv-head:active {
-  background: var(--pa-press);
+  color: var(--pa-ink);
 }
 .cv-head:focus-visible {
   outline-offset: 1px;
@@ -60,72 +50,46 @@
 .cv[open] > .cv-head {
   max-width: calc(100% - 8.5em);
 }
-.cv-chevron.i {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--pa-faint);
-  transition: transform var(--pa-t-fast) var(--pa-ease);
-}
-.cv[open] > .cv-head .cv-chevron {
-  transform: rotate(90deg);
-}
-.cv-line,
-.cv-file {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--pa-font-mono);
-  font-size: var(--pa-fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cv-br {
-  color: var(--pa-faint);
-}
-.cv.is-not-run > .cv-head .cv-line {
-  color: var(--pa-faint);
-}
-/* Open, the code stands whole below: its line gives way to the program and the folder it ran in. */
+/* Where it ran, said once the line is open. */
 .cv-told {
   display: none;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cv.has-told[open] > .cv-head .cv-line {
-  display: none;
-}
-.cv.has-told[open] > .cv-head .cv-told {
+.cv[open] > .cv-head > .cv-told,
+.cv-last:empty + .cv-told {
   display: block;
+}
+@container chat (max-width: 520px) {
+  .cv[open]:not(.cv-run) > .cv-head > .cv-told {
+    display: none;
+  }
 }
 .cv-program + .cv-where::before {
   content: "·";
   margin: 0 6px;
 }
-.cv-count,
-.cv-end {
+.cv-count {
   flex: none;
   color: var(--pa-faint);
+  font-size: var(--pa-fs-sm);
   font-variant-numeric: tabular-nums;
 }
-.cv-end {
-  display: inline-flex;
-  gap: 6px;
-}
-.cv-time::before {
-  content: "·";
-  margin-right: 6px;
-}
 .cv-exit {
+  flex: none;
   color: var(--pa-error);
 }
 
 /* ---- Open: the code, then what it printed. Text starts where the head's label does. */
 .cv-body {
-  margin: 4px 0 6px;
+  margin: 2px 0 8px 30px;
   overflow: hidden;
-  border-radius: var(--pa-r-sm);
+  border-radius: var(--pa-r-md);
   background: var(--pa-sunken);
 }
 .cv-body > * + * {
@@ -195,7 +159,7 @@
 }
 .cv-copy {
   position: absolute;
-  top: 1px;
+  top: 5px;
   right: 0;
   padding: 1px 8px;
 }
@@ -248,14 +212,18 @@
 @supports (animation-timeline: scroll()) {
   .cv-code,
   .cv-diff,
-  .cv-stream {
+  .cv-stream,
+  .asklead h2,
+  .askfacts {
     -webkit-mask-image: linear-gradient(#000 1px, transparent 1px, #000 calc(1px + var(--cv-above)),
       #000 calc(100% - var(--cv-below)), transparent);
     mask-image: linear-gradient(#000 1px, transparent 1px, #000 calc(1px + var(--cv-above)),
       #000 calc(100% - var(--cv-below)), transparent);
   }
   .cv-code,
-  .cv-diff {
+  .cv-diff,
+  .asklead h2,
+  .askfacts {
     animation: cv-more-below linear both;
     animation-timeline: scroll(self);
   }
@@ -283,8 +251,29 @@
   }
 }
 
-/* ---- A command running: its code to four lines, so its output stays in sight; that output as it is printed,
-   about ten lines that follow their end; and a still cursor where the next line comes. */
+/* ---- A command running: under the step's words the last line it printed, which opens to its code, four lines of it so
+   its output stays in sight, and that output as it is printed, about ten lines that follow their end, with a still
+   cursor where the next line comes. */
+.cv-run > .cv-head {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s2);
+  min-height: 24px;
+  margin: -6px 0 0 30px;
+}
+.cv-last {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--pa-fs-xs) / 20px var(--pa-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-run[open] .cv-last {
+  display: none;
+}
+.cv-run > .cv-copy {
+  top: -5px;
+}
 .cv-run .cv-code {
   max-height: calc(4 * 1.65em + 20px);
 }
@@ -300,34 +289,6 @@
   background: var(--pa-faint);
   vertical-align: text-bottom;
 }
-@media (prefers-reduced-motion: reduce) {
-  .cv-chevron.i {
-    transition: none;
-  }
-}
-/* On the waiting row: the steps done above the step under way, the command running under it. */
-.line.typing:has(> .cv-past:not(:empty), > .cv-run) {
-  height: auto;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-.line.typing > :is(.cv-past, .cv-run) {
-  flex: 0 0 100%;
-  min-width: 0;
-}
-.line.typing > .cv-past {
-  margin-bottom: var(--pa-s1);
-}
-.line.typing > .cv-past:empty {
-  display: none;
-}
-.line.typing > .cv-run {
-  margin-top: var(--pa-s1);
-}
-.line.typing:has(> .cv-run:not(.is-ended)) .act-live-what {
-  display: none;
-}
-
 /* ---- An edit's difference: a gutter for the sign, added and removed lines tinted across the whole width. */
 .cv-diff {
   max-height: 340px;

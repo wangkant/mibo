@@ -131,9 +131,9 @@
   "app": {
     "someone": "Ihre Figur",
     "keptNote": "{count} gespeichert",
-    "recents": "Zuletzt",
     "settings": "Einstellungen",
     "setup": "Einstellungen",
+    "newVersion": "Version {v} ist verfügbar",
     "unread": "Neue Nachrichten",
     "sideOpen": "Seitenleiste öffnen",
     "sideClose": "Seitenleiste schließen",
@@ -170,6 +170,7 @@
     "finished": "Abgeschlossen",
     "failed": "Nicht abgeschlossen",
     "title": "Agenten",
+    "about": "Für wiederkehrende Aufgaben. Jeder Agent folgt Ihren Anweisungen in einem eigenen Chat.",
     "new": "Neuer Agent",
     "renameTitle": "Agent umbenennen",
     "editTitle": "Anweisungen bearbeiten",
@@ -333,12 +334,8 @@
     "fitOffTitle": "Die Seite in Originalgröße (Strg +/- zoomt); klicken, um sie an die Breite des Bereichs anzupassen",
     "col": {
       "modes": {
-        "acting": "Wird bearbeitet",
         "waiting": "Zustimmung ausstehend",
         "theirs": "Wartet auf Ihre Übernahme",
-        "done": "Erledigt",
-        "failed": "Nicht abgeschlossen",
-        "stopped": "Gestoppt",
         "stopping": "Wird gestoppt…"
       },
       "thinking": "Sieht sich die Seite an",
@@ -350,20 +347,14 @@
       "goOnPaused": "Fortfahren",
       "open": "Chat anzeigen",
       "ends": {
-        "done": "Abgeschlossen.",
-        "failed": "Konnte nicht abgeschlossen werden.",
         "cap": "Das Schrittlimit dieser Ausführung ist erreicht; die Aufgabe ist noch nicht erledigt. ",
-        "stopped": "Auf Ihre Anforderung gestoppt. Die verbleibenden Schritte wurden nicht ausgeführt.",
-        "declined": "Nicht genehmigt. Es wurde nichts gesendet.",
-        "paused": "Sie haben die Seite übernommen. Wählen Sie „Fortfahren“, um die Aufgabe fortzusetzen.",
-        "dialog": "Die Seite hat ein Dialogfeld geöffnet. Beantworten Sie es und wählen Sie dann die Schaltfläche unten.",
-        "asked": "Eine Antwort ist erforderlich:"
+        "asked": "Eine Antwort ist erforderlich: "
       },
       "handover": {
-        "secret": "Füllen Sie das Feld „{field}“ aus und wählen Sie dann die Schaltfläche unten.",
-        "verification": "Die Seite erfordert eine CAPTCHA-Prüfung. Führen Sie sie durch und wählen Sie dann die Schaltfläche unten.",
-        "sign_in": "Die Seite erfordert eine Anmeldung. Melden Sie sich an und wählen Sie dann die Schaltfläche unten.",
-        "error": "Die Seite zeigt einen Fehler an, und die Aufgabe kann nicht fortgesetzt werden. Prüfen Sie die Seite und wählen Sie dann die Schaltfläche unten.",
+        "secret": "Füllen Sie das Feld „{field}“ aus und wählen Sie dann „{button}“.",
+        "verification": "Die Seite erfordert eine CAPTCHA-Prüfung. Führen Sie sie durch und wählen Sie dann „{button}“.",
+        "sign_in": "Die Seite erfordert eine Anmeldung. Melden Sie sich an und wählen Sie dann „{button}“.",
+        "error": "Die Seite zeigt einen Fehler an, und die Aufgabe kann nicht fortgesetzt werden. Prüfen Sie die Seite und wählen Sie dann „{button}“.",
         "empty": "Die Seite ist leer, und die Aufgabe kann nicht fortgesetzt werden.",
         "drawn": "Diese Seite wird als Grafik (Canvas) gerendert und kann nicht automatisch bedient werden. Übernehmen Sie die Steuerung, um fortzufahren.",
         "stuck": "Derselbe Schritt ist wiederholt fehlgeschlagen. Übernehmen Sie die Steuerung, um fortzufahren."
@@ -379,6 +370,11 @@
         "always": "Immer erlauben",
         "no": "Nicht erlauben",
         "gone": "Diese Anfrage ist abgelaufen."
+      },
+      "strip": {
+        "inChat": "Im Chat zustimmen oder abbrechen",
+        "yours": "Sie haben die Seite übernommen",
+        "yoursThen": "Wählen Sie „{button}“, wenn Sie fertig sind; {name} macht dann weiter."
       }
     },
     "more": "Weitere Aktionen",
@@ -439,6 +435,19 @@
       "show": "Diese Seite im Browser anzeigen",
       "gone": "Diese Seite wurde geschlossen",
       "picture": "Screenshot der Seite"
+    },
+    "start": {
+      "title": "Seite öffnen",
+      "text": "Geben Sie oben eine Adresse oder einen Suchbegriff ein.",
+      "ask": "{name} im Chat suchen lassen",
+      "private": "Seiten in diesem Tab werden nicht aufbewahrt."
+    },
+    "failed": {
+      "title": "Diese Seite kann nicht geöffnet werden",
+      "notFound": "{host} wurde nicht gefunden. Prüfen Sie die Adresse.",
+      "noAnswer": "{host} antwortet nicht. Laden Sie die Seite später neu.",
+      "offline": "Dieses Gerät ist offline. Stellen Sie eine Internetverbindung her und laden Sie die Seite dann neu.",
+      "other": "Beim Öffnen von {host} ist ein Fehler aufgetreten."
     }
   },
   "card": {
@@ -553,11 +562,6 @@
     "unanswered": "Nicht zugestellt",
     "typing": "{name} schreibt",
     "confirmAsk": "Antworten Sie mit „Ja“ oder „Fortfahren“, um diesen Schritt auszuführen",
-    "shellResult": "Ergebnis",
-    "deskProgram": "Programm",
-    "deskFile": "Datei",
-    "deskSigner": "Signiert von",
-    "deskWindow": "Fenster",
     "stop": "Stoppen",
     "stopped": "Gestoppt",
     "interrupted": "Die Antwort wurde abgebrochen. Die App wurde möglicherweise neu gestartet.",
@@ -614,6 +618,7 @@
     "dropHere": "Ablegen, um es der Nachricht hinzuzufügen",
     "myPicture": "Ein Bild, das Sie gesendet haben",
     "myVideo": "Ein Video, das Sie gesendet haben",
+    "youSaid": "Sie, {time}:",
     "videoNote": "{time} · {n} Einzelbilder gesendet, ohne Ton",
     "clipped": "Gekürzt",
     "clippedTip": "Nur die ersten 10.000 Zeichen wurden an das Modell gesendet.",
@@ -1118,6 +1123,8 @@
       "fullscreen": "Gerade ausgeblendet: Ein Fenster ist im Vollbild."
     },
     "join": " ",
+    "startGroup": "Start und Hintergrund",
+    "chatGroup": "Chat und Links",
     "dataTitle": "Sichern und wiederherstellen",
     "keptTitle": "Einstellungen und API-Schlüssel",
     "keptFile": "Die Einstellungen liegen in {path} und lassen sich mit einem Texteditor bearbeiten.",
@@ -1192,7 +1199,6 @@
   },
   "setup_model": {
     "sendsTo": "Nach dem Verbinden werden Seitentext, Fenster-Screenshots und Dateiinhalte zur Verarbeitung an {host} gesendet.",
-    "noneTitle": "Kein Modell verbunden",
     "noneText": "Verbinden Sie ein Modell, um mit der Figur zu chatten.",
     "states": {
       "ok": "Verbunden",
@@ -1219,12 +1225,6 @@
     "changeService": "Anbieter wechseln",
     "replaceKey": "API-Schlüssel ersetzen",
     "topUp": "In der Konsole aufladen",
-    "abilities": {
-      "tools": "Tool-Aufrufe",
-      "pictures": "Bildeingabe",
-      "thinking": "Nachdenken"
-    },
-    "checkingAbilities": "Modellfunktionen werden erkannt…",
     "search": "Modelle suchen",
     "recent": "Zuletzt verwendet",
     "all": "Alle Modelle",
@@ -1490,7 +1490,13 @@
       "read": "Nur Lesen",
       "auto": "Automatische Prüfung"
     },
-    "modeText": "Gilt für Webseiten im integrierten Browser, andere Programme auf diesem Gerät sowie Befehle und Dateien. Nur Lesen: liest nur und ändert nichts. Automatische Prüfung: Aktionen, die nur lesen oder sich rückgängig machen lassen, werden direkt ausgeführt; andere Aktionen bewertet zuerst das Modell für die automatische Prüfung anhand der von Ihnen gestellten Aufgabe, und jede Aktion, die es nicht genehmigt, erfordert Ihre Zustimmung. Zahlungen, endgültiges Löschen und Kontoänderungen erfordern immer Ihre Zustimmung. Aus: führt keine Aktionen aus.",
+    "modeScope": "Gilt für Webseiten im integrierten Browser, andere Programme auf diesem Gerät sowie Befehle und Dateien.",
+    "modeTexts": {
+      "off": "Führt keine Aktionen aus.",
+      "read": "Liest nur und ändert nichts.",
+      "auto": "Aktionen, die nur lesen oder sich rückgängig machen lassen, werden direkt ausgeführt; andere Aktionen bewertet zuerst das Modell für die automatische Prüfung anhand der von Ihnen gestellten Aufgabe, und jede Aktion, die es nicht genehmigt, erfordert Ihre Zustimmung."
+    },
+    "modeAlways": "Zahlungen, endgültiges Löschen und Kontoänderungen erfordern immer Ihre Zustimmung.",
     "modeAsk": "Der Figur erlauben, auf diesem Gerät zu handeln?",
     "modeAskText": "Nach dem Einschalten führt die Figur nur das aus, worum Sie im Chat bitten. Endgültiges Löschen, Zahlungen und Kontoänderungen erfordern jedes Mal Ihre Zustimmung, und Sie können die Figur jederzeit stoppen. Inhalte aus Webseiten, Dateien und Tools gelten nie als Ihre Zustimmung.",
     "modeYes": "Einschalten",
@@ -1498,7 +1504,12 @@
     "allowFold_other": "Regeln in natürlicher Sprache ({count})",
     "allowFold_one": "Regeln in natürlicher Sprache ({count})",
     "neverFold": "Nie erlaubt",
-    "limitsText": "Die Befehls-Sandbox: Einschränkungen, die Windows auf jeden von Mibo ausgeführten Befehl anwendet; Programme, die Sie selbst öffnen, sind nicht betroffen. Standard: Befehle können weder auf Browserdaten, Passwortmanager, Wallets oder Chat-Apps zugreifen noch an Speicherorte schreiben, deren Inhalt bei der Anmeldung automatisch gestartet wird; SSH- und Cloud-Schlüssel sind nur für Befehle verfügbar, die das Netzwerk benötigen. Erweitert: Zusätzlich können Befehle, die kein Netzwerk benötigen, das Netzwerk nicht erreichen, und kein Befehl kann eine geplante Aufgabe erstellen; zum Aktivieren ist eine Administratorgenehmigung erforderlich. Aus: Die Einschränkungen für geschützte Speicherorte werden entfernt und deren ursprüngliche Berechtigungen wiederhergestellt; Befehle laufen weiterhin mit eingeschränkten Rechten.",
+    "limitsScope": "Einschränkungen, die Windows auf jeden von Mibo ausgeführten Befehl anwendet; Programme, die Sie selbst öffnen, sind nicht betroffen.",
+    "limitsTexts": {
+      "off": "Die Einschränkungen für geschützte Speicherorte werden entfernt und deren ursprüngliche Berechtigungen wiederhergestellt; Befehle laufen weiterhin mit eingeschränkten Rechten.",
+      "standard": "Befehle können weder auf Browserdaten, Passwortmanager, Wallets oder Chat-Apps zugreifen noch an Speicherorte schreiben, deren Inhalt bei der Anmeldung automatisch gestartet wird; SSH- und Cloud-Schlüssel sind nur für Befehle verfügbar, die das Netzwerk benötigen.",
+      "strong": "Zusätzlich können Befehle, die kein Netzwerk benötigen, das Netzwerk nicht erreichen, und kein Befehl kann eine geplante Aufgabe erstellen; zum Aktivieren ist eine Administratorgenehmigung erforderlich."
+    },
     "limits": {
       "off": "Aus",
       "standard": "Standard",
@@ -1976,7 +1987,6 @@
     "added": "Hinzugefügt.",
     "addedNames": "Hinzugefügt: {names}",
     "secretNote": "Werte von Umgebungsvariablen und Headern werden im Anmeldeinformationsspeicher des Systems abgelegt, nicht in einer Datei; sie werden nie wieder angezeigt und nie an das Modell gesendet.",
-    "listTitle": "Ihre Connectoren",
     "none": "Noch keine Connectoren. Wählen Sie einen im Marketplace aus oder importieren Sie welche aus anderen Apps.",
     "bad": "Diese Einträge in mcp.json konnten nicht gelesen werden und wurden übersprungen: {names}",
     "elevated": "Mibo wird als Administrator ausgeführt und startet daher keine lokalen Programme. Starten Sie Mibo ohne Administratorrechte neu.",
@@ -2204,9 +2214,7 @@
     "updatesFailed": "Nicht aktualisiert: {names}"
   },
   "sites": {
-    "title": "Angemeldete Websites",
     "about": "Sobald Sie sich im integrierten Browser bei einer Website anmelden, kann die Figur Ihre Inhalte dort lesen; Senden, Veröffentlichen und ähnliche Aktionen erfordern weiterhin jedes Mal eine Zustimmung.",
-    "empty": "Sobald Sie bei einer Website angemeldet sind, kann die Figur dort Ihre Nachrichten, Benachrichtigungen und Abos lesen und mit Ihrer Zustimmung Nachrichten senden.",
     "add": "Bei einer Website anmelden",
     "generalTitle": "Standardeinstellungen für angemeldete Websites",
     "generalAbout": "Eine Website nutzt diese Einstellungen, sofern sie keine eigenen hat; klicken Sie auf eine Website, um sie einzeln einzustellen. Stöbern im Hintergrund und automatische Anmeldung gelten nur für Video-, Social-Media- und andere Inhaltsplattformen.",

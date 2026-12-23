@@ -41,7 +41,7 @@ PAGE = """(() => { const area = document.querySelector('.browse-area'), bar = do
   const box = (n) => { if (!n || !n.getClientRects().length) return null; const r = n.getBoundingClientRect();
     return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; };
   const b = bar.getBoundingClientRect();
-  const seen = [...bar.querySelectorAll('button, .browse-field, .browse-run-pill')].filter((n) => n.getClientRects().length
+  const seen = [...bar.querySelectorAll('button, .browse-field')].filter((n) => n.getClientRects().length
     && !n.closest('[hidden]') && getComputedStyle(n).visibility !== 'hidden');
   const tops = new Set(seen.map((n) => Math.round(n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2)));
   const a = area.getBoundingClientRect();

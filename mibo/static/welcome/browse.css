@@ -3,32 +3,58 @@
 body {
   /* How wide the chat is beside the page, at the least: browse.js widens it with the window. */
   --pa-beside: 380px;
+  /* Where the pane starts: under the title bar, which holds its bar. */
+  --pane-top: var(--pa-bar);
 }
 .browse {
   position: absolute;
-  inset: var(--pa-bar) 0 0 0;
+  inset: var(--pane-top) 0 0 0;
   z-index: var(--pa-z5);
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--pa-line);
   background: var(--pa-canvas);
 }
-/* The bar: in the title bar, over the page, from the chat beside it up to the figure's corner and the window's
-   buttons. Its empty parts still move the window. It lays itself out by its own width (the narrow rules at the
-   end). */
+/* The title bar's ground over the page. */
+.browse::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--pane-top)) 0 auto;
+  height: var(--pane-top);
+  background: var(--pa-chrome);
+}
+/* The line round the strip and the page while a run is live: the character's turn, or the person's. */
+.browse.op-live {
+  padding: 3px;
+  border-top: 0;
+  background: var(--pa-accent);
+}
+.browse.op-yours {
+  background: var(--pa-turn);
+}
+/* The bar: in the title bar, over the page, from the chat beside it up to the window's buttons. Its empty parts still
+   move the window. It lays itself out by its own width (the narrow rules at the end). */
 .browse-bar {
   flex: 1 1 auto;
   min-width: 0;
-  align-self: center;
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 40px;
   padding: 0 6px;
+  background: var(--pa-chrome);
   container: browsebar / inline-size;
 }
 body.beside:not(.beside-over):not(.beside-tight) .browse-bar {
   margin-left: var(--pa-beside);
+}
+/* A window with no room for it beside the window's buttons: the bar has a row of its own under them. */
+body.bar-below {
+  --pane-top: calc(2 * var(--pa-bar));
+}
+body.bar-below .browse-bar {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--pa-bar);
 }
 /* Over a page the title bar holds the bar alone; with the chat beside the page, the chat's title over the chat,
    where the bar keeps room enough over the page (browse.js): else the bar lies over both. */
@@ -42,8 +68,7 @@ body.beside:not(.beside-over):not(.beside-tight) .titlebar .titlebar-page:not(:e
   width: var(--pa-beside);
 }
 body.frameless .browse-bar .browse-tab,
-body.frameless .browse-bar .browse-field,
-body.frameless .browse-run-pill {
+body.frameless .browse-bar .browse-field {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
@@ -61,26 +86,48 @@ body.frameless .browse-run-pill {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* The address field, which is the tab in front: the mark of a site without encryption, the address (shown while it
-   is focused), the site and the page's title over it otherwise, and the zoom a moment at its end (the tab's cross
-   comes over that end under the pointer). */
+/* The address field, which is the tab in front: its site's mark, the mark of a site without encryption, the address
+   (shown while it is focused), the site and the page's title over it otherwise, and the zoom a moment at its end. */
 .browse-field {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 28px 0 12px;
+  height: 32px;
+  padding: 0 32px 0 10px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--pa-pale);
+  border-radius: var(--pa-r-row);
+  background: var(--pa-surface);
+  box-shadow: 0 0 0 1px var(--pa-line), var(--pa-shadow-raise);
   color: var(--pa-text);
   font: var(--pa-fs-sm) / 1 var(--pa-font);
   cursor: text;
 }
+.browse-field:focus-within {
+  box-shadow: 0 0 0 2px var(--pa-accent);
+}
+.browse-site {
+  grid-area: 1 / 1;
+  display: grid;
+  margin-right: 8px;
+}
+.browse-site svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--pa-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(.browse-site, .browse-tab-go) .act-fav {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
 .browse-address {
-  grid-area: 1 / 2;
+  grid-area: 1 / 3;
   min-width: 0;
   height: 100%;
   padding: 0 10px 0 0;
@@ -98,7 +145,7 @@ body.frameless .browse-run-pill {
   opacity: 0;
 }
 .browse-where {
-  grid-area: 1 / 2;
+  grid-area: 1 / 3;
   min-width: 0;
   display: flex;
   align-items: baseline;
@@ -127,7 +174,7 @@ body.frameless .browse-run-pill {
   text-overflow: ellipsis;
 }
 .browse-mark {
-  grid-area: 1 / 1;
+  grid-area: 1 / 2;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -197,40 +244,49 @@ body.frameless .browse-run-pill {
 }
 .browse-btn.on,
 .browse-btn.on:hover:not(:disabled) {
-  background: var(--pa-accent-tint);
-  color: var(--pa-accent-ink);
+  background: var(--pa-press);
+  color: var(--pa-ink);
 }
-.browse.private .browse-field {
-  border-color: var(--pa-accent-tint);
+.browse-bar.private .browse-field:not(:focus-within) {
   background: var(--pa-accent-soft);
 }
 .browse-zoom {
-  grid-area: 1 / 3;
+  grid-area: 1 / 4;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--pa-r-pill);
   background: var(--pa-ink);
   color: var(--pa-canvas);
   font: var(--pa-fs-sm) / 1.4 var(--pa-font);
 }
-/* A page minimized, or left for Settings, waits behind this chip, on the right, clear of the day line in the
-   middle: the speaker while it plays, its title to go back, the cross to close it. */
+/* A page put away waits in the title bar, at its right end: the speaker while it plays, its site and title to go back,
+   the cross to close it. The title of the chat ends left of it. */
+.titlebar {
+  --away: min(400px, (100% - var(--pa-wc) - var(--pa-pet-zone)) * 0.6);
+}
 .browse-return {
-  position: absolute;
-  top: calc(var(--pa-bar) + 10px);
-  right: var(--pa-s4);
-  z-index: var(--pa-z6);
+  flex: 0 1 auto;
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 2px;
-  max-width: min(340px, calc(100% - 2 * var(--pa-s4)));
+  min-width: 0;
+  max-width: var(--away);
   height: 34px;
-  padding: 0 3px;
-  border-radius: 999px;
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: var(--pa-r-row);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-composer);
+}
+.titlebar:has(> .browse-return:not([hidden])) .pet-zone {
+  margin-left: 0;
+}
+.titlebar:has(> .browse-return:not([hidden])) .titlebar-page {
+  right: calc(var(--pa-wc) + var(--pa-pet-zone) + var(--away));
 }
 .browse-return .browse-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
+  width: 26px;
+  height: 26px;
 }
 .browse-return .browse-btn svg {
   width: 16px;
@@ -238,13 +294,13 @@ body.frameless .browse-run-pill {
 }
 .browse-return-go {
   min-width: 0;
-  height: 28px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 10px 0 8px;
+  gap: 8px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--pa-r-xs);
   background: transparent;
   color: var(--pa-ink);
   font: var(--pa-fs-sm) / 1 var(--pa-font);
@@ -253,24 +309,20 @@ body.frameless .browse-run-pill {
 .browse-return-go:hover {
   background: var(--pa-hover);
 }
-.browse-return-go svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: var(--pa-muted);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.browse-return-go .act-fav {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
 }
-.browse-return-go span {
+.browse-return-go > span:last-child {
   overflow: hidden;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* The tabs, in the bar (browsetabs.js): the tab in front is the address field and takes the room; the others are
-   their site's initial, a cross over a corner under the pointer and a dot on one that plays. */
+   their site's mark, a cross over a corner under the pointer and a dot on one that plays. */
 .browse-tabs {
   flex: 1 1 auto;
   /* The address's least width and +: the other tabs give way first. */
@@ -279,7 +331,7 @@ body.frameless .browse-run-pill {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin: 0 4px;
+  margin: 0 6px 0 4px;
 }
 .browse-tabs-side {
   flex: 0 1 auto;
@@ -303,28 +355,19 @@ body.frameless .browse-run-pill {
   flex: 1 1 0;
   min-width: 112px;
 }
-.browse-field:hover {
-  background: var(--pa-n100);
-}
-/* Too round for a line: typed in, it is a step deeper. */
-.browse-field:focus-within {
-  background: var(--pa-field-on);
-}
 .browse-tab-go {
   width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 0;
   border-radius: var(--pa-r-sm);
-  background: var(--pa-pale);
-  color: var(--pa-text);
-  font: 600 var(--pa-fs-xs) / 1 var(--pa-font);
+  background: transparent;
   cursor: pointer;
 }
 .browse-tab-go:hover {
-  background: var(--pa-n150);
-  color: var(--pa-ink);
+  background: var(--pa-hover);
 }
 .browse-tab svg {
   width: 15px;
@@ -357,25 +400,19 @@ body.frameless .browse-run-pill {
     opacity: 0.4;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .browse-tab.loading .browse-tab-go,
-  .browse-tab.active.loading .browse-where-host {
-    animation: none;
-  }
-}
 .browse-tab-x {
   position: absolute;
-  border-radius: 999px;
+  border-radius: var(--pa-r-pill);
 }
 .browse-tab-x svg {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.2;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
 }
 .browse-tab.active .browse-tab-x {
   right: 4px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 .browse-tab:not(.active) .browse-tab-x {
   top: -4px;
@@ -394,91 +431,209 @@ body.frameless .browse-run-pill {
   width: 9px;
   height: 9px;
 }
-/* The crosses show under the pointer only, and not over an address being typed. */
-.browse-tab:not(:hover) .browse-tab-x,
-.browse-tab.active:focus-within .browse-tab-x {
+/* The crosses of the tabs behind show under the pointer only, and none over an address being typed. */
+.browse-tab:not(.active, :hover) .browse-tab-x,
+.browse-field:focus-within + .browse-tab-x {
   visibility: hidden;
 }
 
-/* A run under way with the chat out of sight: its state and the step it is on (a press brings the chat), and Stop. */
-.browse-run-pill {
+/* ---- What stands over the page in a row of its own: whose turn it is while a run is live (browserun.js), and what a
+   site asks (browsestrip.js). Words at the left, buttons at the right, which take a second row where both do not fit. */
+.browse-strip {
   flex: none;
-  height: 30px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding-right: 2px;
-  border-radius: 999px;
-  background: var(--pa-accent-tint);
-}
-/* A press on it brings the chat, as the chat's own button would. */
-.browse-run-pill:not([hidden]) ~ .browse-beside {
-  display: none;
-}
-.browse-run-pill.op-theirs {
-  background: var(--pa-amber50);
-}
-.browse-run-open {
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 6px 0 12px;
-  border: 0;
-  background: none;
-  color: var(--pa-accent-ink);
-  font: var(--pa-fs-sm) / 1 var(--pa-font);
-  cursor: pointer;
-}
-.browse-run-pill.op-theirs .browse-run-open {
-  color: var(--pa-amber700);
-}
-.browse-run-pill .browse-run-mode {
-  flex: none;
-  color: inherit;
-}
-.browse-run-step {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
+  min-height: 56px;
+  padding: 0 10px 0 18px;
   color: var(--pa-text);
+  font: var(--pa-fs-sm) / 18px var(--pa-font);
+  container: browsestrip / inline-size;
+}
+.browse-strip-words {
+  flex: 1 1 250px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 6px 10px 6px 0;
+}
+.browse-strip-words > :not(:first-child) {
+  grid-column: 2;
+  margin: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+.browse-strip-lead {
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+  line-height: 20px;
+}
+.browse-strip-line {
   white-space: nowrap;
 }
-.browse-run-pill .browse-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
+.browse-strip-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+  padding: 8px 0;
 }
-.browse-run-pill .browse-btn svg {
-  width: 14px;
-  height: 14px;
+.browse-strip .pa-btn {
+  height: 32px;
+}
+.browse-run-strip {
+  background: var(--pa-accent-tint);
+}
+.op-yours > .browse-run-strip {
+  background: var(--pa-turn-tint);
+}
+.browse-run-strip > * {
+  animation: pa-fade-in var(--pa-t) var(--pa-ease);
+}
+.browse-strip .browse-ring {
+  grid-row: 1 / 3;
+}
+/* Alone, the words stand in the middle. */
+.browse-strip-lead:last-child {
+  grid-row: 1 / 3;
+}
+.browse-run-strip .browse-strip-lead {
+  white-space: nowrap;
+}
+/* Cut while the character acts; the person's turn is an instruction, read whole. */
+.op-yours > .browse-run-strip .browse-strip-line {
+  white-space: normal;
+}
+.browse-run-strip :is(.pa-btn-ghost, .pa-btn-secondary) {
+  color: var(--pa-ink);
+}
+.browse-run-strip .pa-btn-secondary {
+  background: color-mix(in srgb, var(--pa-ink) 10%, transparent);
+}
+.browse-run-strip .pa-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pa-ink) 16%, transparent);
+}
+/* The room the figure stands in, left of the buttons and clear of the window's own. */
+.browse-run-strip.stands .browse-run-actions {
+  min-width: 136px;
+  margin-left: 94px;
+}
+.browse-run-strip .browse-stop svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  stroke: none;
+}
+.browse-key {
+  color: var(--pa-muted);
+  font: 500 11px / 16px var(--pa-font);
+}
+.browse-strip .browse-key {
+  color: inherit;
+}
+@container browsestrip (max-width: 894px) {
+  .browse-key {
+    display: none;
+  }
+}
+/* The smallest window: three buttons stay in one row. */
+body.bar-below .browse-strip {
+  padding: 0 6px 0 14px;
+}
+@container browsestrip (max-width: 440px) {
+  .browse-strip-acts .pa-btn {
+    padding: 0 8px;
+  }
+}
+/* A turning ring: the character works. A closed, still one: the person's turn. */
+.browse-ring {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid color-mix(in srgb, var(--pa-accent) 28%, transparent);
+  border-top-color: var(--pa-accent);
+  border-radius: 50%;
+  animation: pa-spin 0.9s linear infinite;
+}
+.op-yours > .browse-run-strip .browse-ring {
+  border-color: var(--pa-turn);
+  animation: none;
+}
+/* The character stands on the strip it works under, its feet on the strip's lower edge, up into the title bar. */
+.browse-stand {
+  position: absolute;
+  z-index: var(--pa-z1);
+  right: var(--stand-right);
+  bottom: var(--stand-bottom);
+  width: 84px;
+  pointer-events: none;
+  animation: browse-stand var(--pa-t) var(--pa-ease);
+}
+.browse-stand[data-figure="mibo"] {
+  width: 81px;
+}
+/* A site cannot be dimmed, so a dialog or the sidebar over one dims nothing: half a window dark reads as a fault. */
+body:has(.browse:not([hidden])) .side-scrim,
+body:has(.browse:not([hidden])) :is(.confirm, .places-sheet, .agent-form)::backdrop {
+  background: transparent;
+}
+/* One figure in the window: at work on the strip, it is not at the box of an empty chat too. */
+body:has(.browse-stand:not([hidden])) .chat-figure {
+  opacity: 0;
+}
+@keyframes browse-stand {
+  from {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+/* Mibo's feet are near black: light on the floor keeps them seen. */
+@media (prefers-color-scheme: dark) {
+  .browse-stand[data-figure="mibo"] {
+    background: radial-gradient(ellipse 44% 16% at 50% 92%, color-mix(in srgb, var(--pa-ink) 26%, transparent), transparent);
+  }
+}
+/* A site's question, in the app's own white over the page, where the site cannot draw one like it. */
+.browse-prompt {
+  border-bottom: 1px solid var(--pa-line);
+  background: var(--pa-surface);
+}
+.op-live > .browse-prompt {
+  border-top: 1px solid var(--pa-line);
+}
+.browse-prompt .browse-strip-words {
+  flex-basis: 320px;
+  column-gap: 10px;
+}
+.browse-ask-icon {
+  grid-row: 1 / 3;
+  color: var(--pa-accent);
+}
+.browse-ask-icon .i {
+  display: block;
+  width: 22px;
+  height: 22px;
+}
+/* What is granted is always read whole. */
+.browse-prompt .browse-strip-lead {
+  overflow-wrap: anywhere;
+}
+.browse-prompt .browse-strip-line {
+  color: var(--pa-muted);
 }
 
-/* The page. Its frame is its border: the WebView lies inside it, so the border shows only while the character
-   works in the page, in the accent while it acts and in amber once the page is the person's. */
-.browse-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.browse-frame {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-}
-.browse.op-live .browse-frame {
-  padding: 2px;
-  background: var(--pa-accent);
-}
-.browse.op-theirs .browse-frame {
-  background: var(--pa-amber700);
-}
+/* The page. */
 .browse-area {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* Until the site's view is there, not the colour of the run's line. */
+  background: var(--pa-canvas);
 }
 
 /* ---- The chat beside the page: the conversation on screen, as it is, in a column at the page's left, so the chat
@@ -495,9 +650,10 @@ body.beside #chat-view {
   width: min(var(--pa-beside), 100%);
   border-right: 1px solid var(--pa-line);
 }
-/* A window too narrow for both: the chat lies over the page's left side, under the bar (the WebView is cut
-   there, window/browser.py), and the bar's button puts it away. */
+/* A window too narrow for both: the chat lies over the page's left side, under the bar and the strip (the WebView is
+   cut there, window/browser.py), and the bar's button puts it away. */
 body.beside-over #chat-view {
+  top: calc(var(--pane-top) + var(--over-top, 0px));
   border-right-color: var(--pa-line-strong);
 }
 /* The page in the chat's context: a chip in the chat's box, over the words. */
@@ -514,7 +670,7 @@ body.beside-over #chat-view {
   min-width: 0;
   max-width: 100%;
   height: 28px;
-  border-radius: 999px;
+  border-radius: var(--pa-r-pill);
   font: var(--pa-fs-sm) / 1 var(--pa-font);
 }
 .browse-context-chip {
@@ -523,6 +679,8 @@ body.beside-over #chat-view {
 }
 .browse-context-chip > span {
   overflow: hidden;
+  /* Room for the letters that reach under the line. */
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -562,10 +720,14 @@ body.beside-over #chat-view {
   margin-left: auto;
   padding: 0 28px 0 10px;
   border-bottom: 0;
-  border-radius: 999px;
-  background-color: var(--pa-n150);
+  border-radius: var(--pa-r-pill);
+  background-color: transparent;
   background-position: right 9px center;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
+}
+.browse-mode.pa-select:hover {
+  background-color: var(--pa-hover);
 }
 /* A pill has no straight line to darken and no caret: the keyboard's focus shows as on a button. */
 .browse-mode.pa-select:focus {
@@ -577,101 +739,34 @@ body.beside-over #chat-view {
   outline-offset: 2px;
 }
 
-/* ---- The character's run in the page, over the chat's box: a card waiting on the person's yes, then its state,
-   its steps and what the person may press. */
+/* ---- The steps of the character's run in the page: they come out from behind the message box, in the colour of
+   whose turn it is, under a sign-in that waits on the person's answer. */
 .browse-run {
-  /* In a short window it scrolls within itself, so the chat's box under it stays in the window. */
-  max-height: 52vh;
-  margin-bottom: 10px;
-  overflow-y: auto;
+  margin: 0 12px -22px;
+  padding: 12px 14px 34px;
+  border-radius: 18px 18px 0 0;
+  background: var(--pa-accent-soft);
   color: var(--pa-text);
-  font: var(--pa-fs-sm) / var(--pa-lh) var(--pa-font);
+  font: var(--pa-fs-sm) / 20px var(--pa-font);
 }
-.browse-run-box {
-  border-radius: var(--pa-r-lg);
+.browse-run.yours {
+  background: var(--pa-amber50);
 }
-.browse-run-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 14px 0;
+.browse-run + .chat-composer {
+  z-index: var(--pa-z1);
 }
-.browse-run-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--pa-faint);
-}
-.op-acting .browse-run-dot,
-.op-waiting .browse-run-dot,
-.op-stopping .browse-run-dot {
-  background: var(--pa-accent);
-  box-shadow: 0 0 0 4px var(--pa-accent-tint);
-}
-.op-acting .browse-run-dot {
-  animation: browse-pulse 1.6s ease-in-out infinite;
-}
-.op-theirs .browse-run-dot {
-  background: var(--pa-amber700);
-  box-shadow: 0 0 0 4px var(--pa-amber50);
-}
-@keyframes browse-pulse {
-  50% {
-    box-shadow: 0 0 0 6px transparent;
-  }
-}
-.browse-run-mode {
-  flex: 1;
-  min-width: 0;
-  color: var(--pa-ink);
-  font-weight: 600;
-}
-.browse-run-scroll {
+.browse-steps {
   max-height: min(34vh, 280px);
-  overflow-y: auto;
-  padding: 8px 14px 2px;
-}
-/* While a question waits in the chat above, the steps keep a few lines so it stays in sight. */
-.browse-run.op-waiting .browse-run-scroll {
-  max-height: 96px;
-}
-.browse-run .browse-steps {
   margin: 0;
   padding: 0;
-  border-top: 0;
-}
-.browse-step-mark svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-/* The steps: a timeline that grows as it works. */
-.browse-steps {
-  margin: 14px 0 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--pa-line);
+  overflow-y: auto;
   list-style: none;
 }
 .browse-step {
-  position: relative;
   display: grid;
-  grid-template-columns: 18px 1fr;
+  grid-template-columns: 18px minmax(0, 1fr);
   gap: 10px;
-  padding: 4px 0 8px;
-}
-.browse-step:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 26px;
-  bottom: -2px;
-  left: 8.5px;
-  width: 1px;
-  background: var(--pa-line-strong);
+  padding: 3px 0;
 }
 .browse-step-mark {
   width: 18px;
@@ -679,94 +774,59 @@ body.beside-over #chat-view {
   margin-top: 1px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
   color: var(--pa-muted);
 }
 .browse-step-mark svg {
   width: 12px;
   height: 12px;
+  fill: none;
+  stroke: currentColor;
   stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .browse-step.is-done .browse-step-mark {
-  background: var(--pa-sunken);
+  color: var(--pa-accent);
 }
-.browse-step.is-doing .browse-step-mark {
-  border: 2px solid var(--pa-accent-tint);
-  border-top-color: var(--pa-accent);
-  animation: pa-spin 0.9s linear infinite;
+.browse-run.yours .browse-step.is-done .browse-step-mark {
+  color: var(--pa-amber700);
 }
 .browse-step.is-waiting .browse-step-mark {
-  border: 2px solid var(--pa-accent);
-  background: var(--pa-accent-tint);
+  border: 2px solid var(--pa-turn);
+  border-radius: 50%;
 }
 .browse-step.is-failed .browse-step-mark {
-  background: var(--pa-error-soft);
   color: var(--pa-error);
-}
-.browse-step.is-stopped .browse-step-mark,
-.browse-step.is-cancelled .browse-step-mark {
-  color: var(--pa-faint);
 }
 .browse-step-words {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.browse-step.is-doing .browse-step-words,
-.browse-step.is-waiting .browse-step-words {
+.browse-step:is(.is-doing, .is-waiting) .browse-step-words {
   color: var(--pa-ink);
   font-weight: 600;
 }
-.browse-step.is-stopped .browse-step-words,
-.browse-step.is-cancelled .browse-step-words {
+.browse-step:is(.is-stopped, .is-cancelled) .browse-step-words {
   color: var(--pa-muted);
 }
+/* Under a step's purpose, each thing done for it, and why one did not work. */
+.browse-step-act,
 .browse-step-why {
   display: block;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   font-weight: 400;
+  line-height: 18px;
 }
-.browse-step.is-failed .browse-step-why,
 .browse-step-why.is-failed {
   color: var(--pa-error);
 }
-/* Under a step's purpose, each thing done for it. */
-.browse-step-act {
-  display: block;
-  margin-top: 1px;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-weight: 400;
-}
-/* A sign-in the run waits on (browserun.js) and what a site asks (browsestrip.js): an icon, the words, the
-   buttons. */
+/* What asks in the chat's column: a sign-in the run waits on (browserun.js) and a link's address (linkcard.js). */
 .browse-ask {
   padding: 14px;
   border-radius: var(--pa-r-lg);
   color: var(--pa-text);
   font: var(--pa-fs-sm) / 1.5 var(--pa-font);
-}
-.browse-ask-head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.browse-ask-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-}
-.browse-ask-icon .i {
-  width: 16px;
-  height: 16px;
-}
-.browse-ask-words {
-  min-width: 0;
 }
 .browse-ask-title {
   margin: 0;
@@ -792,54 +852,144 @@ body.beside-over #chat-view {
   margin: 10px 0 0;
   color: var(--pa-muted);
 }
-/* Over the run's steps. */
+/* Over the run's steps, on their ground. */
 .browse-run .browse-ask {
-  width: auto;
-  margin-bottom: 8px;
-  cursor: auto;
-}
-/* At the bottom: Stop and I'll take over while it runs; waiting on the person, what they should do and Continue. */
-.browse-run-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 6px 14px 12px;
-}
-.browse-run-foot.ended {
-  flex-direction: column;
-  align-items: stretch;
-}
-.browse-run-end {
-  margin: 0 0 2px;
-  color: var(--pa-ink);
-  overflow-wrap: anywhere;
-}
-.browse-run-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.browse-key {
-  margin-left: 2px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--pa-n150);
-  color: var(--pa-muted);
-  font: 500 11px / 16px var(--pa-font);
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
-/* ---- A narrow bar never wraps; its parts leave in this order so the address keeps room: the run's step (its state
-   stays), then the page's title (the site stays), Minimize (it is in the ··· menu too), forward while there is
-   nowhere to go and the words of the not-secure mark, then the run's state (its dot and Stop stay); last the other
-   tabs scroll out of sight under the address's least width (Ctrl+Tab still reaches them). */
-@container browsebar (max-width: 720px) {
-  .browse-run-step {
+.browse-run .browse-ask-buttons {
+  gap: 2px;
+}
+.browse-run .browse-ask-buttons .pa-btn {
+  padding: 0 11px;
+}
+
+/* ---- The app's own pages in the pane (browsenew.js): a new tab, and a page that did not open. */
+.browse-own {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding: 9vh 28px 28px;
+  background: var(--pa-canvas);
+  container: browseown / inline-size;
+}
+.browse-own > * {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.browse-own-top {
+  display: flex;
+  align-items: flex-end;
+}
+.browse-own-words {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 22px 4px;
+}
+.browse-own h1 {
+  margin: 0;
+  color: var(--pa-ink);
+  font: 600 28px / 38px var(--pa-font-display);
+  overflow-wrap: anywhere;
+}
+.browse-own-words p {
+  margin: 6px 0 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
+}
+.browse-own-figure {
+  flex: none;
+  width: 100px;
+  margin: 0 26px -6px 0;
+}
+@media (prefers-color-scheme: dark) {
+  .browse-own-figure[data-figure="mibo"] {
+    background: radial-gradient(ellipse 44% 16% at 50% 92%, color-mix(in srgb, var(--pa-ink) 26%, transparent), transparent);
+  }
+}
+@container browseown (max-width: 520px) {
+  .browse-own-figure {
     display: none;
   }
 }
+.browse-own-panel {
+  position: relative;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-sheet);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-composer);
+}
+.browse-own-row {
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pa-r-md);
+  background: transparent;
+  color: var(--pa-ink);
+  font: var(--pa-fs-md) / 20px var(--pa-font);
+  text-align: left;
+}
+.browse-own-row:hover {
+  background: var(--pa-hover);
+}
+.browse-own-row .i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--pa-accent);
+}
+.browse-own-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browse-own-host {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browse-own h2 {
+  margin: 8px 14px 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pa-line);
+  color: var(--pa-muted);
+  font: 400 var(--pa-fs-xs) / 18px var(--pa-font);
+}
+.browse-failed .browse-own-panel {
+  padding: 22px 24px;
+}
+.browse-failed .browse-own-panel p {
+  margin: 0 0 20px;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-lg);
+  line-height: var(--pa-lh);
+  overflow-wrap: anywhere;
+}
+.browse-own-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ---- A narrow bar never wraps; its parts leave in this order so the address keeps room: Minimize (it is in the ···
+   menu too), forward while there is nowhere to go and the words of the not-secure mark, then the page's title (the
+   site stays); last the other tabs scroll out of sight under the address's least width (Ctrl+Tab still reaches them). */
 @container browsebar (max-width: 560px) {
-  .browse-where-title,
   .browse-bar .browse-minimize,
   .browse-forward:disabled,
   .browse-mark span {
@@ -850,13 +1000,12 @@ body.beside-over #chat-view {
     padding-right: 6px;
   }
 }
-@container browsebar (max-width: 440px) {
-  .browse-run-pill .browse-run-mode {
+@container browsebar (max-width: 480px) {
+  .browse-where-title {
     display: none;
   }
-  .browse-run-open {
-    padding: 0 4px 0 10px;
-  }
+}
+@container browsebar (max-width: 440px) {
   .browse-bar .browse-btn {
     width: 28px;
   }
@@ -866,9 +1015,6 @@ body.beside-over #chat-view {
   }
   .browse-tab.active {
     min-width: 96px;
-  }
-  .browse-field {
-    padding-left: 10px;
   }
 }
 
@@ -951,7 +1097,7 @@ body.beside-over #chat-view {
   margin-left: 6px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--pa-r-pill);
   background: var(--pa-n150);
   color: var(--pa-text);
   font: var(--pa-fs-xs) / 1 var(--pa-font);
@@ -1011,18 +1157,4 @@ body.beside-over #chat-view {
 .browse-download-state {
   color: var(--pa-muted);
   font: var(--pa-fs-xs) / 1.35 var(--pa-font);
-}
-/* What a site asks (browsestrip.js): at the page's top left under the bar. */
-.browse-prompt {
-  position: absolute;
-  z-index: var(--pa-z7);
-  width: 400px;
-  margin: 0;
-}
-.browse-prompt .browse-ask-title {
-  font-size: var(--pa-fs-sm);
-  font-weight: 500;
-}
-.browse-prompt .browse-ask-buttons {
-  padding-left: 40px;
 }

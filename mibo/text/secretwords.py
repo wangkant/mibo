@@ -113,6 +113,20 @@ def password_pattern() -> str:
     return _words().password
 
 
+# What a secret grows in at the end of a text still being written, read backwards: digits in a row or in groups, as a
+# card number is printed, or a run of letters, digits, - and _ (their full-width forms too), as a code and a key are;
+# with every Latin and Cyrillic letter, so that words come whole.
+_GROWING = (re.compile(r"[\d \-\u3000\uff0d]*\d"),
+            re.compile(r"[A-Za-z0-9_\-\u00c0-\u024f\u0400-\u04ff\uff0d\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]+"))
+
+
+def without_growing(text: str) -> str:
+    """`text`, still being written, without an end that may yet become a card or an ID number, a code or a key, which
+    `mask` knows only once it is whole."""
+    back = text[::-1]
+    return text[:len(text) - max(found.end() if (found := one.match(back)) else 0 for one in _GROWING)]
+
+
 def _luhn(digits: str) -> bool:
     total = 0
     for i, ch in enumerate(reversed(digits)):

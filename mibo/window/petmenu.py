@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import ctypes
+import functools
+import io
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from mibo.window import petshot
@@ -11,18 +14,70 @@ if TYPE_CHECKING:
     from mibo.window.app import AppWindow
 
 # The menu's colours in a light and a dark system theme (back, ink, hover, rule,
-# edge), and how round its hover and its corners are (px).
-MENU_COLORS = {"light": ("#ffffff", "#1f2328", "#eef1f5", "#e6e9ee", "#d9dde3"),
-               "dark": ("#2b2d31", "#eceef1", "#3a3d43", "#3d4046", "#46494f")}
+# edge): --pa-surface, --pa-ink, --pa-n100, --pa-n150 and --pa-n200 of tokens.css; and how round its hover is (px).
+MENU_COLORS = {"light": ("#ffffff", "#1a1a1c", "#f0f0f2", "#e8e8eb", "#dadade"),
+               "dark": ("#28282a", "#f1f1f3", "#333335", "#38383b", "#48484b")}
 MENU_ROUND = 5
+# A character's round face in the menu, and where the tick of the chosen one and the submenu's chevron begin, from the
+# row's right edge (px).
+FACE, TICK = 24, 26
 _menu_class = None
 
 
 def _round_corners(hwnd: int) -> None:
-    """Windows 11's small round corners and its own thin edge for a menu; nothing on Windows 10."""
+    """Windows 11's round corners and its own thin edge for a menu; nothing on Windows 10."""
     dwmapi = ctypes.WinDLL("dwmapi")
-    # DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUNDSMALL.
-    dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(3)), 4)
+    # DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.
+    dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 33, ctypes.byref(ctypes.c_int(2)), 4)
+
+
+@functools.lru_cache(maxsize=32)
+def round_face(picture: Path, changed: float, size: int) -> bytes:
+    """The square at the top left of `picture`, where a character's first head is, in a circle of `size` px: a PNG.
+    `changed` is the file's own time, so that a picture written anew is read anew."""
+    from PIL import Image, ImageDraw  # noqa: PLC0415 heavy
+
+    with Image.open(picture) as whole:
+        side = min(whole.size)
+        face = whole.convert("RGBA").crop((0, 0, side, side)).resize((size, size), Image.Resampling.LANCZOS)
+    # Drawn larger and scaled down, for a smooth edge.
+    circle = Image.new("L", (size * 4, size * 4))
+    ImageDraw.Draw(circle).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+    out = Image.new("RGBA", (size, size))
+    out.paste(face, mask=circle.resize((size, size), Image.Resampling.LANCZOS))
+    kept = io.BytesIO()
+    out.save(kept, "PNG")
+    return kept.getvalue()
+
+
+def _face_of(picture: Path | None, name: str, look):
+    """A character's face as a .NET picture; one without a picture shows its initial, as the start screen does."""
+    from System.Drawing import (  # noqa: PLC0415 platform
+        Bitmap,
+        Font,
+        Graphics,
+        GraphicsUnit,
+        RectangleF,
+        SolidBrush,
+        StringAlignment,
+        StringFormat,
+        SystemFonts,
+    )
+    from System.Drawing.Drawing2D import SmoothingMode  # noqa: PLC0415 platform
+    from System.IO import MemoryStream  # noqa: PLC0415 platform
+
+    size = round(FACE * look.scale)
+    if picture is not None:
+        return Bitmap(MemoryStream(round_face(picture, picture.stat().st_mtime, size)))
+    face = Bitmap(size, size)
+    pen, middle = Graphics.FromImage(face), StringFormat()
+    middle.Alignment = middle.LineAlignment = StringAlignment.Center
+    pen.SmoothingMode = SmoothingMode.AntiAlias
+    pen.FillEllipse(SolidBrush(look.rule), 0, 0, size - 1, size - 1)
+    pen.DrawString(name[:1], Font(SystemFonts.MenuFont.FontFamily, size * 0.5, GraphicsUnit.Pixel), SolidBrush(look.ink),
+                   RectangleF(0, 0, size, size), middle)
+    pen.Dispose()
+    return face
 
 
 def _look_class():
@@ -34,13 +89,20 @@ def _look_class():
     from System.Drawing import Pen, Rectangle, SolidBrush  # noqa: PLC0415 platform
     from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode  # noqa: PLC0415 platform
     from System.Windows.Forms import (  # noqa: PLC0415 platform
+        TextFormatFlags,
+        TextRenderer,
         ToolStripArrowRenderEventArgs,
         ToolStripItemImageRenderEventArgs,
         ToolStripItemRenderEventArgs,
+        ToolStripItemTextRenderEventArgs,
         ToolStripProfessionalRenderer,
         ToolStripRenderEventArgs,
         ToolStripSeparatorRenderEventArgs,
     )
+
+    def end(item) -> int:
+        """Where a row ends to the eye, in its own px: as far from the menu's right edge as it begins from the left."""
+        return min(item.Width, item.Owner.Width - 2 * item.Bounds.Left)
 
     # pythonnet overrides a protected method only when told its .NET signature.
     def override(kind):
@@ -73,7 +135,7 @@ def _look_class():
             if not (e.Item.Selected and e.Item.Enabled):
                 return
             inset = round(2 * self.scale)
-            box = Rectangle(inset, 0, e.Item.Width - 2 * inset, e.Item.Height)
+            box = Rectangle(inset, 0, end(e.Item) - 2 * inset, e.Item.Height)
             path, d = GraphicsPath(), round(MENU_ROUND * 2 * self.scale)
             path.AddArc(box.X, box.Y, d, d, 180, 90)
             path.AddArc(box.Right - d, box.Y, d, d, 270, 90)
@@ -98,17 +160,30 @@ def _look_class():
             # A small chevron for the submenu, in the text's colour.
             k = self.scale
             box, pen = e.ArrowRectangle, Pen(self.ink, 1.6 * k)
-            x, y = box.X + box.Width / 2 - 2 * k, box.Y + box.Height / 2
+            x, y = end(e.Item) - TICK * k + 14 * k, box.Y + box.Height / 2
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
             e.Graphics.DrawLine(pen, float(x), y - 3 * k, x + 3 * k, float(y))
             e.Graphics.DrawLine(pen, x + 3 * k, float(y), float(x), y + 3 * k)
             pen.Dispose()
 
+        @override(ToolStripItemTextRenderEventArgs)
+        def OnRenderItemText(self, e):
+            # In the middle of the row's height, as its face is; the stock one starts at the padding.
+            box = Rectangle(e.TextRectangle.X, 0, e.TextRectangle.Width, e.Item.Height)
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, box, self.ink,
+                                  e.TextFormat | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine)
+
+        @override(ToolStripItemImageRenderEventArgs)
+        def OnRenderItemImage(self, e):
+            # The face alone: the stock one draws a box of the system's blue behind that of a ticked row.
+            e.Graphics.DrawImage(e.Image, e.ImageRectangle)
+
         @override(ToolStripItemImageRenderEventArgs)
         def OnRenderItemCheck(self, e):
+            # At the right of the row, whose left has the face.
             k = self.scale
-            box, pen = e.ImageRectangle, Pen(self.ink, 1.6 * k)
-            x, y = box.X + box.Width / 2, box.Y + box.Height / 2
+            pen = Pen(self.ink, 1.6 * k)
+            x, y = end(e.Item) - TICK * k + 12 * k, e.Item.Height / 2
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
             e.Graphics.DrawLine(pen, x - 4 * k, float(y), x - k, y + 3 * k)
             e.Graphics.DrawLine(pen, x - k, y + 3 * k, x + 5 * k, y - 3 * k)
@@ -140,79 +215,86 @@ def _look(scale: float):
     return look
 
 
-def show(owner: AppWindow) -> None:
-    """The pet's menu at the cursor, in groups: the app and its settings; a find now, or none for
-    an hour; the characters; hiding the pet; quitting."""
+def _menu(owner: AppWindow, snoozed: bool):
+    """The menu, on the pet's thread, in groups: the app and its settings; a find now, or none for an hour; the
+    characters by their faces; hiding the pet; quitting."""
     from System.Drawing import Font, FontStyle, Size, SystemFonts  # noqa: PLC0415 platform
     from System.Windows.Forms import (  # noqa: PLC0415 platform
         ContextMenuStrip,
-        Cursor,
         Padding,
+        ToolStripItemImageScaling,
         ToolStripMenuItem,
         ToolStripSeparator,
     )
 
-    words = owner.words()
-    figures, current = owner.figures(), owner.figure()
-    snoozed = bool(owner._pet.evaluate_js("petSnoozed()"))
-    form = owner._pet.native
-    look = _look(form._scale)
+    words, scale = owner.words(), owner._pet.native._scale
+    look = _look(scale)
 
     def px(*sizes: float):
-        # A compact menu beside a small pet: rows about 28 px high at 100 %.
-        return Padding(*(round(size * form._scale) for size in sizes))
+        return Padding(*(round(size * scale) for size in sizes))
 
-    # WinForms on the .NET Framework sizes a font by the main monitor's scale, wherever the menu shows.
-    points = 9 * form._scale * 96 / ctypes.windll.user32.GetDpiForSystem()
-
-    def item(label: str, handler=None, tag: str = "") -> ToolStripMenuItem:
+    def item(label: str, handler=None, tag: str = "", over: float = 6) -> ToolStripMenuItem:
         entry = ToolStripMenuItem(label)
-        entry.ForeColor, entry.Padding = look.ink, px(4, 4, 4, 4)
+        # Rows 32 px high at 100 %, 36 with a face.
+        entry.ForeColor, entry.Padding = look.ink, px(4, over, 4, over)
         if handler is not None:
             entry.Click += handler
         entry.Tag = tag
         return entry
 
-    def characters(font) -> ToolStripMenuItem:
-        """The submenu of figures, the one chosen ticked and bold."""
-        people = item(words["characters"])
-        people.DropDown.Renderer, people.DropDown.Padding = look, px(3, 4, 3, 4)
-        people.DropDown.ShowImageMargin, people.DropDown.ShowCheckMargin = False, True
-        for key, label in figures:
-            entry = item(label, owner._figure_click, key)
-            entry.Checked = key == current
-            if entry.Checked:
-                entry.Font = Font(font, FontStyle.Bold)
-            people.DropDownItems.Add(entry)
-        return people
+    menu = ContextMenuStrip()
+    menu.Renderer, menu.ShowImageMargin = look, False
+    # WinForms on the .NET Framework sizes a font by the main monitor's scale, wherever the menu shows.
+    menu.Font = Font(SystemFonts.MenuFont.FontFamily, 9 * scale * 96 / ctypes.windll.user32.GetDpiForSystem())
+    menu.Padding, menu.MinimumSize = px(3, 4, 3, 4), Size(round(148 * scale), 0)
+    people = item(words["characters"])
+    people.DropDown.Renderer, people.DropDown.Padding = look, px(3, 4, 3, 4)
+    current = owner.figure()
+    for key, label, picture in owner.figures():
+        entry = item(label, owner._figure_click, key, 4)
+        entry.Image, entry.ImageScaling = _face_of(picture, label, look), getattr(ToolStripItemImageScaling, "None")
+        entry.Checked = key == current
+        people.DropDownItems.Add(entry)
+    # What a double-click on the figure does too.
+    whole = item(words["open"], owner._open_click)
+    whole.Font = Font(menu.Font, FontStyle.Bold)
+    groups = (
+        (whole, item(words["settings"], owner._settings_click)),
+        (item(words["bring"], owner._bring_click),
+         item(words["unsnooze"], owner._snooze_click, "off") if snoozed
+         else item(words["snooze"], owner._snooze_click, "on")),
+        (people, item(petshot.label(), owner._share_click), item(words["hide"], owner._tuck_click)),
+        (item(words["quit"], owner._quit_click),),
+    )
+    for i, group in enumerate(groups):
+        if i:
+            menu.Items.Add(ToolStripSeparator())
+        for entry in group:
+            menu.Items.Add(entry)
+    # WinForms makes the rows as wide as the longest one, the menu's own least width or not: a short menu's are widened.
+    rows = [entry for group in groups for entry in group]
+    short = max(0, round(142 * scale) - max(entry.GetPreferredSize(Size.Empty).Width for entry in rows))
+    for entry in rows:
+        pad = entry.Padding
+        entry.Padding = Padding(pad.Left, pad.Top, pad.Right + short, pad.Bottom)
+    for strip in (menu, people.DropDown):
+        _round_corners(strip.Handle.ToInt64())
+    return menu
+
+
+def show(owner: AppWindow) -> None:
+    """The pet's menu at the cursor."""
+    snoozed = bool(owner._pet.evaluate_js("petSnoozed()"))
 
     def make() -> None:
+        from System.Windows.Forms import Cursor  # noqa: PLC0415 platform
+
         # Made anew each time: the tick moves with the character chosen, the label with the snooze.
         if owner._pet_strip is not None:
             owner._pet_strip.Dispose()
-        menu = ContextMenuStrip()
-        menu.Renderer, menu.ShowImageMargin = look, False
-        menu.Font = Font(SystemFonts.MenuFont.FontFamily, points)
-        menu.Padding, menu.MinimumSize = px(3, 4, 3, 4), Size(round(148 * form._scale), 0)
-        people = characters(menu.Font)
-        groups = (
-            (item(words["open"], owner._open_click), item(words["settings"], owner._settings_click)),
-            (item(words["bring"], owner._bring_click),
-             item(words["unsnooze"], owner._snooze_click, "off") if snoozed
-             else item(words["snooze"], owner._snooze_click, "on")),
-            (people, item(petshot.label(), owner._share_click), item(words["hide"], owner._tuck_click)),
-            (item(words["quit"], owner._quit_click),),
-        )
-        for i, group in enumerate(groups):
-            if i:
-                menu.Items.Add(ToolStripSeparator())
-            for entry in group:
-                menu.Items.Add(entry)
-        owner._pet_strip = menu
-        for strip in (menu, people.DropDown):
-            _round_corners(strip.Handle.ToInt64())
+        owner._pet_strip = _menu(owner, snoozed)
         # A menu with no foreground window behind it stays open when clicked away from.
-        ctypes.windll.user32.SetForegroundWindow(form.Handle.ToInt64())
-        menu.Show(Cursor.Position)
+        ctypes.windll.user32.SetForegroundWindow(owner._pet.native.Handle.ToInt64())
+        owner._pet_strip.Show(Cursor.Position)
 
     owner._on_pet(make)

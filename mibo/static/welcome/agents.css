@@ -1,145 +1,245 @@
-/* ---- The agents of theirs under the character's card (sideagents.js): a row each, as the chats below have, its
-   initial in a small square, and the row that makes one; its form beside the sidebar; its chat's empty start. */
-.side-agents .side-group-label {
-  margin-top: var(--pa-s6);
-}
-.side-agent-mark {
+/* ---- The agents of theirs (sideagents.js): the mark each is known by, the badge that says what a chat is at, their rows
+   under the character's card, their dialog, and an agent's own chat before its first message. */
+.agent-mark {
   flex: none;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-left: calc(-1 * var(--pa-s1));
-  border-radius: var(--pa-r-xs);
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   background: var(--pa-n150);
-  color: var(--pa-text);
-  font-size: 11px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
   font-weight: 600;
   line-height: 1;
 }
-.side-chat.active .side-agent-mark {
-  background: var(--pa-press);
+.agent-mark[data-tone="0"] {
+  background: var(--pa-tint0);
+  color: var(--pa-tone0);
 }
-/* A long name may shorten, but the assignment's state stays readable beside the menu. */
-.side-agent-words {
+.agent-mark[data-tone="1"] {
+  background: var(--pa-tint1);
+  color: var(--pa-tone1);
+}
+.agent-mark[data-tone="2"] {
+  background: var(--pa-tint2);
+  color: var(--pa-tone2);
+}
+.agent-mark[data-tone="3"] {
+  background: var(--pa-tint3);
+  color: var(--pa-tone3);
+}
+.agent-mark[data-tone="4"] {
+  background: var(--pa-tint4);
+  color: var(--pa-tone4);
+}
+.agent-mark[data-tone="5"] {
+  background: var(--pa-tint5);
+  color: var(--pa-tone5);
+}
+.titlebar .agent-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: var(--pa-fs-xs);
+}
+.ai-face.agent-mark {
+  font-size: var(--pa-fs-sm);
+}
+
+/* What a chat is at (kit.js badge): a shape each on the corner of its mark, ringed in the row's fill. */
+.run-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--row);
+  color: var(--pa-on-accent);
+  box-shadow: 0 0 0 2px var(--row);
+}
+.run-badge[data-run=""] {
+  display: none;
+}
+.run-badge svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.run-badge[data-run="asking"] {
+  background: var(--pa-amber700);
+}
+.run-badge[data-run="finished"] {
+  background: var(--pa-green600);
+}
+.run-badge[data-run="failed"] {
+  background: var(--pa-error);
+}
+.run-badge[data-run="running"] {
+  color: var(--pa-accent);
+}
+.run-badge:is([data-run="queued"], [data-run="stopped"]) {
+  color: var(--pa-muted);
+}
+.run-badge:is([data-run="running"], [data-run="queued"], [data-run="stopped"]) svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6;
+}
+.run-badge[data-run="running"] svg {
+  animation: pa-spin 0.9s linear infinite;
+}
+/* Before the words of a chat with no mark. */
+.side-state-line .run-badge {
+  position: static;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  box-shadow: none;
+}
+.side-state-line .run-badge svg {
+  width: 9px;
+  height: 9px;
+}
+.side-state-line .run-badge[data-run="running"] svg {
+  width: 13px;
+  height: 13px;
+}
+/* On the sidebar's button in a very small window (app.js renderToggle). */
+#side-toggle-badge {
+  right: 1px;
+  bottom: 2px;
+}
+#side-toggle-badge[data-run="new"] {
+  top: 5px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  background: var(--pa-accent);
+}
+
+.side-agents-about {
+  margin: 0 var(--pa-s3) 10px 10px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 19px;
+  text-wrap: balance;
+}
+.side-agents .side-chat + li {
+  margin-top: 2px;
+}
+.side-agent .side-chat-open {
+  gap: var(--pa-s3);
+  min-height: 44px;
+  padding-left: var(--pa-s2);
+}
+/* Something new to look at in its chat. */
+.side-agent:is([data-run="finished"], [data-run="failed"]) .side-chat-title {
+  font-weight: 600;
+}
+.side-agent[data-run="failed"] .side-state {
+  color: var(--pa-error);
+}
+/* Renamed in its row: the mark stays, the field stands where the name did. */
+.side-agent .rename {
+  display: grid;
+  grid-template: 44px auto / 32px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--pa-s1);
+  padding: 0 var(--pa-s2) 0 10px;
+}
+.side-agent .rename-error {
+  grid-column: 2;
+}
+
+/* ---- The dialog of a new agent and of an agent's instructions. */
+.agent-form {
+  width: 560px;
+}
+.agent-who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pa-s4);
+  margin: var(--pa-s5) 0 var(--pa-s4);
+}
+.agent-who .agent-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 28px;
+  transition: background var(--pa-t-fast), color var(--pa-t-fast);
+}
+.agent-who .agent-mark svg {
+  width: 26px;
+  height: 26px;
+}
+.agent-who.still {
+  align-items: center;
+  gap: var(--pa-s3);
+  margin-top: var(--pa-s4);
+}
+.agent-who.still .agent-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-size: var(--pa-fs-md);
+}
+.agent-who strong {
+  min-width: 0;
+  color: var(--pa-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.agent-field {
   flex: 1;
   min-width: 0;
 }
-.side-agent-words .side-chat-title {
+.agent-field > label {
   display: block;
-}
-.side-chat[data-run] .side-chat-open {
-  height: auto;
-  min-height: 48px;
-  padding-block: var(--pa-s1);
-}
-.side-chat[data-run] .side-chat-more {
-  top: calc(50% - 13px);
-}
-.side-agent-state {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-right: var(--pa-s6);
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 16px;
-}
-.side-agent-state:empty {
-  display: none;
-}
-.side-agent-state::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: var(--pa-s1);
-  border-radius: 50%;
-  background: currentColor;
-  vertical-align: middle;
-}
-.side-chat:is([data-run="running"], [data-run="asking"]) .side-agent-state {
-  color: var(--pa-accent-ink);
-}
-.side-agent[data-run="finished"] .side-agent-state::before {
-  background: var(--pa-live);
-}
-.side-agent[data-run="failed"] .side-agent-state {
-  color: var(--pa-error);
-}
-.side-agent-new {
-  color: var(--pa-muted);
-}
-.side-agent-new .side-agent-mark {
-  background: none;
-  color: var(--pa-muted);
-}
-.side-agent-new .side-agent-mark svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-}
-.side-agent-new:hover,
-.side-agent-new:hover .side-agent-mark {
+  margin-bottom: 6px;
   color: var(--pa-ink);
-}
-.side-agent-new.active {
-  background: var(--pa-side-hover);
-  color: var(--pa-ink);
-}
-.side-agent-new:focus-visible {
-  outline-offset: -2px;
-}
-
-/* A new agent, its name or its instructions: a small form on the page beside the sidebar, over everything. */
-.agent-form {
-  position: fixed;
-  z-index: var(--pa-z40);
-  width: min(340px, calc(100vw - 24px));
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s3);
-  margin: 0;
-  padding: var(--pa-s4);
-  animation: side-menu-in var(--pa-t-fast) var(--pa-ease);
-}
-.agent-form-title {
-  margin: 0;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-lg);
-  font-weight: 650;
-  line-height: var(--pa-lh-tight);
-}
-.agent-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--pa-text);
   font-size: var(--pa-fs-sm);
-  font-weight: 500;
-}
-.agent-field textarea.pa-input {
-  min-height: 112px;
-  max-height: 40vh;
-  font-weight: 400;
+  font-weight: var(--pa-fw-label);
+  line-height: 18px;
 }
 .agent-field .pa-input {
-  font-weight: 400;
+  display: block;
+  height: 40px;
+  border-radius: var(--pa-r-sm) var(--pa-r-sm) 0 0;
+}
+.agent-field textarea.pa-input {
+  field-sizing: content;
+  height: auto;
+  min-height: 132px;
+  max-height: 40vh;
+  line-height: 22px;
+}
+.agent-error,
+.agent-hint {
+  margin: 6px 0 0;
+  color: var(--pa-error);
+  font-size: var(--pa-fs-sm);
+  line-height: 18px;
+}
+.agent-error:empty {
+  display: none;
 }
 .agent-hint {
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 400;
-  line-height: 18px;
 }
 .agent-switch {
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
+  gap: var(--pa-s4);
+  margin-top: 18px;
   cursor: pointer;
 }
 .agent-switch-text {
@@ -147,28 +247,67 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
-  font-weight: 500;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
 }
-.agent-error {
+.agent-switch .agent-hint {
   margin: 0;
-  color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
-}
-.agent-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--pa-s2);
-  margin-top: var(--pa-s1);
 }
 
-/* An agent's chat before its first message: its initial, its name and its instructions in place of the greeting. */
+/* ---- An agent's chat before its first message: the home screen, with its mark, its name and its instructions. */
+.chat-agent .chat-hello {
+  gap: var(--pa-s4);
+}
+.chat-hello .agent-mark {
+  align-self: flex-end;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 22px;
+  border-radius: 16px;
+  font-size: var(--pa-fs-3xl);
+}
+.chat-agent .chat-lead {
+  padding: 0 0 22px;
+}
+.chat-agent .chat-hello h1 {
+  font-size: 28px;
+  line-height: 36px;
+}
 .chat-agent .chat-hello p {
   display: -webkit-box;
   max-width: 520px;
+  margin: 0;
   overflow: hidden;
+  line-height: 22px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   white-space: pre-line;
+}
+@container chat (max-width: 500px) {
+  /* The mark over the name, which then has the width a long word takes. */
+  .chat-agent .chat-hello {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--pa-s3);
+  }
+  .chat-agent .chat-lead {
+    grid-column: 1;
+  }
+  .chat-agent .chat-figure {
+    grid-area: 1 / 2 / span 2;
+  }
+  .chat-hello .agent-mark {
+    align-self: start;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 0;
+    border-radius: 13px;
+    font-size: var(--pa-fs-2xl);
+  }
+  .chat-agent .chat-hello h1 {
+    font-size: var(--pa-fs-2xl);
+    line-height: 28px;
+  }
 }

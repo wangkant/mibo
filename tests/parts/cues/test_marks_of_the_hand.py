@@ -245,11 +245,14 @@ def test_each_window_lets_clicks_through_takes_no_focus_and_is_kept_out_of_captu
     screen.user32 = SimpleNamespace(
         CreateWindowExW=lambda *a: calls.append(("create", a[0], a[3], a[8])) or 4242,
         SetWindowDisplayAffinity=lambda hwnd, how: calls.append(("affinity", hwnd, how)) or 1,
+        SetWindowLongPtrW=lambda hwnd, which, style: calls.append(("style", hwnd, which, style)),
         ShowWindow=lambda hwnd, how: calls.append(("show", hwnd, how)),
         UpdateLayeredWindow=lambda *a: calls.append(("update", a[0])))
     hwnd = screen.window()
-    # A popup with no owner and no parent, and Windows asked at once to leave it out of every capture.
-    assert calls == [("create", layer.EX_STYLE, 0x80000000, None), ("affinity", 4242, 0x11)] and screen.excluded
+    # A popup with no owner and no parent, and Windows asked at once to leave it out of every capture: before it is
+    # layered, as Windows Server 2022 refuses it after.
+    assert calls == [("create", layer.EX_STYLE & ~0x00080000, 0x80000000, None), ("affinity", 4242, 0x11),
+                     ("style", 4242, -20, layer.EX_STYLE)] and screen.excluded
     screen.show(hwnd, SimpleNamespace(dc=0), 10, 20, 0, 30, 30, 128)
     assert calls[-1] == ("show", 4242, 4), "shown without being made the active window (SW_SHOWNOACTIVATE)"
     screen.user32.SetWindowDisplayAffinity = lambda hwnd, how: 0

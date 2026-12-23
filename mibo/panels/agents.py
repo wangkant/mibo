@@ -18,8 +18,9 @@ ERRORS: frozenset[str] = frozenset({"agent_name_required", "agent_name_long", "a
 
 def mount(app, workspace, body) -> None:
     def view() -> dict:
-        """The agents, and the lengths the form's fields take."""
-        return {"agents": workspace.list_agents(),
+        """The agents, the colour the next one takes, and the lengths the form's fields take."""
+        kept = kepthelpers.load(workspace.helpers_folder())["kept"]
+        return {"agents": workspace.list_agents(), "tone": kepthelpers.next_tone(kept),
                 "nameMax": kepthelpers.NAME_MAX, "taskMax": kepthelpers.TASK_MAX}
 
     def gone(ident: str) -> None:

@@ -58,10 +58,11 @@ def test_a_table_is_drawn_as_a_table_with_its_columns_aligned(app, browser):
     aligned = table.locator("tbody tr").first.locator("td").evaluate_all(
         "(cells) => cells.map((c) => getComputedStyle(c).textAlign)")
     assert aligned[1:] == ["right", "center"]
-    # A line under each row and no box; the first column begins where the words of the reply do.
-    lines = table.locator("th, td").evaluate_all("(cells) => cells.map((c) => { const style = getComputedStyle(c); "
-        "return [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth]; })")
-    assert {tuple(line) for line in lines} == {("0px", "0px", "0px", "1px")}
+    # A line under each row but the last and no box; the first column begins where the words of the reply do.
+    lines = table.locator("tr").evaluate_all("(rows) => rows.map((row) => [...new Set([...row.cells].map((c) => { "
+        "const style = getComputedStyle(c); return [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, "
+        "style.borderBottomWidth].join(' '); }))])")
+    assert lines == [["0px 0px 0px 1px"], ["0px 0px 0px 1px"], ["0px 0px 0px 0px"]]
     assert table.locator("th").first.evaluate("(cell) => getComputedStyle(cell).paddingLeft") == "0px"
     assert page.errors == []
 
@@ -263,4 +264,29 @@ def test_a_long_chat_asks_for_the_links_near_the_view_alone_two_at_a_time(app, b
     with p.expect_request("**/api/link/preview?url=*site1.example*"):
         p.evaluate("() => { document.querySelector('.chat-scroll').scrollTop = 0; }")
     page.settle()
+    assert page.errors == []
+
+
+def test_the_blocks_of_a_reply_stand_apart(app, browser):
+    page, (drawn,) = _replies(browser, app, "First.\n\nSecond:\n\n1. One\n2. Two\n\n```\nx = 1\n```\n\nAfter.\n\n## Next\n\nLast.")
+    # Their own margin of 0 does not win over the space between them.
+    tops = drawn.evaluate("(n) => [...n.children].map((one) => [one.tagName, getComputedStyle(one).marginTop])")
+    assert tops == [["P", "0px"], ["P", "12px"], ["OL", "12px"], ["DIV", "12px"], ["P", "12px"], [tops[5][0], "22px"], ["P", "12px"]]
+    assert drawn.locator("li").nth(1).evaluate("(n) => getComputedStyle(n).marginTop") == "6px"
+    assert page.errors == []
+
+
+def test_a_page_in_a_reply_is_one_row_with_its_site_and_a_line_of_it(app, browser):
+    page, _ = _replies(browser, app, "Read this: https://shore.example/tides")
+    p = page.page
+    row = p.locator(".chat-messages a.lk")
+    # One that could not be read is named by its site, the address under it.
+    row.locator(".out-name").get_by_text("shore.example", exact=True).wait_for()
+    assert row.locator(".out-about").inner_text() == "shore.example/tides" and row.locator(".out-tile").inner_text() == "S"
+    p.unroute("**/api/link/preview*")
+    p.route("**/api/link/preview*", lambda route: route.fulfill(json={
+        "ok": True, "given": True, "host": "shore.example", "site": "Tide Notes", "title": "Today", "description": "Low at six."}))
+    page.reload()
+    row.locator(".out-name").get_by_text("Today", exact=True).wait_for()
+    assert row.locator(".out-about").inner_text() == "Tide Notes · Low at six." and row.locator(".out-tile").inner_text() == "T"
     assert page.errors == []

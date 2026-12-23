@@ -1,20 +1,23 @@
 """The pet moving on the ground on Windows: dragged, walking, tucked against a side of the screen, grown for a
-card beside the figure, and kept whole from monitor to monitor. AppWindow takes these methods from `PetMoves`."""
+surface under the figure, and kept whole from monitor to monitor. AppWindow takes these methods from `PetMoves`."""
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 
 from mibo.window import native
 from mibo.window.native import MOVE_ONLY, SW_HIDE, SW_SHOWNOACTIVATE
-from mibo.window.pet import PET_SIZE
+from mibo.window.pet import CARD_EDGE, CARD_SIDE, PET_FIGURE, PET_SIZE
 
 # A pet let go this near a side of the screen, its middle in CSS px, tucks in there.
 TUCK_PX = 70
 # How often a dragged pet catches up with the cursor, and a walking one takes a step.
 DRAG_STEP_S = 0.008
 WALK_STEP_S = 0.03
+# Two scales this near are the same one, told apart only by rounding.
+SAME_SCALE = 0.01
 
 
 class PetMoves:
@@ -46,12 +49,12 @@ class PetMoves:
             scale = self._pet_scale
             wide, high = (box.right - box.left) / scale, (box.bottom - box.top) / scale
             goes = spot(scale, wide, high)
-            other = native.monitor(user32, goes)[1]
-            if other != scale:
+            other = native.monitor(user32, goes)[1] * self._pet_text
+            if abs(other - scale) > SAME_SCALE:
                 # Onto a monitor of another scale, where it is drawn at that one; unless at that
                 # size most of it would be back on this one: then it waits at this monitor's edge.
                 there = spot(other, wide, high)
-                goes = (there if native.monitor(user32, there)[1] == other
+                goes = (there if abs(native.monitor(user32, there)[1] * self._pet_text - other) < SAME_SCALE
                         else native.onto(user32, goes, native.monitor(user32, pet)[0]))
             user32.SetWindowPos(pet, None, goes[0], goes[1], 0, 0, MOVE_ONLY)
             time.sleep(DRAG_STEP_S)
@@ -68,7 +71,7 @@ class PetMoves:
 
         def begin() -> None:
             area = Screen.FromControl(form).WorkingArea
-            walk.update(speed=dx * form._scale / WALK_STEP_S, x=float(form.Left), at=time.monotonic(),
+            walk.update(speed=dx * self._pet_scale / WALK_STEP_S, x=float(form.Left), at=time.monotonic(),
                         low=area.Left, high=area.Right - form.Width)
 
         def step() -> None:
@@ -114,7 +117,7 @@ class PetMoves:
             area = Screen.FromControl(form).WorkingArea
             # `x` is a whole device px in the page's px, `start` need not be: rounded apart, each
             # step moves the window by just the device px the page drew the feet for.
-            scale = form._scale
+            scale = self._pet_scale
             left = self._walk_from[1] + round(x * scale) - round(start * scale)
             form.Left = min(max(left, area.Left), area.Right - form.Width)
 
@@ -148,65 +151,65 @@ class PetMoves:
         if self._browser is not None:
             self._browser.open(address)
 
-    # A card beside the figure.
+    # A surface under the figure.
 
-    def _pet_card(self, width: float, height: float, box: list | None = None) -> str:
-        """Room for a card beside the figure (0 to take it away), and which side
-        of the figure it is on: "left", "right", or "" when there is none.
-        `box` is where the card is in the grown window, CSS px, as it is on
-        the left of the figure: [x, y, width, height]."""
-        if box:
-            self._card_box = tuple(box)
+    def _pet_card(self, width: float, height: float, need: float) -> list:
+        """As PetApi.card."""
         # A walk under way stops first: its steps would move the window the card resizes.
         self._walking = False
-        self._on_pet(lambda: self._fit_card(width, height))
-        return self._card
+        self._on_pet(lambda: self._fit_card(width, height, need))
+        return [self._card, self._drop / self._pet_scale]
 
-    def _fit_card(self, width: float, height: float) -> None:
-        """On the pet's thread: grow its window to `width` by `height` CSS px
-        for a card beside the figure, or with 0 shrink it back to the figure.
-        The figure stays where it is on screen: the window grows away from it,
-        up and to the left, or to the right where the screen ends on the left."""
+    def _fit_card(self, width: float, height: float, need: float) -> None:
+        """On the pet's thread: grow its window for a surface `width` by `height` CSS px under the figure, lifted by
+        `need`, or with 0 shrink it back to the figure. The window's bottom goes down for it as far as the screen has
+        room, and the figure stays where it is on the screen; on the taskbar there is none, and it rises. The window
+        grows to the left, or to the right where the screen ends on the left. It is out of sight from here until the
+        page is laid out for its new size (_show_grown)."""
         from System.Windows.Forms import Screen  # noqa: PLC0415 platform
 
         form = self._pet.native
-        scale = form._scale
+        scale = self._pet_scale
         wide, high = int(PET_SIZE[0] * scale), int(PET_SIZE[1] * scale)
         left = form.Right - wide if self._card == "left" else form.Left
-        bottom = form.Bottom
+        ground = form.Bottom - self._drop
         grow = bool(width and height and self._pose == "standing")
         if not grow and not self._card:
             return
-        if grow and self._card and (form.Width, form.Height) == (max(wide, int(width * scale)),
-                                                                  max(high, int(height * scale))):
-            # Something else in a card as big: only where the window takes the pointer changes.
+        self._set_lift(need if grow else 0)
+        if not grow:
+            stood = self._drop
+            self._card, self._drop = "", 0
+            self._user32.ShowWindow(self._pet_hwnd, SW_HIDE)
+            form.SetBounds(left, ground - high, wide, high)
+            self._shape()
+            if not stood and not self._hushed:
+                # The page is drawn as it is to stay: nothing to wait for.
+                self._user32.ShowWindow(self._pet_hwnd, SW_SHOWNOACTIVATE)
+            return
+        area = Screen.FromControl(form).WorkingArea
+        drop = min(round(need * scale), max(0, area.Bottom - ground))
+        wide_now = max(wide, math.ceil((width + CARD_SIDE + CARD_EDGE) * scale))
+        # The surface needs its own height with no figure on it (petoff.py).
+        high_now = max(high, math.ceil(max(need + PET_FIGURE[1], height + 2 * CARD_EDGE) * scale))
+        self._card_size = (width, height)
+        if self._card and drop == self._drop and form.Width >= wide_now and form.Height >= high_now:
+            # Room enough as it is: only where the window takes the pointer changes.
             self._shape()
             return
         # Resized while it shows, its see-through parts can come out white (see _attach).
         self._user32.ShowWindow(self._pet_hwnd, SW_HIDE)
-        if grow:
-            width, height = max(wide, int(width * scale)), max(high, int(height * scale))
-            self._card = "left" if left + wide - width >= Screen.FromControl(form).WorkingArea.Left else "right"
-            form.SetBounds(left + wide - width if self._card == "left" else left, bottom - height, width, height)
-        else:
-            self._card = ""
-            form.SetBounds(left, bottom - high, wide, high)
+        self._card = "left" if left + wide - wide_now >= area.Left else "right"
+        self._drop = drop
+        form.SetBounds(left + wide - wide_now if self._card == "left" else left, ground + drop - high_now, wide_now, high_now)
         self._shape()
-        if self._hushed:
-            return
-        if grow:
-            # Shown at once, it would show the page as it was drawn in the smaller
-            # window, the figure out of place and cut by the new shape, for a few frames.
-            self._show_when_drawn(form.Width / scale)
-        else:
-            self._user32.ShowWindow(self._pet_hwnd, SW_SHOWNOACTIVATE)
 
-    def _show_when_drawn(self, wide: float) -> None:
-        threading.Thread(target=self._show_grown, args=(wide,), name="mibo-card", daemon=True).start()
-
-    def _show_grown(self, wide: float) -> None:
-        """Off the pet's thread: the grown window shows once its page is laid
+    def _show_grown(self) -> None:
+        """Off the pet's thread: its window, out of sight while it changed size, shows once its page is laid
         out that wide and has drawn a frame or two, or after half a second."""
+        if self._hushed or self._user32.IsWindowVisible(self._pet_hwnd):
+            return
+        wide = self._pet.native.Width / self._pet_scale
         began = time.monotonic()
         while time.monotonic() - began < 0.5:
             if abs(float(self._pet.evaluate_js("innerWidth") or 0) - wide) <= 1:
@@ -215,10 +218,31 @@ class PetMoves:
             time.sleep(0.016)
         self._on_pet(lambda: self._hushed or self._user32.ShowWindow(self._pet_hwnd, SW_SHOWNOACTIVATE))
 
+    def _pet_scaled(self, ratio: float) -> None:
+        """As PetApi.scaled. Told as the page loads, before the window is placed, and whenever it changes."""
+        from System.Windows.Forms import Screen  # noqa: PLC0415 platform
+
+        def take() -> None:
+            of_monitor = native.monitor(self._user32, self._pet_hwnd)[1] if self._pet_hwnd else self._pet.native._scale
+            self._pet_text = ratio / of_monitor
+            if self._pet_hwnd and abs(ratio - self._pet_scale) > SAME_SCALE:
+                self._rescale(ratio)
+                if not self._attached:
+                    # It grew to the right: whole on the screen again.
+                    form = self._pet.native
+                    area = Screen.FromControl(form).WorkingArea
+                    form.Left = min(max(form.Left, area.Left), area.Right - form.Width)
+
+        self._on_pet(take)
+
     def _pet_rescaled(self, scale: float, suggested: tuple[int, int, int, int]) -> None:
-        """On the pet's thread: on a monitor of another scale its window keeps its size in CSS px,
+        """On the pet's thread: it came onto a monitor of another scale."""
+        self._rescale(scale * self._pet_text)
+
+    def _rescale(self, scale: float) -> None:
+        """On the pet's thread: its window keeps its size in CSS px at another scale,
         on the app window's edge or standing where it stood (its bottom, and the side the figure
-        keeps), and most of it on that monitor; cut to the figure again."""
+        keeps), and most of it on its monitor; cut to the figure again."""
         user32, pet, form = self._user32, self._pet_hwnd, self._pet.native
         old, self._pet_scale = self._pet_scale, scale
         if self._rescaling:
@@ -237,10 +261,12 @@ class PetMoves:
             else:
                 wide, high = int(PET_SIZE[0] * scale), int(PET_SIZE[1] * scale)
             left = form.Right - wide if self._card == "left" else form.Left
-            box = (left, form.Bottom - high, left + wide, form.Bottom)
-            left, top = native.onto(user32, box, native.monitor(user32, pet)[0])
+            drop = round(self._drop / old * scale)
+            bottom = form.Bottom - self._drop + drop
+            self._drop = drop
+            left, top = native.onto(user32, (left, bottom - high, left + wide, bottom), native.monitor(user32, pet)[0])
             form.SetBounds(left, top, wide, high)
         self._shape()
         self._rescaling = False
         if shown and not self._hushed:
-            self._show_when_drawn(form.Width / scale)
+            threading.Thread(target=self._show_grown, name="mibo-card", daemon=True).start()

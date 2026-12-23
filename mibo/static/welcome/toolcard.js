@@ -1,14 +1,13 @@
 "use strict";
 // A form one of the person's MCP servers asks them to fill in during a call (connectors/mcp_hub.py, mcp_schema.ask_fields),
-// under the typing row while the reply waits on it: what the server asks, a labelled field each, and its two
-// buttons. What they fill in is sent with its button (POST /api/mcp/card), to the server alone. Every other
-// question a server's step waits on is said in the chat and answered there (chatask.js, safety/cardwait.py).
+// at the message box while the reply waits on it, where every question stands (chatask.js): what the server asks, a
+// labelled field each, and its two buttons. What they fill in is sent with its button (POST /api/mcp/card), to the
+// server alone; words typed in the box do not answer it.
 (() => {
-  const { el, fill, pressHeaders, toBox } = window.paKit;
-  let shown = null;
+  const { el, button, fill, pressHeaders, toBox } = window.paKit;
 
-  // One labelled input per field; returns the node and a reader of the values. A required field left empty is said
-  // under them and marked until it is filled, the first takes the keys, and the reader gives null.
+  // One labelled input per field; returns the node, the line that says a required field was left empty, and a reader of
+  // the values. Such a field is marked until it is filled, the first takes the keys, and the reader gives null.
   function form({ id, fields }, t) {
     const node = el("div", "ask-form");
     const reads = [];
@@ -89,41 +88,40 @@
       missing.textContent = wrong.length ? paI18n.t("setup_tools.errors.tools_required") : "";
       return [out, wrong];
     }
-    node.append(missing);
     node.addEventListener("input", () => missing.textContent && read());
     const values = () => {
       const [out, wrong] = read();
       wrong[0]?.focus();
       return wrong.length ? null : out;
     };
-    return [node, values];
+    return [node, missing, values];
   }
 
-  // `card` from GET /api/mcp/card (a form: typed false) shown under the waiting row; null takes an unanswered one
-  // away.
-  function show(waiting, card, keepEnd = () => {}) {
-    const t = paI18n.words("toolcard");
-    if (shown && (!card || shown.dataset.id !== card.id)) {
-      if (!shown.classList.contains("answered")) shown.remove();
-      shown = null;
+  // `card` from GET /api/mcp/card (a form: typed false) put up at `stand` (chatask.js); null takes an unanswered one away.
+  // `stand.form`: the one put up last, `up` while it can still be answered.
+  function show(stand, card) {
+    if (stand.form && stand.form.id !== card?.id) {
+      if (stand.form.up) stand.clear();
+      stand.form = null;
     }
-    if (!card || shown || !waiting) return;
-    const node = el("div", "ask-card mcp-form");
-    node.dataset.id = card.id;
-    node.append(el("p", "ask-card-text", fill(t.askTitle, card)), el("p", "ask-card-meta", fill(t.askMeta, card)));
-    if (card.message) node.append(el("blockquote", "ask-quote", card.message));
-    const [fields, values] = form(card, t);
-    node.append(fields, el("p", "ask-card-meta", fill(t.askNote, card)));
+    if (!card || stand.form) return;
+    const t = paI18n.words("toolcard");
+    const mine = (stand.form = { id: card.id, up: true });
+    const [fields, missing, values] = form(card, t);
+    const told = el("p", "ask-form-told");
+    told.setAttribute("role", "alert");
     const answer = async (value) => {
       const filled = value === "once" ? values() : undefined;
       if (filled === null) return;
-      toBox(node);
-      const controls = node.querySelectorAll("button, input, select");
-      for (const one of controls) one.disabled = true;
-      node.classList.add("answered");
-      const told = el("p", "ask-card-told", t[value === "once" ? "askOnce" : "askNo"]);
-      node.querySelector(".ask-card-told")?.remove();
-      node.append(told);
+      toBox(fields);
+      told.textContent = "";
+      const controls = [...fields.querySelectorAll("input, select"), ...buttons];
+      const hold = (on) => {
+        for (const one of controls) one.disabled = on;
+        for (const one of buttons) one.setAttribute("aria-busy", String(on));
+      };
+      hold(true);
+      let said = {};
       try {
         const response = await fetch("/api/mcp/card", {
           method: "POST",
@@ -131,32 +129,29 @@
           headers: pressHeaders(),
           body: JSON.stringify({ id: card.id, answer: value, values: filled }),
         });
-        const said = await response.json().catch(() => ({}));
-        if (said.problem) {
-          // The server's form wants something else: it stays up to be corrected.
-          told.textContent = t.fix;
-          node.classList.remove("answered");
-          for (const one of controls) one.disabled = false;
-          // Unless the person is writing something else by now.
-          if (!document.activeElement.value) fields.querySelector("input, select")?.focus();
-        } else if (!said.ok) told.textContent = t.gone;
+        said = await response.json();
       } catch {
-        told.textContent = t.gone;
+        // Nothing came back: it is no longer there to answer.
       }
+      if (stand.form !== mine) return;
+      if (said.problem) {
+        // The server's form wants something else: it stays up to be corrected.
+        hold(false);
+        told.textContent = t.fix;
+        // Unless the person is writing something else by now.
+        if (!document.activeElement.value) fields.querySelector("input, select")?.focus();
+        return;
+      }
+      mine.up = false;
+      stand.clear();
+      stand.told({ yes: said.ok && value === "once", name: fill(t.askTitle, card),
+        about: said.ok ? t[value === "once" ? "askOnce" : "askNo"] : t.gone });
     };
-    const buttons = el("div", "ask-card-buttons");
-    for (const [cls, text, value] of [["pa-btn-primary", t.submit, "once"], ["pa-btn-secondary", t.decline, "no"]]) {
-      const b = el("button", `pa-btn ${cls} pa-btn-sm`, text);
-      b.type = "button";
-      b.addEventListener("click", () => answer(value));
-      buttons.append(b);
-    }
-    node.append(buttons);
-    waiting.after(node);
-    shown = node;
-    const label = waiting.querySelector(".doing");
-    if (label) label.textContent = t.waiting;
-    keepEnd();
+    const buttons = [["pa-btn-primary", t.submit, "once"], ["pa-btn-ghost", t.decline, "no"]]
+      .map(([look, text, value]) => button(`pa-btn ${look}`, text, () => answer(value)));
+    stand.put({ id: card.id, title: fill(t.askTitle, card), about: fill(t.askMeta, card),
+      facts: [...(card.message ? [el("blockquote", "ask-quote", card.message)] : []), fields],
+      foot: [missing, told, el("p", "ask-form-note", fill(t.askNote, card))], buttons });
   }
 
   window.paToolCard = { show };

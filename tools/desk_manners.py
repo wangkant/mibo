@@ -118,15 +118,30 @@ class Person:
         return self.idle_s() < 1.5
 
 
+async def everyday(system: str, messages: list[dict]) -> str:
+    """The model's answer to what kind of program it is and what a title shows (desk/kind.py): everyday ones."""
+    return json.dumps({"kind": "other", "shows": "none"})
+
+
+async def reviewer(system: str, messages: list[dict]) -> str:
+    """The reviewer's answer (safety/review.py) on what the checks do: a delete is costly, any other press goes."""
+    deletes = any(word in messages[-1]["content"].lower() for word in ("删除", "delete"))
+    return json.dumps({"does": "delete it" if deletes else "press it", "costly": "delete" if deletes else "",
+                       "kind_asked": True, "target_named": True, "text_given": True, "nothing_added": True,
+                       "decision": "ask" if deletes else "go", "reason": "stand-in"})
+
+
 class Bench:
     def __init__(self, args):
         self.home = Path(args.home).resolve()
         self.home.mkdir(parents=True, exist_ok=True)
         sys.path.insert(0, str(Path(args.tree).resolve() if args.tree else Path(__file__).resolve().parents[1]))
-        from mibo.desk import grants, hands, operate, panel, strip
+        from mibo.desk import grants, hands, kind, operate, panel, strip
+        from mibo.safety import review
         from mibo.system import uia, win32
-        self.g, self.hands_mod, self.operate, self.panel, self.strip_mod, self.uia, self.win32 = (
-            grants, hands, operate, panel, strip, uia, win32)
+        self.g, self.hands_mod, self.operate, self.panel, self.strip_mod, self.uia, self.win32, self.reviews = (
+            grants, hands, operate, panel, strip, uia, win32, review)
+        self.kinds = kind.Kinds(self.home / "runtime" / "desktop", everyday)
         win32.dpi_aware()
         self.worker = ThreadPoolExecutor(1, thread_name_prefix="desk")
         self.ours: set[int] = set()
@@ -171,6 +186,11 @@ class Bench:
                            "files": card.get("files", []), "answer": answer})
         return answer
 
+    def review(self, task: str, action: dict):
+        """The product's reviewer on one action of `task`, the person's one message."""
+        asked = [{"text": task, "at": time.time(), "chat": "main", "seq": 1}]
+        return asyncio.run(self.reviews.decide("programs", asked, action, ask=reviewer, attended=True, lang="zh"))
+
     def launch(self, cmd: list[str], match, size=(600, 520)) -> int:
         win32 = self.win32
         before = set(win32.top_windows())
@@ -201,7 +221,8 @@ class Bench:
 
     def hands(self, hwnd: int, task: str):
         def start():
-            h = self.hands_mod.Hands(self.home / "runtime" / "desktop", ask=self.card, who="Mibo", lang="zh")
+            h = self.hands_mod.Hands(self.home / "runtime" / "desktop", ask=self.card, who="Mibo", lang="zh",
+                                     kinds=self.kinds, review=lambda action: self.review(task, action))
             h.begin(task)
             out = h.use(hwnd)
             assert out["status"] == "ok", out

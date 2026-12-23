@@ -13,69 +13,16 @@
   bottom: calc(100% + 8px);
   left: -2px;
   z-index: var(--pa-z30);
-  width: 264px;
+  width: 272px;
+  max-width: none;
   overflow-y: auto;
   overscroll-behavior: contain;
   cursor: default;
 }
-.side-menu.plus-menu.down {
+/* Under the button, where there is room (kit.js placeAbove). */
+.side-menu:is(.plus-menu, .mb-menu).down {
   top: calc(100% + 8px);
   bottom: auto;
-}
-.plus-head {
-  padding: 8px var(--pa-s2) 4px;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  font-weight: 500;
-  line-height: 16px;
-}
-.plus-rule {
-  height: 1px;
-  margin: var(--pa-s1) calc(-1 * var(--pa-s1));
-  background: var(--pa-line);
-}
-.side-menu-item.plus-item {
-  height: auto;
-  min-height: 34px;
-  gap: 10px;
-  padding: 6px var(--pa-s2);
-  white-space: normal;
-}
-.plus-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-.plus-label,
-.plus-hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plus-label {
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-}
-.plus-item:hover .plus-label,
-.plus-item:focus-visible .plus-label {
-  color: var(--pa-ink);
-}
-.plus-hint {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 16px;
-}
-/* A choice that is on: its check at the row's end; an entry that leads on: its chevron. */
-.plus-item.on svg:last-child {
-  color: var(--pa-accent);
-  stroke-width: 2.25;
-}
-.plus-item.more svg:last-child {
-  width: 14px;
-  height: 14px;
-  color: var(--pa-faint);
 }
 .plus-back .plus-label {
   color: var(--pa-muted);

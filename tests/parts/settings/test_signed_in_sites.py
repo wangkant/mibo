@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
 from mibo.app import welcome
-from mibo.web import signin, sites
+from mibo.panels import signins
+from mibo.web import browsed, read, signin, sites
 from mibo.window import signedread, signwatch
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
@@ -101,3 +102,98 @@ def test_one_list_shows_signed_in_sites_and_saved_passwords_and_counts_the_other
     assert listing["others"] == 1
     # A site listed signed out is still the person's to choose for and to sign in to.
     assert _row(client, "shop.example")["here"]
+
+
+class Pane:
+    """The app's browser as a wait for a sign-in uses it: `front` is the page open in it, `opened` what came up since."""
+    op = None
+    under = ""
+
+    def __init__(self, front: str) -> None:
+        self.front, self.opened = front, []
+
+    def address(self) -> str:
+        return self.front
+
+    def ready(self, address: str = "") -> bool:
+        if address and signin.key(address) != signin.key(self.front):
+            self.open(address)
+        return True
+
+    def open(self, address: str) -> None:
+        self.front = address
+        self.opened.append(address)
+
+    def opened_from(self) -> str:
+        return self.under
+
+    def cdp(self, *args, **more) -> dict:
+        return {}
+
+    def operate(self, task: str) -> None:
+        self.op = {}
+
+    def op_said(self, text: str) -> None:
+        pass
+
+    op_result = op_said
+
+    def _tell_op(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize("front, form, opened", [
+    # Another page of the site says nothing of the sign-in; one that asks for it is the one to wait on.
+    (SHOP + "sale", False, [SHOP + "orders"]),
+    (SHOP + "login", True, []),
+    (NEWS, False, [SHOP + "orders"]),
+])
+def test_a_read_that_met_a_sign_in_brings_up_the_page_that_asks_for_it(client, monkeypatch, front, form, opened):
+    pane = Pane(front)
+    client.app.state.window = SimpleNamespace(pane=pane, is_own_page=lambda key: True, attended=lambda: True)
+    monkeypatch.setattr(signwatch, "check", lambda cdp, url: {"form": form})
+    monkeypatch.setattr(signins.Waiting, "begin", lambda self, *args, **kwargs: None)
+    monkeypatch.setattr(signins.Waiting, "poll", lambda self, pane, within: {"status": "waiting"})
+    answer = client.post("/api/browser/signin", headers=HEADERS,
+                         json={"op": "read", "url": SHOP + "orders", "task": "my orders", "wall": "sign_in"})
+    assert answer.json() == {"status": "waiting"} and pane.opened == opened
+
+
+@pytest.mark.parametrize("wall", ["sign_in", "verification"])
+@pytest.mark.parametrize("listed", [False, True])
+def test_a_page_is_read_again_as_soon_as_the_person_is_past_its_wall(workspace, wall, listed):
+    desktop, runtime, page = workspace.desktop, workspace.home / "runtime", SHOP + "orders"
+    if listed:
+        signin.became(desktop, page, "signin")
+    for mode in ("pane", "signed_out"):
+        sites.saw(runtime, read.Page(page, wall=wall), mode)
+    browsed.Pace(desktop).done(page, wall)
+    assert sites.held(runtime, page, "pane") == wall and browsed.Pace(desktop).refuse(page) == "wall"
+    waiting, pane = signins.Waiting(desktop), Pane(page)
+    pane.op = {"steps": []}
+    waiting.state = {"lang": "en", "host": "shop.example", "own": ""}
+    assert waiting._past(pane, page, True)["status"] == "ok"
+    assert sites.held(runtime, page, "pane") == "" and browsed.Pace(desktop).refuse(page) == ""
+    assert sites.held(runtime, page, "signed_out") == wall, "a visitor without the account still meets it"
+
+
+def test_a_providers_window_over_the_page_that_asks_is_not_taken_for_the_page_past_it(workspace, monkeypatch):
+    waiting, pane = signins.Waiting(workspace.desktop), Pane(SHOP + "login")
+    pane.op = {"steps": []}
+    waiting.begin(pane, "sign_in", "en")
+    monkeypatch.setattr(signwatch, "check", lambda cdp, url: {})
+    monkeypatch.setattr(signwatch, "observe", lambda *args: None)
+    done, asked = "https://accounts.example/done", []
+
+    def asks(self, pane, url, found) -> str:
+        asked.append(url)
+        pane.front, pane.under = SHOP + "orders", ""
+        return "readable"
+    monkeypatch.setattr(signins.Waiting, "_asks", asks)
+    pane.front, pane.under = done, signin.key(SHOP)
+    assert waiting.poll(pane, 0) == {"status": "waiting"} and asked == [] and signin.load(workspace.desktop) == {}
+    # Closed while it is looked at: what is in front then is the shop's own page, and that one is judged.
+    pane.under = ""
+    monkeypatch.setattr(signins.time, "sleep", lambda seconds: None)
+    assert waiting.poll(pane, 60) == {"status": "ok", "url": SHOP + "orders", "signed": True}
+    assert asked == [done, SHOP + "orders"] and list(signin.load(workspace.desktop)) == [signin.key(SHOP)]

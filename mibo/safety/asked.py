@@ -127,8 +127,8 @@ def tier(risk: str) -> str:
 
 def question(card: dict, risk: str, lang: str) -> dict:
     """The question for `card` asked as `risk`, in `lang` (the interface's language): {"text", "kind", "tier",
-    "detail"}, "act" and "decline" for a card, and "always" (the reply's words) for a connector tool's question that
-    offers it."""
+    "detail"}, for a card "act" and "decline", its "risk" and what it costs as `text` begins with it ("cost"), and "always"
+    (the reply's words) for a connector tool's question that offers it."""
     kind = str(card.get("type") or "page")
     code, text, own = _said(card, kind, lang)
     # A window's sentence is the question itself; any other text is what the step types or sends.
@@ -155,7 +155,7 @@ def question(card: dict, risk: str, lang: str) -> dict:
         else:
             costly = i18n.t(f"ask.costly.{FROM_FILES.get(card.get('removes')) if risk == 'delete' else risk}", code)
         text = _join(code, costly, text)
-        asked.update(act=_act(card, risk, code), decline=i18n.t("ask.decline", code))
+        asked.update(risk=risk, cost=costly, act=_act(card, risk, code), decline=i18n.t("ask.decline", code))
     elif kind == "mcp_tool" and risk == "act" and card.get("always") is True:
         # The reply only a press gives (cardwait.Asking.answer): the tool by the name its rule is kept under, never
         # the server's title, which could word the button as a narrower allow.

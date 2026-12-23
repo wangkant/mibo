@@ -1,11 +1,11 @@
-"""The errand's `read` in the app's own browser pane, in the real app window (Windows; the window is kept off
+"""act's `read` step in the app's own browser pane, in the real app window (Windows; the window is kept off
 screen, with no figure on the desktop): a profile whose numbers are in its first screen above a feed that loads
 without end (tools/opsite/t/t41-profile.html), asked for its account numbers.
 
     python tools/panereading.py <scratch home> --out <folder> [--site-port 59413] [--model-port 59412]
 
 The home's settings must name the stand-in model started here (LLM_BASE_URL=http://127.0.0.1:<model-port>/v1). The
-stand-in plans a read and then done; asked to read, it answers from the numbers it was sent. results.json holds
+stand-in asks for a read; as its reader, it answers from the numbers it was sent. results.json holds
 how many reading calls the read took, whether the numbers reached the first one, how far the page scrolled while
 it ran (the furthest any scroller went), the steps and the reply. The last lines say what held; it exits 1 when
 the read took more than one call, scrolled, or did not carry the numbers."""
@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from package_smoke import FakeModel
+from replymodel import ReplyModel, call
 
 PAGE = "/t/t41-profile.html"
 ASK = "看看我这个主页上显示的账号数据：昵称、关注数、粉丝数、获赞数"
@@ -32,46 +32,25 @@ NOW = "[...document.querySelectorAll('#chat-view .chat')].find((n) => !n.hidden)
 WATCH = """(() => { window.__miboFar = 0; document.addEventListener('scroll', (e) => {
   const t = e.target === document ? document.scrollingElement : e.target;
   window.__miboFar = Math.max(window.__miboFar, t.scrollTop); }, true); return 1; })()"""
-SEEN: dict = {"reads": [], "steps": 0}
+SEEN: dict = {"reads": []}
 
 
-class StandIn(FakeModel):
-    """Answers “OK.” in the chat; asked to operate a page, read and then done; asked to read, the numbers sent."""
+class StandIn(ReplyModel):
+    """Has the page read for the question, and answers with what the reading found."""
 
-    def do_POST(self) -> None:
-        sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if self.path.endswith("/embeddings"):
-            self._send({"data": [{"embedding": [0.1] * 8, "index": 0}]})
-            return
-        messages = sent.get("messages") or []
-        system = next((str(m.get("content")) for m in messages if m.get("role") == "system"), "")
-        last = next((m for m in reversed(messages) if m.get("role") == "user"), {})
-        said = last.get("content") if isinstance(last.get("content"), str) else json.dumps(last.get("content"), ensure_ascii=False)
-        content = json.dumps({"reply": "好的。"}, ensure_ascii=False)
-        if system.startswith("You read a web page"):
-            SEEN["reads"].append(said)
-            got = NUMBERS.search(said)
-            content = json.dumps({"answer": "关注 {} 粉丝 {} 获赞 {}".format(*got.groups()) if got else "",
-                                  "found": "yes" if got else "no"}, ensure_ascii=False)
-        elif system.startswith("You operate a web page"):
-            content = operate(said)
-        elif system.startswith("The person asked for a task in a site's page"):
-            content = json.dumps({"use": 0})
-        self._send({"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
-                    "usage": {"prompt_tokens": len(json.dumps(messages)) // 2, "completion_tokens": 20}})
+    def plan(self, asked: str, results: list[str]) -> str | dict:
+        if ASK not in asked:
+            return super().plan(asked, results)
+        # The look at the page in front that comes with the request, then the read.
+        if len(results) < 2:
+            return call("act", steps=[{"do": "read", "what": "读取账号数据", "question": "账号数据：昵称、关注数、粉丝数、获赞数"}])
+        found = NUMBERS.search(results[-1])
+        return "关注 {}，粉丝 {}，获赞 {}".format(*found.groups()) if found else "没有读到账号数据。"
 
-
-def operate(prompt: str) -> str:
-    if "Steps so far" not in prompt:
-        SEEN["steps"] = 0
-    SEEN["steps"] += 1
-    found = NUMBERS.search(prompt.split("The page now:", 1)[0])
-    if SEEN["steps"] == 1 or not found:
-        action = {"do": "read", "question": "账号数据：昵称、关注数、粉丝数、获赞数"}
-    else:
-        action = {"do": "done", "success": True, "result": "关注 {}，粉丝 {}，获赞 {}".format(*found.groups()),
-                  "expect": f"粉丝 {found.group(2)}"}
-    return json.dumps({"note": "读取账号数据", "keep": "", "actions": [action]}, ensure_ascii=False)
+    def read(self, asked: str) -> dict:
+        SEEN["reads"].append(asked)
+        found = NUMBERS.search(asked)
+        return {"answer": "关注 {} 粉丝 {} 获赞 {}".format(*found.groups()) if found else "", "found": "yes" if found else "no"}
 
 
 def page_value(d, expression: str):
@@ -140,6 +119,7 @@ def main() -> int:
     finally:
         server.terminate()
         (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+        (out / "model.log").write_text("\n".join(StandIn.told), encoding="utf-8")
     held = {"the read took one reading call": results.get("reading_calls") == 1,
             "the numbers were in what that call was sent": results.get("numbers_in_first_read") is True,
             "nothing on the page scrolled": results.get("scrolled_px") == 0,

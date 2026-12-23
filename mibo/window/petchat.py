@@ -128,9 +128,11 @@ class Compact:
         x0, _, x1, y1 = (round(v * scale) for v in owner._outline)
         fx = box.right - box.left - round(PET_SIZE[0] * scale) if owner._card == "left" else 0
         fy = box.bottom - box.top - round(PET_FIGURE[1] * scale)
-        left, right, feet = box.left + fx + x0, box.left + fx + x1, box.top + fy + y1
-        wide, high, gap = round(SIZE[0] * scale), round(SIZE[1] * scale), round(GAP * scale)
-        area = Screen.FromHandle(owner._pet.native.Handle).WorkingArea
+        # A card on its way out may still hold the window's bottom below the ground.
+        left, right, feet = box.left + fx + x0, box.left + fx + x1, box.top + fy + y1 - owner._drop
+        area, gap = Screen.FromHandle(owner._pet.native.Handle).WorkingArea, round(GAP * scale)
+        # No larger than the screen, as a large text size would have it.
+        wide, high = min(round(SIZE[0] * scale), area.Width), min(round(SIZE[1] * scale), area.Height)
         if right + gap + wide <= area.Right:
             x, side = right + gap, 1
         elif left - gap - wide >= area.Left:

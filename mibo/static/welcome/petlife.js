@@ -5,6 +5,8 @@
 // whether there is a line to say: window/pet.py tells it at once of a line to
 // say, and of a new figure (petLook, petFigure).
 const LOOK_MS = 60000;
+// What it does on its own while the person has animations turned off: small things in place (petwalk.js plain).
+const CALM = ["breathe", "doubleBlink", "nod", "tiltHead", "lookAround"];
 // Coming back into sight (pet.css).
 const RISE_MS = 520;
 // While it peeks: the room left above its head for the overshoot, and how far
@@ -47,7 +49,7 @@ function idleLater() {
 }
 async function idle() {
   if (!scene && !press && !opening && !hushed) {
-    if (pose === "peek") await play(pick(IDLE.peek));
+    if (pose === "peek") await play(pick(calmer(IDLE.peek)));
     else if (!resting() && !("off" in pet.dataset)) {
       const name = idlePick();
       if (name === "walk" || name === "trot") await walk(name === "trot");
@@ -56,19 +58,21 @@ async function idle() {
   }
   idleLater();
 }
+const calmer = (weights) =>
+  plain.matches ? Object.fromEntries(Object.entries(weights).filter(([name]) => CALM.includes(name))) : weights;
 // A stretch the first time it is about in the morning, and yawns late at night.
 let lastIdle = "";
 let stretchedOn = "";
 function idlePick() {
   const now = new Date();
   const hour = now.getHours();
-  if (rig.kind === "mibo" && hour >= 6 && hour < 11 && stretchedOn !== now.toDateString()) {
+  if (rig.kind === "mibo" && !plain.matches && hour >= 6 && hour < 11 && stretchedOn !== now.toDateString()) {
     stretchedOn = now.toDateString();
     return (lastIdle = "stretch");
   }
   const weights = { ...IDLE[rig.kind] };
   if (rig.kind !== "whole" && (hour >= 23 || hour < 5)) Object.assign(weights, { yawn: 16, hop: 1, trot: 1, wave: 1 });
-  return (lastIdle = fresh(weights, lastIdle));
+  return (lastIdle = fresh(calmer(weights), lastIdle));
 }
 function liveOn() {
   blinkLater();
@@ -100,7 +104,10 @@ async function rise() {
 function petPose(name) {
   const was = pose;
   pose = name;
-  if (name !== "standing") card.close("seen");
+  if (name !== "standing") {
+    card.close("seen");
+    stepOff();
+  }
   if (name !== "standing" && name !== "peek") still();
   pet.classList.toggle("away", hushed || name === "leaving" || name === "returning");
   pet.classList.toggle("peek", name === "peek" || name === "returning");
@@ -108,7 +115,7 @@ function petPose(name) {
   if (rig?.kind === "painted" && !scene && !carry) rested();
   liveOn();
   if (!hushed && (name === "peek" || (name === "standing" && was !== "standing")))
-    rise().then(() => pose === name && play(name === "peek" ? "peekArrive" : "lookAround"));
+    rise().then(() => pose === name && !plain.matches && play(name === "peek" ? "peekArrive" : "lookAround"));
 }
 
 // ---- out of sight while a game or something full screen is in front:
@@ -138,6 +145,7 @@ function petQuiet(on) {
   hushed = on;
   if (on) {
     card.close("seen");
+    stepOff();
     still();
   }
   pet.classList.toggle("away", on || pose === "leaving" || pose === "returning");
@@ -177,7 +185,7 @@ async function drawing(key) {
   const node = document.importNode(drawn.documentElement, true);
   node.setAttribute("aria-hidden", "true");
   // Measured in place, in the box's px, with its eyes open: the figure, its
-  // shadow under it, and the bottom of its eyes.
+  // shadow under it, its soles, and the bottom of its eyes.
   const shape = () => {
     const scale = BOX[0] / node.viewBox.baseVal.width;
     const body = node.querySelector(".figure").getBBox();
@@ -187,6 +195,7 @@ async function drawing(key) {
       top: body.y * scale,
       eyes: (eyes.y + eyes.height) * scale,
       bottom: Math.max(body.y + body.height, ground.y + ground.height) * scale,
+      soles: (body.y + body.height) * scale,
       left: body.x * scale,
       right: (body.x + body.width) * scale,
     };
@@ -231,6 +240,9 @@ async function showFigure() {
     const shape = drawn.shape();
     const peek = rig.layout?.peek;
     rig.room = Math.max(0, shape.top - 1) + PAD[1];
+    // The top of its head and its soles in the window's 200 by 214 (petdial.js, petbring.js; pet.js needOf).
+    rig.head = Math.floor(shape.top) + PAD[1];
+    rig.soles = shape.soles + PAD[1];
     const top = Math.max(0, Math.floor(peek ? peek.top : shape.top) - PEEK_ROOM);
     const line = Math.min(BOX[1], Math.ceil(peek ? peek.line : shape.eyes + UNDER_EYES));
     pet.style.setProperty("--peek-top", `${-top - PAD[1]}px`);

@@ -4,11 +4,11 @@
 // what they attached, the quiet remarks, the line where older turns became a checkpoint, and the typing row while a
 // reply is on its way. The chat (chat.js) makes one of these per chat view and keeps what was sent and seen.
 window.paThread = (() => {
-  const { el, button, fill } = window.paKit;
+  const { I, el, button, svg, fill, outRow, goes } = window.paKit;
   // The character's messages further apart than this start a new run, with its name and time again.
   const RUN_GAP_MS = 10 * 60 * 1000;
-  // A card shows this many of its step's lines in sight; the rest are under its fold.
-  const CARD_LINES = 5;
+  // How a question ended: its tile.
+  const ENDS = { yes: ["done", I.seen], no: ["not", I.x], unanswered: ["not", I.x] };
 
   // An ISO time, or epoch seconds (remarks keep those) or milliseconds.
   const when = (at) => {
@@ -36,7 +36,7 @@ window.paThread = (() => {
   // `env`: messages (the thread's box), id (the chat's), say(key), words() (the chat's words), displayName(), face(),
   // picture(path) giving a blob address, attachedText(path), links (what the link cards and the steps
   // take from the chat), findCard(card), choices(list) for a message's choices, ask(text) to send a message from
-  // under a reply, answer(id, choice) for a card's button, grew() when something grew after it was drawn.
+  // under a reply, grew() when something grew after it was drawn.
   function create(env) {
     const { messages, say, links } = env;
     // Where the thread was last drawn to: the day, and the character's open run of messages; and when the
@@ -193,6 +193,8 @@ window.paThread = (() => {
 
     function userNode(item) {
       const node = el("section", "me");
+      // What their side of the page says to the eye.
+      node.append(el("span", "chat-sr", say("youSaid").replace("{time}", timeOf(when(item.at) || Date.now()))));
       if (item.attachments?.length) node.append(attachedNode(item.attachments));
       const bubble = el("div", "bubble");
       if (item.quote) {
@@ -211,49 +213,60 @@ window.paThread = (() => {
       node.dataset.at = item.at || "";
       return node;
     }
-    // A very important step's question (cardwait.ALONE): its sentence with the decisive facts, its first lines in
-    // sight and the rest under a fold, and two buttons, the act in the app's words and the one that declines. Once
-    // answered it keeps what was decided and when, with no buttons.
-    function askCard(item) {
-      const ask = item.ask;
-      const w = paI18n.words("ask");
-      const node = el("div", "ask-card");
-      node.append(el("p", "ask-card-text", item.text));
-      const lines = ask.detail?.lines || [];
-      if (lines.length) {
-        const list = el("ul", "ask-card-lines");
-        for (const line of lines.slice(0, CARD_LINES)) list.append(el("li", "", line));
-        node.append(list);
-      }
-      const fold = window.paActivity.asked({ ...ask, detail: { ...ask.detail, lines: lines.slice(CARD_LINES) } },
-        { picture: (name) => pictureNode({ picture: name }), grew: env.grew });
-      if (fold) node.append(fold);
-      if (ask.state === "waiting" || ask.state === "answering") {
-        const row = el("div", "ask-card-buttons");
-        row.append(button("pa-btn pa-btn-primary pa-btn-sm", ask.act, () => env.answer(ask.id, "yes")),
-          button("pa-btn pa-btn-secondary pa-btn-sm", ask.decline, () => env.answer(ask.id, "no")));
-        for (const press of row.children) press.disabled = ask.state === "answering";
-        node.append(row);
-      } else if (ask.state !== "left") {
-        // A browser act left waiting may still be answered by the next message beside the page: no line yet.
-        node.classList.add("answered");
-        const time = when(ask.at);
-        node.append(el("p", "ask-card-told", fill(w[ask.state] || w.unanswered, { time: time ? timeOf(time) : "" })));
-      }
+    // It waits, or the answer is on its way.
+    const isOpen = (ask) => ask.state === "waiting" || ask.state === "answering";
+    // The person's turn: the mark, and the line that says it.
+    function turnMark() {
+      const mark = el("span", "asks-mark");
+      mark.append(svg(I.bang));
+      return mark;
+    }
+    function waits(words) {
+      const node = el("p", "run-step asks");
+      node.append(turnMark(), el("span", "run-said", words));
       return node;
     }
-    // A question as it now stands (state "answering" while the answer is on its way): its card drawn again.
-    function settle(text, ask) {
-      const line = messages.querySelector(`.line[data-ask="${CSS.escape(ask.id)}"]`);
-      const card = line?.querySelector(":scope > .ask-card");
-      if (card) card.replaceWith(askCard({ text, ask }));
-      // A plain question's "Always allow" reply (activity.js): held while answering, gone once answered.
-      const replies = line?.querySelector(":scope > .ask-replies");
-      if (replies) {
-        const now = window.paActivity.reply(ask, { answer: env.answer });
-        if (now) replies.replaceWith(now);
-        else replies.remove();
+    // A question in the thread (its words and buttons stand at the message box while it waits, chatask.js): that it
+    // waits; once it is over a row that says how and when, open to what it was decided on.
+    function askNode({ text, ask }) {
+      const asked = paI18n.words("activity").status.asked;
+      if (isOpen(ask)) return waits(asked);
+      const w = paI18n.words("ask");
+      const time = when(ask.at);
+      // One about a page may still be answered by the next message beside it ("left").
+      const left = ask.state === "left";
+      const mark = el("span");
+      if (left) mark.append(turnMark());
+      const [tone, tile] = left ? ["time", mark] : ENDS[ask.state];
+      const about = left ? asked : fill(w[ask.state], { time: time ? timeOf(time) : "" });
+      const { question, cost } = window.paActivity.saidOf(text, ask);
+      const facts = [...(cost ? [el("p", "", cost)] : []), ...askFacts(ask)];
+      const row = { tone, tile, name: question, about };
+      const box = el("div", "out");
+      if (!facts.length) {
+        box.append(outRow(el("div", "wraps"), row));
+        return box;
       }
+      const fold = el("details", "ask-kept");
+      const held = el("div", "out-in");
+      held.append(...facts);
+      fold.append(outRow(el("summary"), row, goes()), held);
+      fold.addEventListener("toggle", env.grew);
+      box.append(fold);
+      return box;
+    }
+    // What an answered question was decided on: every line of the step, the words it quoted, the page or window as it
+    // was, and the rest under its fold.
+    function askFacts(ask) {
+      const { lines, quote, picture, ...rest } = ask.detail || {};
+      return [lines?.length && window.paActivity.askLines(lines), quote && el("blockquote", "ask-quote", quote),
+        picture && pictureNode({ picture }), window.paActivity.asked({ ...ask, detail: rest }, { grew: env.grew })].filter(Boolean);
+    }
+    const askLine = (ask) => messages.querySelector(`.line[data-ask="${CSS.escape(ask.id)}"]`);
+    // A question that no longer waits, drawn again in its place; one that waits again keeps its line and the steps on it.
+    function settle(text, ask) {
+      const line = askLine(ask);
+      if (line && !(isOpen(ask) && line.querySelector(":scope > .asks"))) line.replaceChildren(askNode({ text, ask }));
     }
 
     // One of the character's messages, a line in `body` (its run).
@@ -265,48 +278,40 @@ window.paThread = (() => {
       const first = above.length && body.querySelector(":scope > .line:not(.typing)");
       if (first) first.before(...above);
       else node.append(...above);
-      // A question a step waits on is the app's own sentence, as plain text; a very important one is a card.
       if (item.ask) {
         node.dataset.ask = item.ask.id;
-        if (item.ask.tier === "card") node.append(askCard(item));
-        else {
-          node.append(el("p", "say", item.text));
-          // A page's question keeps in sight only the words that leave with the press, or the page's own question
-          // (asked.question), as page text quoted under the sentence; it has nothing to fold.
-          if (item.ask.detail?.quote) node.append(el("blockquote", "ask-quote", item.ask.detail.quote));
-          if (item.ask.detail?.picture) node.append(pictureNode({ picture: item.ask.detail.picture }));
-          const fold = window.paActivity.asked(item.ask, { grew: env.grew });
-          if (fold) node.append(fold);
-          const replies = window.paActivity.reply(item.ask, { answer: env.answer });
-          if (replies) node.append(replies);
-        }
+        // Announced where it is asked (chatask.js), once.
+        node.setAttribute("aria-live", "off");
+        node.append(askNode(item));
         body.append(node);
         return node;
       }
       // A line that is only an address is said by its card.
-      const words = window.paChatText.wordsOf(item.text);
+      const said = window.paChatText.wordsOf(item.text);
+      const words = item.stopped ? window.paChatText.whole(said) : said;
       if (item.picture !== undefined) node.append(pictureNode(item));
       else if (!(item.card && saysTitle(item.text, item.card)) && words) node.append(window.paChatText.sayNode(words, links, say));
       const cards = item.picture === undefined && linkCards(item.text, item.card?.url);
       if (cards) node.append(cards);
-      // The turn worked in the app's browser: its card of the page, which brings that page up (browsechip.js).
+      if (item.stopped) node.append(el("small", "msg-mark msg-stopped", say("stopped")));
+      // The turn worked in the app's browser: a row for the page, which brings it up (browsechip.js).
       const browsed = window.paBrowseChip.done(item, env.displayName(), links);
       if (browsed) node.append(browsed);
-      const from = window.paActivity.sources(item.sources, links);
-      if (from) node.append(from);
+      // The files it made or changed, a row each that opens it in the panel beside the chat (madefiles.js).
+      const made = window.paMade.cards(item, links);
+      if (made) node.append(made);
       // The files the reply changed, with Undo these changes (activity.js).
       const changed = window.paActivity.changes(item, links);
       if (changed) node.append(changed);
-      // The files it made or changed, a card each that opens it in the panel beside the chat (madefiles.js).
-      const made = window.paMade.cards(item, links);
-      if (made) node.append(made);
+      // A scheduled task's mark, what the reply did to tasks, and what a run left for them (schedulechat.js).
+      window.paScheduleChat.decorate(node, item, env.ask);
+      const from = window.paActivity.sources(item.sources, links);
+      if (from) node.append(from);
       if (item.card) {
         node.classList.add("has-find");
         node.append(env.findCard(item.card));
         if (item.card.id) node.dataset.item = item.card.id;
       }
-      // A scheduled task's mark, what the reply did to tasks, and what a run left for them (schedulechat.js).
-      window.paScheduleChat.decorate(node, item, env.ask);
       body.append(node);
       return node;
     }
@@ -341,15 +346,33 @@ window.paThread = (() => {
     function typingRow() {
       const body = botRun(Date.now());
       const node = el("div", "line typing");
+      // Its clock and its lines change by the second: what a screen reader hears of them is chat.js's status line.
+      node.setAttribute("aria-live", "off");
       const dots = el("span", "dots");
-      dots.setAttribute("role", "status");
-      dots.setAttribute("aria-label", say("typing"));
       dots.append(el("i"), el("i"), el("i"));
       // While a reply is on its way: what the character is looking up for it.
       node.append(dots, el("span", "doing"));
       body.append(node);
       env.grew();
       return node;
+    }
+
+    // The words of the reply on its way as they are written, in the place of the row's dots; words the reply does not
+    // keep (a step follows them) go again. Written anew they may be shorter: the row keeps its height, so the thread
+    // does not jump.
+    function liveWords(row, text) {
+      const words = window.paChatText.wordsOf(text);
+      let node = row.querySelector(":scope > .say");
+      if (!words) return node?.remove();
+      if (!node) {
+        node = el("div", "say rich");
+        // Read out once the reply is whole.
+        node.setAttribute("aria-busy", "true");
+        row.querySelector(":scope > .dots").before(node);
+      }
+      const high = node.offsetHeight;
+      window.paChatText.write(node, words, say);
+      if (node.offsetHeight < high) node.style.minHeight = `${high}px`;
     }
 
     // Where the chat's older turns became its checkpoint, one quiet line before the first message the model still
@@ -393,7 +416,18 @@ window.paThread = (() => {
       }
     }
 
-    return { reset, draw, unline, typingRow, quoteNode, mark, settle };
+    // What became of a server's form (toolcard.js), over the row `waiting` of the reply that goes on.
+    function told(waiting, { yes, name, about }) {
+      const [tone, tile] = ENDS[yes ? "yes" : "no"];
+      const node = el("div", "line");
+      const box = el("div", "out");
+      box.append(outRow(el("div", "wraps"), { tone, tile, name, about }));
+      node.append(box);
+      waiting.before(node);
+      env.grew();
+    }
+
+    return { reset, draw, unline, typingRow, liveWords, quoteNode, mark, settle, askLine, waits, told, pictureNode };
   }
 
   return { create };

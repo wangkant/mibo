@@ -1,171 +1,481 @@
-/* Settings: a sidebar of sections and one section beside it, its groups set
-   apart by space and hairlines, drawn with tokens.css's tokens in light and dark. setup.js
-   draws the frame; each section's script under setup/ uses the classes here. */
+/* Settings: its sections in the app's sidebar, or a line over the page while that is folded, and one section on the
+   chat's own column: a strong name, at most one bright surface with what the page is about, then plain rows with
+   hairlines. Drawn with tokens.css's tokens and controls.css's controls in light and dark. setup.js draws the frame;
+   each section's script under setup/ uses the classes here. */
 #setup-view {
-  /* The sidebar folds to a row of tabs when the page itself is narrow. */
-  container-type: inline-size;
-  scrollbar-gutter: stable;
+  container: setup / inline-size;
+  /* On both sides, so the column stands where the bar's words do. */
+  scrollbar-gutter: stable both-edges;
 }
 .setup-page {
-  display: grid;
-  /* As wide as the widest section (Skills), so the list keeps its place whichever is open. */
-  grid-template-columns: 188px minmax(0, 1040px);
-  justify-content: center;
-  align-items: start;
-  column-gap: var(--pa-s10);
-  padding: var(--pa-s8) var(--pa-s6) 72px;
+  --setup-col: calc(var(--pa-col) - 2 * var(--pa-s6));
+  width: min(var(--setup-col), 100% - 2 * var(--pa-s6));
+  margin: 0 auto;
+  padding: var(--pa-s4) 0 72px;
   color: var(--pa-text);
 }
-.setup-pane > :not(.setup-section-abilities),
-.setup-section-tools {
-  max-width: 640px;
-}
-.setup-page p,
-.setup-page h1,
-.setup-page h2,
-.setup-page h3 {
+:is(.setup-page, .places-sheet) :is(p, h1, h2, dl, dd) {
   margin: 0;
 }
 
-/* ---- The sidebar: the page's name, then the sections. */
+/* ---- The sections: rows of the sidebar on its own grid, the mark in one column and the words in another. */
+.setup-back {
+  margin-bottom: var(--pa-s2);
+}
 .setup-nav {
-  position: sticky;
-  top: var(--pa-s6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s2);
-}
-/* Its line's height puts it on one baseline with the section's title. */
-.setup-title {
-  padding: 0 10px;
-  color: var(--pa-ink);
-  font: 600 var(--pa-fs-2xl) / 43px var(--pa-font-display);
-}
-.setup-nav-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  padding-bottom: var(--pa-s5);
+  overflow-y: auto;
+}
+.setup-nav::-webkit-scrollbar {
+  display: none;
 }
 .setup-nav-item {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 10px;
+  gap: var(--pa-s3);
+  min-height: 36px;
+  padding: 4px var(--pa-s3) 4px var(--pa-s2);
   border: 0;
-  border-radius: var(--pa-r-sm);
+  border-radius: var(--pa-r-row);
   background: transparent;
   color: var(--pa-text);
-  font: inherit;
   font-size: var(--pa-fs-md);
+  line-height: 18px;
   text-align: start;
-  white-space: nowrap;
-  cursor: pointer;
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
 }
+.setup-nav-item:active {
+  background: linear-gradient(var(--pa-press), var(--pa-press)) var(--row);
+}
 .setup-nav-icon {
+  margin: 0 9px;
   color: var(--pa-muted);
 }
 .setup-nav-item.active {
   font-weight: var(--pa-fw-label);
 }
 .setup-nav-item.active .setup-nav-icon {
-  color: var(--pa-accent);
+  color: inherit;
 }
 .setup-nav-item:focus-visible {
   outline-offset: -2px;
 }
-
-/* ---- The section shown: its heading, then its groups. */
-.setup-pane {
-  min-width: 0;
+/* The sidebar folded: one line over the page, scrolled sideways, that fades where it goes on. */
+.setup-nav.setup-nav-line {
+  position: sticky;
+  z-index: var(--pa-z1);
+  top: 0;
+  flex-direction: row;
+  gap: 28px;
+  margin: calc(-1 * var(--pa-s4)) calc(50% - 50cqi) var(--pa-s6);
+  padding: 0 max(48px, 50cqi - var(--setup-col) / 2) 0 max(var(--pa-s6), 50cqi - var(--setup-col) / 2);
+  overflow: auto hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
 }
+/* Its ground and its hairline, which do not fade with it. */
+#setup-view:has(.setup-nav-line)::before {
+  height: 41px;
+  margin-bottom: -41px;
+  border-bottom: 1px solid var(--pa-line);
+  background: var(--pa-canvas);
+}
+.setup-nav-line .setup-nav-item {
+  height: 41px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--pa-muted);
+  white-space: nowrap;
+}
+.setup-nav-line .setup-nav-item:hover,
+.setup-nav-line .setup-nav-item.active {
+  color: var(--pa-ink);
+}
+.setup-nav-line .setup-nav-item.active::after {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+}
+.setup-nav-line .setup-nav-icon {
+  display: none;
+}
+/* In the window's bar: the way back, or the section's name once its heading has scrolled out. */
+.titlebar .setup-back {
+  --row: var(--pa-canvas);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  margin: 0 0 0 -8px;
+  padding: 0 10px 0 0;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  background: none;
+  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
+  font-weight: var(--pa-fw-label);
+  pointer-events: auto;
+}
+.titlebar .setup-back:hover {
+  background: var(--pa-hover);
+}
+.setup-back .side-slot {
+  color: var(--pa-muted);
+}
+.titlebar .setup-back .side-slot {
+  width: 28px;
+  height: 28px;
+}
+.titlebar .setup-back .i {
+  width: 16px;
+  height: 16px;
+}
+.setup-back .run-badge {
+  right: -3px;
+  bottom: 3px;
+}
+/* The badge that says a chat waits stands clear of the word. */
+.titlebar .setup-back:has(> .side-slot > [data-run="asking"]) {
+  gap: var(--pa-s2);
+}
+.setup-bar-name {
+  overflow: hidden;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* There the sidebar's own button says that a chat waits. */
+@media (max-width: 560px) {
+  .titlebar .setup-back .run-badge {
+    display: none;
+  }
+}
+@media (min-width: 560.02px) {
+  .titlebar-page:has(.setup-back, .setup-bar-name) {
+    padding: 0 var(--pa-s6);
+  }
+}
+
+/* ---- The section shown: its name, what it is for, and the page's own action at the end of the name's line. */
 .setup-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s6);
+  /* The character stands behind the surface's edge, and a row's hover band behind its words. */
+  isolation: isolate;
 }
 .setup-section-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 var(--pa-s4);
 }
 .setup-section-title {
   color: var(--pa-ink);
-  font: 600 var(--pa-fs-4xl) / var(--pa-lh-tight) var(--pa-font-display);
+  font: 600 var(--pa-fs-page) / 36px var(--pa-font-display);
+  overflow-wrap: anywhere;
 }
-.setup-section-title:focus {
+:is(.setup-section-title, .skm-detail-title):focus {
   outline: none;
 }
 .setup-section-hint {
+  max-width: 620px;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
+  text-wrap: pretty;
 }
-/* A section made of tabs (Skills and connectors): the tabs under its heading, as wide as their words. */
-.setup-section-head > .setup-segments {
-  align-self: flex-start;
-  margin-top: var(--pa-s3);
+.setup-page .setup-section-head > .setup-section-hint {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-top: 6px;
 }
-.setup-card {
+/* The one bright surface of a page, the message box's own. */
+.setup-stage {
+  position: relative;
+  margin-top: var(--pa-s6);
+  padding: 21px;
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-sheet);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-composer);
+}
+/* The character standing on the surface's edge, behind it, so its feet are on it. */
+.setup-stage-figure {
+  margin-top: 52px;
+}
+.setup-stage-figure.setup-options {
+  padding: 4px 21px;
+}
+.setup-figure {
+  position: absolute;
+  z-index: -1;
+  right: 30px;
+  bottom: calc(100% - 7px);
+  width: 92px;
+  transition: opacity var(--pa-t);
+}
+.setup-figure-off > .setup-figure {
+  opacity: 0;
+}
+/* What is in use, or the version: its mark, its words and the one thing to do. */
+.setup-now {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--pa-s4);
+}
+.setup-now-words {
+  flex: 1;
+  min-width: 0;
+}
+.setup-now-name {
+  color: var(--pa-ink);
+  font: 600 var(--pa-fs-2xl) / 28px var(--pa-font-display);
+  overflow-wrap: anywhere;
+}
+.setup-page .setup-stage-figure > :is(.setup-option-text, .setup-command, .setup-error) {
+  margin-top: 14px;
+  max-width: none;
+}
+/* What else can be done, as links at the foot of the surface. */
+.setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--pa-s5);
+  margin: 18px 0 -6px;
+  padding-top: var(--pa-s3);
+  border-top: 1px solid var(--pa-line);
+}
+
+/* ---- Groups: a small heading with its action, then rows. */
+.setup-card {
+  margin-top: var(--pa-s10);
+}
+.setup-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pa-s4);
+  min-height: 36px;
 }
 .setup-card-title {
   color: var(--pa-ink);
-  font: 600 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
+  font-size: var(--pa-fs-lg);
+  font-weight: 600;
+  line-height: 24px;
+}
+.setup-card > .setup-help {
+  max-width: 620px;
 }
 /* The item Settings was opened at (setup.js bring): ringed a moment. */
 .setup-spot {
   outline: 2px solid var(--pa-accent);
-  outline-offset: 8px;
+  outline-offset: 6px;
   border-radius: var(--pa-r-xs);
   transition: outline-color 0.6s;
 }
-.setup-fine {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  line-height: 1.55;
+/* A row: names down the left edge, values down the right, a hairline between two and none round them. */
+.setup-option {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s6);
+  min-height: 52px;
+  padding: 13px 0;
+  scroll-margin: 72px 0;
 }
-.setup-foot {
+.setup-options > :is(.setup-option, .setup-fold):not([hidden]) ~ :is(.setup-option, .setup-fold) {
+  border-top: 1px solid var(--pa-line);
+}
+/* None of its rows is of use here. */
+.setup-options:not(:has(> :is(.setup-option, .setup-fold):not([hidden]))) > .setup-card-head {
+  display: none;
+}
+.setup-option-words {
+  flex: 1;
+  min-width: 0;
+}
+.setup-option-name {
+  display: block;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: var(--pa-fw-label);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+label.setup-option-name {
+  cursor: pointer;
+}
+.setup-option-text,
+.setup-help {
+  display: block;
+  max-width: 560px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.setup-option-text b {
+  color: var(--pa-ink);
+  font-weight: var(--pa-fw-label);
+}
+/* Beside words with a text under them, the control is level with the name. */
+.setup-option:has(> .setup-option-words > :not(.setup-option-name, [hidden])) {
+  align-items: flex-start;
+}
+.setup-option:has(> .setup-option-words > :not(.setup-option-name, [hidden])) > :is(.setup-select-row, .setup-button-sm,
+  .places-btn-sm, .setup-history-tools) {
+  margin-top: -5px;
+}
+.setup-option:has(> .setup-option-words > :not(.setup-option-name, [hidden])) > .setup-segments {
+  margin-top: -7px;
+}
+.setup-option > .setup-switch {
+  margin: 1px 0;
+}
+.setup-option-now {
+  color: var(--pa-amber700);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.setup-option-other {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--pa-s2) var(--pa-s3);
-}
-.setup-foot-note {
-  color: var(--pa-muted);
+  gap: 2px var(--pa-s3);
+  width: fit-content;
+  margin-top: var(--pa-s2);
+  padding: 6px 12px;
+  border-radius: var(--pa-r-md);
   font-size: var(--pa-fs-sm);
 }
-.setup-progress {
-  flex: 1 1 200px;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 1.5;
-}
-.setup-progress:empty {
-  display: none;
-}
-.setup-inline {
+/* A row's own controls, side by side at its end. */
+.setup-history-tools {
   display: flex;
-  align-items: flex-start;
+  flex: none;
+  align-items: center;
   gap: var(--pa-s2);
 }
-.setup-inline .setup-field {
+/* A line of text buttons, the words of the first on each line on its edge. */
+.setup-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-s1) var(--pa-s4);
+}
+/* At the end or the start of a line, a text button's words stand on the line's edge, as its other words do: the side
+   padding hangs outside. */
+:is(.setup-option, .setup-history-tools, .setup-card-head, .setup-now, .skm-toolbar-actions, .skm-card-foot, .setup-note,
+  .setup-shell-add, .sites-row, .pac-model-line)
+  > :is(.setup-button-secondary, .setup-button-ghost, .places-btn-secondary, .pac-button):last-child,
+.setup-now > .setup-button-secondary {
+  margin-right: -12px;
+}
+:is(.places-sheet-foot, .mp-signin, .setup-fold-body, .skm-pane) > :is(.setup-button-secondary, .setup-button-ghost,
+  .places-btn-secondary):first-child,
+.setup-acts > :is(.setup-button-secondary, .setup-button-ghost, .places-btn-secondary),
+:is(.setup-fold-body, .skm-pane) > .setup-button-secondary {
+  align-self: flex-start;
+  margin-left: -12px;
+}
+
+/* ---- Folds: a row of the page with its count or present value at the end, or, small, words in a row. */
+.setup-fold-summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 13px 0;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: var(--pa-fw-label);
+  line-height: 22px;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  scroll-margin: 72px 0;
+}
+.setup-fold-summary::-webkit-details-marker {
+  display: none;
+}
+.setup-fold-row > .setup-fold-summary::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14px;
+  border-radius: var(--pa-r-md);
+}
+.setup-fold-row > .setup-fold-summary:hover::before {
+  background: var(--pa-hover);
+}
+.setup-fold-name {
+  min-width: 0;
+}
+.setup-fold-row > .setup-fold-summary > .setup-fold-name {
   flex: 1;
 }
-.setup-inline > .setup-button {
-  margin-top: 26px;
-  height: 38px;
+.setup-fold-value {
+  min-width: 0;
+  color: var(--pa-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
-.setup-input-sm {
-  max-width: 220px;
+.setup-fold-chevron {
+  width: 16px;
+  height: 16px;
+  margin-right: -5px;
+  color: var(--pa-muted);
+  transition: transform var(--pa-t) var(--pa-ease);
 }
-/* Choices whose names are long in every language, such as the protection levels. */
-.setup-select-wide {
-  max-width: 360px;
+.setup-fold[open] > .setup-fold-summary > .setup-fold-chevron {
+  transform: rotate(90deg);
+}
+.setup-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pa-s3);
+  padding-bottom: 18px;
+}
+.setup-fold-small > .setup-fold-summary {
+  width: fit-content;
+  gap: 4px;
+  min-height: 24px;
+  margin-top: 4px;
+  padding: 2px 0;
+  color: var(--pa-accent);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.setup-fold-small > .setup-fold-summary:hover {
+  color: var(--pa-accent-hover);
+}
+.setup-fold-small > .setup-fold-summary > .setup-fold-chevron {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  color: inherit;
+}
+.setup-fold-small > .setup-fold-body {
+  padding: var(--pa-s2) 0 0;
+}
+.setup-fold-small .setup-option {
+  min-height: 0;
+  padding: 4px 0;
+}
+.setup-fold-small > .setup-fold-summary > .setup-fold-value {
+  display: none;
 }
 
 /* ---- Icons drawn in strokes, sized by their box. */
@@ -173,14 +483,14 @@
   width: 18px;
   height: 18px;
   flex: none;
-  stroke-width: 1.8;
+  stroke-width: 1.75;
 }
 .setup-icon-sm {
   width: 14px;
   height: 14px;
 }
 
-/* ---- Buttons. */
+/* ---- Buttons, links and fields. */
 .setup-button {
   position: relative;
 }
@@ -188,32 +498,23 @@
   width: 16px;
   height: 16px;
 }
+.setup-button .setup-icon-sm {
+  width: 14px;
+  height: 14px;
+}
 /* The spinner takes the icon's place. */
 .setup-button.setup-busy > .setup-icon {
   display: none;
 }
-/* At the end or the start of a line, a text button's words stand on the line's edge, as its other words do: the side
-   padding hangs outside. */
-:is(.setup-option, .setup-option-actions, .setup-history-tools, .mp-now-actions, .mb-card-head, .skm-toolbar-actions,
-  .skm-card-foot, .skm-detail-act) > :is(.setup-button-secondary, .setup-button-ghost):last-child,
-.setup-shell-add > .setup-input ~ .setup-button-secondary {
-  margin-right: -12px;
-}
-:is(.setup-shell-add, .setup-site-tools, .setup-foot, .skm-inline, .mp-signin) > :is(.setup-button-secondary,
-  .setup-button-ghost):first-child,
-:is(.setup-fold-body, .skm-pane) > .setup-button-secondary {
-  align-self: flex-start;
-  margin-left: -12px;
-}
-
 .setup-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 0;
 }
-
-/* ---- Fields: the label above, help and then the error under. */
+.setup-input:not(textarea) {
+  height: 40px;
+}
 .setup-field {
   display: flex;
   flex-direction: column;
@@ -230,38 +531,94 @@
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
   font-weight: var(--pa-fw-label);
+  line-height: 20px;
 }
-.setup-help {
-  color: var(--pa-faint);
+.setup-fine,
+.setup-field .setup-help {
+  max-width: none;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 1.5;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+.setup-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-s2) var(--pa-s3);
+}
+.setup-foot-note {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+}
+.setup-progress {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.setup-progress:empty {
+  display: none;
+}
+.setup-inline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pa-s2);
+}
+.setup-inline .setup-field {
+  flex: 1;
+}
+.setup-inline > .setup-button {
+  height: 40px;
+  /* Under the label's line and its gap, beside the field. */
+  margin-top: 26px;
 }
 .setup-error {
+  display: flex;
+  gap: var(--pa-s2);
   color: var(--pa-error);
   font-size: var(--pa-fs-sm);
-  line-height: 1.5;
+  line-height: 20px;
 }
-.setup-field .setup-error {
-  display: flex;
-  gap: 6px;
-  font-size: var(--pa-fs-xs);
+.setup-page :is(.setup-section, .setup-stage) > .setup-error {
+  margin-top: var(--pa-s3);
 }
-.setup-field .setup-error::before {
+.setup-error::before,
+.setup-note::before {
   /* Not read aloud: the words after it say it. */
   content: "!" / "";
   flex: none;
-  width: 15px;
-  height: 15px;
-  margin-top: 1px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
   border-radius: 50%;
   background: var(--pa-error);
   color: var(--pa-on-accent);
-  font: 700 10px/15px var(--pa-font);
+  font: 700 11px / 16px var(--pa-font);
   text-align: center;
 }
-
+/* What went wrong, with the way on. */
+.setup-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: var(--pa-s6);
+  padding: 12px 14px;
+  border-radius: var(--pa-r-md);
+  background: var(--pa-error-soft);
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.setup-note-words {
+  flex: 1;
+  min-width: 0;
+}
+.setup-note > .setup-button {
+  margin: -5px 0;
+}
 .setup-textarea {
-  min-height: 168px;
+  min-height: 132px;
+  font: var(--pa-fs-xs) / 20px var(--pa-font-mono);
 }
 
 /* A key: the field with a show / hide button inside its right end. */
@@ -269,7 +626,7 @@
   position: relative;
 }
 .setup-secret-input {
-  padding-right: 92px;
+  padding-right: 48px;
   font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-sm);
   letter-spacing: 0.01em;
@@ -287,25 +644,18 @@
   position: absolute;
   top: 50%;
   right: 6px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--pa-r-xs);
   background: transparent;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
   transform: translateY(-50%);
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
-}
-.setup-reveal .setup-icon {
-  width: 16px;
-  height: 16px;
 }
 .setup-reveal:hover {
   background: var(--pa-press);
@@ -314,189 +664,42 @@
 .setup-reveal:focus-visible {
   outline-offset: 0;
 }
-.setup-secret-input:disabled + .setup-reveal {
-  display: none;
-}
-.setup-link-head {
-  font-size: var(--pa-fs-xs);
-}
 
-/* A fold for what most people leave alone. */
-.setup-fold {
-  margin: 0;
-}
-.setup-fold-summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px 4px 2px;
-  border-radius: 6px;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  font-weight: var(--pa-fw-label);
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-.setup-fold-summary::-webkit-details-marker {
-  display: none;
-}
-.setup-fold-summary:hover {
-  color: var(--pa-ink);
-}
-.setup-fold-chevron {
-  width: 14px;
-  height: 14px;
-  transition: transform var(--pa-t) var(--pa-ease);
-}
-.setup-fold[open] .setup-fold-chevron {
-  transform: rotate(90deg);
-}
-.setup-fold-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s4);
-  margin-top: var(--pa-s3);
-}
-/* A fold that is a whole group or a line among a card's lines: its words where the others' are, its mark at the end. */
-.setup-card.setup-fold {
-  display: block;
-}
-:is(.setup-card, .skm-add, .setup-options > .setup-fold) > .setup-fold-summary {
-  display: flex;
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  padding: 2px 0;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-}
-:is(.setup-card, .skm-add, .setup-options > .setup-fold) > .setup-fold-summary > .setup-fold-chevron {
-  width: 16px;
-  height: 16px;
-  color: var(--pa-muted);
-}
-:is(.setup-card, .skm-add, .setup-options > .setup-fold) > .setup-fold-summary:hover > .setup-fold-chevron {
-  color: var(--pa-ink);
-}
-
-/* ---- This computer: start at sign-in, hiding, remarks; a line and its switch each, a hairline between. */
-.setup-options {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-.setup-options > :is(.setup-option, .setup-fold):not([hidden]) ~ :is(.setup-option, .setup-fold) {
-  margin-top: var(--pa-s4);
-  padding-top: var(--pa-s4);
-  border-top: 1px solid var(--pa-line);
-}
-/* A card of such lines drops the card's gap; its heading keeps it, so it sits apart from the first line. */
-.setup-options > .setup-card-title {
-  margin-bottom: var(--pa-s4);
-}
-.setup-option-now {
-  color: var(--pa-amber700);
-  font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
-}
-.setup-option {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--pa-s3) var(--pa-s4);
-}
-.setup-option-words {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.setup-option-name {
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-}
-label.setup-option-name {
-  cursor: pointer;
-}
-.setup-option-text {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.setup-option-other {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pa-s2) var(--pa-s3);
-  margin-top: var(--pa-s2);
-  padding: 10px 12px;
-  border-radius: var(--pa-r-sm);
-  font-size: var(--pa-fs-sm);
-}
-.setup-option .setup-error {
-  margin-top: var(--pa-s1);
-}
-/* On the line of the row's name. */
-.setup-switch {
-  margin: 2px 0 0;
-}
-
-/* A row's own buttons, side by side at its end. */
-.setup-option-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
-}
-.setup-option-value {
-  flex: none;
-  color: var(--pa-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* How much of a download has come in (About › Updates): --done of the bar. */
+/* How much of a download has come in (About): --done of the bar. */
 .setup-meter {
-  max-width: 320px;
   height: 6px;
-  margin-top: var(--pa-s2);
+  margin-top: 14px;
   border-radius: var(--pa-r-pill);
-  background: linear-gradient(var(--pa-accent), var(--pa-accent)) left / var(--done, 0%) 100% no-repeat, var(--pa-sunken);
+  background: linear-gradient(var(--pa-accent), var(--pa-accent)) left / var(--done, 0%) 100% no-repeat, var(--pa-pale);
 }
-/* A tick under a row's words: what its button does besides (This computer › backups). */
+/* A tick under a row's words: what its button does besides (General, backups). */
 .setup-tick {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--pa-s2);
+  width: fit-content;
   margin-top: var(--pa-s2);
-  color: var(--pa-muted);
+  color: var(--pa-text);
   font-size: var(--pa-fs-sm);
+  line-height: 20px;
   cursor: pointer;
 }
-.setup-tick:has(input:disabled) {
-  cursor: not-allowed;
+.setup-option-words > .setup-select-row {
+  margin: var(--pa-s1) 0 0 -10px;
 }
-.setup-data-note {
+.setup-page .setup-data-note {
   margin-top: var(--pa-s4);
-}
-.setup-data-open {
-  align-self: flex-start;
 }
 .setup-command {
   display: block;
   margin-top: var(--pa-s2);
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
+  background: var(--pa-pale);
   color: var(--pa-ink);
-  font: 500 var(--pa-fs-xs) / 1.5 var(--pa-font-mono);
+  font: var(--pa-fs-xs) / 18px var(--pa-font-mono);
   overflow-wrap: anywhere;
   user-select: all;
-}
-/* In a server's own row nothing is to be told apart from: plain, not like a field. */
-.setup-mcp-server > .setup-command {
-  margin-top: 0;
-  padding: 0;
-  background: none;
 }
 
 /* ---- A few choices side by side, one of them on. */
@@ -504,36 +707,76 @@ label.setup-option-name {
   display: inline-flex;
   flex: none;
   gap: 2px;
+  max-width: 100%;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--pa-r-row);
 }
 .setup-segment {
   height: 30px;
+  min-width: 0;
   padding: 0 var(--pa-s3);
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--pa-muted);
-  font: inherit;
   font-size: var(--pa-fs-sm);
   font-weight: 500;
   white-space: nowrap;
-  cursor: pointer;
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast);
 }
-.setup-segment:hover:not(:disabled) {
+.setup-segment:hover {
   color: var(--pa-ink);
 }
 .setup-segment[aria-checked="true"] {
   font-weight: var(--pa-fw-label);
 }
-.setup-segment:disabled {
-  cursor: progress;
-}
 .setup-segment:focus-visible {
   outline-offset: 1px;
+}
+.setup-option-words > .setup-segments {
+  margin-top: var(--pa-s2);
+}
+/* Skills or connectors: words over a line, the lists they offer at its end. */
+.setup-tabs-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--pa-s4) var(--pa-s6);
+  min-height: 44px;
+  margin: 14px 0 var(--pa-s4);
+  border-bottom: 1px solid var(--pa-line);
+}
+.setup-tabs-line > .setup-segments {
+  margin-bottom: 7px;
+}
+.setup-tabs {
+  display: flex;
+  gap: var(--pa-s6);
+}
+.setup-tab {
+  margin-bottom: -1px;
+  padding: 0 0 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-lg);
+  font-weight: var(--pa-fw-label);
+  line-height: 22px;
+}
+.setup-tab:hover {
+  color: var(--pa-ink);
+}
+.setup-tab:focus-visible {
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+.setup-tab[aria-selected="true"] {
+  border-bottom-color: var(--pa-ink);
+  color: var(--pa-ink);
+  font-weight: 600;
 }
 
 /* ---- Names in a list, each with a way to take it out: the programs it never looks at. */
@@ -555,48 +798,118 @@ label.setup-option-name {
   font-weight: 500;
 }
 .setup-word-off {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--pa-r-sm);
+}
+.setup-word .setup-word-off {
   width: 26px;
   height: 26px;
   border-radius: var(--pa-r-pill);
 }
-.setup-word-input {
-  width: 150px;
+:is(.setup-option, .setup-shell-row-end, .setup-history-row) > .setup-word-off {
+  margin: -4px -6px -4px -8px;
+}
+.setup-input.setup-word-input {
+  width: 190px;
   height: 32px;
   font-size: var(--pa-fs-sm);
 }
-/* The list of programs takes its own line under the words and the switch. */
-.setup-ignore {
-  flex: 0 0 100%;
+
+/* ---- The permission mode: three sentences to compare, and what none of them changes. */
+.setup-modes {
+  display: grid;
+  gap: 2px;
+  margin: 12px -14px 0;
+}
+.setup-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--pa-r-md);
+  background: none;
+  text-align: start;
+  transition: background var(--pa-t-fast);
+}
+.setup-mode .setup-option-text {
+  max-width: none;
+}
+.setup-mode-ring {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 1.5px solid var(--pa-field-line);
+  border-radius: 50%;
+}
+:is(.setup-mode, .setup-language):hover {
+  background: var(--pa-hover);
+}
+:is(.setup-mode, .setup-language)[aria-checked="true"] {
+  background: var(--pa-chosen);
+}
+.setup-mode[aria-checked="true"] .setup-mode-ring {
+  border: 5.5px solid var(--pa-accent);
+  background: var(--pa-on-accent);
+}
+.setup-mode[aria-checked="true"] .setup-option-name {
+  font-weight: 600;
+}
+.setup-always {
+  display: flex;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pa-line);
+  color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.setup-page .setup-always {
+  margin-top: 14px;
 }
 
-/* ---- A state in a small pill: up, down, not known. */
-.setup-pill {
-  display: inline-flex;
-  flex: none;
+/* ---- The languages, each in its own name. */
+.setup-languages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px var(--pa-s2);
+  padding: var(--pa-s3);
+}
+.setup-language {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: var(--pa-s2);
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pa-r-md);
+  background: none;
+  color: var(--pa-ink);
+  text-align: start;
+  transition: background var(--pa-t-fast);
 }
-.setup-pill-dot {
-  width: 6px;
-  height: 6px;
+.setup-language[aria-checked="true"] {
+  font-weight: 600;
+}
+.setup-language-tick {
+  color: var(--pa-accent);
+  stroke-width: 2.2;
+}
+.setup-language:not([aria-checked="true"]) .setup-language-tick {
+  display: none;
+}
+/* The language being changed to: a turning ring in the tick's place while it is sent. */
+.setup-languages[aria-busy="true"] .setup-language-tick {
+  border: 2px solid currentColor;
+  border-right-color: transparent;
   border-radius: 50%;
-  background: currentColor;
+  animation: pa-spin 0.7s linear infinite;
 }
-.setup-pill-up {
-  background: var(--pa-ok-soft);
-  color: var(--pa-green600);
-}
-.setup-pill-down {
-  background: var(--pa-error-soft);
-  color: var(--pa-error);
+.setup-languages[aria-busy="true"] .setup-language-tick path {
+  display: none;
 }
 
 /* ---- The model (setup/model.js): what is in use, and the chooser, which the start screen has too. */
@@ -604,13 +917,13 @@ label.setup-option-name {
 .mp p {
   margin: 0;
 }
-/* A service's mark: two letters on a plain tile. */
+/* A service's own mark, or two letters. */
 .mp-mark {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--pa-r-sm);
   color: var(--pa-ink);
   font: 650 12px / 1 var(--pa-font-display);
@@ -624,126 +937,72 @@ label.setup-option-name {
   width: 17px;
   height: 17px;
 }
-.mp-mark-lg {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--pa-r-md);
+.mp-now-mark {
+  display: grid;
+}
+.mp-now-mark .mp-mark {
+  width: 40px;
+  height: 40px;
   font-size: 15px;
 }
-.mp-mark-lg .mp-mark-icon {
-  width: 22px;
-  height: 22px;
+:is(.mp-now-mark, .mp-found-row) .mp-mark-own {
+  border: 0;
+  background: none;
 }
-
-/* What is in use: the mark, the model and its service, the state; the actions at the end. */
-.mp-now {
-  gap: var(--pa-s3);
-}
-/* The mark, the words and the actions; the ability marks under the words. */
-.mp-now-top {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "mark words actions"
-    ". marks marks";
-  align-items: start;
-  gap: 10px 14px;
-}
-.mp-now-mark {
-  grid-area: mark;
-}
-.mp-now-words {
-  grid-area: words;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mp-now-model {
-  color: var(--pa-ink);
-  font: 600 var(--pa-fs-xl) / 1.35 var(--pa-font-display);
-  overflow-wrap: anywhere;
+:is(.mp-now-mark, .mp-found-row) .mp-mark-own svg {
+  width: 100%;
+  height: 100%;
 }
 .mp-now-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
+  gap: 0 14px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  line-height: 1.5;
+  line-height: 20px;
 }
-.mp-now-off .mp-now-top {
-  grid-template-areas: "mark words actions";
-  align-items: center;
+/* What is in use, a line over the surface while another service is chosen. */
+.mp-now-small {
+  margin-top: var(--pa-s5);
 }
-.mp-now-off .mp-now-model {
-  font-size: var(--pa-fs-lg);
+.mp-now-small .mp-mark {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
 }
-.mp-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.mp-now-small .setup-now-name {
+  font: var(--pa-fw-label) var(--pa-fs-md) / 22px var(--pa-font);
+}
+.mp-state,
+.sites-state {
+  flex: none;
   color: var(--pa-error);
-  font-weight: var(--pa-fw-label);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
-.mp-state::before {
+:is(.mp-state, .sites-state, .skm-state)::before {
   content: "";
+  display: inline-block;
   width: 7px;
   height: 7px;
+  margin-right: 7px;
   border-radius: 50%;
   background: currentColor;
+  vertical-align: 1px;
 }
-.mp-state-ok {
+.mp-state-testing,
+.sites-state {
+  color: var(--pa-muted);
+}
+.mp-state-ok,
+.sites-state[data-state="in"] {
   color: var(--pa-green600);
 }
-.mp-state-testing {
-  color: var(--pa-muted);
-}
-.mp-state-testing::before {
-  animation: mp-pulse 1.1s ease-in-out infinite;
-}
-@keyframes mp-pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-.mp-abilities {
-  grid-area: marks;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.mp-abilities:empty {
-  display: none;
-}
-.mp-ability {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px 0 7px;
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-}
-.mp-ability-icon {
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.7;
-}
-.mp-ability-wait {
-  padding: 0;
-  background: none;
-  color: var(--pa-faint);
-}
 .mp-now-actions {
-  grid-area: actions;
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--pa-s2);
-  padding-top: 4px;
 }
 .mp-pick {
   position: relative;
@@ -751,35 +1010,11 @@ label.setup-option-name {
 .mp-pick-button .setup-icon-sm {
   margin-right: -3px;
 }
-/* A failure: one line of what to do, its links beside it. */
 .mp-fix {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 10px 14px;
-  border-radius: var(--pa-r-md);
-  background: var(--pa-error-soft);
+  margin-top: 18px;
 }
-.mp-fix-words {
-  flex: 1 1 260px;
-  color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.5;
-}
-.mp-fix-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-}
-/* Under the words beside the mark. */
-.mp-now-foot {
-  display: flex;
-  margin-left: 58px;
-}
-.mp-change-service {
-  padding-left: 0;
+.setup-page .mp-fix-links {
+  margin-top: 4px;
 }
 
 /* The service's models: a search box over a list, opened under its button. */
@@ -791,19 +1026,22 @@ label.setup-option-name {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 340px;
-  max-width: calc(100vw - 48px);
+  width: 320px;
+}
+.setup-links .mp-list {
+  right: auto;
+  left: 0;
 }
 .mp-search {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pa-s2);
   padding: 0 10px;
   color: var(--pa-muted);
 }
 .mp-search .setup-input,
 .mp-search .setup-input:focus {
-  height: 34px;
+  height: 36px;
   padding: 0;
   border: 0;
   background: none;
@@ -817,10 +1055,9 @@ label.setup-option-name {
   overflow-y: auto;
 }
 .mp-rows-head {
-  padding: 8px 10px 4px;
-  color: var(--pa-faint);
+  padding: 8px 10px 2px;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
 }
 .mp-rows-note {
   padding: 10px;
@@ -830,17 +1067,15 @@ label.setup-option-name {
 .mp-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pa-s2);
   min-height: 34px;
   padding: 6px 10px;
   border: 0;
   border-radius: var(--pa-r-sm);
   background: none;
   color: var(--pa-text);
-  font: inherit;
   font-size: var(--pa-fs-sm);
   text-align: left;
-  cursor: pointer;
 }
 .mp-row[aria-selected="true"] {
   color: var(--pa-ink);
@@ -853,12 +1088,11 @@ label.setup-option-name {
 }
 .mp-row-tag {
   flex: none;
-  padding: 0 7px;
-  border-radius: var(--pa-r-pill);
+  padding: 0 6px;
+  border-radius: 5px;
   background: var(--pa-ok-soft);
   color: var(--pa-green600);
   font-size: var(--pa-fs-xs);
-  font-weight: 500;
   line-height: 18px;
 }
 .mp-row-tick {
@@ -866,6 +1100,9 @@ label.setup-option-name {
 }
 
 /* The chooser: the services as tiles, then only what the chosen one needs. */
+.mp-choose-card > .setup-card-head {
+  margin: -6px 0 var(--pa-s3);
+}
 .mp-chooser {
   display: flex;
   flex-direction: column;
@@ -876,105 +1113,127 @@ label.setup-option-name {
   flex-direction: column;
   gap: var(--pa-s2);
 }
-.mp-found-row {
+.mp-found-row,
+.mp-env {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px 10px 10px;
+  gap: 4px var(--pa-s3);
+  padding: 8px 6px 8px 12px;
   border-radius: var(--pa-r-md);
-  background: var(--pa-sunken);
+  background: var(--pa-pale);
 }
 .mp-found-words {
   flex: 1;
   min-width: 0;
   color: var(--pa-text);
   font-size: var(--pa-fs-sm);
-  line-height: 1.5;
+  line-height: 20px;
 }
 .mp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--pa-s2);
 }
+/* The mark over the name at the left; whether it is free, or how many more there are, at the top right. */
 .mp-tile {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pa-s2);
   min-width: 0;
-  min-height: 54px;
-  padding: 8px 12px 8px 10px;
+  min-height: 76px;
+  padding: 11px;
   border-radius: var(--pa-r-md);
-  color: var(--pa-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  color: var(--pa-ink);
+  text-align: start;
+}
+.mp-chooser:not(.start-block) .mp-tile .mp-mark {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: none;
+  font-size: 11px;
+}
+.mp-chooser:not(.start-block) .mp-tile .mp-mark svg {
+  width: 100%;
+  height: 100%;
 }
 .mp-tile-words {
-  flex: 1;
-  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-}
-.mp-tile-name,
-.mp-tile-sub {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .mp-tile-name {
-  color: var(--pa-ink);
+  overflow-wrap: break-word;
+  hyphens: auto;
   font-size: var(--pa-fs-sm);
   font-weight: var(--pa-fw-label);
-}
-.mp-tile[aria-checked="true"] .mp-tile-name {
-  color: inherit;
-}
-.mp-tile-sub {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
+  line-height: 18px;
 }
 .mp-tile-tick {
+  position: absolute;
+  right: 9px;
+  bottom: 12px;
   width: 16px;
   height: 16px;
   color: var(--pa-accent);
   stroke-width: 2.2;
 }
-.mp-tile-more {
-  justify-content: center;
-  gap: 6px;
+.mp-chooser:not(.start-block) .mp-tile[aria-checked="true"] .mp-tile-name {
+  margin-right: 18px;
+}
+.mp-chooser:not(.start-block) .mp-tile-sub {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  color: var(--pa-green600);
+  font-size: var(--pa-fs-xs);
+  line-height: 20px;
+}
+.mp-tile-more,
+.mp-chooser:not(.start-block) .mp-tile-more .mp-tile-sub {
+  color: var(--pa-muted);
 }
 .mp-tile-more .mp-tile-name {
-  flex: none;
-  color: var(--pa-muted);
-  font-weight: 500;
+  font-weight: 400;
 }
 .mp-more-icon {
-  width: 14px;
-  height: 14px;
-  color: var(--pa-muted);
+  width: 18px;
+  height: 18px;
 }
 .mp-more-up {
   transform: rotate(180deg);
 }
-.mp-details {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s4);
-  padding-top: var(--pa-s5);
-  border-top: 1px solid var(--pa-line);
-}
+.mp-details,
 .mp-local,
 .mp-open {
   display: flex;
   flex-direction: column;
   gap: var(--pa-s4);
 }
+/* The key and the button that uses it, on one line. */
+.mp-key-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mp-key-line > .setup-secret {
+  flex: 1;
+}
+.mp-key-line .setup-input {
+  height: 44px;
+}
+.mp-key-line .mp-go,
+.mp-signin-button {
+  height: 44px;
+  padding: 0 var(--pa-s6);
+  border-radius: var(--pa-r-row);
+}
 .mp-local-line {
   color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  line-height: 1.55;
+  line-height: 22px;
 }
 .mp-inline-actions {
   display: flex;
@@ -985,20 +1244,17 @@ label.setup-option-name {
 .mp-signin {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 10px;
 }
-.mp-signin .setup-help {
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
+.mp-signin > .setup-link {
+  align-self: flex-start;
 }
 .mp-or {
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
-  align-self: stretch;
+  gap: 14px;
   margin-top: 4px;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
 }
 .mp-or::before,
@@ -1010,9 +1266,11 @@ label.setup-option-name {
 }
 /* A saved key: never shown again, only replaced. */
 .mp-saved {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   font-size: var(--pa-fs-sm);
 }
 .mp-saved-dots {
@@ -1021,56 +1279,33 @@ label.setup-option-name {
 }
 .mp-saved-word {
   color: var(--pa-green600);
-  font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
 }
 .mp-env {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
   margin-top: 4px;
-  padding: 10px 12px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
 }
 .mp-env .setup-help {
   flex: 1 1 220px;
   color: var(--pa-text);
 }
-.mp-foot {
-  margin-top: 2px;
+.mp-chooser:not(.start-block) .mp-advanced {
+  margin-bottom: -6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pa-line);
 }
 .mp-more-form {
   display: flex;
   flex-direction: column;
-  gap: var(--pa-s4);
+  gap: var(--pa-s5);
 }
 /* The backup model's own service: its address and key side by side. */
 .mp-more-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--pa-s4);
-}
-/* The abilities and the usage (modelbar.js) read as this page's groups: the two figures plain and large. */
-.setup-section-model .mb-usage-body {
-  max-width: none;
-}
-.setup-section-model .mb-period {
-  padding: 0;
-  background: none;
-}
-.setup-section-model .mb-period-main {
-  font: 600 var(--pa-fs-2xl) / 28px var(--pa-font-display);
-}
-.setup-section-model .mb-measured {
-  color: var(--pa-faint);
-}
-.setup-section-model .mb-measured:empty {
-  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pa-s5);
 }
 
-/* ---- Privacy: a search API's own mark before its name. */
+/* ---- Privacy & security (setup/privacy.js). */
 .setup-search-mark {
   display: inline-flex;
   vertical-align: -3px;
@@ -1080,158 +1315,48 @@ label.setup-option-name {
   width: 16px;
   height: 16px;
 }
-
-/* ---- While the page loads: two quiet blocks where the section will be. */
-.setup-loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s4);
-  padding-top: 44px;
-}
-.setup-loading-block {
-  height: 160px;
-  border-radius: var(--pa-r-lg);
-  background: linear-gradient(90deg, var(--pa-n100) 30%, var(--pa-n50) 50%, var(--pa-n100) 70%);
-  background-size: 300% 100%;
-  animation: pa-shimmer 1.6s ease-in-out infinite;
-}
-.setup-error-page {
-  padding: var(--pa-s4) var(--pa-s5);
-  border-radius: var(--pa-r-md);
-  background: var(--pa-error-soft);
-}
-
-/* ---- A narrow page: the sidebar becomes a row of tabs above the section. */
-@container (max-width: 759.98px) {
-  .setup-page {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0 var(--pa-s4) var(--pa-s12);
-  }
-  .setup-nav {
-    top: 0;
-    z-index: var(--pa-z1);
-    margin: 0 calc(var(--pa-s4) * -1) var(--pa-s4);
-    padding: var(--pa-s3) var(--pa-s4);
-    background: var(--pa-canvas);
-    border-bottom: 1px solid var(--pa-line);
-  }
-  .setup-nav .setup-title {
-    display: none;
-  }
-  .setup-nav-list {
-    flex-direction: row;
-    gap: var(--pa-s1);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .setup-nav-item {
-    flex: none;
-    height: 32px;
-    padding: 0 var(--pa-s3);
-  }
-  /* The bar under the tab's words. */
-  .setup-nav-item.active {
-    background: linear-gradient(var(--pa-accent), var(--pa-accent)) bottom / calc(100% - 2 * var(--pa-s3)) 2px no-repeat
-      var(--pa-side-on);
-  }
-  .setup-nav-icon {
-    display: none;
-  }
-  .setup-section-title {
-    font-size: var(--pa-fs-3xl);
-  }
-}
-@container (max-width: 520px) {
-  .mp-now-top {
-    grid-template-columns: 44px minmax(0, 1fr);
-    grid-template-areas:
-      "mark words"
-      ". marks"
-      ". actions";
-  }
-  .mp-now-actions {
-    flex-wrap: wrap;
-    padding-top: 2px;
-  }
-  .mp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* In the corner, so the name keeps the room. */
-  .mp-tile {
-    padding-right: 20px;
-  }
-  .mp-tile-tick {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 14px;
-    height: 14px;
-  }
-  .mp-list {
-    right: auto;
-    left: 0;
-  }
-}
-
-/* Settings › Privacy › Sites (setup/privacy.js): one block a site. */
-.setup-sites-list {
-  display: grid;
-  gap: var(--pa-s3);
-}
+/* One block a site. */
 .setup-site {
   display: grid;
   gap: var(--pa-s2);
-  padding-top: var(--pa-s3);
+  padding: var(--pa-s3) 0;
+}
+.setup-site + .setup-site {
   border-top: 1px solid var(--pa-line);
 }
-.setup-site-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
-  align-items: center;
+.setup-site .setup-option {
+  min-height: 0;
+  padding: 0;
 }
-
-/* Settings › Privacy › History (setup/privacy.js): the range and Clear beside the words, the list folded under them,
-   one line a page under a line for each day. */
-.setup-history-tools {
-  display: flex;
-  gap: var(--pa-s2);
-  align-items: center;
-}
-.setup-history-range {
-  width: auto;
-  height: 32px;
-  font-size: var(--pa-fs-sm);
-}
-.setup-history {
-  flex: 0 0 100%;
-}
-.setup-history-list {
-  display: grid;
-}
-.setup-history-day {
-  margin: var(--pa-s3) 0 var(--pa-s1);
+/* The history: a line a page under a line for each day. */
+.setup-page .setup-history-day {
+  margin: var(--pa-s4) 0 var(--pa-s1);
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  font-weight: 600;
+  line-height: 18px;
 }
-.setup-history-list > .setup-history-day:first-child {
+.setup-page .setup-history-day:first-child {
   margin-top: 0;
 }
 .setup-history-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
-  min-height: 34px;
-  border-top: 1px solid var(--pa-line);
+  gap: var(--pa-s4);
+  min-height: 40px;
 }
-.setup-history-day + .setup-history-row {
-  border-top: 0;
+.setup-history-row:hover::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px -12px;
+  border-radius: var(--pa-r-row);
+  background: var(--pa-hover);
 }
 .setup-history-time {
   flex: none;
-  min-width: 3em;
-  color: var(--pa-faint);
+  min-width: 36px;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -1240,7 +1365,7 @@ label.setup-option-name {
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: var(--pa-s2);
+  gap: var(--pa-s3);
   color: var(--pa-ink);
   text-decoration: none;
 }
@@ -1253,7 +1378,7 @@ label.setup-option-name {
 .setup-history-title {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--pa-fs-sm);
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1261,78 +1386,233 @@ label.setup-option-name {
   flex: none;
   max-width: 40%;
   overflow: hidden;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Lists, rows and records of Settings › Privacy & security (setup/privacy.js), also used by setup/tools.js and setup/skills.js. */
+/* Lists and records, also used by setup/tools.js and setup/skills.js: what a new one takes, side by side. */
 .setup-shell-add {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
   align-items: center;
+  gap: var(--pa-s2);
 }
 .setup-shell-add .setup-input {
-  flex: 1 1 12em;
+  flex: 1;
   min-width: 0;
 }
-/* A folder or a program per row: the name over its line, then the setting and the cross, the end dropping under the words when the pane is narrow. */
+.setup-shell-add > .setup-select-row {
+  flex: none;
+  max-width: 34%;
+  margin: 0;
+  background-color: var(--pa-hover);
+}
+/* A folder or a program per row: the name over its line, then the setting and the cross. */
 .setup-shell-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--pa-s2) var(--pa-s3);
-  padding: var(--pa-s2) 0;
+  gap: var(--pa-s3);
+  min-height: 52px;
+  padding: 8px 0;
 }
 .setup-shell-row + .setup-shell-row {
   border-top: 1px solid var(--pa-line);
 }
-.setup-shell-row .setup-option-words {
-  flex: 1 1 12em;
-}
-.setup-shell-row .setup-option-name,
-.setup-shell-row .setup-option-text {
+.setup-shell-row :is(.setup-option-name, .setup-option-text) {
+  max-width: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.setup-shell-row-end {
+.setup-shell-row-end,
+.setup-programs-controls {
   display: flex;
   align-items: center;
-  gap: var(--pa-s2);
-  margin-left: auto;
+  gap: var(--pa-s3);
+  min-width: 0;
+}
+.setup-shell-row-end {
+  flex: none;
+  max-width: 60%;
 }
 .setup-shell-never {
-  margin: 4px 0 0;
+  margin: 0;
   padding-left: 18px;
   color: var(--pa-text);
+  font-size: var(--pa-fs-sm);
+  line-height: 22px;
 }
 .setup-shell-entry {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--pa-line);
+  padding: 10px 0;
+}
+.setup-shell-entry + .setup-shell-entry {
+  border-top: 1px solid var(--pa-line);
 }
 .setup-shell-pre {
-  margin: 4px 0;
-  padding: 6px 8px;
-  max-height: 200px;
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 12px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-radius: var(--pa-r-sm);
-  background: var(--pa-hover);
-  font-size: var(--pa-fs-xs);
-  font-family: var(--pa-font-mono);
+  background: var(--pa-pale);
+  font: var(--pa-fs-xs) / 18px var(--pa-font-mono);
+}
+.setup-allow-rules {
+  margin-top: var(--pa-s2);
 }
 
-/* The programs always allowed in a folder, under the person's own rules in the same fold. */
-.setup-allow-rules {
-  margin-top: var(--pa-s3);
+/* ---- Until the page knows its state: a quiet block in the surface's place. */
+.setup-loading {
+  height: 144px;
+  margin-top: var(--pa-s6);
+  border-radius: var(--pa-r-sheet);
 }
-/* A kept program's tier with its cross, and the word box with its button (setup/privacy.js). */
-.setup-programs-controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-shrink: 0;
+@media (prefers-reduced-motion: reduce) {
+  .setup-loading {
+    animation: none;
+    background: var(--pa-pale);
+  }
+}
+
+/* ---- A narrow page, in a small window or beside an open web page. */
+@container setup (max-width: 560px) {
+  .setup-page {
+    width: calc(100% - 2 * var(--pa-s4));
+  }
+  .setup-nav.setup-nav-line {
+    padding: 0 48px 0 var(--pa-s4);
+  }
+  .setup-stage {
+    padding: 15px;
+    border-radius: 18px;
+  }
+  .setup-stage-figure.setup-options {
+    padding: 4px 15px;
+  }
+  .setup-section-title {
+    font-size: var(--pa-fs-3xl);
+    line-height: 32px;
+  }
+  /* The heading's action is under its words, as wide as they are. */
+  .setup-section-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-section-head > .places-btn {
+    grid-row: 3;
+    margin-top: var(--pa-s4);
+  }
+  .setup-option {
+    gap: var(--pa-s4);
+  }
+  /* A list, or choices side by side, stand under the row's words. */
+  .setup-option:has(> :is(.setup-select-row, .setup-segments, .setup-history-tools)) {
+    flex-wrap: wrap;
+    gap: 6px var(--pa-s4);
+  }
+  .setup-option:has(> :is(.setup-select-row, .setup-segments, .setup-history-tools)) > .setup-option-words {
+    flex: 1 0 100%;
+  }
+  .setup-option:has(> .setup-option-words > :not(.setup-option-name, [hidden])) > .setup-segments {
+    margin: 0;
+  }
+  .setup-option:has(> .setup-option-words > :not(.setup-option-name, [hidden])) > :is(.setup-select-row, .setup-history-tools) {
+    margin: 0 0 0 -10px;
+  }
+  .setup-now {
+    flex-wrap: wrap;
+  }
+  .setup-now > .setup-button-primary,
+  .mp-now-actions {
+    flex: 1 0 100%;
+  }
+  .setup-now:has(> .setup-button-secondary) > .setup-now-words {
+    flex-basis: 100%;
+  }
+  .setup-now > .setup-button-secondary {
+    margin-left: -12px;
+  }
+  .mp-now-actions > * {
+    flex: 1;
+  }
+  .mp-now-actions .setup-button {
+    width: 100%;
+  }
+  /* A saved key's line, then the button. */
+  .mp-key-line {
+    flex-wrap: wrap;
+  }
+  .mp-saved {
+    flex: 1 0 100%;
+  }
+  .mp-saved:not([hidden]) ~ .mp-go {
+    flex: 1;
+  }
+  .mp-now-actions .mp-list {
+    left: 0;
+    width: auto;
+    min-width: 260px;
+  }
+  .setup-languages {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 7px;
+  }
+  .mp-more-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-tabs-line {
+    flex-direction: column;
+    align-items: stretch;
+    border-bottom: 0;
+  }
+  .setup-tabs-line > .setup-tabs {
+    border-bottom: 1px solid var(--pa-line);
+  }
+  .setup-tabs-line > .setup-segments > .setup-segment {
+    flex: 1;
+    padding: 0 var(--pa-s2);
+  }
+  .mp-chooser:not(.start-block) .mp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mp-chooser:not(.start-block) .mp-tile-more {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 44px;
+  }
+  /* A rule's setting under its name, its cross at the end. */
+  .setup-shell-row {
+    flex-wrap: wrap;
+    gap: 2px var(--pa-s3);
+    padding: 10px 0;
+  }
+  .setup-shell-row > .setup-option-words {
+    flex: 1 0 100%;
+  }
+  .setup-shell-row-end {
+    flex: 1;
+    justify-content: space-between;
+    max-width: none;
+    margin-left: -10px;
+  }
+  .setup-shell-row-end > .setup-word-off:only-child {
+    margin-left: auto;
+  }
+  .setup-shell-add:has(> .setup-select-row) {
+    flex-wrap: wrap;
+  }
+  .setup-shell-add:has(> .setup-select-row) > .setup-input {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .setup-shell-add > .setup-select-row {
+    max-width: 100%;
+  }
+  .setup-history-host {
+    display: none;
+  }
 }

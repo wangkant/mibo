@@ -15,6 +15,8 @@ A script is a list of rounds, one per request, taken first in, first out. A roun
                                   "ended" when the asker closed the connection
     held(gate, round)             the round, answered once the test sets the threading.Event `gate`
     paused(gate, round)           the round, a stream of it held after its reasoning until the test sets `gate`
+    written(gate, *pieces)        the reply's final words in these pieces, a stream of them held before each piece but the
+                                 first until the test releases the threading.Semaphore `gate`
     drop()                       the connection closed with no answer
 
 A request with `stream` true is answered as server-sent events, the chunks a chat completions service sends: the
@@ -155,6 +157,11 @@ def held(gate: threading.Event, item) -> dict:
 def paused(gate: threading.Event, item) -> dict:
     """`item`, whose stream stops after its reasoning until the test sets `gate` (at most 30 seconds)."""
     return {**_step(item), "pause": gate}
+
+
+def written(gate: threading.Semaphore, *pieces: str) -> dict:
+    """The reply's words sent piece by piece, each after the first once the test releases `gate` (at most 30 seconds)."""
+    return {"content": "".join(pieces), "pieces": pieces, "between": gate}
 
 
 def drop() -> dict:
@@ -335,14 +342,15 @@ class ScriptedModel:
 
     # -- answering --------------------------------------------------------------
 
-    def _answer(self, body: dict) -> tuple[int, dict | str | None, dict]:
-        """(status, body, headers) for one chat request; no body for a drop, status 0 and "hang" for a hang."""
+    def _answer(self, body: dict, record: dict) -> tuple[int, dict | str | None, dict]:
+        """(status, body, headers) for one chat request, kept as `record` (two may come at once); no body for a drop,
+        status 0 and "hang" for a hang."""
         purpose = purpose_of(body)
         asked = tokens(body)
         room = body.get("max_tokens") or body.get("max_completion_tokens") or 0
         if self.window and asked + room > self.window:
             with self._lock:
-                self.requests[-1]["purpose"] = purpose
+                record["purpose"] = purpose
             return 400, {"error": {"message": f"This model's maximum context length is {self.window} tokens. However, "
                                               f"you requested {asked + room} tokens ({asked} in the messages, {room} "
                                               f"in the completion).", "type": "invalid_request_error"}}, {}
@@ -355,13 +363,13 @@ class ScriptedModel:
             refusal = _deepseek_refusal(body) if thinking else ""
         if refusal:
             with self._lock:
-                self.requests[-1]["purpose"] = purpose
+                record["purpose"] = purpose
             # A router with no upstream for the request answers 404; a service refusing a field, 400.
             return 404 if refusal.startswith("No endpoints found") else 400, {"error": {
                 "message": refusal, "type": "invalid_request_error", "param": None,
                 "code": "invalid_request_error"}}, {}
         with self._lock:
-            self.requests[-1]["purpose"] = purpose
+            record["purpose"] = purpose
             rounds = self.scripts[purpose]
             step = rounds.pop(0) if rounds else None
             if step is None and purpose == "probe":
@@ -369,7 +377,7 @@ class ScriptedModel:
             if step is None and purpose == "suggest":
                 step = guessed("")
             if step is None:
-                self.unscripted.append(self.requests[-1])
+                self.unscripted.append(record)
                 return 500, {"error": {"message": f"unscripted {purpose} request"}}, {}
         if step.get("gate"):
             step["gate"].wait(30)
@@ -403,7 +411,8 @@ class ScriptedModel:
         if step.get("choice_error"):
             choice["error"] = step["choice_error"]
         return 200, {"id": f"chatcmpl-{len(self.requests)}", "object": "chat.completion", "model": MODEL,
-                     "choices": [choice], "usage": usage, **({"pause": step["pause"]} if "pause" in step else {})}, {}
+                     "choices": [choice], "usage": usage,
+                     **{name: step[name] for name in ("pause", "pieces", "between") if name in step}}, {}
 
     def _handler(self):
         model = self
@@ -424,7 +433,8 @@ class ScriptedModel:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def _stream(self, answer: dict, usage: bool, pause: threading.Event | None) -> None:
+            def _stream(self, answer: dict, usage: bool, pause: threading.Event | None, pieces: tuple | None,
+                        between: threading.Semaphore | None) -> None:
                 head = {"id": answer["id"], "object": "chat.completion.chunk", "model": MODEL}
                 (choice,) = answer["choices"]
                 reasoning, rest = _deltas(choice["message"])
@@ -442,7 +452,11 @@ class ScriptedModel:
                     event(choices=[{"index": 0, "delta": delta, "finish_reason": None}])
                 if pause is not None:
                     pause.wait(30)
-                for delta in rest:
+                if pieces:
+                    rest = [*({"content": piece} for piece in pieces), *(d for d in rest if "content" not in d)]
+                for n, delta in enumerate(rest):
+                    if pieces and 0 < n < len(pieces):
+                        between.acquire(timeout=30)
                     event(choices=[{"index": 0, "delta": delta, "finish_reason": None}])
                 event(choices=[{**{k: v for k, v in choice.items() if k != "message"}, "delta": {}}])
                 if usage:
@@ -463,13 +477,13 @@ class ScriptedModel:
                 with model._lock:
                     model.requests.append(record)
                 if self.path.endswith("/embeddings"):
-                    model.requests[-1]["purpose"] = "embeddings"
+                    record["purpose"] = "embeddings"
                     inputs = body.get("input")
                     inputs = [inputs] if isinstance(inputs, str) else list(inputs or [])
                     self._send(200, {"object": "list", "model": MODEL, "data": [
                         {"object": "embedding", "index": n, "embedding": _vector(str(v))} for n, v in enumerate(inputs)]})
                     return
-                status, answer, headers = model._answer(body)
+                status, answer, headers = model._answer(body, record)
                 if answer == "hang":
                     # Held until the test ends or the asker closes the connection, which the record notes.
                     released = model._released
@@ -482,9 +496,10 @@ class ScriptedModel:
                     # Nothing is sent, and the connection closes rather than waiting for another request.
                     self.close_connection = True
                 else:
-                    pause = answer.pop("pause", None) if isinstance(answer, dict) else None
+                    told = {name: answer.pop(name, None) for name in ("pause", "pieces", "between")} if isinstance(
+                        answer, dict) else {}
                     if status == 200 and body.get("stream") and isinstance(answer, dict) and answer.get("choices"):
-                        self._stream(answer, bool((body.get("stream_options") or {}).get("include_usage")), pause)
+                        self._stream(answer, bool((body.get("stream_options") or {}).get("include_usage")), **told)
                     else:
                         self._send(status, answer, headers)
 

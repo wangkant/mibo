@@ -43,14 +43,14 @@ def test_a_waiting_question_is_said_under_the_characters_name_and_the_box_takes_
     page.type("What is on my desktop?")
     # Focus left the box, as after a press elsewhere on the page.
     page.page.evaluate("() => document.activeElement?.blur()")
-    page.page.locator(".chat-messages .line[data-ask]").wait_for()
+    page.page.locator(".asking .asklead h2").wait_for()
     waiting = i18n.t("activity.status.asked", lang)
     line = page.page.locator("#side-main-sub")
     page.page.wait_for_function("(words) => document.getElementById('side-main-sub')?.textContent === words",
                                 arg=waiting)
     assert page.page.evaluate(FOCUSED)
-    # The question itself stays the character's plain words.
-    assert page.page.locator(".chat-messages .ask-card").count() == 0
+    # The thread says the same where the reply stands.
+    assert page.page.locator(".line[data-ask] .asks").inner_text().strip() == waiting
     page.type("确定")
     page.page.get_by_text("Here is what I found.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
@@ -70,7 +70,7 @@ def test_a_waiting_question_leaves_the_keys_where_the_person_is_typing(app, mode
     }""")
     page.type("What is on my desktop?")
     page.page.locator("#elsewhere").focus()
-    page.page.locator(".chat-messages .line[data-ask]").wait_for()
+    page.page.locator(".asking .asklead h2").wait_for()
     page.page.wait_for_function("(words) => document.getElementById('side-main-sub')?.textContent === words",
                                 arg=i18n.t("activity.status.asked", "en"))
     assert page.page.evaluate("() => document.activeElement?.id") == "elsewhere"

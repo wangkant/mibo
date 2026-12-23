@@ -19,7 +19,6 @@ opens a page of tools/opsite and writes down, in results.json:
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import time
@@ -31,12 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from chatanswer import TAKE, answer
-from package_smoke import FakeModel
+from replymodel import ReplyModel, call, ref
 
 ASK = "给 Alice 发消息：明天见"
-# The stand-in model's fixed plan for that request, read off the page lines of the operating prompt.
-PLAN = [("click", r'\[(\d+)\] link "Alice"'), ("type", r'\[(\d+)\] textbox', "明天见"),
-        ("click", r'\[(\d+)\] button "发送"'), ("done", "已向 Alice 发送“明天见”。")]
+DONE = "已向 Alice 发送“明天见”。"
 NOW = "[...document.querySelectorAll('#chat-view .chat')].find((n) => !n.hidden)"
 # The app page: where the pane's page area and the chat are, and whether the chat's box can be reached.
 PAGE = """(() => { const area = document.querySelector('.browse-area'), pane = document.querySelector('.browse');
@@ -50,47 +47,24 @@ PAGE = """(() => { const area = document.querySelector('.browse-area'), pane = d
     box_in_sight: !!top && (top === input || input.contains(top)),
     chip: (document.querySelector('.browse-context')?.textContent || '').trim(),
     back_chip: (() => { const c = document.querySelector('.browse-return'); return c && !c.hidden ? c.textContent.trim() : ''; })(),
-    run: (document.querySelector('.browse-run .browse-run-mode')?.textContent || '').trim(),
-    strip: (() => { const s = document.querySelector('.browse-run-pill'); return s && !s.hidden ? s.textContent.trim() : ''; })() }); })()""".replace("%s", NOW)
-STEP: dict = {"n": 0}
+    steps: document.querySelectorAll('.browse-run .browse-step').length,
+    strip: (() => { const s = document.querySelector('.browse-run-strip'); return s && !s.hidden ? s.textContent.trim() : ''; })() }); })()""".replace("%s", NOW)
 
 
-class StandIn(FakeModel):
-    """Answers “OK.” in the chat; asked to operate a page, the next step of PLAN."""
+class StandIn(ReplyModel):
+    """Works ASK from the page it is shown: the contact, then the box and its button, then says it is done."""
 
-    def do_POST(self) -> None:
-        sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if self.path.endswith("/embeddings"):
-            self._send({"data": [{"embedding": [0.1] * 8, "index": 0}]})
-            return
-        messages = sent.get("messages") or []
-        system = next((str(m.get("content")) for m in messages if m.get("role") == "system"), "")
-        last = next((m for m in reversed(messages) if m.get("role") == "user"), {})
-        said = last.get("content") if isinstance(last.get("content"), str) else json.dumps(last.get("content"), ensure_ascii=False)
-        content = json.dumps({"reply": "好的。"}, ensure_ascii=False)
-        if system.startswith("You operate a web page"):
-            content = operate(said)
-        elif system.startswith("The person asked for a task in a site's page"):
-            content = json.dumps({"use": 0})
-        self._send({"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
-                    "usage": {"prompt_tokens": len(json.dumps(messages)) // 2, "completion_tokens": 20}})
-
-
-def operate(prompt: str) -> str:
-    if "Steps so far" not in prompt:
-        STEP["n"] = 0
-    step = PLAN[min(STEP["n"], len(PLAN) - 1)]
-    if step[0] == "done":
-        action = {"do": "done", "success": True, "result": step[1]}
-    else:
-        found = re.search(step[1], prompt.split("The page now:", 1)[-1])
-        if not found:
-            return json.dumps({"note": "等待", "keep": "", "actions": [{"do": "wait"}]}, ensure_ascii=False)
-        action = {"do": step[0], "id": int(found.group(1)), "element": "控件"}
-        if step[0] == "type":
-            action["text"] = step[2]
-    STEP["n"] += 1
-    return json.dumps({"note": "给 Alice 发消息", "keep": "", "actions": [action]}, ensure_ascii=False)
+    def plan(self, asked: str, results: list[str]) -> str | dict:
+        if ASK not in asked:
+            return super().plan(asked, results)
+        # The look at the page in front that comes with the request, then what each act answered.
+        page = results[-1]
+        if len(results) == 1:
+            return call("act", steps=[{"do": "click", "ref": ref(page, 'link "Alice"'), "what": "打开与 Alice 的对话"}])
+        if len(results) == 2:
+            return call("act", steps=[{"do": "type", "ref": ref(page, "textbox"), "text": "明天见", "what": "填写消息"},
+                                      {"do": "click", "ref": ref(page, 'button "发送"'), "what": "给 Alice 发送消息"}])
+        return page.split("\n")[0] if page.startswith("Error:") else DONE
 
 
 def get(url: str, body: dict | None = None) -> dict:
@@ -149,8 +123,7 @@ def request(d, site: str, name: str) -> dict:
         seen.append(bool(facts.get("shown")) and bool(page.get("pane")))
         if page.get("strip"):
             strips.append(page["strip"])
-        # While it acts with no question waiting: is the chat lying over the page?
-        if page.get("run") in ("正在操作", "Working on it") or page.get("strip"):
+            # While it acts with no question waiting: is the chat lying over the page?
             over.append(bool(facts.get("cut")))
         text = d.js(TAKE)
         if text:
@@ -296,6 +269,7 @@ def main() -> int:
     finally:
         server.terminate()
         (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+        (out / "model.log").write_text("\n".join(StandIn.told), encoding="utf-8")
     return failed
 
 

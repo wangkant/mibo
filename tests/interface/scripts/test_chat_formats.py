@@ -60,10 +60,10 @@ def test_the_day_line_and_a_replys_time_are_written_by_the_languages_own_pattern
 
 
 @pytest.mark.parametrize(("lang", "line"), [
-    ("en", "Created “Tide walk” · Daily"),
-    ("zh", "已创建“Tide walk” · Daily"),
-    ("ja", "「Tide walk」を作成しました · Daily"),
-    ("de", "„Tide walk“ erstellt · Daily"),
+    ("en", ["Created “Tide walk”", "Daily"]),
+    ("zh", ["已创建“Tide walk”", "Daily"]),
+    ("ja", ["「Tide walk」を作成しました", "Daily"]),
+    ("de", ["„Tide walk“ erstellt", "Daily"]),
 ])
 def test_a_tasks_line_quotes_its_title_the_languages_way(app, browser, lang, line):
     page = _page(browser, app, lang)
@@ -71,7 +71,7 @@ def test_a_tasks_line_quotes_its_title_the_languages_way(app, browser, lang, lin
         const node = document.createElement("div");
         window.paScheduleChat.decorate(node, {schedule: [{id: "t1", state: "made", title: "Tide walk", rhythm: "Daily"}]},
             () => false);
-        return node.querySelector(".task-note-text").textContent;
+        return [".out-name", ".out-about"].map((part) => node.querySelector(`.task-note ${part}`).textContent);
     }""")
     assert shown == line
 

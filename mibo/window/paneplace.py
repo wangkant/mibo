@@ -41,8 +41,8 @@ class PlacedPane:
             self._place(self._css, self._scale * factor, self._cuts)
 
     def _place(self, box: list, scale: float, cuts: list) -> None:
-        """The page's pane moved or changed size, or part of the app page came over it (`cuts`: [x, y, wide, high]
-        in CSS px inside it): the WebView follows, made the first time."""
+        """The page's pane moved or changed size, or part of the app page came over it (`cuts`: [x, y, wide,
+        high, radius] in CSS px, from its corner): the WebView follows, made the first time."""
         from System.Drawing import Rectangle  # noqa: PLC0415 platform
         if self._tab is None:
             return
@@ -68,10 +68,20 @@ class PlacedPane:
         the site keeps its width and its layout, and the app page shows where it is cut. Whole again in full
         screen and with nothing over it."""
         from System.Drawing import Rectangle, Region  # noqa: PLC0415 platform
+        from System.Drawing.Drawing2D import GraphicsPath  # noqa: PLC0415 platform
         if self._cuts and not self._full:
             region = Region(Rectangle(0, 0, self._box.Width, self._box.Height))
             for cut in self._cuts:
-                region.Exclude(Rectangle(*(round(v * self._scale) for v in cut)))
+                x, y, wide, high, radius = (round(v * self._scale) for v in cut)
+                if radius <= 0:
+                    region.Exclude(Rectangle(x, y, wide, high))
+                    continue
+                path, across = GraphicsPath(), min(2 * radius, wide, high)
+                for at_x, at_y, start in ((x, y, 180), (x + wide - across, y, 270),
+                                          (x + wide - across, y + high - across, 0), (x, y + high - across, 90)):
+                    path.AddArc(Rectangle(at_x, at_y, across, across), start, 90)
+                path.CloseFigure()
+                region.Exclude(path)
             self._view.Region = region
         else:
             self._view.Region = None
@@ -88,11 +98,11 @@ class PlacedPane:
         if form.WindowState != FormWindowState.Normal or self._full:
             return
         if not wide:
-            roomed, self._roomed = self._roomed, None
-            if roomed is not None:
-                left, top, was_wide, was_high = roomed["before"]
+            grown, self._roomed = self._roomed, None
+            if grown is not None:
+                left, top, was_wide, was_high = grown["before"]
                 # Where it stood, unless the person moved it since.
-                at = Point(left, top) if form.Location.Equals(roomed["at"]) else form.Location
+                at = Point(left, top) if form.Location.Equals(grown["at"]) else form.Location
                 form.Bounds = Rectangle(at, Size(round(was_wide * unit), round(was_high * unit)))
             return
         if self._roomed is not None:

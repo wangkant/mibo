@@ -102,3 +102,24 @@ def test_the_code_holds_no_word_of_its_own_in_another_script():
     assert written(secretwords.__file__) == []
     assert written(review.__file__, {"SECRET_PREFIXES", "SECRET_TEXT", "CARD_GROUPED", "CMD_BLOCKED"}) == []
     assert not hasattr(review, "CARD_SAID") and not hasattr(gate, "SECRET_WORDS")
+
+
+@pytest.mark.parametrize("said, secret", [
+    ("Pay with 4111 1111 1111 1111 today.", "4111 1111 1111 1111"),
+    ("Pay with 4111111111111111 today.", "4111111111111111"),
+    ("卡号是4111-1111-1111-1111，今天付。", "4111-1111-1111-1111"),
+    ("身份证11010519491231002X，已登记。", "11010519491231002X"),
+    ("Your password is hunter2x, keep it.", "hunter2x"),
+    ("密码是hunter2x，请保管。", "hunter2x"),
+    ("Your verification code 482913 is valid.", "482913"),
+    ("验证码：４８２９１３，五分钟内有效。", "４８２９１３"),
+    ("The API key sk-abcdef0123456789abcd works.", "sk-abcdef0123456789abcd"),
+])
+def test_no_part_of_a_secret_shows_in_a_text_still_being_written(said, secret):
+    whole = secretwords.mask(said)[0]
+    assert secret not in whole
+    begins = said.index(secret)
+    shown = [secretwords.mask(secretwords.without_growing(said[:n]))[0] for n in range(len(said) + 1)]
+    # Nothing of it beyond what the finished text shows of it, at any moment.
+    assert all(whole.startswith(one) or one[begins:].strip("*") == "" for one in shown)
+    assert shown[-1] == whole

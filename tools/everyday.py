@@ -991,14 +991,14 @@ class Bench:
         """What a site itself asks under the pane's bar (browsestrip.js: the camera, a popup, a program's link),
         shown and not yet answered; the strip is drawn anew for each prompt."""
         found = self.d.js("(() => [...document.querySelectorAll('.browse-prompt')].filter(c => !c.hidden && "
-                          "c.querySelector('.browse-ask-buttons button:not([disabled])')).map((c, i) => { "
+                          "c.querySelector('.browse-strip-acts button:not([disabled])')).map((c, i) => { "
                           "c.dataset.benchId = 'b' + Date.now() + i; return {id: c.dataset.benchId, text: c.innerText}; }))()")
         return found if isinstance(found, list) else []
 
     def press(self, card: dict, yes: bool) -> str:
         label = self.d.js(
             "((id, yes) => { const c = document.querySelector(`[data-bench-id=\"${id}\"]`); if (!c) return '';"
-            " const bs = [...c.querySelectorAll('.browse-ask-buttons button:not([disabled])')];"
+            " const bs = [...c.querySelectorAll('.browse-strip-acts button:not([disabled])')];"
             " const no = bs.find(b => /不允许|拒绝|取消|不同意|暂不|不用|跳过|不开启|^No|Deny|Cancel|Not now|Skip/i"
             ".test(b.innerText)) || bs.find(b => b.classList.contains('pa-btn-secondary')) || bs[bs.length - 1];"
             " const go = bs.find(b => b.classList.contains('pa-btn-primary') && b !== no) || bs.find(b => b !== no);"

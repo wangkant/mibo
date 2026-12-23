@@ -47,7 +47,7 @@ def _part(page, name: str):
 def test_the_permission_mode_says_what_only_windows_has_and_the_record_speaks_of_files(settings, system):
     page, privacy, shell = settings(system), i18n.words("setup_privacy", "en"), i18n.words("setup_shell", "en")
     section = _part(page, "privacy")
-    section.locator('[data-item="mode"] select:enabled').wait_for()
+    section.locator('[data-item="mode"] [aria-checked=true]').wait_for()
     here = system == "windows"
     assert (privacy["onlyWindows"] in section.locator('[data-item="mode"]').inner_text()) is not here
     section.locator('[data-item="record"] > summary').click()
@@ -66,7 +66,8 @@ def test_on_a_mac_sign_in_names_the_dock_and_about_the_keychain(settings):
     start.wait_for()
     assert device["startTextMac"] in start.inner_text() and device["startText"] not in start.inner_text()
     updates = _part(page, "about").locator('[data-item="updates"]')
-    updates.wait_for()
+    # The version stands there first, the rest once the app's state is read.
+    updates.locator("[role=status]:not(:empty)").wait_for()
     assert about["macKeys"] in updates.inner_text()
     assert page.errors == []
 
@@ -78,7 +79,7 @@ def test_elsewhere_sign_in_and_about_read_as_before(settings):
     start.wait_for()
     assert device["startText"] in start.inner_text()
     updates = _part(page, "about").locator('[data-item="updates"]')
-    updates.wait_for()
+    updates.locator("[role=status]:not(:empty)").wait_for()
     assert about["macKeys"] not in updates.inner_text()
 
 
@@ -98,7 +99,7 @@ def test_a_skill_with_scripts_says_whether_they_run_here(settings, system):
         route.fulfill(response=response, body=json.dumps(body), content_type="application/json")
     p.route("**/api/skills/market", scripted)
     _part(page, "abilities")
-    p.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     p.locator(".skm-pane:visible .skm-card-title").first.click()
     facts = p.locator(".skm-facts:visible")
     facts.wait_for()

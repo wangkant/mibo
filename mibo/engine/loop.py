@@ -36,14 +36,14 @@ from mibo.model.llm import (
     home_only,
     purpose,
 )
-from mibo.model.turns import turn_choices
+from mibo.model.turns import not_the_reply, turn_choices
 from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing, given, review
 from mibo.safety.answered import LONGEST_S
 from mibo.shell import written as _written
 from mibo.skills import tool as skill_tool
 from mibo.text import channels, i18n
-from mibo.text.textproc import fence_search_results, typed_part
+from mibo.text.textproc import fence_search_results, typed_part, without_end
 
 if TYPE_CHECKING:
     import openai
@@ -162,6 +162,32 @@ def _words_of(content: str, offered: set | None = None) -> str:
     for written in (lookup_need._WRITTEN, lookup_need._WRITTEN_FN):
         content = written.sub("", content)
     return content.strip()
+
+
+# What opens a call a model writes into its words: once there, what follows is no reply.
+_CALL_OPENS = ("<tool_call>", "<｜DSML｜")
+# A written call not yet closed at the end of the words: an object's JSON that begins as a call's does, or a name and
+# its bracket.
+_OBJECT_OPEN = re.compile(r"\{\s*(?:\"(?:\w*\Z|(?:name|arguments|parameters|type|id|function)\"[^{}]*"
+                          r"(?:\{[^{}]*(?:\}[^{}]*)?)?))?\Z")
+_OBJECT_NAME = re.compile(r"\"name\"\s*:\s*\"(\w+)\"")
+_BRACKET_OPEN = re.compile(r"\b(\w+)\([^()\n]*\Z")
+
+
+def words_so_far(content: str, offered: set) -> str:
+    """The words of an answer still being written, without a call it writes into them (`_calls_in`) nor what may yet
+    become one: that is told once it is closed."""
+    for opens in _CALL_OPENS:
+        content = content.partition(opens)[0]
+    content = without_end(content, _CALL_OPENS)
+    unclosed = _BRACKET_OPEN.search(content)
+    if unclosed and unclosed[1] in offered:
+        content = content[:unclosed.start()]
+    unclosed = _OBJECT_OPEN.search(content)
+    named = unclosed and _OBJECT_NAME.search(unclosed[0])
+    if unclosed and (not named or named[1] in offered):
+        content = content[:unclosed.start()]
+    return lookup_need.without_written(content, offered)
 
 
 def _calls_in(message: dict, offered: set) -> tuple[str, list[dict]]:
@@ -305,12 +331,17 @@ def _timeout_result(limit: float) -> str:
 
 
 def stopped_reply(lookups: ChatLookups, lang: str) -> str:
-    """The reply of a turn stopped by them or by the page that gave up waiting: the words said so far, and the line
-    above the trace of what was done, which says which."""
+    """The reply of a turn stopped before its answer by them or by the page that gave up waiting: the words said so
+    far, and the line above the trace of what was done, which says which."""
     words = "\n\n".join(t for t in lookups.text if t.strip())
-    line = ("" if not (lookups.trace or lookups.activity) else i18n.t("chat.timedOutDone", lang) if lookups.timed_out
+    line = ("" if not worked(lookups) else i18n.t("chat.timedOutDone", lang) if lookups.timed_out
             else i18n.t("loop.stoppedDone", lang))
     return "\n\n".join(t for t in (words, line) if t)
+
+
+def worked(lookups: ChatLookups) -> bool:
+    """Whether the turn has work to tell of: a step or a call."""
+    return bool(lookups.trace or lookups.activity)
 
 
 def _document_tools(lookups: ChatLookups) -> None:
@@ -600,6 +631,7 @@ class _Rounds:
             return content or await agent._plain_reply(system, [*convo, {"role": "user", "content": ANSWER_NOW}], model)
         if content:
             lookups.text.append(content)
+        not_the_reply()
         lookups.cut = bool(message.get("cut"))
         await agent._round(message, calls, convo, self.schemas, self.made, lookups)
         return None

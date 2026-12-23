@@ -1,12 +1,12 @@
 "use strict";
 // What the character did for a reply, as one component for every kind of step. While it works: one quiet live
 // line where the typing dots are. When done: one sentence above the reply saying what happened, with the time
-// taken, that opens to a timeline (a line a step: its icon, a plain title, the detail that matters, the raw
-// key presses and commands behind Details, activity.more); and under the reply one button for its sources, which
+// taken, that opens to a line a step (a plain title and the detail that matters, the raw key presses and commands
+// behind Details, activity.more, or the line's own code view); and under the reply one button for its sources, which
 // lists them in the panel beside the chat. Steps come as chat.js stores them ({ tool, what, out, cmd, status, ... }, app/welcome.py `_entry`);
 // a kind not known here shows by its own words.
 window.paActivity = (() => {
-  const { el, svg, button, anchor, hostOf, fill, pressHeaders, toBox } = window.paKit;
+  const { I, el, svg, button, anchor, hostOf, fill, pressHeaders, toBox, outRow, goes } = window.paKit;
   // Lucide-style strokes, one per kind.
   const ICONS = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
@@ -25,9 +25,8 @@ window.paActivity = (() => {
     helper: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16.5 4.8a3.2 3.2 0 0 1 0 6.4M21 20v-1a5 5 0 0 0-3.5-4.8"/>',
     chats: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
     other: '<circle cx="12" cy="12" r="2.5"/>',
-    chevron: window.paKit.I.chevron,
   };
-  const kindOf = (step) => (ICONS[step?.tool] && step.tool !== "chevron" ? step.tool : "other");
+  const kindOf = (step) => (ICONS[step?.tool] ? step.tool : "other");
   const OK = new Set(["", "done", "ok", "confirmed"]);
   // A program step's program and task: its own fields (desk/tool.py, engine/surface.py), else its "program: task" as 0.4.x
   // kept it and the waiting row still says it. The window in front has no program: the page says it by its own words.
@@ -52,7 +51,7 @@ window.paActivity = (() => {
     const from = performance.now() - seconds * 1000;
     const say = () => {
       if (!node.isConnected) return clearInterval(ticks.get(row));
-      node.textContent = `· ${fill(w.elapsed, { t: clock((performance.now() - from) / 1000, w) })}`;
+      node.textContent = fill(w.elapsed, { t: clock((performance.now() - from) / 1000, w) });
     };
     say();
     ticks.set(row, setInterval(say, 1000));
@@ -85,16 +84,14 @@ window.paActivity = (() => {
     }
     if (!w.live[kind] && what) [head, detail] = [what, ""];
     // A command is said by what it does (shell/words.py), a sentence of its own in the page's language
-    // (i18n.step_lang); then how long it has run and the last line it printed.
-    if (kind === "shell") [head, detail] = [what || head, step.last ? `· ${step.last}` : ""];
+    // (i18n.step_lang), with the last line it printed.
+    if (kind === "shell") [head, detail] = [what || head, step.last || ""];
     // A step a helper takes says whose it is before its own words.
     if (step.helper) detail = detail ? `${step.helper} · ${detail}` : String(step.helper);
     const time = step.seconds == null ? null : el("span", "act-live-time");
-    label.replaceChildren(
-      el("span", "act-live-head", head),
-      ...(time ? [time] : []),
-      ...(detail ? [el("span", "act-live-what", detail)] : []),
-    );
+    const said = detail ? el("span", kind === "shell" ? "act-live-print" : "act-live-what", detail) : null;
+    // What a command printed last stands under the line, any other detail in it.
+    label.replaceChildren(...[el("span", "act-live-head", head), ...(kind === "shell" ? [time, said] : [said, time])].filter(Boolean));
     label.before(svg(ICONS[kind], "i act-live-icon"));
     tick(row, time, step.seconds, w);
     if (kind === "shell") return head;
@@ -176,11 +173,16 @@ window.paActivity = (() => {
   function stepNode(step, sources, used, w, opts, said) {
     const kind = kindOf(step);
     const status = String(step.status || "");
-    const item = el("li", `act-step act-${kind}`);
-    const mark = el("span", "act-mark");
-    mark.append(svg(ICONS[kind]));
+    const item = el("li", "act-step");
+    // A command, or a file written or edited: its line opens to its code view (codeview.js).
+    if (kind === "shell" && (step.cmd || step.out || step.file)) {
+      item.append(window.paCode.step(step, opts));
+      return item;
+    }
+    const ran = OK.has(status);
+    const head = el("div", "run-step");
+    head.append(svg(ran ? I.seen : I.skip));
     const body = el("div", "act-body");
-    const head = el("div", "act-title");
     const what = String(step.what || "");
     let title = w.title[kind] || what || step.tool || w.title.other;
     let detail = kind === "other" || !w.title[kind] ? "" : what;
@@ -188,15 +190,11 @@ window.paActivity = (() => {
       const [program, task] = programOf(step);
       [title, detail] = [program || w.title.desk, task];
     }
-    // A step with a code view is titled by what it did ("Ran “build.py”", "Wrote “tally.py”"); its fold says the rest.
-    const coded = kind === "shell" && (step.cmd || step.out || step.file);
-    if (coded) [title, detail] = [what || w.title.shell, ""];
     // A plan of the task is titled by the step it is on; its fold lists them all, each with its mark (shell/tool.py).
     if (step.tool === "plan") title = what || w.title.other;
-    head.append(el("span", "", title));
-    if (["operate", "desk", "shell", "mcp"].includes(kind) && !OK.has(status))
+    head.append(el("span", "run-said", title));
+    if (["operate", "desk", "shell", "mcp"].includes(kind) && !ran)
       head.append(el("span", "act-status", w.status[status] || w.status.other));
-    body.append(head);
     if (kind === "read") {
       // The page itself, as the sources list keeps it: its icon, title and host.
       const source = sources.find((s, n) => !used.has(n) && (s.site === what || hostOf(s.url) === what));
@@ -210,11 +208,9 @@ window.paActivity = (() => {
       }
     }
     // Not said twice: a detail the sentence above already says.
-    if (detail && !said.includes(detail)) body.append(el("div", "act-detail", detail));
+    if (detail && !said.includes(detail)) head.append(el("span", "act-detail", detail));
     const lines = String(step.out || "").split("\n").filter((line) => line.trim());
-    // A command, or a file written or edited: its code view, one fold (codeview.js).
-    if (coded) body.append(window.paCode.step(step, opts));
-    else if (kind === "mcp" && (step.cmd || step.out)) body.append(more(w, [[w.args, step.cmd, true], [w.result, step.out, true]]));
+    if (kind === "mcp" && (step.cmd || step.out)) body.append(more(w, [[w.args, step.cmd, true], [w.result, step.out, true]]));
     else if ((kind === "desk" || kind === "operate" || step.tool === "plan") && lines.length)
       body.append(more(w, [["", lines.join("\n"), false]]));
     else if (kind === "chats")
@@ -232,7 +228,8 @@ window.paActivity = (() => {
           el("span", "act-page-host", isNaN(date) ? "" : new Intl.DateTimeFormat(paI18n.lang, { month: "short", day: "numeric" }).format(date)));
         body.append(chat);
       }
-    item.append(mark, body);
+    item.append(head);
+    if (body.childElementCount) item.append(body);
     return item;
   }
 
@@ -241,15 +238,16 @@ window.paActivity = (() => {
   // says how long it took, as ChatGPT's and Claude.ai's do; a press on the line opens the reasoning whole and another
   // folds it. A reply with none keeps the typing dots.
 
-  // The reasoning of the reply under way in `chat`, heard as it comes (GET /api/chat/thinking, server-sent events):
-  // `heard({ text, s, going })` after each event, until the reply ends or `signal` aborts.
-  async function followThinking(chat, signal, heard) {
+  // The reply under way in `chat`, heard as it is written (GET /api/chat/thinking, server-sent events):
+  // `heard({ text, s, going, words })` after each event, its reasoning and its words, until it ends or `signal` aborts.
+  async function followReply(chat, signal, heard) {
     const response = await fetch(`/api/chat/thinking?chat=${encodeURIComponent(chat)}`,
       { credentials: "same-origin", headers: pressHeaders(), signal });
     if (!response.ok) return;
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let held = "",
-      text = "";
+      text = "",
+      words = "";
     for (;;) {
       const { value, done } = await reader.read();
       if (done) return;
@@ -257,8 +255,9 @@ window.paActivity = (() => {
       held = events.pop();
       for (const event of events) {
         const said = JSON.parse(event.slice("data: ".length));
-        text = said.text ?? text + said.add;
-        heard({ text, s: said.s, going: said.going });
+        text = said.text ?? text + said.textAdd;
+        words = said.words ?? words + said.wordsAdd;
+        heard({ text, s: said.s, going: said.going, words });
       }
     }
   }
@@ -277,7 +276,7 @@ window.paActivity = (() => {
   function thinkBlock() {
     const node = el("details", "think");
     const head = el("summary", "act-head");
-    head.append(el("span", "think-said"), el("span", "think-time"), svg(ICONS.chevron, "i act-chevron"));
+    head.append(el("span", "think-said"), el("span", "think-time"), svg(I.chevron, "i act-chevron"));
     node.append(head, el("div", "think-text"));
     return node;
   }
@@ -299,7 +298,7 @@ window.paActivity = (() => {
 
   // On the waiting row (chatthread.js typingRow), above the step under way; nothing before any reasoning came.
   function liveThinking(row, state) {
-    if (!row || !state) return;
+    if (!state.text) return;
     let node = row.querySelector(":scope > .think");
     if (!node) {
       node = thinkBlock();
@@ -331,7 +330,7 @@ window.paActivity = (() => {
     const said = sentence(trace, w);
     head.append(el("span", "act-sentence", said));
     if (item.took > 0) head.append(el("span", "act-took", fill(w.took, { t: clock(item.took, w) })));
-    head.append(svg(ICONS.chevron, "i act-chevron"));
+    head.append(svg(I.chevron, "i act-chevron"));
     const list = el("ol", "act-steps");
     const used = new Set();
     for (const step of trace) list.append(stepNode(step, item.sources || [], used, w, opts, said));
@@ -411,63 +410,72 @@ window.paActivity = (() => {
       body: JSON.stringify(body),
     }).then((r) => r.json());
 
-  // Under the reply: the files the turn made, changed, moved or moved to the Recycle Bin (shell/checkpoint.py), each
-  // shown in its folder by a click, an edit with its difference, and Undo these changes (activity.undoTurn) putting
-  // the whole turn back.
+  // Under the reply: the files the turn made, changed, moved or moved to the Recycle Bin (shell/checkpoint.py): one
+  // row with their number and Undo these changes (activity.undoTurn), which puts the whole turn back; opened, each
+  // file, shown in its folder by a click, an edit with its difference. Undo stands in the row of the latest reply that
+  // changed files alone (activity.css); an earlier one has it under its opened list, two presses away.
   function changes(item, opts = {}) {
     const turn = (item.trace || []).find((step) => step?.tool === "changes")?.what;
     if (!turn || !opts.api) return null;
     const w = paI18n.words("activity");
-    const node = el("details", "act-chg");
-    const head = el("summary", "act-chg-head");
-    const count = el("span", "act-chg-count");
-    head.append(svg(ICONS.read, "i act-chg-icon"), el("span", "", w.changes), count, svg(ICONS.chevron, "i act-chevron"));
-    const list = el("ol", "act-chg-list");
-    const foot = el("div", "act-chg-foot");
-    node.append(head, list, foot);
+    const node = el("div", "out act-chg");
     // Shown once the list has come.
     node.hidden = true;
+    const row = el("div");
+    const list = el("ol", "act-chg-list");
+    list.hidden = true;
+    const foot = el("div", "act-chg-foot");
+    foot.hidden = true;
+    const told = el("p", "act-chg-told");
+    const open = button("act-chg-head", "", () => {
+      const shut = node.classList.toggle("open") === false;
+      list.hidden = foot.hidden = shut;
+      open.setAttribute("aria-expanded", String(!shut));
+      opts.grew?.();
+    });
+    open.setAttribute("aria-expanded", "false");
+    outRow(row, { tile: I.edit, name: w.changes, about: open });
+    row.append(goes());
+    node.append(row, told, list, foot);
+    const undo = () => {
+      const back = button("pa-btn pa-btn-secondary pa-btn-sm out-act", w.undoTurn, async () => {
+        toBox(back);
+        back.disabled = true;
+        const after = await press("shell/undo", { turn }).catch(() => null);
+        if (after?.items) draw(after, after);
+        else back.disabled = false;
+      });
+      return back;
+    };
     const draw = (view, done) => {
       node.hidden = false;
-      count.textContent = paI18n.t("activity.changesCount", { count: view.items.length });
-      list.replaceChildren();
-      view.items.forEach((row, n) => {
+      open.textContent = view.undone ? w.undone : paI18n.t("activity.changesCount", { count: view.items.length });
+      open.setAttribute("aria-label", `${w.changes}: ${open.textContent}`);
+      told.textContent = done?.left?.length ? paI18n.t("activity.undoLeft", { count: done.left.length }) : "";
+      list.replaceChildren(...view.items.map((file, n) => {
+        const place = file.dest || file.path;
+        const parts = place.split(/[\\/]/);
+        const name = parts.pop();
+        const gone = file.op === "deleted" || file.op === "removed";
+        const label = gone ? el("span", "act-chg-name", name)
+          : button("act-chg-name", name, () => press("shell/reveal", { turn, n }).catch(() => {}));
+        if (!gone) label.title = w.reveal;
         const li = el("li", "act-chg-row");
-        const line = el("div", "act-chg-line");
-        const place = row.dest || row.path;
-        const gone = row.op === "deleted" || row.op === "removed";
-        const name = el(gone ? "span" : "button", "act-chg-name", place.split(/[\\/]/).pop());
-        if (!gone) {
-          name.type = "button";
-          name.title = w.reveal;
-          name.addEventListener("click", () => press("shell/reveal", { turn, n }).catch(() => {}));
-        }
-        line.append(el("span", `act-chg-op act-chg-${row.op}`, w.changeOp[row.op] || row.op), name,
-          el("span", "act-chg-where", place.split(/[\\/]/).slice(-2, -1)[0] || ""));
-        if (row.diff) line.append(el("span", "act-chg-lines", `+${row.added} −${row.removed}`));
-        li.append(line);
-        if (row.diff) {
+        const where = el("span", "act-chg-where", parts.pop() || "");
+        if (file.diff) where.prepend(el("span", "act-chg-lines", `+${file.added} −${file.removed}`));
+        li.append(el("span", "act-chg-op", w.changeOp[file.op] || file.op), label, where);
+        if (file.diff) {
           const fold = el("details", "act-more");
-          fold.append(el("summary", "act-more-head", w.showDiff), diff(row.diff));
+          fold.append(el("summary", "act-more-head", w.showDiff), diff(file.diff));
           li.append(fold);
         }
-        list.append(li);
-      });
+        return li;
+      }));
+      row.querySelector(".out-act")?.remove();
       foot.replaceChildren();
-      if (view.undone) {
-        foot.append(el("p", "act-chg-told", w.undone));
-        if (done?.left?.length) foot.append(el("p", "act-chg-told", paI18n.t("activity.undoLeft", { count: done.left.length })));
-      } else if (view.kept) {
-        const undo = el("button", "pa-btn pa-btn-secondary pa-btn-sm", w.undoTurn);
-        undo.type = "button";
-        undo.addEventListener("click", async () => {
-          toBox(undo);
-          undo.disabled = true;
-          const after = await press("shell/undo", { turn }).catch(() => null);
-          if (after?.items) draw(after, after);
-          else undo.disabled = false;
-        });
-        foot.append(undo);
+      if (view.kept && !view.undone) {
+        row.lastElementChild.before(undo());
+        foot.append(undo());
       }
       opts.grew?.();
     };
@@ -475,10 +483,32 @@ window.paActivity = (() => {
     return node;
   }
 
-  // ---- Beside a question a step waits on (safety/cardwait.py, safety/asked.py): the step's own facts as the gate read them, under
-  // one fold. Text from a page, a file, a window or a server is shown here as data, never in the question's sentence.
-  // `opts.picture(name)`: the picture of the window or page, drawn here on a card (chatthread.js). null when there
-  // is nothing to show.
+  // ---- A question a step waits on (safety/cardwait.py, safety/asked.py), at the message box (chatask.js) and in the
+  // thread once it is over (chatthread.js).
+
+  // The question and what the step costs, apart: `text` begins with the cost, which one asked before 22 December 2026
+  // does not name.
+  function saidOf(text, { cost = "" }) {
+    const question = cost && text.startsWith(cost) ? text.slice(cost.length).trim() : "";
+    return question ? { question, cost } : { question: text, cost: "" };
+  }
+
+  // The step's own lines (which files, what is sent), a file by its icon.
+  const PATH = /^(?:[A-Za-z]:[\\/]|\\\\|~?\/)/;
+  function askLines(lines) {
+    const list = el("ul", "ask-lines");
+    for (const line of lines) {
+      const one = el("li");
+      if (PATH.test(line)) one.append(svg(I.file));
+      one.append(el("span", "", line));
+      list.append(one);
+    }
+    return list;
+  }
+
+  // The step's other facts as the gate read them, under one fold. Text from a page, a file, a window or a server is
+  // shown here as data, never in the question's sentence. `opts.picture(name)`: the window as it was, drawn here.
+  // null when there is nothing to show.
   function asked(ask, opts = {}) {
     const d = ask.detail || {};
     const w = paI18n.words("ask");
@@ -516,19 +546,5 @@ window.paActivity = (() => {
     return box;
   }
 
-  // ---- Under a plain question that offers it (safety/asked.py "always", a connector tool Settings would always allow): the
-  // one reply a press gives, "Always allow {tool}", in the app's words. Yes and no stay typed. Shown while the
-  // question waits, held while the answer is on its way, gone once it is answered. `opts.answer(id, "always")`.
-  function reply(ask, opts = {}) {
-    if (!ask.always || !(ask.state === "waiting" || ask.state === "answering")) return null;
-    const row = el("div", "ask-replies");
-    const press = button("pa-btn pa-btn-secondary pa-btn-sm", ask.always, () => opts.answer?.(ask.id, "always"));
-    press.title = paI18n.words("always").toolHint || "";
-    press.disabled = ask.state === "answering";
-    if (press.disabled) press.setAttribute("aria-busy", "true");
-    row.append(press);
-    return row;
-  }
-
-  return { live, followThinking, liveThinking, thought, summary, sources, siteMark, changes, diff, asked, reply };
+  return { live, followReply, liveThinking, thought, summary, sources, siteMark, changes, diff, saidOf, askLines, asked };
 })();

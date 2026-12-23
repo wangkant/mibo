@@ -1,5 +1,5 @@
 """A reply's chat completion read as a stream, so a long answer is not cut at the read timeout and the page shows the
-reasoning as it comes; the chunks are joined into the body an unstreamed call returns, as LiteLLM's
+reasoning and the words as they come; the chunks are joined into the body an unstreamed call returns, as LiteLLM's
 `stream_chunk_builder` joins them. Not the SDK's `ChatCompletionStreamState`: it appends every string a later delta
 repeats (a role, a call's id), which some services send in each chunk."""
 from __future__ import annotations
@@ -21,20 +21,21 @@ _PIECES = ("content", "reasoning_content", "reasoning", "refusal", "encrypted_co
 _DETAIL_PIECES = ("text", "summary", "data")
 
 
-def so_far(message: dict) -> tuple[str, bool]:
-    """The reasoning an answer holds so far, and whether the model has moved on to its words or its calls. A model
-    that writes its reasoning into its answer (answer.strip_think) is reasoning until the block closes."""
-    content = message.get("content")
+def so_far(message: dict) -> tuple[str, str, bool]:
+    """The reasoning an answer holds so far, its words, and whether the model has moved on to its words or its calls.
+    Words beside a call are not the reply's: none, once it has made one. A model that writes its reasoning into its
+    answer (answer.strip_think) is reasoning until the block closes."""
+    content, calls = message.get("content"), message.get("tool_calls")
     if isinstance(content, str) and not message.get("reasoning_content") and not message.get("reasoning"):
         written = content.lstrip()
         if written.startswith(THINK_OPEN):
-            inner, closed, _ = written[len(THINK_OPEN):].partition(THINK_CLOSE)
-            return inner.strip(), bool(closed or message.get("tool_calls"))
+            inner, closed, rest = written[len(THINK_OPEN):].partition(THINK_CLOSE)
+            return inner.strip(), "" if calls else rest, bool(closed or calls)
         if THINK_OPEN.startswith(written):
             content = ""
     words = content if isinstance(content, str) else "".join(
         str(p.get("text") or "") for p in content or [] if isinstance(p, dict) and p.get("type") == "text")
-    return abilities.reasoning_of(message), bool(words.strip() or message.get("tool_calls"))
+    return abilities.reasoning_of(message), "" if calls else words, bool(words.strip() or calls)
 
 
 def _parts(content) -> list:
@@ -152,9 +153,9 @@ def answered_whole(raw: bytes) -> dict:
         return _whole(body)
 
 
-async def completion(completions, args: dict, timeout: float, hear: Callable[[str, bool], None]) -> dict:
-    """The chat completion of `args` (`ASK` among them) read as it comes, `hear` told the reasoning so far after each
-    piece. A service that answers whole all the same is read as it is. A failure part way is raised as the same
+async def completion(completions, args: dict, timeout: float, hear: Callable[[str, str, bool], None]) -> dict:
+    """The chat completion of `args` (`ASK` among them) read as it comes, `hear` told what `so_far` makes of it
+    after each piece. A service that answers whole all the same is read as it is. A failure part way is raised as the same
     failure of a call without a stream is: the SDK's own connection and timeout errors, and an error the service sent
     in the stream as the body that carries it (llm.ProviderError)."""
     import openai  # noqa: PLC0415 heavy

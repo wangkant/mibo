@@ -1,21 +1,34 @@
 "use strict";
-// A chat's composer: the box, which grows with the text; above it the notices, the messages that wait for the reply
-// on its way, the thing being answered and what is attached; below it "+", the model's control and the button that
-// sends or stops; under it the hint. The chat (chat.js) makes one of these per chat view and gives its keys their
+// A chat's composer: the box, which grows with the text; over the text in it a question's buttons (chatask.js), the
+// notices, the messages that wait for the reply on its way, the thing being answered and what is attached; below it
+// "+", the model's control and the button that sends or stops; under the box the hint. The question itself stands over
+// the box. The chat (chat.js) makes one of these per chat view and gives its keys their
 // work; what is typed is sent by chatsend.js.
 window.paChatCompose = (() => {
-  const { I, el, svg, iconButton } = window.paKit;
+  const { I, el, svg, iconButton, fill } = window.paKit;
   // The box grows with the text up to this height, then scrolls.
   const INPUT_MAX = 220;
+  // How long a passing word stays under the box [own choice].
+  const FLASH_MS = 6000;
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), parts (the chat's named nodes; the
   // composer adds its own), ctx (the shell's), main, id (the chat's), say(key), displayName(),
-  // quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on), learned({tools, computer}: what can be asked of it).
+  // quoteNode(card) of the thread, keepEnd(), poll(), setPrivate(on), learned({tools, computer}: what can be asked of it),
+  // limited(): the month's limit has something to say, or no longer.
   function create(env) {
-    const { view, parts, ctx, main, id, say, displayName, quoteNode, keepEnd, poll, setPrivate, learned } = env;
+    const { view, parts, ctx, main, id, say, displayName, quoteNode, keepEnd, poll, setPrivate, learned, limited } = env;
 
     // The composer: two rows at rest, growing with the text; + and send on a row below.
     parts.compose = el("div", "chat-compose");
+    // A question a step waits on, the character beside it, and in the box what it is decided on (chatask.js). The words'
+    // place is always here, so a screen reader says what comes into it.
+    parts.ask = el("div", "asktop");
+    parts.askLead = el("div", "asklead");
+    parts.askLead.setAttribute("aria-live", "polite");
+    parts.ask.append(parts.askLead);
+    parts.askBody = el("div", "askbody");
+    parts.askBody.setAttribute("role", "group");
+    parts.askBody.hidden = true;
     parts.banner = el("div", "chat-banner");
     parts.banner.setAttribute("role", "status");
     parts.banner.hidden = true;
@@ -72,7 +85,7 @@ window.paChatCompose = (() => {
     parts.plus = plus.button;
     // Beside it, the model's short name, its thinking level and the usage (modelbar.js).
     const bar = window.paModelBar.create({
-      ctx, flash,
+      ctx, refuse: attached.refuse, limited,
       told: (info) => learned({ tools: info.checking ? "" : info.abilities?.tools || "" }),
       pictures: () => Boolean(parts.messages.querySelector(".me-att .pic")),
       tools: () => Boolean(parts.messages.querySelector(".act, .me-choice")),
@@ -82,9 +95,11 @@ window.paChatCompose = (() => {
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
     tools.append(parts.plus, bar.node, plus.chips, parts.picker, parts.send);
-    parts.form.append(parts.quote, parts.tray, parts.input, tools);
+    parts.form.append(parts.askBody, parts.banner, parts.refused, parts.queue, parts.quote, parts.tray, parts.input, tools);
+    // Said by a screen reader too.
     parts.hint = el("p", "chat-hint");
-    parts.compose.append(parts.banner, parts.refused, parts.queue, parts.form, parts.hint);
+    parts.hint.setAttribute("role", "status");
+    parts.compose.append(parts.ask, parts.form, parts.hint);
     // A click on the box's padding still puts the caret in the text.
     parts.form.addEventListener("mousedown", (event) => {
       if (event.target === parts.form || event.target === tools) {
@@ -95,7 +110,8 @@ window.paChatCompose = (() => {
 
     // The box's words at rest: while a question waits on the person, that their reply answers it.
     function paintPlaceholder(empty) {
-      parts.input.placeholder = view.question ? say("confirmAsk") : say(empty ? "placeholderEmpty" : "placeholder");
+      parts.input.placeholder = view.question ? say("confirmAsk")
+        : fill(paI18n.words("chat")[empty ? "placeholderEmpty" : "placeholder"], { name: displayName() });
       parts.input.setAttribute("aria-label", parts.input.placeholder);
     }
     // While a reply is on its way the send button is the stop button with nothing in the box; with a message in it,
@@ -168,7 +184,7 @@ window.paChatCompose = (() => {
       flashTimer = setTimeout(() => {
         parts.hint.classList.remove("flash");
         parts.hint.textContent = "";
-      }, 2500);
+      }, FLASH_MS);
     }
 
     return { suggestion, attached, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore };

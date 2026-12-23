@@ -58,7 +58,7 @@ def _allow(p, site: str):
     add.locator("input").fill(site)
     add.locator("select").last.select_option("allow")
     with p.expect_response(lambda r: r.url.endswith("/api/rules") and r.request.method == "POST") as told:
-        add.locator("button").first.click()
+        rules.locator(".setup-acts button").first.click()
     return told.value
 
 

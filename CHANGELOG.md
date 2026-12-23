@@ -9,6 +9,8 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Added
 
+- A reply appears as it is written, and the sidebar says it is being written for as long as it is.
+- On Windows, Ctrl and +, − or 0 changes the size of the app's page, and it is kept.
 - A new installation opens on the chat itself. Where the message box will stand, one button connects a model: a sign-in with OpenRouter, or in mainland China a key from the provider there that stays free, with the way to other providers, to an API key found on this device and to a model running in Ollama or LM Studio beside it. The daily limit and where data is sent are shown next to the button. The character and the display language can be changed on the same screen, and a first task chosen there waits in the message box.
 - Topics for recommendations can be changed by asking in the chat, as platforms and languages already could.
 - The first time closing the window leaves Mibo running, a notification from its icon says so.
@@ -16,6 +18,14 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Changed
 
+- A question is asked at the message box. The conversation keeps a line while it waits, and afterwards a row that opens to what was decided on.
+- The sidebar shows what each agent is doing, also when it is folded. Agents are renamed in place, and a new version is announced above Settings.
+- Steps, files, pages and errors under a reply share one kind of row, and a command and its output open with a press. A reply stopped after some steps keeps its words, marked **Stopped**, with the steps above them.
+- While Mibo works in a web page, a strip over it says whose turn it is, blue for Mibo and amber for you, with **Take over** and **Stop**.
+- A new browser tab offers recent pages, a page that cannot be opened says why, and F6 moves between the page and the chat.
+- The desktop pet stands on one card with what it brings, and its actions are one bar over its head.
+- Settings has its sections in the sidebar and shows the three permission modes and all ten languages at once. Settings › Skills and connectors offers the Marketplace and the import when there is no connector.
+- In Settings, an arrow key opens a list instead of changing its value, and a missing name or personality is said at its field.
 - The words of the interface are revised in all ten languages: one term for one thing, no colloquial forms, and descriptions that state what the app does. Settings now says that auto-review also evaluates calls to a connector's read-only tools, that moves to the Recycle Bin go to auto-review while permanent deletions always ask, and that scheduled tasks using the model pause at the monthly limit.
 - The empty chat shows the character standing on the message box, one's own 3D character included, and the message box is a white surface without a border.
 - Every control has one look throughout the app: the main action is a filled button that never turns grey, the others are words, a field is a pale fill with one line under it, and groups are set apart by space and a line instead of white boxes. The provider, character or task that is chosen carries a tick on a soft fill.
@@ -57,6 +67,12 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- Menus, questions and the sidebar are no longer hidden behind an open web page, and the window stays whole on the screen when it grows for one.
+- A message sent, or a key typed, while a chat was still opening is no longer lost.
+- Mibo can type into web pages again on a computer whose WebView2 runtime has not been updated for some time. Before, every attempt there failed.
+- On Windows Server 2022, the marks of Mibo's hand on the screen are kept out of screenshots and screen sharing, as on other versions of Windows.
+- When a page you ask Mibo to read needs you to sign in, its sign-in page now comes up even while another page of the same site is open in the browser. Before, that other page stayed in front and Mibo only said a sign-in was needed.
+- After you sign in for a page you asked Mibo to read, or pass its check, that page is read at once. Before, the sign-in it had met stayed remembered, and Mibo went on saying for up to a week that the site wanted a sign-in.
 - Files, undo copies and attachments of a temporary chat are deleted when the app closes, or at the next start, and are in no backup.
 - After a restore, files from earlier chats are shown again, past conversations can be searched, and Mibo learns from restored chats at once.
 - Reset goes past a file another program holds, continues if it was interrupted, and names what could not be deleted; it is deleted at the next start. A folder that Mibo's data only links to keeps its contents.

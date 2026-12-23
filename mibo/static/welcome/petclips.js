@@ -409,7 +409,7 @@ const CLIPS = {
       c.go("antenna", [R, [0, 0, -7], [0, 0, 2], R], 2400, { at, delay: 180 }),
     ]);
   },
-  // A card: held up on its toes, pointed at, and a hopeful look at the person.
+  // A card under its feet: up on its toes, pointed down at, and a hopeful look at the person.
   async holdCard(c) {
     c.face("happy");
     const at = [0, 0.3, 0.75, 1];
@@ -422,13 +422,13 @@ const CLIPS = {
     ]);
   },
   async pointCard(c) {
-    c.look(7, -1);
-    const out = [0, 0, -88];
+    c.look(4, 4);
+    const out = [0, 0, -40];
     await Promise.all([
       c.go("body", [R, [0, 0, 3], [0, 0, 2.5], R], 1400, { at: [0, 0.2, 0.8, 1] }),
       (async () => {
         await c.go("armR", [R, out], 320, { hold: true, ease: OUT, delay: 60 });
-        await c.go("armR", [out, [0, 0, -99], out, [0, 0, -94], out], 520, { at: [0, 0.22, 0.5, 0.72, 1] });
+        await c.go("armR", [out, [0, 0, -51], out, [0, 0, -46], out], 520, { at: [0, 0.22, 0.5, 0.72, 1] });
         await c.wait(240);
         await c.go("armR", [out, [0, 0, 6], R], 420, { at: [0, 0.7, 1], ease: [IN, OUT] });
       })(),

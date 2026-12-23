@@ -105,8 +105,8 @@ class ShownPane(Pane):
     """The tests' pane, telling the app's page of a run as the window's own pane does (paneop.OperatedPane)."""
     operate, op_step, op_said, op_result = (OperatedPane.operate, OperatedPane.op_step, OperatedPane.op_said,
                                             OperatedPane.op_result)
-    op_card, op_answered, op_end, _tell_op = (OperatedPane.op_card, OperatedPane.op_answered, OperatedPane.op_end,
-                                              OperatedPane._tell_op)
+    op_card, op_answered, op_end, asked, _tell_op = (OperatedPane.op_card, OperatedPane.op_answered,
+                                                     OperatedPane.op_end, OperatedPane.asked, OperatedPane._tell_op)
     _op_last = _reading = None
 
     def __init__(self, browser=None) -> None:
@@ -292,7 +292,7 @@ def _hero(scene: Scene, lang: str, said: dict, pane: ShownPane) -> None:
     until_there(lambda: model.left() == 0, "the order page")
     pay["ref"] = next(ident for name, ident in pane.refs().items() if "279" in name or "1,899" in name)
     ordered.set()
-    card = p.locator(".chat-messages .ask-card .pa-btn-primary")
+    card = p.locator(".askbody .pa-btn-primary")
     until_there(lambda: card.count() and app.get("/api/browser/confirm").json().get("card"), "the approval")
     told()
     p.wait_for_timeout(300)
@@ -311,7 +311,7 @@ def _hero(scene: Scene, lang: str, said: dict, pane: ShownPane) -> None:
     keep(taken, f"hero-{lang}-phone.webp", chat_of(page))
     model.scripts["judge"].clear()
     model.script(say("OK."))
-    p.locator(".chat-messages .ask-card .pa-btn-secondary").click()
+    p.locator(".askbody .pa-btn-ghost").click()
     until_there(lambda: model.left() == 0, "the reply")
 
 
@@ -353,7 +353,7 @@ def schedule(scene: Scene, lang: str, said: dict) -> None:
     page = scene.open(lang, HALF, at=EVENING)
     page.page.route("**/api/link/preview*", page_of)
     page.type(said["daily"])
-    page.page.locator(".task-note-text").wait_for()
+    page.page.locator(".task-note").wait_for()
     replied(page)
     scene.now(page, MORNING)
     # The next day's first turn has the memory go over the day before: nothing in it to keep.

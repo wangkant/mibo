@@ -60,7 +60,7 @@ def test_a_long_wait_on_the_model_says_thinking_with_the_time_it_has_run(app, mo
     clock.wait_for()
     # The first round of a reply, with no step before it: its words where the bare dots were.
     assert row.locator(".act-live-head").inner_text() == i18n.t("activity.live.write", "en") == "Thinking"
-    assert re.fullmatch(r"· 2m \d+s", clock.inner_text())
+    assert re.fullmatch(r"2m \d+s", clock.inner_text())
     assert row.locator(".act-live-what").count() == 0
     _stop(page)
     assert page.errors == [] and page.missing_words("en") == []
@@ -111,7 +111,7 @@ def test_the_time_stays_whole_beside_a_step_whose_sentence_is_longer_than_the_ro
     clock = row.locator(".act-live-time")
     clock.wait_for()
     box, time_box, head = row.bounding_box(), clock.bounding_box(), row.locator(".act-live-head").bounding_box()
-    assert time_box["width"] > 0 and re.fullmatch(r"· 1m \d+s", clock.inner_text())
+    assert time_box["width"] > 0 and re.fullmatch(r"1m \d+s", clock.inner_text())
     assert box["x"] <= time_box["x"] and time_box["x"] + time_box["width"] <= box["x"] + box["width"] + 0.5
     # The sentence is what gives way, cut short before the time.
     assert head["width"] > 0 and head["x"] + head["width"] <= time_box["x"] + 0.5
@@ -133,7 +133,7 @@ def test_a_plan_of_the_task_is_titled_by_the_step_it_is_on_and_its_fold_lists_ev
     page.page.get_by_text("Done.", exact=True).wait_for()
     page.page.locator(".act-head").click()
     step = page.page.locator(".act-step")
-    assert step.locator(".act-title").inner_text() == "Write the summary"
+    assert step.locator(".run-said").inner_text() == "Write the summary"
     assert step.locator(".act-detail").count() == 0
     fold = step.locator("details.act-more")
     fold.locator("summary").click()

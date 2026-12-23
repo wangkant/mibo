@@ -465,6 +465,8 @@ def note_flow(desktop: Path, url: str) -> None:
 
 
 def forget_wall(desktop: Path, url: str) -> None:
+    """The site may be read with their session again at once: no wall is remembered of it, for the site or a page."""
+    sites.past(Path(desktop).parent, url)
     pace = browsed.Pace(desktop)
     walls = pace.walls()
     site = situation.site_of(url)

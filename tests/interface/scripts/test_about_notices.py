@@ -25,7 +25,7 @@ def _licences(app, browser, lang: str):
 @pytest.mark.parametrize("lang", ["en", "zh"])
 def test_the_third_party_notices_open_in_the_row_with_the_text_this_copy_carries(app, browser, lang):
     page, row = _licences(app, browser, lang)
-    fold = row.locator("details.setup-fold")
+    fold = page.page.locator(".setup-section-about details.setup-fold")
     summary = fold.locator(".setup-fold-summary")
     assert summary.inner_text().strip() == i18n.words("licences", lang)["thirdParty"]
     # The notice of this version stays the row's one link.
@@ -40,16 +40,17 @@ def test_the_third_party_notices_open_in_the_row_with_the_text_this_copy_carries
 
 
 def test_notices_that_cannot_be_read_say_so_and_are_asked_again_on_the_next_open(app, browser):
-    page, row = _licences(app, browser, "en")
+    page, _ = _licences(app, browser, "en")
     page.page.route("**/api/runtime/notices", lambda route: route.fulfill(status=500, body="{}"))
-    summary = row.locator(".setup-fold-summary")
+    fold = page.page.locator(".setup-section-about details.setup-fold")
+    summary = fold.locator(".setup-fold-summary")
     summary.click()
-    error = row.locator(".setup-error")
+    error = fold.locator(".setup-error")
     error.wait_for()
     assert error.inner_text() == i18n.words("licences", "en")["thirdPartyFailed"]
     page.page.unroute("**/api/runtime/notices")
     summary.click()
     summary.click()
-    row.locator("pre.setup-shell-pre").wait_for()
+    fold.locator("pre.setup-shell-pre").wait_for()
     assert error.is_hidden()
     assert page.errors == [] and page.refused == []

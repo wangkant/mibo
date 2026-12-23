@@ -131,9 +131,9 @@
   "app": {
     "someone": "Your character",
     "keptNote": "{count} saved",
-    "recents": "Recents",
     "settings": "Settings",
     "setup": "Settings",
+    "newVersion": "Version {v} is available",
     "unread": "New messages",
     "sideOpen": "Open sidebar",
     "sideClose": "Close sidebar",
@@ -170,6 +170,7 @@
     "finished": "Finished",
     "failed": "Not completed",
     "title": "Agents",
+    "about": "For repeated work. Each agent follows your instructions in its own chat.",
     "new": "New agent",
     "renameTitle": "Rename agent",
     "editTitle": "Edit instructions",
@@ -333,12 +334,8 @@
     "fitOffTitle": "The page is shown at its actual size (zoom with Ctrl +/-); click to fit it to the width of the pane",
     "col": {
       "modes": {
-        "acting": "In progress",
         "waiting": "Awaiting approval",
         "theirs": "Waiting for you to take over",
-        "done": "Done",
-        "failed": "Not completed",
-        "stopped": "Stopped",
         "stopping": "Stopping…"
       },
       "thinking": "Looking at the page",
@@ -350,20 +347,14 @@
       "goOnPaused": "Continue",
       "open": "Show the chat",
       "ends": {
-        "done": "Completed.",
-        "failed": "Could not be completed.",
         "cap": "This run reached its step limit before the task was done. ",
-        "stopped": "Stopped at your request. The remaining steps were not run.",
-        "declined": "Not approved. Nothing was sent.",
-        "paused": "You have taken over the page. Select Continue to resume.",
-        "dialog": "The page opened a dialog. Respond to it, then select the button below.",
-        "asked": "A response is required:"
+        "asked": "A response is required: "
       },
       "handover": {
-        "secret": "Enter your {field}, then select the button below.",
-        "verification": "The page requires human verification. Complete it, then select the button below.",
-        "sign_in": "The page requires you to sign in. Sign in, then select the button below.",
-        "error": "The page shows an error and the task cannot continue. Check the page, then select the button below.",
+        "secret": "Enter your {field}, then select “{button}”.",
+        "verification": "The page requires human verification. Complete it, then select “{button}”.",
+        "sign_in": "The page requires you to sign in. Sign in, then select “{button}”.",
+        "error": "The page shows an error and the task cannot continue. Check the page, then select “{button}”.",
         "empty": "The page is blank and the task cannot continue.",
         "drawn": "This page is rendered as graphics (canvas) and cannot be operated automatically. Take over to continue.",
         "stuck": "The same step failed repeatedly. Take over to continue."
@@ -379,6 +370,11 @@
         "always": "Always allow",
         "no": "Don't allow",
         "gone": "This request has expired."
+      },
+      "strip": {
+        "inChat": "Approve or cancel in the chat",
+        "yours": "You have taken over the page",
+        "yoursThen": "Select “{button}” when you are done, and {name} continues."
       }
     },
     "more": "More",
@@ -439,6 +435,19 @@
       "show": "Show this page in the browser",
       "gone": "This page has been closed",
       "picture": "Page screenshot"
+    },
+    "start": {
+      "title": "Open a page",
+      "text": "Type an address or a search above.",
+      "ask": "Ask {name} in the chat to find it",
+      "private": "Pages opened in this tab are not saved to history."
+    },
+    "failed": {
+      "title": "This page cannot be opened",
+      "notFound": "{host} was not found. Check the address for errors.",
+      "noAnswer": "{host} did not respond. Reload the page later.",
+      "offline": "This device is offline. Connect to the internet, then reload.",
+      "other": "An error occurred while opening {host}."
     }
   },
   "card": {
@@ -553,11 +562,6 @@
     "unanswered": "Not delivered",
     "typing": "{name} is typing",
     "confirmAsk": "Reply “yes” or “go ahead” to run this step",
-    "shellResult": "Result",
-    "deskProgram": "Program",
-    "deskFile": "File",
-    "deskSigner": "Signed by",
-    "deskWindow": "Window",
     "stop": "Stop",
     "stopped": "Stopped",
     "interrupted": "The reply was cut off. The app may have restarted.",
@@ -614,6 +618,7 @@
     "dropHere": "Drop to add to your message",
     "myPicture": "Image you sent",
     "myVideo": "A video you sent",
+    "youSaid": "You, {time}:",
     "videoNote": "{time} · {n} frames sent, without sound",
     "clipped": "Truncated",
     "clippedTip": "Only the first 10,000 characters were sent to the model.",
@@ -1118,6 +1123,8 @@
       "fullscreen": "Hidden now: a window is full screen."
     },
     "join": " ",
+    "startGroup": "Startup and background",
+    "chatGroup": "Chat and links",
     "dataTitle": "Backup and restore",
     "keptTitle": "Settings and API keys",
     "keptFile": "Settings are kept in {path} and can be edited in a text editor.",
@@ -1192,7 +1199,6 @@
   },
   "setup_model": {
     "sendsTo": "Once connected, page text, window screenshots and file contents are sent to {host} for processing.",
-    "noneTitle": "No model connected",
     "noneText": "Connect a model to chat with the character.",
     "states": {
       "ok": "Connected",
@@ -1219,12 +1225,6 @@
     "changeService": "Change provider",
     "replaceKey": "Replace API key",
     "topUp": "Top up in the console",
-    "abilities": {
-      "tools": "Tool calling",
-      "pictures": "Image input",
-      "thinking": "Reasoning"
-    },
-    "checkingAbilities": "Detecting model capabilities…",
     "search": "Search models",
     "recent": "Recently used",
     "all": "All models",
@@ -1488,14 +1488,25 @@
       "read": "Read-only",
       "auto": "Auto-review"
     },
-    "modeText": "Applies to web pages in the built-in browser, other programs on this device, and commands and files. Read-only: reads and changes nothing. Auto-review: actions that only read or can be undone run directly; other actions are first evaluated by the auto-review model against the task you gave, and any action it does not approve requires your approval. Payments, permanent deletions and account changes always require your approval. Off: takes no actions.",
+    "modeScope": "Applies to web pages in the built-in browser, other programs on this device, and commands and files.",
+    "modeTexts": {
+      "off": "Takes no actions.",
+      "read": "Only reads; changes nothing.",
+      "auto": "Actions that only read or can be undone run directly; other actions are first evaluated by the auto-review model against the task you gave, and any action it does not approve requires your approval."
+    },
+    "modeAlways": "Payments, permanent deletions and account changes always require your approval.",
     "modeAsk": "Allow the character to act on this device?",
     "modeAskText": "Once this is on, the character acts only on what you ask for in the chat. Permanent deletions, payments and account changes require your approval every time, and you can stop the character at any time. Content from web pages, files and tools never counts as your approval.",
     "modeYes": "Turn on",
     "allowFold_zero": "Natural-language rules",
     "allowFold_other": "Natural-language rules ({count})",
     "neverFold": "Never allowed",
-    "limitsText": "The command sandbox: restrictions Windows applies to every command Mibo runs; programs you open yourself are not affected. Standard: commands cannot access browser data, password managers, wallets or chat apps, or write to locations that run at sign-in; SSH and cloud keys are available only to commands that need the network. Enhanced: in addition, commands that do not need the network cannot reach it, and no command can create a scheduled task; enabling it requires administrator approval. Off: the restrictions on protected locations are removed and their original permissions restored; commands still run with restricted rights.",
+    "limitsScope": "Restrictions Windows applies to every command Mibo runs; programs you open yourself are not affected.",
+    "limitsTexts": {
+      "off": "The restrictions on protected locations are removed and their original permissions restored; commands still run with restricted rights.",
+      "standard": "Commands cannot access browser data, password managers, wallets or chat apps, or write to locations that run at sign-in; SSH and cloud keys are available only to commands that need the network.",
+      "strong": "In addition, commands that do not need the network cannot reach it, and no command can create a scheduled task; enabling it requires administrator approval."
+    },
     "limits": {
       "off": "Off",
       "standard": "Standard",
@@ -1972,7 +1983,6 @@
     "added": "Added.",
     "addedNames": "Added: {names}",
     "secretNote": "The values of environment variables and headers are stored in the system credential store, not in a file. They are never shown again and never sent to the model.",
-    "listTitle": "Your connectors",
     "none": "No connectors yet. Choose one in the Marketplace, or import them from other apps.",
     "bad": "These entries in mcp.json could not be read and were skipped: {names}",
     "elevated": "Mibo is running as administrator, so it does not start local programs. Restart Mibo without administrator rights.",
@@ -2198,9 +2208,7 @@
     "updatesFailed": "Not updated: {names}"
   },
   "sites": {
-    "title": "Signed-in sites",
     "about": "Once you sign in to a site in the built-in browser, the character can read your content there; sending, posting and similar actions still require approval each time.",
-    "empty": "Once you sign in to a site, the character can read your messages, your notifications and the accounts you follow there, and send messages with your approval.",
     "add": "Sign in to a site",
     "generalTitle": "Defaults for signed-in sites",
     "generalAbout": "A site uses these unless it has its own setting; click a site to set it on its own. Background browsing and automatic sign-in apply only to video, social and other content platforms.",

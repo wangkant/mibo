@@ -201,6 +201,14 @@ def saw(runtime: Path, page: reading.Page, mode: str, now: float | None = None, 
         logger.info("web: %s shows a %s wall (%s)", urlsplit(address_).hostname, wall, page.evidence[:40])
 
 
+def past(runtime: Path, address: str) -> None:
+    """The person got past the host's sign-in or check in the app's browser: what reads with their session met there no
+    longer holds."""
+    key = key_of(address)
+    if ((load(runtime).get(key) or {}).get("walls") or {}).get("pane"):
+        _change(runtime, key, lambda stored: stored["walls"].pop("pane"))
+
+
 def robots_lines(text: str) -> list[str]:
     """A robots.txt's groups and rules as directive lines, comments and other fields left out."""
     lines = []

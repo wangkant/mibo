@@ -1,11 +1,11 @@
-"""The code view on the chat page (codeview.js): a command's step is titled by what it did and holds one fold, shut
-to a quiet line of its code in the code's own type with its exit code where it failed and the time it took, open to
-the whole command in its language's colours, the program and the folder it ran in, and what it printed, a program's
-own colours drawn and nothing a program printed made an element or a link of the page; long output is cut with a
+"""The code view on the chat page (codeview.js): a command's step is one quiet line that says what it did, with its exit
+code where it failed and the time it took, open to the whole command in its language's colours, the program and the
+folder it ran in, and what it printed, a program's own colours drawn and nothing a program printed made an element or a
+link of the page; long output is cut with a
 press that shows all of it; a file written shows its text and an edit its difference, added and removed lines
-marked; “Copy” stands beside the code, not on it, and puts it on the clipboard; and while a command runs its view
-stands open on the waiting row under the steps done, its lines coming as the app has them, then gives way to its
-fold. A reply's own code block takes the same colours, with no frame. The waiting cursor stands still."""
+marked; “Copy” stands beside the code, not on it, and puts it on the clipboard; and while a command runs the
+last line it printed stands under the step on the waiting row, open to the same view as its lines come, then gives way
+to the line of the step done. A reply's own code block takes the same colours, with no frame. The waiting cursor stands still."""
 from __future__ import annotations
 
 import json
@@ -86,27 +86,23 @@ def test_a_command_is_one_fold_that_opens_to_its_code_and_what_it_printed(app, m
     page = _replied(app, model, browser, [COMMAND])
     fold = page.page.locator(".cv")
     assert fold.count() == 1 and fold.evaluate("(node) => node.open") is False
-    # The step is titled by what it did, once: the fold under it says the rest.
-    step = page.page.locator(".act-step")
-    assert step.locator(".act-title").inner_text() == COMMAND["what"] and step.locator(".act-detail").count() == 0
-    # Shut: the command's lines on one quiet line in the code's own type, a faint mark at each break; the time it
-    # took after a dot; no exit code for a 0. Colour waits for the fold to open.
-    line = fold.locator(".cv-line")
-    assert line.inner_text() == "Get-ChildItem -Recurse | ↵ Sort-Object Length"
-    assert line.evaluate("(n) => getComputedStyle(n).fontFamily").startswith(MONO)
-    assert line.evaluate("(n) => n.children.length === 1 && !n.classList.contains('hl')")
+    # Shut, the step is one line of the app's own words, a tick before it and the time it took after: no code, and no
+    # exit code for a 0.
+    line = fold.locator(".run-said")
+    assert page.page.locator(".act-step").inner_text().split("\n") == [COMMAND["what"], "2.3s"]
+    assert line.inner_text() == COMMAND["what"] and fold.locator(".cv-exit").count() == 0
+    # Cut short where there is no room, it is whole in its tooltip.
+    assert line.get_attribute("title") == COMMAND["what"]
     muted = page.page.evaluate("getComputedStyle(document.body).getPropertyValue('--pa-muted')")
     assert line.evaluate("(n, c) => { const s = document.createElement('i'); s.style.color = c; document.body.append(s);"
                          " const same = getComputedStyle(s).color === getComputedStyle(n).color; s.remove(); return same; }",
                          muted)
-    assert fold.locator(".cv-time").inner_text() == "2.3s" and fold.locator(".cv-exit").count() == 0
-    assert fold.locator(".cv-time").evaluate("(n) => getComputedStyle(n, '::before').content") == '"·"'
-    # The line is as wide as what it says, as the step log's own fold.
+    # The line is as wide as what it says.
     head = fold.locator(".cv-head")
     assert head.evaluate("(n) => n.getBoundingClientRect().width + 100 < n.parentElement.getBoundingClientRect().width")
     head.click()
     # Open: the program and the folder as quiet text, the whole command, and what it printed.
-    assert line.is_hidden()
+    assert line.is_visible()
     assert fold.locator(".cv-program").inner_text() == "PowerShell"
     assert fold.locator(".cv-where").inner_text() == "…\\report\\data"
     assert fold.locator(".cv-where").get_attribute("title") == COMMAND["cwd"]
@@ -114,9 +110,9 @@ def test_a_command_is_one_fold_that_opens_to_its_code_and_what_it_printed(app, m
     assert code.inner_text() == COMMAND["cmd"]
     fold.locator(".cv-code .hljs-built_in").nth(1).wait_for()
     assert fold.locator(".cv-out").inner_text() == COMMAND["log"]
-    # The code's text starts where the head's label does.
-    start = code.evaluate("(n) => n.getBoundingClientRect().left + parseFloat(getComputedStyle(n).paddingLeft)")
-    assert abs(start - fold.locator(".cv-told").evaluate("(n) => n.getBoundingClientRect().left")) < 0.5
+    # The code's ground starts where the line's words do.
+    left = "(n) => n.getBoundingClientRect().left"
+    assert abs(fold.locator(".cv-body").evaluate(left) - line.evaluate(left)) < 0.5
     # The fold has no frame: its ground is the sunken tint.
     assert fold.locator(".cv-body").evaluate("(n) => getComputedStyle(n).borderTopWidth") == "0px"
     head.press("Enter")
@@ -128,8 +124,8 @@ def test_a_step_kept_before_the_code_view_opens_to_its_command_and_what_it_print
     page = _replied(app, model, browser, [OLD])
     fold = page.page.locator(".cv")
     fold.locator(".cv-head").click()
-    # With no program or folder to say, the command's line stays in the head.
-    assert fold.locator(".cv-line").inner_text() == OLD["cmd"] and fold.locator(".cv-told").count() == 0
+    # With no program or folder to say, the line keeps to its words.
+    assert fold.locator(".cv-code").inner_text() == OLD["cmd"] and fold.locator(".cv-told").inner_text() == ""
     assert fold.locator(".cv-out").inner_text() == OLD["out"]
     assert page.errors == []
 
@@ -153,22 +149,20 @@ def test_a_command_that_failed_or_was_stopped_says_so(app, model, browser):
     page = _replied(app, model, browser, [FAILED, DECLINED, TIMED_OUT, STOPPED])
     failed, declined, timed, stopped = (page.page.locator(".cv").nth(n) for n in range(4))
     # Under a second, the time is not said.
-    assert failed.locator(".cv-exit").inner_text() == "Exit code 1" and failed.locator(".cv-time").count() == 0
+    assert failed.locator(".cv-exit").inner_text() == "Exit code 1" and failed.locator(".run-took").count() == 0
     failed.locator(".cv-head").click()
     assert failed.locator(".cv-out.cv-err").inner_text() == FAILED["err"]
     # Stopped at its time limit or by them: that is said instead of the exit code it left.
-    assert timed.locator(".cv-exit").inner_text() == "Timed out" and timed.locator(".cv-time").inner_text() == "1m 0s"
-    assert stopped.locator(".cv-ended").inner_text() == "Stopped" and stopped.locator(".cv-exit").count() == 0
-    # A step that never ran: titled by what it would have done, with how it ended; its line faint, no exit code,
-    # no time, and its reason not said twice.
-    item = page.page.locator(".act-step").nth(1)
-    assert item.locator(".act-title > span").first.inner_text() == "Delete “old”"
-    assert item.locator(".act-status").inner_text() == "Canceled"
-    assert declined.locator(".cv-end").count() == 0
-    faint = page.page.evaluate("getComputedStyle(document.body).getPropertyValue('--pa-faint')")
-    assert declined.locator(".cv-line").evaluate("(n, c) => { const s = document.createElement('i'); s.style.color = c;"
-                                                 " document.body.append(s); const same = getComputedStyle(s).color ==="
-                                                 " getComputedStyle(n).color; s.remove(); return same; }", faint)
+    assert timed.locator(".cv-exit").inner_text() == "Timed out" and timed.locator(".run-took").inner_text() == "1m 0s"
+    assert stopped.locator(".act-status").inner_text() == "Stopped" and stopped.locator(".cv-exit").count() == 0
+    # What failed is marked by its icon too; what the person stopped is no failure.
+    marks = "(nodes) => nodes.map((n) => n.classList.contains('failed'))"
+    assert page.page.locator(".cv-head").evaluate_all(marks) == [True, False, True, False]
+    # A step that never ran: said by what it would have done, with how it ended; no exit code, no time, and its reason
+    # not said twice.
+    assert declined.locator(".run-said").inner_text() == "Delete “old”"
+    assert declined.locator(".act-status").inner_text() == "Canceled"
+    assert declined.locator(".cv-exit, .run-took").count() == 0
     declined.locator(".cv-head").click()
     assert declined.locator(".cv-note").count() == 0 and declined.locator(".cv-code").inner_text() == DECLINED["cmd"]
     assert page.errors == []
@@ -222,10 +216,9 @@ def test_a_file_written_shows_its_text_and_an_edit_its_difference(app, model, br
     cut = {**WRITTEN, "text": WRITTEN["text"].rstrip("\n") + "\n… +40"}
     page = _replied(app, model, browser, [cut, EDITED])
     written, edited = page.page.locator(".cv").nth(0), page.page.locator(".cv").nth(1)
-    titles = page.page.locator(".act-title").all_inner_texts()
+    titles = page.page.locator(".act-step .run-said").all_inner_texts()
     assert titles == [WRITTEN["what"], EDITED["what"]]
-    assert written.locator(".cv-file").inner_text() == "tally.py"
-    assert written.locator(".cv-file").get_attribute("title") == WRITTEN["file"]
+    assert written.locator(".run-said").get_attribute("title") == WRITTEN["file"]
     assert written.locator(".cv-count").inner_text() == "New file"
     written.locator(".cv-head").click()
     # The new file's text in the colours of the language its name gives; how many lines more, apart and plain.
@@ -242,9 +235,6 @@ def test_a_file_written_shows_its_text_and_an_edit_its_difference(app, model, br
                     ["gap", "⋯"], ["same", "main()"], ["del", "print(1)"], ["add", "print(2)"]]
     tints = edited.locator(".cv-row").evaluate_all("(rows) => rows.map((r) => getComputedStyle(r).backgroundColor)")
     assert tints[0] == "rgba(0, 0, 0, 0)" and tints[1] != tints[0] and tints[2] not in (tints[0], tints[1])
-    # The text of a changed line starts where the head's label does.
-    left = "(n) => n.getBoundingClientRect().left"
-    assert abs(edited.locator(".cv-text").first.evaluate(left) - edited.locator(".cv-file").evaluate(left)) < 0.5
     # The counts the record gives are of the whole edit, not of the lines it kept.
     assert page.page.evaluate("""() => window.paCode.step({ tool: "shell", status: "done", file: "a.py",
         diff: "@@ -1 +1 @@\\n+x", adds: 300, dels: 0 }).querySelector(".cv-count").textContent""") == "+300 −0"
@@ -372,7 +362,7 @@ def _answered(told: dict, url: str) -> dict:
     return {**told, "count": len(told["lines"]), "lines": told["lines"][after:]}
 
 
-def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(app, model, browser):
+def test_a_running_command_shows_its_last_line_and_opens_to_all_it_prints_then_becomes_a_step_done(app, model, browser):
     page, record, turn = _running(app, model, browser)
     told = {"now": {"seconds": 1, "last": "", "run": "r1", "command": "python build.py", "cwd": "D:\\work",
                     "lang": "powershell", "lines": ["compiling a", f"{ESC}[32mok{ESC}[0m a"]}}
@@ -390,8 +380,12 @@ def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(ap
     order = page.page.evaluate("""() => [...document.querySelector(".line.typing").children]
         .map((n) => [...n.classList].find((name) => ["cv-past", "doing", "cv-run"].includes(name))).filter(Boolean)""")
     assert order == ["cv-past", "doing", "cv-run"]
-    # Open while it runs: the command in its colours, and what it has printed so far, a program's colours drawn.
-    assert view.evaluate("(node) => node.open") is True
+    # Shut, the last line it printed, its colours' codes left out; the app says the step, not the command.
+    last = view.locator(".cv-last")
+    page.page.wait_for_function("(node) => node.textContent === 'ok a'", arg=last.element_handle())
+    assert view.evaluate("(node) => node.open") is False and page.page.locator(".act-live-print:visible").count() == 0
+    # Opened: the command in its colours, and what it has printed so far, a program's colours drawn.
+    view.locator(".cv-head").click()
     assert view.locator(".cv-code").inner_text() == "python build.py"
     stream = view.locator(".cv-stream")
     stream.locator(".ansi-green-fg").wait_for()
@@ -403,7 +397,9 @@ def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(ap
     assert f"turn={turn['turn']}&run=r1&after=2" in asked
     page.page.wait_for_timeout(700)
     assert asked[-1].endswith("after=3") and stream.inner_text() == "compiling a\nok a\ncompiling b\n"
-    # It ended: the view stands still until the step's record comes, then gives way to its fold, shut.
+    # It ended: the view stands still until the step's record comes, then gives way to the step's own line, open as the
+    # view was.
+    assert last.text_content() == "compiling b"
     told["now"] = {}
     page.page.locator(".cv-run.is-ended").wait_for()
     done = {"tool": "shell", "what": "Ran “build.py”", "cmd": "python build.py", "out": "ok", "status": "done",
@@ -412,10 +408,9 @@ def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(ap
     past = page.page.locator(".line.typing > .cv-past .cv").nth(1)
     past.wait_for()
     assert page.page.locator(".cv-run").count() == 0
-    assert past.evaluate("(node) => node.open") is False and past.locator(".cv-time").inner_text() == "3s"
-    assert past.locator(".cv-line").inner_text() == "python build.py"
-    # Opened by the person, it stays open while the turn goes on.
-    past.locator(".cv-head").click()
+    assert past.evaluate("(node) => node.open") is True and past.locator(".run-took").inner_text() == "3s"
+    assert past.locator(".run-said").inner_text() == "Ran “build.py”"
+    # It stays open while the turn goes on.
     _step(record, turn, tool="write", what="", after=True, steps=[FAILED, done, {**WRITTEN}])
     page.page.locator(".cv-past .cv").nth(2).wait_for()
     assert past.evaluate("(node) => node.open") is True
@@ -430,7 +425,7 @@ def test_a_running_command_stands_open_with_its_lines_as_they_come_then_folds(ap
     assert page.errors == []
 
 
-def test_a_record_that_comes_before_the_end_is_seen_still_folds_the_view_and_keeps_it_open_if_read(app, model, browser):
+def test_a_record_that_comes_before_the_end_is_seen_takes_the_views_place_and_a_view_left_shut_stays_shut(app, model, browser):
     page, record, turn = _running(app, model, browser)
     command = "\n".join(f"Write-Output 'step {n}'" for n in range(30))
     told = {"seconds": 1, "last": "", "run": "r1", "command": command, "cwd": "D:\\work", "lang": "powershell",
@@ -444,14 +439,13 @@ def test_a_record_that_comes_before_the_end_is_seen_still_folds_the_view_and_kee
     page.page.route("**/api/shell/running*", running)
     _step(record, turn, tool="shell", what="Running a script", seconds=1, last="")
     view = page.page.locator(".line.typing > .cv-run")
-    view.locator(".cv-stream").get_by_text("step 1").wait_for()
+    view.locator(".cv-last").get_by_text("step 1").wait_for()
+    view.locator(".cv-head").click()
     # While it runs its code stands at four lines, so what it prints stays in sight, and the cursor stands still.
     code = view.locator(".cv-code")
     assert code.evaluate("(n) => n.clientHeight < n.scrollHeight && n.clientHeight < 4.5 * 1.65 * 12 + 20")
     assert view.locator(".cv-stream").evaluate("(n) => getComputedStyle(n, '::after').animationName") == "none"
-    # They scroll in it: they are reading it.
-    code.hover()
-    page.page.mouse.wheel(0, 40)
+    view.locator(".cv-head").click()
     # The record comes while the command still reads as running (the step after it already under way).
     done = {"tool": "shell", "what": "Ran a script", "cmd": command, "out": "", "status": "done", "code": "0",
             "lang": "powershell", "cwd": "D:\\work", "secs": 2.0, "log": "step 0\nstep 1"}
@@ -459,7 +453,7 @@ def test_a_record_that_comes_before_the_end_is_seen_still_folds_the_view_and_kee
     fold = page.page.locator(".line.typing > .cv-past .cv")
     fold.wait_for()
     page.page.locator(".cv-run").wait_for(state="detached")
-    assert fold.evaluate("(node) => node.open") is True
+    assert fold.evaluate("(node) => node.open") is False
     # The page stops asking.
     page.page.wait_for_timeout(1200)
     seen = len(asked)
@@ -476,10 +470,14 @@ def test_the_chevron_turns_only_where_motion_is_welcome_and_the_cursor_never_bli
         "seconds": 1, "last": "", "run": "r1", "command": "python build.py", "cwd": "D:\\work", "lang": "powershell",
         "count": 0, "lines": []}))
     _step(record, turn, tool="shell", what="Running “build.py”", seconds=1, last="")
+    head = page.page.locator(".cv-run .cv-head")
+    head.wait_for()
+    # Nothing printed yet: the line says where it runs.
+    assert "PowerShell" in head.inner_text()
+    head.click()
     stream = page.page.locator(".cv-run .cv-stream")
-    stream.wait_for()
     assert stream.evaluate("(n) => getComputedStyle(n, '::after').animationName") == "none"
-    chevron = page.page.locator(".cv-run .cv-chevron")
+    chevron = page.page.locator(".cv-run .out-go")
     assert (chevron.evaluate("(n) => parseFloat(getComputedStyle(n).transitionDuration)") > 0.01) is turns
     _stop(page)
     assert page.errors == []

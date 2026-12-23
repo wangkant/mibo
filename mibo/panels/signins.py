@@ -105,15 +105,22 @@ class Waiting:
             if op.get("held") == "stopped":
                 self.state = None
                 return {"status": "stopped"}
-            url = pane.address()
+            url, under = pane.address(), pane.opened_from()
             found = signwatch.check(pane.cdp, url)
             signwatch.observe(pane, url, found)
-            if self._asks(pane, url, found) in ("readable", "box"):
+            # Another site's window, opened by the page that asks: that provider's sign-in, whose last page says little
+            # and closes. The page under it says whether they are in.
+            if signin.key(url) != state["site"] and under == state["site"]:
+                state["seen"] = True
+            elif self._asks(pane, url, found) in ("readable", "box"):
                 # Past it. Signed in when a wall stood here first and the page does not offer to sign in now.
                 signed = state["seen"] and found.get("account") != "out"
-                if signed and not signin.signed_in(self.desktop, url):
-                    signin.became(self.desktop, url, "page")
-                if signed or not state["own"]:
+                if pane.address() != url:
+                    # Another page came in front while this one was judged (that window closed, the site went on): it is next.
+                    state["judged"], found = "", {}
+                elif signed or not state["own"]:
+                    if signed and not signin.signed_in(self.desktop, url):
+                        signin.became(self.desktop, url, "page")
                     return self._past(pane, url, signed)
             else:
                 state["seen"] = True
@@ -130,6 +137,8 @@ class Waiting:
             op["steps"][-1].update(state="done", text=col("done" if signed else "skip", lang, host=state["host"]))
         op.update(wait=None, card=None)
         pane._tell_op()
+        # A site already listed as signed in has no new sign-in to note, and the read that waited is made again.
+        signin.forget_wall(self.desktop, url)
         if state["own"]:
             pane.op_end("done", col("read", lang) if state["own"] == "read" else col("signed", lang, name=state["own"]))
         self.state = None
@@ -246,13 +255,28 @@ def mount(app, workspace, body) -> None:
         return signin.status(signin.load(desktop).get(site), None if held is None else held.get(signin.bare(site), set()),
                              site)
 
+    def walled(pane) -> bool:
+        found = signwatch.check(pane.cdp, pane.address())
+        return bool(found.get("form") or found.get("kind") in signin.WAITED)
+
+    def bring(pane, url: str) -> bool:
+        """The page at `url` up in the pane; False when none came up. A page of its site already in front stays only
+        when it asks for the sign-in itself."""
+        front = pane.address()
+        if not pane.ready(url):
+            return False
+        if front in ("", url) or pane.address() != front or walled(pane):
+            return True
+        pane.open(url)
+        return pane.ready()
+
     def open_waiting(window, url: str, task: str, wall: str, own: str, seen: bool) -> dict:
         """The page brought to the pane for a sign-in that no run waits on (a read, Settings, the chat): a run of
         its own in the column, waiting."""
         pane = window.pane
         if pane.op is not None:
             return {"status": "busy"}
-        if not pane.ready(url):
+        if not bring(pane, url):
             return {"status": "no_page"}
         lang = ui_lang(workspace.home)
         pane.operate(task)
@@ -282,10 +306,9 @@ def mount(app, workspace, body) -> None:
         if state_of(window, site) == "in" and window.pane.op is None:
             # The cookies say signed in; the site's sign-in page says whether the site still agrees (it lets a
             # signed-in person through, or shows its form again: then the person signs in again here).
-            window.pane.ready(url or home)
+            bring(window.pane, url or home)
             time.sleep(CHECK_S)
-            found = signwatch.check(window.pane.cdp, window.pane.address())
-            if not (found.get("form") or found.get("kind") in signin.WAITED):
+            if not walled(window.pane):
                 return {"status": "in", "site": site}
         if window.pane.op is not None:
             return {"status": "busy", "site": site}

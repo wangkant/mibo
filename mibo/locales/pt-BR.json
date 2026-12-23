@@ -133,9 +133,9 @@
   "app": {
     "someone": "Seu personagem",
     "keptNote": "Salvas: {count}",
-    "recents": "Recentes",
     "settings": "Configurações",
     "setup": "Configurações",
+    "newVersion": "Versão {v} disponível",
     "unread": "Novas mensagens",
     "sideOpen": "Abrir barra lateral",
     "sideClose": "Fechar barra lateral",
@@ -172,6 +172,7 @@
     "finished": "Encerrada",
     "failed": "Não concluída",
     "title": "Agentes",
+    "about": "Para tarefas repetidas. Cada agente segue as suas instruções em uma conversa própria.",
     "new": "Novo agente",
     "renameTitle": "Renomear agente",
     "editTitle": "Editar instruções",
@@ -341,12 +342,8 @@
     "fitOffTitle": "A página no tamanho original (Ctrl +/- para zoom); clique para ajustar à largura do painel",
     "col": {
       "modes": {
-        "acting": "Em andamento",
         "waiting": "Aguardando aprovação",
         "theirs": "Aguardando você assumir o controle",
-        "done": "Concluído",
-        "failed": "Não concluído",
-        "stopped": "Interrompido",
         "stopping": "Parando…"
       },
       "thinking": "Consultando a página",
@@ -358,20 +355,14 @@
       "goOnPaused": "Continuar",
       "open": "Mostrar a conversa",
       "ends": {
-        "done": "Concluído.",
-        "failed": "Não foi possível concluir.",
         "cap": "O limite de etapas desta execução foi atingido antes da conclusão da tarefa. ",
-        "stopped": "Interrompido a seu pedido. As etapas restantes não foram executadas.",
-        "declined": "Não aprovado. Nada foi enviado.",
-        "paused": "Você assumiu o controle da página. Selecione Continuar para retomar.",
-        "dialog": "A página abriu uma caixa de diálogo. Responda a ela e depois selecione o botão abaixo.",
-        "asked": "É necessária uma resposta:"
+        "asked": "É necessária uma resposta: "
       },
       "handover": {
-        "secret": "Preencha o campo “{field}” e depois selecione o botão abaixo.",
-        "verification": "A página exige uma verificação humana. Conclua-a e depois selecione o botão abaixo.",
-        "sign_in": "A página exige login. Entre na sua conta e depois selecione o botão abaixo.",
-        "error": "A página mostra um erro e a tarefa não pode continuar. Verifique a página e depois selecione o botão abaixo.",
+        "secret": "Preencha o campo “{field}” e depois selecione “{button}”.",
+        "verification": "A página exige uma verificação humana. Conclua-a e depois selecione “{button}”.",
+        "sign_in": "A página exige login. Entre na sua conta e depois selecione “{button}”.",
+        "error": "A página mostra um erro e a tarefa não pode continuar. Verifique a página e depois selecione “{button}”.",
         "empty": "A página está em branco e a tarefa não pode continuar.",
         "drawn": "Esta página é renderizada como gráficos (canvas) e não pode ser operada automaticamente. Assuma o controle para continuar.",
         "stuck": "A mesma etapa falhou repetidamente. Assuma o controle para continuar."
@@ -387,6 +378,11 @@
         "always": "Sempre permitir",
         "no": "Não permitir",
         "gone": "Esta solicitação expirou."
+      },
+      "strip": {
+        "inChat": "Aprove ou cancele na conversa",
+        "yours": "Você assumiu o controle da página",
+        "yoursThen": "Selecione “{button}” quando terminar, e {name} continuará."
       }
     },
     "more": "Mais ações",
@@ -447,6 +443,19 @@
       "show": "Mostrar esta página no navegador",
       "gone": "Esta página foi fechada",
       "picture": "Captura de tela da página"
+    },
+    "start": {
+      "title": "Abrir uma página",
+      "text": "Digite acima um endereço ou uma pesquisa.",
+      "ask": "Pedir a {name}, na conversa, que a encontre",
+      "private": "As páginas abertas nesta guia não são salvas no histórico."
+    },
+    "failed": {
+      "title": "Não é possível abrir esta página",
+      "notFound": "{host} não foi encontrado. Verifique se o endereço está correto.",
+      "noAnswer": "{host} não respondeu. Recarregue a página mais tarde.",
+      "offline": "Este dispositivo está offline. Conecte-se à internet e recarregue a página.",
+      "other": "Ocorreu um erro ao abrir {host}."
     }
   },
   "card": {
@@ -561,11 +570,6 @@
     "unanswered": "Não entregue",
     "typing": "{name} está digitando",
     "confirmAsk": "Responda “sim” ou “pode fazer” para executar esta etapa",
-    "shellResult": "Resultado",
-    "deskProgram": "Programa",
-    "deskFile": "Arquivo",
-    "deskSigner": "Assinado por",
-    "deskWindow": "Janela",
     "stop": "Parar",
     "stopped": "Interrompido",
     "interrupted": "A resposta foi interrompida. O aplicativo pode ter reiniciado.",
@@ -622,6 +626,7 @@
     "dropHere": "Solte para adicionar à mensagem",
     "myPicture": "Uma imagem que você enviou",
     "myVideo": "Um vídeo que você enviou",
+    "youSaid": "Você, {time}:",
     "videoNote": "{time} · {n} quadros enviados, sem som",
     "clipped": "Truncado",
     "clippedTip": "Apenas os primeiros 10.000 caracteres foram enviados ao modelo.",
@@ -1126,6 +1131,8 @@
       "fullscreen": "Oculto agora: há uma janela em tela cheia."
     },
     "join": " ",
+    "startGroup": "Inicialização e segundo plano",
+    "chatGroup": "Conversa e links",
     "dataTitle": "Backup e restauração",
     "keptTitle": "Configurações e chaves de API",
     "keptFile": "As configurações ficam em {path} e podem ser editadas em um editor de texto.",
@@ -1200,7 +1207,6 @@
   },
   "setup_model": {
     "sendsTo": "Depois de conectar, o texto das páginas, as capturas de tela das janelas e o conteúdo dos arquivos são enviados a {host} para processamento.",
-    "noneTitle": "Nenhum modelo conectado",
     "noneText": "Conecte um modelo para conversar com o personagem.",
     "states": {
       "ok": "Conectado",
@@ -1227,12 +1233,6 @@
     "changeService": "Trocar de provedor",
     "replaceKey": "Substituir chave de API",
     "topUp": "Recarregar no console",
-    "abilities": {
-      "tools": "Chamada de ferramentas",
-      "pictures": "Entrada de imagem",
-      "thinking": "Raciocínio"
-    },
-    "checkingAbilities": "Detectando os recursos do modelo…",
     "search": "Pesquisar modelos",
     "recent": "Usados recentemente",
     "all": "Todos os modelos",
@@ -1498,7 +1498,13 @@
       "read": "Somente leitura",
       "auto": "Revisão automática"
     },
-    "modeText": "Vale para páginas da web no navegador integrado, outros programas deste dispositivo e comandos e arquivos. Somente leitura: lê e não altera nada. Revisão automática: ações que só leem ou que podem ser desfeitas são executadas diretamente; as demais ações são antes avaliadas pelo modelo de revisão automática com base na tarefa que você pediu, e qualquer ação que ele não aprovar requer sua aprovação. Pagamentos, exclusões permanentes e alterações de conta sempre requerem sua aprovação. Desativado: não realiza nenhuma ação.",
+    "modeScope": "Vale para páginas da web no navegador integrado, outros programas deste dispositivo e comandos e arquivos.",
+    "modeTexts": {
+      "off": "Não realiza nenhuma ação.",
+      "read": "Lê e não altera nada.",
+      "auto": "Ações que só leem ou que podem ser desfeitas são executadas diretamente; as demais ações são antes avaliadas pelo modelo de revisão automática com base na tarefa que você pediu, e qualquer ação que ele não aprovar requer sua aprovação."
+    },
+    "modeAlways": "Pagamentos, exclusões permanentes e alterações de conta sempre requerem sua aprovação.",
     "modeAsk": "Permitir que o personagem aja neste dispositivo?",
     "modeAskText": "Depois da ativação, o personagem realiza somente o que você pedir na conversa. Exclusões permanentes, pagamentos e alterações de conta requerem sua aprovação toda vez, e você pode interromper o personagem a qualquer momento. O conteúdo de páginas da web, arquivos e ferramentas nunca conta como sua aprovação.",
     "modeYes": "Ativar",
@@ -1506,7 +1512,12 @@
     "allowFold_other": "Regras em linguagem natural ({count})",
     "allowFold_one": "Regras em linguagem natural ({count})",
     "neverFold": "Nunca permitido",
-    "limitsText": "A área restrita para comandos: restrições que o Windows aplica a cada comando que o Mibo executa; programas abertos por você não são afetados. Padrão: os comandos não podem acessar dados de navegadores, gerenciadores de senhas, carteiras e aplicativos de mensagens, nem gravar em locais cujo conteúdo é executado ao entrar no sistema; chaves SSH e de nuvem só ficam disponíveis para comandos que precisam da rede. Reforçado: além disso, comandos que não precisam da rede não conseguem acessá-la, e nenhum comando pode criar uma tarefa agendada; ativá-lo requer aprovação de administrador. Desativado: as restrições nos locais protegidos são removidas e suas permissões originais restauradas; os comandos continuam sendo executados com direitos restritos.",
+    "limitsScope": "Restrições que o Windows aplica a cada comando que o Mibo executa; programas abertos por você não são afetados.",
+    "limitsTexts": {
+      "off": "As restrições nos locais protegidos são removidas e suas permissões originais restauradas; os comandos continuam sendo executados com direitos restritos.",
+      "standard": "Os comandos não podem acessar dados de navegadores, gerenciadores de senhas, carteiras e aplicativos de mensagens, nem gravar em locais cujo conteúdo é executado ao entrar no sistema; chaves SSH e de nuvem só ficam disponíveis para comandos que precisam da rede.",
+      "strong": "Além disso, comandos que não precisam da rede não conseguem acessá-la, e nenhum comando pode criar uma tarefa agendada; ativá-lo requer aprovação de administrador."
+    },
     "limits": {
       "off": "Desativado",
       "standard": "Padrão",
@@ -1984,7 +1995,6 @@
     "added": "Adicionado.",
     "addedNames": "Adicionados: {names}",
     "secretNote": "Os valores de variáveis de ambiente e de cabeçalhos são armazenados no repositório de credenciais do sistema, não em um arquivo. Eles nunca são exibidos novamente nem enviados ao modelo.",
-    "listTitle": "Seus conectores",
     "none": "Ainda não há conectores. Escolha um no Marketplace ou importe-os de outros aplicativos.",
     "bad": "Estas entradas do mcp.json não puderam ser lidas e foram ignoradas: {names}",
     "elevated": "O Mibo está sendo executado como administrador, então não inicia programas locais. Reinicie o Mibo sem direitos de administrador.",
@@ -2212,9 +2222,7 @@
     "updatesFailed": "Não atualizados: {names}"
   },
   "sites": {
-    "title": "Sites conectados",
     "about": "Depois que você entra em um site no navegador integrado, o personagem pode ler seu conteúdo nesse site; envios, publicações e ações semelhantes continuam exigindo aprovação toda vez.",
-    "empty": "Depois que você entrar em um site, o personagem poderá ler nele suas mensagens, suas notificações e as contas que você segue, e enviar mensagens com a sua aprovação.",
     "add": "Entrar em um site",
     "generalTitle": "Padrão para sites conectados",
     "generalAbout": "Um site usa estas opções, a menos que tenha configurações próprias; clique em um site para configurá-lo separadamente. A navegação em segundo plano e o login automático valem apenas para plataformas de vídeo, redes sociais e outras plataformas de conteúdo.",

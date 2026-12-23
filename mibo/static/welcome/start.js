@@ -128,7 +128,7 @@ window.paStart = (() => {
     const language = el("label", "start-language");
     const code = el("span", "start-language-code");
     code.setAttribute("aria-hidden", "true");
-    const select = el("select");
+    const select = paKit.chooseOpen(el("select"));
     select.append(...paI18n.languages.map(([value, name]) => new Option(name, value)));
     language.append(svg(I.globe), code, select, svg(I.down, "i start-language-down"));
     select.addEventListener("change", async () => {

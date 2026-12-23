@@ -11,10 +11,6 @@ import threading
 from mibo.store import appfiles
 from mibo.window import petchat
 
-# How much of the hidden figure's cell stays on the screen at its right edge, CSS px, where nothing lies
-# beyond: enough to keep the window on that monitor, so its card opens to the left of it, near the corner.
-ON_SCREEN = 104
-
 
 def shown(owner) -> bool:
     # Off until they turn it on: the app is its window first, the figure on the desktop a choice.
@@ -39,15 +35,12 @@ def apply(owner, on: bool) -> None:
     form = owner._pet.native
 
     def move() -> None:
-        from System.Drawing import Point  # noqa: PLC0415 platform
-
         if owner._attached:
             return
+        # The page puts away what is out (petoff.js); its window is the figure's again before it is measured here.
+        owner._fit_card(0, 0, 0)
         area, scale = Screen.FromHandle(form.Handle).WorkingArea, owner._pet_scale
-        # Past the edge only where no other monitor lies beyond it.
-        beyond = Point(area.Right + 1, area.Bottom - 1)
-        past = 0 if Screen.FromPoint(beyond).Bounds.Contains(beyond) else form.Width - round(ON_SCREEN * scale)
-        left, top = area.Right - form.Width + past, area.Bottom - form.Height
+        left, top = area.Right - form.Width, area.Bottom - form.Height
         before = getattr(owner, "_before_off", None)
         if on:
             # Back where it stood when it was turned off; turned off from the start, at the corner.

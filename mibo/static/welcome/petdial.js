@@ -1,94 +1,77 @@
 "use strict";
-// ---- its dial: while the pointer stays on it (petpointer.js showQuick), six round buttons on an arc over
-// its head, all as far from it, always in the same places, the name of the one pointed at or focused in a
-// pill above them: Chat, Recommend one, Do not disturb, Ask about a screenshot, Open the browser, Settings.
+// ---- its dial: while the pointer stays on it (petpointer.js showQuick), six buttons in one bar over its head,
+// always in the same places, the name of the one pointed at or focused above them: Chat, Recommend one, Do not
+// disturb, Ask about a screenshot, Open the browser, Settings.
 // Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat and Ask about a
 // screenshot in the compact chat (window/petchat.py). The window takes the pointer over the buttons while the
 // dial is out.
 (() => {
   const W = paI18n.words("petdial");
-  // Lucide-style strokes, 16 px.
+  // Lucide-style strokes.
   const ICONS = {
+    chat: paKit.I.post,
+    find: '<path d="M12 3.5l2 5.6 5.9.3-4.6 3.7 1.6 5.7L12 15.5l-4.9 3.3 1.6-5.7-4.6-3.7 5.9-.3z"/>',
+    quiet: '<path d="M4 14.5V12a8 8 0 0 1 16 0v2.5"/><rect x="2.8" y="13" width="4.4" height="7.4" rx="1.8"/><rect x="16.8" y="13" width="4.4" height="7.4" rx="1.8"/>',
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
     browser: paKit.I.desk,
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
+  // The width the figure's window has at rest, and the least left free at its sides for a name's edge.
+  const CELL = 200;
+  const EDGE = 2;
   const ORDER = ["chat", "find", "quiet", "shot", "browser", "settings"];
-  const ACCENTS = { mibo: "#2f8fc4", chatgpt: "#10a37f", claude: "#c96442", deepseek: "#4d6bfe" };
-  for (const name of ORDER.slice(3)) {
+  const buttons = ORDER.map((name) => {
     const node = paKit.el("button", `quick-${name}`);
     node.type = "button";
-    const mark = paKit.svg(ICONS[name], "");
-    mark.setAttribute("width", "14");
-    mark.setAttribute("height", "14");
-    node.append(mark);
-    quick.append(node);
-  }
-  const buttons = ORDER.map((name) => quick.querySelector(`.quick-${name}`));
+    node.append(paKit.svg(ICONS[name], ""));
+    return node;
+  });
+  quick.append(...buttons);
   const pill = paKit.el("div", "dial-name");
   pill.setAttribute("aria-hidden", "true");
   quick.append(pill);
   const nameOf = (button) => button.getAttribute("aria-label") || "";
   for (const [i, button] of buttons.entries()) {
     const name = ORDER[i];
-    if (i > 2) button.setAttribute("aria-label", W[name]);
+    button.setAttribute("aria-label", W[name]);
     button.addEventListener("pointerenter", () => named(button));
     button.addEventListener("focus", () => named(button));
     button.addEventListener("pointerleave", () => named(null));
     button.addEventListener("blur", () => named(null));
   }
-  // petpointer.js labels its three from the menu's words; the dial's own names win, so all six read alike.
-  const labels = () => {
-    buttons[0].setAttribute("aria-label", W.chat);
-    buttons[1].setAttribute("aria-label", W.find);
-    buttons[2].setAttribute("aria-label", petSnoozed() ? W.unquiet : W.quiet);
-    for (const button of buttons) button.removeAttribute("title");
-  };
+  // Centred over its button, but within the window.
   function named(button) {
     pill.textContent = button ? nameOf(button) : "";
     pill.classList.toggle("on", Boolean(button));
+    if (!button) return;
+    // As wide as its longer line: two balanced lines would leave the box half empty.
+    pill.style.width = "";
+    const words = document.createRange();
+    words.selectNodeContents(pill);
+    pill.style.width = `${Math.ceil(words.getBoundingClientRect().width)}px`;
+    const half = pill.offsetWidth / 2;
+    const middle = quick.offsetLeft + button.offsetLeft + button.offsetWidth / 2;
+    pill.style.left = `${clamp(middle, half + EDGE, CELL - half - EDGE) - quick.offsetLeft - half}px`;
   }
 
-  // On an arc of six over its head, centred on the head, all inside the window.
-  const RADIUS = 78;
-  const SIZE = 26;
-  // Round a button for its focus ring (petux.css: 2 px, 1 px off).
-  const RING = 3;
-  // A node's box at its full size, about where it stands now: the buttons come out small and grow
-  // (petux.css), so the box measured as the dial comes out is the small one and would cut their sides.
-  const full = (node) => {
-    const [x, y, w, h] = petUx.boxOf(node);
-    const wide = node.offsetWidth + 2 + 2 * RING;
-    const high = node.offsetHeight + 2 + 2 * RING;
-    return [Math.floor(x - (wide - w) / 2), Math.floor(y - (high - h) / 2), wide, high];
-  };
+  // The bar over its head, and how much of the window over the bar the names may take: two lines of one.
+  const GAP = 6;
+  const NAMES = 46;
   function place() {
-    const top = (rig?.room ?? PAD[1]) - PAD[1];
-    // The head's middle in the pet's 200 by 214, low enough that the arc and the pill stay in the window.
-    const cy = Math.max(RADIUS + 42 - HEAD_ROOM, top + PAD[1] + 46);
-    for (const [i, button] of buttons.entries()) {
-      const a = Math.PI - (i * Math.PI) / (buttons.length - 1);
-      button.style.left = `${Math.round(100 + RADIUS * Math.cos(a) - SIZE / 2)}px`;
-      button.style.top = `${Math.round(cy - RADIUS * Math.sin(a) - SIZE / 2)}px`;
-    }
-    pill.style.top = `${Math.round(cy - RADIUS - SIZE / 2 - 24)}px`;
-    pet.style.setProperty("--pet-accent", ACCENTS[figureBox.dataset.figure] || ACCENTS.mibo);
+    if (!quick.classList.contains("on")) return petUx.spot("dial", null);
+    quick.style.bottom = `${PAD[1] + BOX[1] - (rig?.head ?? PAD[1]) + GAP}px`;
+    // From the names down to the head, so the pointer going from the figure to a button never leaves the window.
+    const [x, y, wide, high] = petUx.boxOf(quick);
+    petUx.spot("dial", [[x, y - NAMES, wide, high + NAMES + GAP, 0]]);
   }
   // Out and in with petpointer.js's own: placed as it comes out, and where the window takes the pointer.
   new MutationObserver(() => {
-    const on = quick.classList.contains("on");
-    if (on) {
-      place();
-      labels();
-    } else named(null);
-    // All of the arc and its pill, so the pointer going from the figure to a button never leaves the window.
-    const boxes = [...buttons, pill].map(full);
-    const x0 = Math.min(...boxes.map((b) => b[0]));
-    const y0 = Math.min(...boxes.map((b) => b[1]));
-    const x1 = Math.max(...boxes.map((b) => b[0] + b[2]));
-    const y1 = Math.max(...boxes.map((b) => b[1] + b[3]));
-    petUx.spot("dial", on ? [[x0, y0, x1 - x0, y1 - y0, 0]] : null);
+    if (quick.classList.contains("on")) buttons[2].setAttribute("aria-label", petSnoozed() ? W.unquiet : W.quiet);
+    else named(null);
+    place();
   }).observe(quick, { attributes: true, attributeFilter: ["class"] });
+  // The figure stepped onto something, or down: the bar goes with it.
+  pet.addEventListener("lift", place);
 
   // The four handled here; petpointer.js's listener on the dial sees none of them.
   quick.addEventListener(

@@ -80,10 +80,12 @@ def test_a_model_chosen_that_lacks_what_the_chat_uses_says_so_under_the_box(app,
         **was, "model": "vendor/reef-1", "short": "reef-1",
         "abilities": {**was["abilities"], "pictures": "no", "tools": "no"}}))
     p.locator(".mb-pill:visible").click()
-    p.locator(".mb-menu:visible .mb-item.mb-plain", has_text="reef-1").click()
-    hint = p.locator(".chat-hint.flash:visible")
-    hint.wait_for()
-    assert hint.inner_text() == f"{words['bar']['lostPictures']} {words['bar']['lostTools']}"
+    p.locator(".mb-menu:visible .mb-model", has_text="reef-1").click()
+    # Read out, and there until it is closed.
+    said = p.locator(".chat-refused[role=alert]:visible .chat-refused-text")
+    said.wait_for()
+    assert said.inner_text() == f"{words['bar']['lostPictures']} {words['bar']['lostTools']}"
+    assert p.locator(".chat-hint.flash").count() == 0
     assert page.errors == []
 
 

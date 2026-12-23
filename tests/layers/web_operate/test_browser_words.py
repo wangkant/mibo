@@ -49,6 +49,9 @@ def test_the_bar_searches_bing_in_the_interface_language_for_the_persons_region(
     assert search and url == "https://www.bing.com/search?q=tide+tables&setlang=zh&cc=TW"
     assert address_of("tide tables", "de", "")[0] == "https://www.bing.com/search?q=tide+tables&setlang=de"
     assert address_of("example.org/tides", "zh", "CN") == ("https://example.org/tides", False)
+    for bare in ("localhost:8000/", "192.168.1.1/", "[::1]:9/x"):
+        assert address_of(bare, "zh", "CN") == (f"http://{bare}", False)
+    assert address_of("https://192.168.1.1/", "zh", "CN") == ("https://192.168.1.1/", False)
 
 
 @pytest.mark.parametrize("code", ["en", "zh", "fr"])

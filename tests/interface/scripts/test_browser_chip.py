@@ -1,8 +1,8 @@
 """The turn's card for the app's browser (browsechip.js): while a turn works in a page of the app's browser, a card in
 the waiting row says so and shows the page, its title and site, the pane left where it is; a press on it, by mouse,
-Enter or Space, asks the app window to bring that page up (/api/browser/turn) with the turn's token. The card stays
-under the reply as the turn's record, drawn again on reload, and once the app says the page is gone it names the page
-and site alone and brings nothing up. The title and site are text alone. The app's browser is a stand-in of its
+Enter or Space, asks the app window to bring that page up (/api/browser/turn) with the turn's token. Under the
+reply a row is the turn's record, drawn again on reload, and once the app says the page is gone it names the page and
+site alone and brings nothing up. The title and site are text alone. The app's browser is a stand-in of its
 answers; the card's looks and presses are answered by the test."""
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, brows
     assert live.get_attribute("title") == "Show this page in the browser"
     # A button in the tab order: nothing of a page is markup.
     assert live.evaluate("(n) => [n.tagName, n.tabIndex, n.disabled, [...n.children].map((c) => c.tagName)]") == [
-        "BUTTON", 0, False, ["SPAN", "IMG", "SPAN"]]
+        "BUTTON", 0, False, ["SPAN", "IMG"]]
     assert live.locator("b").count() == 0
     # Opened for them to see, in a tab out of sight: nothing brought the pane up.
     assert pane == ["tabs", "place", "worked"]
@@ -101,9 +101,10 @@ def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, brows
     # Under the reply, the same turn's card as its record, one for the turn.
     done = p.locator(".browse-card")
     assert done.count() == 1 and done.get_attribute("data-turn") == sent["turn"]
-    assert done.locator(".browse-card-said").inner_text() == f"{name} worked in the browser"
     done.locator("img.browse-card-picture").wait_for()
-    assert done.locator(".browse-card-host").inner_text() == "tides.example"
+    assert done.locator(".out-name").inner_text() == "Tides today <b>" and done.locator("b").count() == 0
+    assert done.locator(".out-about").inner_text() == f"tides.example · {name} worked in the browser"
+    assert "is-live" not in done.get_attribute("class")
     # The page is gone: the card stays as a record and asks nothing more.
     page.answers.append(False)
     done.focus()
@@ -121,9 +122,8 @@ def test_a_card_shows_the_page_in_use_and_a_press_brings_it_up(app, model, brows
     again = p.locator(".browse-card[aria-disabled='true']")
     again.wait_for()
     assert p.locator(".browse-card").count() == 1 and again.get_attribute("data-turn") == sent["turn"]
-    assert again.locator(".browse-card-said").inner_text() == f"{name} worked in the browser"
-    assert again.locator(".browse-card-title").inner_text() == "Tides"
-    assert again.locator(".browse-card-host").inner_text() == "tides.example"
+    assert again.locator(".out-name").inner_text() == "Tides"
+    assert again.locator(".out-about").inner_text() == f"tides.example · {name} worked in the browser"
     assert not again.locator("img.browse-card-picture").is_visible()
     assert page.errors == [] and page.refused == []
 
@@ -136,8 +136,9 @@ def test_a_page_known_only_by_its_sites_name_is_named_once(app, model, browser, 
     page.page.get_by_text("The tide table is ready.").wait_for()
     card = page.page.locator(".browse-card")
     card.locator("img.browse-card-picture").wait_for()
-    assert card.locator(".browse-card-title").inner_text() == "tides.example"
-    assert card.locator(".browse-card-host").inner_text() == ""
+    name = page.page.locator(".ai-name").last.inner_text()
+    assert card.locator(".out-name").inner_text() == "tides.example"
+    assert card.locator(".out-about").inner_text() == f"{name} worked in the browser"
     assert page.errors == [] and page.refused == []
 
 
@@ -148,7 +149,7 @@ def test_the_card_speaks_the_pages_language(app, model, browser, pane):
     page.page.get_by_text("潮汐表已经打开。").wait_for()
     card = page.page.locator(".browse-card")
     name = page.page.locator(".ai-name").last.inner_text()
-    assert card.locator(".browse-card-said").inner_text() == f"{name}操作了浏览器"
+    assert card.locator(".out-about").inner_text().endswith(f" · {name} 操作了浏览器")
     assert card.get_attribute("title") == "在浏览器中显示此网页"
     card.locator("img[alt='网页截图']").wait_for()
     assert page.missing_words("zh") == [] and page.errors == [] and page.refused == []

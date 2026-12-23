@@ -60,19 +60,24 @@ class Turn:
         # and when that call was sent and the model moved on from reasoning (monotonic; 0 while it has not).
         self._coming = ""
         self._sent = self._moved = 0.0
+        # The reply's words as the model has written them so far (dm._said_so_far says what of them is shown). A call
+        # made again keeps those of the call before it until it has words of its own.
+        self.words = ""
         # Whether the app read ahead a link in their message (engine/messages.py): its page is outside material for the
         # addresses the model writes (safety/given.py).
         self.linked = False
 
     def hear_start(self) -> None:
-        """A call of the reply's is sent: what a call before it had written is not part of the reply."""
+        """A call of the reply's is sent: the reasoning a call before it had written is not part of the reply."""
         self._coming, self._sent, self._moved = "", time.monotonic(), 0.0
 
-    def hear(self, reasoning: str, answering: bool) -> None:
-        """The reasoning of the call under way so far; `answering` once the model has moved on to its words or calls."""
+    def hear(self, reasoning: str, words: str, answering: bool) -> None:
+        """The reasoning and the words of the call under way so far; `answering` once the model has moved on to its
+        words or calls."""
         self._coming = reasoning
-        if answering and not self._moved:
-            self._moved = time.monotonic()
+        if answering:
+            self.words = words
+            self._moved = self._moved or time.monotonic()
 
     def _coming_s(self) -> float:
         return (self._moved or time.monotonic()) - self._sent
@@ -104,6 +109,13 @@ chat_lookups: contextvars.ContextVar[ChatLookups | None] = contextvars.ContextVa
 # Whether the reasoning of the model calls made now is the reply's own, shown to the person: not in a helper's run
 # (engine/subagent.py), whose steps the chat shows under its name, and several of which may run at once.
 reasoning_shown: contextvars.ContextVar[bool] = contextvars.ContextVar("reasoning_shown", default=True)
+
+
+def not_the_reply() -> None:
+    """What the model wrote in the call just answered stands beside a call of a tool: it is no part of the reply."""
+    turn = current_turn.get()
+    if turn is not None and reasoning_shown.get():
+        turn.words = ""
 
 
 def run_of() -> dict | None:

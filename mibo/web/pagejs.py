@@ -378,8 +378,10 @@ HOLD_JS = r"""function() {
   for (const old of doc.querySelectorAll('[data-pa-ring]')) old.remove();
   const d = doc.createElement('div');
   d.dataset.paRing = '';
-  d.style.cssText = 'position:fixed;box-sizing:border-box;border:3px solid #1f1f22;border-radius:10px;' +
-    'box-shadow:0 0 0 3px #fff,0 0 0 6px rgba(31,31,34,.25);pointer-events:none;z-index:2147483647;';
+  // The app's colour for the person's turn (tokens.css --pa-turn), between white and ink: seen on any page.
+  d.style.cssText = 'position:fixed;box-sizing:border-box;border:3.5px solid #bd7b15;' +
+    'box-shadow:0 0 0 1.5px #1a1a1c,inset 0 0 0 3px #fff;pointer-events:none;z-index:2147483647;';
+  d.style.borderRadius = `calc(${getComputedStyle(e).borderTopLeftRadius.split(' ')[0]} + 5px)`;
   doc.documentElement.appendChild(d);
   const follow = () => {
     if (!d.isConnected) return;

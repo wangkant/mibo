@@ -1,6 +1,7 @@
-"""The pet suite: the figure on the desktop with the runner's own pointer and keys. Its dial with all eight buttons
+"""The pet suite: the figure on the desktop with the runner's own pointer and keys. Its dial with all six buttons
 whole at rest and under the pointer, each button's effect, a click and a second click on the figure, a drag, tucked
-at the screen's side, a find's card, the line over its head while it works, its menu, and “Quit” from that menu.
+at the screen's side, a find's card under its feet on the taskbar and higher up, the line under its feet while it
+works and the question that waits, its menu, and “Quit” from that menu.
 
     python tools/sandbox/pet.py --out <folder>
 
@@ -32,10 +33,12 @@ STUB = """(() => {
     const answer = (v) => Promise.resolve(new Response(JSON.stringify(v)));
     if (u.startsWith('/api/compose/capture')) return answer({ picture: '__PIXEL__' });
     if (u.startsWith('/api/compose/recent')) return answer({ pages: [] });
-    if (u.startsWith('/api/feed/next') && window.__item) { window.__given++; return answer({ item: window.__given === 1 ? window.__item : null }); }
+    // Never the service's own: the runner reaches the sources, and a real find would come in the middle of a check.
+    if (u.startsWith('/api/feed/next')) { window.__given++; return answer({ item: window.__given === 1 ? window.__item : null }); }
     if (u.startsWith('/api/feed/react') || u.startsWith('/api/feed/end')) return answer({ ok: true });
     if (u.startsWith('/api/chat/stop')) { window.__stopped = JSON.parse(opts.body); window.__busy = false; return answer({ ok: true }); }
-    if (u.startsWith('/api/chat/doing') && window.__busy) return answer({ busy: true, doing: { tool: 'search', what: '桌面宠物 设计' }, last: 0 });
+    if (u.startsWith('/api/chat/doing') && window.__busy) return answer(window.__asked ? { busy: true, asked: true, last: 0 }
+      : { busy: true, doing: { tool: 'search', what: '桌面宠物 设计' }, last: 0 });
     return real(url, opts);
   };
   return true;
@@ -213,16 +216,23 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     # It walks and blinks by itself: held still so a press lands where it was aimed.
     pet_js("clearTimeout(idleTimer); clearTimeout(blinkTimer); true")
     pet_js(STUB)
+    pet_js("for (const t of ['pointerdown', 'click']) document.addEventListener(t, (e) => (window.__pressed = window.__pressed || [])"
+           ".push([t, e.target.className?.baseVal ?? e.target.className]), true); true")
     suite.log("pet window", desk.rect(hwnd), "scale", app._pet_scale, "work area", (left, top, right, bottom))
 
     # ---- the dial
     def open_dial():
-        desk.glide((left + 80, top + 80), 100)
-        time.sleep(0.6)
-        # A pointer that arrives while it plays a scene (a wave) gets no dial until it leaves and comes again.
-        wait_for(lambda: pet_js("watching()"), 10)
-        desk.glide(body_point(), 250)
-        return wait_for(lambda: pet_js("quick.classList.contains('on')"), 3)
+        # A pointer that arrives while it plays a scene (a wave, which the pointer's own move may start) gets no dial
+        # until it leaves and comes again.
+        for _ in range(2):
+            desk.glide((left + 80, top + 80), 100)
+            time.sleep(0.6)
+            wait_for(lambda: pet_js("watching()"), 10)
+            desk.glide(body_point(), 250)
+            out = wait_for(lambda: pet_js("quick.classList.contains('on')"), 3)
+            if out[0]:
+                break
+        return out
 
     pet_js("window.__ev = []; for (const t of ['pointerenter', 'pointerleave']) pet.addEventListener(t, () => __ev.length < 30"
            " && __ev.push([t, watching(), scene && scene.name || '', press, pose, hovering]), true); true")
@@ -255,13 +265,17 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
                 break
             open_dial()
         desk.glide(middle(f".quick-{name}"), 150)
+        pet_js("window.__pressed = []; true")
         desk.click(middle(f".quick-{name}"))
+        time.sleep(0.2)
+        suite.log("  pressed", name, pet_js("[__pressed, quick.className, card.open, lift]"))
 
     def shown_main() -> bool:
         return bool(app._attached and app._shown())
 
     press("chat")
-    suite.check("dial", "聊天 brings the compact chat", wait_for(out_now, 4)[0])
+    suite.check("dial", "聊天 brings the compact chat", wait_for(out_now, 4)[0],
+                pet_js("[pose, scene && scene.name || '', opening, card.open, quick.className]"))
     chat_js("pywebview.api.away()")
     wait_for(away_now, 2)
     press("find")
@@ -269,6 +283,8 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     suite.check("dial", "推荐一条 asks for a find now",
                 any("/api/feed/next" in u and "now=true" in u for u in pet_js("window.__calls")))
     pet_js("card.close('seen'); true")
+    wait_for(lambda: not pet_js("card.open") and not pet_js("lift"), 3)
+    time.sleep(1.0)
     press("quiet")
     suite.check("dial", "勿扰 turns do-not-disturb on", wait_for(lambda: pet_js("petSnoozed()"), 3)[0])
     press("quiet")
@@ -281,6 +297,11 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     wait_for(away_now, 2)
     press("browser")
     suite.check("dial", "打开浏览器 brings the app window", wait_for(shown_main, 8)[0])
+    time.sleep(2.0)
+    suite.shot("over-the-window")
+    stands, room = desk.rect(app._main_hwnd), desk.work_area()
+    suite.check("dial", "the app window, grown for the browser as it came up, is whole on the screen",
+                stands[0] >= room[0] and stands[1] >= room[1] and stands[2] <= room[2] and stands[3] <= room[3], [stands, room])
     home_again()
     press("settings")
     v, _ = wait_for(shown_main, 8)
@@ -295,7 +316,9 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     suite.check("click", "one click brings the compact chat out", v, took)
     s = compact()
     suite.check("click", "the compact chat is in front", bool(s and s["front"]), s)
-    focus = chat_js("[document.hasFocus(), document.activeElement && document.activeElement.className]")
+    reach = "[document.hasFocus(), document.activeElement && document.activeElement.className]"
+    focus, _ = wait_for(lambda: (f := chat_js(reach)) and "chat-input" in (f[1] or "") and f, 3)
+    focus = focus or chat_js(reach)
     suite.check("click", "its box takes the keyboard", bool(focus and focus[0] and "chat-input" in (focus[1] or "")), focus)
     suite.shot("compact-chat")
     count = "document.querySelectorAll('.chat-main [data-seq]').length"
@@ -381,15 +404,22 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     suite.check("card", "a find waits while the compact chat is out", not pet_js("card.open"))
     chat_js("pywebview.api.away()")
     wait_for(away_now, 2)
-    pet_js("petLook(); true")
-    v, took = wait_for(lambda: pet_js("card.open && card.kind !== 'said' && card.kind !== 'panel'"), 5)
-    suite.check("card", "it comes once the chat is put away", v, took)
+    pet_js("petBring(); true")
+    v, took = wait_for(lambda: pet_js("card.kind") == "find", 5)
+    suite.check("card", "asked for once the chat is put away, it comes", v, took)
     if v:
+        # Out of the card, or its own tip lies over a corner of it.
+        desk.glide((left + 80, top + 80), 120)
         time.sleep(1.2)
         parts = {s: whole(s) for s in (".card-why", ".card-like", ".card-nope", ".card-next")}
         suite.check("card", "its reason, like, not interested and another are whole and take the pointer",
                     all(p["inside"] and p["reached"] for p in parts.values()), parts)
         suite.shot("card")
+        held = [desk.under(*css_to_screen(x, y)) == hwnd for x, y in pet_js(
+            "(() => { const r = cardBox.getBoundingClientRect(); return [[r.left + 16, r.top + 8], [r.right - 16, r.bottom - 8]]; })()")]
+        stands = pet_js("[raised(), lift, fall, Math.round(cardBox.getBoundingClientRect().top - pet.getBoundingClientRect().top - rig.soles)]")
+        suite.check("card", "the figure stands on the card, which takes the pointer", all(held) and abs(stands[3]) <= 1
+                    and stands[0] == stands[1], {"held": held, "stands": stands})
         desk.click(middle(".card-nope"))
         suite.check("card", "不感兴趣 asks what about it",
                     wait_for(lambda: pet_js("Boolean(cardBox.querySelector('.card-reasons, .card-ask, .card-undo'))"), 3)[0],
@@ -403,9 +433,62 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
         suite.check("card", "the no can be taken back, and its undo takes the pointer",
                     bool(v and undo["reached"]), undo or pet_js("cardBox.textContent.slice(0, 80)"))
         pet_js("card.close('seen'); true")
+
+    # The same find with the figure high on the screen, then on the taskbar: its feet stay, or it rises; and its
+    # window is back where it was once the card is gone.
+    def soles():
+        return css_to_screen(0, pet_js("pet.getBoundingClientRect().top + rig.soles"))[1]
+
+    for name, up in (("high", 330), ("taskbar", 0)):
+        reset()
+
+        def lay(up=up):
+            app._pet.native.Top = bottom - app._pet.native.Height - up
+            app._ground = (app._pet.native.Left, app._pet.native.Bottom)
+        app._on_pet(lay)
+        time.sleep(0.6)
+        was, feet = desk.rect(hwnd), soles()
+        pet_js(f"told.clear(); window.__item = {json.dumps(FIND, ensure_ascii=False)}; window.__given = 0; petBring(); true")
+        wait_for(lambda: pet_js("card.kind") == "find", 5)
+        time.sleep(1.0)
+        rise = feet - soles()
+        suite.check("card", "high on the screen its feet stay where they are" if up else "on the taskbar the figure rises onto it",
+                    abs(rise) <= 2 if up else rise > 100, {"rise": rise, "window": desk.rect(hwnd), "before": was})
+        suite.shot(f"card-{name}")
+        pet_js("card.close('seen'); true")
+        wait_for(lambda: not pet_js("card.open"), 3)
+        time.sleep(0.4)
+        suite.check("card", f"its window is as it was once the card is gone ({name})", desk.rect(hwnd) == was,
+                    {"before": was, "after": desk.rect(hwnd)})
+    # Turned off with a card out: the card goes, one asked for from the tray is whole in the corner, and turned on again
+    # the figure stands where it was.
+    from mibo.window import petoff
+    reset()
+    was = desk.rect(hwnd)
+    again = f"told.clear(); window.__item = {json.dumps(FIND, ensure_ascii=False)}; window.__given = 0; petBring(); true"
+    pet_js(again)
+    wait_for(lambda: pet_js("card.kind") == "find", 5)
+    time.sleep(0.8)
+    petoff.turn(app, False)
+    gone, _ = wait_for(lambda: not pet_js("card.open"), 4)
+    time.sleep(0.8)
+    suite.shot("off")
+    suite.check("off", "turned off with a card out, the card goes", gone)
+    pet_js(again)
+    wait_for(lambda: pet_js("card.kind") == "find", 5)
+    time.sleep(1.0)
+    suite.shot("off-card")
+    parts = {s: whole(s) for s in (".card-why", ".card-like", ".card-nope", ".card-next")}
+    suite.check("off", "one asked for from the tray is whole in the corner", all(p["inside"] and p["reached"] for p in parts.values()), parts)
+    pet_js("card.close('seen'); true")
+    wait_for(lambda: not pet_js("card.open"), 3)
+    petoff.turn(app, True)
+    time.sleep(1.2)
+    suite.shot("on-again")
+    suite.check("off", "turned on again it stands where it was", desk.rect(hwnd) == was, {"before": was, "after": desk.rect(hwnd)})
     pet_js("window.__item = null; true")
 
-    # ---- the line over its head while a turn works (petline.js: drawn again only when the step changes)
+    # ---- the line under its feet while a turn works (petline.js: drawn again only when the step changes)
     reset()
     pet_js("""(() => { window.__busy = true; window.__asks = 0; const chat = window.pywebview.api.chat;
       window.pywebview.api.chat = (how, p) => { if (how === 'show') { __asks++; return Promise.resolve(); } return chat(how, p); };
@@ -440,7 +523,37 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
                                                  ".getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })())?.className]"),
                       desk.under(*at) == hwnd)
     suite.check("line", "停止, pointed at and pressed, stops the turn", stops == 3, f"{stops}/3")
+    # At work, its dial comes to a pointer that rests on it, over the line; and it is dragged with the line under it.
+    pet_js("window.__busy = true; petActivity('searching'); true")
+    wait_for(lambda: pet_js("document.querySelector('.pet-line').classList.contains('on')"), 4)
+    time.sleep(1.0)
+    desk.glide((left + 80, top + 80), 120)
+    time.sleep(0.6)
+    desk.glide(body_point(), 250)
+    v, _ = wait_for(lambda: pet_js("quick.classList.contains('on')"), 4)
+    time.sleep(0.4)
+    suite.shot("line-dial")
+    rest = {n: whole(f".quick-{n}") for n in NAMES}
+    suite.check("line", "its dial comes while it works, whole over the line", v and all(p["inside"] and p["reached"] for p in rest.values()), rest)
+    was, a = desk.rect(hwnd), body_point()
+    desk.drag(a, (a[0] - 200, a[1] - 80))
+    time.sleep(1.0)
+    now = desk.rect(hwnd)
+    suite.shot("line-dragged")
+    suite.check("line", "dragged with the line under it, both follow the hand", abs(now[0] - was[0] + 200) < 30 and abs(now[1] - was[1] + 80) < 30
+                and pet_js("document.querySelector('.pet-line').classList.contains('on')"), {"was": was, "now": now})
     pet_js("window.__busy = false; petActivity(''); true")
+    time.sleep(0.5)
+    reset()
+    pet_js("window.__busy = true; window.__asked = true; petActivity('thinking'); true")
+    v, _ = wait_for(lambda: pet_js("document.querySelector('.pet-line').classList.contains('asked') && lift > 0"), 4)
+    time.sleep(1.0)
+    suite.shot("asked")
+    asks = pet_js("__asks")
+    desk.click(middle(".line-open .doing"), hold=0.12)
+    time.sleep(0.4)
+    suite.check("line", "a question that waits shows, and a press on it opens the chat", v and pet_js("__asks") == asks + 1)
+    pet_js("window.__busy = window.__asked = false; petActivity(''); true")
 
     # ---- its menu, and “Quit” from it
     reset()
@@ -448,7 +561,15 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     v, _ = wait_for(lambda: bool(app._pet_strip is not None and app._pet_strip.Visible), 3)
     items = [str(i.Text) for i in app._pet_strip.Items] if app._pet_strip is not None else []
     suite.check("menu", "a right click opens its menu with 退出 last", v and items and items[-1] == "退出", items)
+    time.sleep(0.5)
     suite.shot("menu")
+    people = next(i for i in app._pet_strip.Items if getattr(i, "HasDropDownItems", False))
+    desk.glide((app._pet_strip.Left + people.Bounds.X + people.Bounds.Width // 2,
+                app._pet_strip.Top + people.Bounds.Y + people.Bounds.Height // 2), 200)
+    v, _ = wait_for(lambda: bool(people.DropDown.Visible), 3)
+    suite.check("menu", "each character has its face in the submenu", v and all(i.Image is not None for i in people.DropDownItems))
+    time.sleep(0.6)
+    suite.shot("menu-characters")
     strip = app._pet_strip
     last = [i for i in strip.Items if i.GetType().Name == "ToolStripMenuItem"][-1]
     desk.click((strip.Left + last.Bounds.X + last.Bounds.Width // 2, strip.Top + last.Bounds.Y + last.Bounds.Height // 2))
@@ -473,8 +594,7 @@ def main() -> int:
 
     # A home set up before, where what it found is kept for the person (welcome.settle_keeping).
     desktop = home / "runtime" / "desktop"
-    desktop.mkdir(parents=True)
-    save_app_settings(desktop, toured=True)
+    save_app_settings(desktop, toured=True, pet_shown=True)
     ended: dict = {}
     code = Window(suite, home).run(lambda w: walk(w, suite, Desk(), ended))
     took = round(time.time() - ended["at"], 1) if "at" in ended else None

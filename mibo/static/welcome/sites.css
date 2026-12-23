@@ -1,130 +1,193 @@
-/* Settings › Connections: the sites signed in to in Mibo's browser (sites.js). The places-* rules come
-   first: the root, rows and pills, and what the section's buttons, switches and panel add to controls.css. */
-.places-root {
-  container-type: inline-size;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  line-height: var(--pa-lh);
-}
-.places-root *,
-.places-root *::before,
-.places-root *::after {
-  box-sizing: border-box;
-}
-.places-root p,
-.places-root h1,
-.places-root h2,
-.places-root h3,
-.places-root ol {
-  margin: 0;
-}
+/* Settings › Connections: the sites signed in to in Mibo's browser (sites.js), on setup.css's surface and rows; and the
+   dialogs a site and Sign in to a site open, in the shared dialog's look (controls.css). */
 .places-icon {
   flex: none;
   width: 16px;
   height: 16px;
   stroke-width: 1.9;
 }
-.places-services {
-  display: flex;
-  flex-direction: column;
+.places-btn {
+  flex: none;
 }
-.places-service {
+
+/* ---- The sites, a row each: the whole row opens the site's own choices. */
+.setup-stage.sites {
+  padding: 5px 21px;
+}
+.sites-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
+  gap: var(--pa-s6);
 }
-.places-service + .places-service {
+.sites-row + .sites-row,
+.sites-wait:not([hidden]) ~ .sites-list > .sites-row:first-child {
   border-top: 1px solid var(--pa-line);
 }
-.places-service-main {
+.sites-row-main {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 4px 0 4px -12px;
-  padding: 10px 12px;
+  padding: 11px 0;
   border: 0;
   border-radius: var(--pa-r-sm);
   background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  text-align: start;
 }
-.places-service-main:hover {
+/* The fill under the pointer reaches past the words on both sides, as a fold's does. */
+.sites-row::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14px;
+  border-radius: var(--pa-r-md);
+}
+.sites-list {
+  isolation: isolate;
+}
+.sites-row:has(> .sites-row-main:hover)::before {
   background: var(--pa-hover);
 }
-.places-service-words {
+.sites-row-words {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
-.places-service-name {
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-}
-.places-service-line {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+.sites-row-words > .setup-option-text {
+  max-width: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.places-service > .places-btn {
-  min-width: 64px;
+.sites-row-go {
+  margin: 0 -5px 0 -4px;
+  color: var(--pa-muted);
 }
-.places-mark {
+.sites-mark {
   flex: none;
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-n100);
-  color: var(--pa-n600);
+  overflow: hidden;
+  border-radius: var(--pa-r-row);
+  background: var(--pa-pale);
+  color: var(--pa-muted);
+  font: 600 14px / 1 var(--pa-font-display);
 }
-.places-mark-text {
-  font: 750 13px/1 var(--pa-font-display);
-  letter-spacing: 0.02em;
+.sites-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
-.places-pill {
-  flex: none;
-  display: inline-flex;
+/* A sign-in that waits in the browser, or what can be asked once the first one is done. */
+.sites-wait {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--pa-r-pill);
-  background: var(--pa-n100);
-  color: var(--pa-n600);
-  font-size: var(--pa-fs-xs);
-  font-weight: var(--pa-fw-label);
-  white-space: nowrap;
+  gap: var(--pa-s3);
+  padding: 13px 0;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
-.places-pill::before {
-  content: "";
-  width: 6px;
-  height: 6px;
+.sites-wait-turn {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--pa-accent);
+  border-right-color: transparent;
   border-radius: 50%;
-  background: currentColor;
-  opacity: 0.7;
+  animation: pa-spin 0.7s linear infinite;
 }
-.places-service[data-state="on"] .places-pill {
-  background: var(--pa-ok-soft);
-  color: var(--pa-green600);
+.places-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: var(--pa-s6);
+  padding: 12px 14px;
+  border-radius: var(--pa-r-md);
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
-.places-service[data-state="on"] .places-pill::before {
-  opacity: 1;
+.places-alert-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--pa-error);
+  color: var(--pa-on-accent);
+  font: 700 11px / 16px var(--pa-font);
+  text-align: center;
 }
+
+/* ---- The well-known sites, and any other address under them: the surface with no site yet, and the dialog. */
+.sites-empty {
+  display: grid;
+  gap: 14px;
+  padding: var(--pa-s4) 0;
+}
+.sites-empty > .setup-card-title + .setup-option-text {
+  margin-top: -14px;
+}
+.sites-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--pa-s2);
+}
+.sites-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pa-s2);
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px var(--pa-s2);
+  border-radius: var(--pa-r-md);
+  color: var(--pa-ink);
+  line-height: 18px;
+}
+.sites-pick .sites-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: none;
+}
+.sites-pick-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.sites-add {
+  display: flex;
+  gap: 10px;
+}
+.sites-add .places-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+.sites-add > .places-btn {
+  height: 44px;
+  border-radius: var(--pa-r-row);
+}
+.sites-add > .places-btn-primary {
+  padding: 0 var(--pa-s6);
+}
+.sites-label {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+
+/* ---- The dialogs. */
 .places-sheet {
-  width: min(560px, calc(100vw - 32px));
-  max-height: min(720px, calc(100vh - 48px));
+  width: min(560px, 100vw - 32px);
+  max-height: calc(100vh - 32px);
   padding: 0;
   overflow: hidden;
+  color: var(--pa-text);
 }
 .places-sheet[open] {
   display: flex;
@@ -133,267 +196,99 @@
 .places-sheet-head {
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
-  padding: var(--pa-s5) var(--pa-s5) var(--pa-s3);
+  gap: 14px;
+  padding: var(--pa-s6) var(--pa-s6) 14px;
 }
-.places-sheet-title {
+.places-sheet-words {
   flex: 1;
   min-width: 0;
-  color: var(--pa-ink);
-  font: 650 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
+}
+.places-sheet-words .sites-state {
+  margin-right: var(--pa-s2);
 }
 .places-sheet-close {
+  align-self: flex-start;
   width: 32px;
   height: 32px;
+  margin: -2px -6px 0 0;
   border-radius: var(--pa-r-sm);
 }
 .places-sheet-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s4);
-  padding: var(--pa-s5);
+  padding: 0 var(--pa-s6);
+}
+.sites-picker .places-sheet-body {
+  display: grid;
+  gap: var(--pa-s3);
 }
 .places-sheet-foot {
   display: flex;
   align-items: center;
   gap: var(--pa-s2);
-  padding: var(--pa-s3) var(--pa-s5);
-  border-top: 1px solid var(--pa-line);
+  padding: 14px var(--pa-s6) 18px;
 }
 .places-gap {
   flex: 1;
 }
-.places-btn {
-  flex: none;
-}
-/* At a line's end or start, a text button's words stand on the line's edge (setup.css). */
-:is(.sites-head, .sites-choice, .places-service, .places-sheet-foot) > .places-btn-secondary:last-child {
-  margin-right: -12px;
-}
-:is(.places-actions, .places-sheet-foot) > .places-btn-secondary:first-child {
-  margin-left: -12px;
-}
-.places-btn-sm .places-icon {
-  width: 14px;
-  height: 14px;
-}
-.places-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 14px;
-  border-radius: var(--pa-r-md);
-  color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
-}
-.places-alert-mark {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin-top: 1px;
-  border-radius: 50%;
-  background: var(--pa-error);
-  color: var(--pa-on-accent);
-  font: 700 11px/17px var(--pa-font);
-  text-align: center;
-}
-.places-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pa-s2);
-}
-@container (max-width: 440px) {
-  .places-service .places-pill {
-    display: none;
-  }
-  .places-service-main {
-    gap: 12px;
-  }
-}
-.sites {
-  display: grid;
-  gap: var(--pa-s3);
-}
-.sites-head,
-.sites-kept-head {
-  display: grid;
-  gap: 4px;
-}
-.sites-title {
-  color: var(--pa-ink);
-  font: 600 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
-}
-.sites-about,
-.sites-faint {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.sites-faint {
-  color: var(--pa-faint);
-}
-
-/* A site's own icon, as the browser kept it, on the plain grey tile; else its first letter. */
-.sites-mark {
-  overflow: hidden;
-}
-.sites-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-}
-.sites-row[data-state="off"] .places-pill {
-  background: var(--pa-n50);
-  color: var(--pa-faint);
-}
-
-.sites-add {
-  display: flex;
-  gap: var(--pa-s2);
-}
-.sites-add .places-input {
-  flex: 1;
-  min-width: 0;
-}
-
-/* A group of its own, as Settings' other groups are set apart (controls.css). */
-.sites-kept {
-  display: grid;
-  gap: var(--pa-s3);
-  margin-top: var(--pa-s3);
-  padding-top: var(--pa-s6);
-  border-top: 1px solid var(--pa-line);
-}
-.sites-kept-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pa-s2);
-}
-
-/* One site's panel: its state, then the choices, each a line of words and a switch. */
-.sites-sheet .places-mark {
-  width: 32px;
-  height: 32px;
-}
-.sites-sheet-body {
-  display: grid;
-  gap: var(--pa-s4);
-}
-.sites-sheet-state {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-}
-.sites-sheet-state[data-state="in"] .places-pill {
-  background: var(--pa-ok-soft);
-  color: var(--pa-green600);
-}
-/* Password saved beside the state: a plain tag, not the state's colour. */
-.sites-sheet-state .places-pill.sites-saved {
-  background: var(--pa-n50);
-  color: var(--pa-muted);
-}
-.sites-choices {
-  display: grid;
-}
-.sites-choices-title {
-  padding: 10px 0 0;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-weight: 600;
-}
-.sites-choice {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s3);
-  padding: 12px 0;
-  cursor: pointer;
-}
-.sites-choice + .sites-choice {
-  border-top: 1px solid var(--pa-line);
-}
-.sites-choice-words {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.sites-choice-name {
-  color: var(--pa-ink);
-  font-weight: var(--pa-fw-label);
-}
-.sites-choice-help {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.sites-choice-warn {
-  color: var(--pa-amber700);
-}
-/* Whether a choice is the site's own or the general switch's, with the way back to the general one. */
-.sites-choice-source {
+/* Whether a choice is the site's own or the default's, with the way back to that. */
+.setup-option-text.sites-choice-source {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--pa-s2);
-  color: var(--pa-faint);
+  gap: 0 var(--pa-s3);
+}
+.places-sheet .setup-options + .sites-label {
+  margin-top: var(--pa-s4);
 }
 
-/* The head: the title and its line, with Sign in to a site beside them. */
-.sites-head {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--pa-s3);
+@container setup (max-width: 560px) {
+  .setup-stage.sites {
+    padding: 4px 15px;
+  }
+  .sites-row {
+    gap: var(--pa-s3);
+  }
+  /* A site's state is a line under when it was last used. */
+  .sites-row-main {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 2px 14px;
+  }
+  .sites-row-main > .sites-mark {
+    grid-row: 1 / 3;
+    align-self: start;
+    margin-top: 3px;
+  }
+  .sites-row-words > .setup-option-text {
+    white-space: normal;
+  }
+  .sites-row-main > .sites-state {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .sites-row-go {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
 }
-.sites-head-words {
-  display: grid;
-  gap: 4px;
+@container setup (max-width: 480px) {
+  .sites-empty .sites-pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.sites-wait {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.sites-fresh {
-  padding: 10px var(--pa-s4);
-  border-radius: var(--pa-r-md);
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-sm);
-}
-
-/* Sign in to a site: the well-known sites by their own marks, in a grid; any other address under them. */
-.sites-picker .places-sheet-body {
-  display: grid;
-  gap: var(--pa-s3);
-}
-.sites-pick-label {
-  padding: 0;
-}
-.sites-pick-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: var(--pa-s2);
-}
-.sites-pick {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: var(--pa-r-md);
-  color: var(--pa-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.sites-pick .places-mark {
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
-.sites-pick-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (max-width: 480px) {
+  .sites-picker .sites-pick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .places-sheet-head {
+    padding: var(--pa-s5) var(--pa-s5) var(--pa-s3);
+  }
+  .places-sheet-body {
+    padding: 0 var(--pa-s5);
+  }
+  .places-sheet-foot {
+    padding: var(--pa-s3) var(--pa-s5) var(--pa-s4);
+  }
 }

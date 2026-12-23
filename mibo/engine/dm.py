@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from mibo.engine import agentchats, catalog
 from mibo.engine.compaction import foldable, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
-from mibo.engine.loop import ChatLookups, stopped_reply
+from mibo.engine.loop import ChatLookups, stopped_reply, words_so_far, worked
 from mibo.engine.messages import UNTYPED_PARTS, turn_pictures
 from mibo.engine.prompt import SHRINK, history_messages
 from mibo.feed import life, today
@@ -32,9 +32,9 @@ from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing
 from mibo.shell import tool as shell_tool
 from mibo.store.library import Library
-from mibo.text import channels, i18n
+from mibo.text import channels, i18n, secretwords
 from mibo.text.channels import chat_key
-from mibo.text.textproc import TextProcessing, detect_image_mime, strip_web_desc
+from mibo.text.textproc import TextProcessing, detect_image_mime, strip_web_desc, without_unseen
 
 logger = logging.getLogger("agent")
 
@@ -104,6 +104,8 @@ def _done_so_far(lookups: ChatLookups) -> str:
 # What the one last call of a turn with work under way is told ended it.
 _CUT_OFF = "an error cut off your work on this message"
 _RAN_OUT = "the time for this message ran out while you were working"
+# What the model is told of a reply they stopped, or the page gave up on, while it was being written.
+_STOPPED_THERE = "\n\n[Note from the app, not from them] This reply was stopped here, before it was finished."
 # A turn whose answer failed after its calls is kept with what was done, so its words do not come back with the next
 # message and its calls are not asked for again: the reply row the next turns read, the app's words, not the model's.
 _UNFINISHED = ("[Note from the app, not from them] Your reply to this message could not be finished; they were told "
@@ -114,7 +116,7 @@ def _answered_from_work(lookups: ChatLookups) -> bool:
     """Whether a failed answer is made up from what the turn did (one more call, else the turn kept with it): a turn
     of the person's that made calls. A scheduled run's failure stays the excuse, which its Board runs again later
     unless the run acted (panels/schedule.py)."""
-    return bool(lookups.trace or lookups.activity) and not run_of()
+    return worked(lookups) and not run_of()
 
 
 def _step_line(step: dict) -> str:
@@ -367,6 +369,8 @@ class DirectMessages:
             lookups.doing("recall")
             # The answer failed after the turn's calls: kept with what was done, the person told it did not finish.
             unfinished = False
+            # Stopped part way through its answer: the words the page showed are the reply.
+            halfway = ""
             try:
                 try:
                     reply = await self._turn_reply(history, pkey, cue, lookups)
@@ -378,7 +382,8 @@ class DirectMessages:
                     raise
                 # Python 3.11+ counts cancels; this one is handled here.
                 getattr(stoppable, "uncancel", lambda: None)()
-                reply = self._stopped(lookups, conversation)
+                halfway = self._said_so_far(current_turn.get(), lookups)
+                reply = self._stopped(lookups, conversation, halfway)
                 if not reply:
                     said = []
                     if not run_of():
@@ -396,6 +401,10 @@ class DirectMessages:
             if spoken is None:
                 return
             reply, texts = spoken
+            if halfway:
+                # The page marks the words, and the model's copy tells it.
+                texts[-1]["stopped"] = True
+                reply += _STOPPED_THERE
 
             asked = "\n".join(said)
             # They asked for this message not to be kept: the memory tool's forget with no words (recall/memtool.py).
@@ -461,7 +470,7 @@ class DirectMessages:
         try:
             reply = await within_turn_budget(self._chat_dm(history, pkey=pkey, **cue), self.llm_timeout_s)
         except OutOfTime:
-            if not (lookups.trace or lookups.activity):
+            if not worked(lookups):
                 raise
             # Work was under way: one more call says what was done, in place of a failure line.
             reply = await asyncio.wait_for(self._answer_cut(lookups, _RAN_OUT), self.llm_timeout_s)
@@ -478,12 +487,12 @@ class DirectMessages:
             raise ValueError("the answer had no words")
         return reply
 
-    def _stopped(self, lookups: ChatLookups, conversation: str) -> str:
-        """The reply of a turn stopped by the person or as the page gave up waiting: no excuse; what was said and
-        done so far."""
+    def _stopped(self, lookups: ChatLookups, conversation: str, halfway: str) -> str:
+        """The reply of a turn stopped by the person or as the page gave up waiting: no excuse; its answer as far as
+        the page showed it (`halfway`), else what was said and done so far."""
         logger.info("[Agent] turn stopped %s (chat=%s)",
                     "as the page gave up waiting" if lookups.timed_out else "by the person", conversation)
-        return stopped_reply(lookups, self.chat_lang)
+        return halfway or stopped_reply(lookups, self.chat_lang)
 
     def _excused(self, e: Exception, lookups: ChatLookups) -> bool:
         """Whether the turn's failure `e` was told to the person in place of an answer; else the turn is kept with
@@ -621,11 +630,26 @@ class DirectMessages:
             if card:
                 said["card"] = card
 
-    def live_thinking(self, conversation: str) -> dict | None:
-        """The reasoning so far of the reply under way in `conversation` (turns.Turn.live_thinking); None with
-        none under way."""
-        turn = self._answering.get(conversation)
-        return turn.live_thinking() if turn is not None else None
+    def live_reply(self, conversation: str) -> dict | None:
+        """The reply under way in `conversation` as it is written: its reasoning (turns.Turn.live_thinking) and
+        "words"; None with none under way."""
+        turn, lookups = self._answering.get(conversation), self._page_turns.get(conversation)
+        if turn is None or lookups is None:
+            return None
+        thought = turn.live_thinking()
+        if thought["going"]:
+            thought["text"] = secretwords.without_growing(thought["text"])
+        return {**thought, "words": self._said_so_far(turn, lookups)}
+
+    def _said_so_far(self, turn: Turn, lookups: ChatLookups) -> str:
+        """The words of the reply under way that the finished one will hold too, as they are said: nothing that may
+        yet be a call, a secret or a PASS. None at all under filter rules of the person's own, which may match only once
+        the reply is whole."""
+        if not turn.words or not self.output_filter.idle():
+            return ""
+        # A mark no reader sees does not end a number that is still being written.
+        words = secretwords.without_growing(without_unseen(words_so_far(turn.words, set(lookups.schemas))))
+        return final_reply(words, self.output_filter.apply, log_ctx=f"chat={lookups.conversation}").text
 
     def turn_ran_out(self, conversation: str) -> None:
         """The page gave up waiting on the reply under way in `conversation`: once stopped, its reply says so, not

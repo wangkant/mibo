@@ -1,91 +1,165 @@
-/* Settings › Skills (setup/skills.js): the installed skills and the market, both tiles in one grid, in controls.css's controls and tokens.css's tokens,
-   light and dark alike. Grey throughout; the accent only on the one action that matters and on what is chosen. */
-
-.skm-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pa-s3);
-}
+/* Settings › Skills and connectors (setup/skills.js, setup/tools.js): what is installed as rows of the page, the market
+   as tiles, and one entry in full, in controls.css's controls and tokens.css's tokens, light and dark alike. */
 .skm-pane {
   display: flex;
   flex-direction: column;
-  gap: var(--pa-s4);
+  gap: var(--pa-s3);
 }
-.skm-row {
+.skm-pane > div:empty {
+  display: none;
+}
+.skm-row-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--pa-s2);
 }
+/* What another app keeps: its rows apart from the words over them, and the buttons from both. */
+.setup-card > .setup-help + .setup-options {
+  margin-top: var(--pa-s2);
+}
+.setup-card > .skm-row-actions {
+  margin: var(--pa-s2) 0 var(--pa-s5);
+}
+.skm-row-actions > [hidden] + .setup-button-ghost {
+  margin-left: -12px;
+}
 
-/* ---- Installed */
+/* ---- Installed and built in */
 .skm-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--pa-s2) var(--pa-s3);
+  gap: var(--pa-s1) var(--pa-s4);
+  min-height: 36px;
 }
 .skm-count {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  flex: 1;
+  white-space: nowrap;
 }
 .skm-toolbar-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--pa-s2);
-  margin-left: auto;
+  align-items: center;
+  gap: var(--pa-s1);
 }
-.skm-done {
-  color: var(--pa-text);
+.skm-pane > .setup-card {
+  margin-top: 0;
+}
+.skm-pane > .setup-section-hint {
+  margin-bottom: var(--pa-s1);
+}
+/* Under the count the rows start at once. */
+.skm-toolbar ~ .skm-list {
+  margin-top: calc(-1 * var(--pa-s2));
+}
+.skm-list + .setup-error[hidden] + .setup-options,
+.skm-list + .setup-options {
+  margin-top: calc(-1 * var(--pa-s3));
+  border-top: 1px solid var(--pa-line);
+}
+.skm-row {
+  gap: 14px;
+}
+.setup-option.skm-row {
+  align-items: center;
+}
+.setup-option.skm-row.setup-mcp-server {
+  align-items: flex-start;
+}
+.skm-row > .setup-switch {
+  margin-left: var(--pa-s2);
+}
+.setup-mcp-server > :is(.setup-switch, .setup-word-off) {
+  margin-top: 8px;
+}
+.setup-mcp-server > .setup-word-off {
+  margin-top: 4px;
+}
+.skm-from {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.skm-new {
+  color: var(--pa-accent-ink);
+}
+.skm-replaced {
+  flex: none;
+  max-width: 200px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-align: end;
+  text-wrap: balance;
+}
+/* With none installed: what to do about it. */
+.setup-page .skm-none > p {
+  max-width: 460px;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-lg);
+  line-height: 24px;
+  text-wrap: pretty;
+}
+.skm-none {
+  padding: var(--pa-s8) 0;
+}
+.skm-none > .setup-acts {
+  margin-top: var(--pa-s4);
+}
+/* A connector's state beside its name, and what it runs or where it is. */
+.skm-state {
+  margin-left: var(--pa-s3);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.skm-state-connected {
+  color: var(--pa-green600);
+}
+:is(.skm-state-waiting, .skm-state-signin) {
+  color: var(--pa-amber700);
+}
+.skm-state-failed {
+  color: var(--pa-error);
+}
+.skm-runs {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.setup-mcp-server > .setup-option-words > .setup-acts {
+  margin-top: 6px;
 }
 .skm-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px var(--pa-s2);
-  margin-top: 2px;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
+  line-height: 18px;
 }
 .skm-meta > span + span:not(.skm-badge)::before {
   content: "·";
   margin-right: var(--pa-s2);
-}
-.skm-meta .setup-button-link {
-  font-size: var(--pa-fs-xs);
 }
 .skm-path {
   overflow-wrap: anywhere;
 }
 .skm-clamp {
   display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  overflow: hidden;
 }
-.skm-check {
+.setup-option > .skm-check {
   margin: 2px 0 0;
-}
-/* ---- Built in: a heading over each group's tiles */
-.skm-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s5);
-}
-.skm-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s3);
-}
-.skm-group-title {
-  margin: 0;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  font-weight: 600;
-}
-.skm-add .setup-fold-body {
-  gap: var(--pa-s3);
 }
 
 /* ---- Small plain labels, only where they change a decision */
@@ -113,11 +187,11 @@
   color: var(--pa-accent-ink);
 }
 
-/* ---- Market: search, categories, sort */
+/* ---- Market: search, categories, order */
 .skm-controls {
   display: flex;
   flex-direction: column;
-  gap: var(--pa-s3);
+  gap: 14px;
 }
 .skm-search {
   position: relative;
@@ -126,19 +200,19 @@
 .skm-search-icon {
   position: absolute;
   top: 50%;
-  left: 12px;
-  width: 16px;
-  height: 16px;
+  left: 14px;
+  width: 17px;
+  height: 17px;
   transform: translateY(-50%);
   fill: none;
-  stroke: var(--pa-faint);
+  stroke: var(--pa-muted);
   stroke-width: 1.8;
   stroke-linecap: round;
   pointer-events: none;
 }
 .skm-search .skm-search-input {
-  width: 100%;
-  padding-left: 36px;
+  height: 44px;
+  padding-left: 41px;
 }
 .skm-search-input::-webkit-search-cancel-button {
   cursor: pointer;
@@ -164,12 +238,9 @@
   height: 30px;
   padding: 0 12px;
   border-radius: var(--pa-r-pill);
-  color: var(--pa-muted);
-  font: inherit;
+  color: var(--pa-text);
   font-size: var(--pa-fs-sm);
-  font-weight: 500;
   white-space: nowrap;
-  cursor: pointer;
 }
 /* A category's places: a lighter row under the categories. */
 .skm-chips-inner .skm-chip {
@@ -179,64 +250,32 @@
 .skm-chips-inner .skm-chip:not(:hover, [aria-pressed="true"]) {
   background: none;
 }
-.setup-select.skm-sort {
-  flex: none;
-  width: auto;
-  height: 30px;
-  font-size: var(--pa-fs-sm);
-}
 .skm-status {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
 .skm-status-offline {
   color: var(--pa-amber700);
 }
 
-/* ---- Market: the cards */
+/* ---- Market: the tiles */
 .skm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--pa-s3);
 }
 .skm-card {
   display: flex;
   flex-direction: column;
-  gap: var(--pa-s3);
+  gap: 10px;
   min-width: 0;
-  padding: var(--pa-s4);
+  min-height: 148px;
+  padding: 15px;
   border-radius: var(--pa-r-lg);
   cursor: pointer;
 }
-/* An installed tile opens nothing: its own switch and buttons are the controls. */
-.skm-card-static {
-  position: relative;
-  cursor: default;
-}
-.skm-card-static .skm-card-names {
-  padding-right: 20px;
-}
-/* Remove sits alone in the corner, quiet until the tile is looked at. */
-.skm-card-static > .setup-word-off {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  opacity: 0.4;
-}
-.skm-card-static:hover > .setup-word-off,
-.skm-card-static > .setup-word-off:focus-visible {
-  opacity: 1;
-}
-.setup-section-skills .setup-section-hint {
-  max-width: 640px;
-}
-.skm-card-off .skm-mark,
-.skm-card-off .skm-card-title,
-.skm-card-off .skm-card-about {
-  opacity: 0.6;
-}
 .skm-card-loading {
-  height: 128px;
   cursor: default;
   background: linear-gradient(90deg, var(--pa-sunken), var(--pa-surface), var(--pa-sunken));
   background-size: 200% 100%;
@@ -249,62 +288,53 @@
 }
 .skm-card-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--pa-s3);
   min-width: 0;
+}
+/* On the tile's own fill the mark stands on the page's bright one. */
+.skm-card .skm-mark {
+  background: var(--pa-surface);
 }
 .skm-card-names {
   flex: 1;
   min-width: 0;
 }
 .skm-card-title {
-  margin: 0;
   overflow: hidden;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.skm-card-title {
-  display: block;
-  cursor: inherit;
-}
-.skm-card-by {
-  min-height: 1.3em;
+.skm-card-by,
+.skm-card-pack {
   overflow: hidden;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .skm-card-about {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  min-height: 2.8em;
   overflow: hidden;
   overflow-wrap: anywhere;
-  color: var(--pa-muted);
+  color: var(--pa-text);
   font-size: var(--pa-fs-sm);
-  line-height: 1.4;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .skm-card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--pa-s2);
-  margin-top: auto;
   min-height: 30px;
-}
-/* A skill found by a search names the package it is in, under what it does. */
-.skm-card-pack {
-  overflow: hidden;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: auto 0 -5px;
 }
 /* A package's worst scan reads a shade stronger when the scan noted anything. */
 .skm-risk-badge-low,
@@ -316,35 +346,23 @@
   display: flex;
   flex-direction: column;
   gap: var(--pa-s3);
+  margin-top: var(--pa-s4);
 }
 /* What of a package was not installed: one skill and its reason a line. */
 .skm-failed {
   white-space: pre-line;
 }
-/* An installed tile's foot: where it came from, then the switch. */
-.skm-tag {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  line-height: 18px;
-  text-overflow: ellipsis;
-}
-/* A built-in tile has no origin: its switch stays at the end. */
-.skm-card-foot .setup-switch {
-  flex: none;
-  margin: 0 0 0 auto;
-}
 .skm-pop {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: var(--pa-faint);
+  gap: 5px;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   font-variant-numeric: tabular-nums;
 }
 .skm-pop-icon {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -354,15 +372,14 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  color: var(--pa-muted);
+  gap: 5px;
+  color: var(--pa-green600);
   font-size: var(--pa-fs-sm);
-  font-weight: 500;
 }
 .skm-installed-icon {
-  width: 15px;
-  height: 15px;
-  stroke-width: 2;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
 }
 .skm-empty {
   grid-column: 1 / -1;
@@ -370,61 +387,49 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--pa-s2);
-  margin: 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
 }
 
-/* The publisher's own picture, or a plain mark in its place. */
+/* The publisher's own picture, or the first letter of the name, or a connector's plug. */
 .skm-mark {
   display: grid;
   flex: none;
   place-items: center;
   overflow: hidden;
+  color: var(--pa-muted);
+  font: 600 14px / 1 var(--pa-font-display);
 }
 .skm-mark-sm {
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: var(--pa-r-row);
 }
 .skm-mark-lg {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--pa-r-lg);
+  font-size: 22px;
 }
 .skm-mark img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-/* The monogram: one of four tints of the page's own colours. */
-.skm-mono {
-  --tint: var(--pa-accent);
-  background: color-mix(in srgb, var(--tint) 12%, var(--pa-surface));
-  color: var(--tint);
-  font-size: var(--pa-fs-md);
-  font-weight: 600;
-}
-.skm-mono[data-tint="1"] {
-  --tint: var(--pa-amber700);
-}
-.skm-mono[data-tint="2"] {
-  --tint: var(--pa-green600);
-}
-.skm-mono[data-tint="3"] {
-  --tint: var(--pa-muted);
-}
 .skm-mark-icon {
-  width: 55%;
-  height: 55%;
+  width: 50%;
+  height: 50%;
   fill: none;
-  stroke: var(--pa-faint);
-  stroke-width: 1.6;
+  stroke: currentColor;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* ---- Market: one entry */
+/* ---- One entry, under its own name in the page's place */
+.setup-section-abilities:has(> :not([hidden]) .skm-detail:not([hidden])) > :is(.setup-section-head, .setup-tabs-line) {
+  display: none;
+}
 .skm-detail {
   display: flex;
   flex-direction: column;
@@ -435,16 +440,13 @@
   align-items: center;
   align-self: flex-start;
   gap: 4px;
-  height: 30px;
+  height: 32px;
   margin-left: -6px;
   padding: 0 10px 0 6px;
   border: 0;
   border-radius: var(--pa-r-sm);
   background: transparent;
   color: var(--pa-muted);
-  font: inherit;
-  font-size: var(--pa-fs-sm);
-  cursor: pointer;
 }
 .skm-back:hover {
   background: var(--pa-hover);
@@ -458,7 +460,7 @@
 .skm-detail-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--pa-s3) var(--pa-s4);
 }
 .skm-detail-names {
@@ -467,16 +469,16 @@
 }
 .skm-detail-title {
   color: var(--pa-ink);
-  font: 600 var(--pa-fs-xl) / var(--pa-lh-tight) var(--pa-font-display);
+  font: 600 var(--pa-fs-page) / 36px var(--pa-font-display);
   overflow-wrap: anywhere;
 }
 .skm-detail-by {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px var(--pa-s2);
-  margin-top: 4px;
-  color: var(--pa-faint);
+  gap: 0 var(--pa-s2);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
 .skm-detail-by > span + span::before {
   content: "·";
@@ -485,6 +487,7 @@
 .skm-detail-act {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--pa-s2);
 }
 .skm-view-only {
@@ -495,60 +498,74 @@
   border-radius: var(--pa-r-sm);
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  font-weight: 500;
 }
 .skm-detail-lead {
   display: flex;
   flex-direction: column;
   gap: var(--pa-s2);
+  max-width: 620px;
 }
 .skm-detail-about {
   color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  line-height: var(--pa-lh-loose);
+  font-size: var(--pa-fs-lg);
+  line-height: 24px;
 }
 .skm-own {
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
-  line-height: 1.5;
+  line-height: 20px;
 }
 .skm-own-label {
   margin-right: var(--pa-s2);
-  color: var(--pa-faint);
 }
 .skm-reason {
-  padding: 10px 12px;
-  border-radius: var(--pa-r-sm);
+  padding: 11px 13px;
+  border-radius: var(--pa-r-md);
   font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
+/* The facts: a name at the left of each, a hairline between two. */
 .skm-facts {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--pa-s3) var(--pa-s5);
-  margin: 0;
-  padding: var(--pa-s4) var(--pa-s5);
-  border-radius: var(--pa-r-lg);
-  font-size: var(--pa-fs-sm);
+  grid-template-columns: minmax(128px, max-content) minmax(0, 1fr);
+  line-height: 22px;
+}
+.setup-page .skm-facts {
+  margin-top: var(--pa-s2);
+}
+.skm-facts > * {
+  padding: var(--pa-s3) 0;
+  border-top: 1px solid var(--pa-line);
+}
+.skm-facts > :is(dt:first-child, dt:first-child + dd) {
+  border-top: 0;
 }
 .skm-facts dt {
-  color: var(--pa-faint);
+  padding-right: var(--pa-s6);
+  color: var(--pa-muted);
 }
 .skm-facts dd {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  margin: 0;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   overflow-wrap: anywhere;
+}
+.skm-facts .setup-command {
+  margin-top: 0;
+}
+.skm-facts .setup-segments {
+  align-self: flex-start;
 }
 .skm-inline {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px var(--pa-s3);
+  align-items: center;
+  gap: 2px var(--pa-s5);
 }
 .skm-moved {
-  color: var(--pa-faint);
+  color: var(--pa-muted);
 }
 .skm-moved-yes {
   color: var(--pa-amber700);
@@ -581,14 +598,13 @@
   padding: var(--pa-s3) var(--pa-s5);
   border-bottom: 1px solid var(--pa-line);
 }
-.skm-preview-head h4 {
-  margin: 0;
+.skm-preview-head h2 {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
   font-weight: 600;
 }
 .skm-preview-head span {
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
 }
 .skm-preview-text {
@@ -597,7 +613,7 @@
   padding: var(--pa-s4) var(--pa-s5);
   overflow: auto;
   color: var(--pa-text);
-  font: 12.5px / 1.6 var(--pa-font-mono);
+  font: var(--pa-fs-xs) / var(--pa-lh-loose) var(--pa-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -627,21 +643,51 @@
   display: none;
 }
 
-/* ---- A narrow window: one column, facts stacked. */
-@container (max-width: 560px) {
+/* ---- A narrow page: one column, the actions on a line of their own. */
+@container setup (max-width: 560px) {
+  .skm-grid,
   .skm-facts {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    padding: var(--pa-s4);
   }
-  .skm-facts dd + dt {
-    margin-top: var(--pa-s3);
+  .skm-facts dt {
+    padding: var(--pa-s3) 0 0;
+  }
+  .skm-facts dd {
+    padding-top: 2px;
+    border-top: 0;
+  }
+  .skm-toolbar {
+    flex-wrap: wrap;
+  }
+  .skm-toolbar:has(> .skm-toolbar-actions > :not([hidden])) > .skm-count {
+    flex: 1 0 100%;
+  }
+  .skm-toolbar-actions {
+    margin-left: -12px;
+  }
+  .skm-toolbar-actions > .setup-button-primary {
+    margin-left: 12px;
+  }
+  /* An update is under the skill's words. */
+  .skm-row:has(> .setup-button) {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    gap: 2px 14px;
+  }
+  .skm-row:has(> .setup-button) > .setup-button {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+    margin: 0 0 0 -12px;
+  }
+  .skm-detail-title {
+    font-size: var(--pa-fs-3xl);
+    line-height: 32px;
   }
   .skm-detail-act {
     flex-basis: 100%;
   }
   .skm-detail-act > .setup-button {
     flex: 1;
-    margin-right: 0;
   }
 }

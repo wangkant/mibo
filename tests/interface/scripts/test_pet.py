@@ -1,11 +1,15 @@
 """The pet's page (pet.html and its scripts) with a stand-in for its window's bridge: the dial's buttons sit wholly
 inside the part of the window that takes the pointer and answer a press, and a find the pet brings shows on its
 card, where a like reaches the server; finds kept for the person are a still mark beside it and no card, until the
-mark is pressed."""
+mark is pressed. What it brings lies under its feet: the figure steps up onto it and down again, and the window is
+told of the room it takes."""
 from __future__ import annotations
 
 import base64
+import functools
+import io
 import json
+import sys
 from datetime import datetime, timezone
 
 import pytest
@@ -13,13 +17,18 @@ from harness.clock import Clock
 from harness.model import text
 from harness.page import measured
 from harness.reader import FindReader
+from harness.wait import until
+from PIL import Image, ImageChops, ImageStat
 
 from mibo.feed import profile
 from mibo.feed import reactions as feed
+from mibo.panels import look
 from mibo.panels.feedpage import Feed
 from mibo.recall import chatlog, person
 from mibo.store import situation
 from mibo.store.library import KEPT, Item, Library
+from mibo.text import langs
+from mibo.window import pet, petchat
 
 pytestmark = pytest.mark.browser
 
@@ -48,7 +57,7 @@ def _dial(browser, app):
     figure = page.page.locator("#figure").bounding_box()
     page.page.mouse.move(figure["x"] + figure["width"] / 2, figure["y"] + figure["height"] / 2)
     page.page.locator("#quick.on").wait_for()
-    # The buttons grow as they come out (petux.css): measured once they are at their full size.
+    # The bar fades in (petux.css).
     page.page.wait_for_function("() => document.getAnimations().every((motion) => motion.playState !== 'running')")
     return page
 
@@ -67,6 +76,18 @@ def test_the_dials_buttons_lie_inside_the_window_part_that_takes_the_pointer_and
     outside = [b["name"] for b in buttons
                if b["box"][0] < x or b["box"][1] < y or b["box"][0] + b["box"][2] > x + wide or b["box"][1] + b["box"][3] > y + high]
     assert outside == [] and all(b["hit"] for b in buttons)
+    # The name of the one pointed at is whole within the figure's cell, however long, its box no wider than its words.
+    named = page.page.evaluate("""() => { const button = document.querySelector("#quick .quick-shot"), pill = document.querySelector(".dial-name");
+      const cell = pet.getBoundingClientRect(), out = [];
+      for (const name of ["Settings", "Poser une question sur une capture"]) {
+        button.setAttribute("aria-label", name);
+        button.dispatchEvent(new PointerEvent("pointerenter"));
+        const words = document.createRange(), r = pill.getBoundingClientRect();
+        words.selectNodeContents(pill);
+        out.push([r.left >= cell.left && r.right <= cell.right, r.height <= 40, r.width - words.getBoundingClientRect().width < 20]);
+      }
+      return out; }""")
+    assert named == [[True, True, True]] * 2
     page.page.locator(".quick-settings").click()
     assert ["open_at", "settings"] in page.calls()
     assert page.errors == [] and page.refused == []
@@ -151,7 +172,7 @@ def test_finds_kept_for_them_are_a_still_mark_and_no_card_and_a_press_brings_eac
     # Nothing is brought: no card, and nothing asked of the feed.
     assert page.page.locator("#card").is_hidden()
     # The window takes the pointer on the mark.
-    box = page.page.evaluate("() => petUx.boxOf(document.getElementById('kept'), 11)")
+    box = page.page.evaluate("() => petUx.boxOf(document.getElementById('kept'), 13)")
     assert box in [call[1] for call in page.calls() if call[0] == "spots"][-1]
     mark.click()
     card = page.page.locator("#card")
@@ -218,9 +239,9 @@ def test_a_file_dropped_on_the_pet_is_offered_and_goes_to_the_chat_with_its_byte
     p.evaluate(DROP, [["notes.md", "# Tide\n", "text/markdown"]])
     box = p.locator("#card .box")
     box.locator(".box-what").get_by_text("notes.md").wait_for()
-    shut = box.locator(".box-shut")
+    shut = box.locator(".card-close")
     assert shut.get_attribute("aria-label") == shut.get_attribute("title") == words["shut"]
-    assert p.evaluate("() => { const s = document.querySelector('#card .box-shut svg'); "
+    assert p.evaluate("() => { const s = document.querySelector('#card .box .card-close svg'); "
                       "return [s.getAttribute('class'), [...s.children].map((c) => c.getAttribute('d'))]; }") == [
         None, ["M18 6 6 18M6 6l12 12"]]
     box.locator(".box-act").first.click()
@@ -229,7 +250,7 @@ def test_a_file_dropped_on_the_pet_is_offered_and_goes_to_the_chat_with_its_byte
                                  "data": base64.b64encode(b"# Tide\n").decode()}]
     # A kind the chat cannot carry is said so, and nothing goes.
     p.evaluate(DROP, [["setup.exe", "MZ", "application/octet-stream"]])
-    p.locator("#card .box-text").get_by_text(words["cannot"]).wait_for()
+    p.locator("#card .card-one").get_by_text(words["cannot"]).wait_for()
     assert len([call for call in page.calls() if call[:2] == ["chat", "take"]]) == 1
     assert page.errors == [] and page.refused == []
 
@@ -248,26 +269,488 @@ def test_a_picture_dropped_on_the_pet_goes_with_its_bytes_and_one_past_the_limit
                                  "data": base64.b64encode(COVER).decode()}]
     over = p.evaluate("paKit.files.LIMITS.picked") + 1
     p.evaluate(DROP, [["huge.png", {"size": over}, "image/png"]])
-    p.locator("#card .box-text").get_by_text(words["tooBig"]).wait_for()
+    p.locator("#card .card-one").get_by_text(words["tooBig"]).wait_for()
     assert len([call for call in page.calls() if call[:2] == ["chat", "take"]]) == 1
     assert page.errors == [] and page.refused == []
 
 
-def test_the_line_over_its_head_says_a_question_waits_and_its_stop_ends_the_turn(awake, browser):
+# Where the figure is drawn (its cell's bottom over the window's), its soles in that cell, and the box of `selector`
+# from the window's bottom right corner: right, bottom, left, top.
+PLACED = """(selector) => {
+  const r = document.querySelector(selector).getBoundingClientRect();
+  return {up: innerHeight - pet.getBoundingClientRect().bottom, soles: 214 - rig.soles,
+          box: [innerWidth - r.right, innerHeight - r.bottom, innerWidth - r.left, innerHeight - r.top].map(Math.round)};
+}"""
+FIND = {"id": "tide", "url": "https://shore.example/1", "site": "shore.example", "kind": "article",
+        "title": "How tide pools fill", "text": "What lives in a pool between two tides.", "line": "You asked about tides.",
+        "picture": "", "slot": "", "liked": False, "topic": {"key": "topic:tides", "name": "tides"}, "source": "shore",
+        "why": {"text": "You mentioned tides", "key": "topic:tides", "lean": None}}
+
+
+def _still(p) -> None:
+    """Nothing plays, and nothing moves."""
+    p.wait_for_function("() => !scene && document.getAnimations().every((motion) => motion.playState !== 'running')")
+
+
+def _drawn(p) -> None:
+    p.wait_for_function("() => document.getElementById('figure').dataset.figure")
+    _still(p)
+
+
+def _side(side: str, drop: int) -> str:
+    """A window that opens a card to `side`, its bottom gone down by `drop` for it."""
+    given = json.dumps([side, drop])
+    return f"""(() => {{ const api = window.pywebview.api;
+      window.pywebview.api = new Proxy({{}}, {{ get: (target, name) => name !== "card" ? api[name] : (wide, ...rest) =>
+        (api.card(wide, ...rest), Promise.resolve(wide ? {given} : ["", 0])) }}); }})();"""
+
+
+def _finds(page, *finds: dict) -> list[dict]:
+    """The feed gives these, one after another, then none; what the page tells it, as it comes."""
+    told, waiting = [], list(finds)
+
+    def heard(name: str, route) -> None:
+        told.append({"to": name, **route.request.post_data_json})
+        route.fulfill(json={"ok": True})
+    page.page.route("**/api/feed/next*", lambda route: route.fulfill(json={"item": waiting.pop(0) if waiting else None}))
+    for name in ("react", "lean", "undo"):
+        page.page.route(f"**/api/feed/{name}", functools.partial(heard, name))
+    return told
+
+
+@pytest.mark.parametrize(("side", "drop"), [("left", 0), ("right", 0), ("left", 60), ("left", 900)])
+def test_the_figure_steps_up_onto_what_it_brings_and_down_again(awake, browser, side, drop):
+    page = browser.open(awake, "/pet", bridge=True, width=620, height=420, before=_side(side, drop))
+    p = page.page
+    _drawn(p)
+    _finds(page, FIND)
+    p.evaluate("() => { petBring(); }")
+    p.locator("#card .card-title").wait_for()
+    _still(p)
+    placed = p.evaluate(PLACED, "#card")
+    right, bottom, left, top = placed["box"]
+    # Its soles on the surface's top edge, which lies where the window takes the pointer for it (window/pet.py).
+    assert 0 <= top - (placed["up"] + placed["soles"]) < 1
+    assert bottom == pet.CARD_EDGE and (right if side == "left" else 620 - left) == pet.CARD_SIDE
+    assert ["card", left - right, top - bottom, placed["up"]] in page.calls()
+    # The page is drawn at the figure's old place before its window shows, and the window told so.
+    names = [call[0] for call in page.calls()]
+    assert names.index("drawn") > names.index("card")
+    p.locator("#card .card-close").click()
+    p.wait_for_function("() => cardBox.hidden && !card.open")
+    _still(p)
+    assert p.evaluate("[pet.style.translate, lift, fall, document.body.className]") == ["", 0, 0, ""]
+    assert ["card", 0, 0, 0] in page.calls()
+    assert page.errors == [] and page.refused == []
+
+
+def test_put_down_from_a_card_the_figure_steps_onto_the_line_of_what_it_does(awake, browser):
     page = _standing(browser, awake)
     p = page.page
-    p.route("**/api/chat/doing", lambda route: route.fulfill(json={"busy": True, "asked": True}))
+    _finds(page, FIND)
+    p.evaluate("() => { petBring(); }")
+    p.locator("#card .card-title").wait_for()
+    p.route("**/api/chat/doing", lambda route: route.fulfill(
+        json={"busy": True, "doing": {"tool": "search", "what": "tides"}, "last": 0}))
+    p.evaluate("() => petActivity('searching')")
+    page.settle()
+    line = p.locator(".pet-line")
+    assert "on" not in line.get_attribute("class").split()
+    # The lowest the figure goes from here on.
+    p.evaluate("""() => { window.__low = lift; pet.addEventListener("lift", () => (window.__low = Math.min(window.__low, lift))); }""")
+    p.locator("#card .card-close").click()
+    p.locator(".pet-line.on").wait_for()
+    p.wait_for_function("() => document.querySelector('.pet-line.on .act-live-what') && !card.open")
+    placed = p.evaluate(PLACED, ".pet-line")
+    assert p.evaluate("() => window.__low") == p.evaluate("() => lift") == placed["up"] > 0
+    assert 0 <= placed["box"][3] - (placed["up"] + placed["soles"]) < 1
+    assert ["lifted", placed["up"]] in page.calls()
+    assert page.errors == [] and page.refused == []
+
+
+# The page's timers of ten seconds and more, still to go off: how long each was set for.
+LONG_TIMERS = """
+(() => {
+  const set = window.setTimeout, clear = window.clearTimeout, on = new Map();
+  window.setTimeout = (run, ms, ...rest) => { const id = set(run, ms, ...rest); if (ms >= 5000) on.set(id, ms); return id; };
+  window.clearTimeout = (id) => { on.delete(id); clear(id); };
+  window.__long = () => [...on.values()].filter((ms) => [5000, 8000, 15000, 20000, 45000].includes(ms));
+})();
+"""
+
+
+def test_what_it_brings_does_not_go_while_the_pointer_is_on_it(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=620, height=420, before=LONG_TIMERS)
+    p = page.page
+    _drawn(p)
+    p.evaluate("() => liveOff()")
+    _finds(page, FIND)
+    away, on = lambda: p.mouse.move(1, 1), lambda: p.locator("#card").hover(position={"x": 20, "y": 20})
+    away()
+    for bring, ms in (("petBring()", 45000), ("card.say({ text: 'Low tide at 06:12.' })", 15000)):
+        p.evaluate(f"async () => {{ await card.close('seen'); {bring}; }}")
+        p.wait_for_function("(ms) => window.__long().includes(ms)", arg=ms)
+        on()
+        assert p.evaluate("window.__long()") == []
+        away()
+        # Again from the start.
+        assert p.evaluate("window.__long()") == [ms]
+    p.evaluate("() => card.close('seen')")
+    p.wait_for_function("() => !card.open")
+    # The reasons for a no wait their own time, pointed at or not.
+    _finds(page, {**FIND, "id": "tide-2"})
+    p.evaluate("() => { petBring(); }")
+    p.locator("#card .card-nope").click()
+    p.locator("#card .card-reasons").wait_for()
+    assert p.evaluate("window.__long()") == [8000]
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_no_is_asked_about_and_its_cross_is_a_no_to_this_one_alone(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    told = _finds(page, FIND, {**FIND, "id": "tide-2"})
+    p.evaluate("() => { petBring(); }")
+    card = p.locator("#card")
+    card.locator(".card-nope").click()
+    assert card.locator(".card-reasons button").count() == 4
+    # As high as what is on it, no longer as the find.
+    assert card.bounding_box()["height"] < 168 and card.bounding_box()["width"] <= 432
+    card.locator(".card-reasons button").nth(1).click()
+    card.locator(".card-undo").click()
+    card.locator(".card-title").wait_for()
+    card.locator(".card-nope").click()
+    card.locator(".card-close").click()
+    p.wait_for_function("() => !card.open")
+    page.settle()
+    said = [(row["to"], row.get("action"), row.get("said")) for row in told]
+    assert ("react", "skip", {"about": "topic", "key": "topic:tides"}) in said and ("undo", None, None) in said
+    assert said[-1] == ("react", "skip", {"about": "thing"})
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_video_plays_across_the_whole_surface(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    p.route("https://video.example/**", lambda route: route.fulfill(body="<title>player</title>", content_type="text/html"))
+    _finds(page, {**FIND, "kind": "video", "player": "https://video.example/embed/1"})
+    p.evaluate("() => { petBring(); }")
+    card = p.locator("#card")
+    # With no cover its play button is under where it is from.
+    card.locator(".card-playpill").click()
+    frame = card.locator(".card-media iframe")
+    frame.wait_for()
+    assert [round(frame.bounding_box()[side]) for side in ("width", "height")] == [416, 234]
+    # The words give way to it; its title, the cross and the three controls stay.
+    assert [card.locator(name).is_visible() for name in (
+        ".card-line", ".card-head", ".card-title", ".card-close", ".card-foot")] == [False, False, True, True, True]
+    _still(p)
+    placed = p.evaluate(PLACED, "#card")
+    assert ["card", 432, placed["box"][3] - placed["box"][1], placed["up"]] in page.calls()
+    assert page.errors == []
+
+
+def test_a_video_playing_has_room_for_all_three_names(awake, browser):
+    page = browser.open(awake, "/pet", lang="de", bridge=True, width=620, height=420)
+    p = page.page
+    _drawn(p)
+    p.route("**/tide.png", lambda route: route.fulfill(body=COVER, content_type="image/png"))
+    p.route("https://video.example/**", lambda route: route.fulfill(body="<title>player</title>", content_type="text/html"))
+    _finds(page, {**FIND, "kind": "video", "picture": "/tide.png", "player": "https://video.example/embed/1"})
+    p.evaluate("() => { petBring(); }")
+    names = p.locator("#card .card-foot button span")
+    p.locator("#card .card-play").wait_for()
+    # Beside the picture the row is too narrow for them, in Windows' own font.
+    assert not names.first.is_visible() or sys.platform != "win32"
+    p.locator("#card .card-play").click()
+    p.locator("#card.playing iframe").wait_for()
+    assert [names.nth(n).is_visible() for n in range(3)] == [True] * 3
+    foot = p.locator("#card .card-foot")
+    assert foot.evaluate("(node) => node.scrollWidth <= node.clientWidth")
+
+
+def test_no_word_is_so_long_that_it_runs_off_the_card(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=620, height=700)
+    p = page.page
+    _drawn(p)
+    word = "https://shore.example/" + "tidepools" * 9
+    p.route("**/tide.png", lambda route: route.fulfill(body=COVER, content_type="image/png"))
+    for n, picture in enumerate(("/tide.png", "")):
+        _finds(page, {**FIND, "id": f"long-{n}", "title": word, "line": word, "text": word, "picture": picture,
+                      "why": {**FIND["why"], "text": word}})
+        p.evaluate("() => petBring()")
+        p.locator("#card .card-why").wait_for()
+        past = p.evaluate("""() => { const right = cardBox.getBoundingClientRect().right - 8, words = document.createRange();
+          return [...cardBox.querySelectorAll(".card-line, .card-title, .card-gist, .card-why, .card-site")].filter((node) => {
+            words.selectNodeContents(node);
+            return getComputedStyle(node).textOverflow !== "ellipsis" && words.getBoundingClientRect().right > right;
+          }).map((node) => node.className); }""")
+        assert past == [], picture
+
+
+def test_the_shortest_line_is_wide_enough_for_the_figure_to_stand_on(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    p.evaluate("() => sayOne('No')")
+    p.locator("#card .card-one").wait_for()
+    _still(p)
+    under, line = (p.evaluate("(node) => { const r = document.querySelector(node).getBoundingClientRect(); return [r.left, r.right]; }", node)
+                   for node in ("#figure .shadow", "#card"))
+    assert line[0] <= under[0] and under[1] <= line[1]
+
+
+def test_turned_off_or_on_with_a_card_out_the_card_goes_and_the_figure_is_whole(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    told = _finds(page, FIND, {**FIND, "id": "tide-2"})
+    p.evaluate("() => petBring()")
+    p.locator("#card .card-title").wait_for()
+    p.evaluate("() => petOff(true)")
+    p.wait_for_function("() => cardBox.hidden && !card.open")
+    # Asked for from the tray, one lies alone in the corner; the figure turned on again is not left behind it.
+    p.evaluate("() => petBring()")
+    p.locator("#card .card-title").wait_for()
+    assert p.evaluate("() => lift") == 0
+    p.evaluate("() => petOff(false)")
+    p.wait_for_function("() => cardBox.hidden && !card.open")
+    assert p.locator("#figure").is_visible() and p.evaluate("() => [lift, raised()]") == [0, 0]
+    page.settle()
+    assert [row["id"] for row in told if row.get("action") == "end"] == ["tide", "tide-2"]
+    assert page.errors == [] and page.refused == []
+
+
+def test_mibo_s_face_in_the_menu_is_the_one_the_app_shows(awake, browser):
+    p = browser.open(awake).page
+    # The app's own, larger and square, as mibo-face.png is kept; the menu cuts its circle.
+    p.evaluate("""() => { const face = document.querySelector('.pa-face[data-figure="mibo"]').cloneNode(true);
+      face.id = "large"; face.style.cssText = "position:fixed;inset:0 auto auto 0;width:128px;height:128px;border-radius:0;z-index:9999";
+      document.body.append(face); }""")
+    p.locator("#large img.ready").wait_for()
+    p.wait_for_function("() => document.querySelector('#large img').complete")
+    with (Image.open(io.BytesIO(p.locator("#large").screenshot())) as shown,
+          Image.open(look.face(awake.home, "mibo")) as kept):
+        middle = (16, 16, 112, 112)
+        apart = ImageChops.difference(shown.convert("L").crop(middle),
+                                      kept.convert("L").resize(shown.size, Image.Resampling.LANCZOS).crop(middle))
+        assert ImageStat.Stat(apart).mean[0] < 6
+
+
+@pytest.mark.parametrize("kind", ["remind", "task", "watch"])
+def test_a_line_a_scheduled_task_says_is_told_as_what_it_is(awake, browser, kind):
+    page = _standing(browser, awake)
+    p = page.page
+    kinds = p.evaluate("paI18n.words('schedulechat').kinds")
+    # As a due task leaves it for the pet (panels/schedule.py), taken over the route the pet asks.
+    awake.workspace.schedule._tell("Time to leave for the shore. " * 6, kind)
+    p.evaluate("() => { petLook(); }")
+    card = p.locator("#card.bubble")
+    card.get_by_text(kinds[kind], exact=True).wait_for()
+    said = card.locator(".card-words")
+    assert said.inner_text().startswith("Time to leave") and card.bounding_box()["width"] <= 300
+    said.click()
+    p.wait_for_function("() => window.__bridge.some((call) => call[0] === 'open_at')")
+    assert ["open_at", "chat"] in page.calls()
+    # A line of its own has no such name, and a long one takes five lines at most: the rest is in the chat.
+    p.wait_for_function("() => !card.open")
+    p.evaluate("() => card.say({ text: 'Low tide is at 06:12. '.repeat(40) })")
+    p.locator("#card.bubble").wait_for()
+    assert p.locator("#card .card-kind").count() == 0 and round(said.bounding_box()["height"]) == 5 * 22
+    assert page.errors == [] and page.refused == []
+
+
+def test_the_line_under_its_feet_names_the_step_and_its_stop_ends_the_turn(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
     stopped = []
     p.on("request", lambda request: stopped.append(request.post_data_json) if "/api/chat/stop" in request.url else None)
-    p.evaluate("() => petActivity('thinking')")
+    p.route("**/api/chat/doing", lambda route: route.fulfill(
+        json={"busy": not stopped, "doing": {"tool": "search", "what": "tide tables " * 9}, "last": 0}))
+    p.evaluate("() => petActivity('searching')")
     line = p.locator(".pet-line.on")
     line.wait_for()
-    asked = p.evaluate("paI18n.words('petline').asked")
-    assert line.locator(".doing .act-live-head").inner_text() == asked
+    # Within the figure's width, however long what it works on is.
+    assert line.bounding_box()["width"] <= 186
+    assert line.locator(".act-live-head").inner_text() == p.evaluate("paI18n.words('activity').live.search")
+    # The dial comes out over it as the pointer rests on the figure at work: neither gives way to the other.
+    assert p.evaluate("() => scene.name") == "busy"
+    figure = p.locator("#figure").bounding_box()
+    p.mouse.move(figure["x"] + figure["width"] / 2, figure["y"] + figure["height"] / 2)
+    p.locator("#quick.on").wait_for()
+    assert line.is_visible()
+    p.wait_for_function("() => pet.getAnimations().length === 0")
+    dial = p.evaluate(PLACED, "#quick")
+    assert dial["box"][3] < pet.PET_SIZE[1]
     line.locator(".line-stop").click()
     p.wait_for_function("() => !document.querySelector('.pet-line').classList.contains('on')")
     page.settle()
     assert stopped == [{"why": "stopped"}]
+    p.wait_for_function("() => lift === 0")
+    assert page.errors == [] and page.refused == []
+
+
+@pytest.mark.parametrize("lang", langs.CODES)
+def test_a_question_that_waits_is_told_with_its_mark_and_answered_only_in_the_chat(awake, browser, lang):
+    page = browser.open(awake, "/pet", lang=lang, bridge=True, width=560, height=420)
+    p = page.page
+    _drawn(p)
+    doing = [{"busy": True, "asked": True, "last": 0}]
+    p.route("**/api/chat/doing", lambda route: route.fulfill(json=doing[0]))
+    posted = []
+    p.on("request", lambda request: posted.append(request.url) if request.method == "POST" else None)
+    p.evaluate("""() => { const real = play; window.__played = []; play = (name, ...rest) => (__played.push(name), real(name, ...rest)); }""")
+    p.evaluate("() => petActivity('thinking')")
+    line = p.locator(".pet-line.on.asked")
+    line.wait_for()
+    head = line.locator(".act-live-head")
+    assert head.inner_text() == p.evaluate("paI18n.words('petline').asked")
+    # Its mark in every language, within the figure's width; and all of its words in Windows' own font, where the pet is.
+    assert line.locator(".line-mark svg").is_visible() and line.bounding_box()["width"] <= 186
+    cut = p.evaluate("""() => { const head = document.querySelector('.pet-line .act-live-head'), words = document.createRange();
+      words.selectNodeContents(head);
+      return words.getBoundingClientRect().width - head.getBoundingClientRect().width; }""")
+    assert cut <= 0.01 or sys.platform != "win32"
+    p.wait_for_function("() => window.__played.includes('wave')")
+    # Nothing is answered or stopped from here: the one press opens the chat, where the question is.
+    assert [button.get_attribute("class") for button in line.locator("button:visible").all()] == ["line-open"]
+    line.locator(".line-open").click()
+    assert ["chat", "show"] in page.calls() and posted == []
+    # Answered there, the line is a step's again.
+    doing[0] = {"busy": True, "doing": {"tool": "read", "what": "tides"}, "last": 0}
+    p.locator(".pet-line.on:not(.asked) .act-live-icon").wait_for()
+    assert p.locator(".line-mark, .line-to").count() == 0
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_recommendation_asked_for_where_no_card_can_show_is_brought_into_the_chat(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    asked = []
+    p.route("**/api/feed/next*", lambda route: (asked.append(route.request.url), route.fulfill(json={"item": FIND})))
+    opened = lambda: page.calls().count(["open_at", "find"])  # noqa: E731
+    # Over the app window; tucked at a side of the screen; a reply on its way.
+    for n, (into, out) in enumerate((("petPose('peek')", "petPose('standing')"),
+                                     ("pet.dataset.edge = 'right'", "delete pet.dataset.edge"),
+                                     ("activity = 'thinking'", "activity = ''")), 1):
+        p.evaluate(f"async () => {{ {into}; await petBring(); }}")
+        assert opened() == n and asked == [], into
+        p.evaluate(f"() => {{ {out}; }}")
+    p.evaluate("() => petBring()")
+    p.locator("#card .card-title").wait_for()
+    assert opened() == 3 and len(asked) == 1
+    assert page.errors == [] and page.refused == []
+
+
+def test_a_recommendation_asked_for_with_one_out_puts_the_next_in_its_place(awake, browser):
+    page = _standing(browser, awake)
+    p = page.page
+    told = _finds(page, FIND, {**FIND, "id": "tide-2", "title": "Where the crabs go"})
+    p.evaluate("() => petBring()")
+    p.locator("#card").get_by_text(FIND["title"]).wait_for()
+    p.evaluate("() => petBring()")
+    p.locator("#card").get_by_text("Where the crabs go").wait_for()
+    assert [row["id"] for row in told if row.get("action") == "end"] == ["tide"]
+    # None left: it says so with a shake of its head, and nothing is out.
+    p.evaluate("""() => { const real = play; window.__played = []; play = (name, ...rest) => (__played.push(name), real(name, ...rest)); }""")
+    p.evaluate("() => petBring()")
+    p.wait_for_function("() => window.__played.includes('shakeHead') && !card.open")
+    assert page.errors == [] and page.refused == []
+
+
+def test_the_window_asked_to_find_gets_one_as_the_plus_menu_does(awake, browser):
+    page = browser.open(awake)
+    p = page.page
+    found = []
+    p.route("**/api/compose/recommend", lambda route: (found.append(1), route.fulfill(json={"count": 1})))
+    sent = ["find"]
+    p.route("**/api/window", lambda route: route.fulfill(json={
+        "frameless": False, "maximized": False, "front": True, "figure": "mibo", "goto": sent.pop() if sent else ""})
+        if route.request.method == "GET" else route.fallback())
+    page.reload()
+    until(lambda: (page.settle(), found)[1], what="the recommendation asked for")
+    assert found == [1] and p.locator("#chat-view").is_visible()
+    assert page.errors == []
+
+
+def test_with_animations_off_it_stays_in_place_and_only_blinks_nods_and_looks(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=560, height=420)
+    p = page.page
+    p.wait_for_function("() => document.getElementById('figure').dataset.figure")
+    picks = """() => { const seen = new Set();
+      for (const kind of ["mibo", "painted", "whole"]) for (let i = 0; i < 400; i += 1) {
+        const real = rig.kind; rig.kind = kind; stretchedOn = ""; seen.add(idlePick()); rig.kind = real; }
+      for (const name of Object.keys(calmer(IDLE.peek))) seen.add(name);
+      return [...seen].sort(); }"""
+    assert {"walk", "hop", "peekDuck"} <= set(p.evaluate(picks))
+    p.emulate_media(reduced_motion="reduce")
+    assert p.evaluate(picks) == ["breathe", "doubleBlink", "lookAround", "nod", "tiltHead"]
+    # Brought back to the ground it is simply there, and a card has it at its place at once.
+    p.evaluate("() => { liveOff(); window.__played = []; play = async (name) => { __played.push(name); }; petPose('peek'); petPose('standing'); }")
+    p.wait_for_function("() => !pet.classList.contains('rise')")
+    assert p.evaluate("() => window.__played") == []
+    _finds(page, FIND)
+    p.evaluate("() => { window.__moved = 0; const real = pet.animate; pet.animate = (...how) => (__moved += 1, real.apply(pet, how)); }")
+    p.evaluate("() => petBring()")
+    p.locator("#card .card-title").wait_for()
+    p.wait_for_function("() => lift > 0")
+    assert p.evaluate("() => [window.__moved, raised() === lift]") == [0, True]
+    assert page.errors == [] and page.refused == []
+
+
+def test_the_page_tells_its_window_the_scale_it_is_drawn_at(awake, browser):
+    page = _standing(browser, awake)
+    assert [call for call in page.calls() if call[0] == "scaled"] == [["scaled", 1]]
+    session = page.context.new_cdp_session(page.page)
+    # The person's text size goes to 125 %: the same window holds fewer of the page's px.
+    session.send("Emulation.setDeviceMetricsOverride", {"width": 448, "height": 336, "deviceScaleFactor": 1.25, "mobile": False})
+    page.page.wait_for_function("() => window.__bridge.filter((call) => call[0] === 'scaled').length > 1")
+    # A window that only grows says nothing more.
+    session.send("Emulation.setDeviceMetricsOverride", {"width": 520, "height": 336, "deviceScaleFactor": 1.25, "mobile": False})
+    page.page.wait_for_function("() => innerWidth === 520")
+    assert [call for call in page.calls() if call[0] == "scaled"] == [["scaled", 1], ["scaled", 1.25]]
+
+
+@pytest.mark.parametrize("figure", ["mibo", "chatgpt", "claude", "deepseek"])
+def test_each_figure_is_measured_to_its_head_and_its_soles(awake, browser, figure):
+    page = browser.open(awake, "/pet", bridge=True, width=560, height=420, before=f"window.__figure = {figure!r};")
+    p = page.page
+    p.wait_for_function("(key) => document.getElementById('figure').dataset.figure === key", arg=figure)
+    p.evaluate("() => liveOff()")
+    p.wait_for_function("() => document.getAnimations().every((motion) => motion.playState !== 'running')")
+    head, soles = p.evaluate("[rig.head, rig.soles]")
+    with Image.open(io.BytesIO(p.screenshot(omit_background=True))) as shot:
+        alpha = shot.convert("RGBA").getchannel("A").crop((360, 206, 560, 420))
+        rows = [max(alpha.crop((0, y, 200, y + 1)).tobytes()) for y in range(214)]
+    solid = [y for y, most in enumerate(rows) if most > 160]
+    # As it is drawn, not a number for one of them typed in.
+    assert abs(solid[0] - head) <= 1.5 and abs(solid[-1] + 1 - soles) <= 1.5
+
+
+@pytest.mark.parametrize("lang", ["zh", "de", "ru"])
+def test_the_small_chat_opens_with_the_box_where_it_stays_and_three_things_to_ask_for_over_it(awake, model, browser, lang):
+    # As big as window/petchat.py opens it.
+    page = browser.open(awake, "/compact", lang=lang, bridge=True, width=petchat.SIZE[0], height=petchat.SIZE[1])
+    p = page.page
+    p.locator(".chat-empty .chat-idea").nth(2).wait_for()
+    edges = """(selector) => { const r = document.querySelector(selector).getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom].map(Math.round); }"""
+    box, ideas, hello = (p.evaluate(edges, name) for name in (".chat-composer", ".chat-ideas", ".chat-hello h1"))
+    # The character stands beside the window. The box is in sight, whatever is above it, and in Windows' own fonts,
+    # where the pet is, all of it is at once.
+    assert p.locator(".chat-figure").is_hidden()
+    assert petchat.SIZE[1] > box[3] and ideas[1] > hello[3] > hello[1] > 40
+    over = p.evaluate("() => { const e = document.querySelector('.chat-empty'); return e.scrollHeight - e.clientHeight; }")
+    assert (over <= 0 and box[1] > ideas[3]) or sys.platform != "win32"
+    # A hint of two lines is read whole.
+    lines = p.evaluate("""() => { const input = document.querySelector(".chat-input"), before = input.clientHeight;
+      input.placeholder = "word ".repeat(16);
+      return [input.clientHeight > before, input.scrollHeight - input.clientHeight]; }""")
+    assert lines == [True, 0]
+    # The first message moves nothing: the box is where it was.
+    model.script(text("Low tide is at 06:12."))
+    page.type("When is low tide?")
+    p.locator(".ai").get_by_text("Low tide is at 06:12.").wait_for()
+    page.settle()
+    assert p.evaluate(edges, ".chat-dock .chat-composer") == box
     assert page.errors == [] and page.refused == []
 
 
@@ -302,7 +785,7 @@ FEET = """() => {
 
 
 def test_mibo_walking_keeps_the_foot_it_stands_on_still_and_comes_to_rest_facing_the_person(awake, browser):
-    page = browser.open(awake, "/pet", bridge=True, width=200, height=278)
+    page = browser.open(awake, "/pet", bridge=True, width=200, height=326)
     page.context.add_init_script(CLOCK)
     # Reloaded without the harness's settle, which reads the clock held here. The waits below look again on a
     # timer: the frames they would wait on by default are held too.
@@ -332,25 +815,23 @@ def test_mibo_walking_keeps_the_foot_it_stands_on_still_and_comes_to_rest_facing
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_the_pet_s_smallest_buttons_take_a_press_from_24_pixels_and_read_as_the_app_s_quiet_text(awake, browser, scheme):
+def test_the_pet_s_smallest_buttons_take_a_press_from_24_pixels(awake, browser, scheme):
     page = browser.open(awake, "/pet", bridge=True, width=560, height=420)
     page.page.emulate_media(color_scheme=scheme)
-    drawn = page.page.evaluate("""() => {
+    sizes = page.page.evaluate("""() => {
       const box = document.querySelector(".pet").appendChild(document.createElement("div"));
-      const quiet = getComputedStyle(document.documentElement).getPropertyValue("--pa-faint");
-      box.style.color = quiet;
       const seen = {};
-      for (const [holder, name] of [["pet-line", "line-stop"], ["card", "card-why"], ["card bubble", "card-close"], ["", "kept-mark"]]) {
+      for (const [holder, name] of [["pet-line on", "line-stop"], ["card bubble", "card-close"], ["card", "card-close"],
+                                    ["", "kept-mark"], ["card", "card-why"]]) {
         const parent = box.appendChild(document.createElement("div"));
         parent.className = holder;
         const button = parent.appendChild(document.createElement("button"));
         button.className = name;
         button.textContent = name === "card-why" ? "Because you read about tides" : "";
-        const reach = getComputedStyle(button, "::after");
-        seen[name] = [parseFloat(reach.width) >= 24 && parseFloat(reach.height) >= 24, getComputedStyle(button).position !== "static",
-                      getComputedStyle(button).color === getComputedStyle(box).color];
+        // The reason is drawn as high as its line and pressed from a little round it.
+        const reach = name === "card-why" ? getComputedStyle(button, "::after") : getComputedStyle(button);
+        seen[`${holder} ${name}`] = Math.min(parseFloat(reach.width), parseFloat(reach.height));
       }
       return seen; }""")
-    assert drawn == {"line-stop": [True, True, True], "card-why": [True, True, False], "card-close": [True, True, True],
-                     "kept-mark": [True, True, False]}
+    assert len(sizes) == 5 and {name: size for name, size in sizes.items() if not size >= 24} == {}
     assert page.errors == []

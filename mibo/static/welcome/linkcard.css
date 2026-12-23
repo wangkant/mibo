@@ -1,104 +1,17 @@
-/* Web addresses as cards (linkcard.js): plain rows on the page, a hairline between one and the next. */
-.links {
-  display: flex;
-  flex-direction: column;
-  /* Its rows' words stand on the text's edges, and the fill under the pointer reaches past them. */
-  margin: var(--pa-s3) calc(-1 * var(--pa-s3)) 0;
-  container-type: inline-size;
-}
-.links:first-child {
-  margin-top: 0;
-}
-.lk {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s4);
-  min-height: 72px;
-  position: relative;
-  padding: var(--pa-s3);
-  border-radius: var(--pa-r-sm);
-  color: inherit;
-  text-decoration: none;
-  transition: background var(--pa-t-fast);
-}
-.lk:hover {
-  background: var(--pa-hover);
-}
-.lk:focus-visible {
-  outline-offset: -2px;
-}
-.lk + .lk {
-  margin-top: 1px;
-}
-.lk + .lk::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: var(--pa-s3);
-  right: var(--pa-s3);
-  height: 1px;
-  background: var(--pa-line);
-}
-.lk-find {
-  margin-inline: var(--pa-s3);
-}
-.lk + .find,
-.find + .lk,
-.find + .find {
-  margin-top: var(--pa-s2);
-}
-.lk-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.lk-site {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 18px;
-}
-.lk-site-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lk-title {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: 600;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.lk-host {
-  display: flex;
-  align-items: center;
-  gap: var(--pa-s2);
-}
-.lk:hover .lk-title {
+/* Web addresses as rows (linkcard.js, chat.css .out): each its site's mark, the page's title, its site and a line of it,
+   and its picture. */
+.lk:hover .out-name {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
-.lk-desc {
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.lk-find {
+  margin-inline: 12px;
 }
-.lk.unread .lk-desc {
-  color: var(--pa-faint);
+.lk + .find,
+.find + .lk,
+.find + .find {
+  margin-top: var(--pa-s3);
 }
 .lk-wait {
   width: 60%;
@@ -107,43 +20,16 @@
   border-radius: 4px;
   background: var(--pa-sunken);
 }
-.lk-pic {
-  flex: none;
-  width: 104px;
-  height: 66px;
-  overflow: hidden;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-}
-.lk-pic img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: var(--pa-cover-filter);
-}
 /* The person's own, in a bubble as their words are. */
 .me .links {
-  --pa-faint: var(--pa-muted);
   --pa-line: var(--pa-line-strong);
   width: min(100%, 420px);
   margin: var(--pa-s2) 0 0;
-  padding: var(--pa-s1);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--pa-bubble);
 }
 .me .lk {
-  border-radius: 14px;
-}
-.me .lk-pic {
-  width: 88px;
-  height: 56px;
-}
-@container (max-width: 380px) {
-  .lk-pic {
-    width: 72px;
-    height: 48px;
-  }
+  border-radius: 20px;
 }
 /* A click on an address not given in the chat: the address in full and Open / Cancel under its line (linkcard.js
    `ask`), with the look of a site's ask (browse.css .browse-ask). */

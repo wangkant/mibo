@@ -1,46 +1,80 @@
-/* What shows round the pet besides the figure and its finds (petbox.js, petline.js, petedge.js,
-   petdial.js): in the card's plain look, its whites and greys, with one accent from the
-   character (--pet-accent, set by petdial.js from the figure). Everything eases in and out;
-   with reduced motion it only appears and goes. */
-.pet {
-  --pet-accent: #2f8fc4;
-  /* The figure's own mark: its thinking dots. */
-  --pet-dots: #5b7f9e;
-  --ux-bg: var(--pa-float-bg);
-  --ux-line: var(--pa-float-line);
-  --ux-ink: var(--pa-float-ink);
-  --ux-text: var(--pa-float-text);
-  --ux-faint: var(--pa-faint);
-  --ux-wash: var(--pa-float-wash);
+/* What shows round the pet besides the figure and its finds (petbox.js, petline.js, petedge.js, petdial.js), and the
+   look all of it shares: one bright surface, its edge and shadow in one. With reduced motion it only appears and
+   goes. */
+/* The shadow is seen only where the window takes the pointer: 7px of it (window/pet.py SHADOW). */
+.stand {
+  outline: 1px solid transparent;
+  border-radius: var(--pa-card-radius);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-float-shadow);
+  color: var(--pa-text);
 }
 
-/* ---- the dial: eight round buttons on an arc over the head (placed by petdial.js), its name in a pill above */
+/* ---- the dial: six buttons in a bar over the head, the name of the one pointed at over it (petdial.js) */
+.quick {
+  position: absolute;
+  left: 6px;
+  display: flex;
+  box-sizing: border-box;
+  width: 188px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out;
+}
+.quick.on {
+  opacity: 1;
+  pointer-events: auto;
+}
 .quick button {
-  transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.3, 1), background 0.12s;
-  transform: scale(0.6);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--pa-text);
+  cursor: pointer;
+  transition: background 0.12s;
 }
-.quick.on button {
-  transform: none;
-}
-.quick button:focus-visible {
-  outline: 2px solid var(--pet-accent);
-  outline-offset: 1px;
+.quick button:hover {
+  background: var(--pa-n100);
+  color: var(--pa-ink);
 }
 .quick .quick-quiet.on {
-  color: var(--pet-accent);
-  border-color: var(--pet-accent);
+  background: var(--pa-accent-tint);
+  color: var(--pa-accent);
+}
+.quick button:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: -2px;
+}
+.quick svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .dial-name {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 9px;
-  border: 1px solid var(--quick-line);
-  border-radius: 10px;
-  background: var(--quick-bg);
-  color: var(--quick-ink);
-  font: 12px/16px var(--pa-font);
-  white-space: nowrap;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 178px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--pa-tip-bg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pa-tip-ink) 30%, transparent);
+  color: var(--pa-tip-ink);
+  font: var(--pa-fs-xs) / 16px var(--pa-font);
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.12s;
@@ -49,31 +83,75 @@
   opacity: 1;
 }
 
-/* ---- the line over its head while the character works in a chat */
+/* ---- two small signs by its head: do not disturb on a painted figure (Mibo wears headphones), and finds kept for the
+   person that wait */
+.dnd-badge,
+.kept-mark {
+  position: absolute;
+  left: 134px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--pa-accent);
+}
+.dnd-badge {
+  top: 28px;
+  width: 24px;
+  height: 24px;
+}
+.pet:not([data-dnd]) .dnd-badge,
+.figure-box:not(.painted) ~ .dnd-badge,
+.pet.peek :is(.dnd-badge, .quick),
+.kept-mark[hidden] {
+  display: none;
+}
+.dnd-badge svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.kept-mark {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.kept-mark:hover {
+  color: var(--pa-accent-hover);
+}
+.kept-mark svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+/* ---- the line under its feet while the character works in a chat: the step, or the question that waits */
 .pet-line {
   position: absolute;
-  left: 50%;
+  bottom: 8px;
+  left: calc(100% - 200px);
+  right: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
-  max-width: 194px;
-  height: 24px;
-  padding: 0 2px 0 0;
-  border: 1px solid var(--ux-line);
-  border-radius: 12px;
-  background: var(--ux-bg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  color: var(--ux-text);
-  font: 12px/16px var(--pa-font);
-  cursor: pointer;
+  gap: 5px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 186px;
+  height: 36px;
+  margin: 0 auto;
+  padding-right: 5px;
+  border-radius: 18px;
+  color: var(--pa-muted);
+  font: var(--pa-fs-sm) / 20px var(--pa-font);
   opacity: 0;
-  transform: translate(-50%, 4px);
-  transition: opacity 0.18s ease-out, transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1);
   pointer-events: none;
 }
 .pet-line.on {
   opacity: 1;
-  transform: translate(-50%, 0);
   pointer-events: auto;
 }
 .line-open {
@@ -81,170 +159,194 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  height: 22px;
-  padding: 0 4px 0 9px;
+  height: 100%;
+  padding: 0 0 0 11px;
   border: 0;
-  border-radius: 11px;
+  border-radius: inherit;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
+.line-open:hover {
+  color: var(--pa-ink);
+}
 .line-open .doing {
   display: flex;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
 }
+.act-live-head,
+.act-live-what,
+.act-live-print {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A command's own words come first: its time and what it printed last stand beside them only where they fit whole. */
+.line-open .doing:not(:has(.act-live-what)) {
+  flex-wrap: wrap;
+  height: 20px;
+}
+/* What it works on gives way first. */
 .act-live-head {
-  color: var(--ux-ink);
-  flex: none;
+  flex: 0 1 auto;
+  color: var(--pa-ink);
+}
+.act-live-what,
+.act-live-print {
+  flex: 0 1000 auto;
 }
 .act-live-time {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.act-live-what {
-  overflow: hidden;
-  text-overflow: ellipsis;
+:is(.act-live-time, .act-live-print)::before {
+  content: "· ";
 }
-.pet-line svg.i {
-  position: static;
+.pet-line svg {
+  display: block;
   flex: none;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   fill: none;
-  stroke: var(--pet-accent);
+  stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.pet-line.asked .act-live-head {
-  color: var(--pet-accent);
+.pet-line .act-live-icon {
+  color: var(--pa-accent);
 }
 .line-stop {
-  position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: none;
-  color: var(--ux-faint);
+  background: var(--pa-n100);
   cursor: pointer;
 }
-/* Drawn 20px wide, pressed at 24 (WCAG 2.2, 2.5.8). */
-.line-stop::after {
+.line-stop::before {
   content: "";
-  position: absolute;
-  inset: -2px;
-}
-.line-stop:hover,
-.line-open:hover {
-  background: var(--ux-wash);
-  color: var(--ux-ink);
-}
-.line-stop svg {
-  position: static;
   width: 9px;
   height: 9px;
-  fill: currentColor;
+  border-radius: 2px;
+  background: var(--pa-ink);
+}
+.line-stop:hover {
+  background: var(--pa-n150);
 }
 .pet-line :focus-visible {
-  outline: 2px solid var(--pet-accent);
+  outline: var(--pa-focus);
   outline-offset: -2px;
 }
-
-/* ---- in the card's frame: what to do with something dropped, a line said for a moment */
-.card.panel {
-  width: 260px;
-  padding: 8px;
-  cursor: default;
+/* A question that waits is amber with its mark, as everywhere in the app; it is answered in the chat. */
+.pet-line.asked {
+  height: 40px;
+  padding: 0;
+  border-radius: 20px;
+  background: var(--pa-amber50);
 }
-.box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.asked .line-open {
+  gap: 8px;
+  padding: 0 10px 0 11px;
 }
-.box-shut {
+.asked .act-live-head {
+  font-weight: var(--pa-fw-label);
+}
+.line-mark {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--card-faint);
-  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pa-amber700);
+  color: var(--pa-on-accent);
 }
-.box-shut:hover {
-  background: var(--card-wash);
-  color: var(--card-ink);
+.pet-line .line-mark svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3.4;
 }
-.box-shut svg {
+.pet-line .line-to {
   width: 15px;
   height: 15px;
+  margin-left: -4px;
+  color: var(--pa-amber700);
+}
+.line-open:hover .line-to {
+  color: var(--pa-ink);
+}
+.asked .line-stop,
+.tight .line-to {
+  display: none;
+}
+.tight .line-open {
+  padding: 0 14px 0 11px;
+}
+.tighter .line-open {
+  gap: 6px;
+  padding: 0 8px;
+  font-size: var(--pa-fs-xs);
+}
+
+/* ---- what to do with something dropped (petbox.js) */
+.box {
+  min-width: 264px;
+  max-width: 372px;
+}
+.box-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 8px 0 14px;
+  color: var(--pa-muted);
+}
+.box-head > svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.7;
 }
 .box-what {
-  margin: 0 2px;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  color: var(--card-text);
-  font-size: 12px;
+  color: var(--pa-ink);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.box-text {
-  margin: 0 2px;
-  color: var(--card-ink);
-  font-size: 14px;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
 .box-actions {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px 12px;
 }
 .box-act {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--card-line);
-  border-radius: 14px;
-  background: var(--card-bg);
-  color: var(--card-ink);
-  font: 13px var(--pa-font);
-  cursor: pointer;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pa-n100);
+  color: var(--pa-ink);
+  font-weight: var(--pa-fw-label);
 }
 .box-act:hover {
-  border-color: var(--pet-accent);
-  color: var(--pet-accent);
+  background: var(--pa-n150);
 }
-.box-actions .box-shut {
-  margin-left: auto;
+/* The usual one. */
+.box-act:first-child {
+  background: var(--pa-primary);
+  color: var(--pa-on-primary);
 }
-.card.panel :focus-visible {
-  outline: 2px solid var(--pet-accent);
-  outline-offset: 1px;
-}
-/* "Another": the card passed over fades while the next is chosen, its site line saying so. */
-.card .card-body > * {
-  transition: opacity 0.24s ease-out;
-}
-.card.picking .card-body > :not(.card-head) {
-  opacity: 0.3;
-}
-.card.picking .card-site {
-  color: var(--card-text);
+.box-act:first-child:hover {
+  background: var(--pa-primary-hover);
 }
 
 /* ---- tucked at a side of the screen: the figure on its side in the edge (petedge.js turns it),
@@ -258,9 +360,7 @@
 .pet[data-edge] .grip {
   display: inline;
 }
-.pet[data-edge] .overlay,
-.pet[data-edge] .quick,
-.pet[data-edge] .pet-line {
+.pet[data-edge] :is(.overlay, .dnd-badge, .quick) {
   visibility: hidden;
 }
 .pet[data-edge] {
@@ -268,10 +368,7 @@
 }
 
 /* ---- Show the desktop pet off (petoff.js): no figure, its finds as a card alone */
-.pet[data-off] .actor,
-.pet[data-off] .overlay,
-.pet[data-off] .quick,
-.pet[data-off] .pet-line {
+.pet[data-off] :is(.actor, .quick) {
   visibility: hidden;
 }
 
@@ -282,7 +379,7 @@ body[data-shot] .card-close {
 
 @media (prefers-reduced-motion: reduce) {
   .pet .actor,
-  .pet-line,
+  .quick,
   .quick button,
   .dial-name {
     transition: none;

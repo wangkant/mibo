@@ -1,8 +1,8 @@
 "use strict";
-// Settings › General: start at sign-in (/api/desk/shortcuts), where links open
-// (GET/POST /api/browser {links: "app" | "system"}), closing the window keeps it running
-// (/api/runtime/background), the desk pet shown (/api/pet), hiding in full screen and games
-// (/api/quiet/settings), suggesting the next message after each reply (/api/suggest/settings), and backing up, restoring and resetting the home (/api/desk/data,
+// Settings › General, in groups: the desk pet shown (/api/pet) and hiding in full screen and games
+// (/api/quiet/settings); start at sign-in (/api/desk/shortcuts) and closing the window keeps it running
+// (/api/runtime/background); where links open (GET/POST /api/browser {links: "app" | "system"}) and suggesting the next
+// message after each reply (/api/suggest/settings); and backing up, restoring and resetting the home (/api/desk/data,
 // backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
   // On a Mac the app starts at sign-in in the Dock (window/app.py).
@@ -17,14 +17,21 @@
     const links = { value: "", saving: false };
     const runtime = { info: null, background: false };
     const node = kit.section("device");
-    const box = kit.card();
-    box.classList.add("setup-options");
     const pet = { saving: false };
     const quiet = { saving: false };
     const suggest = { saving: false };
-    box.append(buildStart(), buildLinks(), buildSuggest(), buildBackground(), buildPet(), buildQuiet());
+    // The pet's own switches, with the character standing on them while it is shown on the desktop.
+    const shown = kit.stage("setup-stage-figure setup-options");
+    shown.append(ctx.body("setup-figure"), buildPet(), buildQuiet());
+    const group = (title, ...rows) => {
+      const card = kit.card(title);
+      card.classList.add("setup-options");
+      card.append(...rows);
+      return card;
+    };
     const data = { place: "", targets: [], backups: [], working: false };
-    node.append(box, buildData());
+    node.append(shown, group(t.startGroup, buildStart(), buildBackground()), group(t.chatGroup, buildLinks(), buildSuggest()),
+      buildData());
 
     // ---- Start at sign-in.
     function buildStart() {
@@ -44,9 +51,10 @@
       const { other, mine, box: on, login, saving, known } = start;
       on.checked = login === "on";
       // Not read yet, it cannot be changed.
-      on.disabled = saving || !known;
+      on.disabled = !known;
+      kit.hold(on, saving);
       other.hidden = login !== "other";
-      mine.disabled = saving;
+      kit.hold(mine, saving);
     }
 
     // Read each time Settings opens: the character may have changed it since.
@@ -151,7 +159,7 @@
 
     async function setSuggest(on) {
       suggest.saving = true;
-      suggest.box.disabled = true;
+      kit.hold(suggest.box, true);
       suggest.error.hidden = true;
       try {
         suggest.box.checked = (await ctx.api("suggest/settings", { on })).on;
@@ -160,7 +168,7 @@
         kit.failed(suggest.error, error, t);
       } finally {
         suggest.saving = false;
-        suggest.box.disabled = false;
+        kit.hold(suggest.box, false);
       }
     }
 
@@ -177,7 +185,8 @@
     function renderBackground() {
       const info = runtime.info;
       runtime.bgBox.checked = info.background;
-      runtime.bgBox.disabled = runtime.background || (!info.canHide && !info.background);
+      runtime.bgBox.disabled = !info.canHide && !info.background;
+      kit.hold(runtime.bgBox, runtime.background);
       runtime.bgAbout.textContent = !info.canHide && !info.background ? t.bgOnlyWindow : t.bgText;
     }
 
@@ -191,7 +200,7 @@
         kit.failed(runtime.bgError, error, t);
       } finally {
         runtime.background = false;
-        renderAll();
+        renderBackground();
       }
     }
 
@@ -208,7 +217,7 @@
     function renderPet(value) {
       pet.row.hidden = !value.available;
       pet.box.checked = value.shown;
-      pet.box.disabled = pet.saving;
+      shown.classList.toggle("setup-figure-off", value.available && !value.shown);
     }
 
     async function loadPet() {
@@ -220,18 +229,18 @@
       }
     }
 
-    async function setPet(shown) {
+    async function setPet(on) {
       pet.saving = true;
       pet.error.hidden = true;
-      pet.box.disabled = true;
+      kit.hold(pet.box, true);
       try {
-        pet.saving = false;
-        renderPet(await ctx.api("pet", { shown }));
+        renderPet(await ctx.api("pet", { shown: on }));
       } catch (error) {
-        pet.saving = false;
-        pet.box.checked = !shown;
-        pet.box.disabled = false;
+        pet.box.checked = !on;
         kit.failed(pet.error, error, t);
+      } finally {
+        pet.saving = false;
+        kit.hold(pet.box, false);
       }
     }
 
@@ -265,7 +274,7 @@
 
     async function setQuiet(on) {
       quiet.saving = true;
-      quiet.box.disabled = true;
+      kit.hold(quiet.box, true);
       quiet.error.hidden = true;
       try {
         quiet.box.checked = (await ctx.api("quiet/settings", { on })).on;
@@ -275,14 +284,10 @@
         kit.failed(quiet.error, error, t);
       } finally {
         quiet.saving = false;
-        quiet.box.disabled = false;
+        kit.hold(quiet.box, false);
       }
       // Back on: whether it is hiding right now is read again.
       if (quiet.box.checked) loadQuiet();
-    }
-
-    function renderAll() {
-      renderBackground();
     }
 
     // ---- Backup and restore (/api/desk/data, backup, open, restore, reset): a restore or a reset starts Mibo again.
@@ -307,18 +312,16 @@
       const secrets = tick(t.secrets);
       const savedLine = el("p", "setup-option-text");
       savedLine.hidden = true;
-      const open = el("button", "setup-link setup-data-open", t.openFolder);
+      const open = el("button", "setup-link", t.openFolder);
       open.type = "button";
       open.hidden = true;
       open.addEventListener("click", () => ctx.api("desk/open", { place: data.savedTo }).catch((error) => kit.failed(data.error, error, t)));
       backupRow.words.append(secrets.label, savedLine, open);
 
-      const chosen = el("select", "setup-input setup-select setup-input-sm");
-      chosen.setAttribute("aria-label", t.restoreTitle);
+      const chosen = kit.select(t.restoreTitle, []);
       const restore = kit.button("setup-button-secondary setup-button-sm", t.restore, askRestore);
-      const restoreActions = el("div", "setup-option-actions");
-      restoreActions.append(chosen, restore);
-      const restoreRow = kit.optionRow(t.restoreTitle, t.restoreText, restoreActions);
+      const restoreRow = kit.optionRow(t.restoreTitle, t.restoreText, restore);
+      restoreRow.words.append(chosen);
 
       const reset = kit.button("setup-button-secondary setup-button-sm", t.reset, askReset);
       const resetRow = kit.optionRow(t.resetTitle, t.resetText, reset);
@@ -369,7 +372,7 @@
         d.keptRow.about.replaceChildren(...lines.flatMap((line, i) => (i ? [el("br"), line] : [line])));
         d.keptRow.about.hidden = false;
       }
-      for (const control of [d.backup, d.secrets, d.chosen, d.restore, d.reset, d.first]) control.disabled = d.working;
+      for (const control of [d.backup, d.secrets, d.chosen, d.restore, d.reset, d.first]) kit.hold(control, d.working);
     }
 
     async function loadData() {
@@ -441,7 +444,7 @@
     async function askReset() {
       const first = data.first.checked && data.place;
       const text = first ? `${t.resetAskText}${t.join}${paI18n.t("setup_device.resetAskBackup", { place: t.places[data.place] })}` : t.resetAskText;
-      if (!(await ctx.confirm({ title: t.resetAsk, text, ok: t.resetOk }))) return;
+      if (!(await ctx.confirm({ title: t.resetAsk, text, ok: t.resetOk, danger: true }))) return;
       restartWith("desk/reset", { backupTo: first ? data.place : "", secrets: data.secrets.checked });
     }
 
@@ -454,7 +457,7 @@
         kit.failed(runtime.bgError, error, t);
         return;
       }
-      renderAll();
+      renderBackground();
     }
 
     function show() {

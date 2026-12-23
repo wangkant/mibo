@@ -34,9 +34,10 @@ def instructions(agent: dict | None) -> str:
 
 
 def listed(runtime: Path, chats) -> list[dict]:
-    """The agents as the sidebar lists them, the first made first: {"id", "name", "task", "readsOnly", "chat"}, where
-    `chat` is the id of its chat among `chats` (pagechat.PageChat), "" before it is first opened."""
+    """The agents as the sidebar lists them, the first made first: {"id", "name", "task", "readsOnly", "tone", "chat"},
+    where `tone` is the colour of its mark and `chat` the id of its chat among `chats` (pagechat.PageChat), "" before
+    it is first opened."""
     own = {channels.agent_of(chat.conversation): chat.id for chat in chats if channels.agent_of(chat.conversation)}
     return [{"id": h["id"], "name": h["name"], "task": h["task"], "readsOnly": h.get("reads_only") is True,
-             "chat": own.get(h["id"], "")}
-            for h in sorted(kepthelpers.load(runtime)["kept"], key=lambda h: float(h.get("at") or 0))]
+             "tone": h["tone"], "chat": own.get(h["id"], "")}
+            for h in sorted(kepthelpers.load(runtime)["kept"], key=kepthelpers.made_at)]

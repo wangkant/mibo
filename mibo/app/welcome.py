@@ -384,8 +384,8 @@ def _app_window(app: FastAPI, url: str, desktop: Path, hidden: bool) -> appwindo
         # The notification-area icon's menu and the pet's own.
         return i18n.words("tray", i18n.lang(workspace.config()))
 
-    def figures() -> list[tuple[str, str]]:
-        return [(row["key"], row["name"]) for row in look.names(workspace, "")]
+    def figures() -> list[tuple[str, str, Path | None]]:
+        return [(row["key"], row["name"], look.face(desktop, row["key"])) for row in look.names(workspace, "")]
 
     def choose(key: str) -> None:
         # The pet's menu chooses a whole character, as the app's pickers do.

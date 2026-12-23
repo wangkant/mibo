@@ -16,13 +16,11 @@ window.paModelBar = (() => {
     check: window.paKit.I.seen,
     right: window.paKit.I.right,
     left: window.paKit.I.left,
-    chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3"/>',
-    gauge: '<path d="M4 19a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/>',
-    gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     out: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10"/>',
-    layers: '<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>',
   };
+  // The lines of the monthly limit closed here, each with its month, so no other chat's control says one again.
+  const closed = new Set();
   // The parts of a request the gauge names, in the order a request carries them (dm.chat_context).
   const PARTS = ["system", "tools", "memory", "summary", "recent"];
 
@@ -141,7 +139,7 @@ window.paModelBar = (() => {
     button.setAttribute("aria-expanded", "false");
     const name = el("span", "mb-name");
     button.append(name, svg(I.down));
-    const menu = el("div", "side-menu mb-menu");
+    const menu = el("div", "side-menu mb-menu browse-over");
     menu.setAttribute("role", "menu");
     menu.hidden = true;
     wrap.append(button, menu);
@@ -177,34 +175,44 @@ window.paModelBar = (() => {
       } catch {
         return usage;
       }
-      notices();
+      env.limited();
       return usage;
     }
-    // At 80 percent one quiet line, at the limit one more; each once a month.
-    function notices() {
+    // At 80 percent of the month's limit one line, at the limit another, each until it is closed once that month: its
+    // text, the way to the usage and what closes it; null when there is nothing to say.
+    function limitLine() {
       const limit = usage?.limit;
-      if (!limit || limit.state === "ok") return;
+      if (!limit || limit.state === "ok") return null;
       const what = limit.state === "reached" ? "reached" : "near";
-      if (limit.told.includes(what)) return;
-      limit.told.push(what);
-      env.flash(what === "reached" ? w().limitReached : fill(w().limitNear, { p: Math.round(limit.share * 100) }));
-      ctx.api("usage/told", { what }).catch(() => {});
+      const mine = `${new Date().toISOString().slice(0, 7)} ${what}`;
+      if (limit.told.includes(what) || closed.has(mine)) return null;
+      return {
+        text: what === "reached" ? w().limitReached : fill(w().limitNear, { p: Math.round(limit.share * 100) }),
+        label: w().usage,
+        open: () => ctx.go("setup/model"),
+        close() {
+          closed.add(mine);
+          ctx.api("usage/told", { what }).catch(() => {});
+          env.limited();
+        },
+      };
     }
     load();
     readUsage();
 
     // ---- The menu
-    function item(icon, label, run, { hint = "", checked = null, more = false, cls = "", disabled = false } = {}) {
+    // Every name starts at one edge; what is said of one (in use, free, leads on) stands at the other.
+    function item(label, run, { hint = "", checked = null, more = false, back = false, free = false, cls = "" } = {}) {
       const node = el("button", `side-menu-item mb-item ${cls}`.trim());
       node.type = "button";
-      node.disabled = disabled;
       node.setAttribute("role", checked === null ? "menuitem" : "menuitemradio");
       if (checked !== null) node.setAttribute("aria-checked", String(checked));
       const text = el("span", "mb-text");
       text.append(el("span", "mb-label", label));
       if (hint) text.append(el("span", "mb-hint", hint));
-      if (icon) node.append(svg(icon));
+      if (back) node.append(svg(I.left));
       node.append(text);
+      if (free) node.append(el("span", "mb-free", w().free));
       if (checked) node.append(svg(I.check));
       if (more) node.append(svg(I.right));
       node.classList.toggle("on", Boolean(checked));
@@ -217,21 +225,22 @@ window.paModelBar = (() => {
     }
     const head = (text) => el("div", "mb-head", text);
     const rule = () => el("div", "mb-rule");
-    const backRow = (title) => item(I.left, title, () => ((view = "main"), draw(), focusFirst()), { cls: "mb-back" });
+    const backRow = (title) => item(title, () => ((view = "main"), draw(), focusFirst()), { back: true, cls: "mb-back" });
+    const modelRow = (m) => item(short(m), () => choose(m), { free: Boolean(models?.free.includes(m)), cls: "mb-model" });
 
     function mainView() {
       const t = w();
       const out = [];
       out.push(head(t.model));
-      out.push(item(I.chip, info.short, () => close(true), { checked: true, hint: info.checking ? t.checking : "" }));
+      out.push(item(info.short, () => close(true), { checked: true, hint: info.checking ? t.checking : "" }));
       const recent = models?.recent || [];
-      for (const m of recent.slice(0, 3)) out.push(item(null, short(m), () => choose(m), { cls: "mb-plain" }));
+      out.push(...recent.slice(0, 3).map(modelRow));
       if (models && models.models.length + recent.length > 3)
-        out.push(item(null, t.more, () => ((view = "models"), (query = ""), draw(), focusFirst()), { more: true, cls: "mb-plain" }));
-      out.push(item(I.gear, t.manage, () => (close(), ctx.go("setup/model"))));
+        out.push(item(t.more, () => ((view = "models"), (query = ""), draw(), focusFirst()), { more: true, cls: "mb-more" }));
+      out.push(item(t.manage, () => (close(), ctx.go("setup/model"))));
       out.push(rule());
       const today = usage ? figure(usage.usage.today, t) : null;
-      out.push(item(I.gauge, t.usage, () => showUsage(), {
+      out.push(item(t.usage, () => showUsage(), {
         more: true,
         hint: today ? `${t.today} ${today.main}` : "",
       }));
@@ -251,7 +260,7 @@ window.paModelBar = (() => {
         const meter = el("span", "mb-meter");
         meter.style.setProperty("--used", `${c.percent}%`);
         text.append(el("span", "mb-label", fill(t.context, { p: c.percent })), meter);
-        const tip = el("div", "mb-ctx-tip");
+        const tip = el("div", "mb-ctx-tip browse-over");
         tip.id = `mb-ctx-${env.chat}`;
         tip.setAttribute("role", "tooltip");
         tip.hidden = true;
@@ -264,7 +273,7 @@ window.paModelBar = (() => {
         tip.append(el("p", "mb-ctx-total", fill(c.estimated ? t.contextAbout : t.contextOf,
           { n: tokens(c.tokens), of: tokens(c.limit) })));
         row.setAttribute("aria-describedby", tip.id);
-        row.append(svg(I.layers), text, tip);
+        row.append(text, tip);
         // Beside the menu, where the menu's own scrolling does not cut it off.
         const showTip = () => {
           tip.hidden = false;
@@ -273,8 +282,12 @@ window.paModelBar = (() => {
           const left = at.right + 8 + wide <= innerWidth - 8 ? at.right + 8 : Math.max(8, at.left - 8 - wide);
           tip.style.left = `${left}px`;
           tip.style.top = `${Math.max(8, Math.min(at.top, innerHeight - tip.offsetHeight - 8))}px`;
+          window.paOver?.();
         };
-        const hideTip = () => (tip.hidden = true);
+        const hideTip = () => {
+          tip.hidden = true;
+          window.paOver?.();
+        };
         row.addEventListener("mouseenter", showTip);
         row.addEventListener("focus", showTip);
         row.addEventListener("mouseleave", hideTip);
@@ -312,20 +325,18 @@ window.paModelBar = (() => {
         out.push(field);
       }
       const list = el("div", "mb-list");
-      const free = new Set(models?.free || []);
       function paintList() {
         const q = query.trim().toLowerCase();
         const match = (m) => !q || m.toLowerCase().includes(q);
         const rows = [];
         const recent = (models?.recent || []).filter(match);
         const rest = (models?.models || []).filter((m) => match(m) && !recent.includes(m));
-        if (recent.length) rows.push(head(t.recent), ...recent.map(row));
-        if (rest.length) rows.push(...(recent.length ? [head(t.all)] : []), ...rest.slice(0, 200).map(row));
+        if (recent.length) rows.push(head(t.recent), ...recent.map(modelRow));
+        if (rest.length) rows.push(...(recent.length ? [head(t.all)] : []), ...rest.slice(0, 200).map(modelRow));
         if (!rows.length) rows.push(el("p", "mb-empty", t.noMatch));
         list.replaceChildren(...rows);
         if (list.isConnected) place();
       }
-      const row = (m) => item(null, short(m), () => choose(m), { hint: free.has(m) ? t.free : "", cls: "mb-plain" });
       paintList();
       out.push(list);
       return out;
@@ -336,7 +347,7 @@ window.paModelBar = (() => {
       const out = [backRow(t.usage)];
       const body = el("div", "mb-usage-wrap");
       body.append(usage ? usageNode(usage) : el("div", "mb-loading pa-shimmer"));
-      out.push(body, rule(), item(I.gear, t.settings, () => (close(), ctx.go("setup/model"))));
+      out.push(body, rule(), item(t.settings, () => (close(), ctx.go("setup/model"))));
       return out;
     }
 
@@ -350,9 +361,12 @@ window.paModelBar = (() => {
       // Its lists come after it opens: the entry that had the keys keeps them.
       if (held) (items().find((node) => labelOf(node) === labelOf(held)) || items()[0]).focus();
     }
-    // Upward from the button, as the "+" menu opens.
-    const place = () => placeAbove(menu, button, wrap);
-    const items = () => [...menu.querySelectorAll(".mb-item:not(:disabled), .mb-search-input")];
+    // As the "+" menu opens.
+    const place = () => {
+      placeAbove(menu, button, wrap);
+      window.paOver?.();
+    };
+    const items = () => [...menu.querySelectorAll(".mb-item, .mb-search-input")];
     const focusFirst = () => items()[view === "main" ? 0 : 1]?.focus();
 
     async function show(fromKeys = false) {
@@ -376,6 +390,7 @@ window.paModelBar = (() => {
       if (!open) return;
       open = false;
       menu.hidden = true;
+      window.paOver?.();
       wrap.classList.remove("open");
       button.setAttribute("aria-expanded", "false");
       if (focusBack) button.focus();
@@ -389,7 +404,7 @@ window.paModelBar = (() => {
     }
 
     async function choose(model) {
-      close();
+      close(true);
       const before = info.abilities;
       busyWith = model;
       paint();
@@ -399,7 +414,7 @@ window.paModelBar = (() => {
       } catch (error) {
         busyWith = "";
         paint();
-        env.flash(w().errors[error.message] || w().errors.generic);
+        env.refuse(w().errors[error.message] || w().errors.generic);
         return;
       }
       busyWith = "";
@@ -416,7 +431,7 @@ window.paModelBar = (() => {
       const lines = [];
       if (lost("pictures") && env.pictures()) lines.push(w().lostPictures);
       if (lost("tools") && env.tools()) lines.push(w().lostTools);
-      if (lines.length) env.flash(lines.join(" "));
+      if (lines.length) env.refuse(lines.join(" "));
     }
 
     button.addEventListener("click", (event) => (open ? close() : show(event.detail === 0)));
@@ -443,6 +458,7 @@ window.paModelBar = (() => {
     };
     const keys = (event) => {
       if (event.key === "Escape" && open && !composing(event)) {
+        event.preventDefault();
         event.stopPropagation();
         if (view !== "main") {
           view = "main";
@@ -458,6 +474,7 @@ window.paModelBar = (() => {
 
     return {
       node: wrap,
+      limitLine,
       render() {
         paint();
         if (open) draw();
@@ -508,8 +525,6 @@ window.paModelBar = (() => {
     let info = null;
     let timer = 0;
 
-    const abilityCard = kit.card(t.abilities);
-    abilityCard.classList.add("mb-abilities");
     const recheck = button("setup-button-secondary setup-button-sm", t.recheck, async () => {
       busy(recheck, true, t.rechecking);
       try {
@@ -520,15 +535,14 @@ window.paModelBar = (() => {
       busy(recheck, false, t.recheck);
       paintAbilities();
     });
-    const abilityHead = make("div", "mb-card-head");
-    abilityHead.append(abilityCard.firstChild, recheck);
-    const rows = make("div", "mb-ability-rows");
+    const abilityCard = kit.card(t.abilities, recheck);
+    const rows = make("div", "setup-options");
     const foot = make("p", "setup-help mb-measured");
-    abilityCard.append(abilityHead, rows, foot);
+    abilityCard.append(rows, foot);
 
     const usageCard = kit.card(t.usageTitle);
-    usageCard.classList.add("mb-usage-card");
-    const usageBody = make("div", "mb-usage-body");
+    usageCard.classList.add("setup-options");
+    const usageBody = make("div");
     const limit = kit.switchRow("usage-limit", t.limitSwitch, t.limitText, () => {
       amountRow.hidden = !limit.box.checked;
       if (!limit.box.checked) saveLimit(null);
@@ -539,13 +553,7 @@ window.paModelBar = (() => {
     const amount = kit.input("mb-limit-input");
     amount.inputMode = "decimal";
     amount.setAttribute("aria-label", t.limitAmount);
-    const kind = make("select", "setup-input mb-limit-kind");
-    for (const [value, label] of Object.entries(t.limitKinds)) {
-      const option = make("option", "", label);
-      option.value = value;
-      kind.append(option);
-    }
-    kind.setAttribute("aria-label", t.limitAmount);
+    const kind = kit.select(t.limitAmount, Object.entries(t.limitKinds));
     const save = button("setup-button-secondary setup-button-sm", t.save);
     save.type = "submit";
     const note = make("p", "setup-foot-note");
@@ -581,18 +589,13 @@ window.paModelBar = (() => {
       rows.replaceChildren();
       for (const key of ["tools", "pictures", "thinking"]) {
         const value = info.checking ? "checking" : rec?.[key] || "";
-        const row = make("div", "mb-ability");
-        const words = make("div", "mb-ability-words");
-        words.append(make("p", "mb-ability-name", t.names[key]));
         let why = "";
         if (value === "no") why = t.instead[key];
         else if (value === "unstable") why = t.unstable;
         else if (key === "thinking" && value === "yes" && rec.efforts.length && !rec.efforts.includes("off")) why = t.alwaysThinks;
-        if (why) words.append(make("p", "mb-ability-why", why));
-        const pill = make("span", `mb-state mb-state-${value || "none"}`,
+        const state = make("span", `mb-state mb-state-${value || "none"}`,
           value === "checking" ? t.rechecking : t.states[value]);
-        row.append(words, pill);
-        rows.append(row);
+        rows.append(kit.optionRow(t.names[key], why, state).row);
       }
       const problem = rec?.error ? t.problems[rec.error] || t.problems.unreachable : "";
       foot.textContent = info.checking ? "" : problem ? `${t.checkFailed}${problem}` : rec?.at ? fill(t.measuredAt, { t: ago(rec.at) }) : "";

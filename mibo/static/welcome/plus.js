@@ -67,7 +67,7 @@ window.paPlus = (() => {
     button.append(svg(I.plus));
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
-    const menu = el("div", "side-menu plus-menu");
+    const menu = el("div", "side-menu plus-menu browse-over");
     menu.setAttribute("role", "menu");
     menu.hidden = true;
     wrap.append(button, menu);
@@ -111,14 +111,14 @@ window.paPlus = (() => {
       const configured = env.configured();
       const add = [];
       if (configured) {
-        add.push(entry(I.clip, say("files"), () => (close(), env.pick())));
-        if (facts.capture) add.push(entry(I.shot, say("shot"), () => (close(), shoot()), { hint: say("shotHint") }));
+        add.push(entry(I.clip, say("files"), () => (close(true), env.pick())));
+        if (facts.capture) add.push(entry(I.shot, say("shot"), () => (close(true), shoot()), { hint: say("shotHint") }));
         if (facts.page)
-          add.push(entry(I.page, say("page"), () => (close(), env.attachItem({ kind: "page", ...facts.page })),
+          add.push(entry(I.page, say("page"), () => (close(true), env.attachItem({ kind: "page", ...facts.page })),
             { hint: facts.page.title || hostOf(facts.page.url) }));
         if (facts.recent) add.push(entry(I.recent, say("recent"), showRecent, { more: true }));
         if (facts.clipboard)
-          add.push(entry(I.board, say("clip"), () => (close(), paste()),
+          add.push(entry(I.board, say("clip"), () => (close(true), paste()),
             { hint: say(facts.clipboard === "text" ? "clipText" : "clipPicture") }));
       }
       const message = configured
@@ -131,7 +131,7 @@ window.paPlus = (() => {
           ]
         : [];
       const ask = [];
-      if (configured && env.main) ask.push(entry(I.spark, say("find"), () => (close(), bringFind()), { hint: say("findHint") }));
+      if (configured && env.main) ask.push(entry(I.spark, say("find"), () => (close(true), bringFind()), { hint: say("findHint") }));
       // A chat that neither reads nor keeps memory, opened in this one's place; ticked in one, it goes back to the
       // main chat (chat.js).
       if (configured)
@@ -153,10 +153,12 @@ window.paPlus = (() => {
       });
       place();
     }
-    // Upward from the "+", its left edge on the button's. Where the chat leaves too little room above
-    // (the empty start, the box in the middle) it stands beside the button and slides down until it
-    // fits, the way a context menu does; only a window shorter than the menu makes it scroll.
-    const place = () => placeAbove(menu, button, wrap);
+    // From the "+", its left edge on the button's (kit.js placeAbove); only a window shorter than the menu makes it
+    // scroll.
+    const place = () => {
+      placeAbove(menu, button, wrap);
+      window.paOver?.();
+    };
     const items = () => [...menu.querySelectorAll(".plus-item")];
 
     async function show(fromKeys = false) {
@@ -174,6 +176,7 @@ window.paPlus = (() => {
       if (!open) return;
       open = false;
       menu.hidden = true;
+      window.paOver?.();
       wrap.classList.remove("open");
       button.setAttribute("aria-expanded", "false");
       if (focusBack) button.focus();
@@ -189,7 +192,7 @@ window.paPlus = (() => {
       const back = entry(I.left, say("back"), () => draw(groups()));
       back.classList.add("plus-back");
       const rows = pages.map((page) =>
-        entry(I.page, page.title || page.host, () => (close(), env.attachItem({ kind: "page", url: page.url, title: page.title })),
+        entry(I.page, page.title || page.host, () => (close(true), env.attachItem({ kind: "page", url: page.url, title: page.title })),
           { hint: page.host }),
       );
       draw([["", [back]], [say("recent"), rows]]);
@@ -213,6 +216,7 @@ window.paPlus = (() => {
     };
     const keys = (event) => {
       if (event.key === "Escape" && open && !composing(event)) {
+        event.preventDefault();
         event.stopPropagation();
         close(true);
       }
@@ -254,7 +258,7 @@ window.paPlus = (() => {
         env.refresh();
       } catch {
         clearTimeout(looking);
-        env.flash(say("failed"));
+        env.refuse(say("failed"));
       }
     }
     function toggle(choice) {
@@ -292,6 +296,7 @@ window.paPlus = (() => {
         paint();
         if (open) draw(groups());
       },
+      find: bringFind,
       // Read again: Settings may have changed the permission mode.
       refresh: readFacts,
       // The choices for the message being sent; the chips go with it.

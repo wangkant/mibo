@@ -5,38 +5,39 @@
 // settings hold the interface language and no languages the person reads.
 (() => {
   window.paSetup.part("language", (kit) => {
-    const { el } = kit;
+    const { el, ctx } = kit;
     const t = kit.words("setup_language");
-    const ctx = kit.ctx;
-    const node = kit.section("language");
+    const node = kit.section("language", t.displayText);
+    // Every language in its own name, so it is found by who cannot read the present one.
+    const names = kit.among(kit.stage("setup-languages"), t.display, paI18n.languages, choose, {
+      cls: "setup-language",
+      draw(one, text, code) {
+        one.lang = code;
+        one.append(el("span", "", text), kit.icon("check", "setup-icon setup-language-tick"));
+      },
+    });
+    const error = kit.errorLine();
+    node.append(kit.item("display", names.group), error);
+    names.set(paI18n.lang);
 
-    const shown = kit.card();
-    const pick = el("select", "setup-input setup-select setup-input-sm");
-    for (const [code, name] of paI18n.languages) {
-      const option = el("option", "", name);
-      option.value = code;
-      option.lang = code;
-      pick.append(option);
-    }
-    pick.value = paI18n.lang;
-    pick.setAttribute("aria-label", t.display);
-    const shownError = kit.errorLine();
-    shown.append(kit.item("display", kit.optionRow(t.display, t.displayText, pick).row), shownError);
-    node.append(shown);
-    pick.addEventListener("change", async () => {
-      pick.disabled = true;
-      shownError.hidden = true;
+    async function choose(code) {
+      if (code === paI18n.lang) return;
+      error.hidden = true;
+      names.set(code, true);
       try {
-        await ctx.api("look/ui", { lang: pick.value });
+        await ctx.api("look/ui", { lang: code });
       } catch (failure) {
-        pick.value = paI18n.lang;
-        pick.disabled = false;
-        kit.failed(shownError, failure, t);
-        return;
+        names.set(paI18n.lang);
+        return kit.failed(error, failure, t);
       }
       ctx.relang();
-    });
+    }
 
-    return { node, show() {} };
+    // Back in the new language, the keys are on it.
+    function show(asked) {
+      if (asked) names.group.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+    }
+
+    return { node, show };
   });
 })();

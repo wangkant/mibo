@@ -30,7 +30,7 @@ logger = logging.getLogger("mibo.browser")
 # The page's own canvas (--pa-canvas in tokens.css), shown before the site draws: light, dark.
 CANVAS = ("#fcfcfd", "#202022")
 ACTIONS = ("back", "forward", "reload", "stop", "system", "close", "private", "hide", "return", "mute", "loaded",
-           "op_stop", "op_take", "fit", "tab_new", "tab_close", "tab_select", "tab_reopen", "tab_next", "tab_prev",
+           "op_stop", "op_take", "focus", "fit", "tab_new", "tab_close", "tab_select", "tab_reopen", "tab_next", "tab_prev",
            "find", "print", "zoom_in", "zoom_out", "zoom_reset", "menu", "dl_open", "dl_folder",
            "allow_once", "allow_always", "refuse")
 # The pane's and its tabs' own buttons among them.
@@ -40,6 +40,12 @@ TAB_ACTIONS = ("close", "system", "private", "tab_new", "tab_select", "tab_close
 # scheme that is not the web is a program's (mailto:, weixin:), named on the strip.
 INSIDE = ("about", "blob", "chrome", "data", "devtools", "edge", "file", "filesystem", "javascript", "view-source",
           "afp", "disk", "disks", "hcp", "ie.http", "ms-help", "nntp", "res", "shell", "vbscript", "vnd.ms.radio")
+# Why a page did not open, by WebView2's name (CoreWebView2WebErrorStatus), as the app's own page says it
+# (browsenew.js). Those left out tell nothing: a navigation stopped, taken over by another or by a download, and a
+# certificate or sign-in the engine warns of on a page of its own.
+FAILED = {"HostNameNotResolved": "notFound",
+          **dict.fromkeys(("Disconnected", "CannotConnect", "ServerUnreachable", "ConnectionReset", "Timeout"), "noAnswer"),
+          **dict.fromkeys(("ErrorHttpInvalidServerResponse", "RedirectFailed", "UnexpectedError", "Unknown"), "other")}
 # Tabs closed that Ctrl+Shift+T can bring back, newest last (never a private one).
 CLOSED_KEPT = 10
 # Beside the pane's WebView2 folder: the page open last ({"url", "title"}), each site's own zoom, the window's
@@ -78,6 +84,9 @@ class _Tab:
         self.pending = ""
         self.popup: tuple | None = None
         self.url = self.title = ""
+        # Why its page did not open (FAILED), "" for one that did; and whether the keyboard goes to it once it is made.
+        self.failed = ""
+        self.enter = False
         self.loading = self.sound = False
         # Opened by the character out of sight (Pane.place_page): drawn behind the app's page until it comes to
         # the front.
@@ -206,8 +215,8 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         self.ui(lambda: self._open(address))
 
     def go(self, address: str) -> None:
-        """What the person typed in the bar: in the tab in front."""
-        self.ui(lambda: self._open(address, here=True))
+        """What the person typed in the bar: in the tab in front, which then has the keyboard, as in any browser."""
+        self.ui(lambda: (self._open(address, here=True), self._enter()))
 
     def place_page(self, address: str) -> dict:
         """A page the character opens (engine/surface.py): in a tab of its own behind the others, the tab in front and what
@@ -310,7 +319,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             self._switch(self._new_tab(False))
         tab = self._tab
         self._begin(address)
-        tab.url, tab.title = address, ""
+        tab.url, tab.title, tab.failed = address, "", ""
         if tab.core is None:
             tab.pending = address
             # With the pane already placed the WebView is made now; else once the page says where it goes.
@@ -443,6 +452,28 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             view.SendToBack()
         tab.view = view
         view.EnsureCoreWebView2Async(None)
+        if tab.enter:
+            tab.enter = False
+            # The control hands the focus on to its page once that is ready, unless the person went elsewhere.
+            view.Focus()
+
+    def _enter(self) -> None:
+        """The person's own press put this tab in front: its page has the keyboard, an empty tab its address."""
+        tab = self._tab
+        if tab.failed:
+            # Its view lies under what the app says of it (browsenew.js).
+            self._leave("failed")
+        elif tab.view is not None:
+            tab.view.Focus()
+        elif tab.pending:
+            tab.enter = True
+        else:
+            self._leave("address")
+
+    def _leave(self, to: str) -> None:
+        """The keyboard goes from the site to the app's page, which gives it to `to` (browse.js)."""
+        self.form.browser.webview.Focus()
+        self.tell({"focus": to})
 
     def _ready(self, sender, args) -> None:
         tab = self._tab_of(sender)
@@ -502,7 +533,9 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             args.Cancel = not scheme or scheme in INSIDE
             return
         tab = self._tab_of(sender)
-        tab.loading = True
+        # The engine loads a page that did not open again by itself, a second later: what is said of it stays.
+        again = tab.failed and str(args.Uri) == tab.url and not args.IsUserInitiated
+        tab.loading, tab.failed = True, tab.failed if again else ""
         if tab.notices or tab.once:
             self._clear(tab)
             if tab is self._tab:
@@ -522,6 +555,8 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
     def _completed(self, sender, args) -> None:
         tab = self._tab_of(sender)
         tab.loading = False
+        # A page the site answered with an error code is the site's own.
+        tab.failed = "" if args.IsSuccess or args.HttpStatusCode else FAILED.get(str(args.WebErrorStatus), tab.failed)
         if tab is not self._tab:
             self._changed(sender, args)
             return
@@ -538,6 +573,8 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         self._navigating = False
         self._zoom()
         self._state(loading=False)
+        if tab.failed and self._view.ContainsFocus:
+            self._leave("failed")
 
     def _changed(self, sender, args) -> None:
         tab = self._tab_of(sender)
@@ -555,7 +592,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         source, title = tab.url, tab.title
         if self._reading is not None and self._reading["url"] == source:
             self._reading["title"] = title
-        state = {"url": source, "host": urlsplit(source).hostname or "", "title": title,
+        state = {"url": source, "host": urlsplit(source).hostname or "", "title": title, "failed": tab.failed,
                  "back": core is not None and bool(core.CanGoBack), "forward": core is not None and bool(core.CanGoForward),
                  "private": tab.private, "loading": tab.loading if loading is None else loading, **self._strip()}
         self.tell(state)
@@ -597,6 +634,7 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         tab = self._new_tab(opener.private, opener)
         tab.popup, tab.url = (args, args.GetDeferral()), uri if browsed.web(uri) else ""
         self._switch(tab)
+        tab.enter = True
         self._make(tab)
 
     def _close_requested(self, sender, args) -> None:
@@ -621,6 +659,10 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             self._answer(ident, {"allow_once": "once", "allow_always": "always"}.get(action, "no"))
         elif action in MENU:
             self._from_menu(action, ident)
+        elif action == "focus":
+            # F6 on the app's page (browse.js): into the site.
+            if self._view is not None:
+                self._view.Focus()
         elif self._core is not None:
             self._navigate(action)
 
@@ -647,16 +689,21 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
         elif action in ("private", "tab_new"):
             # An empty tab in front, private or not, and the address to type in; the other tabs stay as they are.
             self._switch(self._new_tab(action == "private"))
-            self.tell({"focus": "address"})
+            self._leave("address")
         elif action in ("tab_select", "tab_close"):
             tab = next((t for t in self._tabs if t.id == ident), None)
             if tab is not None:
+                before = self._tab
                 (self._switch if action == "tab_select" else self._close_tab)(tab)
+                if self._tab not in (before, None):
+                    self._enter()
         elif action in ("tab_next", "tab_prev") and len(self._tabs) > 1:
             at = self._tabs.index(self._tab) + (1 if action == "tab_next" else -1)
             self._switch(self._tabs[at % len(self._tabs)])
+            self._enter()
         elif action == "tab_reopen" and self._closed:
             self._open(self._closed.pop())
+            self._enter()
 
     def _hide(self, hidden: bool) -> None:
         """“Minimize” or Settings: the page goes on behind the chip, with its sound and its history; back, it is as it
@@ -687,6 +734,8 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             self._sound(self._core, None)
         self._zoom_told = ()
         self._zoom()
+        if self.op is None and self._op_last is not None:
+            self._tell_last()
         self._do("hide")
 
     def _navigate(self, action: str) -> None:
@@ -702,13 +751,18 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             core.GoForward()
         elif action == "reload":
             core.Reload()
+            if self._tab.failed:
+                # The button pressed goes with what was said of the page: the keyboard is the site's, or comes back to
+                # it if the page does not open again (`_completed`).
+                self._tab.failed = ""
+                self._enter()
         elif action == "stop":
             core.Stop()
 
     def _key(self, sender, args) -> None:
         """Ctrl L in the page: to the bar's address, as in any browser. Ctrl T, Ctrl W, Ctrl Shift T, Ctrl Tab and
-        Ctrl Shift Tab: a new tab, this one closed, the last one closed back, the next and the one before. Ctrl 0
-        (WebView2 may leave the zoom as it is): back to the fit for the site."""
+        Ctrl Shift Tab: a new tab, this one closed, the last one closed back, the next and the one before. F6: to the
+        chat. Ctrl 0 (WebView2 may leave the zoom as it is): back to the fit for the site."""
         from System.Windows.Forms import Keys  # noqa: PLC0415 platform
         tabs = ((Keys.T, "tab_reopen" if args.Shift else "tab_new"), (Keys.W, "tab_close"),
                 (Keys.Tab, "tab_prev" if args.Shift else "tab_next"))
@@ -717,8 +771,10 @@ class Pane(PlacedPane, ReadingPane, AskingPane, MenuPane, OperatedPane):
             args.Handled = True
             self._do(action, self._tab.id)
         elif args.Control and args.KeyCode == Keys.L:
-            self.form.browser.webview.Focus()
-            self.tell({"focus": "address"})
+            self._leave("address")
+        elif args.KeyCode == Keys.F6:
+            args.Handled = True
+            self._leave("chat")
         elif args.Control and args.KeyCode in (Keys.D0, Keys.NumPad0) and self._host() in self._zooms():
             self._set_own_zoom(1.0)
 

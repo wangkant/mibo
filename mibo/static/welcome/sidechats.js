@@ -1,10 +1,10 @@
 "use strict";
 // The sidebar's other chats under Today / Previous 7 days / Earlier: the plain chats earlier versions made, kept and opened as
 // before, and the temporary chat of this run; each one's menu: rename in place, delete after one question. app.js mounts
-// it with the list it keeps and draws it with the rest of the sidebar. `step(id)`: what a reply on its way there is doing.
-window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => {
+// it with the list it keeps and draws it with the rest of the sidebar. `at`, `folded` and `remove` are sideagents.js's.
+window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }) => {
   const $ = (id) => document.getElementById(id);
-  const { I, el, button, svg, placeBelow, rove, composing } = window.paKit;
+  const { I, el, button, svg, badge, renaming, placeBelow, rove } = window.paKit;
   const say = (key) => paI18n.t(`app.${key}`);
   const TITLE_MAX = 60;
   const DAY_MS = 86400000;
@@ -70,10 +70,13 @@ window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => 
     const row = el("li", "side-chat");
     row.dataset.id = id;
     const opener = button("side-chat-open", "", () => open(id));
-    const words = el("span", "side-agent-words");
-    const state = el("span", "side-agent-state");
+    const words = el("span", "side-words");
+    const state = el("span", "side-state");
     state.setAttribute("aria-live", "polite");
-    words.append(el("span", "side-chat-title"), state);
+    // A chat has no mark: what it is at stands before its words.
+    const line = el("span", "side-state-line");
+    line.append(el("span", "run-badge"), state);
+    words.append(el("span", "side-chat-title"), line);
     opener.append(words);
     const more = button("side-chat-more", "", (event) => {
       event.stopPropagation();
@@ -88,25 +91,22 @@ window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => 
   }
 
   function paintRow(row, chat, on) {
-    if (row.classList.contains("renaming")) return;
     const title = titleOf(chat);
     const opener = row.querySelector(".side-chat-open");
     row.querySelector(".side-chat-title").textContent = title;
-    opener.title = title;
     // A question in it waits for the person's answer, or the reply there is at a step, as an agent's row says it
     // (sideagents.js).
-    const state = row.querySelector(".side-agent-state");
-    const status = chat.asking ? paI18n.t("petline.asked") : step(chat.id);
-    state.setAttribute("aria-live", chat.asking ? "polite" : "off");
-    if (state.textContent !== status) state.textContent = status;
-    if (status) row.dataset.run = chat.asking ? "asking" : "running";
+    const { run, line } = at(chat.id, chat.asking);
+    const state = row.querySelector(".side-state");
+    state.setAttribute("aria-live", run === "running" ? "off" : "polite");
+    if (state.textContent !== line) state.textContent = line;
+    badge(row.querySelector(".run-badge"), run);
+    if (run) row.dataset.run = run;
     else delete row.dataset.run;
     row.classList.toggle("active", on);
-    row.classList.toggle("untitled", !chat.title);
     // A temporary chat wears its mark in the list too (app.css).
     row.classList.toggle("private", Boolean(chat.private));
-    if (chat.private) opener.title = `${title} · ${say("privateChat")}`;
-    if (status) opener.title += ` · ${status}`;
+    opener.title = folded() ? "" : [title, chat.private && say("privateChat"), line].filter(Boolean).join(" · ");
     if (on) opener.setAttribute("aria-current", "page");
     else opener.removeAttribute("aria-current");
     row.querySelector(".side-chat-more").setAttribute("aria-label", say("more").replace("{title}", title));
@@ -124,11 +124,13 @@ window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => 
     $("side-menu").hidden = false;
     // Under the button, so it stays over the sidebar.
     placeBelow($("side-menu"), from);
+    window.paOver?.();
     $("side-rename").focus();
   }
   function closeMenu(focusBack = false) {
     if (!menu.id) return;
     $("side-menu").hidden = true;
+    window.paOver?.();
     menu.from.setAttribute("aria-expanded", "false");
     menu.from.closest(".side-chat")?.classList.remove("menu-open");
     if (focusBack) menu.from.focus();
@@ -137,70 +139,45 @@ window.paSideChats = ({ api, confirm, chats, step, open, reload, rerender }) => 
   }
 
   // Delete asks once, in the middle of the window, then goes.
-  async function deleteChat() {
-    const id = menu.id;
-    closeMenu();
-    if (!(await confirm({ title: say("deleteAsk"), text: say("deleteNote"), ok: say("delete") }))) return;
-    try {
-      await api("chats/delete", { id });
-    } catch {
-      // Not deleted: the list shows it as it is.
-    }
-    await reload();
+  function deleteChat() {
+    const { id } = menu;
+    closeMenu(true);
+    remove(rows.get(id), "chats/delete", id, { title: say("deleteAsk"), text: say("deleteNote"), ok: say("delete") });
   }
 
-  // Rename in place, in the sidebar's row or in the bar: Enter or leaving the field keeps it,
-  // Escape leaves it as it was.
-  function rename(id = menu.id, where = "side") {
+  // Its name changed in place: in its row, or in the title bar (`bar`, app.js).
+  function rename(id = menu.id, bar = null) {
     closeMenu();
     const row = rows.get(id);
     const chat = find(id);
     if (!chat || !row) return;
-    const field = el("input", where === "bar" ? "titlebar-input" : "side-chat-input");
-    field.maxLength = TITLE_MAX;
-    field.value = chat.title;
-    field.placeholder = titleOf(chat);
-    field.setAttribute("aria-label", say("renameLabel"));
-    if (where === "bar") $("page-title").replaceChildren(field);
-    else {
-      row.classList.add("renaming");
-      row.prepend(field);
-    }
-    field.focus();
-    field.select();
-    let done = false;
-    const finish = async (keep) => {
-      if (done) return;
-      done = true;
-      const title = field.value.trim();
-      field.remove();
-      row.classList.remove("renaming");
-      if (keep && title && title !== chat.title) {
-        // Shown at once; the list read after says what was kept.
-        chat.title = title;
-        rerender();
+    const { box, start } = renaming({
+      name: chat.title,
+      placeholder: titleOf(chat),
+      label: say("renameLabel"),
+      max: TITLE_MAX,
+      async save(title) {
         try {
           await api("chats/rename", { id, title });
         } catch {
-          // Refused: the list read below puts the old name back.
+          // Refused: the list read below still has the old name.
         }
         await reload();
-      } else rerender();
-      if (document.activeElement === document.body)
-        (where === "bar" ? $("page-title").querySelector("button") : row.querySelector(".side-chat-open"))?.focus();
-    };
-    field.addEventListener("keydown", (event) => {
-      if (composing(event)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finish(true);
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        finish(false);
-      }
+        return "";
+      },
+      done() {
+        row.classList.remove("renaming");
+        rerender();
+        if (document.activeElement === document.body)
+          (bar ? bar.querySelector("button") : row.querySelector(".side-chat-open"))?.focus();
+      },
     });
-    field.addEventListener("blur", () => finish(true));
+    if (bar) bar.replaceChildren(box);
+    else {
+      row.classList.add("renaming");
+      row.prepend(box);
+    }
+    start();
   }
 
   $("side-rename").addEventListener("click", () => rename());

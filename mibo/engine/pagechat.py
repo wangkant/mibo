@@ -11,6 +11,7 @@ from datetime import datetime
 from mibo.feed import life
 from mibo.store import db
 from mibo.text import channels, secretwords
+from mibo.text.textproc import without_end
 
 # The chat that is the character's own: what it finds arrives there. The others are plain chats.
 MAIN_CHAT = "main"
@@ -156,6 +157,10 @@ class PageChat:
     def masked(self, text: str) -> str:
         """`text` as the page may show it now, before it is kept (a running command's lines)."""
         return secretwords.mask(text, self._secrets)[0]
+
+    def masked_so_far(self, text: str) -> str:
+        """`text` still being written as the page may show it now: without an end that may become a secret of theirs."""
+        return self.masked(without_end(text, self._secrets).rstrip())
 
     def _mask(self, messages: list[dict]) -> None:
         """No ID or card number, password or code is kept in the page's copy (secretwords.mask): not in a line, its

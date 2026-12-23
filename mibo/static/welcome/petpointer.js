@@ -2,7 +2,7 @@
 
 // ---- the pointer. Near it (window/pet.py says where, petCursor), its eyes follow
 // it; over it, it notices; a quick rub back and forth tickles it; and left
-// there a while, its small actions come up beside its head and it does
+// there a while, its small actions come up over its head and it does
 // something for the person. All of it only as the pointer moves: nothing at rest.
 const watching = () => rig && rig.kind !== "whole" && !scene && !carry && !dragging && ["standing", "peek"].includes(pose);
 function lookToward(x, y, across, down) {
@@ -44,9 +44,12 @@ let lastHover = "";
 pet.addEventListener("pointerenter", (event) => {
   hovering = true;
   tickle.x = event.screenX;
-  if (!watching() || press) return;
-  follow(event);
-  play("notice");
+  if (press) return;
+  if (watching()) {
+    follow(event);
+    play("notice");
+  }
+  // Its actions come up whatever it is doing, a reply on its way included.
   hoverTimers.forEach(clearTimeout);
   hoverTimers = [
     setTimeout(showQuick, 700),
@@ -67,21 +70,18 @@ pet.addEventListener("pointerleave", () => {
   if (!scene) setLook();
 });
 
-// ---- its small actions, beside its head while the pointer stays on it: the
-// chat, something found now, and "do not disturb". The right-click menu has them too.
+// ---- its small actions, over its head while the pointer stays on it (petdial.js puts them there): something found
+// now and "do not disturb" are answered here. The right-click menu has them too.
 const quick = document.getElementById("quick");
 function showQuick() {
   if (!hovering || press || carry || pose !== "standing" || card.open || hushed) return;
   const quiet = quick.querySelector(".quick-quiet");
-  const on = petSnoozed();
-  quiet.classList.toggle("on", on);
-  quiet.title = quiet.ariaLabel = on ? said.unsnooze || "" : said.snooze || "";
+  quiet.classList.toggle("on", petSnoozed());
   quick.classList.add("on");
 }
 function hideQuick() {
   quick.classList.remove("on");
 }
-let said = {};
 quick.addEventListener("pointerdown", (event) => event.stopPropagation());
 quick.addEventListener("dblclick", (event) => event.stopPropagation());
 quick.addEventListener("click", (event) => {
@@ -93,8 +93,7 @@ quick.addEventListener("click", (event) => {
     return showQuick();
   }
   hideQuick();
-  if (button.classList.contains("quick-find")) return petBring();
-  if (!opening) handOver();
+  petBring();
 });
 // "Here you go": the app window handed over.
 async function handOver() {
@@ -102,18 +101,6 @@ async function handOver() {
   await play("give");
   await window.pywebview.api.open();
   opening = false;
-}
-function labelQuick() {
-  window.pywebview.api
-    .words()
-    .then((words) => {
-      said = words || {};
-      for (const [button, text] of [[".quick-chat", said.open], [".quick-find", said.bring]]) {
-        const el = quick.querySelector(button);
-        el.title = el.ariaLabel = text || "";
-      }
-    })
-    .catch(() => {});
 }
 
 // ---- what is true round it, shown on it. The person back after a while
@@ -170,5 +157,14 @@ window.addEventListener("contextmenu", (event) => {
 window.addEventListener("pywebviewready", () => {
   started = true;
   settle();
-  labelQuick();
+  tellScale();
 });
+// A page is drawn at its monitor's scale times the person's text size: its window goes by what the page says, now and
+// whenever it changes (window/petmoves.py), which leaves the page fewer or more px to be drawn in.
+let scaleTold = 0;
+function tellScale() {
+  if (devicePixelRatio === scaleTold) return;
+  scaleTold = devicePixelRatio;
+  window.pywebview.api.scaled(scaleTold);
+}
+window.addEventListener("resize", () => started && tellScale());

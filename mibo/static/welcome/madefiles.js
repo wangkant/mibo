@@ -1,14 +1,13 @@
 "use strict";
 // The files a reply's turn gave the person (present_files, shell/library.py), shown in the app before they go
 // anywhere (shell/made.py). Under the reply, a
-// card for each file across the reply's width: an icon block, the file's name, and its type and size under it, as
-// Claude.ai draws a file or an artifact under a message. A press opens the file in the panel beside the chat
+// row for each file, its type and size under its name. A press opens the file in the panel beside the chat
 // (replypanel.js), as chat apps open a file beside the conversation. The panel shows the file's text (a page's markup
 // as its text), a document's or a PDF's words, or a picture, and holds what can be done with it: a copy saved where
 // the person picks, the file shown in its folder, opened in its own program, or put on the clipboard to be pasted
 // into a mail or another chat. Nothing of a file goes into the page as markup.
 window.paMade = (() => {
-  const { I, el, svg, button, pressHeaders } = window.paKit;
+  const { I, el, button, pressHeaders, outRow, goes } = window.paKit;
   // How long a press's result stays beside its button [own choice].
   const TOLD_MS = 4000;
   const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte"];
@@ -158,19 +157,14 @@ window.paMade = (() => {
   function cards(item, links = {}) {
     const turn = (item.trace || []).find((step) => step?.tool === "presented")?.what;
     if (!turn || !links.api) return null;
-    const list = el("div", "made-files");
+    const list = el("div", "out made-files");
     list.hidden = true;
     links.api(`shell/made/list?turn=${encodeURIComponent(turn)}`).then((view) => {
       for (const file of view.files || []) {
         const card = button("made-card", "", () => open(card, turn, file, links));
         card.title = file.path;
         card.setAttribute("aria-expanded", "false");
-        const icon = el("span", "made-card-icon");
-        icon.append(svg(I.file));
-        const text = el("span", "made-card-text");
-        text.append(el("span", "made-card-name", file.name), el("span", "made-card-about", about(file)));
-        card.append(icon, text);
-        list.append(card);
+        list.append(outRow(card, { tile: I.file, name: file.name, about: about(file) }, goes()));
       }
       list.hidden = !list.childElementCount;
       if (!list.hidden) links.grew?.();

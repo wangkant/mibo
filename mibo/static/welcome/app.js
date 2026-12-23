@@ -16,8 +16,10 @@
   const TOLD_MS = 60000;
   // What the character is doing now is asked for this often.
   const NOW_MS = 30000;
-  // Below this width the sidebar is a rail of icons; opened, it lies over the page.
+  // Below the first width the sidebar is a rail of marks, below the second its button alone (app.css); opened, it lies
+  // over the page.
   const NARROW = matchMedia("(max-width: 999.98px)");
+  const TINY = matchMedia("(max-width: 560px)");
 
   // The token and the page's key (the window's, or the small chat's) come once in the fragment; the kit reads them
   // from this tab's storage.
@@ -38,7 +40,7 @@
       .finally(() => location.reload());
     return;
   }
-  const { el, button, svg, file, debounce, composing } = window.paKit;
+  const { I, el, button, svg, mark, badge, file, debounce, composing } = window.paKit;
   const frameKey = window.paKit.frame();
 
   // Every ask carries this page's key; the app decides which of them only its own page may make: a wider permission
@@ -77,6 +79,8 @@
     waiting = "";
   // What is open: {page: "chat", chat: id} or {page: "setup"}.
   let current = null;
+  // The chat last in front, which Settings goes back to.
+  let front = MAIN;
   let setupMounted = false;
   const views = new Map();
   // The main chat as the list says it, the plain chats newest first, and the newest main message seen here.
@@ -91,26 +95,34 @@
   const faces = window.paFaces({ picture, state: () => state, windowFigure: () => frame.figure });
   // What a reply on its way is doing, by chat ("Searching the web: …").
   const doings = new Map();
-  const step = (id) => doings.get(id) || "";
-  const sideChats = window.paSideChats({
+  // What a chat is at: `run`, a badge's name (kit.js), and the line that says it; both "" at rest. A question waiting
+  // there comes first: the reply stands still until it is answered.
+  function at(id, asking) {
+    const line = doings.get(id) || "";
+    // Its own view knows sooner than the list as last read that a question was answered.
+    if (line ? line === paI18n.words("activity").status.asked : asking) return { run: "asking", line: paI18n.t("petline.asked") };
+    return { run: line && "running", line };
+  }
+  const listing = {
     api,
-    confirm: confirmBox,
-    chats: () => chats,
-    step,
+    at,
+    folded: () => folded(),
     open: (id) => openChat(id),
     reload: () => loadChats(),
     rerender: () => renderSide(),
-  });
-  const sideAgents = window.paSideAgents({
-    api,
-    confirm: confirmBox,
-    agents: () => agents,
-    step,
-    open: (id) => openChat(id),
-    reload: () => loadChats(),
-  });
+    remove: removeRow,
+  };
+  const sideChats = window.paSideChats({ ...listing, chats: () => chats });
+  const sideAgents = window.paSideAgents({ ...listing, agents: () => agents });
   const agentOf = (chat) => agents.find((agent) => agent.chat && agent.chat === chat) || null;
   const known = (id) => chats.some((chat) => chat.id === id) || Boolean(agentOf(id));
+
+  // The browser's pane (browse.js): the character's name and whole figure, and what a site's icon is asked with.
+  window.paShown = {
+    name: () => mainName(),
+    figure: (className) => faces.node("pa-figure", className),
+    links: { chat: MAIN, api, picture },
+  };
 
   const ctx = {
     api,
@@ -164,6 +176,12 @@
       settled();
       await loadChats();
     },
+    // Where Settings' list of sections stands, the window's bar drawn again for it, a section chosen there, and the way
+    // back to the chat that was in front.
+    sections: $("side-sections"),
+    bar: () => renderTitle(),
+    opened: () => closeDrawer(),
+    leave: leaveSetup,
     // A place in the app: "chat", "chat/<id>", "feed/<id>", "setup/model" and so on.
     go(page) {
       if (!ready) waiting = page;
@@ -196,9 +214,13 @@
     },
     // What a reply on its way in chat `id` is doing, in the line under its name; "" when it is done.
     doing(id, line) {
-      if (line === step(id)) return;
+      if (line === (doings.get(id) || "")) return;
       if (line) doings.set(id, line);
-      else doings.delete(id);
+      else {
+        doings.delete(id);
+        // What was last read may still say that it answers, and is read only now and then.
+        loadNow();
+      }
       renderSide();
     },
     // The main chat's last words from the character, for the card when what it does is not known.
@@ -221,14 +243,9 @@
     // A plain chat the list no longer has (deleted in another window) opens the main chat instead.
     if (id !== MAIN && listed && !known(id)) id = MAIN;
     // Back from Settings: what was connected there shows on the sidebar.
-    if (current?.page === "setup")
-      api("state")
-        .then((value) => {
-          state = value;
-          renderSide();
-        })
-        .catch(() => {});
+    if (current?.page === "setup") reread();
     current = { page: "chat", chat: id };
+    front = id;
     $("setup-view").hidden = true;
     $("chat-view").hidden = false;
     const view = viewOf(id);
@@ -249,6 +266,16 @@
     return views.get(id);
   }
 
+  // The home's state again: what Settings changed, or a version found meanwhile.
+  async function reread() {
+    try {
+      state = await api("state");
+    } catch {
+      return;
+    }
+    renderSide();
+  }
+
   // The browser's Ask Mibo (browse.askSelection, browse.js): the chat on screen, else the main one, with `text` in its box.
   window.paAsk = (text) =>
     openChat(current?.page === "chat" ? current.chat : MAIN, async (view, shown) => {
@@ -260,16 +287,22 @@
       input.focus();
     });
 
+  // Back from Settings, the keys to that chat's box: what was pressed is gone.
+  function leaveSetup() {
+    openChat(front);
+    views.get(current.chat).focus();
+  }
+
   function openSetup(part) {
     current = { page: "setup" };
     $("chat-view").hidden = true;
     $("setup-view").hidden = false;
-    renderSide();
-    closeDrawer();
     if (!setupMounted) {
       setupMounted = true;
       window.paSetup.mount($("setup-view"), ctx);
     }
+    renderSide();
+    closeDrawer();
     window.paSetup.show(part);
   }
 
@@ -279,6 +312,8 @@
     if (name === "settings" || name === "setup") return openSetup(part || undefined);
     if (name === "places" || name === "connect") return openSetup("connect");
     if (name === "chat" && part) return openChat(part);
+    // The desktop pet asked for a recommendation where it has no room for a card (petbring.js).
+    if (name === "find") return openChat(MAIN, (view, shown) => view.find(shown));
     if (name === "feed" && part) return openChat(MAIN, (view, shown) => view.bring(part, shown));
     openChat(MAIN);
   }
@@ -306,17 +341,16 @@
     clearTimeout(nowTimer);
     if (!document.hidden) nowTimer = setTimeout(pollNow, NOW_MS);
   }
-  function nowWords() {
-    if (step(MAIN)) return step(MAIN);
-    if (main.asking) return paI18n.t("petline.asked");
+  function mainAt() {
+    const here = at(MAIN, main.asking);
+    if (here.run) return here;
     const words = paI18n.words("app").now;
-    if (state && !state.configured) return words.noModel;
-    if (!now) return lastLine;
+    if (state && !state.configured) return { run: "", line: words.noModel };
+    if (!now) return { run: "", line: lastLine };
     // Another chat's reply is not the main chat's: it is said under its own name.
-    return now.state === "answering" && [MAIN, ""].includes(now.chat) ? words.answering : words.home;
+    return now.state === "answering" && [MAIN, ""].includes(now.chat) ? { run: "running", line: words.answering }
+      : { run: "", line: words.home };
   }
-  // The dot on its face: ready (green), or none with no model or while it is not known.
-  const liveState = () => (now && state?.configured ? "on" : "off");
 
   async function loadChats() {
     const told = new Map(agents.map((agent) => [agent.chat, JSON.stringify([agent.name, agent.task])]));
@@ -357,9 +391,10 @@
     const open = current?.page === "chat" ? current.chat : "";
     const mainButton = $("side-main");
     $("side-main-name").textContent = mainName();
-    const doing = nowWords();
-    $("side-main-sub").textContent = doing;
-    $("side-live").dataset.state = liveState();
+    const { run, line } = mainAt();
+    $("side-main-sub").textContent = line;
+    mainButton.dataset.run = run;
+    badge($("side-main-badge"), run);
     mainButton.classList.toggle("active", open === MAIN);
     if (open === MAIN) mainButton.setAttribute("aria-current", "page");
     else mainButton.removeAttribute("aria-current");
@@ -368,9 +403,25 @@
     const count = $("side-count");
     count.hidden = !fresh;
     count.textContent = fresh > 99 ? "99+" : String(fresh);
-    mainButton.setAttribute("aria-label", [mainName(), doing, fresh ? say("unread") : ""].filter(Boolean).join(" · "));
+    mainButton.setAttribute("aria-label", [mainName(), line, fresh ? say("unread") : ""].filter(Boolean).join(" · "));
     mainButton.dataset.tip = mainName();
-    $("side-settings").classList.toggle("active", current?.page === "setup");
+    mainButton.dataset.tipNote = line;
+    // Settings has the sidebar for its sections, and the rail for the open row alone.
+    const inSetup = current?.page === "setup";
+    $("side-chats").hidden = inSetup;
+    $("side-sections").hidden = !inSetup || folded();
+    $("side-settings").classList.toggle("active", inSetup && folded());
+    $("side-settings").setAttribute("aria-expanded", String(inSetup));
+    // A newer version is out (updates.notice): said until it is the one that runs.
+    const newer = state?.update;
+    $("side-update").hidden = !newer;
+    if (newer) $("side-update").querySelector("span").textContent = $("side-update").dataset.tip = paI18n.t("app.newVersion", { v: newer.version });
+    // Out of sight in a very small window: a chat that waits for an answer, else new messages.
+    const waits = [[MAIN, main.asking], ...chats.map((chat) => [chat.id, chat.asking]), ...agents.map((one) => [one.chat, one.asking])]
+      .some(([id, asking]) => (id !== open || covered) && at(id, asking).run === "asking");
+    away = waits ? "asking" : fresh ? "new" : "";
+    renderToggle();
+    window.paSetup.asking(waits);
 
     sideAgents.draw(open);
     sideChats.draw(open);
@@ -379,36 +430,39 @@
   }
 
   // The bar names a plain chat on the column's left edge, renamed by a click; the main chat
-  // is named by the sidebar's card, Settings by its own page, so the bar stays empty for them.
-  const PENCIL =
-    '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>';
+  // is named by the sidebar's card, so the bar stays empty for it; Settings has its own there (setup.js).
   function renderTitle() {
     const bar = $("page-title");
+    if (current?.page === "setup") return window.paSetup.bar(bar);
     if (bar.querySelector("input")) return;
     const chat = current?.page === "chat" && current.chat !== MAIN ? chats.find((one) => one.id === current.chat) : null;
-    // An agent's chat is named by the agent, renamed in its form (sideagents.js).
+    // An agent's chat is named by the agent, its mark before the name.
     const agent = current?.page === "chat" ? agentOf(current.chat) : null;
     if (!chat && !agent) return bar.replaceChildren();
     let name = bar.querySelector(".titlebar-title");
     if (!name) {
       name = button("titlebar-title", "", () => {
         const own = agentOf(current.chat);
-        if (own) sideAgents.rename(own.id, name);
-        else sideChats.rename(current.chat, "bar");
+        if (own) sideAgents.rename(own.id, bar);
+        else sideChats.rename(current.chat, bar);
       });
-      name.append(el("span"), svg(PENCIL));
+      name.append(el("span", "agent-mark"), el("span", "titlebar-name"), svg(I.pencil));
       bar.replaceChildren(name);
     }
     const shown = agent ? agent.name : sideChats.titleOf(chat);
     const how = agent ? paI18n.t("agents.renameTitle") : say("renameChat");
-    name.querySelector("span").textContent = shown;
+    const face = name.querySelector(".agent-mark");
+    face.hidden = !agent;
+    if (agent) mark(agent, face);
+    name.querySelector(".titlebar-name").textContent = shown;
     name.title = how;
     name.setAttribute("aria-label", `${shown} · ${how}`);
   }
 
-  // One question in the middle of the window before something that cannot be undone: true on its yes. With
-  // `also`, a tick for a further step, unticked: its yes is { also } with the tick's state.
-  function confirmBox({ title, text = "", ok, also = "" }) {
+  // One question in the middle of the window before something that is not done lightly: true on its yes, which is red
+  // where something is deleted or ended (`danger`). With `also`, a tick for a further step, unticked: its yes is
+  // { also } with the tick's state.
+  function confirmBox({ title, text = "", ok, also = "", danger = false }) {
     const box = el("dialog", "confirm");
     const words = el("h2", "confirm-title", title);
     words.id = "confirm-title";
@@ -417,25 +471,42 @@
     note.id = "confirm-text";
     if (text) box.setAttribute("aria-describedby", note.id);
     note.hidden = !text;
+    const body = el("div", "confirm-body");
     const actions = el("div", "confirm-actions");
-    for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], ["confirm-btn confirm-ok", ok, "ok"]])
+    for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], [`confirm-btn confirm-ok${danger ? " confirm-danger" : ""}`, ok, "ok"]])
       actions.append(button(cls, label, () => box.close(answer)));
     const tick = el("label", "confirm-also");
     const check = el("input");
     check.type = "checkbox";
     tick.append(check, also);
     tick.hidden = !also;
-    box.append(words, note, tick, actions);
+    body.append(words, note, tick, actions);
+    box.append(body);
     // A click on the dimmed page around it is a no.
     box.addEventListener("click", (event) => event.target === box && box.close(""));
     return new Promise((resolve) => {
       box.addEventListener("close", () => {
         box.remove();
+        window.paOver?.();
         resolve(box.returnValue === "ok" && (also ? { also: check.checked } : true));
       });
       document.body.append(box);
       box.showModal();
+      window.paOver?.();
     });
+  }
+  // One question, then what a sidebar row stands for is deleted; the keys go to the row beside it.
+  async function removeRow(row, path, id, words) {
+    if (!(await confirmBox({ ...words, danger: true }))) return;
+    const rows = [...$("side-chats").querySelectorAll(".side-chat")];
+    const next = rows[rows.indexOf(row) + 1] || rows[rows.indexOf(row) - 1];
+    try {
+      await api(path, { id });
+    } catch {
+      // Not deleted: the list shows it as it is.
+    }
+    await loadChats();
+    if (document.activeElement === document.body) (next?.querySelector(".side-chat-open") || $("side-main")).focus();
   }
 
   // A temporary chat, as ChatGPT's Temporary Chat and Claude's incognito chat start one beside the kept chats; one not
@@ -455,33 +526,56 @@
   }
 
   $("side-main").addEventListener("click", () => openChat(MAIN));
-  $("side-settings").addEventListener("click", () => openSetup());
+  $("side-settings").addEventListener("click", () => (current?.page === "setup" ? leaveSetup() : openSetup()));
+  $("side-update").addEventListener("click", () => openSetup("about"));
 
-  // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of icons;
+  // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of marks;
   // opening it from there lays the whole sidebar over the page.
   let collapsed = false;
   // A page in front leaves the sidebar as it is: only the person folds it.
   const railed = () => NARROW.matches || collapsed;
+  const folded = () => railed() && !document.body.classList.contains("side-open");
+  // What waits in a sidebar that shows nothing but its button, the chat under a page in the app's browser with it.
+  let away = "";
+  let covered = false;
+  window.paCovered = (on) => {
+    if (on === covered) return;
+    covered = on;
+    renderSide();
+  };
+  function renderToggle() {
+    const label = say(folded() ? "sideOpen" : "sideClose");
+    const sign = TINY.matches && folded() ? away : "";
+    const toggle = $("side-toggle");
+    toggle.setAttribute("aria-label",
+      [label, sign === "asking" && paI18n.t("petline.asked"), sign === "new" && say("unread")].filter(Boolean).join(" · "));
+    toggle.title = folded() ? "" : label;
+    toggle.dataset.tip = label;
+    badge($("side-toggle-badge"), sign);
+  }
   function renderSideState() {
     const rail = railed();
     document.body.classList.toggle("side-rail", rail);
     // The person's own fold, which a wider window keeps (browse.js counts the sidebar a window will have).
     document.body.classList.toggle("side-folded", collapsed);
     if (!rail) document.body.classList.remove("side-open");
-    const shown = !rail || document.body.classList.contains("side-open");
-    const toggle = $("side-toggle");
-    toggle.setAttribute("aria-expanded", String(shown));
-    toggle.setAttribute("aria-label", say(shown ? "sideClose" : "sideOpen"));
-    toggle.title = say(shown ? "sideClose" : "sideOpen");
-    toggle.dataset.tip = say(shown ? "sideClose" : "sideOpen");
+    $("side-toggle").setAttribute("aria-expanded", String(!folded()));
+    hideTip();
+    window.paSetup.place(folded());
+    // A strip of marks has no room for a name being changed: it is kept as written.
+    if (folded()) $("side").querySelector(".rename-input")?.blur();
+    renderSide();
+    window.paOver?.();
   }
+  // Whether there was one to close.
   function closeDrawer(focusBack = false) {
-    if (!document.body.classList.contains("side-open")) return;
+    if (!document.body.classList.contains("side-open")) return false;
     document.body.classList.remove("side-open");
     sideChats.closeMenu();
-    sideAgents.close();
+    sideAgents.closeMenu();
     renderSideState();
     if (focusBack) $("side-toggle").focus();
+    return true;
   }
   function openDrawer() {
     document.body.classList.add("side-open");
@@ -505,18 +599,50 @@
   });
   $("side-scrim").addEventListener("click", () => closeDrawer());
   NARROW.addEventListener("change", renderSideState);
+  TINY.addEventListener("change", renderToggle);
+  // The name of a mark in the folded sidebar, and what it is at, beside it: one node on the page itself, which the
+  // list's own scrolling cannot cut off.
+  const tip = el("div", "side-tip browse-over");
+  tip.setAttribute("aria-hidden", "true");
+  tip.hidden = true;
+  tip.append(el("span"), el("small"));
+  document.body.append(tip);
+  function showTip(node) {
+    if (!node || !folded()) return hideTip();
+    tip.firstChild.textContent = node.dataset.tip;
+    tip.lastChild.textContent = node.dataset.tipNote || "";
+    tip.hidden = false;
+    const row = node.getBoundingClientRect();
+    tip.style.top = `${row.top + row.height / 2 - tip.offsetHeight / 2}px`;
+    window.paOver?.();
+  }
+  function hideTip() {
+    if (tip.hidden) return;
+    tip.hidden = true;
+    window.paOver?.();
+  }
+  const tipped = (event) => event.target.closest("[data-tip]");
+  $("side").addEventListener("mouseover", (event) => showTip(tipped(event)));
+  $("side").addEventListener("mouseleave", hideTip);
+  $("side").addEventListener("focusin", (event) => showTip(event.target.matches(":focus-visible") && tipped(event)));
+  $("side").addEventListener("focusout", hideTip);
+  $("side-chats").addEventListener("scroll", hideTip);
   document.addEventListener("keydown", (event) => {
     if (composing(event)) return;
     if (event.key === "Escape") {
-      if (sideChats.menuOpen()) sideChats.closeMenu(true);
-      else if (sideAgents.open()) sideAgents.close(true);
-      else closeDrawer(true);
+      hideTip();
+      // A dialog takes its own; what is closed here stops nothing else (browse.js).
+      if (document.querySelector("dialog[open]")) return;
+      const list = [sideChats, sideAgents].find((one) => one.menuOpen());
+      if (list) list.closeMenu(true);
+      else if (!closeDrawer(true)) return;
+      event.preventDefault();
       return;
     }
     // A key typed while nothing takes text goes into the open chat's box, as chat apps have it.
     const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
     const field = event.target.closest?.("input, textarea, select, [contenteditable]");
-    if (typed && !field && !sideChats.menuOpen() && !sideAgents.open() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
+    if (typed && !field && !sideChats.menuOpen() && !sideAgents.menuOpen() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
       views.get(current.chat)?.focus();
   });
 
@@ -532,7 +658,6 @@
       $(id).title = say(key);
     }
     renderSideState();
-    renderSide();
   }
 
   // ---- The window's bar: drawn by the page while the window has none of its own.
@@ -597,6 +722,7 @@
     } else {
       loadFrame();
       if (ready) {
+        reread();
         pollChats();
         pollNow();
       }
@@ -616,14 +742,19 @@
 
   // Coming to the front, the window hands focus to the first control it finds: a ring nobody asked for.
   // A button that gets focus in that moment, with no key pressed, lets it go.
+  // The control left when the window was left keeps it. So does what the page itself gives it: a choice among several
+  // (the language just taken in Settings), and what is said of a page that did not open (browsenew.js).
   let arrived = performance.now();
   let tabbed = false;
+  let left = null;
   document.addEventListener("keydown", (event) => (tabbed = event.key === "Tab"), true);
   document.addEventListener("pointerdown", () => (tabbed = false), true);
   document.addEventListener("visibilitychange", () => (arrived = performance.now()));
   document.addEventListener("focusin", (event) => {
-    if (!tabbed && performance.now() - arrived < 400 && event.target.matches("button, a")) event.target.blur();
+    if (!tabbed && performance.now() - arrived < 400 && event.target !== left
+        && event.target.matches(':is(button:not([role="radio"]), a):not(.browse-failed *)')) event.target.blur();
   });
+  window.addEventListener("blur", () => (left = document.activeElement));
   window.addEventListener("focus", () => {
     arrived = performance.now();
     tabbed = false;

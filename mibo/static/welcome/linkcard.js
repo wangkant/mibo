@@ -8,7 +8,7 @@
 // click on it shows the whole address under its line, opened only on Open (`guard`), as a site's ask in the browser
 // strip is answered (browsestrip.js).
 window.paLinks = (() => {
-  const { el, anchor, hostOf } = window.paKit;
+  const { el, anchor, hostOf, outRow } = window.paKit;
   // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
   // src_ZPCc, in the vendored markdown-it); safety/given.py cuts at the same place.
   const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
@@ -112,10 +112,10 @@ ${what}`;
     }
     return icons.get(key);
   }
-  // `asks` false: an address the app reads nothing for, its letter alone.
-  function mark(host, opts, known = "", asks = true) {
-    const box = el("span", "lk-fav");
-    box.textContent = (host[0] || "·").toUpperCase();
+  // `asks` false: an address the app reads nothing for, its letter alone; `name`: the site's own, for the letter.
+  function mark(host, opts, known = "", asks = true, name = host) {
+    const box = el("span");
+    box.textContent = (name[0] || "·").toUpperCase();
     const show = (url) => {
       if (!url) return;
       const img = el("img");
@@ -204,48 +204,35 @@ ${what}`;
 
   function fillCard(card, url, value, opts) {
     const host = value.host || hostOf(url);
-    const body = el("span", "lk-body");
-    if (value.title) {
-      const site = el("span", "lk-site");
-      site.append(mark(host, opts, value.icon), el("span", "lk-site-name", value.site || host));
-      body.append(site, el("span", "lk-title", value.title));
-      if (value.description) body.append(el("span", "lk-desc", value.description));
-    } else {
-      // Not read: the host as its title, the address under it when it says more.
-      const title = el("span", "lk-title lk-host");
-      title.append(mark(host, opts, value.icon, value.given !== false), el("span", "", host));
-      body.append(title);
-      if (shortOf(url) !== host) body.append(el("span", "lk-desc", shortOf(url)));
-    }
-    card.replaceChildren(body);
+    const short = shortOf(url);
+    // Not read: the host as its name, the address under it when it says more.
+    const about = value.title ? [value.site || host, value.description].filter(Boolean).join(" · ") : short === host ? "" : short;
+    card.replaceChildren();
+    outRow(card, { tone: "web", tile: mark(host, opts, value.icon, Boolean(value.title) || value.given !== false, value.site || host),
+      name: value.title || host, about });
     card.classList.remove("loading");
     card.classList.toggle("unread", !value.title);
     card.setAttribute("aria-label", value.title || host);
     if (value.picture) {
-      const pic = el("span", "lk-pic pa-shimmer");
-      const img = el("img");
-      img.alt = "";
-      img.decoding = "async";
+      const picture = el("img", "out-pic pa-shimmer");
+      picture.alt = "";
+      picture.decoding = "async";
       opts.picture(value.picture).then((src) => {
-        img.src = src;
-        pic.classList.remove("pa-shimmer");
-      }).catch(() => pic.remove());
-      pic.append(img);
-      card.append(pic);
+        picture.src = src;
+        picture.classList.remove("pa-shimmer");
+      }).catch(() => picture.remove());
+      card.append(picture);
     }
   }
 
   // The cards for `list`, in their order; `opts.findCard` draws a video as a find is drawn.
   function cards(list, opts) {
     if (!list.length) return null;
-    const box = el("div", "links");
+    const box = el("div", "out links");
     for (const url of list) {
       const card = guard(anchor(url, "lk loading"), url, opts);
-      const body = el("span", "lk-body");
-      const site = el("span", "lk-site");
-      site.append(mark(hostOf(url), opts), el("span", "lk-site-name", hostOf(url)));
-      body.append(site, el("span", "lk-title lk-wait pa-shimmer"));
-      card.append(body);
+      outRow(card, { tone: "web", tile: mark(hostOf(url), opts), name: "", about: hostOf(url) });
+      card.querySelector(".out-name").classList.add("lk-wait", "pa-shimmer");
       box.append(card);
       near(card, previews.has(keyOf(opts, url))).then(() => preview(url, opts)).then((value) => {
         if (value.embed && opts.findCard) {

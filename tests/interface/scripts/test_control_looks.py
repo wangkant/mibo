@@ -9,6 +9,7 @@ import re
 import pytest
 from harness.page import measured
 
+from mibo.engine import kepthelpers
 from mibo.store.appfiles import ASSETS
 
 pytestmark = pytest.mark.browser
@@ -26,18 +27,17 @@ def box(cls: str, more: str = "") -> str:
 
 
 FIELDS = [f'<input class="{cls}" value="Words">' for cls in
-          ("pa-input", "setup-input", "places-input", "pac-input", "titlebar-input", "side-chat-input")]
+          ("pa-input", "setup-input", "places-input", "pac-input", "rename-input")]
 SELECTS = [f'<select class="{cls}"><option>Words</option></select>' for cls in ("pa-select", "setup-input setup-select")]
-SWITCHES = ("pa-switch", "setup-switch", "places-switch")
+SWITCHES = ("pa-switch", "setup-switch")
 PRIMARY = ("pa-btn pa-btn-primary", "setup-button setup-button-primary", "places-btn places-btn-primary",
-           "pac-button pac-primary")
+           "pac-button pac-primary", "confirm-btn confirm-ok")
 CHECKS = (box("pa-check", "{0}"), box("skm-check", "{0}"), f'<label class="setup-tick">{box("", "{0}")}</label>',
           f'<label class="confirm-also">{box("", "{0}")}</label>')
 MENUS = ("side-menu", "find-menu", "browse-menu", "browse-suggest", "mp-list", "mb-ctx-tip")
-SHEETS = ("confirm", "places-sheet", "agent-form", "browse-ask browse-prompt")
-NOTES = ("ask-card", "browse-ask", "browse-run-box", "chat-queue", "chat-refused", "chat-summary", "chat-private",
-         "task-proposals", "act-chg-list", "sites-fresh", "skm-facts", "skm-preview", "skm-reason", "skm-view-only")
-TILES = ("mp-tile", "chat-idea", "pac-card", "skm-chip", "sites-pick", "made-card", "act-src-open", "browse-card")
+DIALOGS = ("confirm", "places-sheet", "agent-form")
+NOTES = ("browse-ask", "chat-summary", "chat-private", "skm-preview", "skm-reason", "skm-view-only")
+TILES = ("mp-tile", "chat-idea", "skm-chip", "sites-pick")
 ICONS = ("side-icon", "side-chat-more", "icon-btn", "chat-attach", "chat-quote-x", "chat-banner-close", "plus-chip-x",
          "browse-btn", "browse-tab-x", "browse-context-x", "places-sheet-close", "reply-panel-close", "compact-button",
          "setup-word-off")
@@ -65,13 +65,16 @@ FAMILIES = {
               '<a class="setup-link" href="#">Words</a>'], {
         "background-color": CLEAR, "color": "var(--pa-accent)", "font-size": "var(--pa-fs-sm)",
         "text-decoration-line": "underline"}),
-    "field": ([*FIELDS, *SELECTS], {
+    "field": ([*FIELDS[:-1], *SELECTS], {
         "background-color": "var(--pa-field)", "border-top-width": "0px", "border-left-width": "0px",
         "border-bottom-width": "1px", "border-bottom-color": "var(--pa-field-line)", "color": "var(--pa-ink)",
-        "box-shadow": "none", "border-top-left-radius": "var(--pa-r-xs)", "border-bottom-left-radius": "0px"}),
+        "box-shadow": "none", "border-bottom-left-radius": "0px"}),
+    "name being changed": (FIELDS[-1:], {
+        "background-color": "var(--pa-surface)", "border-top-width": "0px", "border-bottom-width": "1px",
+        "border-bottom-color": "var(--pa-field-line)", "color": "var(--pa-ink)", "box-shadow": "none"}),
     "search in a menu": (['<label class="mp-search"></label>', '<label class="mb-search"></label>'], {
-        "background-color": "var(--pa-field)", "box-shadow": "inset 0 -1px 0 var(--pa-field-line)",
-        "border-top-width": "0px"}),
+        "background-color": "var(--pa-sunken)", "box-shadow": "none", "border-top-width": "0px",
+        "border-top-left-radius": "var(--pa-r-sm)"}),
     "text box": ([f'<textarea class="{cls}"></textarea>' for cls in
                   ("pa-input", "setup-input setup-textarea", "pac-input pac-about")], {
         "background-color": "var(--pa-field)", "padding-top": "9px", "padding-left": "12px", "resize": "vertical"}),
@@ -82,25 +85,31 @@ FAMILIES = {
     "switch": ([box(cls) for cls in SWITCHES], {"background-color": "var(--pa-n500)"}),
     "switch on": ([box(cls, "checked") for cls in SWITCHES], {"background-color": "var(--pa-accent)"}),
     "menu": ([f'<div class="{cls}"></div>' for cls in MENUS], {
-        "background-color": "var(--pa-surface)", "border-top-color": "var(--pa-line)", "box-shadow": "var(--pa-shadow-pop)",
-        "border-top-left-radius": "var(--pa-r-md)"}),
+        "background-color": "var(--pa-surface)", "border-top-color": CLEAR, "border-top-width": "1px",
+        "box-shadow": "var(--pa-shadow-dialog)", "border-top-left-radius": "var(--pa-r-menu)"}),
     "menu item": ([button("side-menu-item"), f'<div class="find-menu" data-look="display: block">{button("")}</div>',
                    button("browse-menu-item")], {
-        "background-color": CLEAR, "color": "var(--pa-text)", "height": "32px", "font-size": "var(--pa-fs-sm)",
-        "border-top-left-radius": "var(--pa-r-xs)"}),
-    "dialog": ([f'<div class="{cls}"></div>' for cls in SHEETS], {
-        "background-color": "var(--pa-surface)", "border-top-color": "var(--pa-line)", "box-shadow": "var(--pa-shadow-pop)",
-        "border-top-left-radius": "var(--pa-r-lg)"}),
+        "background-color": CLEAR, "color": "var(--pa-text)", "height": "34px", "font-size": "var(--pa-fs-sm)",
+        "border-top-left-radius": "var(--pa-r-sm)"}),
+    "dialog": ([f'<div class="{cls}"></div>' for cls in DIALOGS], {
+        "background-color": "var(--pa-surface)", "border-top-color": CLEAR, "border-top-width": "1px",
+        "box-shadow": "var(--pa-shadow-dialog)", "border-top-left-radius": "var(--pa-r-sheet)"}),
     "note": ([f'<div class="{cls}">Words</div>' for cls in NOTES], {
         "background-color": "var(--pa-pale)", "border-top-color": CLEAR, "border-top-width": "1px", "box-shadow": "none"}),
-    "message box": (['<div class="chat-composer"></div>', '<div class="start-connect"></div>'], {
+    "message box": ([f'<div class="{cls}"></div>' for cls in ("chat-composer", "start-connect", "setup-stage", "pac-cast")], {
         "background-color": "var(--pa-surface)", "border-top-color": CLEAR, "border-top-width": "1px",
         "border-top-left-radius": "22px", "box-shadow": "var(--pa-shadow-composer)"}),
-    "note of a schedule": (['<div class="task-note">Words</div>'], {
-        "background-color": CLEAR, "border-top-width": "0px", "padding-left": "0px", "box-shadow": "none"}),
+    "row a reply leaves": ([button("made-card out-row"), button("browse-card out-row"), '<div class="task-note out-row"></div>',
+                            '<a class="lk out-row"></a>', '<details><summary class="out-row"></summary></details>'], {
+        "background-color": CLEAR, "border-top-width": "0px", "padding-left": "12px", "box-shadow": "none",
+        "min-height": "64px", "border-top-left-radius": "var(--pa-r-md)"}),
+    "what is pending in the box": ([f'<div class="chat-composer"><div class="{cls}"></div></div>' for cls in
+                                    ("chat-queue", "chat-refused", "chat-banner")], {
+        "background-color": CLEAR, "border-top-width": "0px", "border-bottom-width": "1px",
+        "border-bottom-color": "var(--pa-line)", "border-top-left-radius": "0px"}),
     "tile": ([button(cls) for cls in TILES], {
         "background-color": "var(--pa-pale)", "border-top-color": CLEAR, "border-top-width": "1px", "box-shadow": "none"}),
-    "cell of a table": ([f'<div class="{cls}"><table><tbody><tr><td>Words</td></tr></tbody></table></div>'
+    "cell of a table": ([f'<div class="{cls}"><table><tbody><tr><td>Words</td></tr><tr><td>Words</td></tr></tbody></table></div>'
                          for cls in ("say-table", "fv-md")], {
         "border-left-width": "0px", "border-top-width": "0px", "border-bottom-width": "1px",
         "border-bottom-color": "var(--pa-line)", "padding-left": "0px"}),
@@ -109,8 +118,11 @@ FAMILIES = {
     "chosen tile": ([button("mp-tile", 'aria-checked="true"'), button("chat-idea", 'aria-pressed="true"')], {
         "background-color": "var(--pa-chosen)", "border-top-color": CLEAR, "box-shadow": "none",
         "color": "var(--pa-accent-ink)"}),
-    "chosen character": ([button("pac-card", 'aria-pressed="true"'), button("pac-card", 'aria-expanded="true"')], {
-        "background-color": "var(--pa-char-soft)", "border-top-color": CLEAR, "box-shadow": "none"}),
+    "chosen character": ([button("pac-card", 'aria-pressed="true"')], {
+        "background-color": "color-mix(in srgb, var(--pa-char) 10%, var(--pa-surface))", "border-top-color": CLEAR,
+        "box-shadow": "none"}),
+    "list in a row": (['<select class="setup-select setup-select-row"><option>Words</option></select>'], {
+        "background-color": CLEAR, "border-bottom-width": "0px", "height": "32px", "color": "var(--pa-ink)"}),
     "chosen filter": ([button("skm-chip", 'aria-pressed="true"')], {
         "background-color": "var(--pa-primary)", "border-top-color": CLEAR, "color": "var(--pa-on-primary)"}),
     "icon button": ([button(cls) for cls in ICONS], {
@@ -215,15 +227,19 @@ def contrast(one, other) -> float:
 
 
 GROUNDS = {"the page": "{0}", "the sidebar": '<div data-look="background: var(--pa-chrome)">{0}</div>',
-           "a dialog": '<div class="confirm">{0}</div>', "a note": '<div class="ask-card">{0}</div>',
+           "a dialog": '<div class="confirm">{0}</div>', "a note": '<div class="browse-ask">{0}</div>',
            "a tile in the start panel": '<div class="start-connect"><div class="mp-tile">{0}</div></div>',
            "a tile": '<div class="mp-tile">{0}</div>',
-           "a deeper tile": '<div class="made-card" aria-expanded="true">{0}</div>',
-           "the message box": '<div class="chat-composer">{0}</div>', "a chip": '<div class="att">{0}</div>',
+           "the message box": '<div class="chat-composer">{0}</div>',
+           "the settings surface": '<div class="setup-stage">{0}</div>', "a chip": '<div class="att">{0}</div>',
            "a note in a note": '<div class="browse-ask"><p class="lk-ask-address">{0}</p></div>',
            "the open row": '<div class="side-item active">{0}</div>',
-           "a chosen tile": '<div class="mp-tile" aria-checked="true">{0}</div>'}
+           "a chosen tile": '<div class="mp-tile" aria-checked="true">{0}</div>',
+           "the steps on the person's turn": '<div class="browse-run yours">{0}</div>'}
 PLACES = ("the page", "a dialog", "a note")
+# The strip over a page, on the character's turn and on the person's, where ink and text alone are set (browse.css).
+STRIPS = {"the strip over a page": '<div class="browse-strip browse-run-strip">{0}</div>',
+          "the strip on the person's turn": '<div class="op-yours"><div class="browse-strip browse-run-strip">{0}</div></div>'}
 
 
 def words(token: str) -> str:
@@ -234,15 +250,31 @@ def words(token: str) -> str:
 # on their own fill (WCAG 2.2, 1.4.3).
 WORDS = [
     *((words(token), "", GROUNDS) for token in ("--pa-ink", "--pa-text", "--pa-muted", "--pa-accent-ink")),
-    *((words(token), "", [name for name in GROUNDS if name != "the open row"]) for token in ("--pa-faint", "--pa-accent")),
+    (words("--pa-accent"), "", [name for name in GROUNDS if name != "the open row"]),
+    (words("--pa-faint"), "", [name for name in GROUNDS if name not in ("the open row", "the steps on the person's turn")]),
     (words("--pa-green600"), "", ("a tile", "a chosen tile")),
+    # What waits for the person, on the page and in the sidebar, and what went wrong.
+    *((words(token), "", ("the page", "the message box")) for token in ("--pa-amber700", "--pa-error")),
+    ('<div class="bubble">Words</div>', "", ["the page"]), ('<div class="bubble"><span class="quote-title">Words</span></div>', "", ["the page"]),
+    (f'<div class="ask-buttons">{button("pa-btn pa-btn-primary loses")}</div>', "", ["the message box"]),
+    # A page that has no icon by its letter, and what a file, a schedule or a failure is told by.
+    *((f'<div class="out-tile {tone}">W</div>', "", ["the page"]) for tone in ("", "web", "time", "err", "not")),
     *((button(cls), "", PLACES) for cls in (PRIMARY[0], "pa-btn pa-btn-secondary", "pa-btn pa-btn-ghost", "pa-btn pa-btn-link",
-                                            "confirm-btn confirm-ok")),
-    ('<span class="setup-pill setup-pill-up">Words</span>', "", PLACES),
+                                            "confirm-btn confirm-ok confirm-danger")),
+    *((html, "", STRIPS) for html in (words("--pa-ink"), words("--pa-text"),
+                                      *(button(f"pa-btn pa-btn-{look} pa-btn-sm") for look in ("primary", "secondary", "ghost")))),
+    *((f'<span class="{cls}">Words</span>', "", ("the page", "the settings surface")) for cls in
+      ("mp-state mp-state-ok", "mp-state mp-state-key", "skm-state skm-state-signin", "setup-option-text")),
     ('<input class="pa-input" value="Words">', "", PLACES),
     ('<input class="pa-input" placeholder="Words">', "::placeholder", PLACES),
+    *((f'<span class="agent-mark" data-tone="{tone}">A</span>', "", ("the sidebar", "the open row", "a dialog"))
+      for tone in range(kepthelpers.TONES)),
+    *((f'<div class="side-chat" data-run="{run}"><span class="side-state">Words</span></div>', "", ("the sidebar", "the open row"))
+      for run in ("asking", "running")),
+    ('<div class="side-agent" data-run="failed"><span class="side-state">Words</span></div>', "", ("the sidebar", "the open row")),
+    ('<span class="mb-free">Words</span>', "", ["a dialog"]),
     *((f'<div class="{cls}">Words</div>', "", ["the page"]) for cls in
-      ("setup-option-other", "places-alert", "chat-banner chat-banner-done", "side-menu-danger")),
+      ("setup-option-other", "places-alert", "side-menu-danger")),
 ]
 # An edge or a mark needs 3:1 (1.4.11) against what is round it, or, where it lies in the control, against the control.
 MARKS = [
@@ -250,6 +282,9 @@ MARKS = [
     (box("setup-switch"), "", "background-color", False), (box("setup-switch", "checked"), "", "background-color", False),
     (FIELDS[0], "", "border-bottom-color", False), (FIELDS[0], "", "border-bottom-color", True),
     ('<input class="pa-input" aria-invalid="true">', "", "border-bottom-color", True),
+    *((f'<span class="run-badge" data-run="{run}"></span>', "", "background-color", False) for run in ("asking", "finished", "failed")),
+    *((f'<span class="run-badge" data-run="{run}"></span>', "", "color", True)
+      for run in ("asking", "finished", "failed", "running", "queued", "stopped")),
     ('<div class="mp-tile" aria-checked="true"><svg class="setup-icon mp-tile-tick"></svg></div>', "", "color", False),
     ('<div class="chat-idea" aria-pressed="true"><svg class="i chat-idea-tick"></svg></div>', "", "color", False),
     (box("pa-check", "checked"), "::after", "background-color", True), (box("setup-switch"), "::after", "background-color", True),
@@ -265,9 +300,15 @@ def test_words_and_marks_stand_out_from_every_ground_they_are_drawn_on(board, sc
     weak = {}
     for html, pseudo, grounds in WORDS:
         for ground in grounds:
-            found = contrast(*board.evaluate(READ, [GROUNDS[ground].format(html), pseudo, "color", True]))
+            found = contrast(*board.evaluate(READ, [{**GROUNDS, **STRIPS}[ground].format(html), pseudo, "color", True]))
             if found < 4.5:
                 weak[f"{html} on {ground}"] = round(found, 2)
+    # The line round the page and the ring on the strip, against the app, the strip and a white page.
+    for ground in ("{0}", GROUNDS["the sidebar"], STRIPS["the strip on the person's turn"],
+                   '<div data-look="background: var(--pa-white)">{0}</div>'):
+        found = contrast(*board.evaluate(READ, [ground.format(words("--pa-turn")), "", "color", True]))
+        if found < 3:
+            weak[f"--pa-turn on {ground}"] = round(found, 2)
     for html, pseudo, prop, inside in MARKS:
         for ground in PLACES:
             found = contrast(*board.evaluate(READ, [GROUNDS[ground].format(html), pseudo, prop, inside]))
@@ -317,7 +358,9 @@ def test_the_open_row_and_the_row_under_the_pointer_are_told_apart(board, scheme
         opened, still, _ = pointed_at(board, GROUNDS["the sidebar"].format(button(f"{cls} active")))
         assert opened == still
         assert 1.05 <= contrast(page, hovered) < contrast(page, opened) and contrast(hovered, opened) >= 1.05
-        assert "gradient" in board.evaluate("() => getComputedStyle(document.querySelector('.drawn')).backgroundImage")
+        bar = board.evaluate("""() => { const look = getComputedStyle(document.querySelector(".drawn"), "::after");
+          return [look.left, look.width, look.height, look.backgroundColor]; }""")
+        assert bar == ["0px", "3px", "16px", board.evaluate(COLOUR, "var(--pa-accent)")]
 
 
 def test_a_chosen_tile_stays_chosen_under_the_pointer(board):
@@ -356,7 +399,7 @@ def test_a_field_shows_the_focus_by_a_line_of_ink_and_an_error_by_a_red_one(boar
         # The outline is clear: only a contrast theme paints it.
         assert board.evaluate(focused, html) == [ink, f"{ink} 0px -1px 0px 0px inset", "solid", "rgba(0, 0, 0, 0)"], html
     line = "() => getComputedStyle(document.querySelector('.drawn')).borderBottomColor"
-    for cls in ("pa-input", "setup-input", "places-input", "pac-input"):
+    for cls in ("pa-input", "setup-input", "places-input", "pac-input", "rename-input"):
         wrong = f'<input class="{cls}" aria-invalid="true">'
         assert board.evaluate(focused, wrong)[:2] == [red, f"{red} 0px -1px 0px 0px inset"], cls
         pointed_at(board, wrong)
@@ -369,7 +412,7 @@ def test_the_keyboard_shows_where_it_is_on_every_control_but_a_field(board):
     accent = board.evaluate(COLOUR, "var(--pa-accent)")
     drawn = [html for name in ("primary", "secondary", "ghost", "link", "tick box", "switch", "menu item", "tile", "chosen tile",
                                "icon button", "open row", "choice that is on") for html in FAMILIES[name][0]]
-    assert [html for html in (*drawn, button("mp-row"), button("confirm-btn confirm-ok"))
+    assert [html for html in (*drawn, button("mp-row"), button("confirm-btn confirm-ok confirm-danger"))
             if board.evaluate(outline, html) != ["solid", "2px", accent]] == []
 
 
@@ -388,7 +431,7 @@ def test_a_contrast_theme_still_shows_what_is_on_chosen_and_focused(board):
     board.emulate_media(forced_colors="active")
     look = """(html) => { const node = draw(html); node.focus(); const style = getComputedStyle(node);
       return { fill: style.backgroundColor, edge: [style.borderTopWidth, style.borderTopColor],
-               start: [style.borderLeftWidth, style.borderLeftColor], outline: style.outlineColor }; }"""
+               bar: getComputedStyle(node, "::after").backgroundColor, outline: style.outlineColor }; }"""
     on, clear = board.evaluate(COLOUR, "Highlight"), "rgba(0, 0, 0, 0)"
 
     def seen(html: str) -> dict:
@@ -403,13 +446,18 @@ def test_a_contrast_theme_still_shows_what_is_on_chosen_and_focused(board):
     for html in (*FAMILIES["chosen tile"][0], *FAMILIES["chosen character"][0], *FAMILIES["chosen filter"][0]):
         assert seen(html)["edge"] == ["1px", on], html
     for html in ROWS:
-        assert seen(html)["start"] == ["3px", on], html
+        assert seen(html)["bar"] == on, html
     # A field's outline, clear in every other theme, is painted, and so is the edge of a button, a tile and a note.
     for html in (*FIELDS, *SELECTS):
         assert seen(html)["outline"] != clear, html
     for name in ("primary", "secondary", "ghost", "tile", "note", "chip", "message box"):
         for html in FAMILIES[name][0]:
             assert seen(html)["edge"][0] == "1px" and seen(html)["edge"][1] != clear, html
+    # The round of a sign, whose own colour the theme would take from under its mark.
+    sign = """(html) => { const node = draw(html), style = getComputedStyle(node, node.className.startsWith("setup") ? "::before" : null);
+      return style.backgroundColor; }"""
+    for cls in ("setup-error", "setup-note", "asks-mark", "say-coming"):
+        assert board.evaluate(sign, f'<p class="{cls}">x</p>') not in (clear, board.evaluate(COLOUR, "Canvas")), cls
 
 
 @pytest.mark.parametrize("scheme", SCHEMES)
@@ -431,9 +479,6 @@ def test_the_cards_of_a_reply_reach_both_edges_of_its_words(board):
         assert board.evaluate(edges, cls) == [0, 0], cls
 
 
-# What floats over the page keeps a white ground with a hairline.
-FLOATING = re.compile(r"\.(side-menu|find-menu|browse-menu|browse-suggest|mp-list|mb-ctx-tip|confirm|places-sheet|agent-form"
-                      r"|browse-return|browse-ask)$")
 # The pet's float over the desktop.
 DESKTOP = {"pet.css", "petux.css", "card.css"}
 
@@ -445,5 +490,5 @@ def test_no_sheet_draws_a_white_box_with_an_edge_in_the_flow_of_a_page():
         for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text):
             if (path.name not in DESKTOP and re.search(r"(?<![\w-])border:\s*[\d.]+px solid var\(--pa-line", body)
                     and re.search(r"background(-color)?:\s*var\(--pa-(surface|canvas)\)", body)):
-                boxes += [f"{path.name}: {one.strip()}" for one in selectors.split(",") if not FLOATING.search(one.strip())]
+                boxes += [f"{path.name}: {one.strip()}" for one in selectors.split(",")]
     assert boxes == []

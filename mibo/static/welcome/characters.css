@@ -1,188 +1,251 @@
-/* The character picker (characters.js): five cards, and the small form of one's own.
-   Drawn with tokens.css's tokens, so it is light or dark with the app. */
+/* The character picker (characters.js): the whole cast standing on the page's bright surface, each with its name and a
+   line under it, and the small form of one's own under them. Drawn with tokens.css's tokens, so it is light or dark with
+   the app. */
 .pac {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  isolation: isolate;
 }
-.pac-grid {
+.pac-cast {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* The strip the figures stand in. */
+  margin-top: 212px;
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-sheet);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-composer);
 }
-.pac-card {
+.pac-wrap {
   position: relative;
+  display: grid;
+  min-width: 0;
+}
+/* The figure and the words are one button; the figure stands behind the surface's edge. */
+.pac-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
   min-width: 0;
-  padding: 10px 8px 12px;
+  padding: 14px 10px 16px;
+  border: 1px solid transparent;
   border-radius: var(--pa-r-lg);
-  color: var(--pa-text);
-  font: inherit;
+  background: none;
   text-align: center;
-  cursor: pointer;
+  transition: background var(--pa-t-fast);
 }
-.pac-card:disabled {
-  cursor: default;
+.pac-card:hover {
+  background: var(--pa-hover);
 }
-.pac-card[aria-busy="true"] {
-  opacity: 0.7;
+.pac-card[aria-expanded="true"] {
+  background: var(--pa-pale);
 }
-.pac-stage {
-  position: relative;
+.pac-card[aria-pressed="true"],
+.pac-card[aria-pressed="true"]:hover {
+  background: color-mix(in srgb, var(--pa-char) 10%, var(--pa-surface));
+}
+.pac-stand {
+  position: absolute;
+  z-index: -1;
+  /* Past the card's own edge and the surface's, down to where the feet are. */
+  bottom: calc(100% + 2px);
+  left: 50%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  width: 100%;
-  height: 128px;
-  margin-bottom: 6px;
-  border-radius: var(--pa-r-md);
+  width: 96px;
+  height: 204px;
+  transform: translateX(-50%);
 }
 .pac-figure {
-  width: 92px;
+  flex: none;
+  width: 96px;
+  transition: width var(--pa-t) var(--pa-ease);
+}
+.pac-chosen .pac-figure {
+  width: 164px;
+}
+.pac-card:hover .pac-figure {
+  filter: brightness(1.03);
 }
 .pac-plus {
-  align-self: center;
-  width: 30px;
-  height: 30px;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--pa-s5);
+  padding: 18px;
+  border-radius: 50%;
+  background: var(--pa-pale);
   fill: none;
   stroke: var(--pa-muted);
-  stroke-width: 1.6;
+  stroke-width: 1.9;
   stroke-linecap: round;
 }
-/* One's own character on its card: its picture, or the first letter of its name. */
+.pac-card:hover .pac-plus {
+  background: var(--pa-n150);
+}
+/* One's own without a figure: its picture, or the first letter of its name. */
 .pac-face {
-  align-self: center;
-  width: 84px;
-  height: 84px;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 14px;
   border-radius: 50%;
   object-fit: cover;
+  transition:
+    width var(--pa-t) var(--pa-ease),
+    height var(--pa-t) var(--pa-ease);
+}
+.pac-chosen .pac-face {
+  width: 128px;
+  height: 128px;
 }
 .pac-initial {
   display: grid;
   place-items: center;
   background: var(--pa-char-soft);
   color: var(--pa-char);
-  font-size: 34px;
+  font: 600 34px / 1 var(--pa-font-display);
+}
+.pac-name {
+  max-width: 100%;
+  color: var(--pa-ink);
   font-weight: 600;
-  line-height: 1;
+  line-height: 22px;
+  overflow-wrap: anywhere;
 }
-/* The card of one's own with its pencil over the corner (a button cannot sit inside a button). */
-.pac-wrap {
-  position: relative;
-  display: grid;
-  min-width: 0;
+.pac-tick {
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  fill: none;
+  stroke: var(--pa-char);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
 }
+.pac-card:not([aria-pressed="true"]) .pac-tick {
+  display: none;
+}
+.pac-line {
+  display: -webkit-box;
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+/* Beside the name of one's own (a button cannot sit inside a button). */
 .pac-edit {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--pa-press);
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--pa-r-sm);
 }
 .pac-edit-icon {
   width: 14px;
   height: 14px;
   stroke-width: 1.8;
 }
-.pac-name {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pac-line {
-  display: -webkit-box;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.pac-tick {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 20px;
-  height: 20px;
-  padding: 3px;
-  border-radius: 50%;
-  background: var(--pa-char);
-  fill: none;
-  stroke: var(--pa-on-accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0;
-  transition: opacity var(--pa-t-fast);
-}
-.pac-card[aria-pressed="true"] .pac-tick {
-  opacity: 1;
-}
 
-/* One's own: the form under the cards. */
+/* One's own: the form in the same surface, under a hairline. */
+.pac-form-box {
+  grid-column: 1 / -1;
+}
 .pac-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-top: var(--pa-s4);
+  display: grid;
+  gap: 18px;
+  margin-top: var(--pa-s2);
+  padding: var(--pa-s5) 14px 14px;
   border-top: 1px solid var(--pa-line);
+}
+.pac-two {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: var(--pa-s5);
 }
 .pac-row {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .pac-label {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
   font-weight: var(--pa-fw-label);
+  line-height: 20px;
 }
 .pac-help {
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  text-wrap: pretty;
 }
-.pac-picture-line {
+.pac-form .pac-input:not(textarea) {
+  height: 40px;
+}
+.pac-form .pac-about {
+  height: 104px;
+}
+.pac-picture-line,
+.pac-model-line {
   display: flex;
   align-items: center;
-  gap: var(--pa-s1);
+  gap: 2px;
 }
-/* Its words stand on the line's edge (setup.css). */
-.pac-picture-line > .pac-button:first-child {
-  margin-left: -12px;
+.pac-picture-line {
+  min-height: 40px;
 }
 .pac-thumb {
   flex: none;
-  width: 40px;
-  height: 40px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 2px;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--pa-sunken);
+  background: var(--pa-pale);
+  color: var(--pa-muted);
+  font: 600 14px / 1 var(--pa-font-display);
 }
 .pac-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+.pac-row-model {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--pa-s6);
+}
+.pac-model-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pac-model-line {
+  flex: none;
+}
 /* What a kept 3D model's file says of it: its title, then a line each, as text. */
 .pac-model {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  margin-top: 6px;
   overflow-wrap: anywhere;
 }
 .pac-model-title {
   color: var(--pa-ink);
   font-size: var(--pa-fs-sm);
+  line-height: 20px;
 }
 .pac-link {
   color: var(--pa-accent);
@@ -193,13 +256,81 @@
 .pac-foot {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--pa-s2);
 }
-.pac-error {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-error-soft);
-  color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
+
+/* A narrow page: a list, the figure at the left of each. */
+@container setup (max-width: 560px) {
+  .pac-cast {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--pa-s6);
+    border-radius: 18px;
+  }
+  .pac-card {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-content: center;
+    column-gap: 14px;
+    min-height: 72px;
+    padding: 5px 40px 5px 5px;
+    text-align: start;
+  }
+  .pac-stand {
+    position: static;
+    z-index: auto;
+    grid-row: 1 / 3;
+    align-items: center;
+    width: 64px;
+    height: 62px;
+    transform: none;
+  }
+  .pac-stand > :is(.pac-figure, .pac-face) {
+    width: 52px;
+    margin: 0;
+  }
+  .pac-stand > .pac-face {
+    height: 52px;
+    font-size: 20px;
+  }
+  .pac-plus {
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 10px;
+    background: none;
+  }
+  .pac-name {
+    align-self: end;
+  }
+  .pac-line {
+    align-self: start;
+    text-wrap: pretty;
+  }
+  .pac-tick {
+    position: absolute;
+    top: calc(50% - 9px);
+    right: 12px;
+    width: 18px;
+    height: 18px;
+  }
+  .pac-edit {
+    top: calc(50% - 14px);
+    right: 38px;
+  }
+  .pac-wrap:has(.pac-edit) > .pac-card {
+    padding-right: 70px;
+  }
+  .pac-form {
+    padding: var(--pa-s4) var(--pa-s2) var(--pa-s2);
+  }
+  .pac-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pac-row-model {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pac-model-line {
+    margin-left: -12px;
+  }
 }

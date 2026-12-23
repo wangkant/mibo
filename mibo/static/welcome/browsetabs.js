@@ -1,12 +1,12 @@
 "use strict";
 // The tabs, in the pane's one bar. window/browser.py keeps the tabs (one WebView each) and tells each state with them.
-// The tab in front is the address field (browse.js); the others are their site's initial, or the struck eye of a
+// The tab in front is the address field (browse.js); the others are their site's mark, or the struck eye of a
 // private tab, with a dot on one that plays. A press brings a tab to the front, a middle press or its cross
 // closes it, + opens a new one. Ctrl+T, Ctrl+W, Ctrl+Shift+T and Ctrl+Tab do the same from the bar and the pane;
 // inside the site window/browser.py hears them. browse.js mounts it and hands it what it is told.
-window.paBrowseTabs = ({ pane, bar, field, post }) => {
+window.paBrowseTabs = ({ pane, bar, field, post, siteOf }) => {
   const { I, el, svg, hostOf, button: press } = window.paKit;
-  const ICONS = { private: I.private, close: I.cross, plus: I.add };
+  const ICONS = { close: I.cross, plus: I.add };
   const say = (key) => paI18n.words("browse")[key];
   const glyph = (name) => svg(ICONS[name], "");
   function button(className, name, run) {
@@ -50,9 +50,7 @@ window.paBrowseTabs = ({ pane, bar, field, post }) => {
     go.setAttribute("aria-selected", "false");
     go.setAttribute("aria-label", name);
     go.title = [tab.private ? say("privateTag") : "", name, tab.url].filter(Boolean).join("\n");
-    // The site's initial, as browsers show a site with no icon of its own.
-    if (tab.private) go.append(glyph("private"));
-    else go.textContent = (host || name).slice(0, 1).toUpperCase();
+    go.append(siteOf(tab.url, tab.private) || el("span", "act-fav", name.slice(0, 1).toUpperCase()));
     go.addEventListener("click", () => post("browser/do", { action: "tab_select", tab: tab.id }));
     // A middle press closes a tab, as in browsers.
     go.addEventListener("auxclick", (event) => event.button === 1 && post("browser/do", { action: "tab_close", tab: tab.id }));

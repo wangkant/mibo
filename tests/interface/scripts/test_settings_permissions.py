@@ -1,6 +1,6 @@
 """Settings › Privacy & security (setup/privacy.js): a choice that lets the character do more says what it means and
 waits for the person's yes in the middle of the window before anything is sent: the acting mode raised from off,
-Windows' limits turned off or set to strong; a no sends nothing and the select shows what is kept, and a choice that
+Windows' limits turned off or set to strong; a no sends nothing and the choice stays on what is kept, and one that
 lets it do less is sent at once. Windows' limits are shown only on Windows."""
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def open_privacy(app, browser):
     page = browser.open(app, settle=False)
     page.page.locator("#side-settings").click()
     page.page.locator('.setup-nav-item[data-part="privacy"]').click()
-    page.page.locator('[data-item="mode"] select:enabled').wait_for()
+    page.page.locator('[data-item="mode"] [aria-checked=true]').wait_for()
     page.settle()
     return page
 
@@ -45,6 +45,10 @@ def posts(page, strong_answer=None) -> list[dict]:
     return sent
 
 
+def mode_is(page, value: str) -> None:
+    expect(page.page.locator('[data-item="mode"] [aria-checked=true]')).to_have_attribute("data-value", value)
+
+
 def answer(page, title: str, yes: bool) -> None:
     box = page.page.locator("dialog.confirm")
     expect(box.locator(".confirm-title")).to_have_text(title)
@@ -56,19 +60,24 @@ def test_raising_the_mode_from_off_waits_for_the_persons_yes(app, browser):
     app.post("/api/shell", {"mode": "off"})
     page = open_privacy(app, browser)
     sent = posts(page)
-    mode = page.page.locator('[data-item="mode"] select')
-    expect(mode).to_have_value("off")
-    mode.select_option("auto")
+    def choose(value: str) -> None:
+        page.page.locator(f'[data-item="mode"] [data-value={value}]').click()
+
+    mode_is(page, "off")
+    choose("auto")
+    # The choice stays on Off while the question stands, and goes back to the row that was pressed.
+    mode_is(page, "off")
     answer(page, i18n.t("setup_privacy.modeAsk", "en"), yes=False)
-    expect(mode).to_have_value("off")
+    mode_is(page, "off")
+    expect(page.page.locator('[data-item="mode"] [data-value=auto]')).to_be_focused()
     assert sent == [] and acting.Modes(app.workspace.desktop).mode() == "off"
     with page.page.expect_response(lambda r: r.url.endswith("/api/shell") and r.request.method == "POST"):
-        mode.select_option("read")
+        choose("read")
         answer(page, i18n.t("setup_privacy.modeAsk", "en"), yes=True)
-    expect(mode).to_have_value("read")
+    mode_is(page, "read")
     # Lowering asks nothing.
     with page.page.expect_response(lambda r: r.url.endswith("/api/shell") and r.request.method == "POST"):
-        mode.select_option("off")
+        choose("off")
     expect(page.page.locator("dialog.confirm")).to_have_count(0)
     assert sent == [{"mode": "read"}, {"mode": "off"}]
     assert page.errors == []

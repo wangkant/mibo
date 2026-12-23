@@ -139,18 +139,23 @@ def test_no_two_keyframes_of_a_page_run_the_same_frames():
     assert twins == []
 
 
-def test_every_custom_property_a_sheet_defines_is_read():
-    """By a var() of some sheet, or by name from a script or the Python that draws with it."""
-    defined, read = set(), set()
+def test_every_custom_property_a_sheet_defines_is_read_and_every_one_it_reads_is_defined():
+    """Read by a var() of some sheet, or by name from a script or the Python that draws with it; defined by a sheet or a
+    script."""
+    defined, read, drawn, scripts = set(), set(), set(), set()
     for path in (STATIC.parent).rglob("*"):
         if path.suffix not in {".css", ".js", ".html", ".py"} or "vendor" in path.parts:
             continue
         text = path.read_text(encoding="utf-8")
         if path.suffix == ".css":
             defined |= set(re.findall(r"(--[\w-]+)\s*:", COMMENT.sub("", text)))
+            drawn |= set(re.findall(r"var\(\s*(--[\w-]+)\s*\)", COMMENT.sub("", text)))
             text = re.sub(r"--[\w-]+\s*:", "", text)
+        else:
+            scripts |= set(re.findall(r"--[\w-]+", text))
         read |= set(re.findall(r"--[\w-]+", text))
     assert sorted(defined - read) == []
+    assert sorted(drawn - defined - scripts) == []
 
 
 def test_the_shared_controls_name_a_colour_by_its_token_or_say_why():

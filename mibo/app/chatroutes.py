@@ -79,8 +79,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
 
     @app.get("/api/chat/thinking")
     async def chat_thinking(chat: str = MAIN_CHAT):
-        # The reasoning of the reply under way, as it comes (workspace.thinking, activity.js).
-        return StreamingResponse(workspace.thinking(chat), media_type="text/event-stream")
+        # The reasoning and the words of the reply under way, as they come (workspace.writing, activity.js).
+        return StreamingResponse(workspace.writing(chat), media_type="text/event-stream")
 
     @app.post("/api/chat/stop")
     async def stop(request: Request):

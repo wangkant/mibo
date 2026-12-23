@@ -42,11 +42,12 @@ async function paintedFigure(key) {
   const scratch = document.createElement("canvas");
   scratch.width = layout.cell[0] * layout.scale;
   scratch.height = layout.cell[1] * layout.scale;
+  const drawn = standsFrom(layout, atlas, scratch.getContext("2d"));
   const walks = WALK.every((name) => layout.frames[name]);
   const step = walks ? WALK.reduce((sum, name) => sum + layout.frames[name].advance, 0) / WALK.length : 0;
   return {
     node,
-    shape: () => layout.shape,
+    shape: () => ({ ...layout.shape, ...drawn }),
     rig: {
       kind: "painted",
       k: 1,
@@ -66,6 +67,21 @@ async function paintedFigure(key) {
       fading: null,
     },
   };
+}
+// Where in its box the top of its head and its soles are drawn at rest: the packer's own top and bottom take in the
+// faint edge round the painting.
+const SOLID = 160;
+function standsFrom({ frames, cell, scale }, atlas, pen) {
+  const { at, to } = frames.rest;
+  const [wide, high] = cell.map((side) => side * scale);
+  pen.drawImage(atlas, ...at, to[0], to[1], at[2], at[3]);
+  const seen = pen.getImageData(0, 0, wide, high).data;
+  let first = 3;
+  while (seen[first] <= SOLID) first += 4;
+  let last = seen.length - 1;
+  while (seen[last] <= SOLID) last -= 4;
+  const rowOf = (i) => Math.floor(i / 4 / wide) / scale - PAD[1];
+  return { top: rowOf(first), soles: rowOf(last) };
 }
 const has = (name) => Boolean(rig?.layout?.frames[name]);
 // The first of these poses it has, else its rest.
@@ -406,7 +422,7 @@ const PAINTED = {
     await c.go("body", [R, [0, -1.5, 0, 0.98, 1.03], R], 600, { at: [0, 0.35, 1], ease: OUT });
     c.show("rest");
   },
-  // A card comes: surprised, a little jump, it holds something out, and looks at the card and back.
+  // A card comes: surprised, a little jump, it holds something out, and looks down at the card and back.
   async present(c) {
     c.show(either("surprised"));
     await c.go("root", [R, [0, -5], R], 380, { at: [0, 0.4, 1], ease: [OUT, IN] });
@@ -415,9 +431,11 @@ const PAINTED = {
     c.show(either("give"));
     await c.go("body", [R, [0, -1.5, 0, 0.98, 1.03], [0, -1, 0, 0.985, 1.02], R], 2200, { at: [0, 0.2, 0.8, 1], ease: [OUT, SOFT, SOFT] });
     if (!c.alive()) return;
-    c.show(document.body.classList.contains("card-right") ? "look_right" : "look_left", 200);
-    await c.wait(1300);
+    // Down at the surface it stands on.
     c.show("rest", 200);
+    c.face("think");
+    await c.wait(1300);
+    c.face("open");
     await c.wait(220);
   },
   async droop(c) {

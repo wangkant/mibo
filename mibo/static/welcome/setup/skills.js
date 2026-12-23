@@ -1,8 +1,8 @@
 "use strict";
-// Settings › Skills, three views, each a grid of tiles from one builder. Installed: the skills the person added, which
-// the character may load when a request fits one (/api/skills), a switch on each tile, where it came from and its
-// version, updates from the market, removing one, adding one from a folder, a zip or an address on a public git host,
-// and copying in the ones other agents keep in this profile.
+// Settings › Skills, three views. Installed: the skills the person added, which the character may load when a request
+// fits one (/api/skills), a row each with a switch, where it came from and its version, updates from the market,
+// removing one, adding one from a folder, a zip or an address on a public git host, and copying in the ones other agents
+// keep in this profile.
 // Built in: the skills that come with the app, in their groups, a switch each and nothing to remove; one whose name a
 // folder of the person's own takes says so in place of its switch.
 // Market: the catalog of public skills (/api/skills/market), searched and sorted here, a detail view with what a
@@ -23,7 +23,7 @@
     const scan = kit.words("skillscan");
     const t = { ...own, errors: { ...own.errors, ...scan.errors }, notes: { ...own.notes, ...scan.notes } };
     const ctx = kit.ctx;
-    const node = kit.section("skills", t.hint);
+    const node = el("div", "setup-section-skills");
     let view = null;
     let market = null;
     let shown = "installed";
@@ -36,6 +36,7 @@
     const short = (sha) => String(sha || "").slice(0, 7);
     const title = (one) => paI18n.pick(one.title) || one.name;
     const about = (one) => paI18n.pick(one.about);
+    const ownerOf = (one) => (one.source.host === "github.com" ? one.source.repo.split("/")[0] : "");
     const skillOf = (id) => market.skills.find((one) => one.id === id);
     const packageOf = (id) => market.packages.find((pack) => pack.id === id);
     const membersOf = (pack) => pack.skills.map(skillOf).filter(Boolean);
@@ -45,13 +46,11 @@
     }
 
     // ---- The three views
-    const head = el("div", "skm-head");
     const tabs = kit.choices(t.views, [["installed", t.installedTab], ["builtin", t.builtinTab], ["market", t.marketTab]], (value) => switchTo(value));
-    head.append(tabs.group);
     const installedPane = el("div", "skm-pane");
     const builtinPane = el("div", "skm-pane");
     const marketPane = el("div", "skm-pane");
-    node.append(head, installedPane, builtinPane, marketPane);
+    node.append(installedPane, builtinPane, marketPane);
 
     // ================================================================ installed
 
@@ -64,7 +63,7 @@
     const tools = el("div", "skm-toolbar-actions");
     tools.append(updateAll, importOpen, open);
     toolbar.append(countLine, tools);
-    const installedNote = el("p", "setup-help skm-done");
+    const installedNote = el("p", "setup-help");
     installedNote.setAttribute("role", "status");
     installedNote.hidden = true;
 
@@ -76,16 +75,28 @@
     const importGo = kit.button("setup-button-primary setup-button-sm", paI18n.t("setup_skills.importGo", { count: 0 }), () => importChosen());
     const importClose = kit.button("setup-button-ghost setup-button-sm", t.importCancel, () => {
       importCard.hidden = true;
+      importOpen.focus();
     });
-    const importButtons = el("div", "skm-row");
+    const importButtons = el("div", "skm-row-actions");
     importButtons.append(importGo, importClose);
     importCard.append(importHelp, importList, importError, importButtons);
 
-    const list = el("div", "skm-grid");
+    // With none installed: what to do about it, in the place of the count and the rows.
+    const none = el("div", "skm-none");
+    const noneActs = el("div", "setup-acts");
+    noneActs.append(kit.button("setup-button-primary", t.marketTab, () => {
+      switchTo("market");
+      search.focus();
+    }));
+    none.append(el("p", "", t.none), noneActs);
+    none.hidden = true;
+    const list = el("div", "setup-options skm-list");
     const listError = kit.errorLine();
 
     const addFold = kit.fold(t.addTitle);
     addFold.node.classList.add("skm-add");
+    const more = el("div", "setup-options");
+    more.append(addFold.node);
     const addText = el("p", "setup-help", t.addText);
     const folderPicker = el("input");
     folderPicker.type = "file";
@@ -113,13 +124,13 @@
     const addDone = el("p", "setup-help");
     addDone.hidden = true;
     addFold.body.append(addText, picks, addressRow, addError, addDone);
-    installedPane.append(toolbar, installedNote, importCard, list, listError, addFold.node);
+    installedPane.append(el("p", "setup-section-hint", t.hint), none, toolbar, installedNote, importCard, list, listError, more);
 
     // ================================================================= built in
 
-    const groups = el("div", "skm-groups");
+    const groups = el("div");
     const builtinError = kit.errorLine();
-    builtinPane.append(el("p", "setup-help", t.builtinHead), builtinError, groups);
+    builtinPane.append(el("p", "setup-section-hint", t.builtinHead), builtinError, groups);
 
     function marketOf(row) {
       return row.market && market ? market.skills.find((one) => one.id === row.market) : null;
@@ -138,31 +149,13 @@
       return row.origin === "zip" ? t.fromZip : t.fromFolder;
     }
 
-    // One tile, in both views: a mark, the title and a line under it, the description in a few lines, then the foot.
-    function tile(card, mark, name, by, text, foot, ...between) {
-      name.className = "skm-card-title";
-      name.title = name.textContent;
-      const names = el("div", "skm-card-names");
-      names.append(name, el("p", "skm-card-by", by));
-      const top = el("div", "skm-card-top");
-      top.append(mark, names);
-      const about = el("p", "skm-card-about", text);
-      about.title = text;
-      card.append(top, about, ...between, foot);
-      return card;
-    }
+    // The first letter of a name, where its publisher has no picture here.
+    const letterOf = (name) => el("span", "skm-letter", [...name.trim()][0]?.toLocaleUpperCase() || "");
 
-    // A letter from the name on a calm tint of the page's own colours.
-    function monogram(row, name) {
-      const mark = el("span", "skm-mark skm-mark-sm skm-mono", Array.from(name.trim())[0]?.toUpperCase() || "");
-      mark.dataset.tint = String([...row.name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 4);
-      mark.setAttribute("aria-hidden", "true");
-      return mark;
-    }
-
-    // An added skill's tile: where it came from, its switch and a remove. A built-in one's: its switch alone, or in its
-    // place that a folder of the person's own of the same name replaces it.
-    function skillTile(row) {
+    // An added skill's row: its mark, its name and what it does, where it came from, an update when there is one, its
+    // switch and a remove. A built-in one's: its switch alone, or in its place that a folder of the person's own of the
+    // same name replaces it.
+    function skillRow(row) {
       const usable = !row.problems.length;
       const replaced = row.problems.includes("replaced");
       // A built-in skill's words come in every interface language; an added one's in its own and, from its front
@@ -172,42 +165,32 @@
       const what = (own ? own.description : paI18n.pick({ zh: row.description_zh, en: row.description })) || row.description;
       const line = kit.switchRow(`${row.builtin ? "builtin" : "skill"}-${row.folder}`, name, what,
         (box) => change({ name: row.name, on: box.checked }, row.builtin ? builtinError : listError));
+      const one = marketOf(row);
       line.box.checked = row.on && usable;
       line.box.disabled = !usable;
-      const label = line.words.firstChild;
-      line.row.className = `skm-card skm-card-static${line.box.checked ? "" : " skm-card-off"}`;
-      line.row.replaceChildren();
-      const by = [row.name !== name ? row.name : "", /^[0-9a-f]{7,}$/.test(row.ref) ? kit.fill(t.version, { ref: short(row.ref) }) : ""];
-      const foot = el("div", "skm-card-foot");
+      line.row.classList.add("skm-row");
+      line.words.firstChild.title = row.name;
+      line.about.classList.add("skm-clamp");
+      line.about.title = what || "";
+      line.row.prepend(kit.publisherMark(one ? ownerOf(one) : "", letterOf(name), "sm"));
       if (!row.builtin) {
-        const origin = originOf(row);
-        const tag = el("span", "skm-badge skm-tag", origin);
-        tag.title = origin;
-        foot.append(tag);
-      }
-      if (replaced) {
-        // The tag is one line, cut where the tile ends: its title holds the whole sentence.
-        const tag = el("span", "skm-badge skm-tag", t.problems.replaced);
-        tag.title = t.problems.replaced;
-        foot.append(tag);
-      } else foot.append(line.box);
-      const between = [];
-      const one = marketOf(row);
-      if (one?.update) {
-        const meta = el("div", "skm-meta");
-        const go = kit.button("setup-button-link", t.update, () => updateOne(one, go));
-        meta.append(el("span", "skm-badge skm-badge-new", t.updateReady), go);
-        between.push(meta);
+        const from = el("p", "skm-from", [originOf(row), /^[0-9a-f]{7,}$/.test(row.ref) ? kit.fill(t.version, { ref: short(row.ref) }) : ""]
+          .filter(Boolean).join(" · "));
+        if (one?.update) from.append(" · ", el("span", "skm-new", t.updateReady));
+        line.words.append(from);
       }
       if (!usable && !replaced) {
         const why = paI18n.list(row.problems.map((code) => t.problems[code] || code));
-        between.push(el("p", "setup-error", kit.fill(t.unusable, { why })));
+        line.words.append(el("p", "setup-error", kit.fill(t.unusable, { why })));
       } else if (row.warnings.length) {
-        between.push(el("p", "setup-help", paI18n.list(row.warnings.map((code) => t.warnings[code] || code))));
+        line.words.append(el("p", "setup-help", paI18n.list(row.warnings.map((code) => t.warnings[code] || code))));
       }
-      tile(line.row, monogram(row, name), label, by.filter(Boolean).join(" · "), what || "", foot, ...between);
-      // A quiet remove alone in the corner; built-in ones have none.
-      if (!row.builtin) line.row.append(kit.iconButton("setup-word-off", "cross", paI18n.t("setup_skills.remove", { name }), () => removeSkill(row, name)));
+      if (one?.update) {
+        const go = kit.button("setup-button-secondary setup-button-sm", t.update, () => updateOne(one, go));
+        line.box.before(go);
+      }
+      if (replaced) line.box.replaceWith(el("span", "skm-replaced", t.problems.replaced));
+      if (!row.builtin) line.row.append(kit.iconButton("setup-word-off", "cross", paI18n.t("setup_skills.remove", { name }), (event) => removeSkill(row, name, event.currentTarget)));
       return line.row;
     }
 
@@ -217,15 +200,19 @@
       const waiting = market ? market.skills.filter((one) => one.update) : [];
       updateAll.hidden = !waiting.length;
       kit.relabel(updateAll, paI18n.t("setup_skills.updateAll", { count: waiting.length }));
+      const empty = !view.skills.length;
+      none.hidden = !empty;
+      toolbar.hidden = empty;
+      if (importOpen.parentNode !== (empty ? noneActs : tools)) (empty ? noneActs : tools).append(importOpen, open);
       countLine.textContent = paI18n.t("setup_skills.count", { count: view.skills.length });
-      list.replaceChildren(...(view.skills.length ? view.skills.map(skillTile) : [el("p", "skm-empty", t.none)]));
+      list.replaceChildren(...view.skills.map(skillRow));
       const grouped = new Map();
       for (const row of view.builtin) grouped.set(row.group, [...(grouped.get(row.group) || []), row]);
       groups.replaceChildren(...[...grouped].map(([key, rows]) => {
-        const part = el("section", "skm-group");
-        const grid = el("div", "skm-grid");
-        grid.append(...rows.map(skillTile));
-        part.append(el("h3", "skm-group-title", t.groups[key]), grid);
+        const part = kit.card(t.groups[key]);
+        const lines = el("div", "setup-options skm-list");
+        lines.append(...rows.map(skillRow));
+        part.append(lines);
         return part;
       }));
       if (focused) document.getElementById(focused)?.focus();
@@ -253,9 +240,14 @@
       }
     }
 
-    async function removeSkill(row, name) {
-      const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name }), text: t.removeText, ok: t.removeOk });
-      if (sure) change({ remove: row.folder });
+    async function removeSkill(row, name, off) {
+      const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name }), text: t.removeText, ok: t.removeOk, danger: true });
+      if (!sure) return;
+      const at = view.skills.indexOf(row);
+      kit.hold(off, true);
+      await change({ remove: row.folder });
+      const next = list.children[at] || list.lastElementChild;
+      kit.onward((next || noneActs).querySelector(next ? ".setup-word-off" : "button"));
     }
 
     function said(text) {
@@ -266,10 +258,12 @@
     async function updateOne(one, button) {
       said("");
       listError.hidden = true;
+      const at = [...list.children].indexOf(button.closest(".skm-row"));
       kit.busy(button, true, t.updating);
       try {
         took(await ctx.api("skills/market", { install: one.id }));
         said(t.updated);
+        kit.onward([...list.querySelectorAll(".setup-switch")][at]);
       } catch (error) {
         kit.failed(listError, error, t);
         kit.busy(button, false, t.update);
@@ -364,6 +358,7 @@
         view = value;
         renderInstalled();
         importCard.hidden = true;
+        importOpen.focus();
         said(paI18n.t("setup_skills.added", { names: (value.added || []).join(t.listSep) }));
       } catch (error) {
         kit.failed(importError, error, t);
@@ -375,7 +370,7 @@
     // ---- Adding from this computer or an address
     async function adding(button, work) {
       addError.hidden = addDone.hidden = true;
-      for (const b of [pickFolder, pickZip, addAddress]) b.disabled = true;
+      for (const b of [pickFolder, pickZip, addAddress]) kit.hold(b, true);
       const label = button.querySelector(".setup-button-label").textContent;
       kit.busy(button, true, t.adding);
       try {
@@ -388,7 +383,7 @@
         kit.failed(addError, error, t);
       } finally {
         kit.busy(button, false, label);
-        for (const b of [pickFolder, pickZip, addAddress]) b.disabled = false;
+        for (const b of [pickFolder, pickZip, addAddress]) kit.hold(b, false);
       }
     }
     function upload(blob, origin, label) {
@@ -430,13 +425,7 @@
     search.placeholder = t.search;
     search.setAttribute("aria-label", t.search);
     searchWrap.append(icon("search", "skm-search-icon"), search);
-    const sort = el("select", "setup-input setup-select setup-input-sm skm-sort");
-    sort.setAttribute("aria-label", t.sort);
-    for (const [value, text] of [["popular", t.sortPopular], ["recent", t.sortRecent]]) {
-      const option = el("option", "", text);
-      option.value = value;
-      sort.append(option);
-    }
+    const sort = kit.select(t.sort, [["popular", t.sortPopular], ["recent", t.sortRecent]]);
     const chips = el("div", "skm-chips");
     chips.setAttribute("role", "toolbar");
     // A long category's places, under its chip.
@@ -535,6 +524,8 @@
       renderGrid();
     };
     function renderChips() {
+      // The chip that was pressed has the keys again among those drawn anew.
+      const held = [chips, subChips].map((row) => [row, [...row.children].indexOf(document.activeElement)]);
       const places = market.categories || {};
       const used = new Set(market.skills.map((one) => `${one.category}/${one.sub}`));
       const keys = ["", ...Object.keys(places).filter((key) => market.skills.some((one) => one.category === key))];
@@ -544,6 +535,7 @@
       subChips.hidden = !inner.length;
       subChips.replaceChildren(...["", ...inner].map((sub) => chip(sub ? t.subs[sub] : t.allCategories,
         query.sub === sub, picked(() => { query.sub = sub; }))));
+      for (const [row, at] of held) if (at >= 0) row.children[at].focus();
     }
 
     // What a search reads of an entry: its names, what it does in every language, its tags, its publisher and the
@@ -610,8 +602,20 @@
       return row;
     }
 
-    const publisherMark = (one, size) =>
-      kit.publisherMark(one.source.host === "github.com" ? one.source.repo.split("/")[0] : "", "skill", size);
+    const publisherMark = (one, size) => kit.publisherMark(ownerOf(one), letterOf(title(one)), size);
+    // One tile of the market: a mark, the title and who publishes it, what it does in two lines, then the foot.
+    function tile(card, mark, name, by, text, foot, ...between) {
+      name.className = "skm-card-title";
+      name.title = name.textContent;
+      const names = el("div", "skm-card-names");
+      names.append(name, el("p", "skm-card-by", by));
+      const top = el("div", "skm-card-top");
+      top.append(mark, names);
+      const about = el("p", "skm-card-about", text);
+      about.title = text;
+      card.append(top, about, ...between, foot);
+      return card;
+    }
 
     function actionFor(one, small) {
       const size = small ? "setup-button-sm" : "";
@@ -646,6 +650,7 @@
           empty.append(kit.button("setup-button-link", t.clear, () => {
             search.value = query.text = "";
             renderGrid();
+            search.focus();
           }));
         }
         return grid.replaceChildren(empty);
@@ -667,9 +672,10 @@
       const action = actionFor(one, true);
       if (action) foot.append(action);
       const card = kit.pressable(el("article", "skm-card"), title(one), () => openDetail(one.id, from));
+      card.dataset.entry = one.id;
       const pack = !from && one.package ? packageOf(one.package) : null;
       const line = pack ? [el("p", "skm-card-pack", kit.fill(t.packageOf, { name: title(pack) }))] : [];
-      return tile(card, publisherMark(one, "sm"), el("h4", "", title(one)), one.publisher, about(one), foot, ...line);
+      return tile(card, publisherMark(one, "sm"), el("h2", "", title(one)), one.publisher, about(one), foot, ...line);
     }
 
     // ---- Packages: a publisher's plugin holding two or more of the market's skills (mibo/skills/market.py)
@@ -706,18 +712,33 @@
       const card = kit.pressable(el("article", "skm-card skm-card-package"), title(pack), () => openPackage(pack.id));
       card.dataset.package = pack.id;
       const by = `${pack.publisher} · ${paI18n.t("setup_skills.packageCount", { count: pack.skills.length })}`;
-      return tile(card, publisherMark(pack, "sm"), el("h4", "", title(pack)), by, about(pack), foot);
+      return tile(card, publisherMark(pack, "sm"), el("h2", "", title(pack)), by, about(pack), foot);
     }
 
+    function detailTitle(text) {
+      const heading = el("h1", "skm-detail-title", text);
+      heading.tabIndex = -1;
+      return heading;
+    }
+    // The tile that was pressed is gone, and so is the button back: the focus goes to the entry's name, and to the tile
+    // again.
+    const toTitle = () => detail.querySelector("h1").focus({ preventScroll: true });
+    const tileOf = (key, id) => [...marketPane.querySelectorAll(".skm-card")].find((card) => card.offsetParent && card.dataset[key] === id);
+    const toTile = (key, id) => tileOf(key, id)?.focus();
+    // An install button goes with its press: the focus stays on its tile, or in the entry it was in.
+    const stay = (key, id) => kit.onward(tileOf(key, id) || detail.querySelector("h1"));
     function openPackage(id) {
       packId = id;
       detailId = detailFrom = "";
       renderPackage(packageOf(id));
       toTop();
+      toTitle();
     }
     function closePackage() {
+      const was = packId;
       packId = "";
       renderGrid();
+      toTile("package", was);
     }
 
     function backButton(text, run) {
@@ -735,7 +756,7 @@
       detailError = kit.errorLine();
       const top = el("div", "skm-detail-top");
       const names = el("div", "skm-detail-names");
-      names.append(el("h3", "skm-detail-title", title(pack)));
+      names.append(detailTitle(title(pack)));
       const by = el("p", "skm-detail-by");
       by.append(el("span", "", pack.publisher), el("span", "", pack.name),
         el("span", "", paI18n.t("setup_skills.packageCount", { count: pack.skills.length })));
@@ -769,7 +790,7 @@
       const members = el("section", "skm-package-skills");
       const membersGrid = el("div", "skm-grid");
       membersGrid.append(...membersOf(pack).map((one) => marketTile(one, pack.id)));
-      members.append(el("h4", "skm-group-title", t.packageSkills), membersGrid);
+      members.append(el("h2", "setup-card-title", t.packageSkills), membersGrid);
       detail.replaceChildren(backButton(t.back, closePackage), top, detailError, lead, dl, members);
     }
 
@@ -793,6 +814,7 @@
         const done = value.package.installed.length;
         if (done) flash(paI18n.t("setup_skills.packageDone", { name: title(pack), count: done }));
         notDone(detail.hidden ? marketError : detailError, t.packageFailed, value.package.failed);
+        stay("package", pack.id);
       } catch (error) {
         kit.busy(button, false, label);
         kit.failed(detail.hidden ? marketError : detailError, error, t);
@@ -811,6 +833,7 @@
       try {
         took(await ctx.api("skills/market", { install: one.id, unlicensed_ok: unlicensedOk }));
         flash(one.installed ? t.updated : kit.fill(t.installedDone, { name: title(one) }));
+        stay("entry", one.id);
       } catch (error) {
         kit.busy(button, false, label);
         kit.failed(detail.hidden ? marketError : detailError, error, t);
@@ -824,11 +847,14 @@
       detailFrom = from;
       renderDetail(skillOf(id));
       toTop();
+      toTitle();
     }
     function closeDetail() {
+      const was = detailId;
       detailId = "";
-      if (detailFrom && packageOf(detailFrom)) openPackage(detailFrom);
-      else renderGrid();
+      if (detailFrom && packageOf(detailFrom)) return openPackage(detailFrom);
+      renderGrid();
+      toTile("entry", was);
     }
 
     // A skill that needs an MCP server offers the connector the connector market lists for it (setup/tools.js).
@@ -874,7 +900,7 @@
 
       const top = el("div", "skm-detail-top");
       const names = el("div", "skm-detail-names");
-      names.append(el("h3", "skm-detail-title", title(one)));
+      names.append(detailTitle(title(one)));
       const by = el("p", "skm-detail-by");
       by.append(el("span", "", one.publisher), el("span", "", one.name));
       if (one.popularity.stars != null) by.append(el("span", "", paI18n.t("setup_skills.stars", { count: paI18n.compact(one.popularity.stars) })));
@@ -884,7 +910,7 @@
       if (action) act.append(action);
       if (one.installed) {
         const off = kit.button("setup-button-secondary", t.removeOk, async () => {
-          const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name: title(one) }), text: t.removeText, ok: t.removeOk });
+          const sure = await ctx.confirm({ title: kit.fill(t.removeAsk, { name: title(one) }), text: t.removeText, ok: t.removeOk, danger: true });
           if (!sure) return;
           kit.busy(off, true);
           try {
@@ -945,7 +971,7 @@
 
       const previewCard = el("section", "skm-preview");
       const previewHead = el("div", "skm-preview-head");
-      previewHead.append(el("h4", "", t.preview), el("span", "", t.previewNote));
+      previewHead.append(el("h2", "", t.preview), el("span", "", t.previewNote));
       const pre = el("pre", "skm-preview-text", t.previewLoading);
       previewCard.append(previewHead, pre);
 
@@ -1007,6 +1033,6 @@
       }
     }
 
-    return { node, show };
+    return { node, views: tabs.group, show };
   });
 })();

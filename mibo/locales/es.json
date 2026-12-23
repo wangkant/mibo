@@ -133,9 +133,9 @@
   "app": {
     "someone": "Su personaje",
     "keptNote": "{count} guardadas",
-    "recents": "Recientes",
     "settings": "Configuración",
     "setup": "Configuración",
+    "newVersion": "Versión {v} disponible",
     "unread": "Mensajes nuevos",
     "sideOpen": "Abrir barra lateral",
     "sideClose": "Cerrar barra lateral",
@@ -172,6 +172,7 @@
     "finished": "Finalizada",
     "failed": "Sin completar",
     "title": "Agentes",
+    "about": "Para tareas repetidas. Cada agente sigue sus instrucciones en su propio chat.",
     "new": "Nuevo agente",
     "renameTitle": "Cambiar nombre del agente",
     "editTitle": "Editar instrucciones",
@@ -341,12 +342,8 @@
     "fitOffTitle": "La página se muestra a su tamaño real (Ctrl +/- para ampliar o reducir); haga clic para ajustarla al ancho del panel",
     "col": {
       "modes": {
-        "acting": "En curso",
         "waiting": "Pendiente de aprobación",
         "theirs": "Esperando a que tome el control",
-        "done": "Hecho",
-        "failed": "No completado",
-        "stopped": "Detenido",
         "stopping": "Deteniendo…"
       },
       "thinking": "Mirando la página",
@@ -358,20 +355,14 @@
       "goOnPaused": "Continuar",
       "open": "Mostrar el chat",
       "ends": {
-        "done": "Completado.",
-        "failed": "No se pudo completar.",
         "cap": "Se alcanzó el límite de pasos de esta ejecución; la tarea aún no está terminada. ",
-        "stopped": "Detenido a petición suya. Los pasos restantes no se ejecutaron.",
-        "declined": "No aprobado. No se envió nada.",
-        "paused": "Ha tomado el control de la página. Seleccione Continuar para reanudar.",
-        "dialog": "La página abrió un cuadro de diálogo. Respóndalo y luego seleccione el botón de abajo.",
-        "asked": "Se requiere una respuesta:"
+        "asked": "Se requiere una respuesta: "
       },
       "handover": {
-        "secret": "Introduzca su {field} y luego seleccione el botón de abajo.",
-        "verification": "La página requiere una verificación humana. Complétela y luego seleccione el botón de abajo.",
-        "sign_in": "La página requiere que inicie sesión. Inicie sesión y luego seleccione el botón de abajo.",
-        "error": "La página muestra un error y la tarea no puede continuar. Revise la página y luego seleccione el botón de abajo.",
+        "secret": "Introduzca su {field} y luego seleccione «{button}».",
+        "verification": "La página requiere una verificación humana. Complétela y luego seleccione «{button}».",
+        "sign_in": "La página requiere que inicie sesión. Inicie sesión y luego seleccione «{button}».",
+        "error": "La página muestra un error y la tarea no puede continuar. Revise la página y luego seleccione «{button}».",
         "empty": "La página está en blanco y la tarea no puede continuar.",
         "drawn": "Esta página se representa como gráficos (canvas) y no se puede manejar automáticamente. Tome el control para continuar.",
         "stuck": "El mismo paso falló repetidamente. Tome el control para continuar."
@@ -387,6 +378,11 @@
         "always": "Permitir siempre",
         "no": "No permitir",
         "gone": "Esta solicitud ha caducado."
+      },
+      "strip": {
+        "inChat": "Apruebe o cancele en el chat",
+        "yours": "Ha tomado el control de la página",
+        "yoursThen": "Cuando termine, seleccione «{button}» y {name} continuará."
       }
     },
     "more": "Más acciones",
@@ -447,6 +443,19 @@
       "show": "Mostrar esta página en el navegador",
       "gone": "Esta página se ha cerrado",
       "picture": "Captura de pantalla de la página"
+    },
+    "start": {
+      "title": "Abrir una página",
+      "text": "Escriba arriba una dirección o una búsqueda.",
+      "ask": "Pedir a {name} en el chat que la busque",
+      "private": "Las páginas que abra en esta pestaña no se guardan en el historial."
+    },
+    "failed": {
+      "title": "No se puede abrir esta página",
+      "notFound": "No se encontró {host}. Compruebe que la dirección sea correcta.",
+      "noAnswer": "{host} no responde. Recargue la página más tarde.",
+      "offline": "Este dispositivo no tiene conexión. Conéctese a internet y recargue la página.",
+      "other": "Se produjo un error al abrir {host}."
     }
   },
   "card": {
@@ -561,11 +570,6 @@
     "unanswered": "No entregado",
     "typing": "{name} está escribiendo",
     "confirmAsk": "Responda «sí» o «adelante» para ejecutar este paso",
-    "shellResult": "Resultado",
-    "deskProgram": "Programa",
-    "deskFile": "Archivo",
-    "deskSigner": "Firmado por",
-    "deskWindow": "Ventana",
     "stop": "Detener",
     "stopped": "Detenido",
     "interrupted": "La respuesta se interrumpió. Es posible que la aplicación se haya reiniciado.",
@@ -622,6 +626,7 @@
     "dropHere": "Suelte para añadir a su mensaje",
     "myPicture": "Imagen enviada por usted",
     "myVideo": "Vídeo enviado por usted",
+    "youSaid": "Usted, {time}:",
     "videoNote": "{time} · {n} fotogramas enviados, sin sonido",
     "clipped": "Truncado",
     "clippedTip": "Solo se enviaron al modelo los primeros 10.000 caracteres.",
@@ -1126,6 +1131,8 @@
       "fullscreen": "Oculta ahora: hay una ventana a pantalla completa."
     },
     "join": " ",
+    "startGroup": "Inicio y segundo plano",
+    "chatGroup": "Chat y enlaces",
     "dataTitle": "Copia de seguridad y restauración",
     "keptTitle": "Configuración y claves de API",
     "keptFile": "La configuración se guarda en {path} y se puede modificar con un editor de texto.",
@@ -1200,7 +1207,6 @@
   },
   "setup_model": {
     "sendsTo": "Una vez conectado, el texto de las páginas, las capturas de pantalla de las ventanas y el contenido de los archivos se envían a {host} para su procesamiento.",
-    "noneTitle": "No hay ningún modelo conectado",
     "noneText": "Conecte un modelo para chatear con el personaje.",
     "states": {
       "ok": "Conectado",
@@ -1227,12 +1233,6 @@
     "changeService": "Cambiar de proveedor",
     "replaceKey": "Sustituir la clave de API",
     "topUp": "Recargar en la consola",
-    "abilities": {
-      "tools": "Llamada a herramientas",
-      "pictures": "Entrada de imágenes",
-      "thinking": "Razonamiento"
-    },
-    "checkingAbilities": "Detectando las capacidades del modelo…",
     "search": "Buscar modelos",
     "recent": "Usados recientemente",
     "all": "Todos los modelos",
@@ -1498,7 +1498,13 @@
       "read": "Solo lectura",
       "auto": "Revisión automática"
     },
-    "modeText": "Se aplica a las páginas web del navegador integrado, a los demás programas de este dispositivo y a los comandos y archivos. Solo lectura: lee y no cambia nada. Revisión automática: las acciones que solo leen o que se pueden deshacer se ejecutan directamente; las demás acciones las evalúa primero el modelo de revisión automática según la tarea que usted encargó, y cualquier acción que el modelo no apruebe requiere que la apruebe usted. Los pagos, las eliminaciones permanentes y los cambios en la cuenta siempre requieren su aprobación. Desactivado: no realiza ninguna acción.",
+    "modeScope": "Se aplica a las páginas web del navegador integrado, a los demás programas de este dispositivo y a los comandos y archivos.",
+    "modeTexts": {
+      "off": "No realiza ninguna acción.",
+      "read": "Lee y no cambia nada.",
+      "auto": "Las acciones que solo leen o que se pueden deshacer se ejecutan directamente; las demás acciones las evalúa primero el modelo de revisión automática según la tarea que usted encargó, y cualquier acción que el modelo no apruebe requiere que la apruebe usted."
+    },
+    "modeAlways": "Los pagos, las eliminaciones permanentes y los cambios en la cuenta siempre requieren su aprobación.",
     "modeAsk": "¿Permitir que el personaje actúe en este dispositivo?",
     "modeAskText": "Si activa este permiso, el personaje solo actúa según lo que usted pida en el chat. Las eliminaciones permanentes, los pagos y los cambios en la cuenta requieren su aprobación cada vez, y usted puede detener al personaje en cualquier momento. El contenido de las páginas web, los archivos y las herramientas nunca cuenta como aprobación suya.",
     "modeYes": "Activar",
@@ -1506,7 +1512,12 @@
     "allowFold_other": "Reglas en lenguaje natural ({count})",
     "allowFold_one": "Reglas en lenguaje natural ({count})",
     "neverFold": "Nunca permitido",
-    "limitsText": "El espacio aislado para comandos: restricciones que Windows aplica a cada comando que ejecuta Mibo; los programas que usted abre no se ven afectados. Estándar: los comandos no pueden acceder a los datos de navegadores, gestores de contraseñas, monederos ni aplicaciones de chat, ni escribir en ubicaciones que se ejecutan al iniciar sesión; las claves SSH y de la nube solo están disponibles para los comandos que necesitan la red. Mejorado: además, los comandos que no necesitan la red no pueden acceder a ella y ningún comando puede crear una tarea programada; activarlo requiere aprobación de administrador. Desactivado: se quitan las restricciones de las ubicaciones protegidas y se restauran sus permisos originales; los comandos siguen ejecutándose con derechos restringidos.",
+    "limitsScope": "Restricciones que Windows aplica a cada comando que ejecuta Mibo; los programas que usted abre no se ven afectados.",
+    "limitsTexts": {
+      "off": "Se quitan las restricciones de las ubicaciones protegidas y se restauran sus permisos originales; los comandos siguen ejecutándose con derechos restringidos.",
+      "standard": "Los comandos no pueden acceder a los datos de navegadores, gestores de contraseñas, monederos ni aplicaciones de chat, ni escribir en ubicaciones que se ejecutan al iniciar sesión; las claves SSH y de la nube solo están disponibles para los comandos que necesitan la red.",
+      "strong": "Además, los comandos que no necesitan la red no pueden acceder a ella y ningún comando puede crear una tarea programada; activarlo requiere aprobación de administrador."
+    },
     "limits": {
       "off": "Desactivado",
       "standard": "Estándar",
@@ -1984,7 +1995,6 @@
     "added": "Añadido.",
     "addedNames": "Añadidos: {names}",
     "secretNote": "Los valores de las variables de entorno y de los encabezados se guardan en el almacén de credenciales del sistema, no en un archivo. No se vuelven a mostrar y nunca se envían al modelo.",
-    "listTitle": "Sus conectores",
     "none": "Todavía no hay conectores. Elija uno en el Marketplace o impórtelos desde otras aplicaciones.",
     "bad": "Estas entradas de mcp.json no se pudieron leer y se omitieron: {names}",
     "elevated": "Mibo se está ejecutando como administrador, por lo que no inicia programas locales. Reinicie Mibo sin derechos de administrador.",
@@ -2212,9 +2222,7 @@
     "updatesFailed": "No actualizados: {names}"
   },
   "sites": {
-    "title": "Sitios con sesión iniciada",
     "about": "Cuando inicie sesión en un sitio en el navegador integrado, el personaje podrá leer el contenido de su cuenta en ese sitio; enviar, publicar y realizar acciones similares sigue requiriendo su aprobación cada vez.",
-    "empty": "Cuando inicie sesión en un sitio, el personaje podrá leer en él sus mensajes, sus notificaciones y las cuentas que usted sigue, y enviar mensajes con su aprobación.",
     "add": "Iniciar sesión en un sitio",
     "generalTitle": "Valores predeterminados de los sitios con sesión iniciada",
     "generalAbout": "Un sitio usa estos valores salvo que tenga los suyos; haga clic en un sitio para configurarlo por separado. La navegación en segundo plano y el inicio de sesión automático solo se aplican a plataformas de vídeo, redes sociales y otros contenidos.",

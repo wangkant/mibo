@@ -15,22 +15,29 @@ window.paChatPoll = (() => {
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), id (the chat's), parts (the chat's named
   // nodes), ctx (the shell's), hooks (the shell's), thread (chatthread.js), links (what the link cards and the steps take
-  // from the chat); of the chat: history(after), asking(), turnMs(), displayName(), keepEnd(), showHistory(value),
-  // reveal(items), renderSetup(), lost(error); of the questions: during(items, own); of sending: stopReply(why),
-  // follow(row), waits(turn).
+  // from the chat); of the chat: history(after), asking(), turnMs(), displayName(), keepEnd(), showWhole(value),
+  // reveal(items), renderSetup(), lost(error), tell(line); of the questions: during(items, own), syncAsk(), stand; of
+  // sending: stopReply(why), follow(row), waits(turn).
   function create(env) {
-    const { view, id, parts, ctx, hooks, thread, links, history, asking, turnMs, displayName, keepEnd, showHistory, reveal,
-      renderSetup, lost, during, stopReply, follow, waits } = env;
+    const { view, id, parts, ctx, hooks, thread, links, history, asking, turnMs, displayName, keepEnd, showWhole, reveal,
+      renderSetup, lost, tell, during, syncAsk, stand, stopReply, follow, waits } = env;
 
     // ---- Looking for what the character sent on its own, and while a reply is on its way, what it is doing
     // While it works: the step under way, and a question it waits on, which joins the chat. Working in the browser
     // takes its time, and a question waits on the person for as long as safety/cardwait.py lets it.
+    // From the question that waits on, else from what came after the last look: a question over by itself, or answered in
+    // another window, is over here too.
+    const since = () => (view.question ? view.question.seq - 1 : view.seen);
     async function pollStep() {
-      const value = await history(view.seen, view.mark);
+      const value = await history(since(), view.mark);
       if (!view.sending) return;
+      // The page the turn works in, which a question about it can bring up.
+      view.browsing = value.browsing;
       during(value.messages, !value.waiting);
+      syncAsk();
       waits(value.waiting);
       if (value.waiting) {
+        hooks.doing(id, "");
         // Its time starts with its turn.
         clearTimeout(view.turnLimit);
         view.turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
@@ -38,34 +45,40 @@ window.paChatPoll = (() => {
       }
       follow(() => view.waiting);
       const step = value.doing;
-      const line = window.paActivity.live(view.waiting, step);
-      // The turn's commands and file steps under it: those done folded, the one running open (codeview.js).
-      window.paCode.live(view.waiting, step, { api: ctx.api, grew: keepEnd, again: poll });
+      // A form one of their MCP servers asks them to fill in stands at the box, as a question does (toolcard.js).
+      if (step?.tool === "mcp" || stand.form?.up) {
+        const { card } = await ctx.api("mcp/card");
+        if (view.sending) window.paToolCard.show(stand, card?.typed === false ? card : null);
+      }
+      const asks = Boolean(view.question || stand.form?.up);
+      // Its words stand in the row as they are written: no longer thinking.
+      const written = step?.tool === "write" && view.waiting?.querySelector(":scope > .say");
+      const line = window.paActivity.live(view.waiting, asks || written ? null : step);
+      if (stand.form?.up) view.waiting?.querySelector(".doing").append(thread.waits(paI18n.t("toolcard.waiting")));
+      tell(line);
+      // The turn's steps done, a line each, and the command running (codeview.js); on the question's line while one waits.
+      window.paCode.live(view.waiting || (view.question && thread.askLine(view.question)), step,
+        { api: ctx.api, grew: keepEnd, again: poll });
       // Working in the app's browser: the turn's card under the step, which brings that page up (browsechip.js).
-      window.paBrowseChip.live(view.waiting, value.browsing, displayName(), links);
+      window.paBrowseChip.live(view.waiting, value.browsing, displayName());
       if (view.question || ASKING_TOOLS.has(step?.tool)) {
         clearTimeout(view.turnLimit);
         view.turnLimit = setTimeout(() => stopReply("timeout"), turnMs());
       }
-      // A form one of their MCP servers asks them to fill in is filled in under the typing row (toolcard.js).
-      if (step?.tool === "mcp") {
-        const card = (await ctx.api("mcp/card")).card;
-        window.paToolCard.show(view.waiting, card?.typed === false ? card : null, keepEnd);
-      }
-      // The chat's line in the sidebar says it too (app.js); while a question waits on the person, that it does.
-      if (view.sending) hooks.doing(id, view.question ? paI18n.words("activity").status.asked : line);
+      // The chat's line in the sidebar says it too (app.js); while something waits on the person, that it does.
+      if (view.sending) hooks.doing(id, asks ? paI18n.words("activity").status.asked : line || paI18n.words("app").now.answering);
     }
     // Otherwise: what the character sent on its own.
     async function pollMessages() {
       view.polling = true;
       try {
-        const value = await history(view.seen);
+        const value = await history(since());
         // A reply that started meanwhile brings these messages itself.
         if (!view.sending) {
           const was = parts.empty.hidden;
-          if (value.chat !== view.tag) showHistory(await history());
+          if (value.chat !== view.tag) showWhole(await history());
           else {
-            reveal(value.messages.filter((item) => item.seq > view.seen));
+            reveal(value.messages);
             thread.mark(value.summary);
           }
           if (was !== parts.empty.hidden || !parts.empty.hidden) renderSetup();

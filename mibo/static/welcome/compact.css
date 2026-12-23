@@ -12,11 +12,54 @@ body.compact .titlebar {
 body.compact .frame {
   grid-template-columns: 0 minmax(0, 1fr);
 }
-body.compact .stage {
-  border-left: 0;
-}
 body.compact .chat-col {
-  padding: 0 14px;
+  padding: 0 16px;
+}
+/* The character stands beside the window, not in it. */
+body.compact .chat-figure {
+  display: none;
+}
+/* Before the first message the box is at the bottom, where it stays in a conversation, under the first things to
+   ask for. */
+body.compact .chat-empty:not(.chat-start) {
+  padding: var(--pa-s2) 10px 0;
+}
+body.compact .chat-empty:not(.chat-start) > .chat-col {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: 0;
+}
+body.compact .chat-empty:not(.chat-start) .chat-lead {
+  padding-bottom: 0;
+}
+body.compact .chat-empty:not(.chat-start) .chat-ideas {
+  order: 1;
+  margin: var(--pa-s4) 0 var(--pa-s3);
+}
+body.compact .chat-empty:not(.chat-start) .chat-empty-slot {
+  order: 2;
+  position: sticky;
+  bottom: 0;
+  background: var(--pa-canvas);
+}
+/* With this line under it the box is as far from the window's bottom as in a conversation (.chat-dock). */
+body.compact .chat-empty:not(.chat-start) .chat-hint {
+  height: 14px;
+  margin: 1px 0;
+  line-height: 14px;
+}
+body.compact .chat-empty:not(.chat-start) .chat-foot {
+  display: none;
+}
+body.compact .chat-input {
+  min-height: 38px;
+}
+/* A hint longer than one line is read whole; the box's own height is set by its text (chatcompose.js grow). */
+body.compact .chat-input:placeholder-shown:not(.suggesting) {
+  height: auto !important;
+  field-sizing: content;
 }
 .compact-head {
   position: fixed;

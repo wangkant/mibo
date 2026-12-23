@@ -1,19 +1,77 @@
-/* What the character did for a reply (activity.js): the live line while it works, the sentence above the
-   finished reply that opens to a timeline, and the sources under it. One quiet scale: 13px, 12px for the least. */
+/* What the character did for a reply (activity.js): a line a step, live and afterwards, the sentence above the finished
+   reply that opens to them, and the sources and the changed files under it. */
+
+/* ---- A step: done, a tick and quiet words; under way, its kind's icon in the accent and its words in ink. */
+.run-step {
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s3);
+  min-height: 32px;
+  margin: 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+}
+.run-step > .i:first-child {
+  color: var(--pa-faint);
+}
+.run-step.failed > .i:first-child {
+  color: var(--pa-error);
+}
+.run-said {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-took {
+  flex: none;
+  color: var(--pa-faint);
+  font-size: var(--pa-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+/* The person's turn: the sidebar's own sign for a chat that waits, a mark on a full amber round. */
+.asks {
+  color: var(--pa-amber700);
+  font-weight: var(--pa-fw-label);
+}
+.asks-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pa-amber700);
+  color: var(--pa-on-accent);
+}
+.asks-mark .i {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3.4;
+}
 
 /* ---- While it works: the step under way where the typing dots are. */
 .line.typing:has(.doing:not(:empty)) .dots {
   display: none;
 }
-.line.typing:has(.doing:not(:empty)) .doing {
-  margin-left: 0;
+/* A line that has its own height. */
+.line.typing .doing:has(.asks) {
+  padding: 0;
 }
 .act-live-icon.i {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-right: var(--pa-s2);
-  color: var(--pa-faint);
+  margin-top: 7px;
+  color: var(--pa-accent);
+}
+.act-live-head {
+  --from: var(--pa-ink);
+  --light: var(--pa-faint);
+  font-weight: var(--pa-fw-label);
+}
+.think-said.going {
+  --from: var(--pa-muted);
+  --light: var(--pa-ink);
 }
 /* While a reply is on its way only its words move: a light sweeps across the step or the reasoning under way, as it
    does across ChatGPT's and Claude.ai's "Thinking", and the face and the step's icon stand still. [own choice] The
@@ -21,21 +79,27 @@
    step. Asked to move less, the words stand still in the quiet colour. */
 .act-live-head,
 .think-said.going {
-  background: linear-gradient(90deg, var(--pa-muted) 0%, var(--pa-muted) max(35%, calc(50% - 48px)), var(--pa-ink) 50%,
-    var(--pa-muted) min(65%, calc(50% + 48px)), var(--pa-muted) 100%);
+  background: linear-gradient(90deg, var(--from) 0%, var(--from) max(35%, calc(50% - 48px)), var(--light) 50%,
+    var(--from) min(65%, calc(50% + 48px)), var(--from) 100%);
   background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: act-shine 2.4s linear infinite;
 }
-.act-live-what,
 .act-live-time {
-  margin-left: 6px;
   color: var(--pa-faint);
-}
-.act-live-time {
+  font-size: var(--pa-fs-sm);
   font-variant-numeric: tabular-nums;
+}
+/* The last line a command printed, until its own view stands there (codeview.js). */
+.act-live-print {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  font: var(--pa-fs-xs) / 20px var(--pa-font-mono);
+}
+.line.typing:has(> .cv-run) .act-live-print {
+  display: none;
 }
 @keyframes act-shine {
   from {
@@ -79,99 +143,93 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* On the waiting row it takes a line of its own, and while the model reasons it stands in for the dots: the same
-   line, at the same place, as the one above the reply that follows. */
-.line.typing:has(.think) {
-  height: auto;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-.line.typing > .think {
-  flex: 0 0 100%;
-  min-width: 0;
-}
+/* While the model reasons its line stands in for the dots: at the same place as the one above the reply that follows. */
 .line.typing:has(.think-said.going) > :is(.dots, .doing, .act-live-icon) {
   display: none;
 }
 
-/* ---- The turn's card for the app's browser (browsechip.js): its words, the page as it stands, and the page's line;
-   on a line of its own in the waiting row while the turn runs, under the reply after. [own choice] Sizes. */
-.line.typing:has(> .browse-cards) {
-  height: auto;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-.line.typing > .browse-cards {
-  flex: 0 0 100%;
-  min-width: 0;
-}
-.browse-cards {
-  margin-top: var(--pa-s3);
-}
-.browse-card {
-  display: flex;
-  flex-direction: column;
-  width: min(100%, 360px);
+/* ---- The turn's card for the app's browser (browsechip.js): the pane's strip, small, over the page as it stands, in
+   the waiting row while the turn runs. Under the reply it is a row (chat.css .out). */
+.browse-card.is-live {
+  display: block;
   overflow: hidden;
+  width: min(100% - 4px, 420px);
+  margin: 14px 2px 2px;
   padding: 0;
-  border-radius: var(--pa-r-lg);
-  color: var(--pa-muted);
-  font: inherit;
-  font-size: var(--pa-fs-xs);
+  /* A contrast theme draws it as the edge. */
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--pa-accent-tint);
+  box-shadow: 0 0 0 2px var(--pa-accent);
+  color: var(--pa-text);
+  font: var(--pa-fs-sm) / 18px var(--pa-font);
   text-align: left;
   cursor: pointer;
-  transition: background var(--pa-t-fast);
 }
 .browse-card[aria-disabled="true"] {
   cursor: default;
 }
+/* The page itself is on screen, with its strip. */
+body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
+  display: none;
+}
+.browse-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 12px 0 16px;
+}
+.browse-card-words {
+  flex: 1;
+  min-width: 0;
+}
 .browse-card-said {
+  display: block;
   overflow: hidden;
-  padding: 8px 12px;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  font-weight: 600;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.browse-card.is-live .browse-card-said {
-  color: var(--pa-ink);
-}
-.browse-card-picture {
-  flex: none;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-top: 1px solid var(--pa-line);
-  background: var(--pa-sunken);
-  object-fit: cover;
-  object-position: top;
-}
 .browse-card-page {
   display: flex;
-  align-items: center;
   gap: var(--pa-s2);
-  min-width: 0;
-  padding: 8px 12px;
-  border-top: 1px solid var(--pa-line);
-}
-.browse-card-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .browse-card-host {
   flex: none;
-  color: var(--pa-faint);
+  max-width: 60%;
+}
+.browse-card-host,
+.browse-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .browse-card-host:empty {
   display: none;
 }
+.browse-card-head .i {
+  color: var(--pa-muted);
+}
+.browse-card[aria-disabled="true"] .browse-card-head .i {
+  display: none;
+}
+.browse-card.is-live .browse-card-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 420 / 216;
+  background: var(--pa-sunken);
+  object-fit: cover;
+  object-position: top;
+}
 
-/* ---- When done: one sentence above the reply, and the timeline it opens to. */
+/* ---- When done: one sentence above the reply, and the steps it opens to. */
 .act,
 .think {
-  margin: 0 0 var(--pa-s2);
+  margin: 0 0 6px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-sm);
   line-height: 20px;
@@ -225,73 +283,42 @@
 .think[open] > .act-head .act-chevron {
   transform: rotate(90deg);
 }
+.act[open] {
+  margin-bottom: 14px;
+}
 .act-steps {
-  margin: var(--pa-s2) 0 var(--pa-s1);
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
-.act-step {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  column-gap: var(--pa-s3);
-  padding-bottom: var(--pa-s3);
-}
-.act-step:last-child {
-  padding-bottom: 0;
-}
-/* The thread between one step and the next. */
-.act-step:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 28px;
-  bottom: 4px;
-  left: 11.5px;
-  width: 1px;
-  background: var(--pa-line);
-}
-.act-mark {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-}
-.act-mark .i {
-  width: 14px;
-  height: 14px;
-}
+/* What a step has beside its line stands under the line's words. */
 .act-body {
   min-width: 0;
-  padding-top: 2px;
-}
-.act-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--pa-s2);
-  color: var(--pa-text);
-  font-weight: 500;
+  padding: 0 0 6px 30px;
 }
 .act-status {
+  flex: none;
   color: var(--pa-faint);
-  font-weight: 400;
+  font-size: var(--pa-fs-sm);
 }
 /* Continue (activity.goOn) after a card nobody answered in time: under the latest reply only. */
 .act-go-on {
   margin: 0 0 var(--pa-s2);
 }
 /* A button of words alone that starts a line has its words on the text's edge. */
-:is(.act-go-on, .act-chg-foot, .ask-replies, .notice-actions) > .pa-btn:first-child {
+:is(.act-go-on, .act-chg-foot) > .pa-btn:first-child {
   margin-left: -12px;
 }
 .chat-messages > :not(:last-child) .act-go-on {
   display: none;
 }
 .act-detail {
-  color: var(--pa-muted);
-  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pa-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .act-page {
   display: flex;
@@ -322,8 +349,7 @@
 }
 /* A site's mark: a rounded square tile with a light edge, as Safari's start page draws a site. The site's icon on it,
    its first letter on a neutral ground until the icon comes, or when it has none. [own choice] Sizes. */
-.act-fav,
-.lk-fav {
+.act-fav {
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -339,13 +365,11 @@
   line-height: 1;
 }
 /* Icons are drawn for a light tab bar: on a white tile they read in the dark too. */
-.act-fav.has-img,
-.lk-fav.has-img {
+.act-fav.has-img {
   padding: 2px;
   background: var(--pa-white);
 }
-.act-fav img,
-.lk-fav img {
+.act-fav img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -404,40 +428,52 @@
   font-family: var(--pa-font-mono);
 }
 
-/* ---- Under the reply: one button for the pages it drew on, as ChatGPT's Sources button and Gemini's pill, quieter
-   than the cards beside it: a pill with the first sites' tiles stacked, each ringed in the page's ground as ChatGPT
-   stacks its icons; and in the panel beside the chat (replypanel.css) the list of them, each its site over its
-   title, as ChatGPT's sidebar lists sources. [own choice] Sizes. */
+/* ---- Under the reply: one quiet button for the pages it drew on, the first sites' round marks stacked on it, each
+   ringed in the page's ground; and in the panel beside the chat (replypanel.css) the list of them, each its site over
+   its title. [own choice] Sizes. */
 .act-src {
-  margin-top: var(--pa-s3);
+  margin-top: 10px;
 }
 .act-src-open {
   display: inline-flex;
   align-items: center;
   gap: var(--pa-s2);
   max-width: 100%;
-  height: 30px;
-  padding: 0 12px 0 6px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 8px 0 6px;
+  border: 0;
   border-radius: var(--pa-r-pill);
+  background: none;
   color: var(--pa-muted);
   font: inherit;
-  font-size: var(--pa-fs-xs);
+  font-size: var(--pa-fs-sm);
   white-space: nowrap;
   cursor: pointer;
+}
+.act-src-open:is(:hover, [aria-expanded="true"]) {
+  background: var(--pa-hover);
+  color: var(--pa-ink);
+}
+.act-src-open:active {
+  background: var(--pa-press);
 }
 .act-src-marks {
   display: inline-flex;
   flex: none;
 }
 .act-src-marks .act-fav {
-  box-shadow: 0 0 0 2px var(--pa-pale);
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pa-green600) 12%, var(--pa-canvas));
+  box-shadow: 0 0 0 2px var(--pa-canvas);
+  color: var(--pa-green600);
+}
+.act-src-marks .act-fav.has-img {
+  background: var(--pa-white);
 }
 .act-src-marks .act-fav + .act-fav {
   margin-left: -4px;
-}
-/* The ring takes the button's ground as it changes. */
-.act-src-open:is(:hover, [aria-expanded="true"]) .act-fav {
-  box-shadow: 0 0 0 2px var(--pa-n150);
 }
 .act-src-list {
   display: flex;
@@ -494,102 +530,111 @@
   text-underline-offset: 2px;
 }
 
-/* ---- Under the reply: the files it changed (Changes in this reply), each edit's difference, and Undo these changes. */
-.act-chg {
-  margin-top: var(--pa-s3);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-}
+/* ---- Under the reply: the files it changed, a row (chat.css .out) that opens to them, with Undo in the row of the
+   latest reply that changed files and under the opened list of any. */
 .act-chg-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  margin-left: -6px;
-  padding: 2px 6px;
-  border-radius: var(--pa-r-sm);
-  color: var(--pa-muted);
-  cursor: pointer;
-  list-style: none;
-}
-.act-chg-head::-webkit-details-marker {
-  display: none;
-}
-.act-chg-head:hover {
-  background: var(--pa-hover);
-}
-.act-chg-icon.i {
-  width: 15px;
-  height: 15px;
-  color: var(--pa-faint);
-}
-.act-chg-count {
-  color: var(--pa-faint);
-}
-.act-chg[open] .act-chevron {
-  transform: rotate(90deg);
-}
-.act-chg-list {
-  max-width: 560px;
-  margin: var(--pa-s2) 0 0;
-  padding: var(--pa-s1) var(--pa-s2);
-  border-radius: var(--pa-r-md);
-  list-style: none;
-}
-.act-chg-row {
-  padding: 6px 0;
-}
-.act-chg-row + .act-chg-row {
-  border-top: 1px solid var(--pa-line);
-}
-.act-chg-line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--pa-s2);
-  min-width: 0;
-}
-.act-chg-op {
-  flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-}
-.act-chg-name {
-  min-width: 0;
-  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pa-text);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+/* A press anywhere on the row opens it. */
+.act-chg-head::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pa-r-md);
+}
+.act-chg-head:focus-visible {
+  outline: none;
+}
+.act-chg-head:focus-visible::after {
+  outline: var(--pa-focus);
+  outline-offset: -2px;
+}
+.act-chg.open > .out-row > .out-act,
+.line:has(~ .line > .act-chg:not([hidden])) .out-row > .out-act,
+.ai:has(~ .ai .act-chg:not([hidden])) .act-chg > .out-row > .out-act {
+  display: none;
+}
+/* One column of marks, one of names and one of folders for the whole list. */
+.act-chg-list {
+  display: grid;
+  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto;
+  column-gap: var(--pa-s3);
+  margin: 0;
+  padding: 0 12px 0 66px;
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+  list-style: none;
+}
+.act-chg-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: 5px 0;
+}
+.act-chg-op,
+.act-chg-where {
+  color: var(--pa-muted);
+}
+.act-chg-name {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pa-ink);
   font: inherit;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 button.act-chg-name {
   cursor: pointer;
 }
 button.act-chg-name:hover {
-  color: var(--pa-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.act-chg-where,
-.act-chg-lines {
-  flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
+.act-chg-where {
+  text-align: right;
 }
 .act-chg-lines {
-  margin-left: auto;
+  margin-right: var(--pa-s3);
   font-variant-numeric: tabular-nums;
 }
-.act-chg-foot {
-  margin-top: var(--pa-s2);
+.act-chg-row > .act-more {
+  grid-column: 2 / -1;
+  min-width: 0;
 }
+.act-chg-foot {
+  padding: 0 12px 8px 66px;
+}
+/* No room for a column of folders: each under its file. */
+@container chat (max-width: 520px) {
+  .act-chg-list {
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  }
+  .act-chg-op {
+    grid-row: 1 / span 2;
+  }
+  .act-chg-where {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+/* What could not be undone. */
 .act-chg-told {
   margin: 0;
+  padding: 0 12px 12px 66px;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
+  font-size: var(--pa-fs-sm);
+  line-height: 20px;
+}
+.act-chg-told:empty {
+  display: none;
 }
 /* A unified difference: whole lines, indentation kept, added and removed lines marked. */
 .act-diff {

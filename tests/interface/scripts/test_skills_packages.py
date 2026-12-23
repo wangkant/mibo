@@ -9,6 +9,7 @@ import json
 
 import pytest
 from harness.page import measured
+from playwright.sync_api import expect
 
 from mibo.safety import acting
 from mibo.skills import market
@@ -105,7 +106,7 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     p.locator(".skm-card-package").wait_for()
     page.settle()
 
@@ -139,6 +140,8 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     # One skill installed on its own: the package is partly installed and offers the rest.
     p.locator(MEMBERS).filter(has_text="整理笔记").locator("button").click()
     page.settle()
+    # Its button went with the press: the keys stay on the tile.
+    expect(p.locator(MEMBERS).filter(has_text="整理笔记")).to_be_focused()
     assert p.locator(".skm-detail-act .skm-view-only").inner_text() == "已安装 1/3"
     rest = p.locator(".skm-detail-act button")
     assert rest.inner_text() == "安装其余（2）"
@@ -234,7 +237,7 @@ def test_a_market_search_waits_until_the_typing_stops(app, browser, monkeypatch)
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".skm-head .setup-segment[data-value=market]").click()
+    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
     p.locator(".skm-card-package").wait_for()
     page.settle()
     # Stopped before typing: an installed clock otherwise moves on with real time.

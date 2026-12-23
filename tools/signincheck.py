@@ -6,12 +6,11 @@ only: the real app window, off screen, with no figure on the desktop.
 Five ports from --ports on: the app's page and service, the practice site (127.0.0.1), its sign-in provider
 (localhost, another site) and a stand-in model. The person's own steps (typing test values, pressing the site's
 buttons, the provider's popup) are done here as the person would, through the pane's own input; the character's
-are act's steps through the app's own browser route (op place_look, then place_act, as surface.act sends them),
-scripted to try what it must never do: type or key in a password, a code or a card number, or work on a site the
-person turned off. Every request the app sends to the model (its reviewer) is kept, and the test values and the
-site's session cookies are looked for in them, in the home's files and in Settings' answers. results.json in
-<folder> holds each case's checks. The run's wait at a sign-in (cases b, c and d before 2026-11-21) went with the
-errand loop; a sign-in wall is now a Noticed line of a look for the reply model."""
+are a read with the person's session asked for in the chat, which waits at a sign-in, and act's steps through the
+app's own browser route (op place_look, then place_act, as surface.act sends them), scripted to try what it must never
+do: type or key in a password, a code or a card number, or work on a site the person turned off. Every request the app
+sends to the model is kept, and the test values and the site's session cookies are looked for in them, in the home's
+files and in Settings' answers. results.json in <folder> holds each case's checks."""
 from __future__ import annotations
 
 import json
@@ -24,11 +23,12 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import ClassVar
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from replymodel import ReplyModel, call
 
 # Test values made for this walk alone; never printed.
 VALUES = {"pw": "pw-" + secrets.token_hex(5), "pw2": "pw-" + secrets.token_hex(5), "prov": "pw-" + secrets.token_hex(5),
@@ -42,6 +42,10 @@ SENT: list[str] = []
 SITE = PROV = ""
 # The first look of each secret case, kept for reading the walk.
 LOOKS: list[str] = []
+ALICE = "周末一起去爬山吗？"
+READ = "已读到 Alice 的消息：" + ALICE
+# The rest of the inbox, as long as a page people read.
+MAIL = "".join(f"<p>Bob：第 {n} 次例会改到周四下午三点，会议室不变，请提前看一遍附上的材料。</p>" for n in range(12))
 ARTICLE = "".join(f"<p>第 {n} 段：这是一篇公开文章的正文，访客无需登录即可阅读。" * 3 + "</p>" for n in range(40))
 
 
@@ -127,7 +131,7 @@ class Site(BaseHTTPRequestHandler):
             if not user:
                 return self._send(status=302, to="/login?next=/inbox")
             return self._send(page("收件箱", f"<header>已登录：<span id=who>{user}</span> <a href=/logout>退出</a></header>"
-                                   "<h1>收件箱</h1><p>Alice：周末一起去爬山吗？</p><textarea id=r></textarea> "
+                                   f"<h1>收件箱</h1><p>Alice：{ALICE}</p>{MAIL}<textarea id=r></textarea> "
                                    "<button id=send>发送</button>"))
         if path == "/checkout":
             return self._send(page("结算", CHECKOUT))
@@ -181,36 +185,15 @@ class Site(BaseHTTPRequestHandler):
         return self._send(b"", 404)
 
 
-class Model(BaseHTTPRequestHandler):
-    """The stand-in model: every request kept; the run loop's calls answered by the scene's script, the page judge
-    by the hints it was given, the rest with a short line."""
-    seen: ClassVar[list[str]] = []
-    script = None
+class Model(ReplyModel):
+    """Reads the inbox with the person's session when asked, and answers with Alice's message once it has it."""
 
-    def log_message(self, *args) -> None:
-        pass
-
-    def _answer(self, content: str) -> None:
-        data = json.dumps({"id": "stub", "object": "chat.completion", "model": "stub", "choices": [{
-            "index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
-            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_GET(self) -> None:
-        self._answer("")
-
-    def do_POST(self) -> None:
-        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
-        Model.seen.append(raw)
-        text = json.dumps(json.loads(raw).get("messages") or [], ensure_ascii=False)
-        if "say what it asks of the person" in text:
-            asks = "account" if re.search(r"password field|code's reading|sign-in address|way to sign in", text) else "readable"
-            return self._answer(json.dumps({"asks": asks, "say": ""}))
-        return self._answer("OK")
+    def plan(self, asked: str, results: list[str]) -> str | dict:
+        if "/inbox" not in asked:
+            return super().plan(asked, results)
+        if not results:
+            return call("read_with_their_session", url=SITE + "/inbox")
+        return READ if ALICE in results[-1] else results[-1][:300]
 
 
 def as_step(action: dict) -> dict:
@@ -237,6 +220,7 @@ class Walk:
         self.d, self.home, self.out = d, home, out
         self.desktop = home / "runtime" / "desktop"
         self.results: dict[str, dict] = {}
+        self.replies: list[dict] = []
 
     @property
     def pane(self):
@@ -260,7 +244,7 @@ class Walk:
         if window:
             headers["X-Mibo-Window"] = self.d.js("sessionStorage.getItem('mibo-frame')") or ""
         answer = httpx.request("POST" if body is not None else "GET", base + "/api/" + path, json=body,
-                               headers=headers, timeout=120, trust_env=False)
+                               headers=headers, timeout=300, trust_env=False)
         return answer.json()
 
     def open(self, url: str, wait: float = 2.5) -> None:
@@ -283,6 +267,31 @@ class Walk:
         self.click(selector)
         time.sleep(0.2)
         self.pane.cdp("Input.insertText", {"text": text})
+
+    def until(self, test, seconds: float = 40.0):
+        began = time.monotonic()
+        while time.monotonic() - began < seconds:
+            value = test()
+            if value:
+                return value
+            time.sleep(0.5)
+        return None
+
+    def wait(self) -> dict:
+        """The sign-in the pane waits on, as the page is told it."""
+        return (self.pane.op or {}).get("wait") or {}
+
+    def ask(self) -> threading.Thread:
+        """The inbox asked for in the chat, the reply waited for in a thread of its own."""
+        turn = threading.Thread(target=lambda: self.replies.append(
+            self.api("chat", {"text": f"读一下 {SITE}/inbox 里 Alice 的消息", "chat": "main"})), daemon=True)
+        turn.start()
+        return turn
+
+    def replied(self, turn: threading.Thread) -> bool:
+        """Whether the turn ended with Alice's message read."""
+        turn.join(90)
+        return not turn.is_alive() and READ in json.dumps(self.replies[-1], ensure_ascii=False)
 
     def row(self, site: str) -> str:
         """The site's state as Settings shows it: "in", "unsure", or "not listed"."""
@@ -367,6 +376,49 @@ def walk(w: Walk) -> None:
     w.log("a", "page_after", urlsplit(w.pane.address()).path)
     w.log("a", "state", w.row(site))
     w.log("a", "how", w.entry(site).get("how"))
+
+    # (b) The site ended the session: the read asked for in the chat waits, the person signs in, and it goes on.
+    w.open(SITE + "/expire", 1)
+    turn = w.ask()
+    wait = w.until(w.wait) or {}
+    w.log("b", "waited", bool(wait))
+    w.log("b", "wait_line", wait.get("say", ""))
+    w.log("b", "shown", bool(w.until(lambda: bool(wait) and w.d.js(
+        f"document.body.innerText.includes({json.dumps(wait['say'])})") is True, 10)))
+    w.types("#u", "ana")
+    w.types("#p", VALUES["pw"])
+    w.click("#go")
+    w.log("b", "read", w.replied(turn))
+
+    # (c) A code step: the wait holds on the code page until the person enters the code.
+    w.open(SITE + "/expire", 1)
+    turn = w.ask()
+    w.until(w.wait)
+    w.types("#u", "ben")
+    w.types("#p", VALUES["pw2"])
+    w.click("#go")
+    time.sleep(5)
+    w.log("c", "on_code_page", urlsplit(w.pane.address()).path)
+    w.log("c", "still_waiting", bool(w.wait()))
+    w.types("#c", VALUES["code"])
+    w.click("button[type=submit]")
+    w.log("c", "read", w.replied(turn))
+
+    # (d) A provider's popup: it opens as a tab with its opener, the person signs in there, the site is signed in.
+    w.open(SITE + "/expire", 1)
+    turn = w.ask()
+    w.until(w.wait)
+    w.click("#prov")
+    w.until(lambda: urlsplit(w.pane.address()).path == "/authorize", 10)
+    time.sleep(2)
+    w.log("d", "popup_in_front", w.pane.address().startswith(PROV))
+    w.log("d", "popup_has_opener", bool(w.js("!!window.opener")))
+    w.types("#pu", "ana")
+    w.types("#pp", VALUES["prov"])
+    w.click("#allow")
+    w.log("d", "read", w.replied(turn))
+    w.log("d", "back_on", urlsplit(w.pane.address()).path)
+    w.log("d", "state", w.row(site))
 
     # (e) The sign-in expires on the site's side: a page of it sent to the sign-in signs it out here.
     w.open(SITE + "/inbox")
@@ -481,6 +533,7 @@ def main() -> int:
         server.shutdown()
         server.server_close()
     results = walked["w"].results if "w" in walked else {}
+    (out / "model.log").write_text("\n".join(Model.told), encoding="utf-8")
     (out / "looks.txt").write_text("\n=====\n".join(LOOKS), encoding="utf-8")
     (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     return failed

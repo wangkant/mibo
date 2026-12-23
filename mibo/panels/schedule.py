@@ -756,11 +756,13 @@ class Board:
         self._record(task, run)
         self._save()
 
-    def _tell(self, words: str, front: bool = False) -> None:
+    def _tell(self, words: str, kind: str = "", front: bool = False) -> None:
+        """Said by the pet, as what it is by its task's `kind` where it is one task's, and by a notification."""
         remarks = getattr(self.app.state, "remarks", None)
         if remarks is not None:
             now = life.clock()
-            remarks.pending = {"id": f"task{int(now * 1000)}", "text": words[:200], "activity": "", "at": int(now)}
+            remarks.pending = {"id": f"task{int(now * 1000)}", "text": words[:200], "activity": "", "kind": kind,
+                               "at": int(now)}
         self.said()
         self.notify(words, front)
 
@@ -830,7 +832,7 @@ class Board:
                               "task": self._mark(task, due, late, missed, notice=True)}])
                 told["limit"] = month
                 self._save()
-            self._tell(line)
+            self._tell(line, task["kind"])
         return True
 
     async def _failed(self, task: dict, run: dict, error: Exception, tries: int, due: float, late: bool,
@@ -850,7 +852,7 @@ class Board:
                                       self._why(error), self._acted_line(task)]))
         self._deliver(task, run, [{"role": "assistant", "text": line,
                                    "task": self._mark(task, due, late, missed, failed=True, quote=True)}])
-        self._tell(line)
+        self._tell(line, task["kind"])
 
     def _why(self, error: Exception) -> str:
         """Why a run failed, in the page's words; "" for a fault of the app's own, which its log holds."""
@@ -900,7 +902,7 @@ class Board:
         # A pet or a notification that fails does not keep the line from the chat.
         if not retry.get("told"):
             with contextlib.suppress(Exception):
-                self._tell(task["request"], front=True)
+                self._tell(task["request"], task["kind"], front=True)
         return self._once_free(task, run, {"role": "assistant", "text": task["request"],
                                       "task": self._mark(task, run["due"], run["late"], missed, quote=True)})
 
@@ -940,7 +942,7 @@ class Board:
             # Where and what the scope let through, in code's words under the reply.
             entries.append({"role": "assistant", "text": acted, "task": self._mark(task, due, late, missed, notice=True)})
         self._deliver(task, run, entries)
-        self._tell(words or acted or task["title"])
+        self._tell(words or acted or task["title"], task["kind"])
 
     async def _work(self, task: dict, now: float) -> None:
         """A model run beside the loop, one at a time, so that reminders are told on time meanwhile."""
@@ -971,7 +973,7 @@ class Board:
         line = f"{self._said('acted' if acted else 'failed', title=task['title'])} {self._said('closed')}"
         await self._once_free(task, run, {"role": "assistant", "text": line,
                                      "task": self._mark(task, run["due"], False, {}, failed=True)})
-        self._tell(line)
+        self._tell(line, task["kind"])
 
     async def loop(self) -> None:
         try:

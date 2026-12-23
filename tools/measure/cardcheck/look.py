@@ -4,8 +4,8 @@
     python tools/measure/cardcheck/look.py chat <out dir> --home <home>
     python tools/measure/cardcheck/look.py pet <out dir> --home <home>
 
-`card` draws the card with the page's own files (static/welcome/kit.js, card.js, tokens.css, card.css, petux.css)
-in headless Edge, the pet's window stood in for by a plain frame: no app runs, every request the card makes is
+`card` draws the card on the pet's own page (static/welcome/pet.html and its files, Mibo's figure on the card)
+in headless Edge, the pet's window stood in for: no app runs, every request the page makes is
 answered here and listed. It walks the card through its states (out, the reason pressed, "Not
 interested" pressed, a reason chosen, undone, "Another") and saves a picture of each with the labels
 of the buttons a person can see. `--item` is a find as GET /api/feed/next gives it (default: a made-up
@@ -26,22 +26,19 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ASSETS = Path(__file__).resolve().parents[3] / "mibo" / "static" / "welcome"
-PAGE = """<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="/assets/tokens.css"><link rel="stylesheet" href="/assets/card.css"><link rel="stylesheet" href="/assets/petux.css">
-<style>html,body{margin:0;height:100%;background:#e9eaee}body.dark{background:#17171a}
-.stage{position:absolute;right:40px;bottom:40px;width:560px;height:520px}
-.figure{position:absolute;right:20px;bottom:20px;width:160px;height:190px;border-radius:80px 80px 60px 60px;background:#c9cbd3}
-#card{right:192px!important;left:auto!important}</style>
-<script src="/assets/kit.js"></script><script src="/assets/card.js"></script></head>
-<body><div class="stage"><div class="figure"></div><div id="card" class="card" role="button" tabindex="-1" hidden></div></div>
-<script>
-window.calls = [];
-window.pywebview = { api: { card: async (w, h, box) => { window.sized = [w, h, box]; return "left"; }, open_at: (t) => { window.opened = t; } } };
-const api = (path, body) => { window.calls.push([path, body === undefined ? null : body]);
-  return body === undefined ? fetch(path) : fetch(path, { method: "POST", body: JSON.stringify(body) }); };
-window.card = makeCard(api);
-</script></body></html>"""
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+from mibo.app import pagefiles  # noqa: E402
+
+ASSETS = ROOT / "mibo" / "static" / "welcome"
+# The pet's window: a card opens to the left of the figure, on the taskbar.
+WINDOW = """
+window.asked = []; window.poses = [];
+window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => {
+  window.asked.push([name, ...args]);
+  return name === "card" ? [args[0] ? "left" : "", 0] : name === "figure" ? "mibo" : name === "tuck" ? "" : null; } }) };
+"""
+READY = "window.dispatchEvent(new Event('pywebviewready'))"
 ITEM = {"id": "a1", "kind": "text", "title": "游戏史最高分，不负 13 年的等待：《GTA 6》游玩体验", "words": "",
         "text": "Rockstar 的新作在开放世界的密度上又进了一步。", "site": "少数派", "url": "https://sspai.com/post/1",
         "player": "", "picture": "", "source": "sspai", "seen": False, "liked": False, "slot": "model",
@@ -69,31 +66,32 @@ def card(out: Path, item: dict, lang: str, dark: bool) -> None:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)[:300]))
 
+        calls = []
+
         def answer(route):
             path = route.request.url.split("//", 1)[1].partition("/")[2].partition("?")[0]
             if path == "":
-                return route.fulfill(content_type="text/html", body=PAGE)
+                return route.fulfill(path=ASSETS / "pet.html", content_type="text/html")
             if path.startswith("assets/"):
-                kind = "text/css" if path.endswith(".css") else "text/javascript"
-                return route.fulfill(content_type=kind, body=(ASSETS / path[7:]).read_text(encoding="utf-8"))
+                return route.fulfill(path=ASSETS / path[7:])
+            if path == "locale.js":
+                return route.fulfill(content_type="text/javascript", body=pagefiles.locale_script(lang))
+            calls.append([path, route.request.post_data_json])
             if path == "api/feed/next":
                 return route.fulfill(json={"item": NEXT})
             if path == "api/feed/line":
                 return route.fulfill(json={"line": "骰子掷出去之前，牌组已经替你算好了一半。", "wait": False})
             return route.fulfill(json={"ok": True})
 
+        page.add_init_script(WINDOW)
         page.route("**/*", answer)
         page.goto("http://card.test/")
-        if dark:
-            page.evaluate("document.body.classList.add('dark')")
-        page.evaluate("code => localStorage.setItem('mibo-page-language', code)", lang)
-        page.reload()
-        if dark:
-            page.evaluate("document.body.classList.add('dark')")
+        page.evaluate(READY)
+        page.wait_for_selector("#figure svg", state="attached")
 
         def shot(name: str) -> None:
             time.sleep(0.45)
-            page.screenshot(path=str(out / f"{name}.png"), clip={"x": 40, "y": 60, "width": 560, "height": 520})
+            page.screenshot(path=str(out / f"{name}.png"))
             size = page.evaluate("(() => { const b = document.getElementById('card'); return b.hidden ? null : [b.offsetWidth, b.offsetHeight]; })()")
             report[name] = {"buttons": seen(page, "#card"), "size": size,
                             "text": page.evaluate("document.getElementById('card').innerText").split("\n")}
@@ -107,7 +105,7 @@ def card(out: Path, item: dict, lang: str, dark: bool) -> None:
             node.click()
             return True
 
-        page.evaluate("item => window.card.show(item)", item)
+        page.evaluate("item => card.show(item)", item)
         shot("1-out")
         if press("#card .card-why"):
             shot("2-why")
@@ -125,12 +123,12 @@ def card(out: Path, item: dict, lang: str, dark: bool) -> None:
             time.sleep(2.5)
             shot("7-next-line")
         # Without a sentence of the character's: the title alone, never the page's own words.
-        page.evaluate("window.card.close('seen')")
+        page.evaluate("card.close('seen')")
         time.sleep(0.3)
-        page.evaluate("item => window.card.show(item)", {**item, "id": "c3", "line": "", "why": None,
+        page.evaluate("item => card.show(item)", {**item, "id": "c3", "line": "", "why": None,
                                                         "text": "An excerpt in another language that the card must not show."})
         shot("8-no-line")
-        report["calls"] = page.evaluate("window.calls")
+        report["calls"] = calls
         report["errors"] = errors
         browser.close()
     (out / "card.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -198,14 +196,6 @@ def chat(out: Path, home: Path) -> None:
     print("page errors:", errors or "none")
 
 
-WINDOW = """
-window.asked = []; window.poses = [];
-window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => {
-  window.asked.push([name, ...args]);
-  return name === "card" ? (args[0] ? "left" : "") : name === "tuck" ? "" : null; } }) };
-"""
-
-
 def pet(out: Path, home: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     url = json.loads((home / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
@@ -218,7 +208,7 @@ def pet(out: Path, home: Path) -> None:
         page.on("pageerror", lambda e: errors.append(str(e)[:300]))
         page.add_init_script(WINDOW)
         page.goto(f"{base.rstrip('/')}/pet#{token}")
-        page.evaluate("window.dispatchEvent(new Event('pywebviewready'))")
+        page.evaluate(READY)
         time.sleep(3)
         # The poses the pet takes, as pet.js asks for them.
         page.evaluate("(() => { const was = window.play; window.play = (name, ...rest) => { window.poses.push(name); return was(name, ...rest); }; })()")

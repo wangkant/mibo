@@ -2,7 +2,7 @@
 // The words of a chat message drawn: the person's with their web addresses as links, the character's from their
 // Markdown. `links` is what the link cards take from the chat (linkcard.js); `say` names the chat's own words.
 window.paChatText = (() => {
-  const { el, button } = window.paKit;
+  const { el, button, hostOf } = window.paKit;
   // The character's words are Markdown, read by markdown-it (markdown-it.umd.min.js, vendored): CommonMark with
   // GitHub's tables and struck text. No HTML in a reply is drawn; only web addresses become links, bare ones
   // too (README.md and mail addresses stay words); a picture is a link to it and is never loaded. Lines indented
@@ -86,7 +86,8 @@ window.paChatText = (() => {
   }
   // The character's words, drawn from their Markdown: markdown-it's blocks without the line breaks it writes
   // between them (the words keep their own), code with its copy button, a table in a box that scrolls, each link
-  // opened as every link in the app opens and a bare address named by its site.
+  // opened as every link in the app opens and a bare address named by its site. With no `links`, a link is its words
+  // alone: nothing is asked for and nothing opens.
   function sayNode(text, links, say) {
     const node = el("div", "say rich");
     // A reply that is only a number and its full stop ("391.") is that number, not an empty numbered list.
@@ -109,7 +110,8 @@ window.paChatText = (() => {
       box.append(table);
     }
     for (const link of node.querySelectorAll("a")) {
-      if (link.hasAttribute("data-bare")) link.replaceWith(window.paLinks.inline(link.textContent, links));
+      if (!links) link.replaceWith(el("span", "say-link", link.hasAttribute("data-bare") ? hostOf(link.href) : link.textContent));
+      else if (link.hasAttribute("data-bare")) link.replaceWith(window.paLinks.inline(link.textContent, links));
       else {
         link.className = "say-link";
         link.target = "_blank";
@@ -121,6 +123,50 @@ window.paChatText = (() => {
     }
     return node;
   }
+  // Words still being written, with what their end has begun made whole or left out until it is: a table before its
+  // first row, a link or an address, emphasis, struck text and code before their closing mark, and a line of marks alone.
+  function whole(text) {
+    const at = text.lastIndexOf("\n") + 1;
+    const above = text.slice(0, at);
+    // The fence of a code block, half written.
+    let line = text.slice(at).replace(/^\s*(?:`{1,2}|~{1,2})$/, "");
+    const inCode = (above.match(/^[ \t]*(?:```|~~~)/gm) || []).length % 2;
+    if (inCode || /^\s*(?:```|~~~)/.test(line)) return above + line;
+    const table = /(?:^|\n)((?:\|[^\n]*\n)*\|[^\n]*)$/.exec(text);
+    if (table) return table[1].split("\n").length < 3 ? text.slice(0, table.index) : text;
+    line = line.replace(/!?\[([^\]]*)\]\([^)]*$/, "$1").replace(/!?\[[^\]]*\]?$/, "")
+      .replace(/https?:\/\/[^\s<>"'\u0080-\u{10FFFF}]*$/u, "");
+    if (line.split("`").length % 2 === 0) line = closed(line, "`");
+    // The half of a closing "**", or an emphasis that has only its mark.
+    line = line.replace(/(?<!\*)\*$/, "");
+    const outside = () => line.replace(/`[^`]*`/g, "");
+    for (const mark of ["**", "~~"]) if (outside().split(mark).length % 2 === 0) line = closed(line, mark);
+    if (/(?<![\w*])\*(?![\s*])[^*]*$/.test(outside())) line = closed(line, "*");
+    return above + line.replace(/^(?:[-*_+>#\s]|\d+[.)])+$/, "");
+  }
+  function closed(line, mark) {
+    const words = line.trimEnd();
+    return words.endsWith(mark) ? words.slice(0, -mark.length) : words + mark;
+  }
+  // Words still being written (`text`, all of them so far), into `node`: a block drawn as it stood stays, so words
+  // selected in it stay selected, and a mark that more is coming follows the last word.
+  function write(node, text, say) {
+    const next = sayNode(whole(text), null, say);
+    const walk = document.createTreeWalker(next, NodeFilter.SHOW_TEXT);
+    let last = null;
+    while (walk.nextNode()) if (walk.currentNode.data.trim()) last = walk.currentNode;
+    // In code after all of it: its colours are drawn anew, and an empty block's last words are its button's.
+    const code = last?.parentNode.closest(".code");
+    const coming = el("i", "say-coming");
+    if (code) code.lastElementChild.append(coming);
+    else last?.after(coming);
+    const were = [...node.childNodes];
+    const now = [...next.childNodes];
+    const same = now.findIndex((one, n) => !were[n]?.isEqualNode(one));
+    if (same < 0) return;
+    for (const one of were.slice(same)) one.remove();
+    node.append(...now.slice(same));
+  }
   // The words with the lines their link cards say taken out; fenced code keeps every line.
   function wordsOf(text) {
     return String(text || "")
@@ -130,5 +176,5 @@ window.paChatText = (() => {
       .join("\n");
   }
 
-  return { linked, sayNode, wordsOf };
+  return { linked, sayNode, whole, write, wordsOf };
 })();

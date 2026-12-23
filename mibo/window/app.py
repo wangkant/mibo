@@ -23,6 +23,7 @@ from mibo.web import browsed, signin
 from mibo.window import cocoa, native, notifier, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER
+from mibo.window.pagezoom import PageZoom
 from mibo.window.pet import PetWindow
 from mibo.window.petmoves import PetMoves
 
@@ -107,7 +108,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def __init__(self, url: str, *, storage: Path, background: Callable[[], bool] = lambda: False,
                  words: Callable[[], dict] = dict, start_hidden: bool = False,
                  pet: bool = False, figure: Callable[[], str] = lambda: "",
-                 figures: Callable[[], list[tuple[str, str]]] = list,
+                 figures: Callable[[], list[tuple[str, str, Path | None]]] = list,
                  choose: Callable[[str], object] = lambda key: None,
                  links: Callable[[], str] = lambda: "app", find: Callable[[str], str] = lambda address: "",
                  address: Callable[[str], str] = lambda ident: "", parting: Callable[[], str] = lambda: "",
@@ -159,6 +160,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         #: here, or .NET would lose them.
         self.front = True
         self._front_watch = ()
+        # The page's own size, which hears its view; .NET holds no reference.
+        self._zoom = None
         # The frameless window's message handler and how to undo it; .NET holds no reference.
         self._frame = None
         self._frame_seen = threading.Event()
@@ -391,7 +394,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         False with no pane."""
         if self._browser is None:
             return False
-        self._browser.room(wide, least, scale)
+        self._on_ui(lambda: self._once_risen(lambda: self._browser.room(wide, least, scale)))
         return True
 
     def browse_do(self, action: str, tab: int = 0) -> bool:
@@ -488,6 +491,9 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         form = self._window.native
         self._main_scale = form._scale
         self._scale_watch = native.watch_scale(form.Handle.ToInt64(), self._main_rescaled)
+
+    def _watch_zoom(self) -> None:
+        self._zoom = PageZoom(self._window.native.browser.webview, self.storage.parent)
 
     def _main_rescaled(self, scale: float, suggested: tuple[int, int, int, int]) -> None:
         """Where Windows suggests, no smaller than MIN_SIZE CSS px there, and the pane where the page keeps it."""
@@ -764,6 +770,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self._on_ui(self._watch_main_scale)
         with contextlib.suppress(Exception):
             self._on_ui(self._watch_front)
+        with contextlib.suppress(Exception):
+            self._on_ui(self._watch_zoom)
         winforms.own_pages(self._window, origin, self.open_link)
         self._window.load_url(self.page_url)
         if self.frameless:

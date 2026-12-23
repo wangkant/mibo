@@ -8,6 +8,10 @@
 .chat.panel-open {
   padding-right: var(--panel-w);
 }
+/* The conversation lays itself out by the width it is left (the @container chat rules). */
+.chat.panel-open > .chat-scroll {
+  container: chat / inline-size;
+}
 .reply-panel {
   position: absolute;
   z-index: var(--pa-z4);

@@ -23,9 +23,11 @@ MENU = ("fit", "menu", "dl_open", "dl_folder", "find", "print", "zoom_in", "zoom
 ZOOM_STEPS = (0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0)
 # Fit to width: a pane narrower than this many CSS px, what a site laid out for a desktop wants (browse.js
 # PAGE_WIDE), zooms the site out until its layout gets this width, so it does not scroll sideways, down to FIT_MIN,
-# below which text stops being easy to read and the site lays out narrower instead.
+# below which text stops being easy to read and the site lays out narrower instead. A run that asked the person
+# about the page takes it down to FIT_ASKED (browse.js ASKED_LEAST), so the site keeps the layout it was asked in.
 FIT_WIDTH = 1024
 FIT_MIN = 0.67
+FIT_ASKED = 0.5
 # The downloads the menu lists, newest first (those of private tabs only while the app runs); how often a download
 # under way tells its progress.
 DOWNLOADS_KEPT = 5
@@ -220,7 +222,7 @@ class MenuPane:
         # one it was made on, and the WebView may draw at the app page's (a window far off the screens): the larger
         # of the two never leaves the site wider than the pane.
         wide = self._box.Width / max(self.form._scale, self._scale)
-        return 1.0 if wide >= FIT_WIDTH else max(FIT_MIN, wide / FIT_WIDTH)
+        return 1.0 if wide >= FIT_WIDTH else max(FIT_ASKED if self.asked() else FIT_MIN, wide / FIT_WIDTH)
 
     def _host(self) -> str:
         return (urlsplit(str(self._core.Source)).hostname or "") if self._core is not None else ""

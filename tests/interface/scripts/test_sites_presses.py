@@ -54,7 +54,7 @@ def test_a_sites_feed_stays_unread_until_the_person_was_told_the_risk_and_agreed
     p = page.page
     p.locator("#side-settings").click()
     p.locator('.setup-nav-item[data-part="connect"]').click()
-    p.locator(".sites-list").wait_for()
+    p.locator(".sites-row").wait_for()
     p.locator(".sites-list button", has_text="Douyin").first.click()
     switch = p.locator(".sites-sheet[open] .sites-choice", has_text=i18n.t("sites.choices.background.name", "en")).locator("input")
     ask = p.locator("dialog.confirm[open]")

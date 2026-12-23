@@ -5,10 +5,10 @@
 // The pointer drawn across its head or its feet pats it, as a hand would (pethand.js pat).
 //
 // What is beside the pet, one thing at a time; the first of these has the room and the rest give way or
-// wait: the compact chat, what to do with something dropped (petbox.js), the dial (petdial.js), then what
-// the pet brings itself, a find or a line said. The line of what it is doing (petline.js) shows over its
-// head only while none of them does. While the chat is out the pet stays where it is and brings nothing;
-// a reply that comes in after it was put away shows in a bubble, and a press on that bubble brings it back.
+// wait: the compact chat, what to do with something dropped (petbox.js), then what
+// the pet brings itself, a find or a line said. The line of what it is doing (petline.js) shows under its
+// feet only while none of them does; the dial (petdial.js) shows over its head with it. While the chat is out the pet
+// stays where it is and brings nothing; a reply that comes in after it was put away shows under its feet, and a press on it brings the chat back.
 (() => {
   const CLICK_MS = 230;
   // A stroke: this far across the head or the feet within a moment (CSS px), less when it goes back and forth.
@@ -42,11 +42,11 @@
     if (out) window.pywebview.api.chat("away");
   };
 
-  // Out or put away (window/petchat.py says). Put away while a reply is on its way, the reply is said in a bubble.
+  // Out or put away (window/petchat.py says). Put away while a reply is on its way, the reply is said by the pet.
   let after = null;
   window.petChat = async (on) => {
     out = on;
-    // For the line over its head (petline.js), which gives way to the chat.
+    // For the line under its feet (petline.js), which gives way to the chat.
     if (on) pet.dataset.chat = "";
     else delete pet.dataset.chat;
     if (on) {
@@ -82,7 +82,7 @@
       play("talk");
     }
   };
-  // A press on a reply's bubble brings the chat back where it was; its cross only puts it away.
+  // A press on a reply it says brings the chat back where it was; its cross only puts it away.
   let replying = false;
   const sayBefore = card.say;
   card.say = (remark) => {

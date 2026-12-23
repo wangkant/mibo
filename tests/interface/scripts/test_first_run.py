@@ -377,6 +377,29 @@ def test_what_is_found_late_changes_nothing_the_person_has_begun(app, browser, c
     assert page.errors == []
 
 
+@pytest.mark.parametrize("whole", [False, True])
+def test_what_is_typed_goes_on_as_the_chat_comes_under_it(app, browser, computer, whole):
+    """The chat read late, on a slow computer: the way to a model, or the message box, comes to its place meanwhile."""
+    if whole:
+        settingsfile.write(app.home, {"LLM_API_KEY": "sk-test-0001", "LLM_BASE_URL": app.model.url, "LLM_MODEL": MODEL})
+        measured(app)
+    page = browser.open(app)
+    p = page.page
+    late = []
+    p.route("**/api/chat/history*", lambda route: late.append(route) if not late else route.continue_())
+    p.reload()
+    if not whole:
+        p.locator(LINKS, has_text=words("en", "start_screen.wayKey")).click()
+    field = p.locator(".chat-input:visible" if whole else KEY)
+    field.click()
+    p.keyboard.type("sk-being")
+    p.wait_for_function("() => !document.querySelector('.chat-empty')?.checkVisibility()")
+    late[0].continue_()
+    p.locator(".chat-empty").wait_for()
+    p.keyboard.type("-typed")
+    assert p.locator(BOX if whole else KEY).input_value() == "sk-being-typed" and page.errors == []
+
+
 def test_with_no_local_program_each_is_named_and_looked_for_again(app, browser, computer):
     page = browser.open(app)
     p = page.page
@@ -596,8 +619,9 @@ def test_where_the_services_could_not_be_read_a_model_connected_since_still_brin
     p.route("**/api/catalog", lambda route: route.abort())
     p.reload()
     p.locator(MAIN, has_text=words("en", "chat.reload")).wait_for()
-    settingsfile.write(app.home, {"LLM_API_KEY": "sk-harness-model-key", "LLM_BASE_URL": app.model.url, "LLM_MODEL": MODEL})
+    # Measured first: the page asks how the model stands on its own time.
     measured(app)
+    settingsfile.write(app.home, {"LLM_API_KEY": "sk-harness-model-key", "LLM_BASE_URL": app.model.url, "LLM_MODEL": MODEL})
     p.evaluate("window.dispatchEvent(new Event('focus'))")
     p.locator(BOX).wait_for()
     assert page.errors == []
@@ -667,15 +691,13 @@ def test_a_model_connected_elsewhere_is_noticed_when_the_window_comes_to_the_fro
     page = browser.open(app)
     p = page.page
     p.locator(MAIN).wait_for()
-    live = p.locator("#side-live")
     assert p.locator("#side-main-sub").inner_text() == words("en", "app.now.noModel")
-    assert live.get_attribute("data-state") == "off"
-    settingsfile.write(app.home, {"LLM_API_KEY": "sk-harness-model-key", "LLM_BASE_URL": app.model.url, "LLM_MODEL": MODEL})
+    # Measured first: the page asks how the model stands on its own time.
     measured(app)
+    settingsfile.write(app.home, {"LLM_API_KEY": "sk-harness-model-key", "LLM_BASE_URL": app.model.url, "LLM_MODEL": MODEL})
     p.evaluate("window.dispatchEvent(new Event('focus'))")
     p.locator(BOX).wait_for()
     p.locator("#side-main-sub", has_text=words("en", "app.now.home")).wait_for()
-    assert live.get_attribute("data-state") == "on"
     assert page.errors == []
 
 

@@ -4,11 +4,13 @@ the same tools and gates: a step that needs their yes is still asked in the chat
 offered a reading helper's tools alone. The main chat still starts it by its name as a helper (engine/subagent.py)."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from harness.folders import granted, recycle_in_place
 from harness.model import call, say, text
 
-from mibo.engine import agentchats, catalog, subagent
+from mibo.engine import agentchats, catalog, kepthelpers, subagent
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
@@ -69,6 +71,30 @@ def test_an_agent_that_only_reads_is_offered_the_reads_alone_and_changes_nothing
     (called,) = done.calls()
     assert done.result_of(called["id"]).startswith('Error: unknown tool "delete_files"')
     assert done.cards == [] and (folder / "old.txt").exists()
+
+
+def test_an_agents_colour_is_the_one_used_least_and_stays_with_it(app):
+    made = [_agent(app, f"Agent {n}", STANDING)[0]["tone"] for n in range(7)]
+    assert made == [0, 1, 2, 3, 4, 5, 0]
+    listed = app.get("/api/agents").json()
+    assert listed["tone"] == 1, "the form shows the colour the next one takes"
+    third = listed["agents"][2]
+    renamed = app.post("/api/agents/edit", {"id": third["id"], "name": "Another name"}, own_page=True).json()["agents"]
+    assert [a["tone"] for a in renamed] == made and renamed[2]["name"] == "Another name"
+    left = app.post("/api/agents/delete", {"id": third["id"]}, own_page=True).json()
+    assert [a["tone"] for a in left["agents"]] == [0, 1, 3, 4, 5, 0] and left["tone"] == 2
+
+
+def test_agents_kept_before_they_had_colours_take_their_places_in_the_sidebar(tmp_path):
+    names = ["newest", "oldest", "middle"]
+    (tmp_path / kepthelpers.FILE).write_text(json.dumps({"kept": [
+        {"name": name, "task": STANDING, "at": at, "used": 9.0} for name, at in zip(names, (3.0, 1.0, 2.0), strict=True)]}),
+        encoding="utf-8")
+    tones = {"oldest": 0, "middle": 1, "newest": 2}
+    assert {h["name"]: h["tone"] for h in kepthelpers.load(tmp_path)["kept"]} == tones
+    # Kept from the first save on, whatever goes from before them.
+    kepthelpers.drop(tmp_path, kepthelpers.named(tmp_path, "oldest")["id"])
+    assert {h["name"]: h["tone"] for h in kepthelpers.load(tmp_path)["kept"]} == {"middle": 1, "newest": 2}
 
 
 def test_the_main_chat_starts_an_agent_by_its_name_as_a_helper_with_its_instructions(app, turn):
