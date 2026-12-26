@@ -48,7 +48,9 @@ class Missed(Exception):
 
 
 def reason(e: Exception) -> str:
-    """An exception's first line, as a step's line quotes it."""
+    """An exception's first line, as a step's line quotes it; the number a COM call failed with says nothing to anybody."""
+    if hasattr(e, "hresult"):
+        return "the program did not answer for it: it may have gone or changed"
     return (str(e).splitlines() or [type(e).__name__])[0][:120]
 
 

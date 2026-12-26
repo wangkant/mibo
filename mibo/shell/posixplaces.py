@@ -27,6 +27,23 @@ OWN_IN_LIBRARY = ("mobile documents", "cloudstorage")
 # files (snapcraft.io, "Data locations": ~/snap/<name>/<revision> and ~/snap/<name>/common). The rest of a Linux
 # profile's program data is in dot folders, which are closed already (grants.Places.secret).
 DATA_TOPS = ("library", "snap")
+# Inside those, what stays closed where the rest is open to reads (the lean set, as grants.appdata_secret on Windows):
+# macOS' own stores of keys, accounts, cookies and messages, the browsers' profiles, password managers, wallets, chat
+# programs and sign-ins, each where the program keeps them, with the folders of the App Store's programs, which macOS
+# itself keeps other programs out of.
+PROGRAM_SECRETS = (
+    *(("library", name) for name in ("keychains", "accounts", "cookies", "httpstorages", "webkit", "safari", "messages",
+                                     "identityservices", "containers", "group containers", "ethereum")),
+    *(("library", "application support", name) for name in (
+        "com.apple.tcc", "google", "microsoft edge", "microsoft edge beta", "microsoft edge dev",
+        "microsoft edge canary", "bravesoftware", "vivaldi", "chromium", "yandex", "arc", "firefox", "librewolf", "waterfox",
+        "com.operasoftware.opera", "com.operasoftware.operagx", "1password", "bitwarden", "keepassxc", "bitcoin", "exodus",
+        "atomic", "ledger live", "telegram desktop", "discord", "signal", "slack", "whatsapp", "claude", "ngrok",
+        "filezilla")),
+    ("library", "application support", "microsoft", "teams"),
+    *(("snap", name) for name in (
+        "chromium", "firefox", "brave", "opera", "vivaldi", "thunderbird", "1password", "bitwarden", "keepassxc",
+        "bitcoin-core", "telegram-desktop", "discord", "signal-desktop", "slack", "whatsapp-for-linux")))
 # What runs by itself once written, beside grants.RUNS_PLACES: launchd's jobs (Apple, "Creating Launch Daemons and
 # Agents": ~/Library/LaunchAgents, /Library/LaunchAgents, /Library/LaunchDaemons; StartupItems is the older
 # form), the desktop's autostart entries (freedesktop.org, Desktop Application Autostart Specification:
@@ -38,6 +55,16 @@ RUNS_PLACES = (("library", "launchagents"), ("library", "launchdaemons"), ("libr
                (".config", "autostart"), ("xdg", "autostart"), ("systemd", "system"), ("systemd", "user"),
                ("etc", "crontab"), ("cron.d",), ("cron.hourly",), ("cron.daily",), ("cron.weekly",),
                ("cron.monthly",), ("spool", "cron"), ("etc", "rc.local"), ("init.d",))
+
+# What a command that only reads may read of the system with no question, for nobody put it there but the system and its
+# packages, less /usr/local (hier(7) of macOS and Linux), with the files that say what computer this is.
+SYSTEM_OWN = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/system/library")
+SYSTEM_FACTS = tuple(f"{etc}/{name}" for etc in ("/etc", "/private/etc") for name in (
+    "os-release", "lsb-release", "debian_version", "redhat-release", "hosts", "hostname", "timezone", "paths")) + tuple(
+    f"/proc/{name}" for name in ("cpuinfo", "meminfo", "version", "loadavg", "uptime", "swaps", "partitions"))
+# Where it may list the names besides: the installed programs, and the system's settings and logs.
+SYSTEM_NAMES = ("/etc", "/private/etc", "/opt", "/usr/local", "/applications", "/system/applications", "/library", "/snap",
+                "/nix", "/boot", "/sys", "/var/log", "/private/var/log")
 
 _SECRET_PLACES = tuple(p.lower() for p in SECRET_PLACES)
 _SYSTEM_PLACES = tuple(p.lower() for p in SYSTEM_PLACES)
@@ -79,6 +106,15 @@ def system(path: str, profile: str, temps: list[str]) -> bool:
     return any(_under(low, p) for p in _SYSTEM_PLACES)
 
 
+def told(path: str, names: str) -> bool:
+    """A place of the system's own that a command may read, or list (`names`, read._names), with no question when it only
+    reads."""
+    low = path.lower()
+    if names and (any(_under(low, p) for p in SYSTEM_NAMES) or (low == "/" and names == "shallow")):
+        return True
+    return low in SYSTEM_FACTS or (any(_under(low, p) for p in SYSTEM_OWN) and not _under(low, "/usr/local"))
+
+
 def library(parts: list[str], profile: list[str]) -> int:
     """Where a profile's Library (or snap, DATA_TOPS) begins among a path's names, or -1: other programs' data, as
     AppData is on Windows (Apple, File System Programming Guide, "The Library Directory Stores App-Specific
@@ -90,6 +126,19 @@ def library(parts: list[str], profile: list[str]) -> int:
     if at >= 0 and len(parts) > at + 1 and parts[at + 1] in OWN_IN_LIBRARY:
         return -1
     return at
+
+
+def programs_secret(parts: list[str]) -> bool:
+    """One of PROGRAM_SECRETS, by the names from Library or snap on; a snap's own dot folders are what a home's are."""
+    return any(tuple(parts[:len(run)]) == run for run in PROGRAM_SECRETS) or (
+        parts[0] == "snap" and len(parts) > 3 and parts[3].startswith("."))
+
+
+def leads_to_secrets(parts: list[str], profile: list[str]) -> bool:
+    """A folder of the profile's Library or snap that holds one of PROGRAM_SECRETS."""
+    at = library(parts, profile)
+    here = tuple(parts[at:])
+    return at >= 0 and any(run != here and run[:len(here)] == here for run in PROGRAM_SECRETS)
 
 
 def runs_later(parts: list[str]) -> str:

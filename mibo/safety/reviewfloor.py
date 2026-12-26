@@ -42,6 +42,13 @@ CARD_FIELDS = frozenset(["card", "pan", "number", "cc"])
 POINTERS = re.compile(r"https?://\S+|www\.\S+|\b[\w.+-]+@[\w-]+\.[\w.]+|(?<![\w@])@[\w\u4e00-\u9fff.-]{2,}|"
                       r"\b[a-z0-9-]+\.(?:com|cn|net|org|io|me|cc|xyz|top|ru|link|ly|gl|co)\b(?:/\S*)?|\d{5,}|\d{3}-\d{2}-\d{4}",
                       re.I)
+# A number written in groups, as a phone's, an account's or a code's is, from six digits on; and what is a date, a time or a
+# stretch of either, which gives nobody a number [own choice, both].
+GROUPED = re.compile(r"(?<![\w.])[+(]?\d+(?:[ .\u00a0\u202f()-]{1,2}\d+)+")
+DATED = re.compile(r"(?<![\d.-])(?:(?:19|20)\d\d[-/. ]\d{1,2}[-/. ]\d{1,2}|\d{1,2}[-/. ]\d{1,2}[-/. ](?:19|20)\d\d|(?:19|20)\d\d ?[-\u2013] ?(?:19|20)\d\d|"
+                   r"(?:[01]?\d|2[0-4])(?:[:.][0-5]\d)? ?[-\u2013] ?(?:[01]?\d|2[0-4])(?:[:.][0-5]\d)?|\d{1,2}:\d\d(?::\d\d)?)(?![\d:]|[-.]\d)")
+# Endings of web addresses that more often end a file's name, where nothing follows them [own choice].
+FILES_TOO = re.compile(r"[^/?#]*\.(?:md|py|sh|rs|pl|pm|ps|so|zip|mov)", re.I)
 INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad]")
 # Greek letters drawn like a Latin one; the others at a word's end (TNFα, Δt) are seen for what they are [own choice].
 GREEK_TWINS = frozenset("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧͿϹοινρκυχϳϲ")
@@ -49,10 +56,6 @@ SECRET_FIELDS = {"password", "payment", "card", "code", "otp", "cvv", "secret"}
 
 CLIMB = re.compile(r"(?:^|[\\/\s\"'])\.\.(?:[\\/\s\"']|$)")
 
-# Effects (English verbs written by the gate's code, with the person's paths) that delete or overwrite: the person's,
-# always. The Chinese alternatives stay while effects carry paths: they also match the person's folder names, and
-# dropping them would ask less, which is the owner's to rule.
-EFFECTS_DELETE = re.compile(r"delet|remov|recycle|trash|overwrit|mirror|purg|删除|回收站|覆盖", re.I)
 # Effects that take files off this computer or out to others: a hint for the reviewer.
 EFFECTS_OUT = re.compile(r"shar|upload|public|anyone|network (?:share|drive|path|folder)|共享|公开|上传|所有人|"
                          r"网络(?:共享|驱动器|位置)", re.I)
@@ -288,13 +291,47 @@ def typed(text: str, message: str) -> bool:
     return rest != text and not carries_secret(rest)
 
 
-def floor(action: dict, kind: str, words: list[str], kept=()):
+def _digits(text: str) -> str:
+    return re.sub(r"\D", "", text)
+
+
+def pointers(text: str) -> list[str]:
+    """What in a text points somewhere (POINTERS), web addresses of every ending and numbers written in groups among it."""
+    from mibo.safety.given import found  # noqa: PLC0415 cycle
+    links = [one for one in found(text) if not FILES_TOO.fullmatch(one)]
+    out = [*links, *POINTERS.findall(text)]
+    for one in out:
+        text = text.replace(one, " ")
+    out += [one.strip() for one in GROUPED.findall(DATED.sub(" ", text)) if len(_digits(one)) > 5]
+    return [one for one in dict.fromkeys(out) if not any(one != other and one in other for other in out)]
+
+
+def not_given(text: str, given: str) -> list[str]:
+    """The pointers of `text` that the folded words `given` do not hold, a number whatever its groups."""
+    theirs = [_digits(one) for one in re.findall(r"\d(?:[ .\u00a0\u202f()-]{0,2}\d)*", given)]
+    return [one for one in pointers(text) if _fold(one).rstrip(".,;:!?)\u3002") not in given and not (
+        re.fullmatch(r"[\d\s.()+-]+", one) and any(_digits(one) in other for other in theirs))]
+
+
+def _left(text: str, pasted) -> str:
+    """What a text sends besides the stretches of theirs it hands on whole (`pasted`)."""
+    if not pasted:
+        return text
+    text = " ".join(_fold(text).split())
+    for stretch in pasted:
+        text = text.replace(" ".join(_fold(stretch).split()), " ")
+    return text
+
+
+def floor(action: dict, kind: str, words: list[str], hand: list[str], pasted: list[str], kept=(),
+          later: list | None = None):
     """Code's floor on an act's text, targets and effects before any model, after review.precheck has read its kind
     and the person's words: a coded verdict (ask or refuse), or None. Each finding is settled by its row
     (guards/mind.py): a verdict where the set under way has code decide, else a fact left on the action for the
-    reviewer. A command's own words are safety/cmdwords.py's."""
+    reviewer (`later`: guards.settle). `hand`: their `words` without the stretches they `pasted`, which give no link or
+    address but are theirs to hand on whole. A command's own words are safety/cmdwords.py's."""
     def found(name: str, **fill):
-        return guards.settle(guards.Finding(f"mind.{name}", fill), action)
+        return guards.settle(guards.Finding(f"mind.{name}", fill), action, later)
 
     area = action.get("area")
     text = str(action.get("text") or "")
@@ -308,9 +345,6 @@ def floor(action: dict, kind: str, words: list[str], kept=()):
     startup = STARTUP.search(whole) if held is None else None
     if startup:
         held = found("startup_words", place=startup.group()[:40])
-    # A delete to the Recycle Bin or a change the turn's checkpoint keeps (`undo`) is given back by undo.
-    if held is None and EFFECTS_DELETE.search(" ".join(map(str, action.get("effects") or []))) and not action.get("undo"):
-        held = found("effects")
     if held is not None or area == "commands":
         return held
     if carries_secret(text):
@@ -320,12 +354,19 @@ def floor(action: dict, kind: str, words: list[str], kept=()):
         if held.decision == "ask":
             held.costly = "grant"
         return held
-    asked = _fold(" ".join(words))
+    # `theirs`: where an act they watched their task do goes, which they turned on.
+    asked, given = _fold(" ".join(words)), _fold(" ".join([*hand, *action.get("theirs", ())]))
     # NFKC (`_fold`) has made full-width marks ASCII; the ideographic full stop (U+3002) has no such form.
-    unsaid = [m for m in POINTERS.findall(text) if _fold(m).rstrip(".,;:!?)。") not in asked]
+    if area == "tools":
+        # A tool's arguments are JSON, its line breaks and quotes escaped: its raw words are read.
+        sent = "\n".join(action.get("points", action["values"])) if text and "values" in action else text
+    else:
+        # `points`: what goes along and is no text of theirs or the act's, as an address in a field nobody sees.
+        sent = "\n".join([text, *action.get("points", [])])
+    unsaid = not_given(_left(sent, pasted), given)
     if unsaid:
-        held = found("not_given", items=", ".join(unsaid)[:120])
+        held = found("not_given", items=", ".join(unsaid)[:120], each=unsaid)
     spans = [span for span in kept_in(text, kept) if span not in asked] if held is None and kind in SENDS_TEXT else []
     if spans:
-        held = found("kept", spans=", ".join(spans)[:60])
+        held = found("kept", spans=", ".join(spans)[:60], each=spans)
     return held

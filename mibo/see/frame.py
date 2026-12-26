@@ -1,7 +1,7 @@
 """One picture as sent to the model, and the way back from its pixels to real ones.
 
-Real pixels are physical screen pixels for a window and CSS pixels of the viewport for the pane. `k` is picture
-pixels per real pixel, so a point `p` on the picture is `origin + p / k`."""
+Real pixels are physical screen pixels. `k` is picture pixels per real pixel, so a point `p` on the picture is
+`origin + p / k`."""
 from __future__ import annotations
 
 import base64
@@ -24,15 +24,13 @@ CHANGED = 24
 @dataclass
 class Frame:
     image: Image.Image             # as sent: scaled, secrets painted over
-    kind: str                      # "pane" or "window"
+    kind: str                      # "window", or a stand-in's own
     origin: tuple[float, float]    # real pixel of the picture's top-left corner
     k: float                       # picture pixels per real pixel
     real: tuple[int, int]          # the captured area in real pixels
     hwnd: int = 0
     rect: tuple = ()               # the window's rect when captured, to tell a stale picture
     dpi: int = 96
-    url: str = ""
-    secrets: list = field(default_factory=list)   # real boxes painted over
     marks: dict = field(default_factory=dict)     # number -> (real x, real y, what)
 
     @property
@@ -111,18 +109,17 @@ def png_part(image: Image.Image) -> dict:
 
 
 def pack(frame: Frame) -> dict:
-    """A frame as JSON, to cross from the app's process (where the pane and the windows are) to the service's
-    (where the model is called)."""
+    """A frame as JSON, to cross from the app's process (where the windows are) to the service's (where the model is
+    called)."""
     return {"png": b64(frame.image), "kind": frame.kind, "origin": list(frame.origin), "k": frame.k,
             "real": list(frame.real), "hwnd": frame.hwnd, "rect": list(frame.rect), "dpi": frame.dpi,
-            "url": frame.url, "marks": {str(n): [x, y, what, list(b)] for n, (x, y, what, b) in frame.marks.items()}}
+            "marks": {str(n): [x, y, what, list(b)] for n, (x, y, what, b) in frame.marks.items()}}
 
 
 def unpack(data: dict) -> Frame:
     image = Image.open(io.BytesIO(base64.b64decode(data["png"]))).convert("RGB")
     return Frame(image, data["kind"], tuple(data["origin"]), float(data["k"]), tuple(data["real"]),
                  hwnd=int(data.get("hwnd") or 0), rect=tuple(data.get("rect") or ()), dpi=int(data.get("dpi") or 96),
-                 url=str(data.get("url") or ""),
                  marks={int(n): (m[0], m[1], m[2], tuple(m[3])) for n, m in (data.get("marks") or {}).items()})
 
 

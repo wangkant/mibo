@@ -1,10 +1,12 @@
 """What the model gave the person (present_files): a card under the reply for each file, kept in their library.
 
 A file from the chat's scratch folder is copied to library/files/<turn>, so it outlives that folder; one in the person's
-folders is shown in place. library/turns/<turn>.json lists [{"name", "path", "source", "kept", "stored"}], `stored` the
-name of a copy in its folder. No command reaches the library; a chat's files go with it (`forget`)."""
+folders is shown in place. library/turns/<turn>.json lists [{"name", "path", "source", "kept", "stored", "saved"}], `stored`
+the name of a copy in its folder, `saved` the person's own copy (made.to_downloads), which is shown from then on. No command
+reaches the library; a chat's files go with it (`forget`)."""
 from __future__ import annotations
 
+import filecmp
 import json
 import os
 import re
@@ -13,6 +15,7 @@ import stat
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
 
+from mibo.shell import pictures
 from mibo.shell.grants import norm, under
 from mibo.store.storage import atomic_write_text, read_text_waiting, remove, unlock
 from mibo.text import channels
@@ -119,13 +122,39 @@ def kept(home, turn: str) -> dict[str, str]:
     return {row["name"]: _copy_of(home, turn, row) for row in _read(home, turn)["files"] if row["kept"]}
 
 
+def saved(home, turn: str, n: int, path: str) -> None:
+    """The person has a copy of the kept file `n` of `turn` in a folder of theirs, at `path`."""
+    data = _to_change(home, turn)
+    data["files"][n]["saved"] = path
+    atomic_write_text(_record(home, turn), json.dumps(data, ensure_ascii=False))
+
+
+def theirs_since(home, path: str) -> str:
+    """The person's own copy (`saved`) of the file at `path`, where they changed it since it was given to them and `path`, the
+    kept copy or what it was made from, is as it was given; "" for none. What the model makes of its own copy next would lack
+    their changes."""
+    here = norm(path)
+    for turn, data in _turns(home):
+        for row in data["files"]:
+            given = _copy_of(home, turn, row)
+            if (row.get("saved") and here in (norm(given), norm(row["source"])) and all(map(plain, (row["saved"], given, path)))
+                    and filecmp.cmp(path, given) and not filecmp.cmp(row["saved"], given)):
+                return row["saved"]
+    return ""
+
+
 def place(home, turn: str, n: int, places) -> tuple[str, str, bool] | None:
-    """(real path, name, kept here) of file `n` of `turn` while it may be shown: a plain file still there, a copy in
-    the library or a file in no place that is never touched (Places.blocked); None for anything else."""
+    """(real path, name, kept here) of file `n` of `turn` while it may be shown: a plain file still there, the person's own
+    copy of a kept one first, a copy in the library or a file in no place that is never touched (Places.blocked); None
+    for anything else."""
     rows = _read(home, turn)["files"]
     if not 0 <= n < len(rows):
         return None
     row = rows[n]
+    if row.get("saved") and plain(row["saved"]):
+        real = os.path.realpath(row["saved"])
+        if not places.blocked(norm(real), False, kept=True):
+            return real, os.path.basename(real), False
     path = _copy_of(home, turn, row) if row["kept"] else row["path"]
     if not plain(path):
         return None
@@ -139,13 +168,27 @@ def place(home, turn: str, n: int, places) -> tuple[str, str, bool] | None:
 
 
 def listed(home, turn: str, places) -> list[dict]:
-    """The files given in `turn` still to be shown: [{"n", "name", "path", "size"}], the size said on the card."""
+    """The files given in `turn`: [{"n", "name", "path", "size"}], the size said on the card, no path for one in no folder
+    of theirs, a picture with how large it is (pictures.seen); one moved or deleted since as {"n", "name", "gone"}."""
     out = []
     for n, row in enumerate(_read(home, turn)["files"]):
         found = place(home, turn, n, places)
         if found:
-            out.append({"n": n, "name": found[1], "path": row["source"], "size": os.path.getsize(found[0])})
+            out.append({"n": n, "name": found[1], "path": "" if found[2] else found[0],
+                        "size": os.path.getsize(found[0]), **pictures.seen(found[0], found[1])})
+        elif not os.path.lexists(_copy_of(home, turn, row) if row["kept"] else row["path"]):
+            out.append({"n": n, "name": row["name"], "gone": True})
     return out
+
+
+def gives(home, turn: str) -> bool:
+    return bool(_read(home, turn)["files"])
+
+
+def gave(home, turn: str, paths: list[str]) -> bool:
+    """Whether every one of `paths`, the files a turn changed, is among those it gave: the reply then tells of them once."""
+    sources = {norm(row["source"]) for row in _read(home, turn)["files"]}
+    return all(norm(path) in sources for path in paths)
 
 
 def _turns(home, read: Callable = _read) -> list[tuple[str, dict]]:

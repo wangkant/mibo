@@ -13,7 +13,9 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import httpx2
 
+from mibo.model import chatgpt
 from mibo.model.endpoints import model_problem
+from mibo.store import paths, proxies
 
 if TYPE_CHECKING:
     import openai
@@ -51,6 +53,11 @@ def _sdk() -> tuple[type, frozenset]:
     return AsyncOpenAI, frozenset(named)
 
 
+async def loaded() -> None:
+    """The SDK loaded on a thread of its own: on the loop, the page's server would stand still for as long."""
+    await asyncio.to_thread(_sdk)
+
+
 def _quiet(keyless: bool):
     async def hook(request: httpx2.Request) -> None:
         for name in [n for n in request.headers if n.lower().startswith("x-stainless") or n.lower() in _OWN
@@ -60,35 +67,47 @@ def _quiet(keyless: bool):
 
 
 async def _account(response: httpx2.Response) -> None:
-    """A 429 that says the balance or quota is gone (OpenAI, Kimi, Zhipu, DashScope send one) is not asked again:
-    x-should-retry, the SDK's own header for it, set on the answer."""
+    """A 429 that says the balance, the quota or the plan's allowance is gone (OpenAI, Kimi, Zhipu, DashScope send one) is
+    not asked again: x-should-retry, the SDK's own header for it, set on the answer."""
     if response.status_code == 429:
         await response.aread()
-        if model_problem(429, response.text.lower()) == "no_balance":
+        if model_problem(429, response.text.lower()) in ("no_balance", "plan_limit"):
             response.headers["x-should-retry"] = "false"
 
 
 def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
     """The client for `url` (a chat-completions or embeddings URL, as endpoints gives them) with `key`. It lives
-    as long as its event loop: every caller on the loop shares its connections, so none closes it."""
+    as long as its event loop: every caller on the loop shares its connections, so none closes it. It keeps to the system's
+    proxies as they were when it was made, so another is made once they change."""
     import openai  # noqa: PLC0415 heavy
 
     kept = _clients.setdefault(asyncio.get_running_loop(), {})
-    slot = (url, key, retries)
+    here = proxies.loopback(url)
+    way = () if here else tuple(sorted(proxies.found().items()))
+    slot = (url, key, retries, way)
     if slot not in kept:
-        base = kept.get((url, key, 0))
+        base = kept.get((url, key, 0, way))
         if base is None:
             parts = urlsplit(url)
-            path = parts.path.removesuffix("/chat/completions").removesuffix("/embeddings")
+            path = parts.path.removesuffix("/chat/completions").removesuffix("/embeddings").removesuffix("/responses")
             root = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
-            base = kept[(url, key, 0)] = _sdk()[0](
+            base = kept[(url, key, 0, way)] = _sdk()[0](
                 base_url=root, api_key=key or _KEYLESS, max_retries=0,
                 default_query=dict(parse_qsl(parts.query)) or None,
-                http_client=openai.DefaultAsyncHttpxClient(limits=_LIMITS,
+                http_client=openai.DefaultAsyncHttpxClient(limits=_LIMITS, trust_env=not here,
                                                            event_hooks={"request": [_quiet(not key)],
                                                                         "response": [_account]}))
         kept[slot] = base if retries == 0 else base.with_options(max_retries=retries)
     return kept[slot]
+
+
+def completions(url: str, key: str, retries: int = 0):
+    """What answers `create()` at `url`: the SDK's chat completions, or the ChatGPT plan's endpoint behind the same call."""
+    if chatgpt.serves(url):
+        from mibo.model import responses  # noqa: PLC0415 cycle
+
+        return responses.Completions(client(url, key, retries), paths.ROOT)
+    return client(url, key, retries).chat.completions
 
 
 def args(payload: dict) -> dict:

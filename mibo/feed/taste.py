@@ -19,7 +19,7 @@ from mibo.feed import life, profile, subjects
 from mibo.feed.sources import weights
 from mibo.store import db, situation
 from mibo.store.library import Item, Library
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, read_text_waiting
 
 logger = logging.getLogger("agent.taste")
 
@@ -36,13 +36,13 @@ QUIET_S = DAY
 # Each row counts half as much HALF_DAYS later.
 HALF_DAYS = 45
 # (label, confidence) of a thing's final mark. A play counts from PLAY_SHARE of the thing's own length in
-# the app's player, or PLAY_MIN_S seconds where the length is not known or long, and so does reading for as
-# long in the app's browser (READ_CHARS_S characters a second). A card the person closed at once is a firmer no.
+# the app's player, or PLAY_MIN_S seconds where the length is not known or long, and so did reading for as
+# long in the browser versions before 0.6.0 had (READ_CHARS_S characters a second). A card the person closed at once is a firmer no.
 HIDE, LIKE, SKIP, PLAY, QUICK = (0, 3.0), (1, 3.0), (0, 1.0), (1, 2.0), (0, 1.5)
 PLAY_SHARE, READ_CHARS_S = 0.5, 15
 # An open says the title drew them, not that the thing was for them; how long they stayed says that (dwell
-# time, as feeds that learn from watch time rather than clicks count it). OPEN: opened where the app cannot
-# see the stay (the system's browser), a faint yes. GLANCE: opened in the app and left within GLANCE_S, less
+# time, as feeds that learn from watch time rather than clicks count it). OPEN: opened in the person's browser, where the
+# app cannot see the stay, a faint yes. GLANCE: opened in the app and left within GLANCE_S, less
 # than GLANCE_WAY of the way to a real play: a look and no more, a faint no. A longer stay short of a real
 # play is a yes whose confidence grows from STAY to PLAY's with how far they got.
 OPEN, GLANCE, STAY = (1, 0.5), (0, 0.5), 0.5
@@ -56,7 +56,8 @@ SAID_NO = (0, 2.5)
 PLAY_MIN_S = 60
 # A quiet no from the pet's card or the main chat, and from a list the person scrolled past.
 SHOWN_CARD, SHOWN_LIST = 0.3, 0.1
-# "first": the sample finds an earlier first run showed, in events kept from then.
+# "first": the sample finds an earlier first run showed, "browser": pages of the browser versions before 0.6.0 had, in
+# events kept from then.
 SURFACES = ("card", "list", "chat", "first", "browser", "kept")
 # How a card ended that says nothing: it went while the person was away, or with the pet (a game in front),
 # or they had seen the thing already ("known").
@@ -198,7 +199,7 @@ class Reader:
         return {"origin": "src:" + item.source if item.source else "site:" + shaped["site"],
                 "kind": shaped["kind"], "len": _length(item, shaped), **_size(item, shaped),
                 "lang": language(shaped["title"] + " " + shaped["text"][:200], self.langs.get(item.source, "")),
-                "fresh": round(0.5 ** (max(0.0, now - item.seen_at) / DAY), 4),
+                "fresh": round(0.5 ** (item.age(now) / DAY), 4),
                 "judged": bool(item.judged or item.love >= 0), "fits": bool(item.fits), "love": item.love,
                 "subj": subj, "guess": bool(subj) and not own,
                 "again": [sum(1 for at in same if at >= now - DAY), len(same)],
@@ -241,10 +242,6 @@ def vector(snap: dict, read: set[str], families: tuple = ()) -> dict[str, float]
         for tag in snap["tags"]:
             x["tag:" + tag] = 1.0
     return x
-
-
-def features(item: Item, shaped: dict, runtime: Path, now: float) -> dict[str, float]:
-    return vector(Reader(runtime).snapshot(item, shaped, now), readable(runtime))
 
 
 class Priors:
@@ -323,7 +320,6 @@ def history(events: list, until: float = math.inf) -> dict[str, dict]:
         elif action == "hide_source":
             h["like"], h["skip"], h["hide"] = False, True, True
         elif action in ("play", "read"):
-            # Reading an article in the app's browser counts as playing a video does.
             h["play"] = max(h["play"], float(extra.get(action + "_s") or 0))
     return found
 
@@ -348,18 +344,6 @@ def _stay(h: dict) -> tuple[int, float]:
     if h["play"] < GLANCE_S and way < GLANCE_WAY:
         return GLANCE
     return 1, STAY + (PLAY[1] - STAY) * way
-
-
-def reacted(h: dict) -> int | None:
-    """1 for a thing liked, stayed with, come back to or answered, or opened where the stay is not seen;
-    0 for one skipped, hidden or only glanced at; None when nothing was done."""
-    if h["hide"] or h["like"] or h["skip"]:
-        return int(h["like"])
-    if _played(h) or h["back"] or h["talk"]:
-        return 1
-    if h["play"] > 0:
-        return _stay(h)[0]
-    return 1 if h["open"] else None
 
 
 def label(h: dict, until: float) -> tuple[int, float, float] | None:
@@ -452,15 +436,6 @@ def solve(data: list, prior: Callable[[str], tuple[float, float]], start: dict |
     return w, {k: newton(k)[1] for k in cols}
 
 
-def loss(data: list, w: dict, prior: Callable) -> float:
-    """The objective `solve` lowers, for checking that it does."""
-    total = sum(0.5 * prior(k)[1] * (v - prior(k)[0]) ** 2 for k, v in w.items())
-    for x, y, c, *_ in data:
-        z = sum(w.get(k, prior(k)[0]) * v for k, v in x.items())
-        total += c * (max(z, 0) + math.log1p(math.exp(-abs(z))) - y * z)
-    return total
-
-
 class _Rebuild:
     """An old event's snapshot rebuilt from the thing as the library has it now."""
 
@@ -496,7 +471,7 @@ def load(runtime: Path) -> dict:
         return empty
     hit = _models.get(path)
     if hit is None or hit[0] != stamp:
-        hit = _models[path] = (stamp, json.loads(path.read_text(encoding="utf-8")))
+        hit = _models[path] = (stamp, json.loads(read_text_waiting(path)))
         _kept[path] = [*_kept.get(path, []), hit[1]][-KEPT_FITS:]
     return hit[1]
 
@@ -619,10 +594,6 @@ class Sampler:
     def score(self, x: dict) -> tuple[float, float]:
         """The sampled score and the posterior mean's."""
         return sum(self.theta(k) * v for k, v in x.items()), sum(self.mean(k) * v for k, v in x.items())
-
-
-def score(runtime: Path, feats: dict[str, float], seed: int) -> float:
-    return Sampler(load(runtime), Priors(runtime), seed).score(feats)[0]
 
 
 def _slot(h: dict) -> str:

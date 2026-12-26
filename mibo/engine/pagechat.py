@@ -5,13 +5,15 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import secrets
 from datetime import datetime
 
 from mibo.feed import life
+from mibo.safety import crossing
 from mibo.store import db
-from mibo.text import channels, secretwords
-from mibo.text.textproc import without_end
+from mibo.text import channels, ranking, secretwords
+from mibo.text.textproc import clip, one_line, unmarked, without_end
 
 # The chat that is the character's own: what it finds arrives there. The others are plain chats.
 MAIN_CHAT = "main"
@@ -26,6 +28,20 @@ def _masked_keys(step: dict) -> tuple:
     return tuple(k for k in MASKED_STEP if k != "what") if step.get("tool") in TOKEN_STEPS else MASKED_STEP
 # A plain chat is named by the first message sent in it, cut to TITLE_FIRST; a name given may be longer.
 TITLE_FIRST, TITLE_MAX = 40, 60
+# The number of the row that keeps what is typed and not sent, for each box a chat has: the app window's and the small
+# chat's (static/welcome/compact.js), whose words are their own.
+DRAFTS = {"window": -2, "small": -3}
+# The number of the row that keeps what the turn under way did so far (`PageChat.keep_work`).
+WORK = -4
+
+
+def _each(value, masked):
+    """`value` with every text in it as `masked` gives it."""
+    if isinstance(value, dict):
+        return {key: _each(one, masked) for key, one in value.items()}
+    if isinstance(value, list):
+        return [_each(one, masked) for one in value]
+    return masked(value) if isinstance(value, str) else value
 
 
 def stored_names(message: dict) -> set:
@@ -50,6 +66,87 @@ def updated(rows) -> list[dict]:
             for r in rows or [] if isinstance(r, dict) and r.get("id")]
 
 
+# What a search of the chats lists at most, the characters of a message it shows, and what a reply's Markdown marks its
+# words with, which the list does not draw.
+FOUND_MOST, FOUND_CHARS = 50, 160
+_MARKS = re.compile(r"\*\*|`+|^#{1,6} ", re.MULTILINE)
+
+
+def messages_with(rooms: list[tuple[str, str, str, list[dict]]], words: str) -> dict:
+    """The person's own search of the chats `rooms` (id, title, when last written in, messages): {"found": the names of
+    chats and the messages that hold every one of `words`, whatever their case, the newest first, as {"chat", "title",
+    "at"} and for a message its "seq", "text" and, for theirs, "mine"; "more": whether there were more}."""
+    terms = words.casefold().split()
+    rows = []
+
+    def holds(text: str) -> bool:
+        low = text.casefold()
+        return bool(terms) and all(term in low for term in terms)
+    for ident, title, at, history in rooms:
+        if holds(title):
+            rows.append(({"chat": ident, "title": title, "at": at, "seq": 0, "text": ""}, ""))
+        rows += [({"chat": ident, "title": title, "at": m.get("at") or "", "seq": m["seq"],
+                   **({"mine": True} if m.get("role") == "user" else {})}, m["text"]) for m in history
+                 if m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str) and holds(m["text"])]
+    rows.sort(key=lambda row: (datetime.fromisoformat(row[0]["at"]).timestamp() if row[0]["at"] else 0.0, row[0]["seq"]),
+              reverse=True)
+    return {"found": [{**row, "text": ranking.excerpt(one_line(_MARKS.sub("", text)), terms, FOUND_CHARS)} if text else row
+                      for row, text in rows[:FOUND_MOST]], "more": len(rows) > FOUND_MOST}
+
+
+# [own choice] A pause this long ends a conversation in a chat that goes on for months; this many of them are listed.
+TALK_GAP_S, TALKS_MOST = 3 * 3600, 30
+# [own choice] A first message of fewer bytes ("hello", "你好") does not say what its conversation is about.
+TALK_NAME_LEAST = 9
+
+
+def _talk_name(message: dict) -> str:
+    """What a message of theirs is named by: their own words, else what they quoted of a page (browsemenu.js), else a file."""
+    text = str(message.get("text") or "")
+    own = " ".join(line for line in text.splitlines() if not line.startswith(">"))
+    return one_line(own) or one_line(unmarked(text)) or next(
+        (name for a in message.get("attachments") or [] if (name := a.get("file") or a.get("title"))), "")
+
+
+def talks(history: list[dict]) -> list[dict]:
+    """The conversations a chat holds, the newest first, as {"seq", "title", "at"} of the message of the person's that each
+    is found by: their first one that says what it is about, an answer to a question not among them. What a scheduled
+    task brings begins and ends none."""
+    found, theirs, later = [], [], None
+
+    def ended() -> None:
+        named = [(m, name) for m in theirs if not m.get("answers") and (name := _talk_name(m))]
+        if named:
+            first, name = next((one for one in named if len(one[1].encode()) >= TALK_NAME_LEAST), named[0])
+            found.append({"seq": first["seq"], "title": clip(name, TITLE_MAX), "at": first["at"]})
+        theirs.clear()
+
+    for message in reversed(history):
+        if message.get("role") not in ("user", "assistant") or message.get("task") or not message.get("at"):
+            continue
+        at = datetime.fromisoformat(message["at"]).timestamp()
+        if later is not None and later - at > TALK_GAP_S:
+            ended()
+            if len(found) == TALKS_MOST:
+                return found
+        later = at
+        if message["role"] == "user":
+            theirs.insert(0, message)
+    ended()
+    return found
+
+
+def _from(messages: list[dict], most: int, reach: int | None) -> int:
+    """Where the newest `most` of `messages` begin, no later than the one numbered `reach`: at a message of theirs or the
+    first of a day, as the page draws the character's messages between two of theirs as one."""
+    at = max(0, len(messages) - most)
+    if reach is not None:
+        at = min(at, next((n for n, m in enumerate(messages) if m["seq"] >= reach), at))
+    while at and messages[at].get("role") != "user" and str(messages[at].get("at"))[:10] == str(messages[at - 1].get("at"))[:10]:
+        at -= 1
+    return at
+
+
 def now_iso() -> str:
     return datetime.fromtimestamp(life.clock()).astimezone().isoformat(timespec="seconds")
 
@@ -69,6 +166,12 @@ class PageChat:
         self._wipe = False
         # A “Temporary chat”'s mark of a cleared context, held here as it has no rows (`summary`).
         self.mark: dict | None = None
+        self._drafts: dict[str, list[dict]] = {}
+        # What the turn under way did so far (`keep_work`), None for nothing, and its texts already masked.
+        self.work: dict | None = None
+        self._masked_once: dict[tuple, str] = {}
+        # Whether the app closed while a question here waited for their answer.
+        self.asking = False
         # The secrets said in this chat since the page started, masked wherever a reply repeats them.
         self._secrets: dict = {}
         self.history = [json.loads(body) for body in self._stored.values()]
@@ -81,12 +184,13 @@ class PageChat:
                 message["failed"] = "interrupted"
             # A question its process left waiting waits no more.
             if (message.get("ask") or {}).get("state") in ("waiting", "left"):
+                self.asking = self.asking or message["ask"]["state"] == "waiting"
                 message["ask"]["state"] = "unanswered"
 
     def launch(self, assignment: str) -> None:
         """An approved assignment still waiting for its turn, "" once it has it: kept apart from the chat, which holds
         nothing of it yet, for the next start should the app close first (`tell_launch`)."""
-        said = {"role": "user", "text": assignment, "at": now_iso()}
+        said = {"role": "user", "text": assignment, "assigned": True, "at": now_iso()}
         self._mask([said])
         with self.store.write() as conn:
             conn.execute("DELETE FROM page_messages WHERE chat = ? AND kind = 'launch'", (self.id,))
@@ -102,6 +206,90 @@ class PageChat:
             with self.store.write():
                 self.save()
                 self.launch("")
+
+    def keep_work(self, work: dict | None) -> None:
+        """What the turn under way did so far (workspace.keep_work), None once its reply is in the chat: kept apart from the
+        chat's messages for a turn that comes to no reply, the app's own end among them."""
+        if work is None:
+            if self.work is not None:
+                self.work = None
+                self._masked_once.clear()
+                with self.store.write() as conn:
+                    conn.execute("DELETE FROM page_messages WHERE chat = ? AND seq = ?", (self.id, WORK))
+            return
+
+        def masked(text: str) -> str:
+            # Looked through once: the whole of it is written again at every step.
+            key = (len(self._secrets), text)
+            if key not in self._masked_once:
+                self._masked_once[key] = self.masked(text)
+            return self._masked_once[key]
+        self._mask([work["entry"]], masked)
+        self.work = {**work, "step": _each(work["step"], masked), "told": _each(work["told"], masked)}
+        if self.private:
+            return
+        with self.store.write() as conn:
+            conn.execute("INSERT OR REPLACE INTO page_messages(chat, seq, kind, body) VALUES (?, ?, 'work', ?)",
+                         (self.id, WORK, json.dumps(self.work, ensure_ascii=False)))
+        if work["step"]:
+            # An act is about to run: known of after a power cut too.
+            self.store.settle()
+
+    def keep_waiting(self, row: int | None, said: dict | None) -> int | None:
+        """A message of theirs `said` still waiting for its turn, None once it has it or goes: kept apart from the chat, which
+        holds nothing of it yet, for the next start should the app end first (`tell_waiting`). The number of its row."""
+        if self.private:
+            return None
+        with self.store.write() as conn:
+            if said is None:
+                conn.execute("DELETE FROM page_messages WHERE chat = ? AND seq = ?", (self.id, row))
+                return None
+            if row is None:
+                ((least,),) = conn.execute("SELECT min(seq) FROM page_messages WHERE chat = ?", (self.id,)).fetchall()
+                row = min(least or 0, WORK) - 1
+            kept = copy.deepcopy({"role": "user", "at": now_iso(), **said})
+            self._mask([kept])
+            conn.execute("INSERT OR REPLACE INTO page_messages(chat, seq, kind, body) VALUES (?, ?, 'waiting', ?)",
+                         (self.id, row, json.dumps(kept, ensure_ascii=False)))
+        return row
+
+    def tell_waiting(self, said: list[dict]) -> None:
+        """The messages the app closed on before their turn: shown as not answered, to send again."""
+        self.titled(said[0]["text"], said[0].get("attachments") or [])
+        self.append([{**message, "failed": "interrupted"} for message in said])
+        with self.store.write() as conn:
+            self.save()
+            conn.execute("DELETE FROM page_messages WHERE chat = ? AND kind = 'waiting'", (self.id,))
+
+    def titled(self, text: str, records: list[dict]) -> None:
+        """A plain chat is named after the first message sent in it."""
+        if self.id != MAIN_CHAT and not self.title:
+            self.title = (" ".join(text.split())
+                          or next((r["file"] for r in records if r["kind"] == "file"), ""))[:TITLE_FIRST]
+
+    def keep_draft(self, box: str, said: list[dict]) -> None:
+        """What is typed and not sent in the chat's `box` (DRAFTS) and what waits there behind a reply, each as a message: kept
+        as the chat's messages are; a “Temporary chat”'s for as long as the app runs."""
+        if self.private:
+            self._drafts[box] = said
+            return
+        kept = []
+        for m in said:
+            # Not the chat's own secrets (_mask): half a password, as it is typed, would hide the start of the whole one alone.
+            values = {**self._secrets, **secretwords.secret_values(m["text"])}
+            kept.append({**m, **crossing.rewritten(m, lambda text, values=values: secretwords.mask(text, values)[0])})
+        with self.store.write() as conn:
+            conn.execute("DELETE FROM page_messages WHERE chat = ? AND seq = ?", (self.id, DRAFTS[box]))
+            if kept:
+                conn.execute("INSERT INTO page_messages(chat, seq, kind, body) VALUES (?, ?, 'draft', ?)",
+                             (self.id, DRAFTS[box], json.dumps(kept, ensure_ascii=False)))
+
+    def draft(self, box: str) -> list[dict]:
+        if self.private:
+            return self._drafts.get(box, [])
+        rows = self.store.read("SELECT body FROM page_messages WHERE chat = ? AND seq = ? AND kind = 'draft'",
+                               (self.id, DRAFTS[box]))
+        return json.loads(rows[0][0]) if rows else []
 
     def cut_off(self) -> bool:
         """Whether the app closed on the newest message of theirs."""
@@ -120,12 +308,16 @@ class PageChat:
         self.history = self.history + entries
         return entries
 
-    def view(self, after: int | None = None) -> dict:
-        """The chat as the page shows it; with `after`, only what came since that number.
+    def view(self, after: int | None = None, before: int | None = None, most: int | None = None,
+             reach: int | None = None) -> dict:
+        """The chat as the page shows it; with `after`, only what came since that number, with `before`, only what came
+        before it. `most`: the newest of them, about that many (`_from`), "more" when older ones are left.
         `chat` changes when a new chat starts, so the page knows to start over."""
-        messages = [dict(m) for m in self.history if after is None or m["seq"] > after]
+        shown = [m for m in self.history if (after is None or m["seq"] > after) and (before is None or m["seq"] < before)]
+        start = 0 if most is None else _from(shown, most, reach)
         summary = self.summary()
-        return {"messages": messages, "chat": self.tag(), "last": self.seq,
+        return {"messages": [dict(m) for m in shown[start:]], "chat": self.tag(), "last": self.seq,
+                **({"more": True} if start else {}),
                 **({"private": True} if self.private else {}), **({"summary": summary} if summary else {})}
 
     def summary(self) -> dict | None:
@@ -162,19 +354,17 @@ class PageChat:
         """`text` still being written as the page may show it now: without an end that may become a secret of theirs."""
         return self.masked(without_end(text, self._secrets).rstrip())
 
-    def _mask(self, messages: list[dict]) -> None:
+    def _mask(self, messages: list[dict], masked=None) -> None:
         """No ID or card number, password or code is kept in the page's copy (secretwords.mask): not in a line, its
         steps, its reasoning or the chat's title, nor where a reply repeats a password of theirs without its word."""
-        def masked(text: str) -> str:
-            return secretwords.mask(text, self._secrets)[0]
-
+        masked = masked or self.masked
         for m in messages:
             if m.get("role") == "user" and isinstance(m.get("text"), str):
                 self._secrets.update(secretwords.secret_values(m["text"]))
         self.title = masked(self.title)
         for m in messages:
             if isinstance(m.get("text"), str):
-                m["text"] = masked(m["text"])
+                m.update(crossing.rewritten(m, masked))
             for step in m.get("trace") or []:
                 step.update((key, masked(step[key])) for key in _masked_keys(step) if isinstance(step.get(key), str))
                 if isinstance(step.get("program"), list):
@@ -224,7 +414,8 @@ class PageChat:
         return set().union(*map(stored_names, self.history))
 
     def listed(self) -> dict:
-        return {"id": self.id, "title": self.title, "at": self.at, **({"private": True} if self.private else {})}
+        return {"id": self.id, "title": self.title, "at": self.at, **({"private": True} if self.private else {}),
+                **({"agent": True} if channels.agent_of(self.conversation) else {})}
 
     def shared(self) -> list[dict]:
         """The messages that brought something the character found, oldest first."""

@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from mibo.feed.sources.base import PER_SOURCE, Source, read_feed
+from mibo.feed.sources.base import PER_SOURCE, READER, Source, read_feed
 from mibo.web.feeds import Find, find
 
 # Query parameters that only tell the publisher where a click came from (utm_ on Habr and
@@ -45,7 +45,7 @@ def _wiki_mostread(wiki: str):
     async def fetch(http: httpx.AsyncClient) -> list[Find]:
         day = datetime.now(timezone.utc).strftime("%Y/%m/%d")
         answer = await http.get(f"https://{wiki}.wikipedia.org/api/rest_v1/feed/featured/{day}",
-                                headers={"Accept-Language": wiki})
+                                headers={"Accept-Language": wiki, **READER})
         answer.raise_for_status()
         return [find(page["content_urls"]["desktop"]["page"], page.get("displaytitle") or page["normalizedtitle"],
                      site="Wikipedia", text=page.get("extract", ""),

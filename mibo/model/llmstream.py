@@ -4,17 +4,22 @@ reasoning and the words as they come; the chunks are joined into the body an uns
 repeats (a role, a call's id), which some services send in each chunk."""
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 
 import httpx2
 
 from mibo.model import abilities
-from mibo.model.answer import THINK_CLOSE, THINK_OPEN
+from mibo.model.answer import THINK_OPEN, divided
 
 # What a request asks beside its own fields: `include_usage` has the last chunk carry the usage, which a stream
 # otherwise leaves out (developers.openai.com chat reference, `stream_options`).
 ASK = {"stream": True, "stream_options": {"include_usage": True}}
+# The seconds a stream may go without a piece of the answer while its connection is kept open by comments: DeepSeek closes
+# one whose request has waited ten minutes for its turn (api-docs.deepseek.com/zh-cn/quick_start/rate_limit); a relay
+# before a service that hangs may keep it open for good.
+QUEUED_S = 600.0
 # The message's fields that come in pieces, each appended in order.
 _PIECES = ("content", "reasoning_content", "reasoning", "refusal", "encrypted_content")
 # The fields of one of OpenRouter's `reasoning_details` that come in pieces.
@@ -24,13 +29,16 @@ _DETAIL_PIECES = ("text", "summary", "data")
 def so_far(message: dict) -> tuple[str, str, bool]:
     """The reasoning an answer holds so far, its words, and whether the model has moved on to its words or its calls.
     Words beside a call are not the reply's: none, once it has made one. A model that writes its reasoning into its
-    answer (answer.strip_think) is reasoning until the block closes."""
+    answer (answer.divided) is reasoning until the block closes; one that does not write the tag that opens it is known by
+    the one that closes it, and what was taken for its words goes."""
     content, calls = message.get("content"), message.get("tool_calls")
     if isinstance(content, str) and not message.get("reasoning_content") and not message.get("reasoning"):
+        reasoned, rest = divided(content)
+        if rest != content:
+            return reasoned.strip(), "" if calls else rest, True
         written = content.lstrip()
         if written.startswith(THINK_OPEN):
-            inner, closed, rest = written[len(THINK_OPEN):].partition(THINK_CLOSE)
-            return inner.strip(), "" if calls else rest, bool(closed or calls)
+            return written[len(THINK_OPEN):].strip(), "", bool(calls)
         if THINK_OPEN.startswith(written):
             content = ""
     words = content if isinstance(content, str) else "".join(
@@ -43,6 +51,11 @@ def _parts(content) -> list:
     if isinstance(content, list):
         return content
     return [{"type": "text", "text": content}] if content else []
+
+
+def _ended(body: dict) -> bool:
+    """Whether the service said the answer is over: a finish reason, or the usage a stream closes with."""
+    return bool(body.get("usage")) or any(choice["finish_reason"] or choice.get("error") for choice in body["choices"])
 
 
 def _add_call(calls: list, piece: dict) -> None:
@@ -153,31 +166,44 @@ def answered_whole(raw: bytes) -> dict:
         return _whole(body)
 
 
-async def completion(completions, args: dict, timeout: float, hear: Callable[[str, str, bool], None]) -> dict:
+async def completion(completions, args: dict, timeout: float, hear: Callable[[str, str, bool], None], *,
+                     silent: float = 0.0, says_end: Callable[[bool], bool] = bool) -> dict:
     """The chat completion of `args` (`ASK` among them) read as it comes, `hear` told what `so_far` makes of it
     after each piece. A service that answers whole all the same is read as it is. A failure part way is raised as the same
     failure of a call without a stream is: the SDK's own connection and timeout errors, and an error the service sent
-    in the stream as the body that carries it (llm.ProviderError)."""
+    in the stream as the body that carries it (llm.ProviderError). `timeout` is for the answer to begin, and between two
+    pieces of it, where `silent` may give longer. `says_end`: told whether the service said the answer is over, whether
+    it is taken as whole."""
     import openai  # noqa: PLC0415 heavy
 
     stream = await completions.create(**args, timeout=timeout)
+    asked = stream.response.request
     try:
         if "text/event-stream" not in stream.response.headers.get("content-type", ""):
             return answered_whole(await stream.response.aread())
+        # httpx reads the time between two pieces from the request, as the body is read.
+        asked.extensions["timeout"]["read"] = max(timeout, silent)
         body: dict = {"object": "chat.completion", "choices": []}
+        pieces = aiter(stream)
         try:
-            async for chunk in stream:
+            while True:
+                try:
+                    chunk = await asyncio.wait_for(anext(pieces), QUEUED_S)
+                except StopAsyncIteration:
+                    break
                 _join(body, chunk.to_dict())
                 if body["choices"]:
                     hear(*so_far(body["choices"][0]["message"]))
-        except httpx2.TimeoutException as e:
-            raise openai.APITimeoutError(request=stream.response.request) from e
+        except (httpx2.TimeoutException, asyncio.TimeoutError) as e:
+            raise openai.APITimeoutError(request=asked) from e
         except httpx2.TransportError as e:
-            raise openai.APIConnectionError(request=stream.response.request) from e
+            raise openai.APIConnectionError(request=asked) from e
         except openai.APIError as e:
             if isinstance(e, openai.APIConnectionError) or not isinstance(e.body, dict):
                 raise
             return {"error": e.body}
+        if body["choices"] and not says_end(_ended(body)):
+            raise openai.APIConnectionError(message="the stream ended before the answer did", request=asked)
         return _whole(body)
     finally:
         await stream.close()

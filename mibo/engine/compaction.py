@@ -9,6 +9,7 @@ from datetime import datetime, tzinfo
 from pathlib import Path
 
 from mibo.engine.prompt import history_messages
+from mibo.feed import suggest
 from mibo.model import context, dialects
 from mibo.model.answer import answer_text
 from mibo.model.llm import ModelClient, ProviderError, purpose
@@ -92,7 +93,11 @@ def page_turns(runtime, conversation: str) -> list[dict]:
     turns: list[dict] = []
     for (body,) in db.at(runtime).read(f"SELECT body FROM page_messages WHERE kind = 'message' AND chat IN "
                                        f"({_OF_CHAT}) ORDER BY seq", (conversation,)):
-        one = _message_turn(json.loads(body), after)
+        message = json.loads(body)
+        if message.get("pending"):
+            # The message being answered: what follows is of its turn.
+            break
+        one = _message_turn(message, after)
         if one is None:
             continue
         role, text, at = one
@@ -168,7 +173,8 @@ class Compaction:
             return None
         choice = body["choices"][0]
         message = choice.get("message") or {}
-        text = checked(answer_text(message))
+        # The chat's system prompt asks for a next message after an answer, which this is not (feed/suggest.py).
+        text = checked(suggest.parted(answer_text(message)).words)
         if choice.get("finish_reason") == "length" or message.get("tool_calls") or not text \
                 or context.text_tokens(text) >= context.rows_tokens(span):
             logger.warning("[Agent] the chat's checkpoint was not kept (%s)", choice.get("finish_reason"))

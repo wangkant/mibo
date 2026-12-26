@@ -23,13 +23,15 @@ from mibo.model.answer import first_object
 from mibo.safety import review
 from mibo.safety.crossing import fence
 from mibo.skills import store
+from mibo.store.appfiles import read_json
 from mibo.store.storage import atomic_write_text
+from mibo.text.chatlangs import CODES
 from mibo.text.textproc import strip_json_fences
 from mibo.web import ingestion, reach
 
 logger = logging.getLogger("mibo.skills")
 
-# Where the app refreshes the catalog from: the present repository, which is to be renamed.
+# Where the app refreshes the catalog from.
 CATALOG_URL = "https://raw.githubusercontent.com/wangkant/mibo/main/data/market/skills.json"
 REFRESH_S = 24 * 3600
 MAX_CATALOG = 16 * 1024 * 1024
@@ -43,11 +45,12 @@ OPEN = frozenset({"MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", 
                   "LGPL-2.1", "LGPL-3.0", "MPL-2.0"})
 FITS = ("ready", "partial", "no")
 # Public git hosts an entry may point at, with where a file at a commit can be read: the host's own raw address
-# first, then for GitHub the public mirrors that serve the same bytes (jsDelivr's two networks, ghfast.top).
+# first, then for GitHub the public mirrors that serve the same bytes (jsDelivr's three networks, ghfast.top).
 HOSTS = {
     "github.com": lambda repo, sha, path: [f"https://raw.githubusercontent.com/{repo}/{sha}/{path}",
                                            f"https://cdn.jsdelivr.net/gh/{repo}@{sha}/{path}",
                                            f"https://fastly.jsdelivr.net/gh/{repo}@{sha}/{path}",
+                                           f"https://gcore.jsdelivr.net/gh/{repo}@{sha}/{path}",
                                            f"https://ghfast.top/https://raw.githubusercontent.com/{repo}/{sha}/{path}"],
     "gitlab.com": lambda repo, sha, path: [f"https://gitlab.com/{repo}/-/raw/{sha}/{path}"],
     "codeberg.org": lambda repo, sha, path: [f"https://codeberg.org/{repo}/raw/commit/{sha}/{path}"],
@@ -315,9 +318,10 @@ def _text(value, limit: int) -> str:
     return " ".join(str(value).split())[:limit] if isinstance(value, (str, int, float)) else ""
 
 
-def _pair(value, limit: int) -> dict:
+def _words(value, limit: int) -> dict:
+    """An entry's words by the interface's languages: Chinese and English always there, "" when it has none."""
     value = value if isinstance(value, dict) else {}
-    return {"zh": _text(value.get("zh", ""), limit), "en": _text(value.get("en", ""), limit)}
+    return {"zh": "", "en": "", **{code: _text(value[code], limit) for code in CODES if value.get(code)}}
 
 
 def _count(value) -> int | None:
@@ -382,7 +386,7 @@ def entry(raw) -> dict | None:
     sub = raw.get("sub") if raw.get("sub") in places.get(category, ()) else ""
     spdx = _text(licence.get("spdx", ""), 60) or "NONE"
     return {
-        "id": ident, "name": name, "title": _pair(raw.get("title"), 60), "about": _pair(raw.get("about"), 300),
+        "id": ident, "name": name, "title": _words(raw.get("title"), 60), "about": _words(raw.get("about"), 300),
         "publisher": _text(raw.get("publisher", ""), 80) or where["repo"].split("/")[0],
         "source": where,
         "licence": {"spdx": spdx, "url": _https(licence.get("url")),
@@ -420,7 +424,7 @@ def package(raw, free: dict[str, dict]) -> dict | None:
                and (free[s]["source"]["repo"], free[s]["source"]["commit"]) == (where["repo"], where["commit"])]
     if len(members) < 2:
         return None
-    return {"id": ident, "name": name, "title": _pair(raw.get("title"), 60), "about": _pair(raw.get("about"), 300),
+    return {"id": ident, "name": name, "title": _words(raw.get("title"), 60), "about": _words(raw.get("about"), 300),
             "publisher": _text(raw.get("publisher", ""), 80) or where["repo"].split("/")[0], "source": where,
             "skills": members, "held": max(_count(raw.get("held")) or 0, len(members))}
 
@@ -428,12 +432,14 @@ def package(raw, free: dict[str, dict]) -> dict | None:
 def _catalog(data) -> dict | None:
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("skills"), list):
         return None
-    entries, seen = [], set()
-    for raw in data["skills"][:5000]:
-        one = entry(raw)
-        if one and one["id"] not in seen:
-            seen.add(one["id"])
-            entries.append(one)
+    entries, kept, seen = [], [], set()
+    # `kept` holds skills no longer offered, for a person who has one: it is still named, checked and updated.
+    for into, rows in ((entries, data["skills"]), (kept, data.get("kept"))):
+        for raw in (rows if isinstance(rows, list) else [])[:5000]:
+            one = entry(raw)
+            if one and one["id"] not in seen:
+                seen.add(one["id"])
+                into.append(one)
     # A catalog from before packages has none; a skill two packages claim stays with the first.
     free, packages = {e["id"]: e for e in entries}, []
     for raw in (data.get("packages") if isinstance(data.get("packages"), list) else [])[:1000]:
@@ -447,7 +453,7 @@ def _catalog(data) -> dict | None:
                 "note": _text(s.get("note", ""), 300)}
                for s in (data.get("sources") if isinstance(data.get("sources"), list) else []) if isinstance(s, dict)]
     return {"version": VERSION, "built_at": _text(data.get("built_at", ""), 40), "sources": sources[:200],
-            "skills": entries, "packages": packages}
+            "skills": entries, "packages": packages, "kept": kept}
 
 
 def snapshot_path() -> Path:
@@ -484,15 +490,11 @@ def catalog(home: Path) -> tuple[dict, str]:
         return live, "live"
     if shipped:
         return shipped, "snapshot"
-    return {"version": VERSION, "built_at": "", "sources": [], "skills": [], "packages": []}, "none"
+    return {"version": VERSION, "built_at": "", "sources": [], "skills": [], "packages": [], "kept": []}, "none"
 
 
 def _refresh_state(home: Path) -> dict:
-    try:
-        data = json.loads((_cache_path(home).parent / "refresh.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json(_cache_path(home).parent / "refresh.json")
 
 
 async def refresh(home: Path, force: bool = False) -> bool:
@@ -521,8 +523,14 @@ async def refresh(home: Path, force: bool = False) -> bool:
     return ok
 
 
+def _reachable(home: Path) -> list[dict]:
+    """The entries offered, then the kept ones this person has installed."""
+    data, have = catalog(home)[0], installed(home)
+    return [*data["skills"], *(e for e in data["kept"] if e["id"] in have)]
+
+
 def by_id(home: Path, ident: str) -> dict | None:
-    return next((e for e in catalog(home)[0]["skills"] if e["id"] == ident), None)
+    return next((e for e in _reachable(home) if e["id"] == ident), None)
 
 
 # ------------------------------------------------------------------ installed
@@ -556,7 +564,7 @@ def view(home: Path) -> dict:
     state = _refresh_state(home)
     within = {ident: pack["id"] for pack in data["packages"] for ident in pack["skills"]}
     skills = []
-    for one in data["skills"]:
+    for one in _reachable(home):
         mine = have.get(one["id"])
         skills.append({**{k: v for k, v in one.items() if k != "files"}, "installed": bool(mine),
                        "folder": mine["folder"] if mine else "", "installed_commit": mine["commit"] if mine else "",
@@ -613,13 +621,15 @@ def _sources(src: dict, path: str) -> list[str]:
     return HOSTS[src["host"]](src["repo"], src["commit"], quote(f"{src['path']}/{path}" if src["path"] else path))
 
 
-async def _checked(home: Path, src: dict, path: str, sha: str, limit: int, timeout: float) -> bytes:
+async def _checked(home: Path, src: dict, path: str, sha: str, limit: int, timeout: float, failed: set[str]) -> bytes:
     """One file of the entry's folder from the first host that answers and serves the bytes its sha256 names;
-    ValueError when none does."""
+    ValueError when none does. `failed` holds the hosts that served nothing for the folder's other files: asked last."""
     wrong = False
-    for url in await reach.order(reach.runtime_of(home), _sources(src, path)):
+    urls = await reach.order(reach.runtime_of(home), _sources(src, path))
+    for url in sorted(urls, key=lambda one: urlsplit(one).hostname in failed):
         got = await _get(url, limit, timeout)
         if got is None:
+            failed.add(urlsplit(url).hostname)
             continue
         if hashlib.sha256(got.content).hexdigest() == sha:
             return got.content
@@ -630,11 +640,11 @@ async def _checked(home: Path, src: dict, path: str, sha: str, limit: int, timeo
 async def fetch(home: Path, one: dict) -> dict[str, bytes]:
     """The entry's folder at its commit, file by file, each checked against the entry; ValueError when one cannot be
     fetched or does not match."""
-    src, gate = one["source"], asyncio.Semaphore(4)
+    src, gate, failed = one["source"], asyncio.Semaphore(4), set()
 
     async def take(path: str, sha: str) -> tuple[str, bytes]:
         async with gate:
-            return path, await _checked(home, src, path, sha, store.MAX_MEMBER, 60)
+            return path, await _checked(home, src, path, sha, store.MAX_MEMBER, 60, failed)
 
     files = dict(await asyncio.gather(*(take(p, h) for p, h in one["files"].items())))
     if store.SKILL_FILE not in files:
@@ -725,7 +735,7 @@ async def preview(home: Path, one: dict) -> str | None:
     if key in _seen:
         return _seen[key][1]
     try:
-        got = await _checked(home, one["source"], store.SKILL_FILE, one["files"][store.SKILL_FILE], MAX_PREVIEW, 30)
+        got = await _checked(home, one["source"], store.SKILL_FILE, one["files"][store.SKILL_FILE], MAX_PREVIEW, 30, set())
     except ValueError:
         return None
     text = got.decode("utf-8", "replace")
@@ -758,26 +768,6 @@ async def changed(home: Path, one: dict) -> bool | None:
     moved = sha != src["commit"] and bool(one["updated"]) and date[:len(one["updated"])] > one["updated"]
     _seen[key] = (time.time(), moved)
     return moved
-
-
-async def mark(home: Path, owner: str) -> bytes | None:
-    """A GitHub publisher's own picture, kept on disk once fetched."""
-    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", owner):
-        return None
-    place = _cache_path(home).parent / "marks" / f"{owner.lower()}.png"
-    try:
-        return place.read_bytes()
-    except OSError:
-        pass
-    # The page keeps a plain icon until a picture arrives, so a network without GitHub only keeps the icon.
-    if not await reach.answers(reach.runtime_of(home), "github.com"):
-        return None
-    result = await _get(f"https://github.com/{owner}.png?size=96", 512 * 1024, 20)
-    if result is None or not result.content.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"RIFF")):
-        return None
-    place.parent.mkdir(parents=True, exist_ok=True)
-    place.write_bytes(result.content)
-    return result.content
 
 
 # ---------------------------------------------------------- other hosts' skills
@@ -816,26 +806,32 @@ def other_hosts() -> list[dict]:
     return found
 
 
-def import_folders(home: Path, paths: list[str], ask: ASK) -> list[str]:
+def import_folders(home: Path, paths: list[str], ask: ASK) -> tuple[list[str], dict[str, str]]:
     """Copies the chosen ones of other_hosts() in through the store's add path, their text read by the reviewer
-    `ask`; the originals are left as they are."""
+    `ask`; the originals are left as they are. (the folders added, {name: the code of why one was not}): one that does
+    not pass keeps none of the others out."""
     listed = {row["path"]: row for row in other_hosts() if not row["problems"]}
-    added = []
+    added, failed = [], {}
     for path in paths:
-        row = listed.get(path)
-        if row is None:
-            raise ValueError("skill_gone")
-        folder = Path(path)
-        files: dict[str, bytes] = {}
-        size = 0
-        for item in sorted(folder.rglob("*")):
-            rel = item.relative_to(folder)
-            if any(p.startswith(".") for p in rel.parts) or item.is_symlink() or not item.is_file():
-                continue
-            size += item.stat().st_size
-            if len(files) >= store.MAX_MEMBERS or size > store.MAX_UNPACKED:
-                raise ValueError("skill_too_large")
-            files[rel.as_posix()] = item.read_bytes()
-        added += store.install_zip(home, zip_of(folder.name, files), "import", f"{row['host']}: {folder}"[:300],
-                                   ask=ask)
-    return added
+        try:
+            added += _import(home, path, listed.get(path), ask)
+        except ValueError as why:
+            failed[Path(path).name] = str(why)
+    return added, failed
+
+
+def _import(home: Path, path: str, row: dict | None, ask: ASK) -> list[str]:
+    if row is None:
+        raise ValueError("skill_gone")
+    folder = Path(path)
+    files: dict[str, bytes] = {}
+    size = 0
+    for item in sorted(folder.rglob("*")):
+        rel = item.relative_to(folder)
+        if any(p.startswith(".") for p in rel.parts) or item.is_symlink() or not item.is_file():
+            continue
+        size += item.stat().st_size
+        if len(files) >= store.MAX_MEMBERS or size > store.MAX_UNPACKED:
+            raise ValueError("skill_too_large")
+        files[rel.as_posix()] = item.read_bytes()
+    return store.install_zip(home, zip_of(folder.name, files), "import", f"{row['host']}: {folder}"[:300], ask=ask)

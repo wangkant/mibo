@@ -10,8 +10,18 @@ import io
 from docx import Document
 from lxml import etree
 
-from mibo.shell.office.preview_deck import auto_number
-from mibo.shell.office.preview_kit import NS, PRESET, Pictures, css, modified, theme_colors, theme_fonts
+from mibo.shell.office import preview_chart
+from mibo.shell.office.preview_kit import (
+    NS,
+    PRESET,
+    Pictures,
+    auto_number,
+    bare,
+    css,
+    modified,
+    theme_colors,
+    theme_fonts,
+)
 
 W_ = "{" + NS["w"] + "}"
 R_ = "{" + NS["r"] + "}"
@@ -67,6 +77,7 @@ class _Doc:
         self.counters: dict[str, list[int]] = {}
         self.started: set[str] = set()
         self.pictures = Pictures()
+        self.sections: list = []
 
     def chain(self, style_id: str | None, kind: str = "paragraph") -> list:
         """A style and the styles it is based on, nearest first."""
@@ -266,9 +277,16 @@ def _paragraph(doc: _Doc, p, header: bool = False) -> list:
             block["lh"] = round(value / 240, 3)
         else:
             block["lp"] = _twips(value)
+    stops = sorted((_twips(tab.get(_w("pos"), 0)), {"end": "right"}.get(kind, kind), tab.get(_w("leader"), "none") != "none")
+                   for e in pPrs if e is not None for tab in e.iterfind("w:tabs/w:tab", NS)
+                   if (kind := tab.get(_w("val"), "left")) in ("left", "start", "center", "right", "end", "decimal"))
+    if stops:
+        block["tabs"] = [[at, kind if kind in ("center", "right") else "left", int(dots)] for at, kind, dots in stops]
     shade = child("shd")
     if shade is not None and len(shade.get(_w("fill"), "auto")) == 6:
         block["bg"] = css(shade.get(_w("fill")))
+    if _on(child("keepNext")):
+        block["kn"] = 1
     borders = child("pBdr")
     if borders is not None:
         edges = {}
@@ -329,14 +347,21 @@ def _paragraph(doc: _Doc, p, header: bool = False) -> list:
                 blip = child_el.find(".//a:blip", NS)
                 extent = child_el.find(".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
                                        "extent")
-                if blip is None or extent is None:
+                if extent is None:
+                    continue
+                w, h = (round(int(extent.get(side, 0)) / 12700, 1) for side in ("cx", "cy"))
+                chart = child_el.find(".//c:chart", NS)
+                if chart is not None and chart.get(R_ + "id") in doc.part.related_parts:
+                    drawn = preview_chart.read(doc.part.related_parts[chart.get(R_ + "id")].blob, doc.scheme)
+                    if drawn:
+                        runs.append({"chart": preview_chart.ticked(drawn), "w": w, "h": h})
+                if blip is None:
                     continue
                 try:
                     data = doc.part.related_parts[blip.get(R_ + "embed")].blob
                 except KeyError:
                     continue
-                runs.append({"img": doc.pictures.url(data), "w": round(int(extent.get("cx", 0)) / 12700, 1),
-                             "h": round(int(extent.get("cy", 0)) / 12700, 1)})
+                runs.append({"img": doc.pictures.url(data), "w": w, "h": h})
 
     def walk(parent, extra=()):
         for child_el in parent:
@@ -369,9 +394,16 @@ def _paragraph(doc: _Doc, p, header: bool = False) -> list:
         else:
             part.append(run)
     out.append({**block, "runs": part, "s": size})
-    if pPr is not None and pPr.find("w:sectPr", NS) is not None and not header:
-        out.append({"break": 1})
+    section = pPr.find("w:sectPr", NS) if pPr is not None else None
+    if section is not None and not header:
+        doc.sections.append(section)
+        out.append({"break": 1, "section": len(doc.sections)})
     return out
+
+
+def _continuous(section) -> bool:
+    kind = section.find("w:type", NS) if section is not None else None
+    return kind is not None and kind.get(_w("val")) == "continuous"
 
 
 def _table(doc: _Doc, tbl) -> dict:
@@ -388,6 +420,12 @@ def _table(doc: _Doc, tbl) -> dict:
         if edge is not None:
             border = doc.color(edge, "color") or "#000000"
     columns = [_twips(c.get(_w("w"), 0)) for c in tbl.iterfind("w:tblGrid/w:gridCol", NS)]
+    # Word goes by the cells' own widths, which a program that wrote the grid first need not have brought into it.
+    for tr in tbl.iterfind("w:tr", NS):
+        own = [tc.find("w:tcPr/w:tcW", NS) for tc in tr.iterfind("w:tc", NS)]
+        if len(own) == len(columns) and all(one is not None and one.get(_w("type")) == "dxa" for one in own):
+            columns = [_twips(one.get(_w("w"), 0)) for one in own]
+            break
     rows: list = []
     origins: dict[int, dict] = {}
     for tr in tbl.iterfind("w:tr", NS):
@@ -416,6 +454,12 @@ def _table(doc: _Doc, tbl) -> dict:
                 shade = tcPr.find("w:shd", NS)
                 if shade is not None and len(shade.get(_w("fill"), "auto")) == 6:
                     cell["bg"] = css(shade.get(_w("fill")))
+                edges = {name: ({"c": doc.color(edge, "color") or "#000000", "w": round(int(edge.get(_w("sz"), 4)) / 8, 2)}
+                                if edge.get(_w("val"), "nil") not in ("nil", "none") else None)
+                         for side, name in (("top", "Top"), ("bottom", "Bottom"), ("left", "Left"), ("start", "Left"), ("right", "Right"), ("end", "Right"))
+                         for edge in [tcPr.find(f"w:tcBorders/w:{side}", NS)] if edge is not None}
+                if edges:
+                    cell["bd"] = edges
                 valign = tcPr.find("w:vAlign", NS)
                 if valign is not None:
                     cell["va"] = valign.get(_w("val"), "top")
@@ -456,36 +500,44 @@ def _page(sectPr) -> dict:
     return {"w": w, "h": h, "m": list(margins)}
 
 
+def _bands(doc: _Doc, section, before: dict) -> dict:
+    """A section's own headers and footers, {"header", "footer", "first": the two of its first page}; one it names none of is
+    the section's `before` it."""
+    title_page = section is not None and _on(section.find("w:titlePg", NS)) is True
+    out: dict = {"default": dict(before.get("default", {})), "first": dict(before.get("first", {}))}
+    for kind in ("header", "footer"):
+        for ref in section.iterfind(f"w:{kind}Reference", NS) if section is not None else ():
+            which, part = ref.get(_w("type"), "default"), doc.part.related_parts.get(ref.get(R_ + "id"))
+            if which not in out or part is None:
+                continue
+            found: list = []
+            band = etree.fromstring(part.blob)
+            bare(band)
+            _blocks(doc, band, found, header=True)
+            out[which][kind] = found if any(b.get("runs") for b in found) else []
+    return {**out, "shown": {**out["default"], **({"first": out["first"]} if title_page else {})}}
+
+
 def document(data: bytes) -> dict:
-    """{"page": {"w", "h", "m"}, "blocks", "header", "footer", "cut"}: the page in points (margins top, right,
-    bottom, left), the body's paragraphs ({"runs", ...}), tables ({"table"}) and page breaks ({"break"}), and the
-    first section's own header and footer."""
+    """{"page": {"w", "h", "m"}, "blocks", "sections", "cut"}: the page in points (margins top, right, bottom, left), the
+    body's paragraphs ({"runs", ...}), tables ({"table"}) and page breaks ({"break"}, with the number of the "section" that
+    begins there), and each section's headers and footers (`_bands`), with margins "m" of its own."""
     source = Document(io.BytesIO(data))
+    bare(source.element, source.part.styles.element)
     doc = _Doc(source)
     body = source.element.body
     blocks: list = []
     _blocks(doc, body, blocks)
-    sectPr = body.find("w:sectPr", NS)
-    out = {"page": _page(sectPr), "blocks": blocks[:BLOCKS_MOST]}
+    last = body.find("w:sectPr", NS)
+    sections = [*doc.sections, last]
+    # Where the next section goes on on the same page, there is no break.
+    blocks = [block for block in blocks if not (block.get("section") and _continuous(sections[block["section"]]))]
+    out = {"page": _page(last), "blocks": blocks[:BLOCKS_MOST], "sections": []}
     if len(blocks) >= BLOCKS_MOST:
         out["cut"] = True
-    # A first page of its own (Word's "Different First Page", w:titlePg): its own header and footer, none when it
-    # names none, as on a cover.
-    title_page = sectPr is not None and _on(sectPr.find("w:titlePg", NS)) is True
-    if title_page:
-        out["first"] = {}
-    for kind in ("header", "footer"):
-        for which in ("default", "first") if title_page else ("default",):
-            ref = next((r for r in (sectPr.iterfind(f"w:{kind}Reference", NS) if sectPr is not None else [])
-                        if r.get(_w("type"), "default") == which), None)
-            if ref is None:
-                continue
-            try:
-                part = doc.part.related_parts[ref.get(R_ + "id")]
-            except KeyError:
-                continue
-            found: list = []
-            _blocks(doc, etree.fromstring(part.blob), found, header=True)
-            if any(b.get("runs") for b in found):
-                (out["first"] if which == "first" else out)[kind] = found
+    before: dict = {}
+    for section in sections:
+        before = _bands(doc, section, before)
+        margins = _page(section)["m"]
+        out["sections"].append({**before["shown"], **({"m": margins} if margins != out["page"]["m"] else {})})
     return out

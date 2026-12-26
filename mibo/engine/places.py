@@ -1,6 +1,6 @@
-"""The places a chat works on (pages, windows, files, folders), each by an id (p1, p2, …) that open gives and look takes.
-A place stays while open, across the chat's turns, and the turn's context lists the open ones, so "this page" finds
-its place without a word list."""
+"""The places a chat works on (pages, windows, files, folders), each by an id (p1, p2, …) that open gives and look and act take.
+A place stays while open, across the chat's turns, and the turn's context lists the open ones, so "this window"
+finds its place without a word list."""
 from __future__ import annotations
 
 import threading
@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from mibo.text.channels import chat_key
 
-KINDS = ("page", "window", "file", "folder")
 # Places one chat keeps at most: the oldest goes first.
 KEPT = 12
 
@@ -16,15 +15,14 @@ KEPT = 12
 @dataclass
 class Place:
     id: str
-    kind: str
+    kind: str    # page, window, file or folder
     title: str
     handle: object
     where: str = ""
     shown: bool = False
-    opened_by: str = ""
 
     def line(self) -> str:
-        """One line for the turn's context: id, kind, title, site or program, in the middle or out of sight."""
+        """One line for the turn's context: id, kind, title, program or folder, in the middle or out of sight."""
         where = f" · {self.where}" if self.where and self.where != self.title else ""
         seen = "in the middle, where they see it" if self.shown else "out of sight"
         return f"{self.id} · {self.kind} · {self.title[:80] or '(untitled)'}{where} · {seen}"
@@ -34,15 +32,14 @@ _places: dict[str, list[Place]] = {}
 _lock = threading.Lock()
 
 
-def add(conversation: str, kind: str, handle, title: str = "", where: str = "", shown: bool = False,
-        turn: str = "") -> Place:
+def add(conversation: str, kind: str, handle, title: str = "", where: str = "", shown: bool = False) -> Place:
     """The chat's place for `handle`, made when it is new; a known one takes the newer title and whether it shows."""
     with _lock:
         mine = _places.setdefault(conversation, [])
         place = next((p for p in mine if p.kind == kind and p.handle == handle), None)
         if place is None:
             number = max((int(p.id[1:]) for p in mine), default=0) + 1
-            place = Place(f"p{number}", kind, title, handle, where, shown, turn)
+            place = Place(f"p{number}", kind, title, handle, where, shown)
             mine.append(place)
             del mine[:-KEPT]
         else:

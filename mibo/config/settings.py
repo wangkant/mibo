@@ -8,8 +8,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 
 from mibo.store.config_env import (
-    KEY_ONLY_BASE_URL,
-    KEY_ONLY_MODEL,
     env_bool,
     env_float,
     env_int,
@@ -32,8 +30,8 @@ class AgentSettings:
 
     # ---- the LLM endpoint -------------------------------------------------
     api_key: str
-    base_url: str = KEY_ONLY_BASE_URL
-    model: str = KEY_ONLY_MODEL
+    base_url: str = ""
+    model: str = ""
     #: Model name for the chat's replies, on the primary endpoint unless it is the fallback's
     #: name (``endpoints.endpoint_for``). Blank resolves to ``model``, never "".
     llm_dm_model: str = ""
@@ -63,8 +61,6 @@ class AgentSettings:
 
     # ---- identity ---------------------------------------------------------
     persona_name: str = ""
-    #: The shipped character the persona was set up as (chatgpt, deepseek, claude).
-    persona_avatar: str = ""
     #: What the person at the app is called, and what they are to the character.
     admin_name: str = ""
     admin_relationship: str = ""
@@ -129,7 +125,8 @@ class AgentSettings:
 
     @classmethod
     def from_env(cls, env=None, **overrides) -> AgentSettings:
-        """The app's configuration, the home's settings included.
+        """The app's configuration, the home's settings included. A key with no address or no model beside it is
+        given to no service: none is connected (settingsfile.connected).
 
         An out-of-range value falls back to the default and warns."""
         def _str(name: str, default: str = "", *, strip: bool = False) -> str:
@@ -144,12 +141,12 @@ class AgentSettings:
         def _bool(name: str, field_name: str) -> bool:
             return env_bool(name, declared[field_name], env=env)
 
+        base_url, model = _str("LLM_BASE_URL"), _str("LLM_MODEL")
         defaults = {
-            "api_key": _str("LLM_API_KEY"),
-            "base_url": _str("LLM_BASE_URL", declared["base_url"]),
-            "model": _str("LLM_MODEL", declared["model"]),
+            "api_key": _str("LLM_API_KEY") if base_url and model else "",
+            "base_url": base_url,
+            "model": model,
             "persona_name": _str("PERSONA_NAME"),
-            "persona_avatar": _str("PERSONA_AVATAR"),
             "llm_dm_model": _str("LLM_DM_MODEL"),
             "context_window": _int("CONTEXT_WINDOW", "context_window", 4096, 100_000_000),
             "memory_file": _str("MEMORY_FILE", declared["memory_file"]),

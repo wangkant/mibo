@@ -6,18 +6,19 @@ import asyncio
 from pathlib import Path
 
 from fastapi import Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse
 
 from mibo import __version__, notices, updates
 from mibo.model import usage
-from mibo.panels.look import pet_figure
+from mibo.panels.look import color, pet_figure
 from mibo.panels.page import WINDOW_HEADER
 from mibo.store.appfiles import app_settings, save_app_settings
+from mibo.system import shown
 from mibo.window.app import ACTIONS
 
 # Error codes this panel raises as ValueError, which the page may show.
 ERRORS: frozenset[str] = frozenset({"background_unavailable", "window_unavailable", "update_unsupported",
-                                    "update_gone", "update_running"})
+                                    "update_gone", "update_running", "notices_unavailable"})
 
 
 def mount(app, workspace, body) -> None:
@@ -57,10 +58,15 @@ def mount(app, workspace, body) -> None:
     async def runtime():
         return await asyncio.to_thread(summary)
 
-    # Settings › About: the licences of the software this copy carries, as text (notices.py).
-    @app.get("/api/runtime/notices")
-    async def third_party():
-        return PlainTextResponse(await asyncio.to_thread(notices.carried))
+    @app.post("/api/runtime/notices")
+    async def third_party(request: Request):
+        """Settings › About: the licences of the software this copy carries, opened in the system's own text program."""
+        await body(request)
+        try:
+            await asyncio.to_thread(lambda: shown.open_path(notices.document(desktop)))
+        except OSError:
+            raise ValueError("notices_unavailable") from None
+        return {"ok": True}
 
     @app.post("/api/runtime/background")
     async def background(request: Request):
@@ -80,12 +86,13 @@ def mount(app, workspace, body) -> None:
         return window
 
     def frame(window, goto: str = "") -> dict:
+        figure = window.figure() if window is not None else pet_figure(desktop, workspace.config())
         # Without a title bar of its own the window leaves the bar and its buttons to the page.
         return {"frameless": bool(window is not None and window.frameless),
                 "maximized": bool(window is not None and window.maximized),
                 "front": window is None or window.front,
                 # A browser tab draws the figure the pet would be.
-                "figure": window.figure() if window is not None else pet_figure(desktop, workspace.config()),
+                "figure": figure, "color": color(workspace.home, figure),
                 "goto": goto}
 
     @app.get("/api/window")
@@ -123,9 +130,17 @@ def mount(app, workspace, body) -> None:
             return JSONResponse({"error": "local_only"}, status_code=403)
         await body(request)
         try:
-            updates.start(workspace.home, leave=lambda: app.state.shutdown())
+            updates.start(workspace.home, leave=lambda: app.state.shutdown(),
+                          waits=workspace.character.busy)
         except updates.Refused as refused:
             raise ValueError(str(refused)) from None
+        return await asyncio.to_thread(summary)
+
+    @app.post("/api/runtime/later")
+    async def later(request: Request):
+        """"Later" on the main screen's word of a new version."""
+        await body(request)
+        await asyncio.to_thread(updates.later, workspace.home)
         return await asyncio.to_thread(summary)
 
     @app.post("/api/runtime/updated")

@@ -12,8 +12,6 @@ from mibo.model import abilities
 
 # W when nothing states it; Settings says it is assumed.
 ASSUMED = 32768
-# Where W came from, in the order the sources are asked.
-SOURCES = ("setting", "host", "catalogue", "error", "assumed")
 # Tokens a character (DeepSeek's published densities, checked on the bench) and each message's framing.
 CJK_TOKENS, OTHER_TOKENS, MESSAGE_TOKENS = 0.6, 0.245, 4
 # A picture until the endpoint's count of one is known.
@@ -22,14 +20,23 @@ PICTURE_TOKENS = 1500
 _CJK_DENSE = re.compile(r"[⺀-鿿가-힯豈-﫿＀-￯]")
 # The ratio of reported to estimated tokens: before any call, its bounds, and the weight of each new request.
 RATIO_FIRST, RATIO_LOW, RATIO_HIGH, RATIO_WEIGHT = 1.25, 0.5, 2.0, 0.2
-# An overflow error's own statement of the window ("maximum context length is 8192 tokens").
-_STATED = re.compile(r"(?:context(?:[ _](?:length|window|size))?|maximum (?:input )?length)\D{0,24}?(\d[\d,]{2,})",
-                     re.IGNORECASE)
+# An overflow error's own statement of the window ("maximum context length is 8192 tokens"), or of the account's allowance
+# for a minute, which no larger request ever passes ("on tokens per minute (TPM): Limit 8000, Requested 11200").
+_STATED = re.compile(r"(?:context(?:[ _](?:length|window|size))?|maximum (?:input )?length|tokens per min(?:ute)? \(TPM\))"
+                     r"\D{0,24}?(\d[\d,]{2,})", re.IGNORECASE)
 # Its statement of what the refused request counted, as vLLM and DeepSeek ("10240 in the messages"), OpenAI
 # ("messages resulted in 10240 tokens"), Anthropic ("prompt is too long: 10240 tokens") and llama.cpp ("request
 # (10240 tokens) exceeds") put it.
 _STATED_INPUT = re.compile(r"(\d[\d,]*) in the messages|messages resulted in (\d[\d,]*) tokens|prompt is too long: "
                            r"(\d[\d,]*) tokens|request \((\d[\d,]*) tokens\) exceeds", re.IGNORECASE)
+# A refusal of the answer's room (max_tokens): "supports at most 8192 completion tokens" (OpenAI), "16384 > 8192, which is
+# the maximum allowed number of output tokens" (Anthropic), "the valid range of max_tokens is [1, 8192]" (DeepSeek).
+_OF_ROOM = re.compile(r"max_(?:completion_)?tokens|(?:completion|output) tokens", re.IGNORECASE)
+_COUNT = re.compile(r"(?<![\w.-])\d{3,7}(?![\w-])")
+# OpenRouter's 402 where the account pays for a shorter answer ("You requested up to 65536 tokens, but can only afford
+# 51722"), and the least one worth sending: the least room `budget` gives an answer.
+_AFFORDS = re.compile(r"can only afford (\d+)", re.IGNORECASE)
+LEAST_ANSWER = 1024
 # One tool result at ingestion at most (dsh spill-policy's 12,500), and an older one once cut past the ceiling:
 # head and tail kept four to one, the characters left out counted where the cut is.
 RESULT_TOKENS, SMALL_TOKENS, HEAD_SHARE = 12_500, 1250, 0.8
@@ -61,12 +68,14 @@ LEAST = 0.25
 def window(rec: dict | None, setting: int = 0) -> tuple[int, str]:
     """(W, its source): the person's setting, the host's model list, the catalogue's figure, the number an overflow
     error stated, else ASSUMED. A stated number below the host's or the catalogue's wins, since that server refused
-    at it."""
+    at it. The one a server on this computer runs it at (`served`) bounds the setting too: such a server leaves out unsaid
+    what is past it."""
     rec = rec or {}
-    host, listed = int(rec.get("context") or 0), int(rec.get("context_catalogue") or 0)
+    served = int(rec.get("served") or 0)
+    host, listed = served or int(rec.get("context") or 0), int(rec.get("context_catalogue") or 0)
     error = int(rec.get("context_error") or 0)
     if setting > 0:
-        return setting, "setting"
+        return min(setting, served or setting), "setting"
     known, source = (host, "host") if host else (listed, "catalogue")
     if known and not 0 < error < known:
         return known, source
@@ -85,6 +94,22 @@ def stated_input(text: str) -> int:
     """The tokens an overflow error says the refused request counted, or 0."""
     found = _STATED_INPUT.search(text or "")
     return int(next(g for g in found.groups() if g).replace(",", "")) if found else 0
+
+
+def stated_output(text: str, asked: int) -> int:
+    """The most tokens a model writes in one answer, as the refusal of a request for `asked` of them states it, or 0: the
+    largest count in it below `asked` that is worth an answer. One that states the window is of the whole request
+    (`stated_window`)."""
+    if not _OF_ROOM.search(text or "") or stated_window(text):
+        return 0
+    return max((n for n in map(int, _COUNT.findall(text)) if LEAST_ANSWER <= n < asked), default=0)
+
+
+def affordable(text: str) -> int:
+    """The longest answer the account still pays for, as a 402 states it; 0 when it states none worth sending."""
+    found = _AFFORDS.search(text or "")
+    most = int(found.group(1)) if found else 0
+    return most if most >= LEAST_ANSWER else 0
 
 
 @dataclass(frozen=True)
@@ -117,7 +142,7 @@ def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Bud
     """The shares of one request for a window of `window` tokens, replies thinking at `level` (abilities.LEVELS,
     "" for off), with `fixed` tokens of system prompt and tool definitions, for a model whose output limit is
     `output` tokens (0 when not stated)."""
-    answer = min(32768, max(1024, window // 8))
+    answer = min(32768, max(LEAST_ANSWER, window // 8))
     if level:
         answer += min(abilities.LEVELS[level][1], window // 8)
     if output:
@@ -213,6 +238,12 @@ def overflowed(caller, url: str, model: str, text: str) -> None:
         abilities.note_learned(caller, url, model, context_error=stated)
 
 
+def writes_at_most(caller, url: str, model: str, stated: int) -> None:
+    """A refusal that states the most the model writes in one answer: kept as its output limit from now on."""
+    caller.learned.setdefault((url, model), {})["output_error"] = stated
+    abilities.note_learned(caller, url, model, output_error=stated)
+
+
 def refused(caller, url: str, model: str, payload: dict, least: int) -> None:
     """A request refused as past the window: it counted at least `least` tokens (what the error states, else what
     the window left beside the answer's room it asked for), so the anchor is raised to that and the next fit of it
@@ -229,8 +260,10 @@ def known_window(caller, url: str, model: str, setting: int = 0) -> tuple[int, s
 
 
 def known_output(caller, url: str, model: str) -> int:
-    """The model's output limit as the catalogue states it, 0 when it states none."""
-    return int((abilities.record(abilities.runtime_of(caller), url, model) or {}).get("output_catalogue") or 0)
+    """The model's output limit: the smaller of the catalogue's and the one a refusal stated, 0 with neither."""
+    rec = abilities.record(abilities.runtime_of(caller), url, model) or {}
+    stated = (caller.learned.get((url, model)) or {}).get("output_error") or rec.get("output_error")
+    return min((int(n) for n in (stated, rec.get("output_catalogue")) if n), default=0)
 
 
 # -------------------------------------------------------------------- fit --

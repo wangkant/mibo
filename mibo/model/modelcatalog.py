@@ -10,9 +10,13 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from mibo.model import chatgpt
+
 PATH = Path(__file__).with_name("modelcatalog.json")
 # Effort values that turn reasoning off or to its least.
 _OFF_EFFORTS = ("none", "minimal", "low")
+# The services' effort values, the least first.
+_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 # A trailing date a service puts on a model's snapshot: MMDD (DeepSeek's deepseek-r1-0528), YYMMDD, YYYYMMDD, or
 # YYYY-MM-DD (Alibaba's qwen-plus-2025-04-28, OpenAI's gpt-4o-2024-08-06); a real month and day, at the very end.
 _MONTH_DAY = r"(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
@@ -97,8 +101,25 @@ def toggles(line: dict) -> bool:
 def lowest_effort(line: dict | None) -> str:
     if not line or not line.get("reasoning") or toggles(line):
         return ""
-    values = next((o.get("values") or [] for o in line.get("reasoning_options") or [] if o.get("type") == "effort"), [])
+    values = _effort_values(line)
     return values[0] if values and values[0] in _OFF_EFFORTS else ""
+
+
+def _effort_values(line: dict) -> list[str]:
+    return next((o.get("values") or [] for o in line.get("reasoning_options") or [] if o.get("type") == "effort"), [])
+
+
+def takes_effort(url: str, model: str) -> bool | None:
+    """Whether the model takes an effort word; None for a model the catalogue does not list."""
+    line = entry(url, model) or named(model)
+    return None if line is None else bool(_effort_values(line))
+
+
+def nearest_effort(url: str, model: str, word: str) -> str:
+    """`word`, or where the model's listed values lack it the next one up, else the highest it takes: a service refuses
+    a value it does not list."""
+    listed = [v for v in _EFFORTS[1:] if v in _effort_values(entry(url, model) or named(model) or {})]
+    return next((v for v in listed if _EFFORTS.index(v) >= _EFFORTS.index(word)), listed[-1] if listed else word)
 
 
 def abilities(url: str, model: str) -> dict | None:
@@ -123,8 +144,27 @@ def fixed_temperature(url: str, model: str) -> bool:
     return line is not None and line.get("temperature") is False
 
 
+def shown_name(url: str, model: str) -> str:
+    """The name a model goes by, at its service or at another that lists this very id with its date; "" where none tells."""
+    lines = [entry(url, model) or {}, *_by_name(PATH).get(bare(model), [])]
+    return next((line["name"] for line in lines if line.get("name")), "")
+
+
+def facts(url: str, model: str) -> dict:
+    """What a list of models tells of one, each fact only where it is known: `name`, `context`, `price` (USD per million tokens in
+    and out), `pictures`, `tools`, `chat` (False for one that answers in no words), `retiring`, `released`."""
+    line = entry(url, model)
+    known = line or named(model) or {}
+    found = {"name": shown_name(url, model) or None, "context": known.get("context") or None, "pictures": known.get("images"), "tools": known.get("tool_call"),
+             "chat": known.get("chat"), "released": known.get("released"),
+             "price": None if chatgpt.serves(url) else ((line or {}).get("cost") or [])[:2] or None,
+             "retiring": (line or {}).get("status") == "deprecated" or None}
+    return {name: value for name, value in found.items() if value is not None}
+
+
 def price(url: str, model: str):
-    cost = (entry(url, model) or {}).get("cost")
+    # What a plan includes has no price per token, though the same models have one at the same host.
+    cost = None if chatgpt.serves(url) else (entry(url, model) or {}).get("cost")
     if not cost or cost[0] is None or cost[1] is None:
         return None
     return cost[0] / 1e6, cost[1] / 1e6, (cost[2] / 1e6 if cost[2] is not None else None)

@@ -1,7 +1,8 @@
 """What the person is doing at the computer, read on this machine only: the program in front, idle time, full screen
 (`sense`), turned into a kind of activity (`classify`). Only the kind leaves this module, never written to disk; a
-title is read only to tell a hosted window's program, never what a window holds. An open microphone or camera on
-Windows counts as a call; macOS uses `lsappinfo` and `ioreg`, which ask no permission."""
+title is read only to tell a hosted window's program, never what a window holds. An open microphone or camera counts
+as a call. For the desktop pet, so on Windows alone; how long the person has been still (`idle`) macOS tells too, by
+`ioreg`, which asks no permission."""
 from __future__ import annotations
 
 import os
@@ -200,15 +201,22 @@ def _windows_idle() -> float:
     return ((win32.kernel32.GetTickCount() - last.dwTime) & 0xFFFFFFFF) / 1000
 
 
-def _windows(ignore) -> Sample:
-    """The window in front as quiet's hook last saw it (it looks each time the
-    front changes), the microphone and the camera as their watcher last read them, and the idle
-    time: the one thing read here."""
-    if not _call["watched"]:
+def on_call() -> bool:
+    """Whether some program has the microphone or the camera open, as their watcher last read it (Windows)."""
+    if sys.platform == "win32" and not _call["watched"]:
         _call["watched"] = True
         threading.Thread(target=_watch_call, name="mibo-call", daemon=True).start()
+    return _call["on"]
 
+
+def sense(ignore=()) -> Sample:
+    """What is in front now; programs named in `ignore` are not looked at. The window is the one quiet's hook last saw (it
+    looks each time the front changes), the microphone and the camera are as their watcher last read them, and the idle
+    time is the one thing read here."""
     idle = _windows_idle()
+    if on_call():
+        # Whatever is in front, the app's own window and a program they ignore too: a call is no time for a line.
+        return Sample("meeting", idle, False)
     seen = quiet.front()
     if not seen["hwnd"] or seen["pid"] == os.getpid():
         # Nothing in front, or the app's own window or the pet.
@@ -216,32 +224,16 @@ def _windows(ignore) -> Sample:
     program = seen["path"].replace("\\", "/").rsplit("/", 1)[-1]
     if not program or _ignored(program, ignore):
         return Sample("none", idle, False)
-    if _call["on"]:
-        return Sample("meeting", idle, False)
     kind = classify(program, seen["title"])
     # A game, a slide show or a window that fills its screen, as quiet mode tells them.
     return Sample(kind, idle, kind != "none" and seen["signal"] != "")
 
 
-# ---- macOS
-
-def _run(*command: str) -> str:
-    return subprocess.run(command, capture_output=True, text=True, timeout=10, check=False).stdout
-
-
 def _mac_idle() -> float:
-    found = re.search(r'"HIDIdleTime" = (\d+)', _run("ioreg", "-r", "-c", "IOHIDSystem", "-d", "1"))
+    told = subprocess.run(("ioreg", "-r", "-c", "IOHIDSystem", "-d", "1"), capture_output=True, text=True, timeout=10,
+                          check=False).stdout
+    found = re.search(r'"HIDIdleTime" = (\d+)', told)
     return int(found[1]) / 1e9 if found else 0.0
-
-
-def _mac(ignore) -> Sample:
-    idle = _mac_idle()
-    info = _run("lsappinfo", "info", _run("lsappinfo", "front").strip())
-    name, pid = re.search(r'^"(.*?)" ASN:', info, re.MULTILINE), re.search(r"\bpid = (\d+)", info)
-    if not name or (pid and int(pid[1]) == os.getpid()) or _ignored(name[1], ignore):
-        return Sample("none", idle, False)
-    kind = classify(name[1], "")
-    return Sample(kind, idle, kind != "none" and quiet.sense()[0] != "")
 
 
 def idle() -> float:
@@ -251,12 +243,3 @@ def idle() -> float:
     if sys.platform == "darwin":
         return _mac_idle()
     return 0.0
-
-
-def sense(ignore=()) -> Sample:
-    """What is in front now; programs named in `ignore` are not looked at."""
-    if sys.platform == "win32":
-        return _windows(ignore)
-    if sys.platform == "darwin":
-        return _mac(ignore)
-    return Sample("none", 0.0, False)

@@ -8,6 +8,7 @@ import re
 import sys
 from dataclasses import dataclass, replace
 
+from mibo.system import bash
 from mibo.text.textproc import MAX_REPLY_CHARS
 
 logger = logging.getLogger("agent")
@@ -409,7 +410,8 @@ def dm_style_guide(style: PersonaStyle, reply_style=None, cut: frozenset = froze
 
 # The reply model calls the tools itself (catalog.offered, the same list every turn): the order of the ways to
 # do something, said once. It names only tools that list holds; another program's window is Windows only.
-_PROGRAM_WAY = " Doing something in a program's window: use_program." if sys.platform == "win32" else ""
+_PROGRAM_WAY = (" Doing something in a program's window: use_program. Where something is, how they do it, a mark or a "
+                "drawing on their screen: show.") if sys.platform == "win32" else ""
 # The guide's sentence for a recommendation, and the same sentence where the turn's tool list leaves bring_find
 # behind find_tools (catalog.offered at a small window): it then says the way to it (prompt._dm_system). How to
 # recommend is bring_find's own description and results (engine/findtool.py), read by the turns that recommend.
@@ -417,22 +419,21 @@ RECOMMEND = "Recommend only through bring_find, which lists your finds to pick f
 RECOMMEND_FOUND = ("Recommend only through bring_find, which lists your finds to pick from and which find_tools loads "
                    "when it is not in your list.")
 
-# What commands are for, or that there are none (shell/tool.py offers use_computer on Windows alone).
-_COMMANDS = ("Reserve use_computer for gaps." if sys.platform == "win32" else
+# What commands are for, or that there are none, on a Linux with no bash (shell/tool.py then offers no use_computer).
+_COMMANDS = ("Reserve use_computer for gaps." if bash.commands() else
              "Commands and scripts cannot run on this system: say so when a task needs one.")
 
 OWNER_TOOL_GUIDE = (
     "<tools>\n"
     "Choose the direct tool for each step. Talk and answer from this chat or memory yourself.\n"
     "Connected services: use their server tools.\n"
-    "Files: read_file by path, list_files for a folder, search_files for text. Create with write_file in scratch, "
+    "Files: read_file by path, list_files for a folder, search_files for text. Create with write_file or run_python in scratch, "
     "then present_files. Only use their desktop when requested. Reading a source never selects a save folder. "
     f"{_COMMANDS}\n"
     "Web: find_on_site for things on a site they name; web_search for anything "
-    "current or unfamiliar; read_page for a link; read_with_their_session for their own feed or orders on a site.\n"
+    "current or unfamiliar; read_page for a link.\n"
     "Places: open what they name, with show true when they want "
-    "to see it (\"open YouTube\", \"open … on my desktop\"); look reads the page in front of them or a place by its id. Doing "
-    "something in a page (click, type, post, buy): act on it with the refs of your latest look." + _PROGRAM_WAY + "\n"
+    "to see it (\"open YouTube\", \"open … on my desktop\"); look reads a place by its id." + _PROGRAM_WAY + "\n"
     "A tool switched off is still yours: calling it asks them to turn it on. A step that needs their yes (a "
     "payment, something sent in their name, a change beyond what they opened to you) is asked of them by the app "
     "when you call the tool, with what it will do shown to them: call it, and do not ask for that yes yourself "

@@ -10,7 +10,6 @@ import logging
 import os
 import stat
 import sys
-import unicodedata
 from collections.abc import Iterator, Mapping
 
 from mibo.text import i18n
@@ -121,6 +120,11 @@ def detect() -> str:
             return "zh-TW"
         if langid & 0xFF in _WINDOWS_LANGS:
             return _WINDOWS_LANGS[langid & 0xFF]
+    if sys.platform == "darwin":
+        # An app opened from Finder is given no language in its environment. The first of theirs that mibo has, as macOS
+        # takes it for its own part of the window.
+        from mibo.store import situation  # noqa: PLC0415 start
+        return next(filter(None, map(normalize, situation.apple_languages())), "en")
     return of_locale(locale.getlocale()[0] or "") or "en"
 
 
@@ -168,8 +172,3 @@ def interactive() -> bool:
     except (AttributeError, OSError, ValueError):
         return True  # no real handle to ask: a stand-in that says it is one
     return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_uint32())))
-
-
-def width(text: str) -> int:
-    """Columns `text` takes in a terminal: CJK characters take two."""
-    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)

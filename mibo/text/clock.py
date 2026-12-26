@@ -2,10 +2,13 @@
 scheduled task keeps."""
 from __future__ import annotations
 
+import contextlib
+import logging
 import os
 import re
+import warnings
 from datetime import datetime, timedelta, timezone, tzinfo
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import tzlocal
 
@@ -14,6 +17,9 @@ from mibo.text.langs import content_lang
 #: The UTC offsets in use, in hours: PERSONA_TZ_OFFSET_HOURS outside this is
 #: replaced by the default at run time.
 TZ_OFFSET_RANGE = (-12.0, 14.0)
+
+# It would write the same line about a system's two zone files at every look (`reread_zone`).
+logging.getLogger("tzlocal").setLevel(logging.ERROR)
 
 # Set by the desktop app for itself and the character it starts: the character keeps this computer's clock.
 DESKTOP_ENV = "MIBO_DESKTOP"
@@ -31,9 +37,11 @@ def parse_tz_offset(raw) -> float | None:
 
 
 def local_tz_offset() -> float:
-    """This machine's current UTC offset in hours, daylight saving included."""
-    offset = datetime.now().astimezone().utcoffset()
-    return offset.total_seconds() / 3600 if offset is not None else 0.0
+    """This machine's current UTC offset in hours, daylight saving included: by its zone's name where it has one, as a
+    process keeps the offset it started with when the zone is changed."""
+    name = tzlocal.get_localzone_name()
+    here = datetime.now(ZoneInfo(name)) if name else datetime.now().astimezone()
+    return here.utcoffset().total_seconds() / 3600
 
 
 def default_tz_offset(lang: str | None = None) -> float:
@@ -75,6 +83,15 @@ def zone_name(offset_hours: float | None, now: float) -> str:
         return name
     minutes = round(offset_hours * 60)
     return f"UTC{'+' if minutes >= 0 else '-'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+
+
+def reread_zone() -> None:
+    """This computer's zone as it is set now: tzlocal keeps the first it read, and the app stays open across a journey."""
+    # One it cannot make a zone of (TZ="JST-9" on Linux) leaves the name it found.
+    with warnings.catch_warnings(), contextlib.suppress(ZoneInfoNotFoundError):
+        # On Windows a process keeps the offset it started with (time.localtime), which tzlocal warns of.
+        warnings.simplefilter("ignore")
+        tzlocal.reload_localzone()
 
 
 def zone(name: str) -> tzinfo:

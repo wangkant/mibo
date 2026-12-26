@@ -50,10 +50,13 @@ CMD_PERSON = (
     ("delete", re.compile(
         r"\b(?:rm|rmdir|del|erase|rd|Remove-Item|ri|shred|unlink|srm|Clear-Content|Clear-RecycleBin|truncate)\b|"
         r"\bgit\s+(?:clean|reset\s+--hard|push\b.*(?:-f\b|--force)|branch\s+-D|checkout\s+--|restore|rebase|"
-        r"filter-branch)|\b(?:mv|move|Move-Item)\b.*(?:/dev/null|\$null|NUL)\b|-Force\b|--force\b|/y\b|"
-        r"/MIR\b|/PURGE\b|/MOVE?\b|--amend\b|--no-verify\b|--delete\b", re.I)),
+        r"filter-branch)|\b(?:mv|move|Move-Item)\b.*(?:/dev/null|\$null|NUL)\b|"
+        # A switch, not a part of a file's name.
+        r"(?<!\S)(?:-Force|--force|/y|/MIR|/PURGE|/MOVE?|--amend|--no-verify|--delete)\b", re.I)),
     ("network", re.compile(
-        r"\b(?:scp|sftp|ftp|rsync|nc|ncat|ssh|telnet|Send-MailMessage|mail|sendmail)\b|\\\\[\w.$-]+\\|"
+        # A program run, not a file's name that holds the word.
+        r"(?:^|[;&|({\n])\s*(?:\S*[\\/])?(?:scp|sftp|ftp|rsync|nc|ncat|ssh|telnet|Send-MailMessage|mail|sendmail)(?:\.exe)?(?!\S)|"
+        r"\\\\[\w.$-]+\\|"
         r"(?:^|\s)//[\w.-]+/|"
         r"\bgit\s+push\b|\bcurl\b.*\s(?:-d|--data\S*|-F|--form|-T|--upload-file|-X\s*(?:POST|PUT|PATCH|DELETE))\b|"
         r"\b(?:Invoke-RestMethod|Invoke-WebRequest|irm|iwr)\b.*-(?:Method\s+(?:Post|Put|Patch|Delete)|InFile|Body)",
@@ -89,23 +92,30 @@ def _narrowed(pattern: str, asked: str) -> bool:
     return bool(kept) and all(w in asked or _compact(w) in _compact(asked) for w in kept)
 
 
-def _settled(guard: str, what: str, hit: str, action: dict):
+def _settled(guard: str, what: str, hit: str, action: dict, later: list | None):
     """The list's row in the set under way (guards/local.py): a coded verdict naming the list alone, or None after
     the words found join the reviewer's facts."""
     from mibo.safety.review import coded  # noqa: PLC0415 cycle
-    verdict = guards.settle(guards.Finding(guard, {"what": what, "words": hit}), action)
-    return verdict and coded(verdict.decision, verdict.key, guard=verdict.guard, what=what)
+
+    def named(verdict):
+        return coded(verdict.decision, verdict.key, guard=verdict.guard, what=what)
+    told = None if later is None else []
+    verdict = guards.settle(guards.Finding(guard, {"what": what, "words": hit}), action, told)
+    if told:
+        later += map(named, told)
+    return verdict and named(verdict)
 
 
-def floor(action: dict):
+def floor(action: dict, later: list | None = None):
     """The never list and the always-ask list read on a command's text, before any model: a coded verdict (refuse or
-    ask), or None. In the lean set they decide nothing and are told to the reviewer (guards.settle)."""
+    ask), or None. In the lean set they decide nothing and are told to the reviewer (`later`: guards.settle). `weighed`: the
+    caller asked by what the command does already, less what the person named (shell/older.py)."""
     text = str(action.get("text") or "")
-    rest = BIN_VERBS.sub(" ", text) if action.get("undo") else text
+    rest = "" if action.get("weighed") else BIN_VERBS.sub(" ", text) if action.get("undo") else text
     for guard, rules, read in (("local.command_never", CMD_BLOCKED, text), ("local.command_asks", CMD_PERSON, rest)):
         for what, rule in rules:
             hit = rule.search(read)
-            verdict = hit and _settled(guard, what, hit.group(), action)
+            verdict = hit and _settled(guard, what, hit.group(), action, later)
             if verdict:
                 return verdict
     return None

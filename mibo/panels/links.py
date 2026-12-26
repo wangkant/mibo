@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
 from mibo.safety import given
+from mibo.store.media import OUTSIDE_FORMATS
 from mibo.store.storage import atomic_write_text
 from mibo.web import fetch, ingestion
 from mibo.web.pagefacts import site_name, small_picture
@@ -64,7 +65,6 @@ class Links:
         await asyncio.to_thread(self._write, text, shown)
 
     def _write(self, text: str, shown: set | None) -> None:
-        self.folder.mkdir(parents=True, exist_ok=True)
         atomic_write_text(self.path, text)
         for path in self.pictures.glob("*") if shown is not None and self.pictures.is_dir() else ():
             # A picture kept in the last hour may belong to a page still being read.
@@ -162,7 +162,7 @@ def _as_png(data: bytes) -> bytes:
     """A site icon as a small PNG, or b"" for what is not a picture."""
     try:
         from PIL import Image  # noqa: PLC0415 heavy
-        with Image.open(io.BytesIO(data)) as icon:
+        with Image.open(io.BytesIO(data), formats=OUTSIDE_FORMATS) as icon:
             if icon.width * icon.height > 4096 * 4096:
                 return b""
             picture = icon.convert("RGBA")

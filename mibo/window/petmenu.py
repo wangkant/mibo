@@ -1,4 +1,4 @@
-"""The pet's right-click menu on Windows, drawn in the app's own neutral look."""
+"""The pet's right-click menu and the notification area's on Windows, drawn in the app's own neutral look."""
 from __future__ import annotations
 
 import ctypes
@@ -13,11 +13,11 @@ from mibo.window import petshot
 if TYPE_CHECKING:
     from mibo.window.app import AppWindow
 
-# The menu's colours in a light and a dark system theme (back, ink, hover, rule,
-# edge): --pa-surface, --pa-ink, --pa-n100, --pa-n150 and --pa-n200 of tokens.css; and how round its hover is (px).
-MENU_COLORS = {"light": ("#ffffff", "#1a1a1c", "#f0f0f2", "#e8e8eb", "#dadade"),
-               "dark": ("#28282a", "#f1f1f3", "#333335", "#38383b", "#48484b")}
-MENU_ROUND = 5
+# The menu's colours in a light and a dark system theme (back, ink, hover, line, tick): --pa-surface, --pa-ink, --pa-hover
+# and --pa-line as they lie on it, and --pa-accent of tokens.css; and how round its hover is (px).
+MENU_COLORS = {"light": ("#ffffff", "#1d1d1f", "#f5f5f5", "#ebebeb", "#1f6fd1"),
+               "dark": ("#2a2a2d", "#ececef", "#363639", "#3d3d40", "#6aa8f5")}
+MENU_ROUND = 6
 # A character's round face in the menu, and where the tick of the chosen one and the submenu's chevron begin, from the
 # row's right edge (px).
 FACE, TICK = 24, 26
@@ -122,7 +122,7 @@ def _look_class():
         def OnRenderToolStripBorder(self, e):
             # Windows 11 draws its own edge round the rounded window.
             if not self.rounded:
-                pen = Pen(self.edge)
+                pen = Pen(self.rule)
                 e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1)
                 pen.Dispose()
 
@@ -182,7 +182,7 @@ def _look_class():
         def OnRenderItemCheck(self, e):
             # At the right of the row, whose left has the face.
             k = self.scale
-            pen = Pen(self.ink, 1.6 * k)
+            pen = Pen(self.tick, 1.6 * k)
             x, y = end(e.Item) - TICK * k + 12 * k, e.Item.Height / 2
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
             e.Graphics.DrawLine(pen, x - 4 * k, float(y), x - k, y + 3 * k)
@@ -196,76 +196,46 @@ def _look_class():
 def _look(scale: float):
     """A renderer that draws the menu flat, with a rounded hover, thin rules between groups, and the
     system's light or dark theme; `scale` device px per px, the monitor's where the menu shows."""
-    import winreg  # noqa: PLC0415 platform
-
     from System.Drawing import ColorTranslator  # noqa: PLC0415 platform
 
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-            light = bool(winreg.QueryValueEx(key, "AppsUseLightTheme")[0])
-    except OSError:
-        light = True
+    from mibo.system import win32  # noqa: PLC0415 platform
+
     look = _look_class()()
-    look.back, look.ink, look.hover, look.rule, look.edge = (
-        ColorTranslator.FromHtml(value) for value in MENU_COLORS["light" if light else "dark"])
+    look.back, look.ink, look.hover, look.rule, look.tick = (
+        ColorTranslator.FromHtml(value) for value in MENU_COLORS["dark" if win32.dark_apps() else "light"])
     # Windows 11 (build 22000 on) rounds the menu itself (_round_corners).
     look.rounded = sys.getwindowsversion().build >= 22000
     look.scale = scale
     return look
 
 
-def _menu(owner: AppWindow, snoozed: bool):
-    """The menu, on the pet's thread, in groups: the app and its settings; a find now, or none for an hour; the
-    characters by their faces; hiding the pet; quitting."""
-    from System.Drawing import Font, FontStyle, Size, SystemFonts  # noqa: PLC0415 platform
-    from System.Windows.Forms import (  # noqa: PLC0415 platform
-        ContextMenuStrip,
-        Padding,
-        ToolStripItemImageScaling,
-        ToolStripMenuItem,
-        ToolStripSeparator,
-    )
+def _px(scale: float, *sizes: float):
+    from System.Windows.Forms import Padding  # noqa: PLC0415 platform
+    return Padding(*(round(size * scale) for size in sizes))
 
-    words, scale = owner.words(), owner._pet.native._scale
-    look = _look(scale)
 
-    def px(*sizes: float):
-        return Padding(*(round(size * scale) for size in sizes))
+def _item(look, label: str, handler=None, tag: str = "", over: float = 6):
+    """A row of a menu drawn by `look`."""
+    from System.Windows.Forms import ToolStripMenuItem  # noqa: PLC0415 platform
+    entry = ToolStripMenuItem(label)
+    # Rows 32 px high at 100 %, 36 with a face.
+    entry.ForeColor, entry.Padding = look.ink, _px(look.scale, 4, over, 4, over)
+    if handler is not None:
+        entry.Click += handler
+    entry.Tag = tag
+    return entry
 
-    def item(label: str, handler=None, tag: str = "", over: float = 6) -> ToolStripMenuItem:
-        entry = ToolStripMenuItem(label)
-        # Rows 32 px high at 100 %, 36 with a face.
-        entry.ForeColor, entry.Padding = look.ink, px(4, over, 4, over)
-        if handler is not None:
-            entry.Click += handler
-        entry.Tag = tag
-        return entry
 
-    menu = ContextMenuStrip()
+def _strip(look, groups):
+    """The menu of `groups` of rows, a thin rule between two."""
+    from System.Drawing import Font, Size, SystemFonts  # noqa: PLC0415 platform
+    from System.Windows.Forms import ContextMenuStrip, Padding, ToolStripSeparator  # noqa: PLC0415 platform
+
+    scale, menu = look.scale, ContextMenuStrip()
     menu.Renderer, menu.ShowImageMargin = look, False
     # WinForms on the .NET Framework sizes a font by the main monitor's scale, wherever the menu shows.
     menu.Font = Font(SystemFonts.MenuFont.FontFamily, 9 * scale * 96 / ctypes.windll.user32.GetDpiForSystem())
-    menu.Padding, menu.MinimumSize = px(3, 4, 3, 4), Size(round(148 * scale), 0)
-    people = item(words["characters"])
-    people.DropDown.Renderer, people.DropDown.Padding = look, px(3, 4, 3, 4)
-    current = owner.figure()
-    for key, label, picture in owner.figures():
-        entry = item(label, owner._figure_click, key, 4)
-        entry.Image, entry.ImageScaling = _face_of(picture, label, look), getattr(ToolStripItemImageScaling, "None")
-        entry.Checked = key == current
-        people.DropDownItems.Add(entry)
-    # What a double-click on the figure does too.
-    whole = item(words["open"], owner._open_click)
-    whole.Font = Font(menu.Font, FontStyle.Bold)
-    groups = (
-        (whole, item(words["settings"], owner._settings_click)),
-        (item(words["bring"], owner._bring_click),
-         item(words["unsnooze"], owner._snooze_click, "off") if snoozed
-         else item(words["snooze"], owner._snooze_click, "on")),
-        (people, item(petshot.label(), owner._share_click), item(words["hide"], owner._tuck_click)),
-        (item(words["quit"], owner._quit_click),),
-    )
+    menu.Padding, menu.MinimumSize = _px(scale, 3, 4, 3, 4), Size(round(148 * scale), 0)
     for i, group in enumerate(groups):
         if i:
             menu.Items.Add(ToolStripSeparator())
@@ -277,8 +247,48 @@ def _menu(owner: AppWindow, snoozed: bool):
     for entry in rows:
         pad = entry.Padding
         entry.Padding = Padding(pad.Left, pad.Top, pad.Right + short, pad.Bottom)
-    for strip in (menu, people.DropDown):
-        _round_corners(strip.Handle.ToInt64())
+    _round_corners(menu.Handle.ToInt64())
+    return menu
+
+
+def tray(owner: AppWindow, scale: float):
+    """The notification area's menu, on the window's thread, for a monitor of `scale`: the app, its settings, the pet shown
+    or hidden, quitting."""
+    words, look = owner.words(), _look(scale)
+    item = functools.partial(_item, look)
+    groups = [(item(words["open"], owner._open_click), item(words["settings"], owner._settings_click))]
+    if owner.pet:
+        # Turned off, or out of sight while something fills the screen.
+        away = owner._pet_off or owner._hushed
+        groups.append((item(words["pet"], owner._pet_click) if away else item(words["hide"], owner._tuck_click),))
+    return _strip(look, (*groups, (item(words["quit"], owner._quit_click),)))
+
+
+def _menu(owner: AppWindow, snoozed: bool):
+    """The pet's menu, on its thread, in groups: the app and its settings; a find now, or none for an hour; the
+    characters by their faces; hiding the pet; quitting."""
+    from System.Windows.Forms import ToolStripItemImageScaling  # noqa: PLC0415 platform
+
+    words, look = owner.words(), _look(owner._pet.native._scale)
+    item, px = functools.partial(_item, look), functools.partial(_px, look.scale)
+    people = item(words["characters"])
+    people.DropDown.Renderer, people.DropDown.Padding = look, px(3, 4, 3, 4)
+    current = owner.figure()
+    for key, label, picture in owner.figures():
+        entry = item(label, owner._figure_click, key, 4)
+        entry.Image, entry.ImageScaling = _face_of(picture, label, look), getattr(ToolStripItemImageScaling, "None")
+        entry.Checked = key == current
+        people.DropDownItems.Add(entry)
+    menu = _strip(look, (
+        (item(words["open"], owner._open_click), item(words["settings"], owner._settings_click)),
+        (item(words["bring"], owner._bring_click),
+         item(words["unsnooze"], owner._snooze_click, "off") if snoozed
+         else item(words["snooze"], owner._snooze_click, "on")),
+        # Mibo alone is no choice.
+        (*([people] if people.DropDownItems.Count > 1 else []), item(petshot.label(), owner._share_click), item(words["hide"], owner._tuck_click)),
+        (item(words["quit"], owner._quit_click),),
+    ))
+    _round_corners(people.DropDown.Handle.ToInt64())
     return menu
 
 

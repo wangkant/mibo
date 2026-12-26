@@ -4,6 +4,7 @@ it took to welcome.main, as a second lock on the same file in one process fails 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import os
 import sys
@@ -20,7 +21,7 @@ import httpx
 from mibo import home as homes
 from mibo.store.appfiles import CODE_ROUTE, TOKEN_HEADER, page_info, read_json
 from mibo.store.homeperms import secure_home
-from mibo.store.storage import FileLock, LockUnavailable
+from mibo.store.storage import FileLock, LockUnavailable, disk_full
 from mibo.text import i18n, langs
 
 # Seconds a start after a restore or a reset waits for the app before it to close.
@@ -42,7 +43,7 @@ def parser(prog: str, lang: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=prog, description=i18n.t("start.about", lang))
     p.add_argument("--browser", action="store_true", help=i18n.t("start.browser", lang))
     p.add_argument("--no-browser", action="store_true", help=i18n.t("start.noBrowser", lang))
-    hidden = "start.backgroundMac" if sys.platform == "darwin" else "start.background"
+    hidden = {"darwin": "start.backgroundMac", "linux": "start.backgroundLinux"}.get(sys.platform, "start.background")
     p.add_argument("--background", action="store_true", help=i18n.t(hidden, lang))
     p.add_argument("--port", type=int, default=0, help=i18n.t("start.port", lang))
     # Started by the app itself after a restore or a reset: it waits for the one before to close.
@@ -96,21 +97,47 @@ def output(desktop: Path) -> tuple[TextIO | None, Callable[[str], int]]:
     return log, refuse
 
 
+def link(url: str, log: TextIO | None) -> str:
+    """The page's address as a start says it: whole in the terminal, without its token in a log, which outlives the run
+    and may be handed on."""
+    return url.partition("#")[0] if log else url
+
+
 def broken(desktop: Path, lang: str) -> int:
-    """An error in a start with no terminal: its traceback in app.log, and a dialog that names the log."""
+    """An error in a start with no terminal: its traceback in app.log, and a dialog that names the log, or says that the
+    disk is full, when the log took nothing either."""
     from mibo.window import app  # noqa: PLC0415 start
 
-    traceback.print_exc()
-    app.alert(i18n.t("cli.broken", lang, log=desktop / "app.log"))
+    error = sys.exc_info()[1]
+    with contextlib.suppress(OSError):
+        traceback.print_exc()
+    app.alert(i18n.t("start.diskFull", lang, path=desktop.parents[1]) if disk_full(error)
+              else i18n.t("cli.broken", lang, log=desktop / "app.log"))
     return 1
 
 
-def show(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str) -> int:
+def _opened(home: Path, lang: str) -> bool:
+    """Whether the home is there and its person's alone; when it cannot be (its drive is not connected, access was
+    lost, the disk is full), nothing can be logged in it, and a dialog says why."""
+    try:
+        secure_home(home)
+    except OSError as error:
+        text = i18n.t("start.diskFull" if disk_full(error) else "start.noHome", lang, path=home, reason=error.strerror)
+        print(text, flush=True)
+        if langs.unheard():
+            from mibo.window import app  # noqa: PLC0415 start
+            app.alert(text)
+        return False
+    return True
+
+
+def show(args: argparse.Namespace, info: Path, refuse: Callable[[str], int], lang: str,
+         log: TextIO | None = None) -> int:
     """Another start holds the home: its window comes to the front, or its page opens in the browser."""
     url = read_json(info).get("url", "")
     if not url:
         return refuse(i18n.t("start.starting", lang))
-    print(url, flush=True)
+    print(link(url, log), flush=True)
     if not args.no_browser and (args.browser or not _raise_window(url)):
         open_page(url, str(_post(url, CODE_ROUTE, CODE_WAIT_S).get("code") or ""))
     return 0
@@ -186,8 +213,9 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
     lang = i18n.lang()
     args = parser(prog, lang).parse_args(argv)
     home = homes.find_home()
-    # Before anything is written in it: app.log and welcome.json hold the page's token link.
-    secure_home(home)
+    # Before anything is written in it: welcome.json holds the page's token link.
+    if not _opened(home, lang):
+        return 1
     desktop = home / "runtime" / "desktop"
     # The words as given, as cli checked them before: an abbreviation of the flag does not count.
     login = "--no-browser" not in (argv or [])
@@ -209,6 +237,6 @@ def main(argv: list[str] | None = None, prog: str = "mibo start") -> int:
         from mibo.window import autostart  # noqa: PLC0415 start
         autostart.first_run_soon(home)
     if lock is None:
-        _log, refuse = output(desktop)
-        return show(args, page_info(home), refuse, lang)
+        log, refuse = output(desktop)
+        return show(args, page_info(home), refuse, lang, log)
     return welcome.main(argv, prog, lock=lock)

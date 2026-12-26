@@ -1,6 +1,7 @@
 """What past material a turn sees: examples and memories."""
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import tzinfo
 
@@ -13,8 +14,10 @@ from mibo.text import channels, ranking
 from mibo.text.clock import env_tz
 from mibo.text.ranking import _LEANS, turn_before
 
-#: Lines of their past chats a message brings, for a model that does not search them itself ([own choice]).
-_LOG_LINES = 3
+#: Lines of their past chats a message brings, for a model that does not search them itself, and the characters at each
+#: end of a long message they are found by ([own choice]): what it asks stands there, and each word is looked for in
+#: every line ever said.
+_LOG_LINES, _ASK_CHARS = 3, 150
 
 
 class Retrieval:
@@ -84,7 +87,7 @@ class Retrieval:
                                        budget, manner=profile.manner_lines(today.runtime_of(self)), search=search,
                                        similar=similar, read=read)[0]
 
-    def _past_block(self, conv: str, text: str) -> str:
+    async def _past_block(self, conv: str, text: str) -> str:
         """Their earlier page chats and what is kept about them, for a reply model the app has not measured calling a
         tool by itself, which will not call search_past_chats: what that search finds for the message's words
         (recall/pastchats.py), as ChatGPT's reference chat history brings what is relevant to every message, the kept items
@@ -95,7 +98,10 @@ class Retrieval:
         at = pastchats.scope(self, conv)
         for key in at["convs"]:
             self._log_chat(key)
-        found, linked, kept = pastchats.search(at, text, hits=_LOG_LINES)
+        if len(text) > 2 * _ASK_CHARS:
+            text = f"{text[:_ASK_CHARS]} {text[-_ASK_CHARS:]}"
+        # Off the event loop: a record of years takes a while to go through.
+        found, linked, kept = await asyncio.to_thread(pastchats.search, at, text, hits=_LOG_LINES, asked=False)
         if not (linked or kept):
             return ""
         # A prompt built outside a turn (tools/measure/turn_context.py) has no row under a reply.

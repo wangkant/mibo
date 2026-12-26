@@ -5,6 +5,9 @@ import shutil
 import subprocess
 import sys
 import threading
+from collections.abc import Callable
+
+from mibo.window import desktopentry
 
 # The thread of the last notification told.
 _telling: threading.Thread | None = None
@@ -18,7 +21,7 @@ def command(title: str, text: str) -> list[str]:
     if sys.platform == "darwin":
         return ["osascript", *(part for line in _SCRIPT for part in ("-e", line)), title, text]
     if sys.platform.startswith("linux") and shutil.which("notify-send"):
-        return ["notify-send", f"--app-name={title}", "--", title, text]
+        return ["notify-send", f"--app-name={desktopentry.NAME}", f"--icon={desktopentry.ICON}", "--", title, text]
     return []
 
 
@@ -30,14 +33,18 @@ def ask_to_read(title: str, text: str) -> None:
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
-def tell(title: str, text: str) -> None:
-    """Shown by a thread of its own; not a daemon, so one told as the app closes is still shown."""
+def hand_over(send: Callable[[], object]) -> None:
+    """Runs `send`, which shows one, on a thread of its own; not a daemon, so one told as the app closes is still shown."""
     global _telling
+    _telling = threading.Thread(target=send, name="mibo-notice")
+    _telling.start()
+
+
+def tell(title: str, text: str) -> None:
     argv = command(title, text)
     if argv:
-        _telling = threading.Thread(target=subprocess.run, args=(argv,), name="mibo-notice", kwargs={
-            "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL})
-        _telling.start()
+        hand_over(lambda: subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL))
 
 
 def handed_over(within: float) -> None:

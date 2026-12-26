@@ -1,20 +1,16 @@
-"""A picture of the pane's page or of one granted window, and nothing else.
+"""A picture of one granted window, and nothing else.
 
 Nothing while another program covers the window, it is minimised or hidden, or it asked to be kept out of captures.
 Calls run on a per-monitor-aware thread (`aware()`), since the app is not, so every box is in physical pixels.
 Password fields the structure knows of are painted over first; one drawn on a canvas is not known."""
 from __future__ import annotations
 
-import base64
 import contextlib
-import io
 import os
-
-from PIL import Image
 
 from mibo.see.frame import LONG_EDGE, Frame, fit, paint_over
 from mibo.system import uia, win32
-from mibo.text.pagewords import SECRET_LABEL, SECRET_SELECTOR
+from mibo.text.pagewords import SECRET_LABEL
 
 user32 = win32.user32
 GW_HWNDPREV = 3
@@ -38,43 +34,6 @@ def aware():
     finally:
         user32.SetThreadDpiAwarenessContext(old)
 
-
-# --- the pane
-
-SECRETS_JS = """(sel) => {
-  const label = new RegExp(""" + repr(SECRET_LABEL.pattern) + """, 'i');
-  const out = [];
-  for (const e of document.querySelectorAll('input,textarea')) {
-    const words = [e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.title].filter(Boolean).join(' ');
-    if (!(e.matches(sel) || label.test(words))) continue;
-    const r = e.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) out.push([r.x, r.y, r.width, r.height]);
-  }
-  return out;
-}"""
-
-
-async def pane(tab, long_edge: int = LONG_EDGE) -> Frame:
-    """The viewport of a tab (web/tabs.Tab: the person's pane or the headless visitor) as the person sees it,
-    in CSS pixels of the viewport."""
-    metrics = await tab.cdp("Page.getLayoutMetrics", {})
-    view = metrics.get("cssVisualViewport") or metrics.get("visualViewport") or {}
-    wide, high = float(view.get("clientWidth") or 1280), float(view.get("clientHeight") or 800)
-    secrets = await tab.evaluate(SECRETS_JS, SECRET_SELECTOR) or []
-    shot = await tab.cdp("Page.captureScreenshot", {"format": "png", "clip": {
-        "x": float(view.get("pageX") or 0), "y": float(view.get("pageY") or 0), "width": wide, "height": high,
-        "scale": 1}})
-    image = Image.open(io.BytesIO(base64.b64decode(shot["data"]))).convert("RGB")
-    # The device's pixels per CSS pixel, measured on the picture rather than assumed.
-    ratio = image.size[0] / wide
-    paint_over(image, secrets, (0, 0), ratio)
-    image, k = fit(image, long_edge)
-    url = await tab.evaluate("() => location.href")
-    return Frame(image, "pane", (0.0, 0.0), ratio * k, (round(wide), round(high)), url=str(url or ""),
-                 secrets=[tuple(b) for b in secrets])
-
-
-# --- a window
 
 def _overlap(a: tuple, b: tuple) -> int:
     wide = min(a[2], b[2]) - max(a[0], b[0])
@@ -163,8 +122,7 @@ def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: in
     paint_over(image, secrets, (left, top))
     real = image.size
     image, k = fit(image, long_edge)
-    return Frame(image, "window", (float(left), float(top)), k, real, hwnd=hwnd, rect=box, dpi=dpi,
-                 secrets=secrets)
+    return Frame(image, "window", (float(left), float(top)), k, real, hwnd=hwnd, rect=box, dpi=dpi)
 
 
 def stale(frame: Frame) -> str:

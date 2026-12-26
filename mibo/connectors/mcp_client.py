@@ -10,6 +10,7 @@ import base64
 import concurrent.futures
 import contextlib
 import functools
+import importlib
 import io
 import json
 import logging
@@ -32,6 +33,8 @@ from PIL import Image
 from mibo import __version__
 from mibo.shell import confine
 from mibo.store import secretstore, settingsfile
+from mibo.store.media import OUTSIDE_FORMATS
+from mibo.system.waits import within
 
 logger = logging.getLogger("agent.tools")
 
@@ -93,6 +96,8 @@ class ToolResult:
     left_out: list = field(default_factory=list)
     #: Pictures as data URLs, shrunk (picture()).
     pictures: list = field(default_factory=list)
+    #: The answer's own structure as JSON: its structured content, else its text where all of it is JSON; "" for plain text.
+    structure: str = ""
 
 
 def uv_dirs() -> list[Path]:
@@ -168,7 +173,7 @@ def picture(data: str) -> str:
         raw = base64.b64decode(data, validate=True)
         if len(raw) > PICTURE_BYTES:
             return ""
-        with Image.open(io.BytesIO(raw)) as image:
+        with Image.open(io.BytesIO(raw), formats=OUTSIDE_FORMATS) as image:
             image.seek(0)
             image.thumbnail((PICTURE_SIDE, PICTURE_SIDE))
             clear = image.mode in ("RGBA", "LA", "P")
@@ -206,7 +211,12 @@ def result_of(raw: dict, off_schema: bool = False) -> ToolResult:
     elif not texts and structured is not None:
         # The spec asks servers to send it as text as well; some do not.
         texts.append(json.dumps(structured, ensure_ascii=False))
-    return ToolResult("\n".join(texts), bool(raw.get("isError")), left_out, pictures)
+    try:
+        held = [structured] if structured is not None and not off_schema else [
+            json.loads(one) for text in texts for one in (text.splitlines() if re.match(r"\{.*\}\s*\n\s*\{", text) else [text]) if one.strip()]
+    except ValueError:
+        held = []
+    return ToolResult("\n".join(texts), bool(raw.get("isError")), left_out, pictures, json.dumps(held) if held else "")
 
 
 class _ReadWatch:
@@ -483,6 +493,8 @@ class Connection:
             logger.debug("[Tools] the result of %s fails its outputSchema: %s", name, str(e)[:300])
 
     async def _hold(self, ready: asyncio.Future) -> None:
+        # Loaded on a thread of its own: on the loop, the page's server would stand still for as long.
+        await asyncio.to_thread(importlib.import_module, "mcp")
         from mcp import Client  # noqa: PLC0415 heavy
         from mcp_types import Implementation  # noqa: PLC0415 heavy
         try:
@@ -521,7 +533,7 @@ class Connection:
         ready.add_done_callback(lambda f: f.cancelled() or f.exception())
         self._task = asyncio.ensure_future(self._hold(ready))
         try:
-            await asyncio.wait_for(asyncio.shield(ready), timeout)
+            await within(asyncio.shield(ready), timeout)
         except asyncio.TimeoutError:
             await self.close()
             raise McpError("timeout", f"{timeout:g} s") from None
@@ -540,8 +552,10 @@ class Connection:
             return McpError("oauth", "registration")
         if isinstance(error, OAuthFlowError):
             return McpError("oauth", str(error)[:300])
-        status = self.last_status
-        has_key = any(k.lower() == "authorization" for k in self.spec.get("headers") or {})
+        # The SSE transport's client is the SDK's own, so its answer is read from the error.
+        status = self.last_status or getattr(getattr(error, "response", None), "status_code", 0)
+        has_key = any(k.lower() == "authorization" or _SECRET_NAME.search(k.upper().replace("-", "_"))
+                      for k in self.spec.get("headers") or {})
         if (status == 401 or status == 403) and not has_key:
             return McpError("oauth", str(status))
         if status >= 400:
@@ -567,7 +581,7 @@ class Connection:
         tools: list[dict] = []
         cursor = None
         for _ in range(MAX_LIST_PAGES):
-            page = await asyncio.wait_for(self._client().list_tools(cursor=cursor), timeout)
+            page = await within(self._client().list_tools(cursor=cursor), timeout)
             tools += [t.model_dump(by_alias=True, mode="json", exclude_none=True) for t in page.tools]
             cursor = page.next_cursor
             if not cursor or len(tools) >= limit:

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -14,19 +13,16 @@ from mibo.safety.acting import Modes
 from mibo.safety.cardwait import WAIT_S
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
-from mibo.web import browsed
+from mibo.web import apppage
 
 # What the waiting row and the step under the reply call the question (chatpoll.js shows it on this name).
 NAME = "turn_on"
 # The abilities whose tools turn acting on, and what the model calls each; the person's words for them, the question
 # and its line are in panels.turnOn.
-FEATURES = {"computer": "Commands and files on this computer" if sys.platform == "win32" else "Files on this computer",
-            "programs": "Operating other programs"}
+FEATURES = {"computer": "Commands and files on this computer", "programs": "Operating other programs"}
 
 
 def _named(feature: str, lang: str) -> str:
-    if feature == "computer" and sys.platform != "win32":
-        return i18n.t("setup_privacy.recordFiles", lang)
     return i18n.t(f"panels.turnOn.features.{feature}", lang)
 
 
@@ -60,20 +56,17 @@ _SAID = {
 }
 
 
-async def use(agent, feature: str, folder: str, lookups) -> str:
+async def use(agent, feature: str, lookups) -> str:
     """The question for `feature` inside the call that needs it: "" once it is on, so the call goes on; else the
-    Error line the call answers with. Commands and files turn on with the folder the call names, on the shell's
-    own question (shell/panel.py enable)."""
+    Error line the call answers with."""
     home = today.runtime_of(agent).parent
     ui = i18n.lang()
-    computer = feature == "computer"
-    lookups.doing("shell" if computer else NAME, i18n.t("panels.turnOn.waiting", ui))
+    lookups.doing(NAME, i18n.t("panels.turnOn.waiting", ui))
     # Waiting on their answer is not the turn's model time.
     lookups.away_since = time.monotonic()
     try:
-        outcome = await asyncio.to_thread(browsed._ask, home, "POST", "/api/shell/enable" if computer else "/api/turnon/ask",
-                                          WAIT_S + 30, json={"feature": feature, "folder": folder,
-                                                             "conversation": lookups.conversation})
+        outcome = await asyncio.to_thread(apppage._ask, home, "POST", "/api/turnon/ask", WAIT_S + 30,
+                                          json={"feature": feature, "conversation": lookups.conversation})
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
     status = outcome.get("status") or "unanswered"

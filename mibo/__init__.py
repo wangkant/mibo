@@ -6,7 +6,7 @@ window, panels, app. Read-only data ships in the package; what the app keeps goe
 
 from mibo import consoles
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 # Started without a console (pythonw, a packaged shell): what it starts opens no console window.
 consoles.hush()

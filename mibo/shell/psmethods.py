@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from mibo.shell.paths import Paths, _local_host
+from mibo.shell.acts import UNREADABLE
+from mibo.shell.paths import Named, Paths, _local_host
 from mibo.shell.psnodes import _bound, _items
 from mibo.shell.pstables import (
     FILE_READ_METHODS,
@@ -31,7 +32,7 @@ class Methods:
     def type_name(self, name: str) -> None:
         low = name.lower()
         if _never_type(low):
-            self.add("hidden", "hidden", f"uses the .NET type [{name}], which can run code that cannot be read first")
+            self.add("hidden", UNREADABLE, f"uses the .NET type [{name}], which can run code that cannot be read first")
         elif _net_type(low):
             self.add("network", "net", f"uses [{name}] to reach the network", sends=True)
 
@@ -53,6 +54,12 @@ class Methods:
                 int(node.get("nargs") or 0) >= 2 or (member.endswith("s") and int(node.get("nargs") or 0) >= 1)):
             self.add("secrets", "secrets", "reads the person's saved environment variables, where programs keep keys")
             return
+        if on in ("environment", "system.environment") and member == "setenvironmentvariable":
+            # The person's own, set to last, is what setx sets; what one of the command's changes is not followed further.
+            named, _, lasts = [self.paths.strings(arg) for arg in (*args, None, None, None)[:3]]
+            if named and [str(one).lower() for one in lasts or []] == ["user"]:
+                self.add("unknown", "system", f"sets an environment variable ({text})")
+                return
         if not member:
             self.add("hidden", "hidden", f"calls a method whose name is computed ({text})")
         elif member in METHOD_KINDS:
@@ -61,7 +68,7 @@ class Methods:
         elif member in STRING_ONLY_METHODS and not self.stringy(node):
             self.add("unknown", "unknown", f"calls .{node.get('member')}() on something that may be a file ({text})")
         elif member in NEVER_METHODS:
-            self.add("hidden", "hidden", f"calls .{node.get('member')}(), which runs or loads code that cannot be read first")
+            self.add("hidden", UNREADABLE, f"calls .{node.get('member')}(), which runs or loads code that cannot be read first")
         elif member in NET_METHODS:
             url = " ".join(self.paths.strings(first) or []) if first is not None else ""
             host = (urlsplit(url).hostname or "").lower()
@@ -111,25 +118,32 @@ class Methods:
         """[IO.File] and [IO.Directory]: the file it names, read or changed."""
         strings = self.paths.strings(first) if first is not None else None
         if not strings:
-            self.add("unknown", "unknown", f"calls [{node.get('on')}]::{node.get('member')}() on a computed path")
+            self.lead(first)
+            changes = member not in FILE_READ_METHODS
+            self.add("unknown", "unknown", f"calls [{node.get('on')}]::{node.get('member')}() on a computed path",
+                     write=changes, unresolved=changes)
             return
         provider, place = Paths(self.origin).place(strings[0])
         if provider != "file":
             self.provider(provider, place, member not in FILE_READ_METHODS, node)
             return
-        if member in FILE_READ_METHODS:
+        if _lists_names(member):
+            self.add("read", "list", f"lists {place}", paths=[place], raw=[strings[0]], globs=[Named(place)],
+                     recurse=int(node.get("nargs") or 0) > 2 and "topdirectoryonly" not in str(node.get("text") or "").lower())
+        elif member in FILE_READ_METHODS:
             self.add("read", "read", f"reads {place}", paths=[place], raw=[strings[0]])
         elif member == "delete":
             self.add("delete", "skip_bin", f"deletes {place} by [{node.get('on')}]::Delete(), past the Recycle Bin",
                      paths=[place], write=True, raw=[strings[0]])
         else:
+            # A folder that is moved takes all in it along.
             self.add("unknown", "unknown", f"calls [{node.get('on')}]::{node.get('member')}() on {place}",
-                     paths=[place], write=True, raw=[strings[0]])
+                     paths=[place], write=True, raw=[strings[0]], recurse=member == "move")
 
     def new_object(self, node: dict, name: str) -> None:
         if _bound(node, "ComObject") is not None:
             # Shell, scripting and task objects run programs, elevate and schedule outside PowerShell's reading.
-            self.add("hidden", "hidden", "makes a COM object, which can run things that cannot be read first")
+            self.add("hidden", UNREADABLE, "makes a COM object, which can run things that cannot be read first")
             return
         typed = self.paths.strings(_bound(node, "TypeName"))
         if typed is None:
@@ -140,9 +154,15 @@ class Methods:
             if _net_type(low):
                 self.add("network", "net", f"makes a {made} to reach the network", sends=True)
             elif _never_type(low):
-                self.add("hidden", "hidden", f"makes a {made}, which can run code that cannot be read first")
+                self.add("hidden", UNREADABLE, f"makes a {made}, which can run code that cannot be read first")
             elif low not in PLAIN_OBJECTS and not low.startswith(GENERIC_COLLECTIONS):
                 self.add("unknown", "unknown", f"makes a {made}")
+
+
+def _lists_names(member: str) -> bool:
+    """A method of [IO.Directory] that tells the names in a folder: GetFiles, EnumerateDirectories and the like."""
+    return member in FILE_READ_METHODS and member.startswith(("get", "enumerate")) and member.endswith(
+        ("files", "directories", "entries"))
 
 
 def _never_type(low: str) -> bool:

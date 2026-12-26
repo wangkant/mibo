@@ -1,5 +1,5 @@
-"""A video full screen in the app window on Windows, from the page itself or from the browser pane: the window
-covers its whole monitor with only that WebView in it, then stands again as it was. AppWindow takes these
+"""A video of the page full screen in the app window on Windows: the window covers its whole monitor, then stands again
+as it was. AppWindow takes these
 methods from `FullScreen`."""
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _corners(dwmapi, hwnd: int, preference: int) -> None:
 
 
 class FullScreen:
-    """`_full` is the video full screen in the window: the WebView showing it and how the window stood before."""
+    """`_full` is the video full screen in the window: the page showing it and how the window stood before."""
 
     def _watch_full_screen(self) -> None:
         core = self._window.native.browser.webview.CoreWebView2
@@ -73,9 +73,8 @@ class FullScreen:
         core.ExecuteScriptAsync(EXIT_JS)
 
     def _full_screen(self, core, on: bool) -> None:
-        """A video in the page or in the pane (`core`, its CoreWebView2) went full screen, or left it: the
-        window covers its whole monitor, taskbar too, with no frame and only that WebView in it; then it
-        stands again as it was, maximised or not. On the form's thread."""
+        """A video in the page (`core`, its CoreWebView2) went full screen, or left it: the window covers its whole
+        monitor, taskbar too, with no frame; then it stands again as it was, maximised or not. On the form's thread."""
         if on == (self._full is not None):
             return
         hwnd = self._window.native.Handle.ToInt64()
@@ -106,8 +105,6 @@ class FullScreen:
         user32.SetWindowLongPtrW(hwnd, GWL_STYLE, self._full["style"] & ~(WS_CAPTION | WS_THICKFRAME))
         _corners(dwmapi, hwnd, 1)
         user32.SetWindowPos(hwnd, None, screen.X, screen.Y, screen.Width, screen.Height, FULL_POS)
-        if self._browser is not None:
-            self._browser.cover(self._browser.shows(core))
         # In front, it is a video full screen to quiet as well: the pet keeps still meanwhile.
         quiet.own_full_screen(True)
 
@@ -132,6 +129,4 @@ class FullScreen:
             normal = placement.normal
             self._window.native.Bounds = Rectangle(normal.left, normal.top, normal.right - normal.left,
                                                    normal.bottom - normal.top)
-        if self._browser is not None:
-            self._browser.cover(None)
         quiet.own_full_screen(False)

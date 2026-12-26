@@ -4,7 +4,8 @@ from __future__ import annotations
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from mibo.safety.given import chat_record, composed, form, given, kept, typed
+from mibo.safety import crossing
+from mibo.safety.given import chat_record, composed, digests, form, found, given, kept, typed
 
 
 def mount(app, workspace, body) -> None:
@@ -21,10 +22,11 @@ def mount(app, workspace, body) -> None:
                 and (run is None or isinstance(run, str)) and isinstance(followed, list)):
             return JSONResponse({"error": "generic"}, status_code=400)
         cards, words = chat_record(workspace, conversation)
-        words += [run] if run else []
         listed = set() if followed else kept(workspace.desktop).hashes(conversation)
-        found = {"given": given(url, listed | cards, words),
-                 "typed": typed(url, words)}
-        if found["given"] or payload.get("review") is not True:
-            return found
-        return {**found, **await composed(workspace, url, bool(run), followed)}
+        # A request is the model's writing: an address stands in it as it is, and gives no other on its site.
+        stands = set(digests(found(run or "")))
+        said = {"given": given(url, listed | cards | stands, words, crossing.holds_private(crossing.turn_read(workspace))),
+                "typed": typed(url, [*words, run or ""])}
+        if said["given"] or payload.get("review") is not True:
+            return said
+        return {**said, **await composed(workspace, url, bool(run), followed)}

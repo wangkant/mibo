@@ -28,6 +28,11 @@ def _seconds(iso: str) -> int | None:
     return int(hours * 3600 + minutes * 60 + seconds) or None
 
 
+def _zoned(local: str | None, offset: str) -> str:
+    """A time a platform gives in its own country's hours, with its offset from UTC."""
+    return local + offset if local else ""
+
+
 def _mixed(answers: list) -> list[Find]:
     """Lists fetched side by side, taken in turn so one does not fill the round; a failed one is skipped,
     all failing raises the first error."""
@@ -206,7 +211,7 @@ async def _niconico(http: httpx.AsyncClient) -> list[Find]:
 async def _chzzk(http: httpx.AsyncClient) -> list[Find]:
     data = await get_json(http, "https://api.chzzk.naver.com/service/v1/lives", size=PER_SOURCE * 2, sortType="POPULAR")
     return [find(f"https://chzzk.naver.com/live/{v['channel']['channelId']}", v["liveTitle"], site="CHZZK", kind="video",
-                 text=v.get("liveCategoryValue") or "", author=v["channel"]["channelName"], published=v.get("openDate", ""),
+                 text=v.get("liveCategoryValue") or "", author=v["channel"]["channelName"], published=_zoned(v.get("openDate"), "+09:00"),
                  # The cover's address holds a {type} slot for its width.
                  picture=(v.get("liveImageUrl") or "").replace("{type}", "480"))
             for v in data["content"]["data"] if not v.get("adult")][:PER_SOURCE]
@@ -217,7 +222,7 @@ async def _soop(http: httpx.AsyncClient) -> list[Find]:
     data = await get_json(http, "https://live.sooplive.co.kr/api/main_broad_list_api.php", selectType="action",
                           selectValue="all", orderType="view_cnt", pageNo=1, lang="ko")
     return [find(f"https://play.sooplive.co.kr/{v['user_id']}/{v['broad_no']}", v["broad_title"], site="SOOP",
-                 kind="video", author=v["user_nick"], published=v.get("broad_start", ""),
+                 kind="video", author=v["user_nick"], published=_zoned(v.get("broad_start"), "+09:00"),
                  picture="https:" + v["broad_thumb"])
             for v in data["broad"] if v.get("broad_grade") == "0" and v.get("is_password") != "Y"][:PER_SOURCE]
 
@@ -228,7 +233,7 @@ async def _rutube(http: httpx.AsyncClient) -> list[Find]:
     top = sorted((v for v in data["results"] if not (v.get("is_adult") or v.get("is_hidden") or v.get("is_paid"))),
                  key=lambda v: v.get("hits") or 0, reverse=True)
     return [find(v["video_url"], v["title"], site="Rutube", kind="video", text=v.get("description", ""),
-                 author=(v.get("author") or {}).get("name", ""), published=v.get("created_ts", ""),
+                 author=(v.get("author") or {}).get("name", ""), published=_zoned(v.get("created_ts"), "+03:00"),
                  picture=v.get("thumbnail_url", ""), length=int(v.get("duration") or 0) or None)
             for v in top][:PER_SOURCE]
 
@@ -244,7 +249,7 @@ async def _ted(http: httpx.AsyncClient) -> list[Find]:
                  text=" · ".join(filter(None, (t.get("videoContext"), ", ".join(n["name"] for n in t["topics"]["nodes"])))),
                  published=t.get("publishedAt", ""), length=int(t.get("duration") or 0) or None,
                  picture=t["primaryImageSet"][0]["url"])
-            for t in data["props"]["pageProps"]["talks"]][:PER_SOURCE]
+            for t in data["props"]["pageProps"]["initialNewest"]][:PER_SOURCE]
 
 
 async def _odysee(http: httpx.AsyncClient) -> list[Find]:

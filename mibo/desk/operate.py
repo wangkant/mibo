@@ -17,7 +17,7 @@ from mibo import guards
 from mibo.safety.cardwait import WAIT_S as CARD_S
 from mibo.see import when, words
 from mibo.text.textproc import WEB_DESC_CLOSE, WEB_DESC_OPEN, clean_prompt_source, strip_json_fences
-from mibo.web import browsed
+from mibo.web import apppage
 
 logger = logging.getLogger("mibo.desk")
 
@@ -36,6 +36,13 @@ HELD = ("stopped", "paused", "handover", "refused", "declined")
 # How a step's line says its question got no answer (hands.py), which use_program reads to hold the turn (tool.py).
 UNANSWERED = "nobody answered the question"
 NUMBER = re.compile(r"\d[\d,.]*\d|\d")
+# What they type on the pill while the task runs, as each call of the model has it from then on (`Errand.hear`).
+MEANWHILE = ("\n\nWhile you work, the person wrote this to you, oldest first. It is theirs, like the task: it changes or "
+             "adds to it and comes before anything you had planned.\n{lines}")
+ANSWER = ("\nPut in your JSON object one more key, \"reply\": one short sentence to them, in their language, that answers the "
+          "latest of these or says what you do about it.")
+# [own choice] The longest such answer.
+REPLY_MAX = 160
 IDENT = re.compile(r"\[(\d+)\]")
 # Before an errand gives up on a name or asks, it hears once which nameless controls it has not tried.
 UNTRIED = ("[check] before saying it is not there, or asking: these controls have no name and you have not tried "
@@ -52,7 +59,7 @@ size, shape, colour; the text next to it)`, and a picture without a name likewis
 `*` marks ids new since your last look; `[secret]` marks a password field.
 
 Each reply is ONE JSON object and nothing else:
-{"note": "<what you are doing now, a few words in the person's language>", "actions": [<the actions, in order>]}
+{"note": "<what you are doing now, two to four words in the person's language>", "actions": [<the actions, in order>]}
 A control is named by its "name", exactly as the latest look prints it. Add its "id" (the number in brackets) \
 when several controls share the name or it has none; when you give both, they must be one line of the look. The \
 app checks every name against the window before it acts, and presses nothing else.
@@ -124,9 +131,8 @@ def fence(text: str) -> str:
     return f"{WEB_DESC_OPEN}[window]\n{cleaned}\n[/window]{WEB_DESC_CLOSE}"
 
 
-def parse(answer: str) -> tuple[str, list[dict]]:
-    """The model's note and actions, a list of presses spread out one by one; ("", []) when the answer is not
-    the JSON asked for. None is cut here: what is over the limit of a reply is told to the model as not done."""
+def said_of(answer: str) -> dict:
+    """The JSON object of the model's answer, {} when it holds none."""
     text = str(answer or "")
     try:
         value = json.loads(strip_json_fences(text))
@@ -136,8 +142,13 @@ def parse(answer: str) -> tuple[str, list[dict]]:
             value = json.loads(match.group()) if match else None
         except ValueError:
             value = None
-    if not isinstance(value, dict):
-        return "", []
+    return value if isinstance(value, dict) else {}
+
+
+def parse(answer: str) -> tuple[str, list[dict]]:
+    """The model's note and actions, a list of presses spread out one by one; ("", []) when the answer is not
+    the JSON asked for. None is cut here: what is over the limit of a reply is told to the model as not done."""
+    value = said_of(answer)
     actions = value.get("actions")
     if actions is None and value.get("do"):
         actions = [value]
@@ -181,11 +192,11 @@ class Remote:
         self.home, self.conversation, self.lang = Path(home), conversation, lang
 
     def _post(self, op: str, timeout: float, **fields) -> dict:
-        out = browsed._ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
+        out = apppage._ask(self.home, "POST", "/api/programs/op", json={"op": op, **fields}, timeout=timeout) or {
             "status": "no_app", "line": "[failed] the app's window is not open"}
         # Sent with no answer, never an ok: a begin, a look or a step with none ends the task with that status
         # (tool.py: its outcome unknown), and the question about pictures with none keeps them home.
-        return {**out, "line": "[no answer] sent to the app, which did not answer"} if browsed.unanswered(out) else out
+        return {**out, "line": "[no answer] sent to the app, which did not answer"} if apppage.unanswered(out) else out
 
     async def begin(self, task: str, program: str, sight: str = "", also: tuple[str, ...] = ()) -> dict:
         # Each program may wait for the person's yes.
@@ -194,7 +205,8 @@ class Remote:
                                        also=list(also))
 
     async def look(self) -> dict:
-        return await asyncio.to_thread(self._post, "look", 60)
+        # Longer than a look takes: a paused run waits there for the person.
+        return await asyncio.to_thread(self._post, "look", CARD_S + 60)
 
     async def batch(self, actions: list[dict], look: bool = True) -> dict:
         """A reply's actions in one trip; each that asks the person waits for their yes. `look` false asks for
@@ -203,6 +215,13 @@ class Remote:
 
     async def step(self, n: int, note: str) -> None:
         await asyncio.to_thread(self._post, "step", 10, n=n, note=note)
+
+    async def words(self) -> list[str]:
+        """What the person typed on the pill since this was last asked."""
+        return (await asyncio.to_thread(self._post, "words", 10)).get("words") or []
+
+    async def reply(self, text: str) -> None:
+        await asyncio.to_thread(self._post, "reply", 10, note=text)
 
     async def end(self, status: str, note: str) -> None:
         await asyncio.to_thread(self._post, "end", 15, status=status, note=note)
@@ -231,7 +250,9 @@ class Errand:
 
     def __init__(self, ask_model: Callable[[str, list[dict]], Awaitable[str]], hands, task: str, program: str, *,
                  lang: str, on_step: Callable[[str], None], model: str, eyes: str, scale: str, who: str):
-        self.ask_model, self.hands, self.task, self.program = ask_model, hands, task, program
+        self.ask, self.hands, self.task, self.program = ask_model, hands, task, program
+        # What they typed on the pill since the task began.
+        self.words: list[str] = []
         self.lang, self.on_step, self.model, self.eyes, self.scale, self.who = lang, on_step, model, eyes, scale, who
         self.steps: list[str] = []
         self.said: list[dict[str, str]] = []
@@ -252,6 +273,32 @@ class Errand:
     async def end(self, outcome: dict) -> dict:
         await self.hands.end(outcome["status"], outcome.get("result", "")[:200])
         return outcome
+
+    def asked_for(self) -> str:
+        """The task with what they added to it while it ran."""
+        return "\n".join([self.task, *self.words])
+
+    async def ask_model(self, system: str, messages: list[dict]) -> str:
+        """The model asked, with what they typed on the pill meanwhile; again when more came while it thought, so an answer
+        that knows nothing of it, a done least of all, is not taken."""
+        came = await self.hands.words()
+        while True:
+            self.words += came
+            answer = await self.ask(system, self.with_words(messages, bool(came)))
+            if reply := " ".join(str(said_of(answer).get("reply") or "").split())[:REPLY_MAX] if came else "":
+                await self.hands.reply(reply)
+            came = await self.hands.words()
+            if not came:
+                return answer
+
+    def with_words(self, messages: list[dict], new: bool) -> list[dict]:
+        """`messages` with their words after the last one's own; `new`: with an answer to them wanted."""
+        if not self.words:
+            return messages
+        told = MEANWHILE.format(lines="\n".join(f"- {line}" for line in self.words)) + (ANSWER if new else "")
+        content = messages[-1]["content"]
+        content = [*content, {"type": "text", "text": told}] if isinstance(content, list) else content + told
+        return [*messages[:-1], {**messages[-1], "content": content}]
 
     async def go(self) -> dict:
         """Looks and replies until the task ends; the outcome."""
@@ -335,7 +382,7 @@ class Errand:
     def misaddressed(self, acts: list[dict], look: dict) -> bool:
         """A send goes to the one the task names: addressed by other words than the task's, it is held once, for the
         model to tell the two are one, with the nameless controls it has not tried beside them."""
-        other = next((str(a["to"]) for a in acts if a.get("to") and plain(a["to"]) not in plain(self.task)), "")
+        other = next((str(a["to"]) for a in acts if a.get("to") and plain(a["to"]) not in plain(self.asked_for())), "")
         if not other or self.addressed:
             return False
         self.addressed = True
@@ -427,7 +474,7 @@ class Errand:
                               "anything here. Act, or, if the task only asks what the window shows, say done again "
                               "with what it shows")
             return None
-        missing = unshown(result, look.get("state", ""), self.task) if success and not self.checked else []
+        missing = unshown(result, look.get("state", ""), self.asked_for()) if success and not self.checked else []
         if missing:
             self.checked = True
             self.steps.append(f"[check] your result gives {', '.join(missing[:4])}, which the window below does not "

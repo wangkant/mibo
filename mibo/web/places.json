@@ -6,6 +6,7 @@
  {"lang": "zh", "name": "微博", "home": "https://weibo.com/"},
  {"lang": "zh", "name": "哔哩哔哩", "home": "https://www.bilibili.com/", "signin": "https://passport.bilibili.com/login"},
  {"lang": "zh", "name": "即刻", "home": "https://web.okjike.com/"},
+ {"lang": "zh", "name": "携程", "home": "https://www.ctrip.com/"},
  {"lang": "zh", "name": "豆瓣", "home": "https://www.douban.com/", "signin": "https://accounts.douban.com/passport/login"},
  {"lang": "zh", "name": "百度贴吧", "home": "https://tieba.baidu.com/"},
  {"lang": "en", "name": "X", "home": "https://x.com/", "signin": "https://x.com/login"},

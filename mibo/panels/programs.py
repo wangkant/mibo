@@ -7,13 +7,24 @@ import asyncio
 from fastapi import Request
 
 from mibo.desk import grants as g
-from mibo.desk.panel import PARTS, Desk
+from mibo.desk.panel import PARTS, STEPS_MAX, Desk
 from mibo.desk.tool import TASK_MAX
+from mibo.engine.showtool import DRAWS, MARKS_MAX, WORDS_MAX
 from mibo.panels.page import error_response, own_page
 from mibo.see import when
 from mibo.system import quiet
 from mibo.text import i18n
 from mibo.text.langs import normalize
+from mibo.web.gate import web
+
+
+def _mark(step) -> bool:
+    """Whether a mark is formed as the show tool gives it (engine/showtool.py)."""
+    def numbers(row, count: int) -> bool:
+        return isinstance(row, list) and len(row) == count and all(isinstance(n, (int, float)) and not isinstance(n, bool) for n in row)
+    return (isinstance(step, dict) and isinstance(step.get("ref") or 0, int) and (step.get("draw") or DRAWS[0]) in DRAWS
+            and len(str(step.get("say") or "")) <= WORDS_MAX and (step.get("box") is None or numbers(step["box"], 4))
+            and all(numbers(p, 2) for p in step.get("points") or []) and all(isinstance(ref, int) for ref in step.get("through") or []))
 
 
 def mount(app, workspace, body) -> None:
@@ -94,16 +105,46 @@ def mount(app, workspace, body) -> None:
                     and isinstance(payload.get("from") or 0, int)):
                 raise ValueError("generic")
             return await state.place(op, payload)
+        if op in ("show", "show_wait"):
+            steps = payload.get("steps")
+            if op == "show" and not (isinstance(payload.get("hwnd"), int) and isinstance(steps, list) and 0 < len(steps) <= MARKS_MAX
+                                     and all(map(_mark, steps))):
+                raise ValueError("generic")
+            return await state.show(op, payload)
+        if op in ("page_front", "page_open", "page_look", "page_act", "window_act"):
+            steps = payload.get("steps")
+            if not (all(isinstance(payload.get(key) or 0, int) for key in ("hwnd", "most", "ref", "from"))
+                    and (op != "page_open" or web(str(payload.get("url") or "")))
+                    and (not op.endswith("_act") or (isinstance(steps, list) and 0 < len(steps) <= STEPS_MAX and all(
+                        isinstance(step, dict) for step in steps)))):
+                raise ValueError("generic")
+            return await state.place_act(op, payload)
+        if op == "heard":
+            if not isinstance(payload.get("conversation"), str):
+                raise ValueError("generic")
+            return state.heard(payload["conversation"], payload.get("last") is True)
         if op == "end":
             await state.end(str(payload.get("status") or "")[:20], str(payload.get("note") or ""))
             return {"status": "ok"}
-        if op in ("look", "picture", "act", "batch", "step", "see_allow", "see_look", "see_act"):
+        if op in ("look", "picture", "act", "batch", "step", "words", "reply", "see_allow", "see_look", "see_act"):
             if op in ("act", "see_act") and not isinstance(payload.get("action"), dict):
                 raise ValueError("generic")
             if op == "batch" and not isinstance(payload.get("actions"), list):
                 raise ValueError("generic")
             return await state.op(op, payload)
         raise ValueError("generic")
+
+    @app.post("/api/programs/say")
+    async def desk_say(request: Request):
+        """What the person typed on the pill while the character works in a program (Desk.say): {"text", "pasted"}. Only from
+        the app's own page, as it counts as theirs."""
+        payload = await body(request)
+        text = payload.get("text")
+        if not own_page(request):
+            return error_response("local_only", 403)
+        if not isinstance(text, str) or not text.strip() or len(text) > TASK_MAX:
+            raise ValueError("invalid_message")
+        return await desk().say(text, payload.get("pasted") or [])
 
     @app.get("/api/programs/card")
     async def desk_card():

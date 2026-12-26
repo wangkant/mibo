@@ -5,11 +5,12 @@ https://github.com/wangkant/mibo
 Licensed under the Apache License, Version 2.0: see LICENSE.
 
 One part of this repository carries a licence of its own: the pictures of
-the three characters, the portraits in `mibo/static/characters/` and the
-figures and pet sprites in `mibo/static/welcome/figures/`, are under
-CC BY-NC-SA 4.0, which does not allow commercial use: see
-`mibo/static/characters/LICENSE.md` and
-`mibo/static/welcome/figures/LICENSE.md`.
+the character packs in `data/characters/` are under CC BY-NC-SA 4.0, which
+does not allow commercial use: see `data/characters/bailong/LICENSE.md`,
+`data/characters/dafeiyu/LICENSE.md` and
+`data/characters/daxiaojie/LICENSE.md`. The app carries them for the people
+whose character was one of the three before 0.6.0; anyone else downloads a
+pack when they add it, and is given that copy where the download fails.
 
 The generic page reader (`mibo/web/reader.js`, `read.py`,
 `sites.py`) was written for this project; for an article's text it runs
@@ -24,6 +25,14 @@ versions stay under the licence they were released with.
 
 Code taken from other projects, under the licences they were released with:
 
+- `mibo/data/strokes/hanzi.txt`, the middles of the strokes of 6,426 Chinese
+  characters which the pen writes its labels with, is derived from graphics.txt
+  of Make Me a Hanzi (skishore/makemeahanzi, commit
+  bddc96d41bef78427ed0e034e9f7e31d71fd1b92), itself derived from the fonts
+  AR PL KaitiM GB and AR PL KaitiM Big5, Copyright (C) 1999 Arphic Technology
+  Co., Ltd., and changed as its first lines and `tools/pen_strokes.py` say:
+  Arphic Public License, whose text is beside it
+  (`mibo/data/strokes/ARPHICPL.TXT`). That licence covers this file alone.
 - `mibo/web/Readability.js` is Mozilla's Readability 0.6.0
   (mozilla/readability), unchanged: Apache License, Version 2.0 (see LICENSE),
   Copyright (c) 2010 Arc90 Inc, Copyright (c) 2010-2026 Mozilla and
@@ -111,13 +120,21 @@ Code taken from other projects, under the licences they were released with:
   MIT License, Copyright (c) 2011 github.com/drudru; its LICENSE is
   `mibo/static/welcome/vendor/ansi_up/LICENSE`. The code view draws a
   program's coloured output with it.
-- `mibo/web/pageops.py` is ported from browser-use's
-  `browser_use/ax.py`: MIT License, Copyright (c) 2024 Gregor Zunic. Its
-  checks before a pointer action (attached, visible, stable over two
-  animation frames, enabled, receiving the events at its point, tried again
-  on a retry ladder until a timeout) follow Playwright's actionability rules
-  (microsoft/playwright, `injectedScript.ts` and `dom.ts`): Apache License,
-  Version 2.0 (see LICENSE), Copyright (c) Microsoft Corporation.
+- `mibo/static/welcome/vendor/pptx-renderer/pptx-renderer.js` is
+  @aiden0z/pptx-renderer 1.4.0 (aiden0z/pptx-renderer), its standalone browser
+  build from the npm tarball
+  `https://registry.npmjs.org/@aiden0z/pptx-renderer/-/pptx-renderer-1.4.0.tgz`,
+  made one plain script and mended in five places by `tools/deckviewer.py`,
+  sha256 f408c9464c0269c3b2242c9ff41a8695bb64b30de1dfd5d183039d8ec6dccfa2:
+  Apache License, Version 2.0. It holds JSZip, pako, Apache ECharts, zrender,
+  mtx-decompressor (MPL 2.0) and definitions from ECMA-376; all their licences
+  are in `mibo/static/welcome/vendor/pptx-renderer/LICENSE`. It draws a
+  PowerPoint deck's slides.
+- `mibo/shell/bench/icons.zip` holds the icons of lucide-static 1.96.0
+  (lucide-icons/lucide), their outlines and tags as one JSON file: ISC License,
+  Copyright (c) 2026 Lucide Icons and Contributors, some of them from Feather
+  under the MIT License, Copyright (c) 2013-present Cole Bemis; the licence is
+  `mibo/shell/bench/icons.LICENSE.txt`.
 - `mibo/system/uia.py` follows the drop rule for nameless groups and
   the RuntimeId handles of dsh's cua-windows (`AccessibilityText.cs`,
   `Accessibility.cs`): MIT License, Copyright (c) 2026 DeepSeek.
@@ -153,6 +170,9 @@ Code taken from other projects, under the licences they were released with:
 - `mibo/model/modelcatalog.json` is a trimmed snapshot of the models.dev catalogue
   (anomalyco/models.dev, `https://models.dev/api.json`; its date and sha256 are in
   the file): MIT License, Copyright (c) 2025 models.dev.
+- `mibo/data/site_names.json` holds sites' names from Wikidata (wikidata.org), which are in the public
+  domain under CC0 1.0. `tools/site_names.py` writes it, asking English Wiktionary (en.wiktionary.org) which names
+  are also words; no text of it is included.
 - `mibo/web/public_suffix_list.dat` is the Public Suffix List
   (publicsuffix/list, `https://publicsuffix.org/list/public_suffix_list.dat`;
   its version and commit are in the file), its ICANN and private sections with
@@ -176,8 +196,12 @@ Code taken from other projects, under the licences they were released with:
   `@lobehub/icons-static-svg` 1.104.0 (lobehub/lobe-icons): MIT License,
   Copyright (c) 2023 LobeHub. Each mark is the trademark of its owner and is
   shown only to name that service.
-- The steps of the three document skills (`mibo/skills/builtin/word-document`,
-  `excel-workbook` and `powerpoint-deck`) follow anthropics/skills
+- `mibo/static/welcome/setup/entrymarks.js` holds the marks of Notion, Todoist,
+  Zapier, Jira and GitHub from Simple Icons (simple-icons/simple-icons):
+  CC0 1.0 Universal. Each mark is the trademark of its owner and is shown only
+  to name that service.
+- How documents are written from Markdown (`mibo/shell/office/guides/markdown`)
+  follows anthropics/skills
   `skills/docx`, `skills/xlsx` and `skills/pptx`: Apache License, Version 2.0
   (see LICENSE).
 
@@ -202,10 +226,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Programs Mibo fetches when they are needed, and does not ship
-(`mibo/connectors/runtimes.py`): Electron for the app's window (MIT License, with
-Chromium's notices in its archive), and Node.js (MIT License) and uv (MIT
-License or Apache License, Version 2.0) for the MCP servers a person starts
-with npx or uvx. Each comes from its maker's release, or a mirror of it, is
+(`mibo/connectors/runtimes.py`): Node.js (MIT License) and uv (MIT License or
+Apache License, Version 2.0) for the MCP servers a person starts with npx or
+uvx. Each comes from its maker's release, or a mirror of it, is
 checked against the sha256 written in that file, and keeps the licence files
 it comes with.
 

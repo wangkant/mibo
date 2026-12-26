@@ -1,6 +1,18 @@
 {
-  "about": "Models placed in the lean guardrail set. A model not matched here gets the full set. Each row: match (an id, or an id with one trailing *), source (https), says (one sentence of what the source states), checked (the day it was fetched). One capability source for every row: the Artificial Analysis Intelligence Index as its leaderboard page showed it on the day checked. A row needs the page to list the model, under the name the row's id stands for, at 32 or more: the score of the lowest current flagship among the major providers (DeepSeek V4.1 Flash). A smaller variant is listed only when the page shows it at that level by name. A model the page does not list, a pro, high-speed or economy variant it does not name, and a provider's moving alias that its own documentation does not tie to a listed model stay off the list.",
+  "about": "Models placed in the lean guardrail set. A model not matched here gets the full set. Each row: match (an id, or an id with one trailing *), source (https), says (one sentence of what the source states), checked (the day it was fetched). One capability source for every row: the Artificial Analysis Intelligence Index as its leaderboard page showed it on the day checked. A row needs the page to list the model, under the name the row's id stands for, at 32 or more: the score of the lowest flagship among the major providers when the bar was set (DeepSeek V4.1 Flash, 2026-12-11). A smaller variant is listed only when the page shows it at that level by name. A model the page does not list, a pro, high-speed or economy variant it does not name, and a provider's moving alias that its own documentation does not tie to a listed model stay off the list.",
   "strong": [
+    {
+      "match": "claude-opus-5-6",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.6 Max, Default Fallback\" with an Intelligence Index of 65.",
+      "checked": "2026-12-23"
+    },
+    {
+      "match": "claude-opus-5.6",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.6 Max, Default Fallback\" with an Intelligence Index of 65.",
+      "checked": "2026-12-23"
+    },
     {
       "match": "claude-fable-5-2",
       "source": "https://artificialanalysis.ai/leaderboards/models",
@@ -38,6 +50,18 @@
       "checked": "2026-12-11"
     },
     {
+      "match": "claude-sonnet-5-6",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Sonnet 5.6 Max, Default Fallback\" with an Intelligence Index of 59.",
+      "checked": "2026-12-23"
+    },
+    {
+      "match": "claude-sonnet-5.6",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Claude Sonnet 5.6 Max, Default Fallback\" with an Intelligence Index of 59.",
+      "checked": "2026-12-23"
+    },
+    {
       "match": "claude-opus-5-5",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.5 Max, Default Fallback\" with an Intelligence Index of 59.",
@@ -48,6 +72,12 @@
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Claude Opus 5.5 Max, Default Fallback\" with an Intelligence Index of 59.",
       "checked": "2026-12-11"
+    },
+    {
+      "match": "gemini-helium",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Gemini Helium Xhigh\" with an Intelligence Index of 55.",
+      "checked": "2026-12-23"
     },
     {
       "match": "gpt-6.2-sol",
@@ -104,6 +134,12 @@
       "checked": "2026-12-11"
     },
     {
+      "match": "kimi-k3.2-flash",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Kimi K3.2 Flash Max\" with an Intelligence Index of 43.",
+      "checked": "2026-12-24"
+    },
+    {
       "match": "muse-wonder",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Muse Wonder Max\" with an Intelligence Index of 44.",
@@ -146,6 +182,18 @@
       "checked": "2026-12-14"
     },
     {
+      "match": "mistral-5-flash",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Mistral 5 Flash Max\" with an Intelligence Index of 37.",
+      "checked": "2026-12-23"
+    },
+    {
+      "match": "subq-savant-1.5",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"SubQ Savant 1.5\" with an Intelligence Index of 37.",
+      "checked": "2026-12-24"
+    },
+    {
       "match": "claude-haiku-5-5",
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Claude Haiku 5.5 Max\" with an Intelligence Index of 37.",
@@ -156,6 +204,12 @@
       "source": "https://artificialanalysis.ai/leaderboards/models",
       "says": "The Artificial Analysis leaderboard lists \"Claude Haiku 5.5 Max\" with an Intelligence Index of 37.",
       "checked": "2026-12-11"
+    },
+    {
+      "match": "ergo-1.0",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Amazon Ergo\", the name of amazon/ergo-1.0 at https://openrouter.ai/amazon/ergo-1.0, with an Intelligence Index of 35.",
+      "checked": "2026-12-24"
     },
     {
       "match": "grok-4.7",
@@ -176,22 +230,28 @@
       "checked": "2026-12-14"
     },
     {
+      "match": "mistral-5-nano",
+      "source": "https://artificialanalysis.ai/leaderboards/models",
+      "says": "The Artificial Analysis leaderboard lists \"Mistral 5 Nano Max\" with an Intelligence Index of 33.",
+      "checked": "2026-12-24"
+    },
+    {
       "match": "deepseek-v4.1-flash",
       "source": "https://artificialanalysis.ai/leaderboards/models",
-      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1017 Max\" with an Intelligence Index of 32.",
-      "checked": "2026-12-11"
+      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1214 Max\" with an Intelligence Index of 38.",
+      "checked": "2026-12-24"
     },
     {
       "match": "deepseek-v4-1-flash",
       "source": "https://artificialanalysis.ai/leaderboards/models",
-      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1017 Max\" with an Intelligence Index of 32.",
-      "checked": "2026-12-11"
+      "says": "The Artificial Analysis leaderboard lists \"DeepSeek V4.1 Flash 1214 Max\" with an Intelligence Index of 38.",
+      "checked": "2026-12-24"
     },
     {
       "match": "deepseek-flash",
       "source": "https://api-docs.deepseek.com/quick_start/pricing",
-      "says": "DeepSeek's pricing page says the name deepseek-flash points to DeepSeek-V4.1-Flash-1017, which the Artificial Analysis leaderboard lists with an Intelligence Index of 32.",
-      "checked": "2026-12-11"
+      "says": "DeepSeek's pricing page says the name deepseek-flash points to DeepSeek-V4.1-Flash-1214, which the Artificial Analysis leaderboard lists with an Intelligence Index of 38.",
+      "checked": "2026-12-24"
     }
   ]
 }

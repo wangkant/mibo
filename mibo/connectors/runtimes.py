@@ -1,13 +1,14 @@
 """Node.js and uv for the MCP servers people start with npx or uvx, fetched on the person's press into the home.
 
 The vendor's release, or a mirror's copy, is checked against the sha256 written here and unpacked under
-home/runtime/bin/<name>; what the runtimes fetch in turn stays beside them, so removing the home removes all of it.
-Electron for the app's window (ELECTRON) is fetched the same way, but is not offered to MCP servers."""
+home/runtime/bin/<name>; what the runtimes fetch in turn stays beside them, so removing the home removes all of it."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import io
+import logging
 import os
 import platform
 import shutil
@@ -17,11 +18,14 @@ import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from mibo.store import situation
 from mibo.web import ingestion, reach
+
+logger = logging.getLogger("agent.tools")
 
 
 def _node(file: str, sha256: str, size: int) -> list[tuple[str, str, int]]:
-    return [(f"{base}/v26.13.1/{file}", sha256, size)
+    return [(f"{base}/v26.15.1/{file}", sha256, size)
             for base in ("https://nodejs.org/dist", "https://registry.npmmirror.com/-/binary/node")]
 
 
@@ -33,28 +37,22 @@ def _uv(file: str, sha256: str, size: int, wheel: str, wheel_sha256: str, wheel_
                      "https://mirrors.aliyun.com/pypi")]
 
 
-def _electron(file: str, sha256: str, size: int) -> list[tuple[str, str, int]]:
-    return [(f"{base}/v44.11.5/{file}", sha256, size)
-            for base in ("https://github.com/electron/electron/releases/download",
-                         "https://registry.npmmirror.com/-/binary/electron")]
-
-
 # name -> what the page calls it, the release, and per (system, machine) where its archive is, each with the
 # sha256 and size in bytes its publisher gives.
 RELEASES = {
-    "node": {"title": "Node.js", "version": "26.13.1", "source": "nodejs.org", "builds": {
-        ("windows", "x64"): _node("node-v26.13.1-win-x64.zip",
-                            "e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7", 41166246),
-        ("windows", "arm64"): _node("node-v26.13.1-win-arm64.zip",
-                            "181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97", 37036542),
-        ("darwin", "arm64"): _node("node-v26.13.1-darwin-arm64.tar.xz",
-                            "af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559", 30638176),
-        ("darwin", "x64"): _node("node-v26.13.1-darwin-x64.tar.xz",
-                            "2693310b2820f9350d29524f21344e1c623875bab773457d55b2aceb9670716f", 32743416),
-        ("linux", "x64"): _node("node-v26.13.1-linux-x64.tar.xz",
-                            "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864", 34093052),
-        ("linux", "arm64"): _node("node-v26.13.1-linux-arm64.tar.xz",
-                            "89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd", 33053848),
+    "node": {"title": "Node.js", "version": "26.15.1", "source": "nodejs.org", "builds": {
+        ("windows", "x64"): _node("node-v26.15.1-win-x64.zip",
+                            "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e", 41382715),
+        ("windows", "arm64"): _node("node-v26.15.1-win-arm64.zip",
+                            "41319cc1ed09ff2ec785fcc23343867d03e9479c5ebed3546a7fa50fb220729a", 36992411),
+        ("darwin", "arm64"): _node("node-v26.15.1-darwin-arm64.tar.xz",
+                            "6c0bb15defe2f5ce840456c1fbb47a9e53a5783ae6a6da0014b73bb81f0d2d20", 30760312),
+        ("darwin", "x64"): _node("node-v26.15.1-darwin-x64.tar.xz",
+                            "ebe87985d5839d0a8e44eadaab59b7beb8c06e5f76edd492c3f00c4859311fc9", 32852404),
+        ("linux", "x64"): _node("node-v26.15.1-linux-x64.tar.xz",
+                            "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae", 34979808),
+        ("linux", "arm64"): _node("node-v26.15.1-linux-arm64.tar.xz",
+                            "47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420", 33549536),
     }},
     "uv": {"title": "uv", "version": "0.13.9", "source": "github.com/astral-sh/uv", "builds": {
         ("windows", "x64"): _uv("uv-x86_64-pc-windows-msvc.zip",
@@ -83,21 +81,8 @@ RELEASES = {
                             "5435c5ce14a56431208ca0996416d310f1598e8c2c8ba707688985a16bb82dbe", 18026789),
     }},
 }
-# The Electron the app's window runs on (the version mibo/electron/package.json pins), as RELEASES lists a runtime.
-ELECTRON = {"title": "Electron", "version": "44.11.5", "source": "github.com/electron/electron", "builds": {
-    ("windows", "x64"): _electron("electron-v44.11.5-win32-x64.zip",
-                                  "2938040ee81382bb8a99954425a316fee17f23d55f5be0ef413275f7e793c8af", 158322092),
-    ("windows", "arm64"): _electron("electron-v44.11.5-win32-arm64.zip",
-                                    "b761722597942aed068be74768fdbb1137b0cafce6c91e9b31e454c82ffa6a39", 156552141),
-    ("darwin", "arm64"): _electron("electron-v44.11.5-darwin-arm64.zip",
-                                   "0bed9868a3074ec80af72d15c022a17e74aec52bd7057d207f33d48a6bf0f43b", 130889686),
-    ("darwin", "x64"): _electron("electron-v44.11.5-darwin-x64.zip",
-                                 "c26253fb081f758a29412e51f21b00f6f79170e279dbb614bde428ed73d6be8a", 134496461),
-    ("linux", "x64"): _electron("electron-v44.11.5-linux-x64.zip",
-                                "765b846228245704d7796aaa8621b753cc5bbb9aec8d7ccd32c5fc268aa0348a", 123245398),
-    ("linux", "arm64"): _electron("electron-v44.11.5-linux-arm64.zip",
-                                  "0bf637f2cecbd000a158d25b956b7982e30fd720a7537084f024a1a367f6cb11", 124264009),
-}}
+# In a runtime's folder: the release it is, so that a later app knows it for an earlier one (`renew`).
+MARK = ".mibo-release"
 # The commands that need each runtime.
 COMMANDS = {"npx": "node", "npm": "node", "node": "node", "uvx": "uv", "uv": "uv"}
 
@@ -128,7 +113,7 @@ def _build(name: str):
     system = {"win32": "windows", "darwin": "darwin"}.get(sys.platform, "linux")
     machine = _machine()
     machine = "arm64" if machine in ("arm64", "aarch64") else "x64" if machine in ("amd64", "x86_64") else machine
-    return (ELECTRON if name == "electron" else RELEASES[name])["builds"].get((system, machine))
+    return RELEASES[name]["builds"].get((system, machine))
 
 
 def folder(home: Path, name: str) -> Path:
@@ -220,8 +205,8 @@ def _unpack_wheel(archive: zipfile.ZipFile, into: Path) -> None:
 
 def _unpack_zip(archive: zipfile.ZipFile, into: Path) -> None:
     for info in archive.infolist():
-        # The mode the archive keeps: Electron's programs carry their x bits, and its macOS app its
-        # frameworks' links (Versions/Current), which a plain extract would write as small files.
+        # The mode the archive keeps: programs carry their x bits, and a link would be written as a small file by a plain
+        # extract.
         mode = info.external_attr >> 16
         target = into / info.filename
         if stat.S_ISLNK(mode):
@@ -254,8 +239,44 @@ def _unpack(data: bytes, url: str, into: Path) -> None:
         top.rmdir()
 
 
-async def install(home: Path, name: str) -> None:
-    """Fetches, checks and unpacks one runtime; ValueError with the page's code when it could not."""
+def _next(home: Path, name: str) -> Path:
+    return folder(home, name).with_name(f".{name}-next")
+
+
+async def renew(home: Path) -> None:
+    """Each runtime of an earlier release is fetched as this app lists it now, for the next start: servers run from the one
+    that is there. Nobody pressed for it, so not on a connection paid by the amount."""
+    if situation.value(reach.runtime_of(home), "metered"):
+        return
+    for name, release in RELEASES.items():
+        marks = [place / MARK for place in (folder(home, name), _next(home, name))]
+        if ready(home, name) and not any(m.is_file() and m.read_text(encoding="utf-8") == release["version"] for m in marks):
+            try:
+                await install(home, name, _next(home, name))
+            except ValueError as error:
+                logger.info("[Tools] a newer %s was not fetched (%s)", name, error)
+
+
+def settle(home: Path) -> None:
+    """Before any server starts: what `renew` fetched takes the place of the release before it. One still held by a program
+    that outlived the app stays until the next start."""
+    for name in RELEASES:
+        there, waiting = folder(home, name), _next(home, name)
+        if waiting.is_dir():
+            old = there.with_name(f".{name}-old")
+            shutil.rmtree(old, ignore_errors=True)
+            with contextlib.suppress(OSError):
+                there.rename(old)
+                try:
+                    waiting.rename(there)
+                except OSError:
+                    old.rename(there)
+            shutil.rmtree(old, ignore_errors=True)
+
+
+async def install(home: Path, name: str, target: Path | None = None) -> None:
+    """Fetches, checks and unpacks one runtime, in its place or in `target`; ValueError with the page's code when it could
+    not."""
     where = {url: (sha256, size) for url, sha256, size in _build(name) or ()}
     got, wrong = None, False
     for url in await reach.order(reach.runtime_of(home), list(where)):
@@ -267,13 +288,14 @@ async def install(home: Path, name: str) -> None:
         wrong, got = wrong or got is not None, None
     if got is None:
         raise ValueError("runtime_hash_mismatch" if wrong else "runtime_fetch_failed")
-    target = folder(home, name)
+    target = target or folder(home, name)
     part = target.with_name(f".{name}-part")
 
     def write() -> None:
         shutil.rmtree(part, ignore_errors=True)
         part.mkdir(parents=True)
         _unpack(got.content, url, part)
+        (part / MARK).write_text(RELEASES[name]["version"], encoding="utf-8")
         shutil.rmtree(target, ignore_errors=True)
         part.rename(target)
 

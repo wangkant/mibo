@@ -12,11 +12,12 @@ import time
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from mibo.feed import foryou, profile
+from mibo.feed import foryou, profile, recommend
 from mibo.feed import reactions as feed
 from mibo.feed.profile import knowing, manner_block
 from mibo.model.answer import first_object
 from mibo.store import situation
+from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.library import TEXT_MAX, Item, Library
 from mibo.store.storage import atomic_write_text
 from mibo.system import quiet
@@ -87,14 +88,16 @@ def main_text(item: Item) -> str:
     return f"main text: {count:,}{more} word{'' if count == 1 else 's'}" + (" (its description)" if own else "")
 
 
-def page_rows(items: list[Item], excerpt: int) -> str:
-    """Things as a prompt's numbered list, each with how much main text was read of it (`main_text`) and
-    `excerpt` characters of its words, fenced (`fence_pages`)."""
+def page_rows(items: list[Item], excerpt: int, now: float) -> str:
+    """Things as a prompt's numbered list, each with when it was published, how much main text was read of it
+    (`main_text`) and `excerpt` characters of its words, fenced (`fence_pages`)."""
     rows = []
     for number, item in enumerate(items, 1):
         words = " ".join((item.description or item.text).split())[:excerpt]
         read = main_text(item)
+        since = recommend.published(item, now)
         rows.append(f"{number}. [{item.kind}] {item.title}\nsite: {item.site}\nauthor: {item.author or '-'}\n"
+                    + (f"published: {since}\n" if since else "")
                     + (f"{read}\n" if read else "") + words)
     return fence_pages("\n\n".join(rows))
 
@@ -139,11 +142,7 @@ def parse_choice(answer: Any, count: int, limit: int) -> list[Choice] | None:
 
 
 def _calls(runtime: Path) -> dict:
-    try:
-        saved = json.loads((Path(runtime) / profile.CALLS_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return saved if isinstance(saved, dict) else {}
+    return read_json(Path(runtime) / profile.CALLS_FILE)
 
 
 def _judged(calls: dict) -> dict:
@@ -163,10 +162,9 @@ def _day(now: float) -> str:
 def _claim(runtime: Path, now: float, spent: int = 1) -> None:
     """The judgement's time and its count for the day, kept before the call so two never run in one gap; a call
     that brought no answer gives its count back (`spent` -1) and keeps the time, so the next try waits the gap."""
-    saved = _calls(runtime)
+    saved = json_to_change(Path(runtime) / profile.CALLS_FILE)
     day = _day(now)
     saved["judge"] = {"at": now, "day": day, "today": max(0, _today(_judged(saved), day) + spent)}
-    Path(runtime).mkdir(parents=True, exist_ok=True)
     atomic_write_text(Path(runtime) / profile.CALLS_FILE, json.dumps(saved, ensure_ascii=False))
 
 
@@ -194,7 +192,7 @@ def judge_prompt(runtime: Path, home: Path, values: dict, picked: list[Item], no
         + WHY_RULE
         + ' Answer with JSON only, one row per thing: {"items": [' + ROW_FORM + "]}.\n\n" + manner_block(runtime)
         + UNTRUSTED_INPUT_RULES)
-    return system, knowing(runtime, now) + "\n\nThe things:\n" + page_rows(picked, JUDGE_EXCERPT)
+    return system, knowing(runtime, now) + "\n\nThe things:\n" + page_rows(picked, JUDGE_EXCERPT, now)
 
 
 async def judge(runtime: Path, home: Path | None = None, now: float | None = None,

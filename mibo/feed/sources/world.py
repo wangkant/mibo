@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from mibo.feed.sources.base import PER_SOURCE, Source, get_json, local_to, read_feed, written_in
+from mibo.feed.sources.base import PER_SOURCE, READER, Source, get_json, local_to, read_feed, written_in
 from mibo.web.feeds import Find, find, plain
 
 # Query parameters that only tell the publisher where a click came from; dropped
@@ -50,8 +50,9 @@ def _headline(text: str, limit: int = 100) -> str:
 async def _wiki_day(http: httpx.AsyncClient, lang: str) -> dict:
     day = datetime.now(timezone.utc).strftime("%Y/%m/%d")
     # The client's Accept-Language picks the script variant of extracts and titles (MediaWiki LanguageConverter,
-    # https://www.mediawiki.org/wiki/Writing_systems/Syntax).
-    answer = await http.get(f"https://{lang}.wikipedia.org/api/rest_v1/feed/featured/{day}")
+    # https://www.mediawiki.org/wiki/Writing_systems/Syntax). Wikimedia refuses a script under a browser's name
+    # (its User-Agent policy).
+    answer = await http.get(f"https://{lang}.wikipedia.org/api/rest_v1/feed/featured/{day}", headers=READER)
     answer.raise_for_status()
     return answer.json()
 

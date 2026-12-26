@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from mibo.shell.programtables import ENV_CODE, KEY_TOOLS, MANAGERS
+
 PURE = {
     "select-object", "sort-object", "where-object", "foreach-object", "group-object", "measure-object", "format-table",
     "format-list", "format-wide", "format-custom", "out-string", "out-null", "out-default", "out-host", "write-output",
@@ -79,7 +81,7 @@ INBOX_MODULES = {"storage", "nettcpip", "netadapter", "dnsclient", "netsecurity"
 # Facts about this computer, named by no path.
 FACTS = {
     "get-psdrive": "disk", "get-volume": "disk", "get-disk": "disk", "get-physicaldisk": "disk",
-    "get-partition": "disk", "get-computerinfo": "info", "get-process": "apps", "get-service": "info",
+    "get-partition": "disk", "get-computerinfo": "info", "get-process": "processes", "get-service": "info",
     "get-hotfix": "info", "get-timezone": "info", "get-netipaddress": "info", "get-netipconfiguration": "info",
     "get-netadapter": "info", "get-printer": "info", "get-pnpdevice": "info", "get-counter": "info",
     "get-startapps": "apps", "get-appxpackage": "apps", "get-package": "apps", "get-module": "info",
@@ -143,8 +145,6 @@ EXE_READ = {"hostname", "whoami", "systeminfo", "tasklist", "where", "getmac", "
             "wmic", "fsutil"}
 # Those that can reach another computer with /s.
 EXE_REMOTE = {"systeminfo", "tasklist", "getmac", "driverquery", "gpresult", "whoami", "quser"}
-# nvidia-smi only asked, never told: anything else sets clocks, power or modes.
-NVIDIA_READ = ("-q", "--query", "-l", "--list", "--format", "-i", "--id", "-d", "--display", "-h", "--help")
 INTERPRETERS = ("python", "python3", "py", "pythonw", "node", "deno", "bun", "ruby", "perl", "php", "java", "javaw",
                 "rscript", "ipython")
 EXE_OPEN = {"notepad", "mspaint", "calc", "explorer", "write", "charmap"}
@@ -152,8 +152,7 @@ EXE_NET = {"ping", "tracert", "pathping", "nslookup", "curl", "wget", "ftp", "tf
 # git's subcommands that reach another computer; the rest work in the folder.
 GIT_NET = {"clone", "fetch", "pull", "push", "ls-remote", "remote", "submodule", "send-email", "request-pull", "svn",
            "p4", "daemon", "http-backend", "instaweb", "credential"}
-EXE_INSTALL = {"winget", "choco", "scoop", "msiexec", "pip", "pip3", "npm", "pnpm", "yarn", "gem", "cargo", "conda",
-               "dotnet", "appinstaller"}
+EXE_INSTALL = {*MANAGERS, "winget", "choco", "scoop", "msiexec", "appinstaller"}
 EXE_STOP = {"taskkill", "tskill"}
 EXE_NEVER = {
     "cmd": "hidden", "powershell": "hidden", "pwsh": "hidden", "powershell_ise": "hidden", "wscript": "hidden",
@@ -180,8 +179,21 @@ EXE_NEVER = {
     "wusa": "system", "pnputil": "system", "devcon": "system", "powercfg": "system", "w32tm": "system",
     "control": "system", "services": "system", "taskschd": "system", "compmgmt": "system", "ntdsutil": "system",
     "nltest": "system", "ksetup": "system", "klist": "secrets", "cmdkey": "secrets", "vaultcmd": "secrets",
-    "mimikatz": "secrets", "procdump": "secrets",
+    "mimikatz": "secrets", "procdump": "secrets", **dict.fromkeys(KEY_TOOLS, "secrets"),
 }
+# Of these, the word that only shows something, first of all a program is told (psprograms._only_tells); for netsh it is "show"
+# after the names of the parts it works in, those that write no file.
+EXE_TELLS = {"schtasks": re.compile("[/-]query"), "netsh": None, "sc": re.compile("query(?:ex)?|qc|qdescription|qfailure|qtriggerinfo"),
+             "powercfg": re.compile("[/-](?:l(?:ist)?|q(?:uery)?|a|aliases|availablesleepstates|getactivescheme|getactiveschemeoverlay|"
+                                    "lastwake|waketimers|requests|devicequery)")}
+NETSH_CONTEXTS = {"wlan", "lan", "mbn", "interface", "int", "ip", "ipv4", "ipv6", "tcp", "udp", "6to4", "isatap", "teredo", "httpstunnel",
+                  "portproxy", "advfirewall", "firewall", "consec", "mainmode", "monitor", "winhttp", "http", "winsock", "dnsclient",
+                  "dhcpclient", "lldp", "bridge", "namespace", "branchcache"}
+# And the reports it writes into the folder it works in, or the file given after /output.
+EXE_REPORTS = {"powercfg": {"batteryreport": "battery-report.html", "energy": "energy-report.html", "sleepstudy": "sleepstudy-report.html"}}
+# And those that run or load what another file holds (acts.LOADER).
+LOADERS = {"rundll32", "regsvr32", "regsvcs", "regasm", "mshta", "installutil", "msbuild", "cmstp", "mavinject", "odbcconf",
+           "infdefaultinstall", "hh", "presentationhost", "forfiles", "pcalua"}
 RUNNABLE = (".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
             ".scr", ".pif", ".hta", ".cpl", ".lnk", ".jar", ".py", ".pyw", ".pyz", ".pyzw", ".pyc", ".sh", ".url",
             ".library-ms",
@@ -208,7 +220,7 @@ RUNNERS = {"python": "script", "python3": "script", "py": "script", "pythonw": "
            "deno": "script", "bun": "script", "ruby": "script", "perl": "script", "php": "script", "rscript": "script",
            "ipython": "script", "cscript": "script", "wscript": "script", "pytest": "tests", "py.test": "tests",
            "tox": "tests", "nox": "tests", "jupyter": "notebook", "make": "make", "mingw32-make": "make",
-           "nmake": "make", "npm": "npm", "yarn": "npm", "pnpm": "npm", "npx": "package", "pnpx": "package",
+           "gmake": "make", "nmake": "make", "npm": "npm", "yarn": "npm", "pnpm": "npm", "npx": "package", "pnpx": "package",
            "bunx": "package", "powershell": "file", "pwsh": "file", "cmd": "bat"}
 # The modules python -m runs as a project's tests.
 TEST_MODULES = ("pytest", "unittest", "doctest", "tox", "nox")
@@ -227,13 +239,7 @@ GIT_CODE = re.compile(r"^(?:core\.(?:fsmonitor|hookspath|sshcommand|editor|pager
 # Environment variables that make a program run code they name (a module to preload, an editor, a command): set,
 # they make the command one that runs code (pssort.Sorter.assign). PATH, PATHEXT, PSModulePath and COMSPEC change
 # what every later command runs, and are never set.
-CODE_ENV = re.compile(r"^(?:node_options|node_path|python(?:path|startup|home|inspect|userbase)|perl5opt|perl5lib|"
-                      r"perllib|rubyopt|rubylib|git_ssh|git_ssh_command|git_config\w*|git_exec_path|git_askpass|"
-                      r"git_editor|git_pager|git_external_diff|git_proxy_command|git_template_dir|ssh_askpass|editor|"
-                      r"visual|pager|browser|ld_preload|ld_library_path|dyld_\w+|__compat_layer|java_tool_options|"
-                      r"_java_options|jdk_java_options|classpath|dotnet_startup_hooks|dotnet_additional_deps|"
-                      r"cor_profiler\w*|cor_enable_profiling|coreclr_profiler\w*|coreclr_enable_profiling|"
-                      r"npm_config_\w+|pip_\w+)$", re.IGNORECASE)
+CODE_ENV = re.compile(rf"^(?:{ENV_CODE}|HOME|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_\w+|__COMPAT_LAYER)$", re.IGNORECASE)
 # Methods with no effect outside the command, and types whose static members are such.
 PURE_METHODS = {
     "tostring", "trim", "trimend", "trimstart", "substring", "replace", "split", "toupper", "tolower",
@@ -269,6 +275,11 @@ NEVER_TYPES = ("scriptblock", "system.management.automation", "powershell", "run
 NET_TYPES = ("net.webclient", "system.net.webclient", "net.http", "system.net.http", "net.sockets", "system.net.sockets",
              "net.webrequest", "system.net.webrequest", "net.httpwebrequest", "system.net.httpwebrequest",
              "net.mail", "system.net.mail")
+# .NET's assemblies Add-Type may load by name: pictures, archives and markup, whose types run nothing by themselves.
+ASSEMBLIES = {"system.drawing", "system.io.compression", "system.io.compression.filesystem", "system.web", "system.xml",
+              "system.xml.linq", "system.numerics", "presentationcore", "windowsbase"}
+# The registry keys whose values start with the person's sign-in.
+STARTS_AT_SIGN_IN = re.compile(r"\\CurrentVersion\\Run(?:Once)?\b", re.I)
 # Objects New-Object makes that only hold values.
 PLAIN_OBJECTS = ("psobject", "pscustomobject", "system.collections.arraylist", "collections.arraylist",
                  "system.text.stringbuilder", "text.stringbuilder", "datetime", "system.datetime",

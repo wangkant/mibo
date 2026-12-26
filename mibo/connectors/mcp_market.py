@@ -15,12 +15,21 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
+from mibo.connectors.mcp_client import find_program, program_env
 from mibo.home import resource
 from mibo.skills.market import layout
 from mibo.store import secretstore
+from mibo.store.appfiles import read_json
 from mibo.store.storage import atomic_write_text
+from mibo.text.chatlangs import CODES
 from mibo.web import ingestion, reach
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    tomllib = None
 
 # The registry's frozen API (v0.1), and where each answer says whether a version is active, deprecated or deleted.
 REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers"
@@ -34,6 +43,8 @@ LATEST_S = 24 * 3600
 SEARCH_S = 600
 MAX_BODY = 4 * 1024 * 1024
 TOKEN_KEY = "MIBO_MCP_MODELSCOPE_TOKEN"
+# An entry's own page in the connectors' settings, before its id, as the character's settings tool opens it.
+PLACE = "abilities/tools/market/"
 _UA = {"User-Agent": "mcp-client/1.0", "Accept": "application/json"}
 _ID = re.compile(r"^[A-Za-z0-9][\w.-]{0,100}/[\w.-]{1,100}$")
 _VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,63})\}")
@@ -49,9 +60,10 @@ def _text(value, limit: int) -> str:
     return " ".join(value.split())[:limit] if isinstance(value, str) else ""
 
 
-def _pair(value, limit: int) -> dict:
+def _words(value, limit: int) -> dict:
+    """An entry's words by the interface's languages: English always there, "" when it has none."""
     value = value if isinstance(value, dict) else {}
-    return {"zh": _text(value.get("zh"), limit), "en": _text(value.get("en"), limit)}
+    return {"en": "", **{code: _text(value[code], limit) for code in CODES if value.get(code)}}
 
 
 def _https(url) -> str:
@@ -60,11 +72,13 @@ def _https(url) -> str:
 
 
 def _input(ident: str, name: str, raw: dict, labels: dict) -> dict:
-    """One value a way asks for: what it is called, how the form says it, whether it must be filled and kept secret."""
+    """One value a way asks for: its name, what the form calls it and says of it (a shipped entry's own words, else its
+    publisher's), whether it must be filled and kept secret."""
     label = labels.get(name) if isinstance(labels.get(name), dict) else {}
+    helped = _words(label.get("help"), 200)
     return {"id": ident, "name": _text(name, 64), "required": raw.get("isRequired") is True,
             "secret": raw.get("isSecret") is True, "default": _text(raw.get("default"), 300),
-            "label": {"zh": _text(label.get("zh"), 200), "en": _text(label.get("en") or raw.get("description"), 200)}}
+            "label": _words(label, 80), "help": helped if helped["en"] or label else _words({"en": raw.get("description")}, 200)}
 
 
 def _remote(raw: dict, labels: dict) -> dict | None:
@@ -106,13 +120,17 @@ def _package(raw: dict, labels: dict) -> dict | None:
             hint = _text(arg.get("valueHint") or flag.lstrip("-") or f"value{n}", 64)
             inputs.append(_input(f"arg:{n}", hint, arg, labels))
             args += [flag, {"input": f"arg:{n}"}] if flag else [{"input": f"arg:{n}"}]
-    envs = (raw.get("environmentVariables") if isinstance(raw.get("environmentVariables"), list) else [])[:32]
-    inputs += [_input(f"env:{env['name']}", env["name"], env, labels) for env in envs
-               if isinstance(env, dict) and mt.ENV_NAME_RE.fullmatch(str(env.get("name") or ""))]
+    envs = [env for env in (raw.get("environmentVariables") if isinstance(raw.get("environmentVariables"), list) else [])[:32]
+            if isinstance(env, dict) and mt.ENV_NAME_RE.fullmatch(str(env.get("name") or ""))]
+    # A value its publisher fixed (server.json's `value`: the person "should not be prompted") is set, not asked for; one
+    # with `variables` of its own is not fixed.
+    fixed = {env["name"]: env["value"] for env in envs if env.get("value") and isinstance(env["value"], str)
+             and not env.get("variables")}
+    inputs += [_input(f"env:{env['name']}", env["name"], env, labels) for env in envs if env["name"] not in fixed]
     pinned = f"{ident}@{version}" if kind == "npm" else f"{ident}=={version}"
-    shown = [COMMANDS[kind], *(["-y"] if kind == "npm" else []), pinned,
+    shown = [*(f"{name}={value}" for name, value in fixed.items()), COMMANDS[kind], *(["-y"] if kind == "npm" else []), pinned,
              *(a if isinstance(a, str) else f"<{next(i['name'] for i in inputs if i['id'] == a['input'])}>" for a in args)]
-    return {"kind": kind, "transport": "stdio", "package": ident, "version": version, "args": args,
+    return {"kind": kind, "transport": "stdio", "package": ident, "version": version, "args": args, "fixed": fixed,
             "where": " ".join(shown), "inputs": inputs, "needs": RUNTIMES[kind], "signin": False}
 
 
@@ -148,17 +166,19 @@ def entry(item, reviewed: bool = False) -> dict | None:
     repo_url = _https(repo.get("url"))
     owner = _text(listing.get("owner"), 40) or (repo_url.split("/")[3] if repo_url.startswith("https://github.com/")
                                                and repo_url.count("/") >= 4 else "")
-    title, about = _pair(listing.get("title"), 60), _pair(listing.get("about"), 300)
+    title, about = _words(listing.get("title"), 60), _words(listing.get("about"), 300)
     title["en"] = title["en"] or _text(server.get("title"), 60) or ident.split("/")[-1]
     about["en"] = about["en"] or _text(server.get("description"), 300)
     name = _text(listing.get("name"), 40) or re.sub(r"[^A-Za-z0-9_.-]", "-", ident.split("/")[-1])[:40].strip("-.")
     tags = listing.get("tags") if isinstance(listing.get("tags"), list) else []
     return {"id": ident, "name": name or "server", "title": title, "about": about,
-            "publisher": _publisher(ident, owner), "owner": owner, "repo": repo_url,
+            "publisher": _publisher(ident, owner), "repo": repo_url,
             "category": _text(listing.get("category"), 30), "sub": _text(listing.get("sub"), 30), "licence": _text(listing.get("licence"), 40),
             "tags": [_text(t, 30) for t in tags[:12] if _text(t, 30)],
             "match": [_text(t, 30).lower() for t in (listing.get("match") or [])[:6] if _text(t, 30)],
             "get_key": _https(listing.get("get_key")), "sync": sync, "reviewed": reviewed,
+            # What the app's own tools do already: listed, never offered by the character.
+            "covered": listing.get("covered") is True,
             "version": _text(server.get("version"), 40), "ways": ways}
 
 
@@ -203,7 +223,8 @@ def _pin(spec: dict) -> tuple[int, str, str, str] | None:
         package = scope + package
     else:
         package, _, version = word.partition("==") if "==" in word else word.partition("@")
-    return (at, kind, package, version) if _PACKAGE[kind].match(package) else None
+    # A tag or a range (@latest, @^1) pins nothing.
+    return (at, kind, package, version if _VERSION.match(version) else "") if _PACKAGE[kind].match(package) else None
 
 
 def pinned(spec: dict) -> tuple[str, str, str] | None:
@@ -220,16 +241,30 @@ def repin(spec: dict, version: str) -> dict:
     return {**spec, "args": args}
 
 
+def _order(version: str) -> tuple:
+    """A version by its place among others as npm and PyPI order them: its numbers, then a release after its own
+    pre-releases (1.0.0-beta.2, 0.0.1a8), whose words compare as words and numbers as numbers."""
+    found = re.match(r"(\d+(?:\.\d+)*)[-_.]?(.*)", version.split("+", 1)[0])
+    numbers, rest = [int(n) for n in found.group(1).split(".")], found.group(2)
+    while numbers and not numbers[-1]:
+        numbers.pop()
+    marks = [(0, int(n), "") if n else (1, 0, word.lower()) for n, word in re.findall(r"(\d+)|([A-Za-z]+)", rest)]
+    later = bool(marks) and marks[0][2] == "post"
+    return numbers, 2 if later else 0 if marks else 1, marks
+
+
+def newer(latest: str, pinned_at: str) -> bool:
+    """Whether `latest` comes after the version pinned: npm's "latest" tag may stand behind a version its publisher
+    lists in the registry, and going back to it is no update."""
+    return _order(latest) > _order(pinned_at)
+
+
 def _latest_path(home: Path) -> Path:
     return mt.desktop_dir(home) / "mcp-latest.json"
 
 
 def _latest(home: Path) -> dict:
-    try:
-        data = json.loads(_latest_path(home).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json(_latest_path(home))
 
 
 async def _get(url: str, headers: dict | None = None, limit: int = MAX_BODY):
@@ -261,7 +296,6 @@ async def refresh_latest(home: Path, force: bool = False) -> None:
         known[key] = {"version": version if _VERSION.match(version) else "", "at": time.time()}
         changed = True
     if changed:
-        mt.desktop_dir(home).mkdir(parents=True, exist_ok=True)
         atomic_write_text(_latest_path(home), json.dumps(known))
 
 
@@ -277,7 +311,7 @@ def annotate(view: dict, home: Path) -> dict:
         latest = (known.get(f"{pin[0]}:{pin[1]}") or {}).get("version", "") if pin else ""
         row["version"] = pin[2] if pin else ""
         row["unpinned"] = bool(pin) and not pin[2]
-        row["latest"] = latest if pin and pin[2] and latest and latest != pin[2] else ""
+        row["latest"] = latest if pin and pin[2] and latest and newer(latest, pin[2]) else ""
         row["market"] = next((e["id"] for e in entries if _installed_as(e, spec)), "")
     view["updates"] = sum(1 for row in view["servers"] if row["latest"])
     return view
@@ -308,12 +342,33 @@ def _with_installed(one: dict, config: dict) -> dict:
     return {**one, "installed": mine}
 
 
+def runtimes_here(home: Path) -> dict:
+    """The runtimes a local server may need: whether this computer has each, and what downloading it means (its size
+    left out where there is no build for this computer)."""
+    env = program_env(runtimes.env(home, None))
+    return {name: {"title": runtimes.RELEASES[name]["title"], **(runtimes.offer(name) or {}),
+                   "have": bool(find_program(COMMANDS[kind], env))}
+            for kind, name in RUNTIMES.items()}
+
+
 def view(home: Path) -> dict:
-    """What the market shows: the shipped list, each entry with the server it is installed as."""
+    """What the market shows: the shipped list, each entry with the server it is installed as, and the runtimes the
+    local ones need."""
     data, config = shipped(), mt.load_config(home)["mcpServers"]
-    return {"built_at": data["built_at"], "categories": layout(),
+    return {"built_at": data["built_at"], "categories": layout(), "runtimes": runtimes_here(home),
             "servers": [_with_installed(one, config) for one in data["servers"]],
             "synced": bool(secretstore.get(home, TOKEN_KEY))}
+
+
+def addable(home: Path, query: str, most: int = 3) -> list[dict]:
+    """The shipped entries whose name or tags hold a search's words, best first, less those installed: what the
+    character may offer to connect. Not by the description, nor by a title in Latin letters alone, where "in" or "and"
+    is some entry's word."""
+    config, words = mt.load_config(home)["mcpServers"], mcp_schema.words_of(query)
+    ranked = [(mcp_schema.score(words, {"name": one["name"], "title": " ".join(
+        [*one["tags"], *(title for title in one["title"].values() if not title.isascii())])}, ""), one)
+              for one in shipped()["servers"] if not one["covered"] and not _with_installed(one, config)["installed"]]
+    return [one for rank, one in sorted(ranked, key=lambda row: -row[0]) if rank > 0][:most]
 
 
 def _active(item) -> bool:
@@ -373,9 +428,9 @@ def _free_name(name: str, config: dict) -> str:
 
 
 def build(one: dict, index: int, values: dict, name: str) -> tuple[dict, dict]:
-    """({name: spec} for mcp.json, the address's secret values to keep): the way chosen, filled from the form.
-    Values of the environment and headers are kept by mcp_tools.stash on writing; a secret part of the
-    address is kept here, the address holding its ${MIBO_MCP_…} reference."""
+    """({name: spec} for mcp.json, secret values to keep): the way chosen, filled from the form. A whole value of the
+    environment or a header is kept by mcp_tools.stash on writing; a secret part of the address or of a header
+    ("Bearer {token}") is kept here, its place holding the ${MIBO_MCP_…} reference."""
     if not 0 <= index < len(one["ways"]):
         raise mt.ToolsError("market_gone")
     way = one["ways"][index]
@@ -388,14 +443,14 @@ def build(one: dict, index: int, values: dict, name: str) -> tuple[dict, dict]:
             raise mt.ToolsError("tools_required")
     kept: dict = {}
 
-    def var(secret_ok: bool):
+    def var(in_url: bool):
         def one_var(m: re.Match) -> str:
             row, value = rows.get(f"url:{m.group(1)}"), given.get(f"url:{m.group(1)}", "")
-            if secret_ok and row and row["secret"] and value:
+            if row and row["secret"] and value:
                 key = mt.secret_key(name, "env", m.group(1))
                 kept[key] = value
                 return "${" + key + "}"
-            return quote(value, safe="") if secret_ok else value
+            return quote(value, safe="") if in_url else value
         return one_var
 
     if way["kind"] == "remote":
@@ -416,7 +471,8 @@ def build(one: dict, index: int, values: dict, name: str) -> tuple[dict, dict]:
         args = [a if isinstance(a, str) else given[a["input"]] for a in way["args"] if isinstance(a, str) or a["input"] in given]
         pin = f"{way['package']}@{way['version']}" if way["kind"] == "npm" else f"{way['package']}=={way['version']}"
         spec = {"command": COMMANDS[way["kind"]], "args": [*(["-y"] if way["kind"] == "npm" else []), pin, *args],
-                "env": {row["name"]: given[row["id"]] for row in rows.values() if row["id"].startswith("env:") and row["id"] in given}}
+                "env": {**way["fixed"], **{row["name"]: given[row["id"]] for row in rows.values()
+                                           if row["id"].startswith("env:") and row["id"] in given}}}
     return {name: mt.normalize(spec)}, kept
 
 
@@ -445,7 +501,8 @@ def update(home: Path, server: str, keep) -> None:
 # -------------------------------------------------------------- other apps
 
 def places() -> list[tuple[str, Path]]:
-    """Where Claude Desktop, Cursor, VS Code and Cherry Studio keep their MCP servers for this account."""
+    """Where Claude Desktop, Claude Code, Codex, Gemini CLI, Cursor, Windsurf, VS Code and Cherry Studio keep their MCP
+    servers for this account."""
     home = Path.home()
     if sys.platform == "win32":
         roaming, local = Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"])
@@ -454,7 +511,11 @@ def places() -> list[tuple[str, Path]]:
         roaming = home / "Library" / "Application Support" if sys.platform == "darwin" else home / ".config"
         store = []
     return [("Claude", roaming / "Claude" / "claude_desktop_config.json"), *(("Claude", p) for p in store),
+            ("Claude Code", home / ".claude.json"),
+            *([("Codex", home / ".codex" / "config.toml")] if tomllib else []),
+            ("Gemini CLI", home / ".gemini" / "settings.json"),
             ("Cursor", home / ".cursor" / "mcp.json"),
+            ("Windsurf", home / ".codeium" / "windsurf" / "mcp_config.json"),
             ("VS Code", roaming / "Code" / "User" / "mcp.json"),
             ("VS Code", roaming / "Code - Insiders" / "User" / "mcp.json"),
             ("Cherry Studio", roaming / "CherryStudio" / "Data" / "cherrystudio.sqlite")]
@@ -483,9 +544,24 @@ def _cherry(path: Path) -> dict:
 def _servers_in(path: Path) -> dict:
     if path.suffix == ".sqlite":
         return _cherry(path)
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    text = path.read_text(encoding="utf-8-sig")
+    if path.suffix == ".toml":
+        return {name: _codex(raw) for name, raw in (tomllib.loads(text).get("mcp_servers") or {}).items()
+                if isinstance(raw, dict)}
+    data = mt.load_json(text)
     found = data.get("mcpServers") if isinstance(data.get("mcpServers"), dict) else data.get("servers")
     return found if isinstance(found, dict) else {}
+
+
+def _codex(raw: dict) -> dict:
+    """One of Codex's servers in the mcpServers shape: its headers are http_headers, a bearer token is named by the
+    variable that holds it, and `enabled` says whether it is on (developers.openai.com/codex/mcp)."""
+    headers = {**(raw.get("http_headers") or {}),
+               **{name: "${env:" + str(var) + "}" for name, var in (raw.get("env_http_headers") or {}).items()}}
+    if raw.get("bearer_token_env_var"):
+        headers["Authorization"] = "Bearer ${env:" + str(raw["bearer_token_env_var"]) + "}"
+    return {**{key: raw[key] for key in ("command", "args", "env", "cwd", "url") if key in raw},
+            **({"headers": headers} if headers else {}), "disabled": raw.get("enabled") is False}
 
 
 _ASKED = re.compile(r"\$\{(?:input|env|config|command):[^}]*\}|\$\{workspaceFolder[^}]*\}")
@@ -497,7 +573,7 @@ def _as_ours(server: str, raw: dict) -> tuple[dict, str]:
     raw = {k: v for k, v in raw.items() if k != "disabled"}
     for kind in ("env", "headers"):
         if isinstance(raw.get(kind), dict):
-            raw[kind] = {k: ("${" + mt.secret_key(server, kind, k) + "}" if isinstance(v, str) and _ASKED.search(v) else v)
+            raw[kind] = {k: _ASKED.sub("${" + mt.secret_key(server, kind, k) + "}", v) if isinstance(v, str) else v
                          for k, v in raw[kind].items()}
     if _ASKED.search(json.dumps([raw.get("command"), raw.get("args"), raw.get("url")])):
         return {}, "variables"

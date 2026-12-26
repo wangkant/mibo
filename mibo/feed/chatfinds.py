@@ -131,7 +131,7 @@ class ChatFinds:
         values = self.config()
         lang = profile.character(self.home, values)[2]
         here = frozenset(m["card"]["id"] for m in self._main.shared())
-        await foryou.look(self.runtime(), self.home, values, life.clock(), lang, here)
+        await foryou.look(self.runtime(), self.home, values, life.clock(), lang, here, fill=True)
 
     def kept(self) -> dict:
         """{"on", "count"}: whether finds are kept for the person, and how many wait."""

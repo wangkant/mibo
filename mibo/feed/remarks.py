@@ -11,11 +11,11 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-from mibo.config import setup_wizard as sw
+from mibo.feed import profile
 from mibo.model import drafting
 from mibo.model.llm import purpose
+from mibo.store.appfiles import json_known, json_to_change
 from mibo.store.storage import atomic_write_text
-from mibo.text import langs
 
 FILE = "remarks.json"
 # Seconds.
@@ -144,12 +144,9 @@ class Pace:
 
 # ---- the switch, and the day's count
 
-def load(runtime: Path) -> dict:
-    try:
-        saved = json.loads((Path(runtime) / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
-    saved = saved if isinstance(saved, dict) else {}
+def load(runtime: Path, reader=json_known) -> dict:
+    """PermissionError while what they chose is not known (appfiles.json_known): no window is looked at then."""
+    saved = reader(Path(runtime) / FILE)
     return {"on": saved.get("on", True) is not False, "ignore": clean_ignore(saved.get("ignore")),
             "at": float(saved.get("at") or 0), "day": str(saved.get("day") or ""),
             "count": int(saved.get("count") or 0)}
@@ -166,8 +163,7 @@ def clean_ignore(names) -> list[str]:
 
 
 def save(runtime: Path, **changes) -> dict:
-    state = {**load(runtime), **changes}
-    Path(runtime).mkdir(parents=True, exist_ok=True)
+    state = {**load(runtime, json_to_change), **changes}
     atomic_write_text(Path(runtime) / FILE, json.dumps(state, ensure_ascii=False))
     return state
 
@@ -218,23 +214,12 @@ def _clean(text: str, name: str) -> str:
     return line if len(line) <= LINE_MAX else ""
 
 
-def character(home: Path, values: dict) -> tuple[str, str, str]:
-    """(name, persona text, language), as the page's persona view reads them."""
-    lang = langs.normalize(values.get("AGENT_LANG")) or "en"
-    name = values.get("PERSONA_NAME") or sw.DEFAULT_NAMES.get(lang, "Nova")
-    card = Path(home) / "persona.txt"
-    text = card.read_text(encoding="utf-8") if card.is_file() else sw.persona_text(
-        sw.CHARACTERS[0].key, name=name, lang=lang, admin_name=values.get("ADMIN_NAME", ""),
-        admin_relationship=values.get("ADMIN_RELATIONSHIP", ""))
-    return name, text.strip(), lang
-
-
 async def write(home: Path, values: dict, due: dict, now: float, manner: str = "") -> str:
     """The line from the person's model; "" without a model or on any error, and then nothing is said. `manner`
     as `prompt` takes it."""
-    name, persona, lang = character(home, values)
-    if not all(values.get(k) for k in ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")):
+    if not profile.configured(values):
         return ""
+    name, persona, lang = profile.character(home, values)
     # The person's model outside the service, its tokens tallied under the call's purpose.
     client = drafting.page_client(Path(home), values, timeout_s=30.0, unnamed="other")
     system, user = prompt(name, persona, lang, due, now, manner)

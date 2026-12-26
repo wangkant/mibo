@@ -14,6 +14,9 @@ from mibo.text.chatlangs import CODES
 
 LOCALES = PACKAGE_DIR / "locales"
 _SLOT = re.compile(r"\{(\w+)\}")
+# Windows' Lixeira is feminine and the Mac's Lixo masculine: the article before it goes with it.
+_MASCULINE = {"a": "o", "A": "O", "à": "ao", "na": "no", "da": "do"}
+_O_LIXO = re.compile(r"\b(a|A|à|na|da)( Lixo\b)")
 
 
 # The system whose name for the Recycle Bin the words use: Windows', as the catalogs are written, until the app
@@ -43,7 +46,8 @@ def read_catalog(lang: str) -> dict:
     named = tree["steps"]["bin"] if _system != "win32" else {}
     if not named or named[_system] == named["win32"]:
         return tree
-    return json.loads(re.sub(re.escape(named["win32"]), named[_system], text, flags=re.IGNORECASE))
+    text = re.sub(re.escape(named["win32"]), named[_system], text, flags=re.IGNORECASE)
+    return json.loads(_O_LIXO.sub(lambda m: _MASCULINE[m[1]] + m[2], text) if lang == "pt-BR" else text)
 
 
 @functools.cache

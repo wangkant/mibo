@@ -1,6 +1,6 @@
 """One task in another program, asked for by the person in chat: the never list,
 the look, every action through the gate, the question in the chat for what
-has an effect outside, the strip, the stop and the log, put together.
+has an effect outside, the pill on the screen, the stop and the log, put together.
 
 In the app's process, `ask(card)` returns the person's typed answer or None; nothing the model sends is consent."""
 from __future__ import annotations
@@ -18,7 +18,7 @@ from mibo.cues.layer import Layer
 from mibo.desk import gate, names
 from mibo.desk import grants as g
 from mibo.desk.kind import Kinds
-from mibo.desk.outside import LEAVE_KEYS, Folders, Outward, address_bar, composer, is_folder, thumbnail
+from mibo.desk.outside import LEAVE_KEYS, SAID_MAX, Folders, Outward, address_bar, composer, is_folder, thumbnail
 from mibo.desk.strip import Strip
 from mibo.desk.surface import WindowSurface
 from mibo.desk.view import View
@@ -114,9 +114,38 @@ def find(v, a: dict):
                          + "; ".join(v.unnamed[:4]) + "; name one by its id" if v.unnamed else ""))
 
 
+# A step of the reply model's act as an action of a window (engine/surface.py ACT): what a window has no such act for is told.
+def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
+    """(the steps as actions of `Hands.act`, the line for the first that a window has none for, and what comes after it)."""
+    out: list[dict] = []
+    for step in steps:
+        do, ref, text = step.get("do"), step.get("ref"), str(step.get("text") or "")
+        named = {"id": ref} if ref is not None else {"name": text} if text and do == "click" else {}
+        if do == "click":
+            out.append({"do": "double" if step.get("double") else "menu" if step.get("right") else "press", **named})
+        elif do == "type":
+            out.append({"do": "append" if step.get("add") else "set" if ref is not None else "type", **named, "text": text})
+            if step.get("submit") is True:
+                out.append({"do": "key", "key": "Enter", **named})
+        elif do == "select_option":
+            out += [{"do": "select", **named, "option": str(value)} for value in step.get("values") or []]
+        elif do == "key":
+            out.append({"do": "key", "key": str(step.get("keys") or "").replace("Control", "Ctrl"), **named})
+        elif do == "scroll_to":
+            out.append({"do": "scroll", **named, "direction": "up" if step.get("up") is True else "down"})
+        elif do == "wait_for" and text:
+            out.append({"do": "wait", "until": text, "seconds": 8})
+        else:
+            return out, (f"[failed] {do}: a program's window has no such step; click, type, select_option, key, scroll_to and "
+                         "wait_for work there. What came after it was not done")
+    return out, ""
+
+
 class Hands:
     def __init__(self, desktop: Path, *, ask: Callable[[dict], dict | None], lang: str, who: str = "Mibo",
-                 review: Callable[[dict], object] | None = None, kinds: Kinds | None = None):
+                 review: Callable[[dict], object] | None = None, kinds: Kinds | None = None, went: Callable[[], None] = lambda: None,
+                 asks: Callable[[], bool] = lambda: False, pill=None, on: Callable[[], bool] = lambda: True,
+                 writes: Callable[[], bool] = lambda: False):
         self.grants = g.Grants(desktop)
         # What kind each program is (kind.py); with no model to read it, only what code knows is operated.
         self.kinds = kinds if kinds is not None else Kinds(desktop)
@@ -124,7 +153,7 @@ class Hands:
         # The readers are looked up on each call: they are where a stand-in for UI Automation replaces them. `ask`
         # and `lang` are kept there only, so every card of the task goes through the same ones.
         self.outward = Outward(grants=self.grants, modes=self.modes, review=review, ask=ask, held=self.held, lang=lang,
-                               said=lambda node: self._said(node))
+                               said=lambda node: self._said(node), went=went)
         self.folders = Folders(self.grants.desktop, said=lambda node: self._said(node),
                                selected=lambda node: self._selected(node), selected_in=lambda box: self._selected_in(box))
         # The windows where this task typed into a one-line field: their buttons may send it.
@@ -137,18 +166,18 @@ class Hands:
         self.target_id = 0
         self.view: View | None = None
         self.strip: Strip | None = None
+        # Whether a question of the task waits, and the pill at the top of the screen the run is shown on (window/pill.py).
+        self.asks, self.pill, self.on, self.writes = asks, pill, on, writes
         self.program: dict = {}
         # The programs of the task (at most three, panel.PARTS), the one in use among them: {"name", "key", "hwnd"}.
         self.parts: list[dict] = []
         self.sight = None
         self.sees = ""
-        # The marks of its hand on the screen while it works in a program (cues), and whether the band of light
-        # has crossed the window in use: once, at its first look [own choice].
+        # The marks of its hand on the screen while it works in a program (cues).
         self.cues = Layer(lambda: (0, 0), self._on_program)
-        self.scanned = False
 
     def _on_program(self, hwnd: int) -> bool:
-        """Whether the window at a point is one of the program in use, as the strip last listed them."""
+        """Whether the window at a point is one of the program in use, as the run last listed them."""
         return self.strip is not None and win32.top_of(hwnd) in self.strip.handles
 
     # --- the task
@@ -170,9 +199,9 @@ class Hands:
             return self.strip.halted
         return ""
 
-    def step(self, n: int, note: str) -> None:
+    def step(self, n: int, note: str, reply: str = "") -> None:
         if self.strip:
-            self.strip.say(note)
+            self.strip.say(note, reply)
 
     def end(self, status: str, note: str) -> None:
         self.cues.close()
@@ -218,7 +247,7 @@ class Hands:
         prog = self._identify(hwnd)
         why, key, kind = g.sorted_out(prog, self.kinds, hwnd)
         if not why:
-            # Cards, the strip, Settings and the log call it what Start does (File Explorer, not Windows Explorer).
+            # Cards, Settings and the log call it what Start does (File Explorer, not Windows Explorer).
             prog = {**prog, "name": names.start_name(prog["exe"]) or prog["name"], "kind": kind}
             word = self.grants.blocked_by(prog)
             if word:
@@ -261,7 +290,7 @@ class Hands:
         return {**prog, "start": names.start_names(prog["exe"]) if prog["exe"] else ()}
 
     def _attach(self, hwnd: int, prog: dict) -> None:
-        """The window this task's actions go to from now on, with the strip round it."""
+        """The window this task's actions go to from now on, shown by the pill at the top of its screen."""
         if win32.minimized(hwnd):
             # A program kept minimised (a chat program most of the day) comes back to its place, not to the front.
             win32.restore(hwnd)
@@ -271,18 +300,23 @@ class Hands:
         pid = g.program_pid(hwnd)
         base = Path(prog["exe"]).name.lower()
         self.view = View(hwnd, pid, shared=base in g.SHARED, halted=self.held,
-                             never=lambda h: g.window_never(base, h), busy=lambda: self.strip.busy())
-        if self.strip:
-            self.strip.close()
+                         never=lambda h: g.window_never(base, h), busy=lambda: self.strip.busy(),
+                         clear=lambda x, y: self.strip.clear(x, y))
         self.sight = None
         self.cues.clear()
-        self.view.cues, self.scanned = self.cues, False
-        self.strip = Strip(hwnd, prog["name"], lang=self.outward.lang, who=self.who, windows=self.view.windows,
-                           on_halt=self.cues.clear)
+        self.view.cues = self.cues
+        self.watched(hwnd, self.view.windows)
         self.program = prog
         key = g.key_of(prog)
         self.parts = [p for p in self.parts if p["key"] != key] + [{"name": prog["name"], "key": key, "hwnd": hwnd}]
         self._log("use", "", "ok", "")
+
+    def watched(self, hwnd: int = 0, windows: Callable[[], list[int]] = list) -> None:
+        """The run stands on the pill and is stopped from there or by the keys, also before its window is open (`hwnd` 0)."""
+        if self.strip:
+            self.strip.use(hwnd, windows)
+        else:
+            self.strip = Strip(hwnd, self.pill, windows=windows, on_halt=self.cues.clear, asks=self.asks, on=self.on, writes=self.writes)
 
     def _switch(self, asked: str) -> dict:
         """The switch action: another program of the task becomes the one in use, through its window when that
@@ -311,18 +345,14 @@ class Hands:
 
     def look(self) -> dict:
         why = self.held()
-        if why:
-            return {"status": why, "line": f"[{why}] {self.strip.why if self.strip else ''}".strip()}
+        if why and not (why == "paused" and self._resumed()):
+            return {"status": self.held(), "line": f"[{self.held()}] {self.strip.why if self.strip else ''}".strip()}
         if not self.view:
             return {"status": "failed", "line": "[failed] no program in use: use one first"}
         try:
             state = self._read()
         except uia.Refused as e:
             return {"status": "failed", "line": str(e)}
-        if not self.scanned:
-            self.scanned = True
-            left, top, right, bottom = win32.rect(self.view.hwnd)
-            self.cues.reading((left, top, right - left, bottom - top), win32.scale_of(self.view.hwnd))
         return {"status": "ok", "state": state, "controls": self.view.interactive, "program": self.program["name"],
                 "named": self.view.named, "drawn": self.view.drawn, "unnamed": self.view.unnamed,
                 "others": [p["name"] for p in self.parts if p["key"] != g.key_of(self.program)]}
@@ -369,9 +399,9 @@ class Hands:
             r = self.act(a)
             if r["status"] == "paused" and self._resumed():
                 r = {"status": "skipped", "line": f"[not done] {brief(a)}: {r['line']}; then the person "
-                                                  f"pressed Continue: plan again from the window below"}
+                                                  f"let you go on: plan again from the window below"}
             elif r["status"] == "paused":
-                # Stopped or taken over while paused, or no Continue in time.
+                # Stopped while paused, or no Continue in time.
                 r = {**r, "status": self.strip.halted, "line": f"[{self.strip.halted}] {self.strip.why}"}
             results.append(r)
             if r["status"] != "ok":
@@ -393,8 +423,8 @@ class Hands:
         return {"status": "ok", "results": results, "look": self.look()}
 
     def _resumed(self) -> bool:
-        """While the strip is paused, wait for the person's Continue on it (or Stop, take over, the turn ending)
-        as long as a card waits: True once they pressed Continue."""
+        """While the run is paused, wait for the person's Continue on the pill, or their rest where that is enough
+        (strip.BY_ITSELF), as long as a card waits: True once it goes on, False once it was stopped."""
         end = time.monotonic() + WAIT_S
         while self.strip.halted == "paused" and time.monotonic() < end:
             time.sleep(0.1)
@@ -464,7 +494,10 @@ class Hands:
         why = f"{self.program['name']} is set to be looked at only" if tier == "view" else (
             "the person set other programs to read only" if self.modes.mode() == "read" and do not in READS else "")
         if why:
-            return f"[read-only] {do}: {why}, so nothing was done; read and tell them, or ask_person"
+            # Without this the task gives up on what the reply does itself (desk/pagehands.py).
+            page = "; a page in it is worked by the reply's own open and act, not here: end and say so" if (
+                Path(self.program.get("exe", "")).name.lower() in g.VIEW_EXE) else ""
+            return f"[read-only] {do}: {why}, so nothing was done{page}; read and tell them, or ask_person"
         if tier == "click" and do in NOT_CLICKS:
             return (f"[click-only] {do}: {self.program['name']} takes clicks and scrolling but no typing, keys, "
                     f"right-click menu or dragging (what is typed or pasted there can run as a command), so nothing "
@@ -546,7 +579,7 @@ class Hands:
         if kind:
             source = composer(v, node, self._said) if kind in ("send", "post", "submit") and not option else None
             return self.outward.confirm(v, self.program, self.task, kind, why, node, option or self._said(source),
-                                        self.folders.files(v, node, kind), run, source)
+                                        self.folders.files(v, node, kind), run, source, self._typed(node.top))
         return {"status": "ok", "line": run()}
 
     def _write(self, do: str, ident, text: str) -> dict:
@@ -627,7 +660,8 @@ class Hands:
             if kind:
                 source = composer(v, hit, self._said) if kind in ("send", "post", "submit") else None
                 return self.outward.confirm(v, self.program, self.task, kind, why, hit, self._said(source),
-                                            self.folders.files(v, hit, kind), lambda: v.key(keys, ident), source)
+                                            self.folders.files(v, hit, kind), lambda: v.key(keys, ident), source,
+                                            self._typed(hit.top))
         kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd)
         k = keys.replace(" ", "").lower()
         if not kind and k == "enter" and focused is not None and gate.field_of(focused) in self.typed_fields:
@@ -645,7 +679,7 @@ class Hands:
             # With the program not in front there is no focus to read: the items selected in its file view.
             files = self.folders.files(v, focused, kind) if focused is not None else self.folders.picked(v, v.hwnd)
             return self.outward.confirm(v, self.program, self.task, kind, why, focused, said, files,
-                                        lambda: v.key(keys, ident))
+                                        lambda: v.key(keys, ident), typed=self._typed(top))
         return {"status": "ok", "line": v.key(keys, ident)}
 
     def _press_kind(self, node, do: str, option: bool = False) -> tuple[str, str]:
@@ -699,7 +733,8 @@ class Hands:
                         top=v.hwnd, parent=None, cells=[])
         kind, why = gate.press(node, True, None, "click")
         if kind:
-            return self.outward.confirm(v, self.program, self.task, kind, why, node, "", [], lambda: v.invoke(ident))
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, "", [], lambda: v.invoke(ident),
+                                        typed=self._typed(v.hwnd))
         return {"status": "ok", "line": v.invoke(ident)}
 
     # --- what UI Automation reads of a control, where a stand-in replaces it
@@ -711,12 +746,17 @@ class Hands:
             return ""
         try:
             if node.el.GetCurrentPropertyValue(A.AutomationElement.IsValuePatternAvailableProperty):
-                return str(node.el.GetCurrentPropertyValue(A.ValuePattern.ValueProperty) or "")[:2000]
+                return str(node.el.GetCurrentPropertyValue(A.ValuePattern.ValueProperty) or "")[:SAID_MAX]
             if node.el.GetCurrentPropertyValue(A.AutomationElement.IsTextPatternAvailableProperty):
-                return str(node.el.GetCurrentPattern(A.TextPattern.Pattern).DocumentRange.GetText(2000))
+                return str(node.el.GetCurrentPattern(A.TextPattern.Pattern).DocumentRange.GetText(SAID_MAX))
         except Exception:
             return ""
         return ""
+
+    def _typed(self, top: int) -> list[str]:
+        """What each field of window `top` this task typed into holds now, "" for one that does not say."""
+        return [self._said(n) for n in self.view.nodes.values()
+                if self.typed_fields and n.top == top and gate.field_of(n) in self.typed_fields]
 
     @staticmethod
     def _selected(n) -> bool:
@@ -756,8 +796,8 @@ class Hands:
         told, once the person allowed the window's pictures (panel.Desk). Its own cards ask before pointing where
         nothing is named."""
         why = self.held()
-        if why:
-            return {"status": why, "line": f"[{why}] {self.strip.why if self.strip else ''}".strip()}
+        if why and not (why == "paused" and self._resumed()):
+            return {"status": self.held(), "line": f"[{self.held()}] {self.strip.why if self.strip else ''}".strip()}
         if not self.view or not self.sees:
             return {"status": "refused", "line": "[refused] this window is not worked by picture"}
         barred = self.folders.barred(self.view)
@@ -775,11 +815,11 @@ class Hands:
                 ask=lambda card: self.outward.ask({"program": self.program["name"], "exe": self.program["exe"], **card}))
         result = asyncio.run(remote.serve(self.sight, op, fields))
         if result.get("status") == "paused" or (op == "see_look" and self.held() == "paused"):
-            # The person used the computer: the run waits for their Continue on the strip, as a batch does.
+            # The person used the computer: the run waits for them, as a batch does.
             if self._resumed():
                 result = asyncio.run(remote.serve(self.sight, op, fields)) if op == "see_look" else {
-                    "status": "failed", "line": f"[not done] {result.get('line', '')}; then the person pressed "
-                                                f"Continue: look again before acting"}
+                    "status": "failed", "line": f"[not done] {result.get('line', '')}; then the person let "
+                                                f"you go on: look again before acting"}
             else:
                 result = {**result, "status": self.held() or "paused", "line": f"[{self.held()}] {self.strip.why}"}
         if op == "see_act":
@@ -799,7 +839,7 @@ class Hands:
     def _surface(self):
         """The window in use as picture mode captures and works it."""
         return WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle,
-                             cues=self.cues)
+                             cues=self.cues, clear=self.view.clear)
 
     def sent_picture(self) -> str:
         """The picture a card about pictures shows: taken as the first one to the model service will be, by the same

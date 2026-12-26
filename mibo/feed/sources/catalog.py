@@ -110,8 +110,7 @@ def all_sources(own_entries: list[dict]) -> dict[str, Source]:
 @functools.cache
 def _filed() -> dict:
     """What each catalogue source brings, by its key: subject keys of feed/subjects.py, the main one first, filed once by
-    a model from the source's name and line about itself (tools/source_subjects.py), as a feed directory files its
-    feeds."""
+    a model from the source's name and line about itself, as a feed directory files its feeds."""
     return json.loads(Path(__file__).with_name("subjects.json").read_text(encoding="utf-8"))
 
 
@@ -341,15 +340,6 @@ def _attach(library: Library, finds: list[Find], covers: list[bytes]) -> int:
         if cover:
             library.change(found.item.id, picture=library.save_picture(found.item.id, cover))
     return sum(1 for cover in covers if cover)
-
-
-async def cover_kept(runtime: Path, kept: list[Find]) -> int:
-    """The covers that finds already in the library name (a signed-in feed's rows), fetched as a visitor and kept
-    with them; how many there were."""
-    gate = asyncio.Semaphore(AT_ONCE)
-    async with base.client(**situation.client_options(runtime)) as http:
-        covers = await asyncio.gather(*(_covered(http, f, gate) for f in kept))
-    return await asyncio.to_thread(_attach, Library(runtime), kept, covers)
 
 
 async def cover_shown(runtime: Path, item, within: float = SHOWN_COVER_S) -> str:

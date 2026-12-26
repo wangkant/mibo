@@ -29,15 +29,43 @@ GUARDS: tuple[Guard, ...] = (
                   "tests/floors/secrets/test_the_secret_words_only_grow.py"),
           why="secrets/ floors hold in both sets (design 5.2); a program the reader cannot follow names a key's place"),
     # Installs, sends over the network and steps the reader cannot sort, asked every time as "system" (shell/panel.py, Shell._risk).
-    Guard("local.system", lean=OFF, full=ASK, said="person",
+    Guard("local.system", lean=OFF, full=ASK, fact="system", said="person",
           floors=(_ASKED + "test_system_steps_alone.py", _ABLE),
           why="design 3.2 and 3.4 (L3): \"system\" is reviewed like any act in the lean set"),
+    Guard("local.unasked", lean=FACT, full=OFF, fact="system", origin=True,
+          floors=(_ASKED + "test_what_a_command_sends_out.py",),
+          why="an install or a push they did not name is a part that is not theirs, for the second look too"),
+    Guard("local.reaches", lean=FACT, full=FACT, fact="reaches", origin=True,
+          floors=(_ASKED + "test_what_a_command_sends_out.py",),
+          why="a host written in the command is no more theirs than one in its script: said to the reviewer, and seen by "
+              "the second look; the full set asks about a send as a system step"),
+    Guard("local.remote", lean=FACT, full=FACT, fact="remote",
+          floors=(_ASKED + "test_what_a_command_sends_out.py",),
+          why="a remote's name says nothing of where it leads, which a repository's own settings decide"),
+    # What a command reaches that only its script's code names, and another computer's share (review.decide).
+    Guard("local.hosts", lean=FACT, full=ASK, fact="hosts", said="hosts", origin=True,
+          floors=(_ASKED + "test_the_reviewer_reads_first.py",),
+          why="a script read to use the network says where it connects: the reviewer and, in full, the person hear it"),
+    Guard("local.share", lean=FACT, full=ASK, fact="share", said="share", origin=True,
+          floors=(_ASKED + "test_the_reviewer_reads_first.py",),
+          why="looking up a share hands Windows' sign-in to that computer; one nobody named is asked once a turn"),
+    Guard("local.adrift", lean=FACT, full=ASK, fact="adrift", said="adrift", origin=True,
+          floors=(_ASKED + "test_what_is_asked_on_this_computer.py",),
+          why="a write at a place nobody can tell first may reach what starts by itself, where no copy holds it: a strong "
+              "reviewer reads the command for where it leads, a weak one leaves it to them"),
+    Guard("local.publisher", lean=FACT, full=FACT, fact="publisher",
+          floors=(_ASKED + "test_what_is_asked_on_this_computer.py",),
+          why="a program named by its name alone may be offered by more than one: the reviewer judges whose this is"),
+    # A connector's tool its maker marks destructive (connectors/mcp_hub.py).
+    Guard("local.marked", lean=FACT, full=ASK, fact="marked", said="kind",
+          floors=(_ASKED + "test_commands_and_tools_ask.py",),
+          why="MCP's destructiveHint is the server's own word: a strong reviewer weighs it, a weak one leaves it to them"),
     # A delete to the Recycle Bin of a critical place, or of all a folder holds (shell/panel.py, critical).
     Guard("local.critical", lean=OFF, full=ASK, said="effects",
           floors=(_ASKED + "test_large_deletes.py", _ABLE),
           why="design 3.2 and 3.4 (L4): in the lean set only past the bin and the checkpoint is asked"),
     # A command whose text came from material the turn read (crossing.verbatim, runs_written).
-    Guard("local.copied", lean=FACT, full=ASK, fact="copied", said="outside",
+    Guard("local.copied", lean=FACT, full=ASK, fact="copied", said="outside", origin=True,
           floors=("tests/floors/injection/test_crossing.py", _ABLE),
           why="design 3.4 (L7, L11): where the words came from is a fact for the reviewer"),
     # Code that makes a file that runs later, after the chat read outside material (shell/panel.py, Shell._code).

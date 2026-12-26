@@ -16,16 +16,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import httpx
-
-from mibo.store import appfiles
-from mibo.web import browsed, signin
-from mibo.window import cocoa, native, notifier, winforms
+from mibo.text import i18n
+from mibo.window import cocoa, native, notifier, petmenu, qtwindow, summon, winforms
 from mibo.window.fullscreen import FullScreen
 from mibo.window.native import KEEP_ORDER
-from mibo.window.pagezoom import PageZoom
+from mibo.window.pagezoom import KeptSize, PageZoom
 from mibo.window.pet import PetWindow
 from mibo.window.petmoves import PetMoves
+from mibo.window.quitting import QuittingWindow
 
 TITLE = "Mibo"
 ICON = Path(__file__).parents[1] / "static" / "app"
@@ -39,6 +37,11 @@ PAGE_WITHIN = 25
 OPENING = "mibo-opening"
 # What the page's own title bar may ask of a frameless window.
 ACTIONS = ("minimize", "maximize", "restore", "close")
+# [own choice] How often, in ms, and how many times a Linux desktop still coming up is asked again for its tray.
+TRAY_EVERY_MS, TRAY_TRIES = 2000, 15
+# The titles pywebview gives the system's file dialogs, by the catalogs' menubar words.
+DIALOGS = {"global.saveFile": "saveFile", "linux.openFile": "openFile", "linux.openFiles": "openFiles",
+           "linux.openFolder": "openFolder"}
 
 
 def available() -> bool:
@@ -52,17 +55,17 @@ def _toolkit() -> str | None:
     """Which toolkit draws the window; None lets pywebview choose."""
     if sys.platform == "win32":
         return "edgechromium"
-    # pywebview tries GTK first and prints a traceback when it is absent,
-    # which it is where the app extra installed Qt.
+    # Where the app extra installed Qt, it is Qt: the tray and the rest of qtwindow.py come with it, and pywebview
+    # would try GTK first.
     with contextlib.suppress(ImportError, ValueError):
-        if (sys.platform.startswith("linux") and importlib.util.find_spec("gi") is None
-                and importlib.util.find_spec("qtpy") is not None):
+        if sys.platform.startswith("linux") and importlib.util.find_spec("qtpy") is not None:
             return "qt"
     return None
 
 
 def icon() -> Path:
-    return ICON.with_suffix(".ico" if sys.platform == "win32" else ".png")
+    """The app's picture for this system; the Mac's keeps the margin the Dock's others have."""
+    return ICON.with_name({"win32": "app.ico", "darwin": "app-mac.png"}.get(sys.platform, "app.png"))
 
 
 def alert(text: str) -> None:
@@ -101,18 +104,18 @@ def _interrupt(stop: Callable[[], None]) -> Iterator[None]:
         reader.close()
 
 
-class AppWindow(PetWindow, PetMoves, FullScreen):
-    """One window on `url`; while `background` says so, closing hides it behind a notification-area icon. With `pet`
-    (Windows) it stays hidden until the pet is double-clicked; hidden or minimized, its page rests (_settle)."""
+class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
+    """One window on `url`; while `background` says so, closing puts it away: behind a notification-area icon on Windows
+    and in a Linux tray, in the Dock on macOS. With `pet` (Windows) it stays hidden until the pet is double-clicked;
+    hidden or minimized, its page rests (_settle)."""
 
     def __init__(self, url: str, *, storage: Path, background: Callable[[], bool] = lambda: False,
                  words: Callable[[], dict] = dict, start_hidden: bool = False,
                  pet: bool = False, figure: Callable[[], str] = lambda: "",
                  figures: Callable[[], list[tuple[str, str, Path | None]]] = list,
                  choose: Callable[[str], object] = lambda key: None,
-                 links: Callable[[], str] = lambda: "app", find: Callable[[str], str] = lambda address: "",
                  address: Callable[[str], str] = lambda ident: "", parting: Callable[[], str] = lambda: "",
-                 still: Callable[[], str] = lambda: ""):
+                 still: Callable[[], str] = lambda: "", quitting: Callable[[], None] = lambda: None):
         self.url = url
         self.storage = storage
         self.background = background
@@ -122,16 +125,16 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self.figure = figure
         self.figures = figures
         self.choose = choose
-        # Where links open, "app" or "system"; the find at an address, and a find's address (see browser.py).
-        self.links = links
-        self.find = find
+        # The address of a find.
         self.address = address
         # What closing ends that the person is told of where the app cannot stay behind an icon; "" for nothing.
         self.parting = parting
         # What is said when closing leaves the app running behind its icon; "" once it was.
         self.still = still
-        self._browser = self._reader = self._feeds = None
+        self.quitting = quitting
         self._full = None
+        #: The keys that bring the small chat up over any program (summon.Summon), None where the system has no such keys.
+        self.summon = summon.Summon(self) if summon.supported() else None
         self._init_pet()
         # Device px per CSS px of the monitor the app window is on (native.watch_scale), and its handler,
         # which .NET holds no reference to.
@@ -141,7 +144,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._goto = ""
         # Menu handlers stay referenced here, or .NET would lose them.
         self._open_click = lambda sender, event: self.show()
-        self._quit_click = lambda sender, event: self.close()
+        self._told_click = lambda sender, event: self._told_open(self._told)
+        # Where the page goes when the notification last shown is pressed: the chat it was said in, "" for none.
+        self._told = ""
+        self._quit_click = lambda sender, event: self.quit()
         self.opened = False
         # Set once the window is up and its pet stands, or no window came (`bring`).
         self._settled = threading.Event()
@@ -151,6 +157,12 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._window = None
         self._leaving = False
         self._tray = None
+        # The app is in the Dock whether its window shows or not (macOS); Qt draws the window (Linux).
+        self._dock = self._qt = False
+        # The app's own notifications on a Mac (cocoa.Notices), where it is an app of its own.
+        self._notices = None
+        # The language the menus outside the page were last named in.
+        self._worded = ""
         # A window started for the background is created minimized.
         self._minimized = start_hidden
         #: The window has no title bar of its own: the page draws the bar and its buttons.
@@ -165,6 +177,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         # The frameless window's message handler and how to undo it; .NET holds no reference.
         self._frame = None
         self._frame_seen = threading.Event()
+        self._page_up = threading.Event()
         # The window is out of sight (hidden or minimized), and its page rests for it (_settle): little memory,
         # suspended, and what it is told meanwhile held in order until it wakes.
         self._out = False
@@ -175,13 +188,20 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         # address neither draws the window's bar nor presses its buttons.
         self.frame_key = secrets.token_urlsafe(16)
         # The small chat's own (petchat.py): its page's presses count as the person's (panels/page.py), and the
-        # window's bar and browser do not take it.
+        # window's bar does not take it. So the pill's at the top of the screen (pill.py).
         self.compact_key = secrets.token_urlsafe(16)
+        self.pill_key = secrets.token_urlsafe(16)
+
+    @property
+    def pill(self):
+        """The pill at the top of the screen (pill.Pill), on Windows."""
+        from mibo.window import pill  # noqa: PLC0415 platform
+        return pill.of(self)
 
     @property
     def can_hide(self) -> bool:
         """Closing can leave mibo running behind an icon."""
-        return self._tray is not None
+        return self._tray is not None or self._dock
 
     def show(self) -> bool:
         """Bring the window back in front; False when there is none. With the
@@ -200,7 +220,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             if self._minimized:
                 self._window.restore()
             self._window.show()
-            self.hidden = False
+            if self._qt:
+                self._on_ui(lambda: qtwindow.front(self._window.native))
+            # Wayland never says that a window came back from minimized.
+            self.hidden = self._minimized = False
         except Exception:
             return False
         return True
@@ -213,31 +236,33 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         return self.show()
 
     def hide(self) -> bool:
-        """Leave the window for the notification area; False when it cannot."""
-        if self._tray is None or not self.opened or self._leaving:
+        """Leave the window for the notification area or the Dock; False when it cannot."""
+        if not self.can_hide or not self.opened or self._leaving:
             return False
         try:
             self._away(True)
-            self._window.hide()
+            if self._dock:
+                self._on_ui(lambda: cocoa.put_away(self._window.native))
+            else:
+                self._window.hide()
             self.hidden = True
         except Exception:
             return False
         return True
 
     def _tell_still(self) -> None:
-        """From the notification-area icon, once: the window the person closed is gone and the app is not."""
+        """From the notification-area icon, once: the window the person closed is gone and the app is not. On a Mac every
+        app stays so."""
         if self._tray is not None and (words := self.still()):
-            self._on_ui(lambda: self._tray.ShowBalloonTip(5000, TITLE, words, self._tray_info))
+            self._on_ui(lambda: self._say(words))
 
     def open_at(self, target: str) -> bool:
         """Show the window with its page asked to go to `target` ("feed/<id>", "feed" or "chat")."""
         self._goto = str(target or "")
         shown = self.show()
-        # A find from the pet's card opens in the window's browser too, over the chat that carries it.
-        if self._goto.startswith("feed/") and self._browser is not None and self.links() != "system":
-            found = self.address(self._goto[5:])
-            if found:
-                self._browser.open(found)
+        # A find from the pet's card opens in the person's browser too, over the chat that carries it.
+        if self._goto.startswith("feed/") and (found := self.address(self._goto[5:])):
+            self.open_link(found)
         # A window already in front learns it from this, one coming up from showing.
         self._frame_changed()
         return shown
@@ -247,6 +272,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def _tell(self, view, script: str) -> None:
         """Run `script` in a window's page, on a thread of its own: whoever
         tells it, the page's server among them, never waits for the page.
+        As it is, not through pywebview's evaluate_js, whose eval the page's
+        own policy refuses in WebKit and Qt.
         The app window's page at rest runs no script: it hears it when it wakes,
         each script once, where it was told last (each sets a state or asks the
         page to look again, so the last time is the one that counts)."""
@@ -257,30 +284,32 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
                         self._owed.remove(script)
                     self._owed.append(script)
                     return
-        threading.Thread(target=lambda: view.evaluate_js(script), name="mibo-tell", daemon=True).start()
+        threading.Thread(target=lambda: view.run_js(script), name="mibo-tell", daemon=True).start()
 
     # The app window's page at rest while the window is out of sight.
 
     def _resting(self) -> bool:
-        """Whether its page should rest now: the window is out of sight and the page came up (it asked for the
-        frame, and pywebview's own script is in it), so it rests with its bar drawn and never before it loaded. A
-        page that rests sooner never finishes pywebview's script, and everything it is told waits out pywebview's
-        twenty seconds and is lost. Only WebView2's pages rest (winforms.rest)."""
-        return (sys.platform == "win32" and self._out and self._frame_seen.is_set()
+        """Whether its page should rest now: the window is out of sight and the page came up (it drew its chat or was
+        in sight, and pywebview's own script is in it), so it is there at once when it wakes. A page that rests sooner
+        never finishes pywebview's script, and everything it is told waits out pywebview's twenty seconds and is lost.
+        Only WebView2's pages rest (winforms.rest)."""
+        return (sys.platform == "win32" and self._out and self._page_up.is_set()
                 and self._window.events.loaded.is_set())
 
     def _page_loaded(self) -> None:
-        """pywebview's script is in the page: one that asked for the frame while out of sight may rest now.
+        """pywebview's script is in the page: one that came up out of sight may rest now.
         pywebview calls this on a thread of its own just before the event reads as set."""
         self._window.events.loaded.wait(SHOWN_WITHIN)
         self._match()
 
     def _away(self, out: bool) -> None:
         """The window went out of sight (to the notification area, hidden behind the pet, minimized) or is
-        coming back: before it shows, its page wakes. Its page, and the browser's pages with it, rest or wake
-        to match (_settle)."""
+        coming back: before it shows, its page wakes (_settle)."""
         with self._owing:
             self._out = out
+        if not out:
+            # In sight it comes up whatever it opens on: Settings draws no chat (page_drawn).
+            self._page_up.set()
         self._match()
 
     def _match(self) -> None:
@@ -292,8 +321,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
 
     def _settle(self) -> None:
         """On the window's thread: the page rests (winforms.rest), so it knows it is hidden (document.hidden),
-        stops asking and is suspended; or it wakes and hears in order what it was told meanwhile. The browser
-        pane rests its own pages too (browser.Pane.away)."""
+        stops asking and is suspended; or it wakes and hears in order what it was told meanwhile."""
         with self._owing:
             rest = self._resting()
             if rest == self._rested:
@@ -302,10 +330,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             owed, self._owed = ([], self._owed) if rest else (self._owed, [])
         view = self._window.native.browser.webview
         (winforms.rest if rest else winforms.wake)(view)
-        if self._browser is not None:
-            self._browser.away(rest)
         if owed:
-            threading.Thread(target=lambda: [self._window.evaluate_js(script) for script in owed], name="mibo-tell",
+            threading.Thread(target=lambda: [self._window.run_js(script) for script in owed], name="mibo-tell",
                              daemon=True).start()
 
     def _frame_changed(self) -> None:
@@ -318,27 +344,41 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         if self.opened and not self.hidden:
             self._tell(self._window, "window.paChats && paChats()")
         # The pet's compact chat too, while it is out (petchat.py).
-        if self._compact is not None and self._compact.out:
-            self._tell(self._compact.window, "window.paChats && paChats()")
+        for small in (self._compact, self._pill):
+            if small is not None and small.out and small.window is not None:
+                self._tell(small.window, "window.paChats && paChats()")
 
-    def notify(self, text: str, front: bool = False) -> None:
+    def notify(self, text: str, front: bool = False, title: str = "", to: str = "") -> None:
         """A scheduled task's message (panels/schedule.py) or a card waiting on the person (safety/cardwait.py), as a
         system notification when the app window is not in front; with `front` (a reminder), and on macOS and Linux
-        always, whether it is in front or not."""
+        always, whether it is in front or not. `title`: the task's, after the app's name; `to`: where a press on it goes."""
         if not self.opened or self._leaving:
             return
+        said, head = " ".join(text.split())[:200], f"{TITLE} · {title}" if title else TITLE
         if self._tray is None:
-            notifier.tell(TITLE, " ".join(text.split())[:200])
+            self._say(said, head, to)
             return
-        from System.Windows.Forms import Form  # noqa: PLC0415 platform
 
         def tell() -> None:
-            if (not front and not self.hidden and Form.ActiveForm is not None
-                    and Form.ActiveForm == self._window.native):
-                return
-            self._tray.ShowBalloonTip(8000, TITLE, " ".join(text.split())[:200], self._tray_info)
+            if not self._qt:
+                from System.Windows.Forms import Form  # noqa: PLC0415 platform
+                seen = [] if self.hidden else [self._window.native]
+                if to == "chat" and self._compact is not None and self._compact.out:
+                    # The small chat shows the main conversation.
+                    seen.append(self._compact.window.native)
+                # What the run on the pill asks stands there, in front of them.
+                at_pill = self._pill is not None and self._pill.run is not None and to in ("chat", f"chat/{self._pill.chat}")
+                if not front and (at_pill or Form.ActiveForm in seen):
+                    return
+            self._say(said, head, to)
 
         self._on_ui(tell)
+
+    def expect_notices(self) -> None:
+        """The first task or reminder is set: macOS puts its question about notifications now, while the person is here, not
+        at the reminder's time."""
+        if self._notices is not None:
+            self._notices.ask()
 
     def pick_folder(self) -> str:
         """The system's folder dialog over the app window (Settings › Privacy & security): the folder picked, or ""."""
@@ -346,13 +386,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return picked[0] if picked else ""
 
-    def pick_files(self, many: bool) -> list[str]:
-        """The system's Open dialog over the app window (a page's upload card): the files picked, or none."""
-        import webview  # noqa: PLC0415 heavy
-        return list(self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=many) or [])
-
     def pick_save(self, name: str) -> str:
-        """The system's Save As dialog over the app window, `name` in it (a file the chat made, its “Save a copy”): the
+        """The system's Save As dialog over the app window, `name` in it (a file the chat made, its “Save as”): the
         place chosen, or "" when cancelled. Windows asks there before a file is replaced."""
         import webview  # noqa: PLC0415 heavy
         picked = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name)
@@ -365,113 +400,13 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         return target
 
     def open_link(self, address: str) -> None:
-        """A link that leaves the app: the browser inside the app window, unless the person chose the system's."""
-        if self._browser is not None and self.links() != "system":
-            if self.hidden or self._minimized:
-                self.show()
-            self._browser.open(address)
-        else:
-            threading.Thread(target=webbrowser.open, args=(address,), name="mibo-link", daemon=True).start()
-
-    # The app's own browser pane (browser.Pane) and what it reads (signedread.Reader).
-
-    @property
-    def pane(self):
-        """The app's own browser pane (browser.Pane), None without one."""
-        return self._browser
-
-    def browse_place(self, box: list, scale: float, cuts: list) -> bool:
-        """Where the page keeps the browser's pane, CSS px, its device pixel ratio, and what of the page lies over
-        the pane (rects inside it: the chat in a narrow window, the bar's suggestions); False with no pane."""
-        if self._browser is None:
-            return False
-        self._browser.place(box, scale, cuts)
-        return True
-
-    def browse_room(self, wide: float, least: float, scale: float) -> bool:
-        """The pane came to the front and its page asks for a window `wide` of its CSS px wide and no narrower
-        than `least`, or with 0 it left the front and the window takes its own size back (browser.Pane._room);
-        False with no pane."""
-        if self._browser is None:
-            return False
-        self._on_ui(lambda: self._once_risen(lambda: self._browser.room(wide, least, scale)))
-        return True
-
-    def browse_do(self, action: str, tab: int = 0) -> bool:
-        """A button of the pane's bar or its tab strip (browser.ACTIONS; `tab` names the tab); False with no pane."""
-        if self._browser is None:
-            return False
-        self._browser.do(action, tab)
-        return True
-
-    def browse_read(self, url: str, start: int = 0) -> dict:
-        """One address read with the person's session, out of sight (signedread.Reader), from character `start`."""
-        if self._reader is None or not browsed.shared(self.storage.parent):
-            return {"error": "off"}
-        return self._reader.read(url, runtime=self.storage.parent.parent, start=start)
-
-    def browse_clear(self, since: float = 0.0) -> None:
-        """The history from `since` on (all of it with 0): its rows and the library items they made (browsed.clear),
-        what the pane keeps of it (Pane.forget), and the profile's own history, download history and cache of that
-        time. Sign-ins and saved passwords stay: Settings › Connections has them."""
-        if self._browser is not None:
-            from mibo.window import signwatch  # noqa: PLC0415 start
-            # On the form's thread in this order, so the page open now is read as from now before the rows go.
-            self._browser.forget(zoom=not since)
-            signwatch.Profile(self._browser).clear("history", since)
-        browsed.clear(self.storage.parent, since)
-
-    def browse_permits(self) -> list[dict]:
-        """The site permissions the person decided in the app's browser, by site (browser.Pane.permits)."""
-        return self._browser.permits() if self._browser is not None else []
-
-    def browse_unpermit(self, origin: str, kind: str) -> None:
-        """One site permission taken back: the site is asked again next time."""
-        if self._browser is not None:
-            self._browser.unpermit(origin, kind)
-
-    def _make_pane(self) -> None:
-        """The browser pane in the app window, the reader that reads with its session, and the feeds it reads.
-        Without it, as without the tray, links go to the system browser."""
-        from mibo.window import browser, signedread  # noqa: PLC0415 start
-        desktop = self.storage.parent
-        self._browser = browser.Pane(
-            desktop / "browser", self._window.native, ui=self._on_ui, find=self.find,
-            visit=self._visit, tell=lambda state: self._tell(self._window, browser.tell_script(state)),
-            full=self._full_screen)
-        self._reader = signedread.Reader(desktop / "browser", self._window.native, ui=self._on_ui,
-                                         pace=browsed.Pace(desktop))
-        self._feeds = signedread.Feeds(self._reader, desktop.parent, shared=lambda: browsed.shared(desktop))
-
-    def _read(self, ident: str, seconds: float) -> None:
-        """A find read in the app's browser, told to the recommender as the page tells it a reaction."""
-        address = urlsplit(self.url)
-        httpx.post(f"{address.scheme}://{address.netloc}/api/feed/react", timeout=5, trust_env=False,
-                   json={"id": ident, "action": "read", "read_s": seconds, "surface": "browser"},
-                   headers={appfiles.TOKEN_HEADER: address.fragment.partition("token=")[2]})
-
-    def _visit(self, row: dict) -> None:
-        """A page read in the app's browser: its row kept; read long enough and shared, an Item of the
-        person's reading; a find's or such an Item's time told to the recommender."""
-        desktop = self.storage.parent
-        # A signed-in site's pages are the person's own: kept only where they let it be browsed in the background.
-        if signin.kept_out(desktop, row["url"]):
-            return
-        from mibo.window import panereading  # noqa: PLC0415 start
-        if row["s"] < panereading.READ_MIN_S:
-            # A glance at a find: not a page they read, only told to the recommender as the look it was.
-            if browsed.shared(desktop):
-                self._read(row["id"], max(row["s"], 0.1))
-            return
-        if not browsed.record(desktop, row) or not browsed.shared(desktop):
-            return
-        ident = row["id"] or browsed.keep_item(desktop.parent, row, row["facts"])
-        if ident:
-            self._read(ident, row["s"])
+        """A link that leaves the app opens in the person's default browser."""
+        threading.Thread(target=webbrowser.open, args=(address,), name="mibo-link", daemon=True).start()
 
     def attended(self) -> bool:
-        """The person is at the app: its window shows, neither hidden nor minimized."""
-        return self.opened and not self.hidden and not self._minimized
+        """The person is at the app: its window shows, neither hidden nor minimized, or the small chat or the pill does."""
+        small = any(one is not None and one.out for one in (self._compact, self._pill))
+        return self.opened and (small or not (self.hidden or self._minimized))
 
     def _watch_front(self) -> None:
         """On the window's thread: its page hears when the window comes to the front and when another does."""
@@ -496,7 +431,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         self._zoom = PageZoom(self._window.native.browser.webview, self.storage.parent)
 
     def _main_rescaled(self, scale: float, suggested: tuple[int, int, int, int]) -> None:
-        """Where Windows suggests, no smaller than MIN_SIZE CSS px there, and the pane where the page keeps it."""
+        """Where Windows suggests, no smaller than MIN_SIZE CSS px there."""
         import ctypes  # noqa: PLC0415 platform
         from ctypes import wintypes  # noqa: PLC0415 platform
 
@@ -515,56 +450,55 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         user32.SetWindowPos(form.Handle.ToInt64(), None, left, top, right - left, bottom - top, KEEP_ORDER)
         if scale >= old:
             form.MinimumSize = least
-        if self._browser is not None:
-            self._browser.rescale(scale / old)
 
     def close(self) -> None:
         self._leaving = True
-        if self._feeds is not None:
-            self._feeds.stop.set()
-        if self._browser is not None:
-            with contextlib.suppress(Exception):
-                self._browser.close()
-        # Every window goes, the hidden compact chat too: pywebview ends its loop only when none is left.
-        compact = self._compact.window if self._compact is not None else None
-        for window in (compact, self._pet, self._window):
+        # Every window goes, the hidden small ones too: pywebview ends its loop only when none is left.
+        small = [one.window for one in (self._compact, self._pill) if one is not None]
+        for window in (*small, self._pet, self._window):
             if window is not None:
                 with contextlib.suppress(Exception):
                     window.destroy()
 
     def _on_ui(self, action: Callable[[], object]) -> None:
-        winforms.on_thread(self._window.native, action)
+        if self._dock:
+            cocoa.on_thread(action)
+        elif self._qt:
+            qtwindow.on_thread(self._window.native, action)
+        else:
+            winforms.on_thread(self._window.native, action)
 
     def _make_tray(self) -> None:
         """The app's icon in the notification area, there for as long as the app runs, with the window open,
-        the pet out or neither: it opens the window, shows the pet and quits. Its handlers stay referenced here,
-        or .NET would lose them."""
+        the pet out or neither, and its menu (petmenu.tray). Its handlers stay referenced here, or .NET would lose them."""
         from System.Drawing import Icon  # noqa: PLC0415 platform
-        from System.Windows.Forms import (  # noqa: PLC0415 platform
-            ContextMenuStrip,
-            NotifyIcon,
-            ToolStripMenuItem,
-            ToolTipIcon,
-        )
+        from System.Windows.Forms import Cursor, MouseButtons, NotifyIcon, ToolTipIcon  # noqa: PLC0415 platform
 
-        words = {"open": "Open Mibo", "pet": "Show the pet", "quit": "Quit", **self.words()}
+        from mibo.system import win32  # noqa: PLC0415 platform
+
         self._tray_info = ToolTipIcon.Info
-        entries = ((words["open"], self._open_click), *(((words["pet"], self._pet_click),) if self.pet else ()),
-                   (words["quit"], self._quit_click))
+
+        def menu():
+            at = Cursor.Position
+            _box, scale = native.monitor(win32.user32, (at.X, at.Y, at.X + 1, at.Y + 1))
+            return petmenu.tray(self, scale)
+
+        def pressed(sender, event) -> None:
+            # Made anew before Windows shows it: the theme, the language, the pet and the monitor may be others since.
+            if event.Button == MouseButtons.Right:
+                sender.ContextMenuStrip.Dispose()
+                sender.ContextMenuStrip = menu()
+        self._tray_press = pressed
 
         def make() -> None:
             tray = NotifyIcon()
             tray.Icon = Icon(str(icon()))
             tray.Text = TITLE
-            menu = ContextMenuStrip()
-            for label, handler in entries:
-                item = ToolStripMenuItem(label)
-                item.Click += handler
-                menu.Items.Add(item)
-            tray.ContextMenuStrip = menu
+            tray.ContextMenuStrip = menu()
+            tray.MouseDown += self._tray_press
             tray.DoubleClick += self._open_click
-            # A press on a notification opens the window it is about.
-            tray.BalloonTipClicked += self._open_click
+            # A press on a notification opens the chat it is about.
+            tray.BalloonTipClicked += self._told_click
             tray.Visible = True
             self._tray = tray
 
@@ -573,22 +507,44 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     def _closing(self):
         if self._leaving:
             return None
-        if self._pet is not None and not self.background():
+        if (self._tray or self._pet) is not None and not self.background():
             # The pet and the small chat go too, or their windows would keep the app running.
-            threading.Thread(target=self.close, name="mibo-close", daemon=True).start()
+            self.quit()
             return False
         if self._pet is not None:
             # The pet is still there: the window only goes away until asked for again.
             threading.Thread(target=self._stay_with_pet, name="mibo-pet", daemon=True).start()
             return False
-        if self._tray is not None and self.background():
+        if self.can_hide and self.background():
             self.hide()
             self._tell_still()
             return False
+        self._part()
+        return None
+
+    def _part(self) -> None:
+        """The app is ending: what ends with it is said where it has no icon to have said it."""
         self._leaving = True
         if self._tray is None and (words := self.parting()):
-            notifier.tell(TITLE, words)
-        return None
+            self._say(words)
+
+    def _say(self, words: str, head: str = TITLE, to: str = "") -> None:
+        """A notification of the system's, from the app's icon where it has one, then on the window's thread. A press on it
+        goes to `to` (`_told_open`), but where neither the icon nor the app's own name shows it (notifier.py)."""
+        if self._tray is not None:
+            self._told = to
+            if self._qt:
+                self._tray.say(head, words)
+            else:
+                self._tray.ShowBalloonTip(8000, head, words, self._tray_info)
+        elif self._notices is not None:
+            self._notices.tell(head, words, to)
+        else:
+            notifier.tell(head, words)
+
+    def _told_open(self, to: str) -> bool:
+        """A notification was pressed: the window with its page at `to`, or as it was."""
+        return self.open_at(to) if to else self.show()
 
     def _stay_with_pet(self) -> None:
         """The window gone behind the pet, after its head has sunk behind the edge."""
@@ -633,6 +589,10 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
     # The title bar the page draws on Windows.
 
     def _before_show(self) -> None:
+        if self._qt:
+            qtwindow.speak(i18n.lang())
+            qtwindow.fit_screen(self._window.native)
+            return
         with contextlib.suppress(Exception):
             self._frame = native.strip_title_bar(self._window)
             self.frameless = self._frame is not None
@@ -647,9 +607,16 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         return hmac.compare_digest(str(key or ""), self.frame_key)
 
     def frame_seen(self) -> None:
-        """The page asked how the window stands, so it draws the bar and the buttons. A window already out of
-        sight lets its page rest from now (_match); never on the caller's thread, the page's server."""
+        """The page asked how the window stands, so it draws the bar and the buttons. A page that loaded again may have
+        another language, and the menus outside it with it."""
         self._frame_seen.set()
+        if self.opened and (self._dock or self._qt):
+            self._on_ui(self._word)
+
+    def page_drawn(self) -> None:
+        """The page drew the chat it opens on. One out of sight rests from now (_match); never on the caller's
+        thread, the page's server."""
+        self._page_up.set()
         if self._out:
             threading.Thread(target=self._match, name="mibo-rest", daemon=True).start()
 
@@ -680,16 +647,22 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             native.own_process()
         # A file:// page could read any file beside it, ~/mibo/settings.json among them.
         webview.settings["ALLOW_FILE_URLS"] = False
+        dialogs = i18n.words("menubar", i18n.lang())
         try:
             if sys.platform == "darwin":
                 cocoa.text_menus()
+                cocoa.answers(self.show, self._part)
+                self._dock = True
+            elif _toolkit() == "qt":
+                qtwindow.before_start()
+                self._qt = True
             self._create(webview, windows)
             # pywebview's own thread for this would keep the program running after a quit while a page still loads.
             opening = threading.Thread(target=self._ready, args=(webview, windows), name=OPENING, daemon=True)
             with _interrupt(self.close):
                 # Private: nothing the page stores outlives the window.
                 webview.start(opening.start, gui=_toolkit(), private_mode=True, storage_path=str(self.storage),
-                              icon=str(icon()))
+                              icon=str(icon()), localization={ours: dialogs[word] for ours, word in DIALOGS.items()})
         except Exception as error:
             self.error = repr(error)
             return False
@@ -700,19 +673,23 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
                 self.frameless = False
             if self._tray is not None:
                 with contextlib.suppress(Exception):
-                    self._tray.Visible = False
-                    self._tray.Dispose()
+                    if self._qt:
+                        self._tray.drop()
+                    else:
+                        self._tray.Visible = False
+                        self._tray.Dispose()
         return self.opened
 
     def _create(self, webview, windows: bool) -> None:
         """The app window, and the pet's beside it, made before the toolkit starts."""
+        # Started for the background, no window flashes up: made hidden where it can wait so, else minimized.
+        self.hidden = self.start_hidden and (self._dock or self._qt)
+        self._minimized = self.start_hidden and not self.hidden
         # WebView2 takes its menu setting from the next load on, so Windows
         # starts on an empty page and `_ready` loads the real one after it.
         self._window = webview.create_window(
             TITLE, None if windows else self.page_url, width=SIZE[0], height=SIZE[1],
-            min_size=MIN_SIZE, text_select=True, zoomable=True,
-            # Started for the background: no window flashes up before it hides; on macOS it waits in the Dock.
-            minimized=self.start_hidden, hidden=self.pet)
+            min_size=MIN_SIZE, text_select=True, zoomable=True, minimized=self._minimized, hidden=self.pet or self.hidden)
         if self.pet:
             self._make_pet(webview, TITLE)
         events = self._window.events
@@ -720,8 +697,9 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         events.minimized += self._sized(True)
         events.restored += self._sized(False, False)
         events.maximized += self._sized(False, True)
-        if windows:
+        if windows or self._qt:
             events.before_show += self._before_show
+        if windows:
             events.loaded += self._page_loaded
 
     def _ready(self, webview, windows: bool) -> None:
@@ -743,27 +721,86 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
         origin = f"{address.scheme}://{address.netloc}"
         if windows:
             self._dress(origin)
+        elif self._dock:
+            self._dress_mac()
+        elif self._qt:
+            self._dress_linux()
         self.opened = True
         if self._pet is not None:
             self._start_pet(origin, SHOWN_WITHIN)
         elif self.start_hidden:
             self.hide()
+        if self.summon is not None:
+            # Without the keys the app is whole.
+            with contextlib.suppress(Exception):
+                self.summon.start()
         self._settled.set()
 
+    # On macOS and Linux the system draws the title bar; what surrounds the page is the system's own.
+
+    def _dress_mac(self) -> None:
+        """The menu bar, the page's size, the app's notifications, and the app awake with its window put away."""
+        self._notices = cocoa.notices(self._told_open)
+        self._zoom = KeptSize(self.storage.parent, lambda size: cocoa.size(self._window, size))
+        for part in (cocoa.stay_awake, self._word, self._zoom.again):
+            self._on_ui(part)
+
+    def _dress_linux(self) -> None:
+        """The tray, the page's right-click menu and size keys; waits for them."""
+        native, dressed = self._window.native, threading.Event()
+
+        def dress() -> None:
+            try:
+                self._find_tray(TRAY_TRIES)
+                qtwindow.text_menu(native, lambda: i18n.words("menubar", i18n.lang()))
+                self._zoom = KeptSize(self.storage.parent, native.webview.setZoomFactor)
+                qtwindow.size_keys(native, self._zoom)
+            finally:
+                dressed.set()
+
+        self._on_ui(dress)
+        dressed.wait(SHOWN_WITHIN)
+
+    def _find_tray(self, tries: int) -> None:
+        """On Qt's thread: the tray, which at sign-in may come up after the app. Where the desktop has none, a window that
+        waits for it waits minimized."""
+        self._tray = qtwindow.tray(icon(), TITLE, self.show, lambda: self._told_open(self._told))
+        if self._tray is not None:
+            self._word()
+        elif tries:
+            qtwindow.later(TRAY_EVERY_MS, lambda: self._find_tray(tries - 1))
+        elif self.hidden:
+            self.hidden, self._minimized = False, True
+            self._window.native.showMinimized()
+
+    def _word(self) -> None:
+        """On the window's thread: the menu bar or the tray's menu in the app's language as it is now."""
+        lang = i18n.lang()
+        if lang == self._worded or not self.can_hide:
+            return
+        self._worded = lang
+        if self._dock:
+            cocoa.menu_bar(i18n.words("menubar", lang), {
+                "settings": lambda: self.open_at("setup"), "actualSize": lambda: self._zoom.step(0),
+                "zoomIn": lambda: self._zoom.step(1), "zoomOut": lambda: self._zoom.step(-1)})
+        else:
+            words = i18n.words("tray", lang)
+            self._tray.offer([(words["open"], self.show), (words["settings"], lambda: self.open_at("settings")),
+                              (words["quit"], self.quit)])
+
     def _dress(self, origin: str) -> None:
-        """On Windows, before the window counts as opened: its menus, tray, pane and watches, and its real page."""
+        """On Windows, before the window counts as opened: its menus, tray and watches, and its real page."""
         regions = False
         with contextlib.suppress(Exception):
             if self._window.events.loaded.wait(SHOWN_WITHIN):
                 regions = winforms.text_menus(self._window)
+                winforms.unheard(self._window)
         if not regions:
             # The page could not be the bar the window is moved by.
             self._framed_again()
         with contextlib.suppress(Exception):
             self._make_tray()
-        with contextlib.suppress(Exception):
-            self._make_pane()
-        # A player in the page itself (a chat's card, the feed) goes full screen the same way.
+        # A player in the page (a chat's card, the feed) goes full screen.
         with contextlib.suppress(Exception):
             self._on_ui(self._watch_full_screen)
         with contextlib.suppress(Exception):
@@ -772,6 +809,8 @@ class AppWindow(PetWindow, PetMoves, FullScreen):
             self._on_ui(self._watch_front)
         with contextlib.suppress(Exception):
             self._on_ui(self._watch_zoom)
+        with contextlib.suppress(Exception):
+            self._on_ui(self._let_session_end)
         winforms.own_pages(self._window, origin, self.open_link)
         self._window.load_url(self.page_url)
         if self.frameless:

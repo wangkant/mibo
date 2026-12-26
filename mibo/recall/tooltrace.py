@@ -29,8 +29,8 @@ NAMES = (FILE, *(f"{FILE}.{n}" for n in range(1, BACKUPS + 1)))
 # [own choice] The calls kept a turn (helpers can make hundreds) and the reasoning kept before one round.
 CALLS_MAX = 200
 REASONING_MAX = 2000
-# A call's state: it returned, or how it did not.
-STATES = ("returned", "invalid", "unknown", "error", "blocked", "skipped", "interrupted", "uncertain", "timeout")
+# A call's `state` is returned, or how it did not: invalid, unknown, error, blocked, skipped, interrupted, uncertain,
+# timeout.
 # These describe the tool sequence, not whether the person's goal was achieved.
 OUTCOMES = ("finished", "detour", "unresolved", "partial")
 

@@ -13,10 +13,10 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from mibo.store.library import PICTURE_MAX_BYTES, TEXT_MAX
+from mibo.store.media import OUTSIDE_FORMATS
 from mibo.store.situation import host_of
 from mibo.text import i18n
 from mibo.web import platforms, players
-from mibo.web import read as reading
 from mibo.web.ingestion import MAX_IMAGE_PIXELS, internal_host, resolve_public_target
 from mibo.web.players import player_for
 
@@ -257,29 +257,14 @@ def facts_from(data: Any, url: str) -> dict:
     }
 
 
-def wall_of(data: Any, url: str, facts: dict) -> str:
-    """Why this page is not for a visitor: a sign-in or check address, the wall reader.js saw
-    ("verification", "sign_in", "error"; a sign-in layer or an empty page only when nothing of the page reads,
-    not even its title), or "paywall"; "" for none."""
-    found = reading.wall_at(url)
-    if found:
-        return found
-    sign = data.get("wall") if isinstance(data, dict) and isinstance(data.get("wall"), dict) else {}
-    kind = str(sign.get("kind") or "")
-    if kind and not (kind in ("sign_in_overlay", "empty") and facts.get("title")):
-        return kind
-    return "paywall" if facts.get("paywall") else ""
-
-
 def small_picture(data: bytes) -> bytes:
-    """A JPEG of the picture (as Pillow reads it here: JPEG, PNG, GIF, WebP, AVIF) fitting PICTURE_SIDE and under
-    the library's size limit, or b""."""
+    """A JPEG of the picture (one of OUTSIDE_FORMATS) fitting PICTURE_SIDE and under the library's size limit, or b""."""
     try:
         from PIL import Image  # noqa: PLC0415 heavy
     except ImportError:
         return b""
     try:
-        with Image.open(io.BytesIO(data)) as source:
+        with Image.open(io.BytesIO(data), formats=OUTSIDE_FORMATS) as source:
             if source.width * source.height > (JPEG_PIXELS_MAX if source.format == "JPEG" else MAX_IMAGE_PIXELS):
                 return b""
             source.draft("RGB", (PICTURE_SIDE * 2, PICTURE_SIDE * 2))

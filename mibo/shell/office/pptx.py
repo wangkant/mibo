@@ -19,16 +19,15 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_MARK
 from pptx.enum.dml import MSO_THEME_COLOR
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
-from pptx.exc import PackageNotFoundError
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import nsdecls, qn
 from pptx.text.text import _Run
 from pptx.util import Emu, Inches, Pt
 
-from mibo.shell.office import deck_media
+from mibo.shell.office import deck_media, main_part, parsed, patched, related, word_text
 from mibo.shell.office import design as designs
 from mibo.shell.office.deck_layout import (
     BODY,
@@ -916,50 +915,41 @@ def _made(sources: list[Source], theme: Theme, pictures: dict[str, bytes] | None
 
 # ---------------------------------------------------------------- an existing deck
 
-def _open(data: bytes):
-    try:
-        return Presentation(io.BytesIO(data))
-    except (zipfile.BadZipFile, KeyError, PackageNotFoundError, etree.XMLSyntaxError) as error:
-        raise ValueError(f"The file is not a PowerPoint deck that can be opened ({error}).") from None
-
-
 def summary(data: bytes) -> str:
     """The deck in a few words for the model."""
-    count = len(_open(data).slides)
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        count = sum(node.tag.endswith("}sldId") for node in parsed(package.read(main_part(package))).iter())
     return f"a PowerPoint deck of {count} slide{'' if count == 1 else 's'}"
 
 
-def _frames(deck):
-    """Every text frame of the deck that holds its words: shapes (inside groups too), table cells, and notes."""
-    def within(shapes):
-        for shape in shapes:
-            if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-                yield from within(shape.shapes)
-            elif shape.has_text_frame:
-                yield shape.text_frame
-            elif shape.has_table:
-                for row in shape.table.rows:
-                    for cell in row.cells:
-                        yield cell.text_frame
-    for slide in deck.slides:
-        yield from within(slide.shapes)
-        if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
-            yield slide.notes_slide.notes_text_frame
+def _paragraphs(root, notes: bool):
+    """Every paragraph of a slide's shapes, its groups' and its tables' among them, or of a notes page's own text, as
+    read_file gives them (files.document_lines)."""
+    if notes:
+        for shape in root.iter(qn("p:sp")):
+            ph = shape.find(f"{qn('p:nvSpPr')}/{qn('p:nvPr')}/{qn('p:ph')}")
+            if ph is not None and ph.get("type") == "body":
+                yield from shape.iter(qn("a:p"))
+        return
+    for child in root:
+        if child.tag == qn("a:p"):
+            yield child
+        elif child.tag != word_text.FALLBACK:
+            yield from _paragraphs(child, False)
 
 
-def _stretches(frame):
-    """Each paragraph's runs, split where a line break or a field comes between them."""
-    for paragraph in frame.paragraphs:
-        group = []
-        for child in paragraph._p:
-            if child.tag == qn("a:r"):
-                group.append(child)
-            elif child.tag in (qn("a:br"), qn("a:fld")):
-                if group:
-                    yield group
-                group = []
-        if group:
-            yield group
+def _stretches(paragraph):
+    """A paragraph's runs, split where a line break or a field comes between them."""
+    group = []
+    for child in paragraph:
+        if child.tag == qn("a:r"):
+            group.append(child)
+        elif child.tag in (qn("a:br"), qn("a:fld")):
+            if group:
+                yield group
+            group = []
+    if group:
+        yield group
 
 
 def _swap(runs, old: str, new: str, every: bool) -> None:
@@ -1007,15 +997,22 @@ def _title_slides_dark(deck) -> bool:
     return found is not None and found.get("val") in ("tx2", "dk2")
 
 
-def _redesigned(deck, old: str, new: str) -> bool:
+def _redesigned(data: bytes, old: str, new: str) -> bytes | None:
     """A change to the deck's design as read_file shows it (design.theme_lines): `old` a line of it such as
     "primary: #1B3A5C", `new` what it becomes. The theme is made again from the design so changed, every text kept
     readable (deck_theme.designed), so a new palette or typeface is one call and every slide, note and picture
-    stays as it is. False when `old` is not a line of the design."""
+    stays as it is. None when `old` is not a line of the design."""
+    if "\n" in old + new or not re.match(r"\s*[A-Za-z][\w-]*\s*[:：]", old):
+        return None
+    try:
+        deck = Presentation(io.BytesIO(data))
+    except KeyError:
+        # A package that names a part it does not hold: its words can be changed, its design cannot.
+        return None
     part = deck.slide_masters[0].part.part_related_by(RT.THEME)
     theme_lines = designs.theme_lines(part.blob)
-    if not theme_lines or not re.match(r"\s*[A-Za-z][\w-]*\s*[:：]", old) or "\n".join(theme_lines).count(old) != 1:
-        return False
+    if not theme_lines or "\n".join(theme_lines).count(old) != 1:
+        return None
     front, _ = designs.front_matter("\n".join(theme_lines).replace(old, new) + "\n")
     chosen, told = designs.read(front)
     if told:
@@ -1023,7 +1020,7 @@ def _redesigned(deck, old: str, new: str) -> bool:
     chosen["title-slides"] = "dark" if _title_slides_dark(deck) else "light"
     theme, _ = designed(chosen)
     _retheme(part, theme)
-    return True
+    return patched(data, {part.partname.lstrip("/"): part.blob})
 
 
 def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
@@ -1032,18 +1029,21 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
     old, new = old.strip("\r\n"), new.strip("\r\n")
     if not old:
         raise ValueError("old_string is empty: give the exact text to replace.")
-    deck = _open(data)
-    if "\n" not in old + new and _redesigned(deck, old.strip(), new.strip()):
-        out = io.BytesIO()
-        deck.save(out)
-        return out.getvalue()
+    if (redesigned := _redesigned(data, old.strip(), new.strip())) is not None:
+        return redesigned
     if "\n" in old:
         raise ValueError("old_string spans more than one paragraph: in a deck, replace the text of one paragraph, "
                          "one table cell or one note at a time.")
     if "\n" in new:
-        raise ValueError("new_string holds a line break: a replacement stays inside one paragraph; to add points, "
-                         "write the deck again with write_file.")
-    groups = [g for frame in _frames(deck) for g in _stretches(frame)
+        raise ValueError("new_string holds a line break: a replacement stays inside one paragraph; a "
+                         "point or a slide is not added this way. write_file makes a deck anew, and without what its words do not "
+                         "say (charts, pictures): for such a deck write the new slide as a deck of its own, and say so.")
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        shown = [place for kind, _, place in related(package, main_part(package)) if kind == "slide"]
+        pages = dict.fromkeys(shown, False) | {place: True for slide in shown for kind, _, place in related(package, slide)
+                                               if kind == "notesSlide"}
+        roots = {place: parse_xml(package.read(place)) for place in pages}
+    groups = [g for place, root in roots.items() for p in _paragraphs(root, pages[place]) for g in _stretches(p)
               if old in "".join(_Run(r, None).text for r in g)]
     count = sum("".join(_Run(r, None).text for r in g).count(old) for g in groups)
     if count == 0:
@@ -1052,8 +1052,8 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
     if count > 1 and not every:
         raise ValueError(f"old_string is in the deck {count} times: give more of the text around it so it is found "
                          "once, or set replace_all to change every one.")
+    touched = {group[0].getroottree().getroot() for group in groups}
     for group in groups:
         _swap(group, old, new, every)
-    out = io.BytesIO()
-    deck.save(out)
-    return out.getvalue()
+    return patched(data, {place: etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+                          for place, root in roots.items() if root in touched})

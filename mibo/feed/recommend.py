@@ -166,9 +166,10 @@ def prompt(runtime, name: str, persona: str, lang: str, topics: list[str], rows:
     mixed = random.Random(int(now)).sample(rows, len(rows))
     things = "\n\n".join(
         f"id: {shaped['id']}\ntitle: {shaped['title']}\nsite: {shaped['site']}\nkind: {shaped['kind']}"
-        f"\ntheirs: {', '.join(found[shaped['id']]) or 'none'}"
+        + (f"\npublished: {since}" if (since := published(item, now)) else "")
+        + f"\ntheirs: {', '.join(found[shaped['id']]) or 'none'}"
         + (f"\nsummary: {' '.join(shaped['text'].split())[:SUMMARY_MAX]}" if shaped["text"] else "")
-        for shaped, _ in mixed)
+        for shaped, item in mixed)
     brought = lately(runtime, now)
     user = "\n\n".join([
         knowing(runtime, now),
@@ -234,8 +235,17 @@ def parse(answer: str, rows: list, lang: str, found: dict | None = None) -> tupl
 # The chip under a card's site and the sentence of why a find was shown are the catalogs' "reasons" (locales/).
 # "Often": this many things of the source or on the subject opened, played or liked.
 OFTEN = 3
-# A find is new for this long after it was found.
+# A find is new for this long after its source says it was published; one whose source says no time is not called new.
 NEW_S = 2 * 86400
+
+
+def recent(item: Item, now: float) -> bool:
+    return item.came_out() is not None and item.age(now) < NEW_S
+
+
+def published(item: Item, now: float) -> str:
+    """How long ago a find was published, as a prompt says it ("3 days ago"); "" where its source says no time."""
+    return "" if item.came_out() is None else ranking.age_phrase(item.age(now))
 
 
 def own_subject(item: Item) -> str:
@@ -295,7 +305,7 @@ class Why:
         chip, named, key = {"mentioned": ("mentioned", word, ""),
                             "like": ("said", word, "like:" + word.casefold()),
                             "memory": ("memory", word, "subj:" + own if own else ""),
-                            "took": ("about", topic, "subj:" + own), "read": ("read", word, "subj:" + own)}[kind]
+                            "took": ("about", topic, "subj:" + own)}[kind]
         return {"reason": reason,
                 "why": {"text": self.words[chip].format(name=named), "key": key, "lean": self.leans.get(key)}}
 
@@ -325,7 +335,7 @@ class Why:
             chip = "often" if opened >= OFTEN else "opened", site, "origin:" + origin
         elif own:
             chip = "about", subjects.name(own, self.lang), "subj:" + own
-        elif self.now - item.seen_at < NEW_S:
+        elif recent(item, self.now):
             chip = "new", "", ""
         else:
             chip = "from", site, "origin:" + origin
@@ -353,8 +363,6 @@ class Why:
         if kind == "kept":
             word = self.record.anchor(said["fact"], item)
             return self.kept(said["fact"], word, shaped, item, name)["reason"] if word else ""
-        if kind == "browsed":
-            return words["browsed"].format(site=source)
         if kind in ("topic", "like"):
             topic = self._topic(said["name"]) if kind == "topic" else self.likes.get(said["name"], said["name"])
             return words[kind].format(name=topic, src=source)
@@ -381,6 +389,9 @@ class Why:
             what = words["whatAbout"].format(src=source, about=about)
         else:
             what = words["what"].format(src=source, topic=str((item.tags or [words["kinds"][shaped["kind"]]])[0]))
+        # "browsed": a page of the browser versions before 0.6.0 had.
+        if kind in ("what", "browsed"):
+            return what
         if kind == "try":
             return words["tryFirst" if said["first"] else "try"].format(what=what)
         return words["firstRun" if said["first_run"] else "empty" if said["empty"] else "new"].format(what=what)
@@ -407,14 +418,12 @@ def _took(before: dict, ident: str, term: str) -> dict | None:
     return {"from": found[0], "how": "like" if found[1]["like"] else "play" if found[1]["play"] > 0 else "open"}
 
 
-def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, line: str, before: dict,
+def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, line: str, before: dict, now: float,
           kept: dict | None = None) -> dict:
     """What a showing's reason rests on, kept with its "seen" event so the list can say it later; `kept` holds where the
     fact it waited on lives, none of its words."""
     snap = snap or {}
     family, _, rest = term.partition(":")
-    if surface == "browser":
-        return {"k": "browsed"}
     if kept:
         return {"k": "kept", "fact": kept}
     if family in ("topic", "like") and rest in snap.get(family + "s", ()):
@@ -430,6 +439,8 @@ def facts(item: Item, snap: dict | None, slot: str, surface: str, term: str, lin
                for f in taken)
     if slot == "explore":
         return {"k": "try", "first": not near}
+    if not recent(item, now):
+        return {"k": "what"}
     return {"k": "new", "first_run": surface == "first", "empty": not taken}
 
 
@@ -453,12 +464,11 @@ You kept a few things you found for your person to look at when they choose. Eac
 
 """
 
-# Each kind of fact (foryou.ORDER) as the prompt says it. A find kept on something remembered of them is not
+# Each kind of fact (foryou.Record.fact) as the prompt says it. A find kept on something remembered of them is not
 # asked about and keeps the catalog's sentence: told only the subject of what is remembered, the model made up
 # what was said (both answers of the evaluation with stand-in models, 2026-12-03).
 _FACTS = {"mentioned": "they used `word` in a chat with you",
-          "like": "they told you they like `word`", "took": "they {how} an earlier find of yours titled `word`",
-          "read": "they read a page titled `word` in the app's browser"}
+          "like": "they told you they like `word`", "took": "they {how} an earlier find of yours titled `word`"}
 SAY_KINDS = frozenset(_FACTS)
 _HOW = {"like": "liked", "play": "watched or read", "open": "came back to"}
 
@@ -477,7 +487,7 @@ def say_rows(record, waiting: list[dict]) -> list[dict]:
         kind, word = fact["k"], row["anchor"]
         if kind not in SAY_KINDS:
             continue
-        if kind in ("took", "read"):
+        if kind == "took":
             word = word.rstrip("…")[:SAY_TITLE].strip()
         names = [subjects.name(key, record.lang) for key in item.subjects]
         text = " ".join(shaped["text"].split())[:SUMMARY_MAX]

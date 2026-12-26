@@ -5,9 +5,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 import httpx
+
+from mibo.store import proxies
 
 # Module constants only, never settings: a test replaces them, an .env cannot.
 AUTHORIZE_URL = "https://openrouter.ai/auth"
@@ -39,13 +41,9 @@ def authorize_url(verifier: str, *, callback: str, state: str) -> str:
     return f"{AUTHORIZE_URL}?{urlencode(query)}"
 
 
-def _loopback(url: str) -> bool:
-    return (urlsplit(url).hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
-
-
 def clean_code(value) -> str:
     code = str(value or "").strip()
-    if not code or len(code) > 1024 or not code.isascii() or any(c.isspace() for c in code):
+    if not code or len(code) > 4096 or not code.isascii() or any(c.isspace() for c in code):
         raise SignInError("signin_code_invalid")
     return code
 
@@ -55,7 +53,7 @@ def exchange(code: str, verifier: str) -> str:
     code = clean_code(code)
     try:
         # A proxy may carry this to openrouter.ai, never to a server on this computer.
-        with httpx.Client(trust_env=not _loopback(KEYS_URL), timeout=EXCHANGE_TIMEOUT_S) as client:
+        with httpx.Client(trust_env=not proxies.loopback(KEYS_URL), timeout=EXCHANGE_TIMEOUT_S) as client:
             answer = client.post(KEYS_URL, json={"code": code, "code_verifier": verifier,
                                                  "code_challenge_method": "S256"})
     except httpx.HTTPError:

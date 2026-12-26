@@ -13,7 +13,7 @@ from pathlib import Path
 from mibo.store import db
 from mibo.store.db import BACKFILLED
 from mibo.text import channels, ranking
-from mibo.text.textproc import focus_tokens
+from mibo.text.textproc import brief_web_desc
 
 __all__ = ["ChatLog", "clean_row", "merge_refs", "quote", "refs_of", "row_args"]
 
@@ -23,7 +23,13 @@ logger = logging.getLogger("agent")
 _SKEW_S = 60.0
 #: The most lines one search returns.
 SEARCH_MAX = 20
-TEXT_MAX = 2000
+#: A line is kept whole up to this ([own choice]: past every message typed and all but the longest answers), so what
+#: was said anywhere in it is found again; and what came with a message (a file, a page, a quote) up to MATERIAL_MAX of
+#: its words, enough to find the message by.
+TEXT_MAX = 20_000
+MATERIAL_MAX = 300
+# Where versions up to 0.5.0 cut a line, and the meta row that says those have the rest of their words (`lengthen`).
+_CUT_AT, _WHOLE = 2000, "chatlog_whole"
 #: The log lines a note cites, at most.
 REFS_MAX = 6
 COLUMNS = "seq, t, t1, user_id, name, text, self, gone, mid"
@@ -52,6 +58,11 @@ def merge_refs(*groups: Iterable[int]) -> list[int]:
     return sorted(seqs)[-REFS_MAX:]
 
 
+def recorded(text: str) -> str:
+    """The words of a line as the record keeps them (TEXT_MAX, MATERIAL_MAX)."""
+    return brief_web_desc(text, MATERIAL_MAX)[:TEXT_MAX]
+
+
 def clean_row(row) -> dict | None:
     """A log row from a recent-window row (room line or DM turn), or None."""
     if not isinstance(row, dict):
@@ -62,7 +73,7 @@ def clean_row(row) -> dict | None:
     out = {"seq": seq, "t": _num(row.get("t")),
            "user_id": str(row.get("user_id") or ""),
            "name": str(row.get("name") or ""),
-           "text": str(row.get("text") or "")[:TEXT_MAX]}
+           "text": recorded(str(row.get("text") or ""))}
     if _num(row.get("t1")) > out["t"]:
         out["t1"] = _num(row.get("t1"))
     for flag in ("self", "gone"):
@@ -148,10 +159,10 @@ class ChatLog:
     def search(self, conv: str, words: str = "", *,
                since: float = 0.0, until: float = 0.0, limit: int = SEARCH_MAX,
                lang: str = "en", skip: Iterable[int] = (),
-               rows: list[dict] | None = None) -> list[dict]:
-        """Lines by words (BM25 over focus tokens) and by time range: best
-        first when `words` is given, else newest first. Words that make no
-        token find nothing."""
+               rows: list[dict] | None = None, asked: bool = True) -> list[dict]:
+        """Lines by words (BM25 over ranking.search_terms, which has `asked`) and by time
+        range: best first when `words` is given, else newest first. Words that make no
+        term find nothing."""
         skipped = {_num(s, int) for s in skip}
         rows = [row for row in (self.read(conv) if rows is None else rows)
                 if row["seq"] not in skipped and row["text"].strip()
@@ -160,12 +171,11 @@ class ChatLog:
         limit = max(0, min(int(limit), SEARCH_MAX))
         if not words:
             return rows[::-1][:limit]
-        query = focus_tokens(words, lang)
-        if not query or not rows:
+        terms, docs = ranking.search_terms(words, lang, [row["text"] for row in rows], asked)
+        if not terms:
             return []
-        docs = [(row["text"].lower(),) for row in rows]
-        lex = ranking.Lexicon(query, docs)
-        hits = [(lex.score(doc, (1.0,)), row["seq"], row) for doc, row in zip(docs, rows)]
+        lex = ranking.Lexicon(terms, docs)
+        hits = [(lex.score(docs[at], (1.0,)), rows[at]["seq"], rows[at]) for at in lex.held]
         hits = sorted((h for h in hits if h[0] > 0), key=lambda h: (-h[0], -h[1]))
         return [row for _s, _q, row in hits[:limit]]
 
@@ -273,9 +283,10 @@ class ChatLog:
                     if first and (at >= first[0]["t"] or (at > first[0]["t"] - _SKEW_S and any(
                             " ".join(text.split()) in " ".join(r["text"].split()) for r in first))):
                         break
-                    mine = role == "assistant"
+                    # An agent's assignment is the model's words too.
+                    mine = role == "assistant" or bool(message.get("assigned"))
                     rows.append({"t": at, "user_id": "" if mine else reader, "name": name if mine else them,
-                                 "text": text[:TEXT_MAX], "self": mine})
+                                 "text": recorded(text), "self": mine})
                 if not rows:
                     continue
                 written += len(rows)
@@ -287,6 +298,27 @@ class ChatLog:
         if written:
             logger.info("[Agent] chat record: %d earlier line(s) taken from the page's copy", written)
         return written
+
+    def lengthen(self) -> int:
+        """Once: the lines an earlier version cut get the rest of their words from the page's copy of their chat, so
+        a search finds what stands further on in a long answer. How many did."""
+        with self.db.write() as conn:
+            if conn.execute("SELECT 1 FROM meta WHERE key = ?", (_WHOLE,)).fetchone():
+                return 0
+            cut = conn.execute("SELECT conv, seq, text FROM chatlog WHERE length(text) = ?", (_CUT_AT,)).fetchall()
+            whole = {}
+            for conv in {conv for conv, _seq, _text in cut}:
+                for (body,) in conn.execute("SELECT body FROM page_messages WHERE kind = 'message' AND chat IN (SELECT id "
+                                            "FROM page_chats WHERE conversation = ?)", (conv.rsplit(":", 1)[-1],)):
+                    text = json.loads(body).get("text")
+                    if isinstance(text, str) and len(text) > _CUT_AT:
+                        whole[conv, text[:_CUT_AT]] = recorded(text)
+            rows = [(whole[conv, text], conv, seq) for conv, seq, text in cut if (conv, text) in whole]
+            conn.executemany("UPDATE chatlog SET text = ? WHERE conv = ? AND seq = ?", rows)
+            conn.execute("INSERT INTO meta VALUES (?, '1')", (_WHOLE,))
+        if rows:
+            logger.info("[Agent] chat record: %d cut line(s) made whole from the page's copy", len(rows))
+        return len(rows)
 
 
 def quote(row: dict, tz=None) -> str:

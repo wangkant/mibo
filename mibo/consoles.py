@@ -5,8 +5,15 @@ is not enough where Windows Terminal takes over new consoles; the child keeps a 
 """
 from __future__ import annotations
 
+import os
 import subprocess
 
+# Windows' own programs by their whole path: CreateProcess looks for a bare name in the folder the app was started in
+# before Windows' own, and a terminal's folder may hold a download by that name.
+WINDOWS = os.environ.get("SYSTEMROOT", r"C:\Windows")
+SYSTEM32 = os.path.join(WINDOWS, "System32")
+EXPLORER = os.path.join(WINDOWS, "explorer.exe")
+POWERSHELL = os.path.join(SYSTEM32, r"WindowsPowerShell\v1.0\powershell.exe")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # A start that asks for a console of its own, or for none at all, keeps what it asked for.
 OWN = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)

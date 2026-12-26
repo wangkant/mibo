@@ -1,5 +1,5 @@
-"""Settings › Skills: the list, a switch each, adding one (a folder, a zip, or a public git address through the
-guarded fetch), removing one, and opening the folder.
+"""Settings › Skills: the list, a switch each, writing one, adding one (a folder, a zip, or a public git address
+through the guarded fetch), removing one, and opening the folder.
 
 Adding writes files only, after the reviewer read its prose: no script in a skill runs on arrival. The model is asked
 once for a Chinese title and description from its name and description, read as data, never followed."""
@@ -11,13 +11,12 @@ import logging
 from pathlib import Path
 
 from fastapi import Request
-from fastapi.responses import Response
 
 from mibo.model.answer import first_object
 from mibo.model.drafting import page_client
 from mibo.model.llm import purpose
 from mibo.panels import desk as desk_panel
-from mibo.panels.page import error_response
+from mibo.panels.page import error_response, own_page
 from mibo.safety import acting
 from mibo.skills import market, store
 from mibo.text.textproc import strip_json_fences
@@ -25,19 +24,14 @@ from mibo.web import ingestion
 
 logger = logging.getLogger("mibo.skills")
 
-ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_high_risk", "skill_none_found", "skill_exists", "skill_builtin_name",
-                    "skill_bad_address", "skill_fetch_failed", "skill_gone", "skill_builtin", "market_check_unavailable"})
+ERRORS = frozenset({"skill_bad_archive", "skill_too_large", "skill_high_risk", "skill_none_found", "skill_exists",
+                    "skill_bad_address", "skill_fetch_failed", "skill_gone", "skill_unfinished",
+                    "market_check_unavailable"})
 # What one upload or fetched archive may be.
 MAX_ARCHIVE = 64 * 1024 * 1024
+# How long an archive that holds several skills stays for the ones picked from its list [own choice].
+OFFERED_S = 600
 ORIGINS = ("folder", "zip")
-# Settings › Skills › Built in: the built-in skills in three groups, in this order.
-GROUPS = (
-    ("research", ("research-brief", "trip-plan")),
-    ("documents", ("powerpoint-deck", "word-document", "excel-workbook", "translate-document", "meeting-minutes",
-                   "study-notes", "draft-in-their-voice", "invoices-to-sheet")),
-    ("files", ("organize-files", "free-up-disk-space", "fill-web-form")),
-)
-GROUP = {name: group for group, names in GROUPS for name in names}
 _TITLES = (
     "You title a skill (a set of instructions for an AI assistant) for a settings page in Chinese. From its name and "
     "description, return one JSON object and nothing else: {\"title_zh\": a short title in written Simplified "
@@ -46,14 +40,12 @@ _TITLES = (
 
 
 def _row(skill: store.Skill, sources: dict) -> dict:
-    kept = sources.get(skill.folder.name) if not skill.builtin and isinstance(sources.get(skill.folder.name),
-                                                                               dict) else {}
+    kept = sources.get(skill.folder.name) if isinstance(sources.get(skill.folder.name), dict) else {}
     return {"name": skill.name, "folder": skill.folder.name, "description": skill.description,
-            "title_zh": skill.title_zh, "description_zh": skill.description_zh, "on": skill.on,
-            "builtin": skill.builtin, "origin": skill.origin, "source": skill.source, "added": skill.added,
+            "title": skill.title, "title_zh": skill.title_zh, "description_zh": skill.description_zh, "on": skill.on,
+            "origin": skill.origin, "source": skill.source, "added": skill.added,
             "ref": str(kept.get("ref") or ""), "market": str((kept.get("market") or {}).get("id") or ""),
-            "problems": skill.problems, "warnings": skill.warnings,
-            **({"group": GROUP[skill.name]} if skill.builtin else {})}
+            "problems": skill.problems, "warnings": skill.warnings}
 
 
 async def _title(home: Path, values: dict, names: list[str]) -> None:
@@ -63,7 +55,7 @@ async def _title(home: Path, values: dict, names: list[str]) -> None:
         return
     client = page_client(home, values)
     for skill in store.all_skills(home):
-        if skill.name not in names or skill.problems or skill.builtin:
+        if skill.name not in names or skill.problems or skill.title:
             continue
         asked = json.dumps({"name": skill.name, "description": skill.description}, ensure_ascii=False)
         try:
@@ -88,13 +80,8 @@ def mount(app, workspace, body) -> None:
         return acting.reviewer(workspace)(system, messages)
 
     def view() -> dict:
-        """The skills the person added, and apart from them the built-in ones in their groups' order (a built-in one
-        their own folder takes the name of is marked replaced)."""
         sources = store.records(home).get("sources") or {}
-        skills = store.all_skills(home)
-        built = sorted((s for s in skills if s.builtin), key=lambda s: list(GROUP).index(s.name))
-        return {"skills": [_row(s, sources) for s in skills if not s.builtin],
-                "builtin": [_row(s, sources) for s in built], "folder": str(store.skills_dir(home))}
+        return {"skills": [_row(s, sources) for s in store.all_skills(home)], "folder": str(store.skills_dir(home))}
 
     tried: set[str] = set()
 
@@ -116,14 +103,21 @@ def mount(app, workspace, body) -> None:
     async def skills_view():
         # A skill put in the folder by hand, or added while no model was set, gets its title now.
         title([s.name for s in await asyncio.to_thread(store.all_skills, home)
-               if not s.builtin and not s.problems and not s.title_zh])
+               if not s.problems and not s.title_zh])
         return await asyncio.to_thread(view)
 
     @app.post("/api/skills")
     async def skills_change(request: Request):
-        """A switch, a removal, or opening the folder."""
+        """A switch, a removal, opening the folder, or a skill the person wrote or changed in the page's form."""
         payload = await body(request)
         try:
+            if isinstance(payload.get("write"), dict):
+                # Its steps are followed as theirs from then on: a press on the app's own page only.
+                if not own_page(request):
+                    return error_response("local_only", 403)
+                parts = [str(payload["write"].get(part) or "") for part in ("title", "description", "steps", "folder")]
+                folder = await asyncio.to_thread(store.write, home, *parts)
+                return {**await asyncio.to_thread(view), "added": [folder]}
             if isinstance(payload.get("name"), str) and isinstance(payload.get("on"), bool):
                 await asyncio.to_thread(store.set_on, home, payload["name"], payload["on"])
             elif isinstance(payload.get("remove"), str):
@@ -136,6 +130,27 @@ def mount(app, workspace, body) -> None:
         except ValueError as e:
             return error_response(str(e), 400)
         return await asyncio.to_thread(view)
+
+    @app.get("/api/skills/written/{folder}")
+    async def skills_written(folder: str):
+        """The parts of a skill written in the app, for its form."""
+        try:
+            return await asyncio.to_thread(store.written, home, folder)
+        except ValueError as e:
+            return error_response(str(e), 400)
+
+    @app.post("/api/skills/keep")
+    async def skills_keep(request: Request):
+        """A skill the character wrote from the chat (engine/keptskills.py), checked as any added one is."""
+        payload = await body(request)
+        name = str(payload.get("name") or "")
+        try:
+            text = store.compose(name, *(str(payload.get(part) or "") for part in ("title", "description", "steps")))
+            await asyncio.to_thread(store.install_zip, home, market.zip_of(name, {store.SKILL_FILE: text.encode("utf-8")}),
+                                    store.WRITTEN, "", ask=ask)
+        except ValueError as e:
+            return {"status": str(e)}
+        return {"status": "kept"}
 
     @app.post("/api/skills/upload")
     async def skills_upload(request: Request, origin: str = "zip", label: str = ""):
@@ -155,29 +170,53 @@ def mount(app, workspace, body) -> None:
             return error_response(str(e), 400)
         return added(names)
 
+    # The archive whose list is on the page, by its address: what is added is what was listed, and it comes once.
+    offered: dict[str, bytes] = {}
+
     @app.post("/api/skills/fetch")
     async def skills_fetch(request: Request):
         """A skill, or a repository of them, by its address on GitHub, GitLab, Codeberg or Gitee: the host's
-        archive, through the guarded fetch (public addresses only, every redirect checked, the size capped)."""
-        address = str((await body(request)).get("address") or "").strip()
+        archive, through the guarded fetch (public addresses only, every redirect checked, the size capped). One that
+        holds several is answered with their list ("choose") and adds none; asked again with the paths picked, each is
+        added by itself, and the answer says why any was not."""
+        payload = await body(request)
+        address, named = store.full_address(str(payload.get("address") or ""))
+        picked = [p for p in payload.get("pick") or [] if isinstance(p, str)] if isinstance(payload.get("pick"), list) else []
         try:
             url, inner, ref = store.archive_for(address)
         except ValueError as e:
             return error_response(str(e), 400)
-        result = await ingestion.safe_fetch_url(url, timeout=60, max_wire_bytes=MAX_ARCHIVE, max_decoded_bytes=MAX_ARCHIVE,
-                                      headers={"User-Agent": "Mibo"}, max_redirects=5)
-        if result is None or not result.content.startswith(b"PK"):
-            logger.info("[Skills] archive not fetched for an address on %s", url.split("/")[2])
-            return error_response("skill_fetch_failed", 400)
-        data = result.content
+        data = offered.pop(url, None) if picked else None
+        if data is None:
+            result = await ingestion.safe_fetch_url(url, timeout=60, max_wire_bytes=MAX_ARCHIVE, max_decoded_bytes=MAX_ARCHIVE,
+                                                    headers={"User-Agent": "Mibo"}, max_redirects=5)
+            if result is None or not result.content.startswith(b"PK"):
+                logger.info("[Skills] archive not fetched for an address on %s", url.split("/")[2])
+                return error_response("skill_fetch_failed", 400)
+            data = result.content
         top = store.archive_top(data)
-        within = "/".join(p for p in (top, inner) if p)
+        within = "/".join(p for p in (top, inner or named) if p)
+        names, failed = [], {}
         try:
-            names = await asyncio.to_thread(store.install_zip, home, data, "address", address[:300], within,
-                                            store.archive_commit(data) or ref, ask=ask)
+            found = await asyncio.to_thread(store.found_in, data, within)
+            if len(found) > 1 and not picked:
+                offered.clear()
+                offered[url] = data
+                asyncio.get_running_loop().call_later(OFFERED_S, offered.pop, url, None)
+                return {"choose": found}
+            for one in found:
+                if len(found) > 1 and one["path"] not in picked:
+                    continue
+                try:
+                    names += await asyncio.to_thread(store.install_zip, home, data, "address", address[:300], one["path"],
+                                                     store.archive_commit(data) or ref, ask=ask)
+                except ValueError as why:
+                    if len(found) == 1:
+                        raise
+                    failed[one["name"]] = str(why)
         except ValueError as e:
             return error_response(str(e), 400)
-        return added(names)
+        return {**added(names), "failed": failed}
 
     # ------------------------------------------------------------- market --
 
@@ -228,15 +267,6 @@ def mount(app, workspace, body) -> None:
         text, moved = await asyncio.gather(market.preview(home, one), market.changed(home, one))
         return {"id": one["id"], "skill_md": text, "fetched": text is not None, "changed": moved}
 
-    @app.get("/api/skills/market/mark/{owner}")
-    async def market_mark(owner: str):
-        data = await market.mark(home, owner)
-        if data is None:
-            return Response(status_code=404)
-        kind = "image/png" if data.startswith(b"\x89PNG") else "image/gif" if data.startswith(b"GIF8") else \
-            "image/webp" if data.startswith(b"RIFF") else "image/jpeg"
-        return Response(data, media_type=kind, headers={"Cache-Control": "max-age=86400"})
-
     @app.post("/api/skills/hosts")
     async def skills_hosts(request: Request):
         """Skills in other agents' folders in the person's profile: listed when they press the button, and the ones
@@ -247,8 +277,5 @@ def mount(app, workspace, body) -> None:
         paths = payload.get("import")
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
             raise ValueError("generic")
-        try:
-            names = await asyncio.to_thread(market.import_folders, home, paths, ask)
-        except ValueError as e:
-            return error_response(str(e), 400)
-        return added(names)
+        names, failed = await asyncio.to_thread(market.import_folders, home, paths, ask)
+        return {**added(names), "failed": failed}

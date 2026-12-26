@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit, urlunsplit
 
-from mibo.system import quiet
+from mibo.system import activity, quiet
 from mibo.window import native, petchat, petmenu, petoff, petshot, winforms
 from mibo.window.native import (
     GWL_EXSTYLE,
@@ -146,15 +146,19 @@ class PetApi:
         """Its compact chat beside it (petchat.py): "show", "away", or "take" with what to attach."""
         petchat.of(self._owner).do(how, payload)
 
+    def snooze(self, ms: float) -> None:
+        """Not to be disturbed for `ms` milliseconds from now, or with 0 no longer."""
+        self._owner._silent_until = time.monotonic() + ms / 1000
+
     def tuck(self) -> str:
         """Let go near a side of the screen with no other screen beyond: flush against it,
         and which side, "left" or "right"; else ""."""
         return self._owner._pet_tuck()
 
     def browse(self, address: str) -> None:
-        """Its dial's "Open the browser": the app window, `address` in its browser."""
+        """A link of its card, in the person's browser."""
         if urlsplit(address).scheme in ("http", "https"):
-            self._owner._pet_browse(address)
+            self._owner.open_link(address)
 
 
 class PetWindow:
@@ -170,17 +174,20 @@ class PetWindow:
         self._pet_scale = 1.0
         # What of it is the person's text size, which their monitor's scale leaves out; the page tells it (PetApi.scaled).
         self._pet_text = 1.0
-        self._pet_scale_watch = None
+        self._pet_scale_watch = self._pet_screens_watch = None
         self._rescaling = False
         self._walk_from = (None, 0)
         self._user32 = None
         # standing on the ground; leaving it, peeking over the app window's top
         # edge, or returning to the ground. The pet's page is told each change.
-        self._pose = "standing"
+        self._pose = self._told_pose = "standing"
         # The pet's window is held on the app window's edge: owned by it and moved with it.
         self._attached = False
-        # Where the pet's window stood on the ground: its left and its bottom.
+        # Where the pet's window stood on the ground: its left and its bottom; and the taskbar's edge on its screen.
         self._ground = (0, 0)
+        self._floor = 0
+        # The side of the screen it was tucked at when it was last let go, "" for none (_pet_tuck).
+        self._side = ""
         # How tall the peeking pet's window is, CSS px; the page measures each figure.
         self._head = PEEK_HEAD
         # Where the figure is drawn in its box, room for its moves included, and how big the
@@ -195,12 +202,13 @@ class PetWindow:
         # [x, y, width, height, corner] CSS px of the window; with `_bare` the figure itself takes nothing.
         self._spots: list = []
         self._bare = False
-        # The compact chat beside the pet (petchat.of), made the first time it is asked for.
-        self._compact = None
+        # The compact chat beside the pet (petchat.of) and the pill at the top of the screen (pill.of), each made the first
+        # time it is asked for.
+        self._compact = self._pill = None
+        # Off the desktop while the character works on the screen (pet_by).
+        self._put_by = False
         # One way at a time: to the window or back to the ground.
         self._turn = threading.Lock()
-        # What waits until the app window has risen into its place (_rise), None at rest.
-        self._rising: list | None = None
         self._dragging = False
         self._walking = False
         # The app window's move handler; .NET holds no reference.
@@ -213,12 +221,12 @@ class PetWindow:
         self._by_hand = False
         # Nobody has touched the computer for AWAY_S (_watch_cursor).
         self._gone = False
-        # Hidden from its own menu: it stays so until the tray brings it back.
-        self._tucked = False
+        # Asked not to disturb until then (time.monotonic).
+        self._silent_until = 0.0
         # Moving: its window takes the pointer round all of it (_pet_room).
         self._room = False
         self._hush = threading.Lock()
-        # “Show the desktop pet” off (petoff.py): no figure, finds as a card alone at the screen's corner; the tray turns it on.
+        # “Show the desktop pet” off (petoff.py): no figure; the tray turns it on.
         self._pet_off = False
         # Menu handlers stay referenced here, or .NET would lose them.
         self._pet_click = lambda sender, event: petoff.turn(self, True) if self._pet_off else self._show_pet()
@@ -234,6 +242,26 @@ class PetWindow:
     def pet_url(self) -> str:
         address = urlsplit(self.url)
         return urlunsplit((address.scheme, address.netloc, "/pet", "", address.fragment))
+
+    def heard(self) -> bool:
+        """Whether a line the character says of its own would be heard: its figure stands on the desktop, in sight, and was
+        not asked not to disturb."""
+        return (self.opened and self._pet is not None and not self._pet_off and not self._hushed
+                and self._pose == "standing" and time.monotonic() >= self._silent_until)
+
+    @property
+    def front_window(self) -> int:
+        """While the pill the keys brought up is out: the window that was in front, for a picture of it
+        (panels/compose.py), when that is another program's, on the screen and not kept out of pictures; else 0."""
+        chat = self._pill
+        if chat is None or not (chat.out and chat.summoned):
+            return 0
+        from mibo.system import win32  # noqa: PLC0415 platform
+        front, me = chat.front, os.getpid()
+        pid = win32.pid_of(front)
+        # A program run as administrator gives no picture of itself to one that is not.
+        given = win32.shown(front) and not win32.capture_excluded(front) and (not win32.elevated(pid) or win32.elevated(me))
+        return front if given and pid != me and not win32.tool_window(front) else 0
 
     # What the pet's page is told as it happens (pet.js).
 
@@ -253,6 +281,8 @@ class PetWindow:
         A hushed pet reads it when it wakes."""
         if self.opened and self._pet is not None and not self._hushed:
             self._tell(self._pet, "petFigure()")
+        if self._pill is not None and self._pill.window is not None:
+            self._tell(self._pill.window, "window.paFrame && paFrame()")
         self._frame_changed()
 
     # Made and started with the app window (AppWindow.run).
@@ -287,6 +317,8 @@ class PetWindow:
         self._pet.events.shown.wait(within)
         from mibo.system import win32  # noqa: PLC0415 platform
         self._user32 = win32.user32
+        # As the app starts, so that it stands ready once the keys that open it are the app's (summon.py).
+        petchat.warm(self, self.pill, 0)
         self._place_pet()
         self._on_ui(self._watch_window)
         self._pet.events.loaded.wait(within)
@@ -303,7 +335,8 @@ class PetWindow:
             # background, where it waits in the notification area.
             if not self.start_hidden:
                 self._go_in()
-        petchat.warm(self)
+        else:
+            petchat.warm(self)
 
     def _place_pet(self) -> None:
         """Cut the pet's window down to the figure and stand it on the taskbar,
@@ -333,9 +366,11 @@ class PetWindow:
             dwmapi.DwmExtendFrameIntoClientArea(self._pet_hwnd, byref((ctypes.c_int * 4)(-1, -1, -1, -1)))
             self._restyle()
             self._pet_scale_watch = native.watch_scale(self._pet_hwnd, self._pet_rescaled)
+            self._pet_screens_watch = native.watch_screens(self._pet_hwnd, self._screens_changed)
             area = Screen.FromControl(form).WorkingArea
             form.Left = area.Right - form.Width - int(PET_MARGIN * scale)
             form.Top = area.Bottom - form.Height
+            self._floor = area.Bottom
             self._shape()
             form.Show()
 
@@ -349,15 +384,58 @@ class PetWindow:
     def _on_pet(self, action: Callable[[], object]) -> None:
         winforms.on_thread(self._pet.native, action)
 
+    # Out of the way while the character works on the screen (pill.py), and back.
+
+    def pet_by(self) -> bool:
+        """The pet off the desktop and the app window to the taskbar; whether that was open."""
+        if self._compact is not None:
+            self._compact.away(fade=False)
+        with self._hush:
+            self._put_by, self._by_hand, was = True, False, self._hushed
+            if not was:
+                self._pet.evaluate_js("petQuiet(true)")
+                time.sleep(DUCK_S)
+                # Its page still runs: the window going takes its head off the edge (_go_out).
+                self._on_pet(self._out_of_sight)
+        out = self._shown()
+        if self._attached:
+            self._go_out("minimize")
+        elif out:
+            self._window.minimize()
+        if not was:
+            self._on_pet(self._put_away)
+        return out
+
+    def come_behind(self, front: int) -> None:
+        """The app window back from the taskbar, behind `front`, the window the person is in; not one they brought back or
+        closed meanwhile, nor one that was maximized, which Windows brings back in front of all others alone: it waits in
+        the taskbar."""
+        with self._turn:
+            if (self._leaving or not self._user32.IsIconic(self._main_hwnd)
+                    or native.placement(self._user32, self._main_hwnd).flags & native.WPF_RESTORETOMAXIMIZED):
+                return
+            from mibo.window import pill  # noqa: PLC0415 platform
+            self._away(False)
+            self._on_ui(lambda: pill.behind(self._main_hwnd, front))
+            self._on_pet(self._leave_ground)
+            self._on_ui(lambda: self._attach(behind=True))
+            self._set_pose("peek")
+
+    def pet_back(self) -> None:
+        self._put_by = False
+        self._wake_pet()
+
     # Over the app window and back on the ground.
 
     def _shown(self) -> bool:
         return bool(self._user32.IsWindowVisible(self._main_hwnd) and not self._user32.IsIconic(self._main_hwnd))
 
     def _set_pose(self, pose: str) -> None:
-        """Tell the pet's page; it ducks, peeks, sinks or pops up for it (pet.js)."""
+        """Tell the pet's page; it ducks, peeks, sinks or pops up for it (pet.js). Hushed, it hears it as it wakes."""
         self._pose = pose
-        self._pet.evaluate_js(f"petPose({json.dumps(pose)})")
+        if not self._hushed:
+            self._told_pose = pose
+            self._pet.evaluate_js(f"petPose({json.dumps(pose)})")
 
     def _go_in(self) -> None:
         """The pet ducks out of sight, the window rises into its place, and the
@@ -427,7 +505,6 @@ class PetWindow:
         place = {}
 
         def begin() -> None:
-            self._rising = []
             # A maximized window has nowhere to rise from: it only fades in.
             lift = 0 if self.maximized else round(RISE_PX * form._scale)
             place["at"], place["lift"] = (form.Left, form.Top), lift
@@ -439,26 +516,11 @@ class PetWindow:
             form.Location = Point(left, top + round(lift * (1 - share)))
             form.Opacity = share
 
-        def there() -> None:
-            waited, self._rising = self._rising, None
-            for action in waited:
-                action()
-
         self._on_ui(begin)
-        try:
-            self._window.show()
-            for i in range(1, RISE_STEPS + 1):
-                self._on_ui(lambda share=1 - (1 - i / RISE_STEPS) ** 3: step(share))
-                time.sleep(RISE_STEP_S)
-        finally:
-            self._on_ui(there)
-
-    def _once_risen(self, action: Callable[[], object]) -> None:
-        """On the app window's thread: `action` changes the window's place, which its rise would take back."""
-        if self._rising is None:
-            action()
-        else:
-            self._rising.append(action)
+        self._window.show()
+        for i in range(1, RISE_STEPS + 1):
+            self._on_ui(lambda share=1 - (1 - i / RISE_STEPS) ** 3: step(share))
+            time.sleep(RISE_STEP_S)
 
     def _fade_out(self) -> None:
         form = self._window.native
@@ -508,10 +570,10 @@ class PetWindow:
         left, top, wide, high = self._peek_spot()
         self._user32.SetWindowPos(self._pet_hwnd, None, left, top, wide, high, NO_FOCUS if front else KEEP_ORDER)
 
-    def _attach(self) -> None:
+    def _attach(self, behind: bool = False) -> None:
         """On the app window's thread: the pet's window is handed to the app
         window. Owned by it, it stays just above it and goes behind other apps
-        with it, no longer on top of everything."""
+        with it, no longer on top of everything. `behind`: the app window stays where it is in the order."""
         user32, pet = self._user32, self._pet_hwnd
         # Changed while hidden: changed while it shows, the window's see-through
         # parts come out white, and stay so until it is shown again. The pet is
@@ -521,7 +583,7 @@ class PetWindow:
         user32.SetWindowLongPtrW(pet, GWLP_HWNDPARENT, self._main_hwnd)
         self._restyle()
         self._attached = True
-        self._hold(front=True)
+        self._hold(front=not behind)
         self._shape()
         if not self._hushed:
             user32.ShowWindow(pet, SW_SHOWNOACTIVATE)
@@ -535,7 +597,7 @@ class PetWindow:
         user32.SetWindowPos(pet, HWND_TOPMOST, 0, 0, 0, 0, ORDER_ONLY)
         self._restyle()
         wide, high = int(PET_SIZE[0] * scale), int(PET_SIZE[1] * scale)
-        left, bottom = self._ground
+        left, bottom = self._whole(*self._ground)
         user32.SetWindowPos(pet, None, left, bottom - high, wide, high, KEEP_ORDER)
         self._shape()
         if not self._hushed:
@@ -641,19 +703,20 @@ class PetWindow:
         # The app window's page, open behind the game, asks nothing meanwhile either (app.js).
         if self.opened:
             self._tell(self._window, f"window.paQuiet && paQuiet({json.dumps(state['quiet'])})")
-        # Not the pane while a video of the window's own is full screen and in front: that is what
-        # made it quiet. Quiet for something else (a game come to the front) ends that full screen.
+        # A video of the window's own full screen and in front is what made it quiet. Quiet for something else (a game come to
+        # the front) ends that full screen.
         own = state["quiet"] and self._full is not None and quiet.front().get("pid") == os.getpid()
         if state["quiet"] and self._full is not None and not own:
             self._on_ui(lambda: self._leave_full(True))
-        if self._browser is not None and not own:
-            self._browser.quiet(state["quiet"])
 
     def _show_pet(self) -> None:
         """The tray's "Show the pet": the person's choice holds until quiet starts again."""
-        self._tucked = False
         self._by_hand = True
         threading.Thread(target=self._wake_pet, name="mibo-quiet", daemon=True).start()
+
+    def _off_desktop(self) -> bool:
+        """Whether the pet's place is out of sight now: something full screen or a game, or work on the screen."""
+        return quiet.active() or self._put_by
 
     def _hush_pet(self) -> None:
         """The pet ducks out of sight and its window hides, out of alt-tab and
@@ -669,20 +732,28 @@ class PetWindow:
 
     def _wake_pet(self) -> None:
         """Back where it was, on the ground or over the app window: its window
-        shows with the figure still out of sight, and the figure comes up."""
+        shows with the figure still out of sight, and the figure comes up. Not yet
+        over a video or slides that still fill its screen while the person works
+        on another one (_watch_cursor looks again)."""
         with self._hush:
-            if not self._hushed or self._leaving or self._tucked or (quiet.active() and not self._by_hand):
+            if not self._hushed or self._leaving or (not self._by_hand and (
+                    self._off_desktop() or quiet.fills(self._user32.MonitorFromWindow(self._pet_hwnd, 2)))):
                 return
             self._on_pet(self._bring_back)
+            if self._told_pose != self._pose:
+                self._set_pose(self._pose)
             self._pet.evaluate_js("petQuiet(false)")
+
+    def _out_of_sight(self) -> None:
+        self._hushed = True
+        self._user32.ShowWindow(self._pet_hwnd, SW_HIDE)
 
     def _put_away(self) -> None:
         """On the pet's thread, which is the app window's too: _attach, _land,
         _reshape and _show_grown show the pet's window unless it is hushed.
         Its page rests before the window hides (winforms.rest)."""
-        self._hushed = True
         winforms.rest(self._pet.native.browser.webview)
-        self._user32.ShowWindow(self._pet_hwnd, SW_HIDE)
+        self._out_of_sight()
 
     def _bring_back(self) -> None:
         """On the pet's thread: the window first, then the WebView, which wakes
@@ -694,9 +765,9 @@ class PetWindow:
 
     def _watch_cursor(self) -> None:
         """Tell the pet where the cursor is while it is near (its eyes follow
-        it), and when the person goes and comes back. Two cheap reads a few
-        times a second, one a second while they are away; the page is told
-        only when something changed."""
+        it), when the person goes and comes back, and when a call starts and
+        ends. Two cheap reads a few times a second, one a second while they are
+        away; the page is told only when something changed."""
         import ctypes  # noqa: PLC0415 platform
         from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
@@ -705,11 +776,17 @@ class PetWindow:
         user32, kernel32 = self._user32, ctypes.windll.kernel32
         kernel32.GetTickCount.restype = wintypes.DWORD
         last = win32.LASTINPUTINFO(ctypes.sizeof(win32.LASTINPUTINFO), 0)
-        told, step = None, NEAR_STEP_S
+        told, step, call = None, NEAR_STEP_S, False
         while self.opened:
             time.sleep(step)
             if self._hushed or not self._pet_hwnd:
+                step = AWAY_STEP_S
+                if self._hushed and not self._off_desktop():
+                    self._wake_pet()
                 continue
+            if activity.on_call() != call:
+                call = not call
+                self._tell(self._pet, f"window.petCall && petCall({json.dumps(call)})")
             if user32.GetLastInputInfo(byref(last)):
                 step = self._looked_for((kernel32.GetTickCount() - last.dwTime) / 1000)
                 if self._gone:
@@ -734,7 +811,7 @@ class PetWindow:
         None while it is not near or the pet is not standing still."""
         from ctypes import byref, wintypes  # noqa: PLC0415 platform
 
-        if self._pose != "standing" or self._dragging or self._tucked:
+        if self._pose != "standing" or self._dragging:
             return None
         user32, at, box = self._user32, wintypes.POINT(), wintypes.RECT()
         user32.GetCursorPos(byref(at))

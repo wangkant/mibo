@@ -1,9 +1,11 @@
 """The home's settings: settings.json, hand-editable JSON checked against the Settings model; keys live in the
 credential store (secretstore.py), never in the file. A value that does not fit, or a name the model does not know,
-is kept as written, logged and named in Settings; it reads as the default. The starting environment wins over the
-file. A .env left in the home, or a key typed into the file, is moved in once (unreadable lines to .env.unmoved)."""
+is kept as written, logged and named in Settings; it reads as the default. A file that is no JSON object, as after a
+slip in a text editor, reads as it last did whole, which the chat and Settings say (`broken`). The starting environment
+wins over the file. A .env left in the home, or a key typed into the file, is moved in once (unreadable lines to .env.unmoved)."""
 from __future__ import annotations
 
+import errno
 import io
 import json
 import logging
@@ -14,8 +16,16 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from mibo.store import secretstore
+from mibo.store.appfiles import parsed
 from mibo.store.homeperms import secure_home
-from mibo.store.storage import FileLock, atomic_write_text
+from mibo.store.storage import (
+    FileLock,
+    atomic_write_text,
+    keep_whole,
+    last_whole,
+    read_text_known,
+    read_text_waiting,
+)
 
 logger = logging.getLogger("agent")
 
@@ -34,8 +44,9 @@ class Settings(BaseModel):
     LLM_API_KEY: str | None = Field(None, description="The chat model's key; kept in the credential store")
     LLM_BASE_URL: str | None = Field(None, description=(
         "The API address as the provider documents it: a root such as https://api.deepseek.com, a version base "
-        "such as .../v1, or the full /chat/completions URL. Blank = https://api.deepseek.com"))
-    LLM_MODEL: str | None = Field(None, description="The model id as the service names it. Blank = deepseek-flash")
+        "such as .../v1, or the full /chat/completions URL. While it is blank no model is connected"))
+    LLM_MODEL: str | None = Field(None, description=(
+        "The model id as the service names it. While it is blank no model is connected"))
     LLM_TIMEOUT_S: float | None = Field(None, description=(
         "Per-request timeout in seconds; a turn's calls share 1.5 times it. Blank = 120"))
     LLM_MAX_RETRIES: int | None = Field(None, description="Retries after a transient error. Blank = 2")
@@ -59,8 +70,7 @@ class Settings(BaseModel):
     # ---- the character ------------------------------------------------------------------------------
     PERSONA_NAME: str | None = Field(None, description="The character's name")
     PERSONA_AVATAR: str | None = Field(None, description=(
-        "The portrait: a shipped character's key, or own for avatar.png/.jpg/.webp in the home. Blank = the "
-        "name's first letter"))
+        "The figure: the name of a character pack in the home, or own for avatar.png/.jpg/.webp in it. Blank = Mibo"))
     AGENT_LANG: str | None = Field(None, description=(
         "The character's language: en, zh, zh-TW, ja, ko, es, fr, de, pt-BR or ru. Blank = en"))
     UI_LANG: str | None = Field(None, description="The app's own screens' language. Blank = AGENT_LANG")
@@ -108,6 +118,10 @@ RETIRED = frozenset({"MEMORY_MAX_PER_CONVERSATION", "MEMORY_TIDY_EVERY", "MEMORY
                      "ROAM_WALKS_A_DAY", "ROAM_AT", "ROAM_GAP_HOURS", "ROAM_PAGES_PER_WALK", "ROAM_SITE_PAGES_A_DAY"})
 #: MEMORY_LOG's name while it was a number of days: 0 kept no record, any other number kept one.
 OLD_LOG = "MEMORY_LOG_DAYS"
+#: What a chat model is connected by. A key goes nowhere without the address and the model it was given for.
+CONNECTED = ("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL")
+#: What a key alone in a .env meant: the setup that wrote settings.json has always written all three.
+KEY_ALONE = {"LLM_BASE_URL": "https://api.deepseek.com", "LLM_MODEL": "deepseek-flash"}
 #: The settings that are keys: read back from the credential store with the rest.
 KEYS = tuple(name for name in Settings.model_fields if SECRET.search(name))
 
@@ -123,13 +137,16 @@ def path(home) -> Path:
 
 def values(home, *, keys: bool = True) -> dict[str, str]:
     """The home's settings as the environment spells them ("true", "3"), the keys too unless `keys` is False.
-    A setting that does not fit its type, and a name the model does not know, are left out."""
+    A setting that does not fit its type, and a name the model does not know, are left out. Nothing at all while the
+    file is `unread`."""
     home = Path(home)
     raw = _read(home)
+    if raw is None:
+        return {}
     if (home / OLD).is_file() or any(SECRET.search(name) for name in raw):
         with _lock(home):
             move_in(home)
-        raw = _read(home)
+        raw = _read(home) or raw
     invalid, unknown = _check(raw)
     _tell(home, invalid, unknown)
     out = {name: _text(value) for name, value in raw.items()
@@ -139,10 +156,38 @@ def values(home, *, keys: bool = True) -> dict[str, str]:
     return out
 
 
+def connected(settings: dict) -> bool:
+    """Whether the home's `settings` (values) connect a chat model."""
+    return all(settings.get(name) for name in CONNECTED)
+
+
 def problems(home) -> dict:
-    """{"invalid": names whose value does not fit, "unknown": names the model does not know}, for Settings."""
-    invalid, unknown = _check(_read(Path(home)))
-    return {"invalid": invalid, "unknown": unknown}
+    """{"invalid": names whose value does not fit, "unknown": names the model does not know, "broken"}, for Settings."""
+    invalid, unknown = _check(_read(Path(home)) or {})
+    return {"invalid": invalid, "unknown": unknown, "broken": broken(home)}
+
+
+def broken(home) -> dict | None:
+    """Where the file does not read as a JSON object: {"line", "kept": whether the settings it last read whole as stand
+    in for it}; None for one that does, that is not there or that another program holds."""
+    try:
+        raw = path(home).read_bytes()
+    except OSError:
+        return None
+    try:
+        line = 1
+        if isinstance(json.loads(raw.decode("utf-8-sig")), dict):
+            return None
+    except UnicodeDecodeError as error:
+        line += raw.count(b"\n", 0, error.start)
+    except json.JSONDecodeError as error:
+        line = error.lineno
+    return {"line": line, "kept": bool(last_whole(path(home)))}
+
+
+def unread(home) -> bool:
+    """Whether another program has held the file since before it was first read here: no setting is known then."""
+    return _read(Path(home)) is None
 
 
 def write(home, changes: dict) -> None:
@@ -172,7 +217,9 @@ def write(home, changes: dict) -> None:
 def load(home) -> None:
     """Take the home's settings into this process's environment, where the character reads them. A variable
     the environment already held when the app started wins. Called again after a save, a setting the home
-    no longer holds goes back to unset."""
+    no longer holds goes back to unset. PermissionError while the file is `unread`."""
+    if unread(home):
+        raise PermissionError(errno.EACCES, "in use", str(path(home)))
     saved = values(home)
     for name in FROM_SETTINGS - saved.keys():
         os.environ.pop(name, None)
@@ -195,6 +242,8 @@ def move_in(home: Path) -> None:
         return
     before = path(home).read_text(encoding="utf-8") if path(home).is_file() else None
     merged = _renamed({**raw, **{name: _fitting(name, value) for name, value in moved.items()}})
+    if "LLM_API_KEY" in moved and not any(merged.get(name) for name in KEY_ALONE):
+        merged.update(KEY_ALONE)
     secret = {name: str(value) for name, value in merged.items() if SECRET.search(name)}
     kept = {name: value for name, value in merged.items() if name not in secret}
     secretstore.put_many(home, secret)
@@ -235,24 +284,37 @@ def _lock(home: Path) -> FileLock:
     return FileLock(home / f".{FILE}.lock", timeout=10)
 
 
-def _read(home: Path, *, set_aside: bool = False) -> dict:
-    """settings.json's object; {} when there is none. One that is not a JSON object is logged and read as
-    empty, and with `set_aside` (before a write) kept beside as settings.json.unreadable."""
+def _read(home: Path, *, set_aside: bool = False) -> dict | None:
+    """settings.json's object; {} when there is none. One that is not a JSON object is logged and read as it last was
+    whole, and with `set_aside` (before a write) kept beside as settings.json.unreadable. One another program holds is
+    read as it was last (storage.read_text_known), None when it never was; with `set_aside` it raises."""
     try:
-        data = json.loads(path(home).read_text(encoding="utf-8-sig"))
+        text = (read_text_waiting if set_aside else read_text_known)(path(home), "utf-8-sig")
     except FileNotFoundError:
         return {}
+    except PermissionError:
+        if set_aside:
+            raise
+        return None
     except (OSError, ValueError):
-        data = None
-    if isinstance(data, dict):
+        text = ""
+    data = parsed(text)
+    if data is not None:
+        # A key typed into the file is moved out of it first (move_in).
+        if not any(SECRET.search(name) for name in data):
+            keep_whole(path(home), text)
         return _renamed(data)
+    last = _renamed({name: value for name, value in (parsed(last_whole(path(home))) or {}).items()
+                     if not SECRET.search(name)})
     if set_aside:
         path(home).replace(path(home).with_name(FILE + ".unreadable"))
         logger.warning("[Agent] %s was not a JSON object; it is kept as %s.unreadable", FILE, FILE)
+        if last:
+            _save(home, last)
     elif (home, "unreadable", FILE) not in _told:
         _told.add((home, "unreadable", FILE))
-        logger.warning("[Agent] %s is not a JSON object; the defaults stand until it is fixed", FILE)
-    return {}
+        logger.warning("[Agent] %s is not a JSON object; what it last held whole stands until it is fixed", FILE)
+    return last
 
 
 def _renamed(raw: dict) -> dict:
@@ -310,4 +372,6 @@ def _text(value) -> str:
 
 
 def _save(home: Path, raw: dict) -> None:
-    atomic_write_text(path(home), json.dumps(raw, ensure_ascii=False, indent=2) + "\n")
+    text = json.dumps(raw, ensure_ascii=False, indent=2) + "\n"
+    atomic_write_text(path(home), text)
+    keep_whole(path(home), text)

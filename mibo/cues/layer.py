@@ -37,10 +37,10 @@ class Stage:
                  clock: Callable[[], float] = time.monotonic):
         self.screen, self.origin, self.on_stage, self.clock = screen, origin, on_stage, clock
         self.scene = Scene()
-        # Each sprite's window by its slot, what is drawn in it (key, bitmap) and how it was last shown.
-        self.windows: dict[str, int] = {}
-        self.drawn: dict[str, tuple] = {}
-        self.shown: dict[str, tuple] = {}
+        # The pointer's window, what is drawn in it (the scale it is drawn at, its bitmap) and how it was last shown.
+        self.window = 0
+        self.drawn: tuple | None = None
+        self.shown: tuple | None = None
 
     def cue(self, name: str, scale: float, *args) -> None:
         self.scene.scale = scale
@@ -54,44 +54,34 @@ class Stage:
 
     def tick(self) -> bool:
         """Show the scene as it is now; whether anything of it is still to come."""
-        now = self.clock()
-        origin = self.origin()
-        seen: set[str] = set()
-        counts: dict[str, int] = {}
-        for sprite in self.scene.frame(now) if origin is not None else []:
-            n = counts[sprite.kind] = counts.get(sprite.kind, 0) + 1
-            slot = f"{sprite.kind}{n}"
-            x, y = origin[0] + sprite.x, origin[1] + sprite.y
-            left, wide = (sprite.left, sprite.wide) if sprite.wide else (0, sprite.w)
-            if not self.on_stage(self.screen.window_at(x + left + wide // 2, y + sprite.h // 2)):
-                continue
-            seen.add(slot)
-            self._show(slot, sprite, (x + left, y, left, wide, round(sprite.alpha * 255)))
-        for slot in [s for s in self.shown if s not in seen]:
-            self.screen.hide(self.windows[slot])
-            del self.shown[slot]
+        now, origin = self.clock(), self.origin()
+        sprite = self.scene.frame(now) if origin is not None else None
+        if sprite is not None:
+            x, y, half = origin[0] + sprite.x, origin[1] + sprite.y, sprite.side // 2
+            if self.on_stage(self.screen.window_at(x + half, y + half)):
+                self._show(sprite, (x, y, round(sprite.alpha * 255)))
+                return self.scene.live(now)
+        if self.shown is not None:
+            self.screen.hide(self.window)
+            self.shown = None
         return self.scene.live(now)
 
-    def _show(self, slot: str, sprite: Sprite, placed: tuple) -> None:
-        key = (sprite.kind, sprite.w, sprite.h, sprite.shape)
-        if slot not in self.windows:
-            self.windows[slot] = self.screen.window()
-        if self.drawn.get(slot, (None,))[0] != key:
-            if slot in self.drawn:
-                self.drawn[slot][1].close()
-            self.drawn[slot] = (key, self.screen.draw(sprite))
-            self.shown.pop(slot, None)
-        if self.shown.get(slot) != placed:
-            x, y, left, wide, alpha = placed
-            self.screen.show(self.windows[slot], self.drawn[slot][1], x, y, left, wide, sprite.h, alpha)
-            self.shown[slot] = placed
+    def _show(self, sprite: Sprite, placed: tuple[int, int, int]) -> None:
+        if not self.window:
+            self.window = self.screen.window()
+        if self.drawn is None or self.drawn[0] != sprite.scale:
+            if self.drawn is not None:
+                self.drawn[1].close()
+            self.drawn, self.shown = (sprite.scale, self.screen.draw(sprite)), None
+        if self.shown != placed:
+            self.screen.show(self.window, self.drawn[1], *placed[:2], sprite.side, placed[2])
+            self.shown = placed
 
     def close(self) -> None:
-        for _key, bitmap in self.drawn.values():
-            bitmap.close()
-        for hwnd in self.windows.values():
-            self.screen.destroy(hwnd)
-        self.windows, self.drawn, self.shown = {}, {}, {}
+        if self.drawn is not None:
+            self.drawn[1].close()
+            self.screen.destroy(self.window)
+        self.window, self.drawn, self.shown = 0, None, None
 
 
 class BLENDFUNCTION(ctypes.Structure):
@@ -150,11 +140,11 @@ class Screen:
     def draw(self, sprite: Sprite):
         return self.paint.draw(sprite)
 
-    def show(self, hwnd: int, bitmap, x: int, y: int, left: int, wide: int, high: int, alpha: int) -> None:
-        """The part of `bitmap` from `left`, `wide` across, at a screen point with an opacity of 0 to 255."""
+    def show(self, hwnd: int, bitmap, x: int, y: int, side: int, alpha: int) -> None:
+        """`bitmap`, a square, at a screen point with an opacity of 0 to 255."""
         blend = BLENDFUNCTION(0, 0, alpha, 1)  # AC_SRC_OVER, AC_SRC_ALPHA
-        self.user32.UpdateLayeredWindow(hwnd, None, ctypes.byref(w.POINT(x, y)), ctypes.byref(w.SIZE(wide, high)),
-                                        bitmap.dc, ctypes.byref(w.POINT(left, 0)), 0, ctypes.byref(blend), 2)
+        self.user32.UpdateLayeredWindow(hwnd, None, ctypes.byref(w.POINT(x, y)), ctypes.byref(w.SIZE(side, side)),
+                                        bitmap.dc, ctypes.byref(w.POINT(0, 0)), 0, ctypes.byref(blend), 2)
         self.user32.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
 
     def hide(self, hwnd: int) -> None:
@@ -186,14 +176,11 @@ class Layer:
         # Once drawing failed here, nothing more is tried: the marks are only for show.
         self.failed = False
 
-    def click(self, x: float, y: float, box: tuple | None = None, scale: float = 1.0) -> None:
-        self._note(("click", scale, x, y, box))
+    def point(self, x: float, y: float, scale: float = 1.0) -> None:
+        self._note(("point", scale, x, y))
 
-    def typing(self, box: tuple, scale: float = 1.0) -> None:
-        self._note(("typing", scale, box))
-
-    def reading(self, area: tuple, scale: float = 1.0) -> None:
-        self._note(("reading", scale, area))
+    def left(self, scale: float = 1.0) -> None:
+        self._note(("left", scale))
 
     def clear(self) -> None:
         if self.thread is not None:

@@ -12,11 +12,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
-from mibo.model import modelcatalog, modelprofile
+from mibo.model import chatgpt, modelcatalog, modelprofile
 
 # The families code names: DeepSeek's needs hold on any host, OpenRouter's `provider` rule, Gemini's signatures and
-# Anthropic's unshown reasoning (abilities.py).
-DEEPSEEK, OPENROUTER, GEMINI, ANTHROPIC = "deepseek", "openrouter", "gemini", "anthropic"
+# Anthropic's unshown reasoning (abilities.py), and the plan's own address.
+DEEPSEEK, OPENROUTER, GEMINI, ANTHROPIC, CHATGPT = "deepseek", "openrouter", "gemini", "anthropic", "chatgpt"
 PATH = PACKAGE_DIR / "data" / "dialects.json"
 # What a row says of where its facts are stated: not part of the rule.
 _ABOUT = frozenset({"source", "says", "checked"})
@@ -79,7 +79,7 @@ def switch_on(payload: dict, url: str, word: str, budget: int) -> None:
     place."""
     row = host(url) or _GENERIC
     payload["thinking"] = dict(row.switch)
-    if row.switch_effort:
+    if row.switch_effort and modelcatalog.takes_effort(url, str(payload.get("model") or "")) is not False:
         payload["reasoning_effort"] = word
     if row.switch_budget:
         payload["thinking"]["budget_tokens"] = budget
@@ -99,10 +99,14 @@ _CUT_SHORT = {"insufficient_system_resource": "the service ran out of capacity m
 
 
 def host(url: str) -> Dialect | None:
-    """The row of the endpoint's host, or None for an address no row names."""
-    name = (urlsplit(url or "").hostname or "").lower()
+    """The row of the endpoint's host, or None for an address no row names. The ChatGPT plan's shares OpenAI's host."""
+    if chatgpt.serves(url):
+        return _BY_NAME[CHATGPT]
+    parts = urlsplit(url or "")
+    name = (parts.hostname or "").lower()
+    # A server on this computer is told by its port.
     for suffix, family_name in HOSTS.items():
-        if name == suffix or name.endswith("." + suffix):
+        if suffix in (name, f"{name}:{parts.port}") or name.endswith("." + suffix):
             return _BY_NAME[family_name]
     return None
 
@@ -122,9 +126,9 @@ def family(url: str, model: str) -> str:
     return DEEPSEEK if model_profile(url, model)["reasoning_every_turn"] else ""
 
 
-def effort(model: str, word: str) -> str:
-    """The effort word as this model spells it."""
-    return modelprofile.profile(str(model or ""))["efforts"].get(word, word)
+def effort(url: str, model: str, word: str) -> str:
+    """The effort word as this model spells it: its profile's, as the nearest the catalogue lists for it at this address."""
+    return modelcatalog.nearest_effort(url, model, model_profile(url, model)["efforts"].get(word, word))
 
 
 def always_thinks(model: str, url: str = "") -> bool:
@@ -225,17 +229,18 @@ def _marked(message: dict) -> dict | None:
     return None
 
 
-def cached(payload: dict, url: str) -> dict:
+def cached(payload: dict, url: str, repeats: bool = False) -> dict:
     """The request as it is sent where a prompt is cached at marks (`caches`): a conversation with tools, whose rounds
     and turns share their beginning, marked after the system prompt (the tools come before it), after the last message
     before the newest of the person's side, which holds the turn's changing context, and after a round's last result.
+    One without tools whose head is sent again and again (`repeats`: the reviewer's) is marked after that head alone.
     `payload` keeps its own messages, so nothing else counts or compares the marked ones."""
     messages = payload.get("messages") or []
-    if not payload.get("tools") or not messages:
+    if not messages or not (payload.get("tools") or repeats):
         return payload
     newest = max((n for n, m in enumerate(messages) if m.get("role") == "user"), default=0)
     out = list(messages)
-    for end in {0, newest - 1, *([len(messages) - 1] if messages[-1].get("role") == "tool" else [])}:
+    for end in {0, *([newest - 1] if payload.get("tools") else []), *([len(messages) - 1] if messages[-1].get("role") == "tool" else [])}:
         for at in range(end, -1, -1):
             marked = _marked(messages[at])
             if marked is not None:

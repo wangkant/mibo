@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 from fastapi import Request
 
 from mibo.config import setup_wizard as sw
-from mibo.model import abilities, context, usage
+from mibo.config import setupform
+from mibo.model import abilities, chatgpt, context, usage
 from mibo.model.endpoints import chat_completions_url
 from mibo.store import settingsfile
 
@@ -35,6 +36,10 @@ ERRORS: frozenset[str] = frozenset(
     {f"tuning_invalid:{f.key}" for f in FIELDS}
     | {"tuning_unknown", "tuning_key_needed", "tuning_https", "tuning_fallback_rejected",
        "tuning_fallback_limited", "tuning_fallback_unreachable", "tuning_not_configured"})
+
+# The setup form's codes that speak of its own key, ID or address, as said of the backup model's.
+OF_THE_BACKUP = {"key_rejected": "tuning_fallback_rejected", "model_limited": "tuning_fallback_limited",
+                 "model_not_found": "tuning_fallback_unreachable", "model_unreachable": "tuning_fallback_unreachable"}
 
 
 def _bad(key: str) -> ValueError:
@@ -107,7 +112,9 @@ class Tuning:
             changes["LLM_FALLBACK_API_KEY"] = ""
         key = now("LLM_FALLBACK_API_KEY")
         primary = old.get("LLM_BASE_URL", "")
-        if base and _host(base) != _host(primary) and not key:
+        # OpenAI's API is at the ChatGPT plan's host, and takes no sign-in.
+        apart = _host(base) != _host(primary) or chatgpt.serves(base) != chatgpt.serves(primary)
+        if base and apart and not key:
             raise ValueError("tuning_key_needed")
         touched = {"LLM_FALLBACK_MODEL", "LLM_FALLBACK_BASE_URL", "LLM_FALLBACK_API_KEY"} & set(changes)
         if not model or not touched:
@@ -117,30 +124,40 @@ class Tuning:
         except Exception:
             raise ValueError("tuning_fallback_unreachable") from None
         if not probe.ok:
-            # Never return an upstream body: it may echo a key.
-            raise ValueError("tuning_fallback_rejected" if probe.status in (401, 403)
-                             else "tuning_fallback_limited" if probe.status == 429
-                             else "tuning_fallback_unreachable")
+            refused = setupform.probe_error(probe)
+            raise ValueError(OF_THE_BACKUP.get(refused, refused))
 
-    def save(self, payload: dict) -> dict:
+    @staticmethod
+    def _asked(old: dict, payload: dict) -> tuple[dict, str]:
+        """What `payload` changes of the saved `old`, and the backup key typed anew."""
         values = payload.get("values") or {}
         if not isinstance(values, dict) or any(k not in BY_KEY for k in values):
             raise ValueError("tuning_unknown")
+        if not old.get("LLM_API_KEY"):
+            raise ValueError("tuning_not_configured")
+        changes: dict[str, str] = {}
+        typed_key = ""
+        for key, raw in values.items():
+            field = BY_KEY[key]
+            new = clean(field, raw)
+            if field.kind == "secret":
+                typed_key = new
+            elif old.get(key, "").strip() != new:
+                changes[key] = new
+        return changes, "" if typed_key == old.get("LLM_FALLBACK_API_KEY", "") else typed_key
+
+    async def load_fallback(self, payload: dict) -> None:
+        """A backup model named anew that a server on this computer runs, loaded before the save tries it."""
+        old = self.ws.config()
+        changes, key = self._asked(old, payload)
+        base, model = ({**old, **changes}.get(name, "") for name in ("LLM_FALLBACK_BASE_URL", "LLM_FALLBACK_MODEL"))
+        if model and {"LLM_FALLBACK_MODEL", "LLM_FALLBACK_BASE_URL"} & set(changes):
+            await abilities.load(base or old.get("LLM_BASE_URL", ""), key, model)
+
+    def save(self, payload: dict) -> dict:
         with self.ws.setup_lock:
             old = self.ws.config()
-            if not old.get("LLM_API_KEY"):
-                raise ValueError("tuning_not_configured")
-            changes: dict[str, str] = {}
-            typed_key = ""
-            for key, raw in values.items():
-                field = BY_KEY[key]
-                new = clean(field, raw)
-                if field.kind == "secret":
-                    typed_key = new
-                elif old.get(key, "").strip() != new:
-                    changes[key] = new
-            if typed_key == old.get("LLM_FALLBACK_API_KEY", ""):
-                typed_key = ""
+            changes, typed_key = self._asked(old, payload)
             if typed_key or {"LLM_FALLBACK_MODEL", "LLM_FALLBACK_BASE_URL"} & set(changes):
                 self._fallback(old, changes, typed_key)
             if not changes:
@@ -159,4 +176,6 @@ def mount(app, workspace, body) -> None:
 
     @app.post("/api/tuning")
     async def tuning_save(request: Request):
-        return await asyncio.to_thread(tuning.save, await body(request))
+        payload = await body(request)
+        await tuning.load_fallback(payload)
+        return await asyncio.to_thread(tuning.save, payload)

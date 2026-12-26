@@ -3,6 +3,9 @@ from __future__ import annotations
 
 PICTURE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 MAX_PICTURE = 8 * 1024 * 1024
+# What Pillow may take a picture from a site or a connector for, by its names. Left to its whole list it reads what the
+# bytes say they are, and hands an EPS to Ghostscript and a metafile to Windows to run.
+OUTSIDE_FORMATS = ("PNG", "JPEG", "GIF", "WEBP", "AVIF", "BMP", "ICO")
 # What the person attaches to a message (attach.js): at most ATTACH_MAX things (engine/chatmedia.py).
 ATTACH_MAX = 4
 

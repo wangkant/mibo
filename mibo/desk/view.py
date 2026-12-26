@@ -9,7 +9,6 @@ import contextlib
 import time
 from collections.abc import Callable
 
-from mibo.cues.plan import within
 from mibo.desk import writing
 from mibo.desk.looking import Looking
 from mibo.see.act import _point_type
@@ -24,9 +23,8 @@ IDLE_S = 1.5
 IDLE_MAX_S = 10.0
 # The snapshot an action left is the next one's start while it is this fresh.
 FRESH_S = 1.5
-# The actions marked on the screen as a press, and as writing (cues).
-POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "double")
-WRITTEN = ("set", "append", "type", "paste")
+# The actions whose place the pointer shows on the screen (cues).
+POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "double", "set", "append", "type", "paste")
 
 
 class View(Looking):
@@ -66,31 +64,29 @@ class View(Looking):
             time.sleep(uia.POLL_S)
 
     def _give_back(self, front: int) -> None:
-        if not self.forwarded and front and win32.foreground() != front and \
+        # Not to one that went to the taskbar meanwhile, as the app's own does when work begins (window/pill.py).
+        if not self.forwarded and front and win32.foreground() != front and not win32.minimized(front) and \
                 win32.top_of(win32.foreground()) in self.windows():
             win32.give_back(front)
 
     def _cue(self, op: str, ident) -> None:
-        """The action marked on the screen for the person watching (cues): the pointer and a ripple where it
-        presses, an outline round the control, ink under a field written into. From the last look's rectangle, so
-        nothing is asked of the program for it."""
-        if self.cues is None or op not in POINTED + WRITTEN:
+        """The action marked on the screen for the person watching (cues): the pointer where it presses or
+        writes. From the last look's rectangle, so nothing is asked of the program for it."""
+        if self.cues is None or op not in POINTED:
             return
         scale = win32.scale_of(self.hwnd)
         if isinstance(ident, str) and ident in self.grid:
-            self.cues.click(*self.grid[ident], None, scale)
+            self.cues.point(*self.grid[ident], scale)
             return
         n = self.nodes.get(ident)
-        # Only the part the window shows: a document or a list runs on far past it.
-        left, top, right, bottom = win32.rect(self.hwnd)
-        box = n and within(n.rect, (left, top, right - left, bottom - top))
-        if not box:
+        if n is None:
             return
-        x, y, wide, high = box
-        if op in WRITTEN:
-            self.cues.typing(box, scale)
-        else:
-            self.cues.click(x + wide / 2, y + high / 2, box, scale)
+        # The middle of the part the window shows: a document or a list runs on far past it.
+        x, y, wide, high = n.rect
+        left, top, right, bottom = win32.rect(self.hwnd)
+        left, top, right, bottom = max(x, left), max(y, top), min(x + wide, right), min(y + high, bottom)
+        if right > left and bottom > top:
+            self.cues.point((left + right) / 2, (top + bottom) / 2, scale)
 
     def act(self, op: str, ident, body: Callable[[], str], wait: float = uia.SETTLE_S) -> str:
         """`body` done as one action: its line, with what the window then shows changed."""
@@ -99,7 +95,8 @@ class View(Looking):
         before = self._before()
         what = self.describe(ident) if ident is not None else ""
         self._cue(op, ident)
-        front, self.forwarded = win32.foreground(), False
+        # Waiting makes no program take the front: what comes there meanwhile, the person put there.
+        front, self.forwarded = 0 if op == "wait" else win32.foreground(), False
         # While this app's own window is the one in front, no other program may take the front for itself.
         if self.own is None:
             self.own = win32.own_tree()
@@ -145,7 +142,7 @@ class View(Looking):
 
     def idle(self) -> None:
         """Real keys and clicks wait until the person has left the keyboard and mouse alone: taking the front under
-        their hand would send their keys here and these keys there. After IDLE_MAX_S the strip asks them."""
+        their hand would send their keys here and these keys there. After IDLE_MAX_S the pill on the screen tells them."""
         end = time.monotonic() + IDLE_MAX_S
         while win32.idle_s() < IDLE_S:
             if self.halted():
@@ -243,6 +240,7 @@ class View(Looking):
         x, y, wide, high = int(r.X), int(r.Y), int(r.Width), int(r.Height)
         left, top, right, bottom = win32.rect(n.top)
         x, y = (max(x, left) + min(x + wide, right)) // 2, (max(y, top) + min(y + high, bottom)) // 2
+        self.clear(x, y)
         hit = A.AutomationElement.FromPoint(Point(x, y))
         for _up in range(8):
             if hit is None or A.Automation.Compare(hit, n.el):
@@ -259,6 +257,7 @@ class View(Looking):
             if scale != 1:
                 left, top = win32.client_origin(h)
                 x, y = int(left + (x - left) * scale), int(top + (y - top) * scale)
+                self.clear(x, y)
         if hit is None or win32.pid_of(win32.window_at(x, y)) not in self.pids:
             raise uia.Refused(f"[refused] something else shows at the point of {n.role} {quote(clip(n.name, 60))}; "
                               f"nothing was clicked")
@@ -274,6 +273,7 @@ class View(Looking):
 
             def at() -> str:
                 self.forward()
+                self.clear(x, y)
                 win32.click_at(x, y)
                 return f" at {x},{y}"
             return self.act("click", ident, at)
@@ -451,6 +451,7 @@ class View(Looking):
             else:
                 left, top, right, bottom = win32.rect(self.hwnd)
                 x, y = (left + right) // 2, (top + bottom) // 2
+            self.clear(x, y)
             win32.wheel_at(x, y, -5 if down else 5)
             return (" down" if down else " up") + " (wheel)"
         return self.act("scroll", ident, body, wait=0)

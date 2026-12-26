@@ -1,5 +1,5 @@
 {
-  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host, read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries); cache (the models, as modelprofiles.json matches ids, whose prompt this host caches only where the request marks it: a conversation with tools carries the marks there. By default Claude's, since a relay in front of it passes `cache_control` on: https://docs.litellm.ai/docs/completion/prompt_caching, read 2026-12-22; an address no row names is asked without them once it refuses them).",
+  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host (a server on this computer by its host and port), read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch, but for a model the catalogue lists as taking none); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries); cache (the models, as modelprofiles.json matches ids, whose prompt this host caches only where the request marks it: a conversation with tools carries the marks there. By default Claude's, since a relay in front of it passes `cache_control` on: https://docs.litellm.ai/docs/completion/prompt_caching, read 2026-12-22; an address no row names is asked without them once it refuses them).",
   "default": {
     "off": null,
     "on": [],
@@ -31,6 +31,17 @@
       "source": "https://developers.openai.com/api/reference/resources/chat",
       "says": "`max_tokens` \"is now deprecated in favor of `max_completion_tokens`\" and not compatible with o-series models; thinking is `reasoning_effort` alone, and off is the model's lowest effort (modelcatalog.lowest_effort).",
       "checked": "2026-12-04"
+    },
+    {
+      "name": "chatgpt",
+      "hosts": ["api.openai.com/v1/responses"],
+      "off": {},
+      "on": ["reasoning_effort"],
+      "keeps": ["response_items"],
+      "cache": [],
+      "source": "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations",
+      "says": "The ChatGPT plan's one endpoint, known by its whole address (dialects.host) and spelled by model/responses.py, which leaves out what this page refuses: \"`max_output_tokens`\", \"`temperature`\", \"`top_p`\" and others, \"explicit {type: \\\"message\\\", role: \\\"system\\\"} items\". Thinking is `reasoning.effort`, off the model's lowest. https://developers.openai.com/api/docs/guides/reasoning: with `store` false a tool round's output items go back as they came, `encrypted_content` included.",
+      "checked": "2026-12-23"
     },
     {
       "name": "anthropic",
@@ -106,10 +117,11 @@
       "hosts": ["bigmodel.cn", "z.ai"],
       "off": {"thinking": {"type": "disabled"}},
       "on": ["thinking"],
+      "switch_effort": true,
       "forced": "auto",
       "source": "https://docs.z.ai/api-reference/llm/chat-completion",
-      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"}, default enabled; `tool_choice` \"The default value is auto, and only auto is supported\"; `max_tokens`. The same at https://docs.bigmodel.cn.",
-      "checked": "2026-12-04"
+      "says": "`thinking` {\"type\": \"enabled\" | \"disabled\"}, default enabled; `reasoning_effort` \"takes effect only when thinking is enabled\", for GLM-5.2 and later, max when left out; `tool_choice` \"The default value is auto, and only auto is supported\"; `max_tokens`. The same at https://docs.bigmodel.cn.",
+      "checked": "2026-12-23"
     },
     {
       "name": "minimax",
@@ -151,6 +163,25 @@
       "source": "https://cloud.tencent.com/document/product/1823/132247",
       "says": "At https://tokenhub.tencentmaas.com/v1, \"通过 `enable_thinking` 参数即可控制是否启用思考能力\", a top-level boolean.",
       "checked": "2026-12-15"
+    },
+    {
+      "name": "groq",
+      "hosts": ["api.groq.com"],
+      "off": {},
+      "on": ["reasoning_effort"],
+      "source": "https://console.groq.com/docs/reasoning",
+      "says": "`reasoning_effort` low, medium or high on GPT-OSS 20B and 120B, and none (\"Disable reasoning\"), default, low, medium or high on Qwen 3.8 27B; `reasoning_format` and `include_reasoning` say only how the reasoning is shown.",
+      "checked": "2026-12-23"
+    },
+    {
+      "name": "ollama",
+      "hosts": ["localhost:11434", "127.0.0.1:11434"],
+      "off": {"reasoning_effort": "none"},
+      "on": ["reasoning_effort"],
+      "cache": [],
+      "source": "https://docs.ollama.com/api/openai-compatibility",
+      "says": "\"`reasoning_effort` and `reasoning.effort` control model thinking\", and \"none\" \"requests `false`\"; `thinking` is not among the fields it takes, and it ignores it.",
+      "checked": "2026-12-23"
     }
   ]
 }

@@ -4,10 +4,12 @@ ctypes.windll with other types."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import ctypes
 import ctypes.wintypes as w
 import functools
 import io
+import itertools
 import locale
 import os
 import re
@@ -80,6 +82,7 @@ gdi32.CreateCompatibleBitmap.restype = w.HBITMAP
 gdi32.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
 gdi32.SelectObject.restype = w.HGDIOBJ
 gdi32.DeleteObject.argtypes = [w.HGDIOBJ]
+gdi32.BitBlt.argtypes = [w.HDC, *[ctypes.c_int] * 4, w.HDC, ctypes.c_int, ctypes.c_int, DWORD]
 gdi32.DeleteDC.argtypes = [w.HDC]
 gdi32.GetDIBits.argtypes = [w.HDC, w.HBITMAP, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p,
                             ctypes.c_uint]
@@ -99,6 +102,16 @@ user32.GetClientRect.argtypes = [HWND, ctypes.POINTER(w.RECT)]
 user32.GetCursorPos.argtypes = [ctypes.POINTER(w.POINT)]
 user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
 user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.RegisterHotKey.argtypes = [HWND, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+user32.UnregisterHotKey.argtypes = [HWND, ctypes.c_int]
+user32.GetKeyboardLayoutList.argtypes = [ctypes.c_int, ctypes.c_void_p]
+user32.GetKeyboardLayout.argtypes = [DWORD]
+user32.GetKeyboardLayout.restype = ctypes.c_void_p
+user32.MapVirtualKeyExW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p]
+user32.ToUnicodeEx.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, w.LPWSTR, ctypes.c_int, ctypes.c_uint,
+                               ctypes.c_void_p]
+user32.VkKeyScanExW.argtypes = [w.WCHAR, ctypes.c_void_p]
+user32.VkKeyScanExW.restype = ctypes.c_short
 user32.MonitorFromRect.argtypes = [ctypes.POINTER(w.RECT), DWORD]
 user32.MonitorFromRect.restype = w.HMONITOR
 user32.MonitorFromPoint.restype = w.HMONITOR
@@ -210,8 +223,17 @@ GW_OWNER, GA_ROOT, GA_ROOTOWNER = 4, 2, 3
 WM_CLOSE = 0x0010
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 GWL_STYLE, GWL_EXSTYLE = -16, -20
-WS_EX_TOOLWINDOW, WS_EX_TOPMOST = 0x80, 0x8
+WS_EX_TOOLWINDOW = 0x80
 ES_MULTILINE = 0x4
+
+
+def dark_apps() -> bool:
+    """Whether Windows shows programs in its dark mode."""
+    import winreg  # noqa: PLC0415 platform
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+        return winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+    return False
 
 
 def dpi_aware() -> None:
@@ -265,13 +287,17 @@ def enabled(hwnd: int) -> bool:
     return bool(user32.IsWindowEnabled(hwnd))
 
 
+def cloaked(hwnd: int) -> int:
+    """Why the system draws the window nowhere though it is visible: 1 by its own program, 2 by the shell (another virtual
+    desktop, a suspended app); 0 when it draws it."""
+    why = DWORD()
+    dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(why), 4)
+    return why.value
+
+
 def on_desktop(hwnd: int) -> bool:
-    """Visible and not cloaked (a window of another virtual desktop or a suspended app); it may be minimised."""
-    if not user32.IsWindowVisible(hwnd):
-        return False
-    cloaked = DWORD()
-    dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), 4)
-    return not cloaked.value
+    """Visible and not cloaked; it may be minimised."""
+    return bool(user32.IsWindowVisible(hwnd)) and not cloaked(hwnd)
 
 
 def minimized(hwnd: int) -> bool:
@@ -332,8 +358,16 @@ def give_back(hwnd: int) -> None:
         user32.AttachThreadInput(here, there, False)
 
 
+# The windows that stand at the edge for a moment, each with its rect where it belongs (`at_the_edge`).
+_homes: dict[int, tuple[int, int, int, int]] = {}
+
+
 def rect(hwnd: int) -> tuple[int, int, int, int]:
-    """(left, top, right, bottom) as drawn, without the invisible resize border."""
+    """(left, top, right, bottom) as drawn, without the invisible resize border; of one at the edge, where it belongs."""
+    return _homes.get(hwnd) or _stands(hwnd)
+
+
+def _stands(hwnd: int) -> tuple[int, int, int, int]:
     r = w.RECT()
     if dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(r), ctypes.sizeof(r)) != 0:
         user32.GetWindowRect(hwnd, ctypes.byref(r))
@@ -429,31 +463,39 @@ def band_path(hwnd: int) -> str:
     return ""
 
 
+def _com(program: str):
+    """A COM object by its ProgID, and how to call and to read a member of it or of what it gives:
+    (object, call(object, name, *args), read(object, name))."""
+    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
+    from System import Activator, Type  # noqa: PLC0415 platform
+    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
+
+    def member(how):
+        return lambda obj, name, *args: obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
+    return (Activator.CreateInstance(Type.GetTypeFromProgID(program)), member(BindingFlags.InvokeMethod),
+            member(BindingFlags.GetProperty))
+
+
 def explorer_folders(hwnd: int) -> list[str]:
     """The folders File Explorer's window `hwnd` shows, one per tab, as the shell's own objects give them: each of
     Shell.Application's Windows whose HWND it is, by its Document.Folder.Self.Path
     (learn.microsoft.com/windows/win32/shell/shell-windows). A view of no folder on disk gives a name, not a path."""
-    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
-    from System import Activator, Int32, Type  # noqa: PLC0415 platform
-    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
-    got = BindingFlags.GetProperty
-
-    def ask(obj, name: str, *args, how=BindingFlags.InvokeMethod):
-        return obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
     try:
-        windows = ask(Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")), "Windows")
-        count = int(ask(windows, "Count", how=got))
+        shell, call, read = _com("Shell.Application")
+        windows = call(shell, "Windows")
+        count = int(read(windows, "Count"))
     except Exception:
         # The shell's objects not reachable from here: the address band is read instead.
         return []
+    from System import Int32  # noqa: PLC0415 platform
     out = []
     for i in range(count):
         try:
-            window = ask(windows, "Item", Int32(i))
-            if window is None or int(ask(window, "HWND", how=got)) != hwnd:
+            window = call(windows, "Item", Int32(i))
+            if window is None or int(read(window, "HWND")) != hwnd:
                 continue
-            folder = ask(ask(ask(window, "Document", how=got), "Folder", how=got), "Self", how=got)
-            out.append(str(ask(folder, "Path", how=got) or ""))
+            folder = read(read(read(window, "Document"), "Folder"), "Self")
+            out.append(str(read(folder, "Path") or ""))
         except Exception:
             # A window of another kind in the list (no folder view): it shows no folder.
             continue
@@ -520,6 +562,46 @@ def place(hwnd: int, x: int, y: int, wide: int = 0, high: int = 0) -> None:
     user32.SetWindowPos(hwnd, None, x, y, wide, high, 0x0014 | (0 if wide else 0x0001))
 
 
+def covered_whole(hwnd: int) -> bool:
+    """Whether others lie over all of a window, by points across it."""
+    left, top, right, bottom = rect(hwnd)
+    return not any(top_of(window_at(left + (right - left) * i // 8, top + (bottom - top) * j // 8)) == hwnd
+                   for i in range(1, 8) for j in range(1, 8))
+
+
+@contextlib.contextmanager
+def at_the_edge(hwnd: int):
+    """A window others cover shown by two pixels at the right edge of the screens, over all others and without the front, and put
+    back under them where it was; gives how far to the right it went. Brought in front meanwhile, or with the window that lay
+    over it put away, it stays over the others."""
+    r, home = w.RECT(), _stands(hwnd)
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    above = user32.GetWindow(hwnd, 3)  # GW_HWNDPREV
+    edge = user32.GetSystemMetrics(76) + user32.GetSystemMetrics(78) - 2 - (home[0] - r.left)
+    # SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER, HWND_TOPMOST and HWND_NOTOPMOST.
+    flags = 0x0001 | 0x0010 | 0x0200
+    _homes[hwnd] = home
+    user32.SetWindowPos(hwnd, -1, edge, r.top, 0, 0, flags)
+    try:
+        yield edge - r.left
+    finally:
+        user32.SetWindowPos(hwnd, -2, r.left, r.top, 0, 0, flags)
+        if above and foreground() != hwnd and not minimized(above):
+            user32.SetWindowPos(hwnd, above, 0, 0, 0, 0, flags | 0x0002)
+        del _homes[hwnd]
+
+
+def nudge(hwnd: int) -> None:
+    """Moved by a pixel and back: Chromium looks whether its window can be seen when something moves, and may take one that came
+    out from under others for covered until then."""
+    r = w.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    for x in (r.left + 1, r.left):
+        # SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE.
+        user32.SetWindowPos(hwnd, None, x, r.top, 0, 0, 0x0015)
+        time.sleep(0.05)
+
+
 def close(hwnd: int) -> None:
     user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
@@ -553,20 +635,14 @@ def start_apps() -> list[tuple[str, str, str]]:
     """Every entry of Start's list of apps (shell:AppsFolder, what PowerShell's Get-StartApps reads), through
     the shell's own object: the name Start shows in this Windows' language, the AppUserModelID that starts
     it, and the file it starts ("" for an app from a package)."""
-    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
-    from System import Activator, Int32, Type  # noqa: PLC0415 platform
-    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
-
-    def ask(obj, name: str, *args, how=BindingFlags.InvokeMethod):
-        return obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
-    shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"))
-    items = ask(ask(shell, "NameSpace", "shell:AppsFolder"), "Items")
+    shell, call, read = _com("Shell.Application")
+    from System import Int32  # noqa: PLC0415 platform
+    items = call(call(shell, "NameSpace", "shell:AppsFolder"), "Items")
     out = []
-    for i in range(ask(items, "Count", how=BindingFlags.GetProperty)):
-        item = ask(items, "Item", Int32(i))
-        out.append((str(ask(item, "Name", how=BindingFlags.GetProperty)),
-                    str(ask(item, "Path", how=BindingFlags.GetProperty)),
-                    str(ask(item, "ExtendedProperty", "System.Link.TargetParsingPath") or "")))
+    for i in range(read(items, "Count")):
+        item = call(items, "Item", Int32(i))
+        out.append((str(read(item, "Name")), str(read(item, "Path")),
+                    str(call(item, "ExtendedProperty", "System.Link.TargetParsingPath") or "")))
     return out
 
 
@@ -632,16 +708,12 @@ def app_paths() -> list[tuple[str, str]]:
 def link_reader():
     """A reader of what a shortcut (.lnk, .url) opens, through the shell's own object as Explorer reads it ("" when
     it names none); a program file opens itself."""
-    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
-    from System import Activator, Type  # noqa: PLC0415 platform
-    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
-    shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"))
+    shell, call, read = _com("WScript.Shell")
 
     def target(path: str, field: str = "TargetPath") -> str:
         if path.lower().endswith(".exe"):
             return path if field == "TargetPath" else ""
-        link = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, None, shell, [path])
-        return str(link.GetType().InvokeMember(field, BindingFlags.GetProperty, None, link, None) or "")
+        return str(read(call(shell, "CreateShortcut", path), field) or "")
     return target
 
 
@@ -896,6 +968,59 @@ user32.GetLastInputInfo.argtypes = [ctypes.POINTER(LASTINPUTINFO)]
 _sent = (0, 0)
 
 
+class _SessionInfo(ctypes.Structure):
+    # WTSINFOEXW with the head of its WTSINFOEX_LEVEL1_W, which begins on eight bytes (wtsapi32.h).
+    _fields_ = [("level", w.DWORD), ("_", w.DWORD), ("session", w.ULONG), ("state", ctypes.c_int), ("flags", ctypes.c_long)]
+
+
+def locked() -> bool:
+    """Whether the person's screen is locked: another desktop takes the keys, and no window of theirs is drawn."""
+    wtsapi32, info, size = ctypes.WinDLL("wtsapi32"), ctypes.POINTER(_SessionInfo)(), w.DWORD()
+    # WTS_CURRENT_SESSION, WTSSessionInfoEx.
+    if not wtsapi32.WTSQuerySessionInformationW(None, w.DWORD(-1), 25, ctypes.byref(info), ctypes.byref(size)):
+        return False
+    try:
+        return info.contents.flags == 0
+    finally:
+        wtsapi32.WTSFreeMemory(info)
+
+
+# The languages people write by choosing among characters while a word is half typed: Chinese, Japanese, Korean.
+COMPOSED = {0x04, 0x11, 0x12}
+
+
+def composes() -> bool:
+    """Whether the window in front is written in through an input method, whose half-typed word goes with the front."""
+    return _composer() in COMPOSED
+
+
+def _composer() -> int:
+    """The language the window in front is written in, by its number."""
+    return (user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(foreground(), None)) or 0) & 0x3FF
+
+
+# What ends a word written in an input method: Enter, Esc and a click; and the space bar, digits, comma and full stop, with which one
+# in a Japanese input method still chooses.
+_ENDS, _CHOOSES = {0x0D, 0x1B, 0x01}, {0x20, 0xBC, 0xBE, *range(0x30, 0x3A), *range(0x60, 0x6A)}
+_wrote: bool | None = None
+
+
+def wrote(vk: int | None) -> None:
+    """A key or click of the person's, which may leave a word half typed; None as nobody has seen their keys till now."""
+    global _wrote
+    if vk is None:
+        _wrote = None
+    elif 0x41 <= vk <= 0x5A:
+        _wrote = not user32.GetAsyncKeyState(0x11) & 0x8000 and not user32.GetAsyncKeyState(0x12) & 0x8000
+    elif vk in _ENDS or (vk in _CHOOSES and _composer() != 0x11):
+        _wrote = False
+
+
+def half_typed() -> bool | None:
+    """Whether a word stands half typed in the input method of the window in front; None where nobody has seen."""
+    return _wrote if composes() else None
+
+
 def idle_s() -> float:
     """Seconds since the person last pressed a key, clicked or moved the mouse anywhere (GetLastInputInfo).
     Input this layer sent is not theirs: when it is the latest, they have been still since before it."""
@@ -919,6 +1044,11 @@ def _send(inputs: list[INPUT]) -> int:
     sent = user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
     _sent = (before, kernel32.GetTickCount() + 30)
     return sent
+
+
+def mouse_nowhere() -> None:
+    """Input of this program's that moves and presses nothing."""
+    _send([INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwExtraInfo=MARK)))])
 
 
 def chord(vks: list[int]) -> None:
@@ -964,6 +1094,32 @@ def click_at(x: int, y: int, double: bool = False, right: bool = False) -> None:
         _send(press)
 
 
+def pointer() -> tuple[int, int]:
+    at = w.POINT()
+    user32.GetCursorPos(ctypes.byref(at))
+    return at.x, at.y
+
+
+def put_pointer(x: int, y: int) -> None:
+    _send([_move_to(x, y)])
+
+
+def drag(points: list[tuple[int, int]]) -> None:
+    """The left button held from the first point to the last, a step at a time as a hand moves."""
+    def button(flag: int) -> INPUT:
+        return INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwFlags=flag, dwExtraInfo=MARK)))
+    _send([_move_to(*points[0])])
+    time.sleep(0.05)
+    _send([button(0x0002)])
+    for (x, y), (to_x, to_y) in itertools.pairwise(points):
+        steps = max(4, int(max(abs(to_x - x), abs(to_y - y)) / 12))
+        for n in range(1, steps + 1):
+            _send([_move_to(round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps))])
+            time.sleep(0.008)
+    time.sleep(0.08)
+    _send([button(0x0004)])
+
+
 def wheel_at(x: int, y: int, notches: int) -> None:
     """Turn the wheel over a point: positive reveals what is above."""
     _send([_move_to(x, y),
@@ -980,36 +1136,46 @@ class BITMAPINFOHEADER(ctypes.Structure):
                 ("biClrUsed", DWORD), ("biClrImportant", DWORD)]
 
 
-def capture(hwnd: int):
-    """The window as a Pillow image, drawn by the window itself (PrintWindow), so nothing covering it shows."""
+def _drawn(wide: int, high: int, draw):
+    """What `draw(memory dc, screen dc)` puts on a bitmap of this size, as a Pillow image."""
     from PIL import Image  # noqa: PLC0415 heavy
-    left, top, right, bottom = rect(hwnd)
-    r = w.RECT()
-    user32.GetWindowRect(hwnd, ctypes.byref(r))
-    wide, high = r.right - r.left, r.bottom - r.top
     screen = user32.GetDC(None)
     dc = gdi32.CreateCompatibleDC(screen)
     bmp = gdi32.CreateCompatibleBitmap(screen, wide, high)
     old = gdi32.SelectObject(dc, bmp)
     try:
-        user32.PrintWindow(hwnd, dc, 2)  # PW_RENDERFULLCONTENT
+        draw(dc, screen)
         header = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=wide, biHeight=-high,
                                   biPlanes=1, biBitCount=32)
         buf = ctypes.create_string_buffer(wide * high * 4)
         gdi32.GetDIBits(dc, bmp, 0, high, buf, ctypes.byref(header), 0)
-        image = Image.frombuffer("RGB", (wide, high), buf, "raw", "BGRX", 0, 1)
+        return Image.frombuffer("RGB", (wide, high), buf, "raw", "BGRX", 0, 1)
     finally:
         gdi32.SelectObject(dc, old)
         gdi32.DeleteObject(bmp)
         gdi32.DeleteDC(dc)
         user32.ReleaseDC(None, screen)
+
+
+def capture(hwnd: int):
+    """The window as a Pillow image, drawn by the window itself (PrintWindow), so nothing covering it shows."""
+    left, top, right, bottom = _stands(hwnd)
+    r = w.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    wide, high = r.right - r.left, r.bottom - r.top
+    image = _drawn(wide, high, lambda dc, screen: user32.PrintWindow(hwnd, dc, 2))  # PW_RENDERFULLCONTENT
     scale = unscaled(hwnd)
     if scale != 1:
         # A window that does not know the monitor's scale draws itself at its own size, in the top left corner:
         # stretched as the monitor shows it, so the picture is the window and not a third of black around it.
         image = image.crop((0, 0, round(wide / scale), round(high / scale))).resize((wide, high))
     # Cut the invisible resize border, so picture pixels match the drawn window.
-    return image.crop((left - r.left, top - r.top, right - r.left, bottom - r.top)), (left, top)
+    return image.crop((left - r.left, top - r.top, right - r.left, bottom - r.top)), rect(hwnd)[:2]
+
+
+def on_screen(x: int, y: int, wide: int, high: int):
+    """A part of the screen as it is shown now, as a Pillow image; windows kept out of captures are not in it."""
+    return _drawn(wide, high, lambda dc, screen: gdi32.BitBlt(dc, 0, 0, wide, high, screen, x, y, 0x00CC0020))  # SRCCOPY
 
 
 def jpeg64(image, quality: int) -> str:

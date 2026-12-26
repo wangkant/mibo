@@ -86,24 +86,18 @@ class Feed:
         return self.situation()
 
     def interests(self) -> dict:
-        """The topics and platforms chosen, and whether the person agreed that a chosen platform read only signed in
-        is read (feed.agreed)."""
+        """The topics and platforms chosen."""
         runtime = self.ws.runtime()
-        return {"topics": feed.load_topics(runtime), "platforms": feed.load_platforms(runtime),
-                "agreed": feed.agreed(runtime)}
+        return {"topics": feed.load_topics(runtime), "platforms": feed.load_platforms(runtime)}
 
     def choose(self, payload: dict) -> dict:
-        """The topics, and the platforms when the page sent them (none sent leaves those chosen before); "agree":
-        true is the person's yes on the page's notice, kept once."""
+        """The topics, and the platforms when they were sent (none sent leaves those chosen before)."""
         runtime = self.ws.runtime()
         topics = feed.clean_topics(payload.get("topics"))
         chosen = feed.clean_platforms(payload["platforms"]) if "platforms" in payload else None
-        agree = payload.get("agree") is True
-        if agree:
-            feed.agree(runtime)
         feed.keep_topics(runtime, topics)
-        if chosen is not None or agree:
-            feed.keep_platforms(runtime, feed.load_platforms(runtime) if chosen is None else chosen)
+        if chosen is not None:
+            feed.keep_platforms(runtime, chosen)
         return self.interests()
 
     async def react(self, payload: dict) -> dict:
@@ -114,8 +108,8 @@ class Feed:
         if action == "hide_source" and not item.source:
             raise ValueError("feed_no_source")
         surface, rank, slot = payload.get("surface") or "", payload.get("rank"), payload.get("slot") or ""
-        # Seconds: played, read in the app's browser, or how long the card was out.
-        seconds = payload.get({"read": "read_s", "end": "shown_s"}.get(action, "play_s")) or 0
+        # Seconds: played, or how long the card was out.
+        seconds = payload.get("shown_s" if action == "end" else "play_s") or 0
         end = payload.get("end") if action == "end" else ""
         # "Not interested" with what it was about: a skip that says so, which counts as more than a plain one.
         # About its topic, `key` is the feature that then leans to less (topic:, like: or subj:).
@@ -135,7 +129,7 @@ class Feed:
         if ((surface not in model.SURFACES and surface != "") or slot not in ("", "model", "explore", "character")
                 or (rank is not None and (not isinstance(rank, int) or isinstance(rank, bool) or rank < 0))
                 or not isinstance(seconds, (int, float)) or isinstance(seconds, bool)
-                or not 0 <= seconds <= PLAY_MAX_S or (action in ("play", "read") and not seconds)
+                or not 0 <= seconds <= PLAY_MAX_S or (action == "play" and not seconds)
                 or (action == "end" and end not in feed.ENDS)):
             raise ValueError("feed_action")
         if surface == "kept" and action != "seen":

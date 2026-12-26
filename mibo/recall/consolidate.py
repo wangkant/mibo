@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 from mibo import guards
 from mibo.model import context
 from mibo.model.answer import first_object
-from mibo.model.llm import purpose, withheld
+from mibo.model.llm import call_purpose, purpose, withheld
 from mibo.recall import memgate, memstate, person
 from mibo.recall.memory import _SENTENCE_END
 from mibo.safety import older
@@ -48,10 +48,11 @@ PERSON_KEY = "person"       # its row in the call budget
 TIDY_KEY = "person:tidy"    # the daily tidy's own row there: counted in the day's calls, its wait never a fold's
 PERSON_FOLD_LINES = 30      # new lines of theirs that call for a fold at once
 # A fold reads every line once, oldest first, as mem0 takes each message pair (arXiv 2504.19413): the oldest unread
-# lines of both sides, whole as the log keeps them (chatlog.TEXT_MAX), up to these ([own choice]); lines left over
-# make the next fold due at once.
+# lines of both sides, theirs whole up to a chunk and the character's, read only for what theirs answer, up to its first
+# PERSON_OWN_CHARS ([own choice]); lines left over make the next fold due at once.
 PERSON_CHUNK_LINES = 40
 PERSON_CHUNK_CHARS = 8000
+PERSON_OWN_CHARS = 2000
 # One line of theirs and this much quiet after it calls for a fold ([own choice]); LangMem waits for quiet the same
 # way and suggests 30-60 minutes (langchain-ai.github.io/langmem/guides/delayed_processing/), shorter here so a thing
 # said is kept before the next chat.
@@ -204,8 +205,9 @@ def _chunk(log, cursors: dict[str, int], most: int) -> tuple[list[dict], dict[st
     """The oldest unread lines of every chat after its cursor, both sides, by time: `most` lines and
     PERSON_CHUNK_CHARS characters at most, one line at least; the newest number taken from each chat; whether lines
     are left. Reads the database only, off the event loop."""
-    rows = sorted((dict(row, conv=conv) for conv, seq in cursors.items()
-                   for row in log.since(conv, seq, most + 1)), key=lambda r: (_t(r), r["seq"]))
+    rows = sorted((dict(row, conv=conv, text=row["text"][:PERSON_OWN_CHARS if row.get("self") else PERSON_CHUNK_CHARS])
+                   for conv, seq in cursors.items() for row in log.since(conv, seq, most + 1)),
+                  key=lambda r: (_t(r), r["seq"]))
     taken, size = [], 0
     for row in rows:
         if len(taken) == most or (taken and size + len(row["text"]) > PERSON_CHUNK_CHARS):
@@ -961,7 +963,7 @@ class Consolidation:
 
     async def _ask_fold(self, asked: list[dict]) -> tuple[str, object]:
         """The judge model's answer to `asked`, as written and as the JSON object read from it."""
-        with purpose("memory"):
+        with purpose("filing" if call_purpose.get() == "filing" else "memory"):
             raw = await asyncio.wait_for(self.models.ask(
                 "", asked, model=self.llm_judge_model, max_tokens=MAX_TOKENS,
                 json_object=True, disable_thinking=True),
@@ -1117,7 +1119,9 @@ class Consolidation:
         asked = [{"role": "user", "content": _person_prompt()
                   + fence_user_data(json.dumps(payload, ensure_ascii=False))}]
         try:
-            _raw, plan = await self._ask_fold(asked)
+            # Asked for, unlike a fold: it does not wait with the work nobody asked for (spend.UNASKED).
+            with purpose("filing"):
+                _raw, plan = await self._ask_fold(asked)
             if not isinstance(plan, dict):
                 raise ValueError("not a fold answer")
         except asyncio.CancelledError:

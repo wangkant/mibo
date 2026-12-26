@@ -5,16 +5,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from mibo.feed import life, profile, suggest
-from mibo.model import abilities
+from mibo.feed import life, profile
+from mibo.model import abilities, spend
 from mibo.recall import person, personview
 from mibo.recall.memstore import MemoryFileDamaged
+from mibo.safety import acting, answered, crossing
 from mibo.store import paths, settingsfile
 from mibo.store.library import KEPT, Library
 from mibo.system import quiet
+from mibo.system.waits import at_once
 from mibo.text.channels import chat_key
 from mibo.web.visitor import VisitorKeeper
 
@@ -52,6 +54,16 @@ class Character:
         self._tasks: dict = {}
         self.launch_agent = None
         self.agent_pending = None
+        #: changed: what a reply changes of their agents, told under it (panels/appsettings.py Changed).
+        self.changed = None
+        #: keep_work(conversation, work): what a turn under way did so far (dm._work_so_far).
+        self.keep_work = None
+        #: built(): the character is there, to be told of the turns the app closed on (`cut_off`).
+        self.built: Callable[[], None] = lambda: None
+        #: page_first(): awaited before what slows the app's start and is no part of it (app/welcome.py).
+        self.page_first: Callable[[], Awaitable[None]] = at_once
+        #: page_look(): a page that is open should look again.
+        self.page_look: Callable[[], None] = lambda: None
         # The agents' assignments and the messages being answered, which no request may be waiting on (`end_jobs`).
         self.agent_jobs: set[asyncio.Task] = set()
 
@@ -63,6 +75,11 @@ class Character:
         self._tasks[asyncio.get_running_loop()] = asyncio.create_task(self._follow_up_loop())
         if self.agent is None:
             self._build()
+
+    def closing(self) -> None:
+        """The app begins to close: a turn under way makes no further call, and an answer being written may still end."""
+        if self.agent is not None:
+            self.agent.closing = True
 
     async def end_jobs(self) -> None:
         """What this loop still answers is cut off, before what those turns work with stops."""
@@ -92,16 +109,27 @@ class Character:
         self._stale = False
         self.problem = ""
         # The home's settings, as saved by the page, under what the environment the app started with says.
-        settingsfile.load(self.home)
+        try:
+            settingsfile.load(self.home)
+        except PermissionError as error:
+            # Another program holds them: built from them at the next turn, never from the defaults.
+            logger.warning("[Agent] the character waits for its settings: %s", error)
+            self._stale = True
+            return
         paths.use_home(self.home)
         try:
             agent = Agent(AgentSettings.from_env())
+        except PermissionError as error:
+            # So with its memory, never begun anew over what is held.
+            logger.warning("[Agent] the character waits for its memory: %s", error)
+            self._stale = True
+            return
         except MemoryFileDamaged as error:
-            # One sentence naming the file and its daily copy.
+            # What names the file.
             self.problem = str(error)
             logger.error("%s", self.problem)
             return
-        agent._spawn(abilities.start_up(agent))
+        agent._spawn(self._ask_models(agent))
         agent.visitor_keeper = VisitorKeeper(agent, self.home)
         agent._spawn(agent.visitor_keeper.keep())
         agent._spawn(agent.loop_memory())   # folds self-guard on MEMORY_CALLS_PER_DAY
@@ -109,14 +137,25 @@ class Character:
         agent.saved_told = lambda conversation, update: self.said and self.said(
             conversation, [{"type": "memory", **update}])
         agent.ask_in_chat = self._ask_in_chat
+        agent.asked_for = self.asked_for
+        agent.typed = self.typed
+        agent.agent_changed = self.changed and self.changed.agent
         agent.launch_agent = self.launch_agent
         agent.agent_pending = self.agent_pending
+        agent.keep_work = self.keep_work
         # Where the day's tidy tells what it merged or ended: the main chat (recall/consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent
         # What the change of person.json's format brought back is told once, in the main chat.
         if self.chats:
             agent._tell_migrated(chat_key(self.chats()[0])[1])
+        self.built()
+
+    async def _ask_models(self, agent) -> None:
+        await self.page_first()
+        await abilities.start_up(agent)
+        if agent.models.unreachable:
+            self.page_look()
 
     async def _ask_in_chat(self, conversation: str, card: dict, risk: str):
         """A question the character's own code asks in the chat (a forget, recall/memory.py), on the page's card: what
@@ -125,6 +164,15 @@ class Character:
             return None
         return await self.cards.ask(card, conversation, {code: card[code]["title"] for code in ("zh", "en")},
                                     risk=risk)
+
+    def typed(self) -> str:
+        """The message the turn answers, in what they typed of it themselves."""
+        return crossing.by_hand(next((m for m in reversed(acting.asked(self.cards.workspace)) if not m.get("answers")),
+                                     {"text": ""}))
+
+    async def asked_for(self, step: str) -> bool:
+        """Whether the message the turn answers asks for `step`, in what they typed of it themselves (answered.asks)."""
+        return await answered.asks(step, self.typed(), ask=acting.reviewer(self.cards.workspace))
 
     async def _ready(self):
         """The character, built again first when its settings changed and no turn is under way."""
@@ -144,6 +192,9 @@ class Character:
             await quiet.wait()
             try:
                 agent = await self._ready()
+                # A proactive message as the others are, though it is asked for as a reply: it waits with them.
+                if spend.paused_for(agent.models, "proactive", agent.llm_dm_model):
+                    continue
                 asked = await agent.follow_up(time.time(), list(self.chats()) if self.chats else [])
                 if asked and self.said:
                     self.said(asked[0], [{"type": "text", "text": asked[1]}])
@@ -160,17 +211,18 @@ class Character:
         agent = await self._ready()
         return await agent.answer(conversation, parts, choices=choices, run=run)
 
-    async def suggest(self, said: list[dict]) -> str:
-        """The person's likely next message in a chat from what was said there (suggest.guess); "" with no character."""
-        try:
-            agent = await self._ready()
-        except NotReady:
-            return ""
-        return await suggest.guess(agent, said)
+    def next_message(self, conversation: str) -> str:
+        """What the person would likely send next in a chat, written with the reply just given there, once; "" for none."""
+        return self.agent.next_message(conversation) if self.agent is not None else ""
 
     def stop(self, conversation: str) -> bool:
         """The stop button: the reply under way in a chat is cancelled, and nothing of it is said or kept."""
         return self.agent is not None and self.agent.stop_turn(conversation)
+
+    def cut_off(self, conversation: str, told: dict, *, timed_out: bool = False, unanswered: bool = False) -> None:
+        """A turn of a chat that came to no reply though it had done something (dm.DirectMessages.cut_off)."""
+        if self.agent is not None:
+            self.agent.cut_off(conversation, told, timed_out=timed_out, unanswered=unanswered)
 
     def ran_out(self, conversation: str) -> None:
         """The page gave up waiting on the reply under way in a chat: stopped, it says so (dm.turn_ran_out)."""
@@ -202,8 +254,8 @@ class Character:
         return await agent.clear_context(conversation)
 
     def busy(self) -> bool:
-        """Whether a turn of any chat is under way."""
-        return self.agent is not None and any(lock.locked() for lock in self.agent.turn_locks.values())
+        """Whether a turn of any chat is under way; asked from other threads too."""
+        return self.agent is not None and any(lock.locked() for lock in list(self.agent.turn_locks.values()))
 
     def model_unreachable(self) -> bool:
         """Whether the character found its model unreachable (the start-up
@@ -268,8 +320,8 @@ class Character:
     # ---- its day --------------------------------------------------------------
 
     def now(self) -> dict:
-        """What it is doing now: answering or at home."""
-        return life.home(answering=self.busy(), now=life.clock())
+        """What it is doing now: answering, or nothing."""
+        return life.now_state(answering=self.busy())
 
     def mark(self, ident: str, action: str, kept: bool = True) -> bool | None:
         """Keep, dismiss or mark told one thing it saw; whether it is kept now, None when it is gone."""

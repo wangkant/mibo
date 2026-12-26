@@ -9,14 +9,25 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from mibo.desk import tool as desk_tool
-from mibo.engine import appmap, findtool, kepthelpers, mcp_offer, schedule_tool, search, subagent, surface
+from mibo.engine import (
+    appmap,
+    findtool,
+    kepthelpers,
+    keptskills,
+    mcp_offer,
+    packtool,
+    schedule_tool,
+    search,
+    showtool,
+    subagent,
+    surface,
+)
 from mibo.model import context, turns
 from mibo.model.turns import chat_lookups
 from mibo.recall import memtool, pastchats
 from mibo.safety import crossing
 from mibo.shell import tool as shell_tool
 from mibo.skills import tool as skill_tool
-from mibo.web import connect, inbox
 
 # The share of the window the up-front definitions may take, Claude Code's tool search threshold, which measures the
 # deferrable tools alone ("Tools that would otherwise be deferred load upfront while their definitions total under
@@ -76,6 +87,10 @@ async def _desk(agent, called: dict, args: dict, lookups) -> str:
     return await desk_tool.use(agent, args, lookups)
 
 
+async def _show(agent, called: dict, args: dict, lookups) -> str:
+    return await showtool.use(agent, args, lookups)
+
+
 async def _skill(agent, called: dict, args: dict, lookups) -> str:
     return await skill_tool.use(agent, args, lookups)
 
@@ -92,10 +107,6 @@ async def _mcp(agent, called: dict, args: dict, lookups) -> str:
     return await mcp_offer.use(agent, called, lookups)
 
 
-async def _inbox(agent, called: dict, args: dict, lookups) -> str:
-    return await inbox.use(agent, args, lookups)
-
-
 async def _settings(agent, called: dict, args: dict, lookups) -> str:
     return await appmap.use(agent, args, lookups)
 
@@ -108,15 +119,23 @@ async def _helper(agent, called: dict, args: dict, lookups) -> str:
     return await subagent.use(agent, args, lookups)
 
 
+async def _keep_skill(agent, called: dict, args: dict, lookups) -> str:
+    return await keptskills.use(agent, args, lookups)
+
+
+async def _character(agent, called: dict, args: dict, lookups) -> str:
+    return await packtool.use(agent, args, lookups)
+
+
 async def _keep_helper(agent, called: dict, args: dict, lookups) -> str:
     return await kepthelpers.use(agent, args, lookups)
 
 
 MODULES = (
-    Module("web", lambda: [*search.TOOLS, connect.TOOL], _web),
+    Module("web", lambda: search.TOOLS, _web),
     # search_past_chats next: the prompt's rules never name it, so even a small window sends it.
     Module("chats", lambda: [pastchats.TOOL], _chats),
-    # open and look: pages, windows, files and folders by one name (surface.py). Opening what the person named
+    # open and look: windows, files, folders and pages by one name (surface.py). Opening what the person named
     # is free; reading another program's window asks for the programs switch inside the call.
     Module("place", lambda: surface.TOOLS, _place),
     # settings: the app's own settings and abilities, looked up, opened for the person, changed (appmap.py). Up front
@@ -135,20 +154,29 @@ MODULES = (
     # use_skill: the turn's list of skills tells the model to call it, so it is sent whenever that list is.
     Module("skill", lambda: [skill_tool.TOOL], _skill, kept=skill_tool.any_on),
     Module("schedule", _schedule_tools, _schedule),
+    # run_python: a script of the model's own (shell/workshop.py). A module of its own, after what every turn may need: where
+    # it does not fit up front, a document's skill brings it along (loop._document_tools).
+    Module("computer", lambda: [shell_tool.MAKE_TOOL], _shell, "computer"),
     # subagent: a helper that does one task in a context of its own and reports back (subagent.py).
     Module("helper", lambda: [subagent.TOOL], _helper),
-    # keep_subagent: a helper they ask to keep for a kind of task, kept on their yes (kepthelpers.py); found through
-    # find_tools.
+    # show: marks and drawings on the person's screen (showtool.py). After what works for them: where it does not fit up front
+    # it is named in find_tools.
+    Module("program", lambda: showtool.OFFERED, _show, "programs"),
+    # keep_subagent: a helper they ask to keep for a kind of task, kept on their own words or their yes (kepthelpers.py);
+    # found through find_tools.
     Module("helper", lambda: [kepthelpers.TOOL], _keep_helper, deferred=True),
-    # read_messages: what is new on the sites signed in (web/inbox.py); the turn's context names them when asked.
-    Module("web", lambda: [inbox.TOOL], _inbox, deferred=True),
+    # keep_skill: how a kind of task is done, kept as a skill when they ask (keptskills.py).
+    Module("skill", lambda: [keptskills.TOOL], _keep_skill, deferred=True),
+    # add_character: another character added when they ask for one (packtool.py).
+    Module("character", lambda: [packtool.TOOL], _character, deferred=True),
+    # find_pictures: pictures under open licences for their work (web/pictures.py); a document's skill brings it along.
+    Module("web", lambda: [search.PICTURES_TOOL], _web, deferred=True),
     # find_tools and use_tool: the deferred app tools and the MCP servers' tools.
     Module("mcp", _loader, _mcp),
 )
 
 # The calls that only read: run side by side within a round. Every other call waits its turn, in the model's order.
-READS = frozenset({"web_search", "read_page", "look", "read_file", "list_files", "search_files", "pages_they_read",
-                   pastchats.NAME})
+READS = frozenset({"web_search", "read_page", "look", "read_file", "list_files", "search_files", pastchats.NAME})
 # The call that only brings a skill's text into the turn: like a read, it still runs after an earlier call of its
 # batch failed (loop.ToolLoop._round), though it runs alone. find_tools is not one: it may start a server.
 LOADS = frozenset({skill_tool.NAME})
@@ -162,7 +190,7 @@ NEEDS = {memtool.NAME: ("action", memtool.NEEDS), "schedule_edit": ("action", sc
 # The tools a choice under "+" turns off for its message (turns.TURN_CHOICES): the list sent stays the same, the
 # cached head of every request, and a call of one is answered as off (loop.ToolLoop._call), the prompt's note alone
 # not holding a model to it. [own choice] web search off is the searches: reading a page they gave is no search.
-OFF = {"search_off": frozenset({"web_search", search.FIND_ON_SITE})}
+OFF = {"search_off": frozenset({"web_search", search.FIND_ON_SITE, search.FIND_PICTURES})}
 
 
 def off(choices) -> frozenset:
@@ -193,8 +221,9 @@ def definitions(without: frozenset = frozenset()) -> list:
 
 def reads(without: frozenset = frozenset()) -> Offer:
     """The tools of a helper that only reads (subagent.py): every app tool in READS but those in `without`, up front at
-    any window, with no loader and no server's: what it may run beside other reads."""
-    tools = [t for t in definitions(without) if t["function"]["name"] in READS]
+    any window, with no loader and no server's: what it may run beside other reads; and what ends a check (schedule_tool.CHECK),
+    where the turn of an agent that only reads is one."""
+    tools = [t for t in definitions(without) if t["function"]["name"] in READS | {schedule_tool.CHECK}]
     return Offer(tools, {t["function"]["name"]: t["function"].get("parameters") or {} for t in tools}, [])
 
 
@@ -228,7 +257,8 @@ def _words(schema) -> list[str]:
 
 def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool = False) -> Offer:
     """The turn's tools for budget.window, none in `without`: modules up front within SHARE, then MCP servers within their
-    own SHARE, the rest behind find_tools. A scheduled run has all up front and no server's; `lean` defers every tool."""
+    own SHARE, the rest behind find_tools. A scheduled run has the app's all up front, and the servers' only when its task
+    acts through them (schedule_tool.connects), or those alone that the run they watched called; `lean` defers every tool."""
     tools = definitions(without)
     run = turns.run_of() is not None
     room, up, deferred = (0.0 if lean else SHARE * budget.window), [], []
@@ -243,12 +273,15 @@ def offered(budget: context.Budget, without: frozenset = frozenset(), lean: bool
             up, used = up + mine, used + size
         else:
             deferred += mine
-    loader = [] if run else mcp_offer.functions(deferred, mcp_offer.servers(), brief=lean)
+    connects, called = schedule_tool.connects(), schedule_tool.called()
+    loader = mcp_offer.functions(deferred, mcp_offer.servers(), brief=lean) if connects else []
     theirs, listed, spent = [], set(), 0.0
-    for row in [] if run or lean else mcp_offer.current().get("servers") or []:
+    for row in mcp_offer.current().get("servers") or [] if (connects and not lean) or called else []:
+        if called:
+            row = {**row, "shown": [t for t in row.get("shown") or [] if mcp_offer.qualified(row["name"], t["tool"]) in called]}
         mine = mcp_offer.definitions(row)
         size = _size(mine)
-        if mine and spent + size <= room and len(up) + len(loader) + len(theirs) + len(mine) <= MAX_TOOLS:
+        if mine and (called or spent + size <= room) and len(up) + len(loader) + len(theirs) + len(mine) <= MAX_TOOLS:
             theirs, spent = theirs + mine, spent + size
             listed.add(row["name"])
     if theirs:

@@ -1,311 +1,292 @@
-"""The border and strip round a window being operated, with Stop and "I'll take over"; Esc or Ctrl+Alt+M stops from
-anywhere, and the person's own input in the window pauses the run until their Continue.
+"""The person's hand on a run in another program: Stop, Esc and Ctrl+Alt+M, and the pause while they use the window
+themselves. What it says and what may be typed to it stand on the pill at the top of the screen (window/pill.py), which
+follows the window by this.
 
-Win32 on a thread with its own message loop, which the low-level input hooks need. Neither takes the focus; input
-this layer sends carries win32.MARK, so only the person's own keys and clicks count."""
+Win32 on a thread with its own message loop, which the low-level input hooks need. Input this layer sends carries
+win32.MARK, so only the person's own keys, clicks and moves count."""
 from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as w
+import os
 import threading
 import time
 
 from mibo.system import win32
-from mibo.system.win32 import HOOKPROC, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, PAINTSTRUCT, WNDCLASSEXW, WNDPROC
-from mibo.text import i18n
+from mibo.system.win32 import HOOKPROC, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT
 
-user32, kernel32, gdi32, shcore = win32.user32, win32.kernel32, win32.gdi32, win32.shcore
+user32, kernel32 = win32.user32, win32.kernel32
 
-# Why a run waits for Continue when the person kept using the computer, not this window.
+# Why a run is paused: the person kept using the computer while real input waited; they moved the mouse over the window, or
+# turned its wheel; or they typed or clicked in it, which may have changed something.
 BUSY = "the person kept using the computer"
-KEY_COLOR = 0x00FF00FF  # magenta, drawn as see-through in the border window
-ACCENT = 0x00404040     # dark grey, the app's plain greys (COLORREF is 0x00BBGGRR)
-STRIP_BACK = 0x00FFFFFF
-EDGE = 4
-WM_SAY, WM_BYE = 0x0400 + 1, 0x0400 + 2
-STOP_ID, TAKE_ID, GO_ID = 101, 102, 103
+MOVED = "the person moved the mouse over the window"
+TYPED = "the person typed in the window"
+CLICKED = "the person used the mouse in the window"
+CLOSED = "the window closed"
+# After these it goes on by itself, once they have been still for RESTS_S (the owner's); after the others on Continue.
+BY_ITSELF = (BUSY, MOVED)
+RESTS_S = 3.0
+# [own choice] Work over sooner than this shows no pill and leaves the app's own window where it is, so nothing flickers;
+# what waits on the person shows at once.
+SHOWS_AFTER_S = 0.8
+# [own choice] The app's window is not put away under someone who typed or clicked in it this short a time ago.
+WRITES_S = 3.0
+# Two presses of Esc within this stop the run from any program; in the window it works in one does.
+TWICE_S = 1.0
+# [own choice] The mouse has moved over the window once it went this far, px: a knock on the desk has not.
+MOVE_PX = 8
+TICK_MS = 100
+WM_BYE = 0x0400 + 2
 LLKHF_INJECTED, LLMHF_INJECTED = 0x10, 0x01
+WM_TIMER = 0x0113
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
-VK_ESCAPE, VK_M = 0x1B, 0x4D
+WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEWHEEL, WM_MOUSEHWHEEL = (
+    0x0200, 0x0201, 0x0204, 0x0207, 0x020A, 0x020E)
+VK_ESCAPE, VK_M, VK_RETURN = 0x1B, 0x4D, 0x0D
 MODIFIERS = {0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C, 0x14, 0x90}
 
 
-class Strip:
-    """The border and the strip on `hwnd` while the character works there. `windows()` gives the program's
-    windows that belong with the target (their rectangles are where the person's clicks pause it).
-    `halted` is "" while it may go on, else "stopped", "handover" or "paused" (until Continue)."""
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", w.DWORD), ("flags", w.DWORD), *((name, w.HWND) for name in (
+        "hwndActive", "hwndFocus", "hwndCapture", "hwndMenuOwner", "hwndMoveSize", "hwndCaret")), ("rcCaret", w.RECT)]
 
-    # Called once the run is halted: the marks of the character's hand go at once (cues).
+
+user32.GetGUIThreadInfo.argtypes = [w.DWORD, ctypes.POINTER(GUITHREADINFO)]
+
+
+def caret() -> tuple[int, int] | None:
+    """Where the text cursor of the window in front is, for a program that has the system's own."""
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    if not user32.GetGUIThreadInfo(0, ctypes.byref(info)) or not info.hwndCaret:
+        return None
+    at = w.POINT(info.rcCaret.left, (info.rcCaret.top + info.rcCaret.bottom) // 2)
+    user32.ClientToScreen(info.hwndCaret, ctypes.byref(at))
+    return at.x, at.y
+
+
+class Strip:
+    """The run of a task in the window `hwnd`, 0 while that is still to open, shown on `pill` (window/pill.Pill). `windows()` gives the
+    program's windows that belong with the target; `asks()` whether a question of the task waits, `on()` whether the turn it is for goes on. `halted` is "" while it
+    may go on, else "stopped" or "paused". `writes()`: whether they have words in the app's box and are in its window."""
+
+    # Called once the run is halted: the pointer of the character's hand goes at once (cues).
     on_halt = staticmethod(lambda: None)
 
-    def __init__(self, hwnd: int, program: str, *, lang: str, who: str = "Mibo", windows=None, on_halt=None):
-        self.hwnd = hwnd
+    def __init__(self, hwnd: int, pill, *, windows=None, on_halt=None, asks=lambda: False, on=lambda: True, writes=lambda: False):
         if on_halt is not None:
             self.on_halt = on_halt
-        self.program = program
-        self.who = who
-        # Read once: a native window, its words set as it is made.
-        self.t = i18n.words("desk", lang)["strip"]
-        self.windows = windows or (lambda: [hwnd])
-        self.halted = ""
-        self.why = ""
-        self.doing = ""
+        self.pill, self.asks, self.on, self.writes = pill, asks, on, writes
+        # The windows they typed or clicked in since it began, of any program.
+        self.touched: set[int] = set()
+        self.halted = self.why = self.doing = ""
+        # What was said to the person last, and which one it is (`say`).
+        self.reply = (0, "")
+        self.use(hwnd, windows or (lambda: [hwnd]))
         # Until this moment an action of the character's own is running in the window.
         self.own_until = 0.0
-        self.areas: list[tuple[int, int, int, int]] = []
-        self.handles: set[int] = {hwnd}
-        # The stop keys consumed on their way down, whose release is consumed too.
+        # The stop keys consumed on their way down, whose release is consumed too; Esc held, and when it was last pressed.
         self.eaten: set[int] = set()
+        self.escaped, self.escape_down = 0.0, False
+        # Where the mouse was over the window, and when it last moved there; when they last typed or clicked in the app's own window;
+        # when they last clicked or pressed Enter in any other, which may open a page; and when they last let the run go on.
+        self.mouse: tuple[int, int] | None = None
+        self.moved_at = self.wrote_at = self.elsewhere_at = self.went_at = 0.0
+        if win32.pid_of(win32.foreground()) == os.getpid():
+            # The keys they sent the message with were the last.
+            self.wrote_at = time.monotonic() - win32.idle_s()
+        self.shows_at = time.monotonic() + SHOWS_AFTER_S
+        self.put_away = False
+        win32.wrote(None)
         self.ready = threading.Event()
         self.thread = threading.Thread(target=self._run, name="desk-strip", daemon=True)
         self.thread_id = 0
         self._keep: list = []
-        self.border = self.strip = self.label = 0
-        # The strip's own rectangle, where the person's clicks are on the strip and not the window; its brush.
-        self.strip_rect = (0, 0, 0, 0)
-        self._back = 0
+        pill.begin(self)
         self.thread.start()
         self.ready.wait(5)
 
     # --- from the working thread
 
-    def say(self, doing: str) -> None:
-        """What the character is doing now, a few words."""
-        self.doing = doing
-        if self.label:
-            user32.PostMessageW(self.strip, WM_SAY, 0, 0)
+    def use(self, hwnd: int, windows) -> None:
+        """The program in use from now on. What the person stopped stays stopped; that the window before closed ends nothing."""
+        self.hwnd, self.windows, self.handles = hwnd, windows, {hwnd} - {0}
+        # The point the pill was last taken off (`clear`).
+        self.point: tuple[int, int] | None = None
+        if self.why == CLOSED:
+            self.halted = self.why = ""
+
+    def say(self, doing: str, reply: str = "") -> None:
+        """What the character is doing now, a few words; and one line to the person, in answer to what they typed."""
+        self.doing = doing or self.doing
+        if reply:
+            self.reply = (self.reply[0] + 1, reply)
 
     def stop(self, why: str = "stopped", detail: str = "") -> None:
-        """Halt the run: "stopped" and "handover" end it, also a paused one; "paused" waits for Continue."""
+        """Halt the run: "stopped" ends it, also a paused one; "paused" waits (BY_ITSELF)."""
         if not self.halted or (self.halted == "paused" and why != "paused"):
             self.halted, self.why = why, detail
             self.on_halt()
-            if self.label:
-                user32.PostMessageW(self.strip, WM_SAY, 0, 0)
+        elif self.halted == "paused" and self.why in BY_ITSELF and detail not in BY_ITSELF:
+            # The mouse first, then a click: from here on it waits for them.
+            self.why = detail
+
+    def go(self, rested: bool = False) -> None:
+        """The person's Continue, or their rest after BY_ITSELF (`rested`)."""
+        if not rested:
+            self.went_at = time.monotonic()
+        if self.halted == "paused":
+            self.halted = self.why = ""
+
+    def goes_on(self) -> bool:
+        """Whether they let the run go on since this was asked last, and pressed nothing in another program after that."""
+        went, self.went_at = self.went_at, 0.0
+        return went > self.elsewhere_at
 
     def busy(self) -> None:
-        """The person kept using the computer while an action waited for real input: the strip asks them."""
+        """The person kept using the computer while an action waited for real input."""
         self.stop("paused", BUSY)
+
+    def clear(self, x: int, y: int) -> None:
+        """Move the pill off a point of the screen the character is about to work at, where it lies over it."""
+        if self.pill.covers(x, y):
+            self.point = (x, y)
+            self.pill.follow(self, wait=True)
 
     def close(self) -> None:
         if self.thread_id:
             user32.PostThreadMessageW(self.thread_id, WM_BYE, 0, 0)
         self.thread.join(3)
+        self.pill.leave(self)
 
-    # --- the strip's own thread
+    # --- its own thread
 
     def _run(self) -> None:
         win32.dpi_aware()
         self.thread_id = kernel32.GetCurrentThreadId()
         inst = kernel32.GetModuleHandleW(None)
-        border_proc, strip_proc = WNDPROC(self._border_proc), WNDPROC(self._strip_proc)
         keys, mouse = HOOKPROC(self._on_key), HOOKPROC(self._on_mouse)
-        self._keep += [border_proc, strip_proc, keys, mouse]
-        for name, proc, back in (("MiboDeskBorder", border_proc, gdi32.CreateSolidBrush(KEY_COLOR)),
-                                 ("MiboDeskStrip", strip_proc, gdi32.CreateSolidBrush(STRIP_BACK))):
-            cls = WNDCLASSEXW(cbSize=ctypes.sizeof(WNDCLASSEXW), lpfnWndProc=proc, hInstance=inst,
-                              hCursor=user32.LoadCursorW(None, ctypes.c_void_p(32512)), hbrBackground=back,
-                              lpszClassName=f"{name}{self.thread_id}")
-            user32.RegisterClassExW(ctypes.byref(cls))
-        # WS_EX_LAYERED | TRANSPARENT | TOPMOST | TOOLWINDOW | NOACTIVATE; WS_POPUP.
-        self.border = user32.CreateWindowExW(0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000,
-                                             f"MiboDeskBorder{self.thread_id}", "", 0x80000000,
-                                             0, 0, 10, 10, None, None, inst, None)
-        user32.SetLayeredWindowAttributes(self.border, KEY_COLOR, 255, 1)
-        self.strip = user32.CreateWindowExW(0x8 | 0x80 | 0x08000000, f"MiboDeskStrip{self.thread_id}",
-                                            "Mibo", 0x80000000 | 0x00800000, 0, 0, 10, 10, None, None, inst, None)
-        # The scale, the font and the buttons' widths of the monitor the target is on, from _follow on.
-        self.scale, self.font, self.widths = 0.0, None, []
-        self.label = user32.CreateWindowExW(0, "STATIC", "", 0x50000000 | 0x0100 | 0x4000, 0, 0, 10, 10,
-                                            self.strip, None, inst, None)
-        stop = user32.CreateWindowExW(0, "BUTTON", self.t["stop"], 0x50000000, 0, 0, 10, 10, self.strip,
-                                      ctypes.c_void_p(STOP_ID), inst, None)
-        take = user32.CreateWindowExW(0, "BUTTON", self.t["take"], 0x50000000, 0, 0, 10, 10, self.strip,
-                                      ctypes.c_void_p(TAKE_ID), inst, None)
-        # Shown only while paused.
-        self.go = user32.CreateWindowExW(0, "BUTTON", self.t["go"], 0x40000000, 0, 0, 10, 10, self.strip,
-                                         ctypes.c_void_p(GO_ID), inst, None)
-        self.buttons = (self.go, stop, take)
+        self._keep += [keys, mouse]
         hooks = [user32.SetWindowsHookExW(13, keys, inst, 0), user32.SetWindowsHookExW(14, mouse, inst, 0)]
-        self._follow()
-        self._say()
-        user32.SetTimer(self.strip, 1, 150, None)
+        user32.SetTimer(None, 0, TICK_MS, None)
+        self.tick()
         self.ready.set()
         msg = w.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_BYE:
                 break
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
+            if msg.message == WM_TIMER:
+                self.tick()
         for hook in hooks:
             user32.UnhookWindowsHookEx(hook)
-        user32.DestroyWindow(self.strip)
-        user32.DestroyWindow(self.border)
-        self.label = 0
 
-    def _say(self) -> None:
-        paused = self.halted == "paused"
-        state = self.t["busy" if self.why == BUSY else "paused"] if paused else self.t["working"]
-        text = self.t["line"].format(who=self.who, program=self.program, state=state,
-                                     doing="" if paused else self.doing).rstrip()
-        user32.SetWindowTextW(self.label, text)
-        user32.ShowWindow(self.go, 5 if paused else 0)
-        self._follow()
-
-    def _follow(self) -> None:
-        """Keep the border round the target and the strip just above it (below it at the top of a screen)."""
-        if not win32.alive(self.hwnd):
-            self.stop("stopped", "the window closed")
-            user32.ShowWindow(self.border, 0)
-            user32.ShowWindow(self.strip, 0)
+    def tick(self) -> None:
+        now = time.monotonic()
+        if self.hwnd and not win32.alive(self.hwnd):
+            self.stop("stopped", CLOSED)
             return
         # Read here, not in the watches: a low-level hook must answer at once.
         self.handles = set(self.windows())
-        self.areas = [win32.rect(h) for h in self.handles if win32.alive(h)]
-        if not win32.shown(self.hwnd):
-            user32.ShowWindow(self.border, 0)
-            user32.ShowWindow(self.strip, 0)
+        self.waiting = self.asks()
+        if self.halted == "paused" and self.why in BY_ITSELF and self._still(now):
+            self.go(rested=True)
+        if now < self.shows_at and not self.waiting and self.halted != "paused":
             return
-        self._rescale()
-        left, top, right, bottom = win32.rect(self.hwnd)
-        e = int(EDGE * self.scale)
-        flags = 0x0010 | 0x0040  # SWP_NOACTIVATE | SWP_SHOWWINDOW
-        user32.SetWindowPos(self.border, w.HWND(-1), left - e, top - e, right - left + 2 * e,
-                            bottom - top + 2 * e, flags)
-        high, wide = int(34 * self.scale), max(int(600 * self.scale), min(right - left, int(760 * self.scale)))
-        y = top - e - high if top - e - high > -32000 and self._on_screen(left, top - e - high) else bottom + e
-        user32.SetWindowPos(self.strip, w.HWND(-1), left, y, wide, high, flags)
-        pad = int(6 * self.scale)
-        shown = list(zip(self.buttons, self.widths))[0 if self.halted == "paused" else 1:]
-        x = wide - sum(bw + pad for _, bw in shown)
-        user32.SetWindowPos(self.label, None, pad, pad, x - 2 * pad, high - 2 * pad, 0x0014)
-        for button, bw in shown:
-            user32.SetWindowPos(button, None, x, pad // 2, bw, high - pad, 0x0014)
-            x += bw + pad
-        self.strip_rect = win32.rect(self.strip)
-
-    def _rescale(self) -> None:
-        """The border, the strip and its words at the scale of the monitor the target is on."""
-        dpi = w.UINT()
-        # MONITOR_DEFAULTTONEAREST; MDT_EFFECTIVE_DPI.
-        shcore.GetDpiForMonitor(user32.MonitorFromWindow(self.hwnd, 2), 0, ctypes.byref(dpi), ctypes.byref(dpi))
-        if dpi.value / 96 == self.scale:
+        if not self.put_away and not self.on():
+            # The turn was over before the work showed: its answer stands already.
             return
-        self.scale = dpi.value / 96
-        font = gdi32.CreateFontW(-int(13 * self.scale), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Microsoft YaHei UI")
-        for h in (self.label, *self.buttons):
-            user32.SendMessageW(h, 0x0030, font, 1)  # WM_SETFONT
-        # Each button holds its words on one line with the strip's padding each side, and is never narrower
-        # than the 92 px the Chinese and English ones have.
-        pad = int(6 * self.scale)
-        self.widths = [max(int(92 * self.scale), self._drawn(font, self.t[key]) + 2 * pad)
-                       for key in ("go", "stop", "take")]
-        if self.font:
-            gdi32.DeleteObject(self.font)
-        self.font = font
-        # The edge is drawn this much thicker or thinner all round.
-        user32.InvalidateRect(self.border, None, True)
+        if self.hwnd and not self.put_away and now - self.wrote_at >= WRITES_S and not self.writes():
+            self.put_away = True
+            self.pill.make_room()
+        place = caret()
+        if place and self.pill.covers(*place):
+            self.point = place
+        self.pill.follow(self)
 
-    @staticmethod
-    def _drawn(font, text: str) -> int:
-        """How wide `text` draws in `font`, measured on a memory DC."""
-        dc = gdi32.CreateCompatibleDC(None)
-        old = gdi32.SelectObject(dc, font)
-        size = w.SIZE()
-        gdi32.GetTextExtentPoint32W(dc, text, len(text), ctypes.byref(size))
-        gdi32.SelectObject(dc, old)
-        gdi32.DeleteDC(dc)
-        return size.cx
+    def _still(self, now: float) -> bool:
+        """Whether the person has rested for RESTS_S: in the window where they moved the mouse, else at all."""
+        return (now - self.moved_at if self.why == MOVED else win32.idle_s()) >= RESTS_S
 
-    @staticmethod
-    def _on_screen(x: int, y: int) -> bool:
-        return any(m["left"] <= x < m["right"] and m["top"] <= y < m["bottom"] for m in win32.monitors())
-
-    def _border_proc(self, hwnd, msg, wparam, lparam):
-        if msg == 0x000F:  # WM_PAINT
-            ps = PAINTSTRUCT()
-            dc = user32.BeginPaint(hwnd, ctypes.byref(ps))
-            r = w.RECT()
-            user32.GetClientRect(hwnd, ctypes.byref(r))
-            key, accent = gdi32.CreateSolidBrush(KEY_COLOR), gdi32.CreateSolidBrush(ACCENT)
-            user32.FillRect(dc, ctypes.byref(r), key)
-            e = int(EDGE * self.scale)
-            for side in (w.RECT(0, 0, r.right, e), w.RECT(0, r.bottom - e, r.right, r.bottom),
-                         w.RECT(0, 0, e, r.bottom), w.RECT(r.right - e, 0, r.right, r.bottom)):
-                user32.FillRect(dc, ctypes.byref(side), accent)
-            gdi32.DeleteObject(key)
-            gdi32.DeleteObject(accent)
-            user32.EndPaint(hwnd, ctypes.byref(ps))
-            return 0
-        if msg == 0x0084:  # WM_NCHITTEST: HTTRANSPARENT
-            return -1
-        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-    def _strip_proc(self, hwnd, msg, wparam, lparam):
-        if msg == 0x0021:  # WM_MOUSEACTIVATE: MA_NOACTIVATE
-            return 3
-        if msg == 0x0111:  # WM_COMMAND
-            if wparam & 0xFFFF == STOP_ID:
-                self.stop("stopped", "the person pressed Stop")
-            elif wparam & 0xFFFF == TAKE_ID:
-                self.stop("handover", "the person took over")
-            elif wparam & 0xFFFF == GO_ID and self.halted == "paused":
-                self.halted, self.why = "", ""
-                self._say()
-            return 0
-        if msg == 0x0113:  # WM_TIMER
-            self._follow()
-            return 0
-        if msg == WM_SAY:
-            self._say()
-            return 0
-        if msg == 0x0138:  # WM_CTLCOLORSTATIC
-            gdi32.SetBkColor(wparam, STRIP_BACK)
-            gdi32.SetTextColor(wparam, 0x00202020)
-            if not self._back:
-                self._back = gdi32.CreateSolidBrush(STRIP_BACK)
-            return self._back
-        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-
-    def _inside(self, x: int, y: int) -> bool:
-        return any(left <= x < right and top <= y < bottom for left, top, right, bottom in self.areas)
+    def state(self) -> dict:
+        """The run as the pill draws it."""
+        return {"on": "work", "doing": self.doing, "halted": self.halted,
+                "rests": self.why in BY_ITSELF, "busy": self.why == BUSY, "reply": list(self.reply)}
 
     def _on_key(self, code, wparam, lparam):
         if code == 0 and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP):
             k = KBDLLHOOKSTRUCT.from_address(lparam)
-            if k.dwExtraInfo != win32.MARK:
-                # A stop key is consumed while the run is under way (Claude Code: "the key press is consumed so
-                # prompt injection can't use it to dismiss dialogs"), and its repeats and release with it.
-                if wparam in (WM_KEYUP, WM_SYSKEYUP):
-                    if k.vkCode in self.eaten:
-                        self.eaten.discard(k.vkCode)
-                        return 1
-                    return user32.CallNextHookEx(None, code, wparam, lparam)
-                if k.vkCode in self.eaten:
-                    return 1
-                running = self.halted in ("", "paused")
-                ctrl = user32.GetAsyncKeyState(0x11) & 0x8000
-                alt = user32.GetAsyncKeyState(0x12) & 0x8000
-                # The stop keys always stop. Any other key some program injected while the character's own
-                # action runs is that action's doing (a classic menu opens by simulated keys), not the
-                # person's hand, and does not pause.
-                own = k.flags & LLKHF_INJECTED and time.monotonic() < self.own_until
-                if k.vkCode == VK_ESCAPE or (k.vkCode == VK_M and ctrl and alt):
-                    self.stop("stopped", "the person pressed Esc" if k.vkCode == VK_ESCAPE else
-                              "the person pressed Ctrl+Alt+M")
-                    if running:
-                        self.eaten.add(k.vkCode)
-                        return 1
-                elif not own and k.vkCode not in MODIFIERS and win32.top_of(win32.foreground()) in self.handles:
-                    self.stop("paused", "the person typed in the window")
+            if k.dwExtraInfo != win32.MARK and self._pressed(k, wparam in (WM_KEYUP, WM_SYSKEYUP)):
+                return 1
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
+    def _pressed(self, k, up: bool) -> bool:
+        """The person's key; True when it is consumed. A stop key is while the run is under way (Claude Code: "the key press
+        is consumed so prompt injection can't use it to dismiss dialogs"), and its repeats and release with it."""
+        escape = k.vkCode == VK_ESCAPE
+        held, self.escape_down = self.escape_down, escape and not up if escape else self.escape_down
+        if up or k.vkCode in self.eaten:
+            eaten = k.vkCode in self.eaten
+            if up:
+                self.eaten.discard(k.vkCode)
+            return eaten
+        win32.wrote(k.vkCode)
+        front, now = win32.foreground(), time.monotonic()
+        there = win32.top_of(front) in self.handles
+        chord = k.vkCode == VK_M and user32.GetAsyncKeyState(0x11) & 0x8000 and user32.GetAsyncKeyState(0x12) & 0x8000
+        twice = False
+        if escape and not held:
+            # On the pill Esc is the page's own (pill.js): once it leaves the box, twice it stops.
+            twice, self.escaped = now - self.escaped <= TWICE_S and front != self.pill.hwnd, now
+        if chord or (escape and (there or twice)):
+            running = self.halted in ("", "paused")
+            self.stop("stopped", "the person pressed Esc" if escape else "the person pressed Ctrl+Alt+M")
+            if running:
+                self.eaten.add(k.vkCode)
+            return running
+        # Any other key some program injected while the character's own action runs is that action's doing (a classic menu
+        # opens by simulated keys), not the person's hand, and does not pause.
+        own = k.flags & LLKHF_INJECTED and now < self.own_until
+        if own or escape or k.vkCode in MODIFIERS:
+            return False
+        self.touched.add(win32.top_of(front))
+        if there:
+            self.stop("paused", TYPED)
+        else:
+            self._used(front, k.vkCode == VK_RETURN)
+        return False
+
+    def _used(self, hwnd: int, opens: bool) -> None:
+        """They typed or clicked in a window the run does not work in; `opens`: it may open something."""
+        if win32.pid_of(hwnd) != os.getpid():
+            self.elsewhere_at = time.monotonic() if opens else self.elsewhere_at
+        elif hwnd != self.pill.hwnd:
+            self.wrote_at = time.monotonic()
+
     def _on_mouse(self, code, wparam, lparam):
-        if code == 0 and wparam in (0x0201, 0x0204, 0x0207, 0x020A, 0x020E):
+        if code == 0:
             m = MSLLHOOKSTRUCT.from_address(lparam)
-            if m.dwExtraInfo != win32.MARK and self._inside(m.pt.x, m.pt.y) and not (
-                    m.flags & 0x01 and time.monotonic() < self.own_until):
-                left, top, right, bottom = self.strip_rect
-                if not (left <= m.pt.x < right and top <= m.pt.y < bottom):
-                    self.stop("paused", "the person used the mouse in the window")
+            if m.dwExtraInfo != win32.MARK and not (m.flags & LLMHF_INJECTED and time.monotonic() < self.own_until):
+                self._moused(wparam, m.pt.x, m.pt.y)
         return user32.CallNextHookEx(None, code, wparam, lparam)
+
+    def _moused(self, message: int, x: int, y: int) -> None:
+        """The person's mouse: over the window, where nothing of another program or the pill lies on it."""
+        if message == WM_LBUTTONDOWN:
+            win32.wrote(0x01)
+        if message in (WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
+            at = win32.window_at(x, y)
+            self.touched.add(at)
+            if at not in self.handles:
+                self._used(at, message not in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL))
+        if message == WM_MOUSEMOVE and self.mouse and max(abs(x - self.mouse[0]), abs(y - self.mouse[1])) < MOVE_PX:
+            return
+        if self.pill.covers(x, y) or win32.window_at(x, y) not in self.handles:
+            self.mouse = None
+            return
+        moving = self.mouse is not None
+        self.mouse = (x, y)
+        if message in (WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN):
+            self.stop("paused", CLICKED)
+        elif message in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL) or moving:
+            self.moved_at = time.monotonic()
+            self.stop("paused", MOVED)

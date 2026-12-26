@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 import httpx
 
-from mibo.feed.sources.base import PER_SOURCE, Source, feed_finds
+from mibo.feed.sources.base import PER_SOURCE, READER, REFUSED, Source, feed_finds
 from mibo.web.feeds import Find, feed_document, plain
 from mibo.web.ingestion import PinnedAsyncHTTPTransport, resolve_public_target
 from mibo.web.pagefacts import public_address, site_name
@@ -47,19 +47,27 @@ async def _read(http: httpx.AsyncClient, url: str) -> httpx.Response:
     """The whole answer of a public address, at the address it ended at. Each hop,
     redirects included, is resolved once and connected to that address, so neither
     a public page nor a name that answers 127.0.0.1 on the second lookup (DNS
-    rebinding) can send the request into this network. `http` lends its timeouts and headers."""
+    rebinding) can send the request into this network. `http` lends its timeouts and
+    headers; refused so, it is asked for under the app's own name (base.READER)."""
+    answer = await _hops(http, url, http.headers)
+    if answer.status_code in REFUSED:
+        answer = await _hops(http, url, {**http.headers, **READER})
+    answer.raise_for_status()
+    return answer
+
+
+async def _hops(http: httpx.AsyncClient, url: str, headers) -> httpx.Response:
     for _ in range(HOPS):
         target = await resolve_public_target(url)
         if target is None:
             raise ValueError(f"not a public address: {url}")
         host, ip, _port = target
         async with httpx.AsyncClient(transport=PinnedAsyncHTTPTransport(host, ip),
-                                     timeout=http.timeout, headers=http.headers) as pinned, \
+                                     timeout=http.timeout, headers=headers) as pinned, \
                 pinned.stream("GET", url, follow_redirects=False) as answer:
-            if answer.is_redirect:
+            if answer.has_redirect_location:
                 url = urljoin(url, answer.headers["location"])
                 continue
-            answer.raise_for_status()
             body = bytearray()
             async for chunk in answer.aiter_bytes():
                 body += chunk

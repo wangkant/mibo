@@ -24,13 +24,16 @@ class WindowSurface:
     kind = "window"
 
     def __init__(self, hwnd: int, pids: set[int], own: set[int] | None = None, program: str = "",
-                 idle: Callable[[], None] = lambda: None, cues=None):
+                 idle: Callable[[], None] = lambda: None, cues=None,
+                 clear: Callable[[int, int], None] = lambda x, y: None):
         self.hwnd = hwnd
         # Where a click is marked on the screen for the person watching (cues.layer.Layer), when anywhere.
         self.cues = cues
         # Waits until the person's keyboard and mouse are still, as the structure layer does before real input
-        # (desk/view.View.idle); raises its Refused when they kept on, and the strip asks them.
+        # (desk/view.View.idle); raises its Refused when they kept on, and the pill on the screen tells them.
         self.idle = idle
+        # Takes the app's own pill off a point about to be read or clicked (strip.Strip.clear).
+        self.clear = clear
         # A packaged app's frame belongs to ApplicationFrameHost; the app inside it is another process.
         self.pids = set(pids) | {win32.pid_of(hwnd)}
         self.own = win32.own_tree() if own is None else own
@@ -67,6 +70,7 @@ class WindowSurface:
         return await _answer(self._marks)
 
     def _at(self, x: float, y: float) -> dict:
+        self.clear(int(x), int(y))
         A = uia.automation()
         Point = _point_type()
         with capture.aware():
@@ -142,6 +146,8 @@ class WindowSurface:
             self.idle()
         except uia.Refused as e:
             return str(e).split("] ", 1)[-1]
+        if x is not None:
+            self.clear(int(x), int(y))
         with capture.aware():
             front = win32.top_of(win32.foreground())
             if front != self.hwnd and win32.pid_of(front) not in self.pids:
@@ -169,7 +175,7 @@ class WindowSurface:
 
     async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
         if self.cues is not None:
-            self.cues.click(x, y, None, win32.scale_of(self.hwnd))
+            self.cues.point(x, y, win32.scale_of(self.hwnd))
         await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
 
     async def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -64,16 +63,9 @@ def owner_notes(src: Sources) -> list[dict]:
 
 # ---------------------------------------------------------------------- now --
 
-def now_state(now: float, *, answering: bool = False) -> dict:
-    if answering:
-        return {"state": "answering", "where": "", "since": int(now), "until": None, "count": 0}
-    return {"state": "home", "where": "", "since": 0, "until": None, "count": 0}
-
-
-def home(*, answering: bool = False, now: float | None = None) -> dict:
-    """What the character is doing now: answering, or at home."""
-    now = clock() if now is None else now
-    return {"now": now_state(now, answering=answering)}
+def now_state(*, answering: bool) -> dict:
+    """What the character is doing now: answering, or nothing."""
+    return {"now": {"state": "answering" if answering else ""}}
 
 
 # --------------------------------------------------------------------- days --
@@ -134,7 +126,6 @@ def said(item: Item) -> dict:
     sentence, else the title, and the card with what the chat reacts to it by."""
     card = clean_card(item.card())
     if card:
-        card.update(id=item.id, source=item.source, liked=item.state == KEPT,
-                    at=datetime.fromtimestamp(item.seen_at).astimezone().isoformat(timespec="seconds"))
+        card.update(id=item.id, source=item.source, liked=item.state == KEPT, published=item.dated())
     text = " ".join(item.why.split()) or clip(item.title, 80) or item.url
     return {"role": "assistant", "text": text, **({"card": card} if card else {})}

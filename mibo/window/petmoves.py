@@ -58,6 +58,8 @@ class PetMoves:
                         else native.onto(user32, goes, native.monitor(user32, pet)[0]))
             user32.SetWindowPos(pet, None, goes[0], goes[1], 0, 0, MOVE_ONLY)
             time.sleep(DRAG_STEP_S)
+        user32.GetWindowRect(pet, byref(box))
+        self._floor = native.work_area(user32, (box.left, box.top, box.right, box.bottom))[3]
         self._dragging = False
 
     def _pet_walk(self, dx: float, ms: float) -> None:
@@ -144,12 +146,8 @@ class PetMoves:
                     return
 
         self._on_pet(tuck)
-        return side[0]
-
-    def _pet_browse(self, address: str) -> None:
-        self.open_at("chat")
-        if self._browser is not None:
-            self._browser.open(address)
+        self._side = side[0]
+        return self._side
 
     # A surface under the figure.
 
@@ -190,8 +188,7 @@ class PetMoves:
         area = Screen.FromControl(form).WorkingArea
         drop = min(round(need * scale), max(0, area.Bottom - ground))
         wide_now = max(wide, math.ceil((width + CARD_SIDE + CARD_EDGE) * scale))
-        # The surface needs its own height with no figure on it (petoff.py).
-        high_now = max(high, math.ceil(max(need + PET_FIGURE[1], height + 2 * CARD_EDGE) * scale))
+        high_now = max(high, math.ceil((need + PET_FIGURE[1]) * scale))
         self._card_size = (width, height)
         if self._card and drop == self._drop and form.Width >= wide_now and form.Height >= high_now:
             # Room enough as it is: only where the window takes the pointer changes.
@@ -217,6 +214,34 @@ class PetMoves:
                 break
             time.sleep(0.016)
         self._on_pet(lambda: self._hushed or self._user32.ShowWindow(self._pet_hwnd, SW_SHOWNOACTIVATE))
+
+    def _whole(self, left: int, ground: int) -> tuple[int, int]:
+        """Where the resting figure's window stands for `left` and the ground it stood on, device px: there while its
+        middle is on a screen, else whole on the nearest one; on that one's taskbar if it stood on a taskbar, and at its
+        side while it is tucked there: only its head shows, cut off at the side."""
+        wide, high = (int(side * self._pet_scale) for side in PET_SIZE)
+        x0, y0, x1, y1 = native.work_area(self._user32, (left, ground - high, left + wide, ground))
+        if self._bare and self._side:
+            left = x0 if self._side == "left" else x1 - wide
+        elif not x0 <= left + wide // 2 <= x1:
+            left = min(max(left, x0), x1 - wide)
+        if ground == self._floor:
+            ground = y1
+        elif not y0 <= ground - high // 2 <= y1:
+            ground = min(max(ground, y0 + high), y1)
+        self._floor = y1
+        return left, ground
+
+    def _screens_changed(self) -> None:
+        """On the pet's thread: a screen went, or it or its taskbar changed size. Windows brings a window with a taskbar
+        button back onto what is left, and leaves one without where it was, out of sight."""
+        if self._attached or self._dragging:
+            return
+        form, wide = self._pet.native, int(PET_SIZE[0] * self._pet_scale)
+        at = form.Right - wide if self._card == "left" else form.Left, form.Bottom - self._drop
+        left, ground = self._whole(*at)
+        if (left, ground) != at:
+            form.SetBounds(form.Left + left - at[0], form.Top + ground - at[1], form.Width, form.Height)
 
     def _pet_scaled(self, ratio: float) -> None:
         """As PetApi.scaled. Told as the page loads, before the window is placed, and whenever it changes."""

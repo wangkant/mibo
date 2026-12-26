@@ -1,6 +1,6 @@
 """Settings › Connectors, the connector market, the asking cards for MCP servers, and the service's tool calls.
-The servers run in the page's process, started and stopped with it (connectors/mcp_hub.py). Starting a local program,
-allowing a tool and signing in to a remote server each take a press on the app's own page. A server's values go to the
+The servers run in the page's process, started and stopped with it (connectors/mcp_hub.py). Allowing a local program to
+start (the press that adds it here is that), allowing a tool and signing in to a remote server each take a press on the app's own page. A server's values go to the
 system's credential store, never to a file. /signin/mcp sits outside /api/, a navigation carrying no token, and admits
 this computer alone."""
 from __future__ import annotations
@@ -65,9 +65,47 @@ def mount(app, workspace, body) -> None:
         if task is None or task.done():
             app.state.mcp_latest = asyncio.get_running_loop().create_task(mcp_market.refresh_latest(workspace.home))
 
+    # Installs that go on past their press, by the name of the server each added: held here until they end, as the loop
+    # keeps no hold of its own on a task.
+    carrying: dict[str, asyncio.Task] = {}
+
+    def callback(request: Request) -> str:
+        return f"http://localhost:{(request.scope.get('server') or ('', 0))[1]}{CALLBACK_PATH}"
+
+    async def carry_on(name: str, returns: str, lang: str) -> None:
+        """The rest of what an Install press began, once the server has tried to start: the sign-in its button named
+        (`returns`, where the browser comes back; "" for none), or the download its page named of the runtime its
+        program needs."""
+        while (runner := hub.runners.get(name)) and runner.state == "starting":
+            await asyncio.sleep(0.1)
+        if runner is None:
+            return
+        if runner.state == "signin" and returns:
+            hub.sign_in(name, returns, lang)
+        need = runtimes.needed(runner.spec.get("command", "")) if runner.error == "not_found" else ""
+        if need and runtimes.offer(need):
+            hub.fetch_runtime(need)
+
+    def renew(server: str, own: bool, keep) -> None:
+        """One server moved to its latest version. A program already allowed to start goes on with the new one: the
+        press on the app's own page (`own`) was for that version."""
+        before = mt.load_config(workspace.home)["mcpServers"].get(server, {})
+        mcp_market.update(workspace.home, server, keep)
+        if own and before.get("command") and hub.grants.started(server, before):
+            after = mt.load_config(workspace.home)["mcpServers"][server]
+            hub.grants.follow(server, after)
+            hub.grants.allow_start(server, after)
+
     def seen() -> dict:
-        """Settings' rows with their versions and updates."""
-        return mcp_market.annotate(hub.view(), workspace.home)
+        """Settings' rows with their versions and updates. One whose install goes on is still starting, so that the page
+        asks again rather than take what comes before the sign-in for where it ended."""
+        # Asked first: one that ends meanwhile would leave its state of just before as where it ended.
+        going = set(carrying)
+        view = hub.view()
+        for row in view["servers"]:
+            if row["name"] in going:
+                row["state"] = "starting"
+        return mcp_market.annotate(view, workspace.home)
 
     @app.get("/api/mcp")
     async def mcp_view():
@@ -91,26 +129,28 @@ def mount(app, workspace, body) -> None:
         home = workspace.home
         added: list[str] = []
         together = {}
+        own = own_page(request)
         keep, kept = keeping()
         if isinstance(payload.get("install"), str):
             values = payload.get("values") if isinstance(payload.get("values"), dict) else {}
             way = payload.get("way") if isinstance(payload.get("way"), int) else 0
             added = [await mcp_market.install(home, payload["install"], way, values, keep)]
         elif isinstance(payload.get("update"), str):
-            await asyncio.to_thread(mcp_market.update, home, payload["update"], keep)
+            await asyncio.to_thread(renew, payload["update"], own, keep)
         elif payload.get("update_all") is True:
             done, failed = [], {}
             for row in (await asyncio.to_thread(seen))["servers"]:
                 if row["latest"]:
                     try:
-                        await asyncio.to_thread(mcp_market.update, home, row["name"], keep)
+                        await asyncio.to_thread(renew, row["name"], own, keep)
                         done.append(row["name"])
                     except mt.ToolsError as why:
                         failed[row["name"]] = str(why)
             together["updates"] = {"updated": done, "failed": failed}
         elif payload.get("apps") is True:
             # Other apps' files, read on the person's press only.
-            return {"found": await asyncio.to_thread(mcp_market.other_apps, home)}
+            return {"found": await asyncio.to_thread(mcp_market.other_apps, home),
+                    "apps": list(dict.fromkeys(app for app, _ in mcp_market.places()))}
         elif isinstance(payload.get("import"), list) and all(isinstance(k, str) for k in payload["import"]):
             added = await asyncio.to_thread(mcp_market.import_from, home, payload["import"], keep)
         elif isinstance(payload.get("modelscope"), str):
@@ -119,7 +159,15 @@ def mount(app, workspace, body) -> None:
             raise ValueError("generic")
         if kept:
             await asyncio.to_thread(hub.bind, added, kept)
+        if own:
+            await asyncio.to_thread(hub.pressed, added)
         hub.reconcile()
+        if own and isinstance(payload.get("install"), str):
+            # Waited for a moment, so that the answer already says what goes on [own choice].
+            task = carrying[added[0]] = asyncio.create_task(carry_on(
+                added[0], callback(request) if payload.get("signin") is True else "", str(payload.get("lang") or "")))
+            task.add_done_callback(lambda _: carrying.pop(added[0], None))
+            await asyncio.wait({task}, timeout=1.0)
         view, market = await asyncio.gather(asyncio.to_thread(seen), asyncio.to_thread(mcp_market.view, home))
         return {"view": view, "market": market, "added": added, **together}
 
@@ -130,12 +178,14 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         home = workspace.home
         written: list[str] = []
+        # The servers this press lets start as they are now written (Hub.pressed).
+        pressed: list[str] = []
         keep, kept = keeping()
         if isinstance(payload.get("add"), str):
             if len(payload["add"]) > MAX_TEXT:
                 raise ValueError("tools_bad_snippet")
             servers = mt.parse_snippet(payload["add"], str(payload.get("name") or ""))
-            written = await asyncio.to_thread(mt.write_servers, home, servers, keep)
+            written = pressed = await asyncio.to_thread(mt.write_servers, home, servers, keep)
         elif isinstance(payload.get("remove"), str):
             keys = await asyncio.to_thread(mt.remove_server, home, payload["remove"])
             if keys:
@@ -155,8 +205,7 @@ def mount(app, workspace, body) -> None:
             # Opens a browser on this computer: a press on the app's own page only.
             if not own_page(request):
                 return error_response("local_only", 403)
-            port = (request.scope.get("server") or ("", 0))[1]
-            hub.sign_in(payload["signin"], f"http://localhost:{port}{CALLBACK_PATH}", str(payload.get("lang") or ""))
+            hub.sign_in(payload["signin"], callback(request), str(payload.get("lang") or ""))
         elif isinstance(payload.get("signin_cancel"), str):
             hub.cancel_sign_in(payload["signin_cancel"])
         elif isinstance(payload.get("signout"), str):
@@ -193,12 +242,17 @@ def mount(app, workspace, body) -> None:
         elif isinstance(payload.get("value"), dict):
             row = payload["value"]
             written = [str(row.get("server") or "")]
+            spec = (await asyncio.to_thread(mt.load_config, home))["mcpServers"].get(written[0], {})
+            # A value they give a program already allowed to start changes what it was allowed for.
+            pressed = written if await asyncio.to_thread(hub.grants.started, written[0], spec) else []
             await asyncio.to_thread(mt.set_value, home, written[0], str(row.get("kind") or ""),
                                     str(row.get("name") or ""), str(row.get("value") or ""), keep)
         else:
             raise ValueError("generic")
         if kept:
             await asyncio.to_thread(hub.bind, written, kept)
+        if own_page(request):
+            await asyncio.to_thread(hub.pressed, pressed)
         hub.reconcile()
         if isinstance(payload.get("value"), dict):
             hub.poke(str(payload["value"].get("server") or ""))

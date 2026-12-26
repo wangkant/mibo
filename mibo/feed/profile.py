@@ -20,6 +20,7 @@ from mibo.model.llm import purpose
 from mibo.recall import person
 from mibo.recall.personview import OWNER_MAX, TEXT_EDIT_MAX
 from mibo.store import situation
+from mibo.store.appfiles import json_known, json_to_change, read_json
 from mibo.store.library import Library
 from mibo.store.storage import atomic_write_text
 from mibo.text import langs
@@ -63,16 +64,11 @@ def _path(runtime: Path) -> Path:
     return Path(runtime) / FILE
 
 
-def _state(runtime: Path) -> dict:
-    try:
-        saved = json.loads(_path(runtime).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
-    return saved if isinstance(saved, dict) else {}
+def _state(runtime: Path, reader=json_known) -> dict:
+    return reader(_path(runtime))
 
 
 def _save(runtime: Path, state: dict) -> None:
-    Path(runtime).mkdir(parents=True, exist_ok=True)
     atomic_write_text(_path(runtime), json.dumps(state, ensure_ascii=False, indent=1))
 
 
@@ -89,7 +85,7 @@ def load(runtime: Path, seed: bool = True) -> dict:
     """{owner, character_learned, source_lean, walk_words, pinned, rules, likes, form, leans, pace, fewer,
     reset_at}; `likes` holds the wishes for now that have not run out (each with its `until`).
     Without `seed`, an owner text not written yet stays empty (the ranking's readers need only the rest)."""
-    state = _state(runtime)
+    state = _state(runtime, read_json)
     lean = state.get("source_lean") if isinstance(state.get("source_lean"), dict) else {}
     now = life.clock()
     pace = state.get("pace") if state.get("pace") in PACES else "normal"
@@ -105,10 +101,6 @@ def load(runtime: Path, seed: bool = True) -> dict:
             "leans": state.get("leans") if isinstance(state.get("leans"), dict) else {},
             "pace": pace, "fewer": pace == "less",
             "reset_at": float(state.get("reset_at") or 0)}
-
-
-def rewritten(runtime: Path) -> bool:
-    return bool(_state(runtime).get("at"))
 
 
 def avoided(runtime: Path) -> list[str]:
@@ -159,7 +151,6 @@ def class_applied(name: str) -> str:
 
 # ------------------------------------------------- what the person said in chat --
 
-ABOUT = ("topic", "source", "kind", "length")
 #: The media a form wish names.
 MEDIA = person.MEDIA
 
@@ -204,11 +195,11 @@ def like(runtime: Path, what: str, now: float, *, words: str = "", until: float 
 
 def dislike(runtime: Path, what: str, about: str, now: float, *, words: str = "", short: bool | None = None,
             media: str | None = None) -> None:
-    """Something the person said they do not want, `about` one of ABOUT. A topic is a rule the ranking obeys
-    at once (AVOID_TOPIC); a source hides the catalogue sources of that name, or is a rule on the name where
-    none has it; a kind (`media`: the one they do not want) or a length (`short`: whether it is the short things
-    they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any search word
-    holding it."""
+    """Something the person said they do not want, `about` a topic, source, kind or length. A topic is a rule the
+    ranking obeys at once (AVOID_TOPIC); a source hides the catalogue sources of that name, or is a rule on the
+    name where none has it; a kind (`media`: the one they do not want) or a length (`short`: whether it is the short
+    things they do not want) is a wish for the other (`form`). A like of the same topic goes, and so does any search
+    word holding it."""
     what = one_line(what)[:WORD_LEN]
     if not what:
         return
@@ -459,7 +450,7 @@ def said_words(runtime: Path) -> list[str]:
 
 def said_subjects(runtime: Path) -> dict[str, list[str]]:
     """{word: subject keys} the model read the person's words as (labels.py), for the words they still hold to."""
-    saved = _state(runtime).get("said_subj")
+    saved = _state(runtime, read_json).get("said_subj")
     words = set(said_words(runtime))
     return {w: list(keys) for w, keys in saved.items() if w in words} if isinstance(saved, dict) else {}
 
@@ -566,7 +557,7 @@ def character(home: Path, values: dict) -> tuple[str, str, str]:
     name = values.get("PERSONA_NAME") or sw.DEFAULT_NAMES.get(lang, "Nova")
     card = Path(home) / "persona.txt"
     text = card.read_text(encoding="utf-8") if card.is_file() else sw.persona_text(
-        sw.CHARACTERS[0].key, name=name, lang=lang, admin_name=values.get("ADMIN_NAME", ""),
+        sw.MIBO, name=name, lang=lang, admin_name=values.get("ADMIN_NAME", ""),
         admin_relationship=values.get("ADMIN_RELATIONSHIP", ""))
     return name, text.strip(), lang
 
@@ -579,26 +570,20 @@ def count(runtime: Path, kind: str, prompt: int, answer: int, now: float) -> Non
     """One call of `kind` ("judge", "profile", "pick", "say", "label" or "keep") and its tokens, in this month's row."""
     path = Path(runtime) / CALLS_FILE
     try:
-        saved = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
-    saved = saved if isinstance(saved, dict) else {}
+        saved = json_to_change(path)
+    except PermissionError:
+        return  # held by another program: one call uncounted, and its answer is not lost for it
     month = saved.setdefault("months", {}).setdefault(time.strftime("%Y-%m", time.localtime(now)), {})
     row = month.setdefault(kind, {"calls": 0, "input": 0, "output": 0})
     row["calls"] += 1
     row["input"] += int(prompt)
     row["output"] += int(answer)
-    Path(runtime).mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(saved, ensure_ascii=False))
 
 
 def calls(runtime: Path) -> dict:
     """{month: {kind: {calls, input, output}}}, newest month first."""
-    try:
-        months = json.loads((Path(runtime) / CALLS_FILE).read_text(encoding="utf-8")).get("months") or {}
-    except (OSError, ValueError, AttributeError):
-        months = {}
-    return dict(sorted(months.items(), reverse=True))
+    return dict(sorted((read_json(Path(runtime) / CALLS_FILE).get("months") or {}).items(), reverse=True))
 
 
 async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, user: str, *,
@@ -608,7 +593,7 @@ async def ask(runtime: Path, home: Path, values: dict, kind: str, system: str, u
     # The configured model, outside the service; its tally keeps the usage the last answer reported.
     client = drafting.page_client(Path(home), values)
     label = "recommend" if kind in ("pick", "say") else "sorting"
-    if spend.paused_for(client, label):
+    if spend.paused_for(client, label, client.model):
         return ""
     with purpose(label):
         answer = await client.ask(system, [{"role": "user", "content": user}], client.model,

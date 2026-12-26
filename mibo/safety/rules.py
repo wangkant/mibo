@@ -1,8 +1,8 @@
 """The person's permission rules in runtime/desktop/rules.json: folder, program, site and connector rows, and their
 own sentences. Of the rows that hold one act, deny beats ask beats allow, as in Claude Code; the gates' floor comes
 first and no row loosens it. Older files are read in once and renamed .migrated; a damaged table is copied to
-.corrupted.<time> and read as no rows. One that cannot be opened keeps the rows last read, and with none read yet the
-gate that asked fails [own choice]."""
+.corrupted.<time> and the rows it last held whole take its place, which the chat says. One that cannot be opened keeps
+the rows last read, and with none read yet the gate that asked fails [own choice]."""
 from __future__ import annotations
 
 import json
@@ -14,7 +14,8 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from mibo.store.storage import atomic_write_text
+from mibo.store.appfiles import json_to_change, was_damaged
+from mibo.store.storage import atomic_write_text, keep_whole, last_whole, read_waiting
 from mibo.system.spelling import one_path
 
 logger = logging.getLogger("mibo.rules")
@@ -22,6 +23,8 @@ logger = logging.getLogger("mibo.rules")
 FILE = "rules.json"
 FORM = 1
 KINDS = ("folder", "program", "site", "connector", "said")
+# The key of a site row that names every site.
+EVERY = "*"
 # In the order they win.
 DECISIONS = ("deny", "ask", "allow")
 ACCESS = ("read", "change")
@@ -105,6 +108,15 @@ def program_holds(row: dict, exe: str, names: Iterable[str] = (), package: str =
     return row["key"].lower() in said
 
 
+def _table(text: str) -> list[dict] | None:
+    """The whole rows of a table's text; None when it is no table."""
+    try:
+        rows = json.loads(text)["rows"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return [row for row in map(valid, rows) if row] if isinstance(rows, list) else None
+
+
 class Rules:
     """The table in `desktop`/rules.json."""
 
@@ -119,12 +131,7 @@ class Rules:
 
     def _read(self) -> bytes:
         """The file's bytes, waiting out a program that holds it for an instant as storage.replace does."""
-        for _ in range(19):
-            try:
-                return self.path.read_bytes()
-            except PermissionError:
-                time.sleep(0.05)
-        return self.path.read_bytes()
+        return read_waiting(self.path, Path.read_bytes)
 
     def _load(self) -> list[dict]:
         seen = _READ.get(self.path)
@@ -141,28 +148,34 @@ class Rules:
             return [dict(row) for row in seen[1]]
         try:
             # Notepad saves UTF-8 with a byte order mark; any other encoding is no table.
-            rows = json.loads(data.decode("utf-8-sig"))["rows"]
-            if not isinstance(rows, list):
-                raise TypeError
-        except (ValueError, KeyError, TypeError):
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = ""
+        rows = _table(text)
+        if rows is None:
             return self._set_aside(data)
-        rows = [row for row in map(valid, rows) if row]
+        keep_whole(self.path, text)
         _READ[self.path] = (_stamp(info), rows)
         return [dict(row) for row in rows]
 
     def _set_aside(self, data: bytes) -> list[dict]:
-        """A file that is not the table: copied aside, and an empty table in its place for later choices."""
+        """A file that is not the table: copied aside, and the table as it last was whole in its place, an empty one where
+        none is known."""
         with self.lock:
             aside = self.path.with_name(f"{FILE}.corrupted.{time.strftime('%Y%m%d-%H%M%S')}")
+            last = _table(last_whole(self.path))
+            rows = last or []
             try:
                 if self.path.read_bytes() != data:
                     return self._load()
                 shutil.copyfile(self.path, aside)
-                self._save([])
+                self._save(rows)
             except OSError:
-                return []
-            logger.warning("rules.json could not be read; kept as %s, and the defaults hold", aside.name)
-            return []
+                return rows
+            logger.warning("rules.json could not be read; kept as %s, and %s", aside.name,
+                           "the defaults hold" if last is None else f"its last {len(rows)} rows hold")
+            was_damaged(self.desktop, "rulesLost" if last is None else "rules", aside.name)
+            return [dict(row) for row in rows]
 
     def _migrate(self) -> list[dict]:
         """No table yet: the earlier versions' choices gathered once, written here, and their files retired."""
@@ -183,7 +196,9 @@ class Rules:
             return rows
 
     def _save(self, rows: list[dict]) -> None:
-        atomic_write_text(self.path, json.dumps({"form": FORM, "rows": rows}, ensure_ascii=False, indent=1))
+        text = json.dumps({"form": FORM, "rows": rows}, ensure_ascii=False, indent=1)
+        atomic_write_text(self.path, text)
+        keep_whole(self.path, text)
         _READ[self.path] = (_stamp(os.stat(self.path)), [dict(row) for row in rows])
 
     def change(self, fn: Callable[[list[dict]], object]) -> list[dict]:
@@ -238,15 +253,6 @@ class Rules:
 
 # ---------------------------------------------------------------- earlier versions --
 
-def _old(path: Path) -> dict:
-    """An earlier version's file, {} when it is missing or damaged."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def _strings(data: dict, key: str) -> list[str]:
     values = data.get(key)
     return [v for v in values if isinstance(v, str) and v.strip()] if isinstance(values, list) else []
@@ -259,7 +265,7 @@ def _dicts(data: dict, key: str) -> list[dict]:
 
 def _gather(desktop: Path) -> tuple[list[dict], list[Path]]:
     """The rows earlier versions' files hold, and those files. Each is read on its own: one missing or damaged gives
-    no rows and the others still count."""
+    no rows and the others still count; one another program holds raises, and all are read again next time."""
     rows: list[dict] = []
     olds = [desktop / name for name in (SHELL, DESK, SITES, CONNECTORS, STANDING) if (desktop / name).exists()]
     now = time.time()
@@ -269,7 +275,7 @@ def _gather(desktop: Path) -> tuple[list[dict], list[Path]]:
         rows.append({"id": len(rows) + 1, "by": "earlier",
                      "at": at if isinstance(at, (int, float)) and not isinstance(at, bool) else now, **row})
 
-    shell = _old(desktop / SHELL)
+    shell = json_to_change(desktop / SHELL)
     folders = _strings(shell, "folders")
     read_only = {fold(p) for p in _strings(shell, "read_only")}
     for place in folders:
@@ -286,7 +292,7 @@ def _gather(desktop: Path) -> tuple[list[dict], list[Path]]:
         if isinstance(rule.get("program"), str) and isinstance(rule.get("folder"), str):
             put(kind="program", match="path", key=rule["program"], within=rule["folder"], decision="allow",
                 shown=str(rule.get("shown") or os.path.basename(rule["program"])), at=rule.get("at"))
-    desk = _old(desktop / DESK)
+    desk = json_to_change(desktop / DESK)
     # A program kept with a tier: allowed at that tier, each act still judged as before.
     for grant in _dicts(desk, "grants"):
         if isinstance(grant.get("key"), str) and grant["key"]:
@@ -297,10 +303,10 @@ def _gather(desktop: Path) -> tuple[list[dict], list[Path]]:
     for word in _strings(desk, "block"):
         put(kind="program", match="name", key=word, decision="deny")
     # Only a site kept with "act" let anything through (web/gate.Allowed of before).
-    for site, kinds in _old(desktop / SITES).items():
+    for site, kinds in json_to_change(desktop / SITES).items():
         if isinstance(site, str) and site and isinstance(kinds, list) and "act" in kinds:
             put(kind="site", key=site, decision="allow")
-    connectors = _old(desktop / CONNECTORS)
+    connectors = json_to_change(desktop / CONNECTORS)
     tools = connectors.get("tools") if isinstance(connectors.get("tools"), dict) else {}
     for name, row in tools.items():
         server, _, tool = str(name).partition("/")
@@ -311,7 +317,7 @@ def _gather(desktop: Path) -> tuple[list[dict], list[Path]]:
     for server, row in groups.items():
         if isinstance(server, str) and server and isinstance(row, dict) and row.get("write") == "never":
             put(kind="connector", key=server, group="write", decision="deny")
-    for rule in _dicts(_old(desktop / STANDING), "rules"):
+    for rule in _dicts(json_to_change(desktop / STANDING), "rules"):
         if isinstance(rule.get("text"), str) and rule["text"].strip():
             about = [q for q in rule.get("about") or [] if isinstance(q, str)]
             put(kind="said", key=rule["text"], decision="allow", conversation=str(rule.get("conversation") or ""),
@@ -324,7 +330,7 @@ def _retire(path: Path) -> None:
     (the programs allowed to start, where each kept value goes)."""
     try:
         if path.name == CONNECTORS:
-            data = _old(path)
+            data = json_to_change(path)
             if data:
                 data.pop("tools", None)
                 data.pop("groups", None)

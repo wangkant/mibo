@@ -2,7 +2,9 @@
 reach it, and no command can register a scheduled task.
 
 A WFP sublayer blocks tokens with OFFLINE_SID, loopback too; DNS through Windows' resolver is not held. The only
-elevated part of the app (`on|off <record> <SID>`): idempotent, and `off` removes exactly what `on` added."""
+elevated part of the app (`on|off <record> <SID>`): idempotent, and `off` removes exactly what `on` added for that
+account; what every account shares, the sublayer and the task folders' denial, goes with the last of them. The
+uninstaller gives "-" for the account (packaging/windows/mibo.iss): the one the record names."""
 from __future__ import annotations
 
 import argparse
@@ -10,11 +12,13 @@ import contextlib
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 import uuid
 
+from mibo.home import CHECKOUT
 from mibo.shell import confine
 from mibo.shell.confine import GUARD_SID, OFFLINE_SID
 
@@ -27,8 +31,15 @@ LAYERS = {  # FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT
     "accept6": uuid.UUID("a3b42c97-9f04-4672-b87e-cee9c483257f"),
 }
 CONDITION_ALE_USER_ID = uuid.UUID("af043a0a-b34d-4f86-979c-c90371af6e66")
-# One key for each (layer, action), made from the sublayer's.
-FILTERS = {(name, action): uuid.uuid5(SUBLAYER, f"{name}-{action}") for name in LAYERS for action in ("permit", "block")}
+
+def keys(user_sid: str) -> dict[tuple[str, str], uuid.UUID]:
+    """One account's filters: a key for each (layer, action), made from the sublayer's and the account's SID."""
+    return {(name, action): uuid.uuid5(SUBLAYER, "-".join(part for part in (name, action, user_sid) if part))
+            for name in LAYERS for action in ("permit", "block")}
+
+
+# The keys of versions up to 0.5.0, one set for the whole computer: they hold the account that turned it on first.
+FIRST = keys("")
 
 RPC_C_AUTHN_WINNT = 10
 FWP_ACTION_BLOCK, FWP_ACTION_PERMIT = 0x1001, 0x1002
@@ -36,6 +47,7 @@ FWP_MATCH_EQUAL = 0
 FWP_UINT8, FWP_SECURITY_DESCRIPTOR_TYPE = 1, 14
 FWPM_FILTER_FLAG_PERSISTENT, FWPM_SUBLAYER_FLAG_PERSISTENT = 0x1, 0x1
 FWP_E_ALREADY_EXISTS, FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND = 0x80320009, 0x80320003, 0x80320007
+FWP_E_IN_USE = 0x8032000A
 TASK_FOLDER_DENY = f"(D;OICI;FA;;;{GUARD_SID})"
 
 
@@ -174,7 +186,7 @@ class Engine:
             _check(status, "FwpmSubLayerAdd0", (FWP_E_ALREADY_EXISTS,))
             if not status:
                 added.append(f"sublayer {SUBLAYER}")
-            for (name, action), key in FILTERS.items():
+            for (name, action), key in keys(user_sid).items():
                 sd = _descriptor(descriptors(user_sid)[action])
                 blob = BYTE_BLOB(len(sd), ctypes.addressof(sd))
                 condition = CONDITION(GUID.of(CONDITION_ALE_USER_ID), FWP_MATCH_EQUAL,
@@ -198,17 +210,19 @@ class Engine:
             raise
         return added
 
-    def off(self) -> list[str]:
+    def off(self, user_sid: str) -> list[str]:
+        """Takes the account's filters away, and the sublayer once no other account's are in it; what it removed."""
         removed = []
+        mine = [*keys(user_sid).items(), *(FIRST.items() if self._holds(FIRST, user_sid) else ())]
         _check(self.dll.FwpmTransactionBegin0(self.handle, 0), "FwpmTransactionBegin0")
         try:
-            for (name, action), key in FILTERS.items():
+            for (name, action), key in mine:
                 status = self.dll.FwpmFilterDeleteByKey0(self.handle, ctypes.byref(GUID.of(key)))
                 _check(status, "FwpmFilterDeleteByKey0", (FWP_E_FILTER_NOT_FOUND,))
                 if not status:
                     removed.append(f"filter {key} ({name}, {action})")
             status = self.dll.FwpmSubLayerDeleteByKey0(self.handle, ctypes.byref(GUID.of(SUBLAYER)))
-            _check(status, "FwpmSubLayerDeleteByKey0", (FWP_E_SUBLAYER_NOT_FOUND,))
+            _check(status, "FwpmSubLayerDeleteByKey0", (FWP_E_SUBLAYER_NOT_FOUND, FWP_E_IN_USE))
             if not status:
                 removed.append(f"sublayer {SUBLAYER}")
             _check(self.dll.FwpmTransactionCommit0(self.handle), "FwpmTransactionCommit0")
@@ -217,76 +231,117 @@ class Engine:
             raise
         return removed
 
-    def present(self) -> bool:
+    def present(self, user_sid: str) -> bool:
+        """Whether the account's commands are held."""
+        return self._holds(keys(user_sid), user_sid) or self._holds(FIRST, user_sid)
+
+    def _holds(self, filters: dict, user_sid: str) -> bool:
+        """Whether the block among `filters` is there and names the account."""
         out = ctypes.c_void_p()
-        status = self.dll.FwpmFilterGetByKey0(self.handle, ctypes.byref(GUID.of(FILTERS[("connect4", "block")])),
-                                              ctypes.byref(out))
-        if not status:
-            self.dll.FwpmFreeMemory0(ctypes.byref(out))
-        return not status
+        if self.dll.FwpmFilterGetByKey0(self.handle, ctypes.byref(GUID.of(filters[("connect4", "block")])), ctypes.byref(out)):
+            return False
+        condition = CONDITION.from_address(FILTER.from_address(out.value).filterCondition)
+        blob = BYTE_BLOB.from_address(condition.conditionValue.value)
+        held = ctypes.string_at(blob.data, blob.size)
+        self.dll.FwpmFreeMemory0(ctypes.byref(out))
+        sid = confine._Sid(user_sid)
+        return ctypes.string_at(sid.value, confine._api()[1].GetLengthSid(sid.value)) in held
+
+    def others(self, user_sid: str) -> bool:
+        """Whether another account's filters are there."""
+        mine = {*keys(user_sid).values(), *(FIRST.values() if self._holds(FIRST, user_sid) else ())}
+        return any(row["sublayer"] == SUBLAYER and row["key"] not in mine for row in self.filters(LAYERS["connect4"]))
 
 
 # ---------------------------------------------------------------- the Task Scheduler's folders
 
 
-def _powershell(script: str) -> str:
-    done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-                          capture_output=True, text=True, timeout=120)
+def _powershell(script: str, given: str = "") -> str:
+    # Asked of Windows itself: a variable of the person's may name another folder, and this runs as administrator.
+    folder = ctypes.create_unicode_buffer(260)
+    ctypes.WinDLL("kernel32").GetSystemDirectoryW(folder, len(folder))
+    program = os.path.join(folder.value, r"WindowsPowerShell\v1.0\powershell.exe")
+    done = subprocess.run([program, "-NoProfile", "-NonInteractive", "-Command", script],
+                          input=given, capture_output=True, text=True, timeout=120)
     if done.returncode:
         raise OSError(done.returncode, done.stderr.strip()[:500])
     return done.stdout
 
 
-# Every folder of the Task Scheduler with its descriptor, as JSON.
+# A list as JSON in ASCII alone: Windows PowerShell writes the OEM code page, which is read as the ANSI one.
+_SAID = r"[regex]::Replace((ConvertTo-Json @(%s) -Compress), '[^ -~]', { '\u{0:x4}' -f [int][char]$args[0].Value })"
+# Every folder of the Task Scheduler with its descriptor.
 _FOLDERS = ("$s = New-Object -ComObject Schedule.Service; $s.Connect(); $out = @(); $todo = @($s.GetFolder('\\'));"
             " while ($todo.Count) { $f = $todo[0]; $todo = @($todo | Select-Object -Skip 1);"
             " $out += [pscustomobject]@{path = $f.Path; sddl = $f.GetSecurityDescriptor(4)};"
-            " foreach ($c in $f.GetFolders(0)) { $todo += $c } }; ConvertTo-Json @($out) -Compress")
+            " foreach ($c in $f.GetFolders(0)) { $todo += $c } }; " + _SAID % "$out")
+# Gives each folder of the JSON on its input the descriptor written there, and answers with those Windows refused.
+_GIVE = ("$rows = [Console]::In.ReadToEnd() | ConvertFrom-Json; $s = New-Object -ComObject Schedule.Service; $s.Connect();"
+         " $not = @(); foreach ($r in $rows) { try { $s.GetFolder($r.path).SetSecurityDescriptor($r.sddl, 0) }"
+         " catch { $not += $r.path } }; " + _SAID % "$not")
+
+
+def _give(lists: dict[str, str]) -> list[str]:
+    """Gives each folder its descriptor, all by one PowerShell, whose start takes seconds: those it could not be given to."""
+    rows = [{"path": path, "sddl": sddl} for path, sddl in lists.items()]
+    return json.loads(_powershell(_GIVE, json.dumps(rows)) or "[]") if rows else []
 
 
 def tasks_on(record: dict) -> list[str]:
     folders = json.loads(_powershell(_FOLDERS) or "[]")
-    kept, added = record.setdefault("task_folders", {}), []
+    kept, lists = record.setdefault("task_folders", {}), {}
     for folder in folders:
         sddl = folder["sddl"]
         if f";;;{GUARD_SID})" in sddl:
             continue
         kept.setdefault(folder["path"], sddl)
         head = sddl[:sddl.find("(")] if "(" in sddl else sddl
-        new = head + TASK_FOLDER_DENY + sddl[len(head):]
-        path = folder["path"].replace("'", "''")
-        _powershell(f"$s = New-Object -ComObject Schedule.Service; $s.Connect(); "
-                    f"$s.GetFolder('{path}').SetSecurityDescriptor('{new}', 0)")
-        added.append(f"task folder {folder['path']}")
-    return added
+        lists[folder["path"]] = head + TASK_FOLDER_DENY + sddl[len(head):]
+    refused = _give(lists)
+    if refused:
+        # What the others were is written nowhere yet.
+        _give({path: kept[path] for path in lists if path not in refused})
+        raise OSError(f"task folders Windows did not change: {', '.join(refused)}")
+    return [f"task folder {path}" for path in lists]
 
 
 def tasks_off(record: dict) -> list[str]:
-    removed = []
-    for path, sddl in list(record.get("task_folders", {}).items()):
-        quoted = path.replace("'", "''")
-        try:
-            _powershell(f"$s = New-Object -ComObject Schedule.Service; $s.Connect(); "
-                        f"$s.GetFolder('{quoted}').SetSecurityDescriptor('{sddl}', 0)")
-            removed.append(f"task folder {path}")
-        except OSError:
-            # A folder removed since has nothing left to put back.
-            pass
-        del record["task_folders"][path]
-    return removed
+    """The folders as they were: as this record says, and, where another account had denied them first, without the entry."""
+    kept = record.pop("task_folders", {})
+    for folder in json.loads(_powershell(_FOLDERS) or "[]") if record.pop("after_another", False) else []:
+        if f";;;{GUARD_SID})" in folder["sddl"]:
+            kept.setdefault(folder["path"], re.sub(rf"\([^()]*;;;{re.escape(GUARD_SID)}\)", "", folder["sddl"]))
+    # A folder removed since has nothing left to put back.
+    gone = _give(kept)
+    return [f"task folder {path}" for path in kept if path not in gone]
 
 
 def apply(on: bool, record_path: str, user_sid: str) -> dict:
-    """The hardening on or off; the record (what was changed and when) written to `record_path`."""
+    """The hardening on or off, whole or not at all; the record (what was changed and when) written to `record_path`."""
     try:
         with open(record_path, encoding="utf-8") as f:
             record = json.load(f)
     except (OSError, ValueError):
         record = {}
+    if user_sid == RECORDED:
+        user_sid = record.get("user") or ""
+        if user_sid in ("", RECORDED):
+            raise OSError(f"{record_path} names no account")
     engine = Engine()
     try:
-        changed = engine.on(user_sid) + tasks_on(record) if on else engine.off() + tasks_off(record)
-        record.update(on=on, user=user_sid, at=time.time(), present=engine.present())
+        others = engine.others(user_sid)
+        if on:
+            record["after_another"] = others or record.get("after_another", False)
+            changed = engine.on(user_sid)
+            try:
+                changed += tasks_on(record)
+            except BaseException:
+                if not record.get("on"):
+                    engine.off(user_sid)
+                raise
+        else:
+            changed = ([] if others else tasks_off(record)) + engine.off(user_sid)
+        record.update(on=on, user=user_sid, at=time.time(), present=engine.present(user_sid))
     finally:
         engine.close()
     record.setdefault("log", []).append({"at": time.time(), "on": on, "changed": changed})
@@ -297,6 +352,8 @@ def apply(on: bool, record_path: str, user_sid: str) -> dict:
 
 
 RECORD = "netguard.json"
+# In place of an account: the one the record was written for.
+RECORDED = "-"
 
 
 def state(desktop) -> dict:
@@ -329,7 +386,7 @@ def blocking() -> bool:
         try:
             engine = Engine()
             try:
-                held = engine.present()
+                held = engine.present(own_sid())
             finally:
                 engine.close()
         except OSError:
@@ -374,7 +431,7 @@ def elevate(on: bool, desktop) -> str:
     else:
         program, args = sys.executable, ["-m", "mibo.shell.netguard", *words]
     info = SHELLEXECUTEINFOW(cbSize=ctypes.sizeof(SHELLEXECUTEINFOW), fMask=SEE_MASK_NOCLOSEPROCESS, lpVerb="runas",
-                             lpFile=program, lpParameters=subprocess.list2cmdline(args), nShow=0)
+                             lpFile=program, lpParameters=subprocess.list2cmdline(args), lpDirectory=str(CHECKOUT), nShow=0)
     shell32, k32 = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32")
     shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
     k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
@@ -399,7 +456,7 @@ def main(argv: list[str], prog: str = "netguard") -> int:
     args = p.parse_args(argv)
     try:
         apply(args.what == "on", args.record, args.sid)
-    except OSError as e:
+    except (OSError, subprocess.TimeoutExpired) as e:
         with open(args.record + ".error", "w", encoding="utf-8") as f:
             f.write(str(e))
         return 1

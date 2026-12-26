@@ -2,6 +2,7 @@
 kept in a small file beside the memory file that the page reads."""
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import time
@@ -9,6 +10,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 from mibo.store import storage
+from mibo.store.appfiles import json_known
 
 logger = logging.getLogger("agent")
 
@@ -21,7 +23,7 @@ WEEK_DAYS = 7
 WRITE_EVERY_S = 60.0
 TOKENS = ("prompt_tokens", "completion_tokens", "cached_tokens")
 # What a call was for; anything else counts as "other".
-PURPOSES = ("reply", "gate", "search", "tools", "learning", "memory", "check", "persona", "operate",
+PURPOSES = ("reply", "gate", "search", "tools", "learning", "memory", "filing", "check", "persona", "operate",
             "recommend", "sorting", "proactive", "other")
 # Per-purpose token splits kept beside the call counts (spend.py reads them).
 SPLITS = ("purposes", "in_by", "out_by")
@@ -57,12 +59,9 @@ def cached_tokens(usage: dict) -> float:
 
 
 def load(path: Path) -> dict:
-    """{day: {model: row}}; a missing or damaged file is an empty one."""
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    days = data.get("days") if isinstance(data, dict) else None
+    """{day: {model: row}}; a missing or damaged file is an empty one, and one another program has held since before it
+    was first read raises PermissionError (appfiles.json_known)."""
+    days = json_known(Path(path)).get("days")
     if not isinstance(days, dict):
         return {}
     return {day: {str(m): dict(r) for m, r in models.items() if isinstance(r, dict)}
@@ -70,15 +69,27 @@ def load(path: Path) -> dict:
 
 
 class UsageBook:
-    """The running tally, written at most once a WRITE_EVERY_S."""
+    """The running tally, written at most once a WRITE_EVERY_S. It is written over the file, so one another program
+    holds is waited for, then raises (storage.read_text_waiting)."""
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.days = load(self.path)
+        self.days: dict = {}
+        self.joined = False
+        self._join()
         self.written_at: float | None = None
         self.dirty = False
         self._pool: ThreadPoolExecutor | None = None
         self._pending: Future | None = None
+
+    def _join(self) -> bool:
+        """What the file held added to the tally, at the first write it can be read at; False while another program holds
+        it, when a write would lose it."""
+        if not self.joined:
+            with contextlib.suppress(PermissionError):
+                held = load(self.path)
+                self.days, self.joined = merged(held, self.days) if self.days else held, True
+        return self.joined
 
     def add(self, model: str, usage, now: float, purpose: str = "other") -> None:
         usage = usage if isinstance(usage, dict) else {}
@@ -109,8 +120,8 @@ class UsageBook:
         return max(0.0, self.written_at + WRITE_EVERY_S - now)
 
     def _take(self, now: float) -> str | None:
-        """The file's text as of now, marking it written; None when unchanged."""
-        if not self.dirty:
+        """The file's text as of now, marking it written; None when unchanged, or while it cannot be written (`_join`)."""
+        if not self.dirty or not self._join():
             return None
         keep = sorted(self.days)[-KEEP_DAYS:]
         self.days = {day: self.days[day] for day in keep}
@@ -210,5 +221,10 @@ def merged(*books: dict) -> dict:
 
 
 def read_summary(path: Path, now: float | None = None) -> dict:
+    """`summary` of the file; of none while it is not known (`load`)."""
     path = Path(path)
-    return summary(merged(load(path), load(path.with_name(PAGE_USAGE_FILE))), now)
+    try:
+        days = merged(load(path), load(path.with_name(PAGE_USAGE_FILE)))
+    except PermissionError:
+        days = {}
+    return summary(days, now)

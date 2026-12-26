@@ -16,6 +16,7 @@ import threading
 from mibo.shell.acts import COMMAND_MAX, Act
 from mibo.shell.bashtables import SHELLS
 from mibo.shell.grants import WINDOWS
+from mibo.shell.programtables import PUBLISH_RUNS
 from mibo.shell.pstables import BATCH_DELETES, CODE_NET, CODE_PIECES, CODE_RUN, CODE_RUNS_FILE, CODE_STARTS
 
 # Modules whose code opens nothing on the network by design: the standard library's file, text and number work, and
@@ -30,7 +31,7 @@ SAFE_MODULES = frozenset({
     "heapq", "html", "xml.etree", "xml.dom.minidom", "xml.parsers.expat", "configparser", "difflib", "tempfile",
     "logging", "traceback", "warnings", "uuid", "contextlib", "abc", "numbers", "array", "subprocess", "pandas",
     "numpy", "openpyxl", "xlrd", "xlsxwriter", "docx", "pptx", "PIL", "matplotlib", "pypdf", "PyPDF2", "fitz",
-    "reportlab", "yaml", "toml", "tomllib", "chardet", "dateutil", "tabulate", "tqdm", "scipy", "sklearn"})
+    "reportlab", "fontTools", "mpl_toolkits", "workshop", "yaml", "toml", "tomllib", "chardet", "dateutil", "tabulate", "tqdm", "scipy", "sklearn"})
 # Parts of those that do reach the network or load code: xml.sax and xmlbuilder fetch external entities, logging's
 # handlers and config open sockets and build handlers by name, tqdm's contrib posts to chat services, scipy's
 # datasets download, matplotlib's web backend serves.
@@ -48,6 +49,17 @@ RUN_CALLS = {"os": {"system", "popen", "startfile", "execl", "execle", "execlp",
                     "execvpe", "spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe",
                     "posix_spawn", "posix_spawnp"},
              "subprocess": {"run", "call", "check_call", "check_output", "Popen", "getoutput", "getstatusoutput"}}
+# Calls that delete for good, past the Recycle Bin: of a module, and of a path (pathlib).
+DELETE_CALLS = {"shutil.rmtree", "os.remove", "os.unlink", "os.rmdir", "os.removedirs"}
+DELETE_METHODS = {"unlink", "rmdir"}
+# Calls whose results are the items of the folder, or of the pattern's folder, they are given.
+LISTING_CALLS = {"glob.glob", "glob.iglob", "os.listdir", "os.scandir", "os.walk"}
+LISTING_METHODS = {"glob", "rglob", "iterdir"}
+# The same in what is read by its words, with the place when it is written out whole.
+WORD_DELETES = re.compile(
+    r"(?:\bfsp?\s*\.\s*(?:promises\s*\.\s*)?(?:rm|rmdir|unlink)|\b(?:rmSync|rmdirSync|unlinkSync|rimraf(?:\.sync)?|removeSync|emptyDirSync|"
+    r"rmtree|rm_rf|rm_r|rm_f|remove_entry_secure|(?:File|Dir|FileUtils|Pathname)\.(?:delete|unlink|rmdir|rmtree|rm\w*)|unlink|rmdir))\b"
+    r"\s*\(?\s*(?:(['\"])([^'\"\n]*)\1\s*(?=[,);\n]|$|\s+(?:if|unless|or)\b))?(?!\s*[:=])")
 # Names that run text as code, or import or look up by a name worked out as it runs.
 DYNAMIC = {"exec", "eval", "compile", "execfile", "__import__", "import_module", "breakpoint"}
 # Attributes that reach past what the code names: the interpreter's own tables, a module's globals, code loaded from
@@ -90,6 +102,8 @@ BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"), (codec
         (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 # Files whose text is bash's to read, off Windows (macOS opens a .command in its Terminal).
 SHELL_FILES = (".sh", ".bash", ".command")
+# Files of code read by their words, whose deletes are told.
+SCRIPT_FILES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".tsx", ".rb", ".pl", ".php", ".r", ".lua")
 _depth = threading.local()
 # No script read yet: a script the command itself runs by path runs in this app's Windows PowerShell (run.py).
 _TOP = object()
@@ -99,10 +113,21 @@ def _act_net(host: str, why: str) -> Act:
     return Act("network", "code", why, host=host or "?", sends=True)
 
 
-def words(code: str) -> list[Act]:
+def _deletes(place: str | None, within: list[str] = ()) -> Act:
+    """What code deletes for good: `place`, None for one worked out as it runs, in the folders `within` when it stays there."""
+    return Act("unknown", "code_delete", f"its code deletes {place or 'files it finds only as it runs'} for good",
+               paths=[place] if place else [], write=True, unresolved=place is None, within=list(within))
+
+
+def _from(cwd: str, place: str | None) -> str | None:
+    """`place` as code run in `cwd` ("" when that is not known) takes it; None when that is known only as it runs."""
+    return os.path.abspath(os.path.join(cwd, place)) if place and (cwd or os.path.isabs(place)) else None
+
+
+def words(code: str, cwd: str | None = None) -> list[Act]:
     """Code read by its words: text it fetched or decoded run as code (never done), the network reached (asked
     every time; it runs online on the person's yes), what it reads or runs built from pieces, a program it starts
-    (asked every time)."""
+    (asked every time), and, with the folder it runs in (`cwd`, "" when that is not known), what it deletes."""
     net, pieces = CODE_NET.search(code), CODE_PIECES.search(code)
     if CODE_RUN.search(code) and (net or pieces):
         return [Act("hidden", "download_run", "runs code it fetched or decoded as it runs")]
@@ -112,15 +137,19 @@ def words(code: str) -> list[Act]:
     return ([_act_net(host.group(1) if host else "?", "its code reaches the network")] if net else []) + (
         [Act("unknown", "pieces", "its code builds what it reads or runs from pieces")] if pieces else []) + (
         [Act("unknown", "started", "its code starts a program it names only as it runs")]
-        if CODE_STARTS.search(code) else [])
+        if CODE_STARTS.search(code) else []) + (
+        [_deletes(place) for place in dict.fromkeys(
+            _from(cwd, found[2]) for found in WORD_DELETES.finditer(code))]
+        if cwd is not None else [])
 
 
 class _Python(ast.NodeVisitor):
     """One Python file's tree: what it imports, what it builds from pieces, what it runs or looks up by a worked-out
     name, what it starts, the addresses it names."""
 
-    def __init__(self, where: str, seen: set[str]):
-        self.where, self.seen = where, seen
+    def __init__(self, where: str, seen: set[str], cwd: str | None = None):
+        # Its own folder, where its modules are, and the one it runs in, where its relative places start ("": not known).
+        self.where, self.seen, self.cwd = where, seen, where if cwd is None else cwd
         self.aliases: dict[str, str] = {}
         self.unproven: list[str] = []
         self.hosts: list[str] = []
@@ -131,6 +160,12 @@ class _Python(ast.NodeVisitor):
         # Names holding a file's text.
         self.filed: set[str] = set()
         self.docs: set[int] = set()
+        # What it deletes: a place, or None and the folders it stays in. The places its names hold (None for one given more), the
+        # folders whose items they go through, and the names of temporary folders it made itself.
+        self.deleted: list[tuple[str | None, tuple[str, ...]]] = []
+        self.held: dict[str, str | None] = {}
+        self.items: dict[str, list[str]] = {}
+        self.temporary: set[str] = set()
         # The places its strings name past its folder (PLACE), and how it finds others (HOMES).
         self.places: list[str] = []
         self.homes: list[str] = []
@@ -199,7 +234,7 @@ class _Python(ast.NodeVisitor):
         if len(self.seen) > FILES_MOST:
             self.unproven.append("it imports more of its own modules than are read")
             return
-        sub = _Python(os.path.dirname(path), self.seen)
+        sub = _Python(os.path.dirname(path), self.seen, self.cwd)
         if not sub.read(_text(path)):
             self.unproven.append(f"its module {os.path.basename(path)} does not parse")
         self.unproven += sub.unproven
@@ -207,6 +242,7 @@ class _Python(ast.NodeVisitor):
         self.places += sub.places
         self.homes += sub.homes
         self.started += sub.started
+        self.deleted += sub.deleted
         self.fed = self.fed or sub.fed
 
     def visit_Import(self, node: ast.Import) -> None:
@@ -237,10 +273,127 @@ class _Python(ast.NodeVisitor):
         else:
             self.unproven.append(f"it imports {name} from its package")
 
+    # ---------------------------------------------------------------- the places it deletes at
+
+    def place(self, node) -> str | None:
+        """The place an expression comes to when it is written out: strings and paths joined, the home folder, a name given
+        one place alone."""
+        if isinstance(node, ast.Constant):
+            return node.value if isinstance(node.value, str) else None
+        if isinstance(node, ast.Name):
+            return os.path.join(self.where, "code.py") if node.id == "__file__" else self.held.get(node.id)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Div)):
+            left, right = self.place(node.left), self.place(node.right)
+            return None if left is None or right is None else left + right if isinstance(node.op, ast.Add) else os.path.join(left, right)
+        if isinstance(node, ast.Attribute) and node.attr == "parent":
+            held = self.place(node.value)
+            return held and os.path.dirname(held)
+        if isinstance(node, ast.Subscript) and self.module_of(node.value) == "os.environ":
+            return os.environ.get(self.place(node.slice) or "")
+        if not isinstance(node, ast.Call) or node.keywords:
+            return None
+        full, args = self.called(node), [self.place(arg) for arg in node.args]
+        if full in ("pathlib.Path.home", "pathlib.Path.cwd", "os.getcwd") and not args:
+            return os.path.expanduser("~") if full.endswith("home") else self.cwd
+        if not full and isinstance(node.func, ast.Attribute):
+            # A method of a path (pathlib).
+            full, args = {"joinpath": "os.path.join", "resolve": "str", "absolute": "str", "expanduser": "os.path.expanduser"}.get(
+                node.func.attr, ""), [self.place(node.func.value), *args]
+        if None in args or not args:
+            return None
+        if full in ("os.path.join", "pathlib.Path", "pathlib.PurePath"):
+            return os.path.join(*args)
+        one = {"os.path.expanduser": os.path.expanduser, "os.path.dirname": os.path.dirname, "os.path.abspath": str,
+               "os.path.realpath": str, "os.path.normpath": str, "os.getenv": os.environ.get, "str": str}.get(full)
+        return one(args[0]) if one and len(args) == 1 else None
+
+    def called(self, node: ast.Call) -> str:
+        """The whole name of what is called, by the code's imports; "" for a method of something it made."""
+        if isinstance(node.func, ast.Name):
+            return self.aliases.get(node.func.id, node.func.id)
+        full = self.module_of(node.func)
+        return full if full else ""
+
+    def within(self, node) -> list[str] | None:
+        """The folders an expression surely stays in: it is made of items listed there, plain names and places known; None when
+        any part of it may hold anything."""
+        found: list[str] = []
+        called = {id(n.func) for n in ast.walk(node) if isinstance(n, ast.Call)}
+        for n in ast.walk(node):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.search(r"(?:^|[\\/])\.\.(?:[\\/]|$)", n.value):
+                return None
+            if isinstance(n, ast.Name) and id(n) not in called and n.id not in self.aliases:
+                places = self.items.get(n.id) or [_from(self.cwd, self.held.get(n.id))]
+                if None in places:
+                    return None
+                found += places
+        return list(dict.fromkeys(found)) or None
+
+    def listed(self, node) -> list[str] | None:
+        """The folders whose items something goes through, or None; numbers are names of nothing outside the folder it runs in."""
+        while isinstance(node, ast.Call) and self.called(node) in ("sorted", "list", "reversed", "set", "enumerate") and node.args:
+            node = node.args[0]
+        if isinstance(node, ast.Name):
+            return self.items.get(node.id)
+        if not isinstance(node, ast.Call):
+            return None
+        full, given = self.called(node), None
+        if full == "range":
+            given = "."
+        elif full in LISTING_CALLS:
+            given = self.place(node.args[0]) if node.args else "."
+            given = given and (os.path.dirname(re.split(r"[*?\[]", given)[0] + "x") if full.startswith("glob") else given)
+        elif not full and isinstance(node.func, ast.Attribute) and node.func.attr in LISTING_METHODS:
+            given = self.place(node.func.value)
+        given = None if given is None else _from(self.cwd, given or ".")
+        return given and [given]
+
+    def goes_through(self, target, source) -> None:
+        self.gives([n.id for n in ast.walk(target) if isinstance(n, ast.Name)], self.listed(source), None)
+
+    def gives(self, names: list[str], within: list[str] | None, held: str | None) -> None:
+        """What names are given: one place, or something that stays in the folders `within`; one given twice holds either."""
+        for name in names:
+            before, again = self.items.get(name, []), name in self.held
+            self.held[name] = None if again else held
+            if within is None or (again and not before):
+                self.items.pop(name, None)
+            else:
+                self.items[name] = [*before, *within]
+
+    def deletes(self, node) -> None:
+        """One place code deletes at, less what it made for itself for a while."""
+        if any(isinstance(n, ast.Name) and n.id in self.temporary for n in ast.walk(node)):
+            return
+        place = _from(self.cwd, self.place(node))
+        self.deleted.append((place, () if place else tuple(self.within(node) or ())))
+
+    def visit_For(self, node) -> None:
+        self.goes_through(node.target, node.iter)
+        self.generic_visit(node)
+
+    def _comprehended(self, node) -> None:
+        for one in node.generators:
+            self.goes_through(one.target, one.iter)
+        self.generic_visit(node)
+
+    visit_ListComp = visit_SetComp = visit_GeneratorExp = visit_DictComp = _comprehended
+
+    def visit_With(self, node) -> None:
+        for item in node.items:
+            if item.optional_vars is not None and isinstance(item.context_expr, ast.Call) and self.called(
+                    item.context_expr).startswith("tempfile."):
+                self.temporary |= {n.id for n in ast.walk(item.optional_vars) if isinstance(n, ast.Name)}
+        self.generic_visit(node)
+
     # ---------------------------------------------------------------- the rest
 
     def visit_Assign(self, node) -> None:
         names = {n.id for target in node.targets for n in ast.walk(target) if isinstance(n, ast.Name)}
+        if (isinstance(node.value, ast.Call) and self.called(node.value).startswith("tempfile.")) or any(
+                isinstance(n, ast.Name) and n.id in self.temporary for n in ast.walk(node.value)):
+            self.temporary |= names
+        self.gives(list(names), self.within(node.value), self.place(node.value) if len(names) == 1 else None)
         if self.pieces(node.value):
             self.tainted |= names
         if self.file_text(node.value):
@@ -291,6 +444,10 @@ class _Python(ast.NodeVisitor):
         full = self.aliases.get(name, "") if isinstance(node.func, ast.Name) else f"{module}.{name}"
         first = node.args[0] if node.args else None
         literal = isinstance(first, ast.Constant) and isinstance(first.value, str)
+        if self.called(node) in DELETE_CALLS:
+            self.deletes(first if first is not None else node)
+        elif name in DELETE_METHODS and isinstance(node.func, ast.Attribute) and not module:
+            self.deletes(node.func.value)
         if full.rsplit(".", 1)[0] in RUN_CALLS and full.rsplit(".", 1)[-1] in RUN_CALLS[full.rsplit(".", 1)[0]]:
             self.start(node)
         elif name in ("__import__", "import_module") and literal:
@@ -348,21 +505,23 @@ class _Python(ast.NodeVisitor):
         return True
 
 
-def python(code: str, where: str) -> list[Act]:
-    """Python code read as its tree (module docstring above): what it does past running, as acts."""
-    reader = _Python(where, set())
+def python(code: str, where: str, cwd: str | None = None) -> list[Act]:
+    """Python code read as its tree (module docstring above): what it does past running, as acts. `where` is its own folder,
+    `cwd` the one it runs in when that is another, "" when that is not known."""
+    reader = _Python(where, set(), cwd)
     if not reader.read(code):
         return [Act("unknown", "unparsed", "its code does not parse, so it cannot be read first")]
     if reader.fed:
         return [Act("hidden", "download_run", reader.fed)]
     acts: list[Act] = []
+    acts += [_deletes(*one) for one in dict.fromkeys(reader.deleted)]
     for command in reader.started:
-        acts += _command(command, where) if command is not None else [
+        acts += _command(command, reader.cwd or (where if WINDOWS else "")) if command is not None else [
             Act("unknown", "started", "its code starts a program it names only as it runs")]
     if reader.hosts:
         acts.append(_act_net(next((h for h in reader.hosts if h != "?"), "?"), "its code reaches the network"))
     elif reader.unproven and not _blocking():
-        acts.append(_act_net("?", f"its code may reach the network: {reader.unproven[0]}"))
+        acts.append(dataclasses.replace(_act_net("?", f"its code may reach the network: {reader.unproven[0]}"), unresolved=True))
     return acts
 
 
@@ -382,23 +541,26 @@ def _blocking() -> bool:
     return blocking()
 
 
-def _command(command: str, cwd: str, most: int = COMMAND_MAX, bash: bool = False) -> list[Act]:
-    """A command code starts, read as one (read.read, or bashread.read for a shell's file), not past DEPTH_MAX; a
-    script's whole text up to `most`."""
+def _command(command: str, cwd: str, most: int = COMMAND_MAX) -> list[Act]:
+    """A command code starts, read as one (read.read, bashread.read off Windows), not past DEPTH_MAX; a script's whole
+    text up to `most`."""
     depth = getattr(_depth, "n", 0)
     if depth >= DEPTH_MAX:
         return [Act("unknown", "started", "its code starts a program too deep to read first")]
     if len(command) > most:
         return words(command)
-    if bash:
-        from mibo.shell.bashread import read  # noqa: PLC0415 cycle
-    else:
+    if WINDOWS:
         from mibo.shell.read import read  # noqa: PLC0415 cycle
+    else:
+        from mibo.shell.bashread import read  # noqa: PLC0415 cycle
     _depth.n = depth + 1
     try:
         reading = read(command, cwd, most=most)
     finally:
         _depth.n = depth
+    if reading.unready:
+        # What runs it was read by the same PowerShell a moment ago.
+        return [Act("unknown", "long", "it takes longer to read than the app waits, so what it runs cannot be read first")]
     return reading.acts + [Act("unknown", "invalid", e) for e in reading.errors][:1]
 
 
@@ -456,11 +618,12 @@ def notebook(text: str) -> str:
     return "\n".join(lines)
 
 
-def file_acts(path: str, python_: bool, runner: str | None = None, cwd: str = "") -> list[Act]:
+def file_acts(path: str, python_: bool, runner: str | None = None, cwd: str | None = None) -> list[Act]:
     """What a file of code shows it does (`python_`: run by Python): read as its language is, a PowerShell script as
     `runner`, the program that runs it, reads it (`script_text`), or as either PowerShell would when that is not
-    known. Off Windows a shell's file is read as bash, in `cwd`, the folder it is run from. A file not there yet shows
-    nothing; the command that writes it is read with it (shell/panel.py)."""
+    known. Off Windows a shell's file is read as bash. `cwd`: the folder it is run from, "" when that is not known, its
+    own when left out. A file not there yet shows nothing; the command that writes it is read with it (shell/panel.py)."""
+    cwd = os.path.dirname(path) if cwd is None else cwd
     if not os.path.isfile(path):
         return []
     ext = os.path.splitext(path)[1].lower()
@@ -468,8 +631,8 @@ def file_acts(path: str, python_: bool, runner: str | None = None, cwd: str = ""
         return [Act("unknown", "long", f"{os.path.basename(path)} is longer than the app reads first, so what it runs "
                                        "cannot be read first")]
     if not WINDOWS and not python_ and (ext in SHELL_FILES or (runner or "").split(" ")[0] in SHELLS):
-        return _command(_text(path), cwd or os.path.dirname(path), READ_MOST, bash=True)
-    if ext in (".ps1", ".psm1") and not python_:
+        return _command(_text(path), cwd, READ_MOST)
+    if WINDOWS and ext in (".ps1", ".psm1") and not python_:
         readings: dict = {}
         for r in ([runner] if runner is not None else ["", "pwsh"]):
             readings.setdefault(script_text(path, r), []).append(r)
@@ -479,29 +642,55 @@ def file_acts(path: str, python_: bool, runner: str | None = None, cwd: str = ""
         # One text both PowerShells read alike still runs its own scripts in either one's way.
         acts: list[Act] = []
         for text, rs in readings.items():
-            acts += [a for a in _script_acts(text, os.path.dirname(path), rs[0] if len(rs) == 1 else None)
+            acts += [a for a in _script_acts(text, cwd or os.path.dirname(path), rs[0] if len(rs) == 1 else None)
                      if a not in acts]
         return acts
     text = _text(path)
     if ext == ".ipynb":
-        return python(notebook(text), os.path.dirname(path))
+        return python(notebook(text), os.path.dirname(path), cwd)
     if python_ or ext in (".py", ".pyw"):
-        return python(text, os.path.dirname(path))
+        return python(text, os.path.dirname(path), cwd)
     if ext in (".bat", ".cmd") and BATCH_DELETES.search(text):
         return [*words(text), Act("delete", "skip_bin", f"runs {os.path.basename(path)}, whose own commands delete "
                                                         "for good, past the Recycle Bin")]
     if os.path.basename(path).lower() == "package.json":
-        try:
-            scripts = json.loads(text).get("scripts") or {}
-        except (ValueError, AttributeError):
-            scripts = {"": text}
-        return words("\n".join(map(str, scripts.values())))
-    return words(text)
+        return _held(words(_package_scripts(text, runner or "")))
+    if os.path.basename(path).lower() in ("makefile", "gnumakefile"):
+        return _held(words(text))
+    return words(text, cwd if ext in SCRIPT_FILES else None)
 
 
-def scripts(acts: list[Act], cwd: str = "") -> list[Act]:
-    """The last pass over a command's reading (read.read, bashread.read): what each file of code it runs shows. `cwd`: the
-    folder a shell's script starts in."""
+def _held(acts: list[Act]) -> list[Act]:
+    """What a project's tool file, read whole by its words, may reach on the network, where its commands are not all run: the
+    system's wall may hold it (panel.Shell._wall_folder)."""
+    return [dataclasses.replace(act, unresolved=True) if act.kind == "network" else act for act in acts]
+
+
+def _package_scripts(text: str, runner: str) -> str:
+    """The scripts of a package.json that `runner` (npm run build) starts, with those that run before and after one and those
+    their own text names; all of them when it names none."""
+    try:
+        scripts = {name: str(script) for name, script in (json.loads(text).get("scripts") or {}).items()}
+    except (ValueError, AttributeError):
+        return text
+    words = runner.split()[1:]
+    started = {word for word in words if word in scripts or {f"pre{word}", f"post{word}"} & set(scripts)}
+    started |= PUBLISH_RUNS & set(scripts) if words == ["publish"] else set()
+    if not started and words != ["publish"]:
+        return "\n".join(scripts.values())
+    todo, found = list(started), {}
+    while todo:
+        name = todo.pop()
+        for one in (f"pre{name}", name, f"post{name}"):
+            if one in scripts and one not in found:
+                found[one] = scripts[one]
+                todo += [other for other in scripts if re.search(rf"(?<![\w:-]){re.escape(other)}(?![\w:-])", scripts[one])]
+    return "\n".join(found.values())
+
+
+def scripts(acts: list[Act]) -> list[Act]:
+    """The last pass over a command's reading (read.read, bashread.read): what each file of code it runs shows, read from the
+    folder it is run from."""
     found: list[Act] = []
     inside = getattr(_depth, "runner", _TOP)
     for act in acts:
@@ -509,7 +698,7 @@ def scripts(acts: list[Act], cwd: str = "") -> list[Act]:
             # Run by path inside a script, it is read by the PowerShell that runs that script.
             named = act.name.lower().startswith(("powershell", "pwsh"))
             shown = file_acts(act.paths[0], act.name.lower().startswith(("python", "py ", "pythonw", "ipython")),
-                              act.name if named or inside is _TOP else inside, cwd)
+                              act.name if named or inside is _TOP else inside, act.cwd)
             if act.name.lower().startswith(("powershell", "pwsh")):
                 # A script given to a PowerShell of its own runs without this app's Remove-Item (run.py BIN): what
                 # it deletes goes past the Recycle Bin.

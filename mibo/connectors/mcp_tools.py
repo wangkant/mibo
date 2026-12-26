@@ -16,7 +16,8 @@ from urllib.parse import urlsplit
 
 from mibo.connectors.mcp_floor import asks_each_time, group_of, hard
 from mibo.safety.rules import Rules, strongest
-from mibo.store.storage import atomic_write_text
+from mibo.store.appfiles import json_to_change, read_json
+from mibo.store.storage import atomic_write_text, read_text_waiting
 from mibo.text.textproc import scrub_third_party_text
 
 CONFIG_FILE = "mcp.json"
@@ -76,21 +77,13 @@ def server_folder(home: Path, name: str) -> Path:
     return Path(home) / "runtime" / "mcp" / name
 
 
-def _read(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
 def _raw_config(home: Path) -> dict:
     """The file as written, for a change that must keep everything else in it."""
     path = config_path(home)
     if not path.exists():
         return {"mcpServers": {}}
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = json.loads(read_text_waiting(path, "utf-8-sig"))
     except (OSError, ValueError):
         raise ToolsError("tools_file_damaged") from None
     if not isinstance(data, dict) or not isinstance(data.setdefault("mcpServers", {}), dict):
@@ -105,9 +98,9 @@ def _save_config(home: Path, config: dict) -> None:
         raise ToolsError("tools_write_failed") from None
 
 
-def load_config(home: Path) -> dict:
+def load_config(home: Path, reader=read_json) -> dict:
     """{"mcpServers": {name: spec}}: the servers that read as one, `disabled` kept; `bad` names the rest."""
-    raw = _read(config_path(home)).get("mcpServers")
+    raw = reader(config_path(home)).get("mcpServers")
     servers, bad = {}, []
     for name, spec in (raw.items() if isinstance(raw, dict) else ()):
         try:
@@ -213,29 +206,114 @@ def _guess_name(spec: dict) -> str:
     return base[:40]
 
 
+# Each part reaches the text's end when it is not closed, so that a long broken paste is read once, not once a quote.
+_JSON_TEXT = r'("(?:\\.|[^"\\])*(?:"|\\?\Z))'
+_JSON_NOTE = re.compile(_JSON_TEXT + r"|//[^\n]*|/\*.*?(?:\*/|\Z)", re.S)
+_JSON_LAST_COMMA = re.compile(_JSON_TEXT + r"|,(?=\s*[}\]])", re.S)
+
+
+def load_json(text: str):
+    """JSON as people's configuration files hold it: with comments and trailing commas (VS Code's JSONC). ValueError
+    when it is not that either."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        bare = _JSON_NOTE.sub(lambda m: m.group(1) or "", text)
+        return json.loads(_JSON_LAST_COMMA.sub(lambda m: m.group(1) or "", bare))
+
+
+# The command another agent adds a server with, as a README prints it: `claude mcp add`, `codex mcp add`,
+# `gemini mcp add`, and Claude Code's add-json.
+_ADDING = re.compile(r"^(?:claude|codex|gemini)(?:\.\w+)?$", re.I)
+# Their options that take a value, by what they give a server; one not here takes a value too, but for _BARE.
+_OPTIONS = {"-e": "env", "--env": "env", "-H": "headers", "--header": "headers", "-t": "type", "--transport": "type",
+            "--url": "url", "--bearer-token-env-var": "token"}
+_BARE = frozenset({"--trust", "--client-secret"})
+
+
+def _shell_words(line: str) -> list[str]:
+    """The words of a line, their quotes taken off wherever they stand (KEY="a b"); a backslash is a path's, not a
+    shell's. ValueError for a quote left open."""
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split, lexer.commenters, lexer.escape = True, "", ""
+    return list(lexer)
+
+
+def _is_address(word: str) -> bool:
+    return bool(re.match(r"^https?://", word))
+
+
+def _from_add(words: list[str]) -> dict:
+    """{name: server} of another agent's add command, `words` what follows "add" or "add-json": its options, the name,
+    then the address, the server's JSON, or the program with its own arguments, which are left as they are."""
+    env, headers, kind, plain = {}, {}, "", []
+    rest = iter(words)
+    for word in rest:
+        if word == "--":
+            plain += rest
+        elif not word.startswith("-") or (len(plain) > 1 and not _is_address(plain[1])):
+            plain.append(word)
+        elif word not in _BARE:
+            flag, given, value = word.partition("=") if word.startswith("--") else (word, "", "")
+            value, what = value if given else next(rest, ""), _OPTIONS.get(flag)
+            if what == "env":
+                key, _, value = value.partition("=")
+                env[key] = value
+            elif what == "headers":
+                key, _, value = value.partition(":")
+                headers[key.strip()] = value.strip()
+            elif what == "token":
+                headers["Authorization"] = "Bearer ${" + value + "}"
+            elif what == "type":
+                kind = value
+            elif what == "url":
+                plain.append(value)
+    if len(plain) < 2:
+        raise ToolsError("tools_bad_snippet")
+    name, target, *args = plain
+    if target.startswith("{"):
+        return {name: load_json(target)}
+    return {name: {"url": target, "headers": headers, "type": kind} if _is_address(target)
+            else {"command": target, "args": args, "env": env}}
+
+
+def _from_line(line: str) -> dict:
+    """A server from one line of a shell: its address, another agent's add command, or the program that starts it with
+    at least one argument ("uvx mcp-server-time"), after any variables set before it; a lone word is not taken."""
+    if _is_address(line):
+        return {"url": line}
+    try:
+        words = _shell_words(line)
+        if _ADDING.match(words[0]) and words[1:2] == ["mcp"] and words[2:3] in (["add"], ["add-json"]):
+            return _from_add(words[3:])
+    except ValueError:
+        raise ToolsError("tools_bad_snippet") from None
+    env = {}
+    while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        key, _, value = words.pop(0).partition("=")
+        env[key] = value
+    if len(words) < 2:
+        raise ToolsError("tools_bad_snippet")
+    return {"command": words[0], "args": words[1:], "env": env}
+
+
 def parse_snippet(text: str, name: str = "") -> dict:
     """{name: spec} from what a README or another app shows: the whole `{"mcpServers": …}` object, VS Code's
     `servers`, a bare `"name": {…}` entry, or one server's object (named `name`, else after its package); or one
-    line that is a server's address or the command that starts it."""
-    text = str(text or "").strip()
+    line of a shell (_from_line), broken with "\\" or not, after its prompt ("$ ") or not."""
+    text = re.sub(r"\\\r?\n", " ", str(text or "")).strip().removeprefix("$ ").lstrip()
     if not text or len(text) > 200_000:
         raise ToolsError("tools_bad_snippet")
     data = None
     for attempt in (text, "{" + text.rstrip(",") + "}"):
         try:
-            data = json.loads(attempt)
+            data = load_json(attempt)
             break
         except ValueError:
             continue
-    if data is None and "\n" not in text and not text.startswith(("{", "[")) and not re.search(r'"\s*:\s*[{\[]', text):
-        try:
-            words = [w[1:-1] if len(w) > 1 and w[0] == w[-1] == '"' else w for w in shlex.split(text, posix=False)]
-        except ValueError:
-            raise ToolsError("tools_bad_snippet") from None
-        # An address, or a program with at least one argument ("uvx mcp-server-time"); a lone word is not taken.
-        if not re.match(r"^https?://", text) and len(words) < 2:
-            raise ToolsError("tools_bad_snippet")
-        data = {"url": text} if re.match(r"^https?://", text) else {"command": words[0], "args": words[1:]}
+    if data is None and "\n" not in text and not text.startswith(("{", "[")) and (
+            _ADDING.match(text.split()[0]) or not re.search(r'"\s*:\s*[{\[]', text)):
+        data = _from_line(text)
     if not isinstance(data, dict):
         raise ToolsError("tools_bad_snippet")
     if isinstance(data.get("mcp"), dict) and isinstance(data["mcp"].get("servers"), dict):
@@ -265,13 +343,26 @@ def secret_key(server: str, kind: str, name: str) -> str:
 
 
 def stash(server: str, spec: dict) -> tuple[dict, dict]:
-    """(the spec as the file keeps it, the values to keep): every env and header value that is not
-    already a reference is kept, and its place holds the reference."""
+    """(the spec as the file keeps it, the values to keep): every env and header value that holds no reference is
+    kept, and its place holds one; "Bearer ${NAME}" stays as it is, for the value of NAME alone to be asked for. So is
+    a name in the command line ("--key ${NAME}"), as one more variable of the server's own, or in the address."""
     kept, values = dict(spec), {}
+
+    def asked(m: re.Match) -> str:
+        if m.group(1).startswith(SECRET_PREFIX) or m.group(2) is not None:
+            return m.group(0)
+        return "${" + secret_key(server, "env", m.group(1)) + "}"
+    if spec.get("command"):
+        line = " ".join([spec["command"], *spec.get("args", []), spec.get("cwd", "")])
+        named = {m.group(1): asked(m) for m in REF_RE.finditer(line) if m.group(0) != asked(m)}
+        if named:
+            spec = {**spec, "env": {**named, **(spec.get("env") or {})}}
+    else:
+        kept["url"] = REF_RE.sub(asked, spec["url"])
     for kind in ("env", "headers"):
         pairs = {}
         for name, value in (spec.get(kind) or {}).items():
-            if REF_RE.fullmatch(value.strip()):
+            if REF_RE.search(value):
                 pairs[name] = value.strip()
                 continue
             key = secret_key(server, kind, name)
@@ -284,13 +375,17 @@ def stash(server: str, spec: dict) -> tuple[dict, dict]:
 
 def expand(spec: dict, secrets: dict) -> tuple[dict, list[str]]:
     """The spec with every `${NAME}` filled from the values the app keeps for its servers (`secrets`, the
-    MIBO_MCP_ names of the credential store), and the names it does not hold. A name of the app's own settings, the
-    model key among them, is never filled."""
+    MIBO_MCP_ names of the credential store), and the names it does not hold. A name in the command line is first the
+    server's own variable ("Bearer ${TOKEN}" beside its env's TOKEN). A name of the app's own settings, the model key
+    among them, is never filled."""
     missing: list[str] = []
+    own: dict = {}
 
     def fill(text: str) -> str:
         def one(m: re.Match) -> str:
             name, default = m.group(1), m.group(2)
+            if name in own:
+                return own[name]
             if name.startswith(SECRET_PREFIX) and secrets.get(name):
                 return secrets[name]
             if default is not None:
@@ -300,23 +395,24 @@ def expand(spec: dict, secrets: dict) -> tuple[dict, list[str]]:
         return REF_RE.sub(one, text)
 
     out = {k: v for k, v in spec.items() if k != "disabled"}
+    for kind in ("env", "headers"):
+        if kind in out:
+            out[kind] = {k: fill(v) for k, v in out[kind].items()}
+    own.update(out.get("env") or {})
     for key in ("command", "url", "cwd"):
         if key in out:
             out[key] = fill(out[key])
     if "args" in out:
         out["args"] = [fill(a) for a in out["args"]]
-    for kind in ("env", "headers"):
-        if kind in out:
-            out[kind] = {k: fill(v) for k, v in out[kind].items()}
     return out, sorted(set(missing))
 
 
 def secret_names(spec: dict) -> list[dict]:
-    """What Settings shows of a server's values: the names, whether each is a reference, and its text; a secret
-    part of an address is one more, named by its reference."""
-    rows = [{"kind": kind, "name": name, "ref": bool(REF_RE.fullmatch(value.strip())), "text": value}
+    """What Settings shows of a server's values: the names, and each one's text for the app alone; a secret part of an
+    address is one more, named by its reference."""
+    rows = [{"kind": kind, "name": name, "text": value}
             for kind in ("env", "headers") for name, value in (spec.get(kind) or {}).items()]
-    rows += [{"kind": "url", "name": found.group(1), "ref": True, "text": found.group(0)}
+    rows += [{"kind": "url", "name": found.group(1), "text": found.group(0)}
              for found in REF_RE.finditer(spec.get("url") or "") if found.group(1).startswith(SECRET_PREFIX)]
     return rows
 
@@ -362,14 +458,18 @@ def set_value(home: Path, server: str, kind: str, name: str, value: str, write_e
     if not (ENV_NAME_RE if kind == "env" else HEADER_NAME_RE).fullmatch(name):
         raise ToolsError("tools_bad_snippet")
     value = _text(value, MAX_VALUE_CHARS)
-    current = str((entry.get(kind) or {}).get(name) or "")
-    found = REF_RE.fullmatch(current.strip())
-    key = found.group(1) if found and found.group(1).startswith(SECRET_PREFIX) else secret_key(server, kind, name)
-    if found and not found.group(1).startswith(SECRET_PREFIX):
-        # A reference to a name of the person's own (${GITHUB_TOKEN}): the value is kept under that name's own key.
-        key = SECRET_PREFIX + re.sub(r"[^A-Z0-9]", "_", found.group(1).upper())
+    current = str((entry.get(kind) or {}).get(name) or "").strip()
+    found = list(REF_RE.finditer(current))
+    key, before, after = secret_key(server, kind, name), "", ""
+    if len(found) == 1:
+        # A reference to a name of the person's own (${GITHUB_TOKEN}): the value is kept under that name's own key. What
+        # stands around it ("Bearer ${GITHUB_TOKEN}") stays, typed again or not. Of a value with several, the one field
+        # Settings shows is the whole.
+        named, before, after = found[0].group(1), current[:found[0].start()], current[found[0].end():]
+        key = named if named.startswith(SECRET_PREFIX) else SECRET_PREFIX + re.sub(r"[^A-Z0-9]", "_", named.upper())
+        value = value.strip().removeprefix(before)
     write_env({key: value})
-    entry[kind] = {**(entry.get(kind) or {}), name: "${" + key + "}"}
+    entry[kind] = {**(entry.get(kind) or {}), name: before + "${" + key + "}" + after}
     _save_config(home, raw)
 
 
@@ -395,9 +495,7 @@ def remove_server(home: Path, server: str) -> list[str]:
     keys = []
     for kind in ("env", "headers"):
         for value in ((entry.get(kind) or {}) if isinstance(entry, dict) else {}).values():
-            found = REF_RE.fullmatch(str(value).strip())
-            if found and found.group(1).startswith(SECRET_PREFIX):
-                keys.append(found.group(1))
+            keys += [m.group(1) for m in REF_RE.finditer(str(value)) if m.group(1).startswith(SECRET_PREFIX)]
     keys += [m.group(1) for m in REF_RE.finditer(str(entry.get("url") or "") if isinstance(entry, dict) else "")
              if m.group(1).startswith(SECRET_PREFIX)]
     return keys
@@ -536,8 +634,8 @@ class Grants:
         self.lock = threading.Lock()
         self.table = Rules(desktop_dir(home))
 
-    def read(self) -> dict:
-        data = _read(self.path)
+    def read(self, reader=read_json) -> dict:
+        data = reader(self.path)
         for key in ("start", "bound"):
             if not isinstance(data.get(key), dict):
                 data[key] = {}
@@ -545,9 +643,8 @@ class Grants:
 
     def _change(self, change) -> None:
         with self.lock:
-            data = self.read()
+            data = self.read(json_to_change)
             change(data)
-            self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.path, json.dumps(data, ensure_ascii=False, indent=1))
 
     def _rows(self, server: str) -> list[dict]:

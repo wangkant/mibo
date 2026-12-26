@@ -1,7 +1,6 @@
 """The mainstream platforms the app knows (video, live, social, communities, reading and listening; not mail, shopping,
 banks or search), each named by its registrable host as seeds.json and signin_sites.json key it. `reach` is "open"
-when a visitor can read its lists and "signin" when only a signed-in person can; a chosen "signin" platform's feed is
-read only after the person signed in and agreed on the page's notice.
+when a visitor can read its lists and "signin" when only a signed-in person can.
 """
 from __future__ import annotations
 

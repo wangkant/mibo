@@ -1,5 +1,5 @@
-"""What a name the person said opens: an open tab, a path, a program or shortcut, a known site, or a web address, in
-that order. The fuzzy score only ranks: when the top two are close or none is strong, the model picks."""
+"""What a name the person said opens: a path, a program or shortcut, a known site, or a web address, in that order. The
+fuzzy score only ranks: when the top two are close or none is strong, the model picks."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from mibo.home import PACKAGE_DIR
-from mibo.shell import grants
+from mibo.shell import files, grants, read
 from mibo.shell.paths import names_share, opened
 from mibo.system.spelling import one_path
 from mibo.text import i18n
@@ -20,7 +20,6 @@ from mibo.web import signin
 
 CANDIDATES = 8
 AS = ("program", "file", "page")
-NEAR = ("desktop", "downloads", "documents", "pictures", "music", "videos")
 # What reads as a site: localhost, an IP, or dotted names ending in letters, a port and a path after it.
 _SITE = re.compile(r"(localhost|(\d{1,3}\.){3}\d{1,3}|([^\W_]([\w-]*[^\W_])?\.)+([^\W\d_]{2,63}|xn--[a-z0-9-]+))"
                    r"(:\d{1,5})?(/\S*)?", re.IGNORECASE)
@@ -29,7 +28,7 @@ PLACES = PACKAGE_DIR / "web" / "places.json"
 
 @dataclass
 class Resolved:
-    """kind: tab (target a tab id), window (a window handle), program (a name Start or the Desktop lists, or the
+    """kind: window (a window handle), program (a name Start or the Desktop lists, or the
     path of a shortcut in the person's own folders), page (a web address), file or folder (a path), several
     (candidates to pick from) or none."""
     kind: str
@@ -96,35 +95,31 @@ def _in_folder(name: str, folder: str) -> list[str]:
     return [p for s, p in ranked if s >= FOUND and s > ranked[0][0] - CLOSE]
 
 
-def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
-         program: Callable[[str], Program] = lambda name: Program(), folders: dict | None = None) -> Resolved:
-    """The place `name` means. `tabs` are the app browser's open tabs ({"id", "title", "url"}), `program` finds a
-    program or shortcut by name (desk/names.find on Windows), `folders` maps the profile folders' keys to paths."""
+def pick(name: str, near: str = "", as_: str = "", *, program: Callable[[str], Program] = lambda name: Program(), folders: dict | None = None,
+         listed: Callable[[str], bool] = lambda folder: True) -> Resolved:
+    """The place `name` means. `program` finds a
+    program or shortcut by name (desk/names.find on Windows), `folders` maps the profile folders' keys to paths, `listed` says
+    whether the names in a folder may be told with no question."""
     name = " ".join(str(name or "").split())
     folders = folders or {}
     if not name:
         return Resolved("none")
     if as_ in ("", "page") and "://" in name and (url := address(name)):
-        # A web address in full: the tab showing it, else the page; never a program's name.
-        tab = next((t for t in tabs if t.get("url") == url), None)
-        return (Resolved("tab", tab["id"], tab.get("title") or "") if tab
-                else Resolved("page", url, urlsplit(name).hostname or ""))
-    if as_ in ("", "page"):
-        ranked = sorted(((max(score(name, t.get("title") or ""), score(name, urlsplit(t.get("url") or "").hostname
-                                                                        or "")), t) for t in tabs),
-                        key=lambda row: -row[0])
-        if ranked and ranked[0][0] >= 0.75:
-            return Resolved("tab", ranked[0][1]["id"], ranked[0][1].get("title") or "")
+        # A web address in full: the page, never a program's name.
+        return Resolved("page", url, urlsplit(name).hostname or "")
     # A path: in full, or in the folder they named.
     base = folders.get(near, near if os.path.isabs(near) else "")
     found: list[str] = []
     mine = folders.values()
+    unlooked = False
     if os.path.isabs(opened(name)) or names_share(name):
         whole = opened(name)
         # A share is not looked at here: the file tools' gate asks first (shell/filejob.away).
         found = [whole] if names_share(whole, mine) or os.path.exists(whole) else []
     elif base and as_ != "page":
-        found = [os.path.join(base, name)] if names_share(base, mine) else _in_folder(name, base)
+        # Nor what a folder of theirs that is asked about, or closed, holds.
+        unlooked = names_share(base, mine) or not listed(base)
+        found = [os.path.join(base, name)] if unlooked else _in_folder(name, base)
     if len(found) > 1:
         return Resolved("several", candidates=[os.path.basename(p) for p in found][:CANDIDATES])
     if found:
@@ -138,7 +133,7 @@ def pick(name: str, near: str = "", as_: str = "", *, tabs: list[dict] = (),
             # A shortcut or a program elsewhere: only what Start and the Desktop list opens, by its name.
             name = stem
         else:
-            folder = not names_share(path, mine) and os.path.isdir(path)
+            folder = not unlooked and not names_share(path, mine) and os.path.isdir(path)
             return Resolved("folder" if folder else "file", path, os.path.basename(path))
     if as_ in ("", "program"):
         got = program(name)
@@ -173,6 +168,9 @@ def program(name: str) -> Program:
     return Program(found.hwnd, found.app.name if found.app else "", found.names, found.several)
 
 
-def find(name: str, near: str = "", as_: str = "", tabs: list[dict] = ()) -> Resolved:
-    """`pick` on this computer."""
-    return pick(name, near, as_, tabs=tabs, program=program, folders=profile_folders())
+def find(home, name: str, near: str = "", as_: str = "") -> Resolved:
+    """`pick` on this computer, for the Mibo whose home is `home`."""
+    def listed(folder: str) -> bool:
+        acts = files.acts({"op": "list", "path": folder, "recursive": False}, folder)
+        return read.judge(read.Reading("", folder, acts, []), grants.Grants(home / "runtime" / "desktop", home)).action == "run"
+    return pick(name, near, as_, program=program, folders=profile_folders(), listed=listed)

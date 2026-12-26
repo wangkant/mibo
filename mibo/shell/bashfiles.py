@@ -5,11 +5,11 @@ from __future__ import annotations
 import os
 import posixpath
 import re
-import tarfile
 
 from mibo.shell.bashtables import NOT_FILES, READS, SEARCHERS
 from mibo.shell.bashwords import Word, _bundles, _texts
-from mibo.shell.paths import _some, _unzip_overwrites
+from mibo.shell.paths import _some, unpacked_over
+from mibo.shell.programs import tar_options
 from mibo.shell.pstables import VERBED
 
 
@@ -211,7 +211,7 @@ class Files:
                 continue
             self.touch(act.kind, act.what, act.why.replace("places computed as it runs", _some(places)),
                        list(places), write=act.write, recurse=True, wild=True,
-                       unresolved=unresolved or act.kind != "read", globs=list(places))
+                       unresolved=unresolved or act.kind != "read", within=list(places), globs=list(places))
 
     def xargs(self, words: list[Word | None]) -> None:
         rest, marker = list(words), None
@@ -238,6 +238,7 @@ class Files:
             self.add("hidden", "hidden", "xargs runs a command whose name is computed")
             return
         # Its arguments come from its input: any value at all.
+        self.leads = None
         args = [None if w is None or (marker and marker in w.text) else w for w in rest[1:]]
         self.run(rest[0].text, args + ([] if marker else [None]), [], {"kind": "pipe", "text": None})
 
@@ -395,7 +396,7 @@ class Files:
         self.write_to(positional[0].text, "zip writes", what="zip")
 
     def unzip(self, words: list[Word], texts: list[str]) -> None:
-        flags, positional = self.args(words, "dx")
+        flags, positional = self.args(words, "dxOIP")
         if any(_bundles(f, "lvtZp") for f in flags):
             self.reads("cat", positional[:1])
             return
@@ -409,7 +410,7 @@ class Files:
         if refused:
             self.add(refused, refused, f"unzips {archive} into {dest}, which is protected", paths=[dest])
             return
-        replaces = os.path.exists(archive) and _unzip_overwrites(archive, dest)
+        replaces = os.path.isfile(archive) and unpacked_over(archive, dest)
         self.add("overwrite" if replaces else "change", "unzip", f"unzips {archive} to {dest}", paths=[archive],
                  dest=dest)
 
@@ -425,22 +426,22 @@ class Files:
 
     def tar(self, texts: list[str]) -> None:
         """tar: what it packs (read whole) and writes, what it unpacks where, or the archive it lists."""
-        options = _tar_options(texts)
+        options = tar_options(texts)
         if options is None:
             self.add("hidden", "hidden", "tar runs a program it is given")
             return
-        mode, archive, dest, sources = options
+        mode, archive, dest, sources, strip = options
         if set(mode) & set("cru"):
-            places, globs, wild, unresolved = self.places([Word(s) for s in sources])
+            places, globs, wild, unresolved = self.places([Word(posixpath.join(dest or "", s)) for s in sources])
             if self.protected_among(places, False, True, "archives"):
                 return
             if places:
                 self.add("read", "read", f"reads {_some(places)}", paths=places, recurse=True, wild=wild,
                          globs=globs or places, unresolved=unresolved)
-            self.write_to(archive, "tar writes", what="zip")
+            self.write_to(archive or None, "tar writes", what="zip")
         elif "x" in mode:
             place = self.resolve(archive) if archive else None
-            target = self.resolve(dest) if dest else self.cwd
+            target = self.cwd if dest == "" else self.resolve(dest) if dest else None
             if place is None or target is None:
                 self.add("unknown", "unzip", "unpacks an archive in a place known only as it runs", unresolved=True,
                          write=True)
@@ -449,54 +450,7 @@ class Files:
             if refused:
                 self.add(refused, refused, f"unpacks {place} into {target}, which is protected", paths=[target])
                 return
-            self.add("overwrite" if _tar_overwrites(place, target) else "change", "unzip",
-                     f"unpacks {place} to {target}", paths=[place], dest=target)
+            self.add("overwrite" if unpacked_over(place, target, strip) else "change", "unzip",
+                     f"unpacks {place} to {target}", paths=[place], dest=target, strip=strip)
         else:
             self.reads("cat", [Word(archive)] if archive else [])
-
-
-def _tar_options(texts: list[str]) -> tuple[str, str | None, str | None, list[str]] | None:
-    """(the mode letters among c x t r u, the archive, the folder -C names, the files named) of tar's words; None
-    when an option runs a program."""
-    if texts and re.fullmatch(r"[A-Za-z]+", texts[0]):
-        texts = ["-" + texts[0], *texts[1:]]
-    mode, archive, dest, sources, n = "", None, None, [], 0
-    longs = {"--create": "c", "--extract": "x", "--get": "x", "--list": "t", "--append": "r", "--update": "u",
-             "--delete": "x"}
-    while n < len(texts):
-        t = texts[n]
-        if t.startswith(("--to-command", "--use-compress-program", "--checkpoint-action", "--info-script",
-                         "--new-volume-script", "-I", "--rsh-command", "--rmt-command", "-F")):
-            return None
-        if t in longs:
-            mode += longs[t]
-        elif t.startswith("--file="):
-            archive = t.split("=", 1)[1]
-        elif t in ("-C", "--directory") and n + 1 < len(texts):
-            dest = texts[n + 1]
-            n += 1
-        elif t in ("-f", "--file") and n + 1 < len(texts):
-            archive = texts[n + 1]
-            n += 1
-        elif t.startswith("--directory="):
-            dest = t.split("=", 1)[1]
-        elif re.fullmatch(r"-[A-Za-z]+", t):
-            mode += "".join(c for c in t[1:] if c in "cxtru")
-            if "f" in t[1:] and n + 1 < len(texts):
-                archive = texts[n + 1]
-                n += 1
-        elif not t.startswith("-"):
-            sources.append(t)
-        n += 1
-    return mode, archive, dest, sources
-
-
-def _tar_overwrites(archive: str, dest: str) -> bool:
-    """Unpacking would replace a file already in `dest`, or put one outside it."""
-    try:
-        with tarfile.open(archive, "r:*") as t:
-            names = t.getnames()
-    except (OSError, tarfile.TarError):
-        return True
-    return any(n.startswith("/") or ".." in n.split("/") or os.path.isfile(posixpath.join(dest, n)) for n in names)
-

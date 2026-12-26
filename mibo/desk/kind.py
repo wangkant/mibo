@@ -6,6 +6,7 @@ The model sees only the file's path and version resource, so nothing else can st
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -17,6 +18,7 @@ from mibo.model.answer import one_object
 from mibo.safety.acting import SENSITIVE
 from mibo.safety.review import ASK_MODEL, TIMEOUT_S
 from mibo.safety.rules import DESK
+from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("mibo.desk.kind")
@@ -191,10 +193,10 @@ class Kinds:
             return kept["kind"]
         kind = asyncio.run(self._asked(exe, start))
         if kind:
-            with self.lock:
-                data = self._file()
+            # Held by another program, the file keeps what it holds: the kind is read again next time.
+            with self.lock, contextlib.suppress(PermissionError):
+                data = json_to_change(self.path)
                 data["kinds"] = {**self._kept(data), key: {"stamp": stamp, "kind": kind}}
-                self.path.parent.mkdir(parents=True, exist_ok=True)
                 atomic_write_text(self.path, json.dumps(data, ensure_ascii=False, indent=1))
         return kind
 
@@ -218,14 +220,6 @@ class Kinds:
         logger.warning("what kind of program %s is could not be read", os.path.basename(exe))
         return ""
 
-    def _file(self) -> dict:
-        """desk.json as it is, {} when missing or damaged; an earlier version's grants in it stay for safety/rules.py."""
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
-
     def _kept(self, data: dict | None = None) -> dict:
-        kinds = (self._file() if data is None else data).get("kinds")
+        kinds = (read_json(self.path) if data is None else data).get("kinds")
         return kinds if isinstance(kinds, dict) else {}

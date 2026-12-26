@@ -2,17 +2,21 @@
 Windows keeps at most 1280 characters an entry, so a longer value is kept in parts. Only where there is no store at
 all (NoKeyringError) do they go to credentials.json in the home; a store that refuses (locked, prompt dismissed)
 still raises and nothing goes to the file. A value read stays in memory until the app closes: macOS may ask the person
-at every read."""
+at every read. The entries follow a home whose folder was moved (`follow`)."""
 from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import threading
+from collections.abc import Iterable
 from pathlib import Path
 
 import keyring
-from keyring.errors import NoKeyringError
+from keyring.errors import KeyringError, NoKeyringError
 
+from mibo.home import looks_like_home
+from mibo.store.appfiles import json_to_change
 from mibo.store.storage import atomic_write_text
 
 #: Characters per entry, inside Windows' limit.
@@ -21,14 +25,53 @@ PART = 1200
 _PARTS = "\x01"
 #: The home's file of values on a system with no credential store.
 FILE = "credentials.json"
+#: Where the home names the folder its entries are kept under, with a mark the store holds too: only the home they were
+#: made for has both, so a folder from elsewhere cannot name another home and be given its keys.
+PLACE = "runtime/desktop/place.json"
+MARK = "MIBO_HOME_MARK"
 # {(service, name): value} as this process last read it, by one thread at a time so that the person is asked once.
 _known: dict[tuple[str, str], str] = {}
 _reading = threading.RLock()
 
 
 def service(home) -> str:
-    path = str(Path(home).resolve()).lower()
-    return "Mibo/" + hashlib.sha256(path.encode("utf-8")).hexdigest()[:12]
+    return _service_of(str(Path(home).resolve()))
+
+
+def _service_of(path: str) -> str:
+    return "Mibo/" + hashlib.sha256(path.lower().encode("utf-8")).hexdigest()[:12]
+
+
+def follow(home, names: Iterable[str], alone: Iterable[str] = ()) -> None:
+    """The entries `names` of a home that stood in another folder at its last start, brought to where it stands now;
+    they stay under the old folder too while a home is still there, as after a copy, which gets none of those `alone`."""
+    try:
+        now, kept = Path(home).resolve(), json_to_change(Path(home) / PLACE)
+    except PermissionError:
+        return  # held by another program: brought at the next start
+    before, mark = str(kept.get("home") or ""), str(kept.get("mark") or "")
+    was = _service_of(before)
+    # The same folder, or it renamed in its capitals alone, which leaves the entries where they are.
+    if was == service(home):
+        return
+    try:
+        if mark and _stored(was, MARK) == mark:
+            moved = not looks_like_home(Path(before)) or Path(before).resolve() == now
+            held = {name: value for name in (*names, *(alone if moved else ())) if (value := _stored(was, name))}
+            put_many(home, held)
+            if moved:
+                for name in (*held, MARK):
+                    _remove(was, name)
+        else:
+            mark = _stored(service(home), MARK) or secrets.token_hex(16)
+        _keep(service(home), MARK, mark)
+    except KeyringError as error:
+        # With no store they are in the home's own file, which moved with it. One that refuses stops the start only of a
+        # home that has entries to bring.
+        if kept and not isinstance(error, NoKeyringError):
+            raise
+        return
+    atomic_write_text(Path(home) / PLACE, json.dumps({"home": str(now), "mark": mark}))
 
 
 def kept_in(home) -> str:
@@ -93,12 +136,10 @@ def forget() -> None:
 
 def _keep(where: str, name: str, value: str) -> None:
     parts = [value[i:i + PART] for i in range(0, len(value), PART)]
-    if len(parts) == 1:
-        keyring.set_password(where, name, value)
-        return
-    keyring.set_password(where, name, f"{_PARTS}{len(parts)}{_PARTS}{parts[0]}")
+    # The first, which counts them, last: cut short, the value reads as gone and can be written again.
     for i, part in enumerate(parts[1:], 1):
         keyring.set_password(where, f"{name}#{i}", part)
+    keyring.set_password(where, name, value if len(parts) == 1 else f"{_PARTS}{len(parts)}{_PARTS}{parts[0]}")
 
 
 def put_many(home, values: dict) -> None:

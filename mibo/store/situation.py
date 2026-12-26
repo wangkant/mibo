@@ -14,7 +14,6 @@ import re
 import subprocess
 import sys
 import time
-import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
@@ -24,8 +23,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from mibo.consoles import POWERSHELL
 from mibo.home import PACKAGE_DIR
-from mibo.store import db
+from mibo.store import db, proxies
 from mibo.store.library import Library
 
 ORIGINS = ("default", "os", "observed", "user")
@@ -225,7 +225,9 @@ def _observe(state: dict, name: str, origin: str, found, now: float) -> None:
 # ---------------------------------------------------------------- hosts and gates --
 
 def host_of(address: str) -> str:
-    """The lower-cased host of an address, with or without its scheme; "" for none."""
+    """The lower-cased host of an address, with or without its scheme, of a document a site made itself (blob:) that site's; ""
+    for none."""
+    address = address.removeprefix("blob:")
     try:
         return (urlsplit(address if _SCHEMED.match(address) else "//" + address).hostname or "").lower()
     except ValueError:
@@ -234,8 +236,8 @@ def host_of(address: str) -> str:
 
 def site_of(address: str) -> str:
     """The platform a host or address belongs to: "www.youtube.com" and "youtu.be" are both "youtube.com". An IPv6
-    address, bracketed or bare, is its own host."""
-    address = str(address or "").strip().lower()
+    address, bracketed or bare, is its own host, and a document a site made itself (blob:) is that site's."""
+    address = str(address or "").strip().lower().removeprefix("blob:")
     head = address.split("/")[0]
     host = (urlsplit(address).hostname or "") if "://" in address else head[1:].split("]")[0] if head.startswith(
         "[") else head if head.count(":") > 1 else head.split(":")[0]
@@ -343,7 +345,7 @@ def recording_transport(runtime: Path, proxy: str | None = None) -> httpx.AsyncH
 def client_options(runtime: Path, lang: str = "") -> dict:
     """An httpx client's transport and mounts that record, and still go through the system's proxy as
     httpx itself would (a transport passed in otherwise turns that off); and the person's Accept-Language."""
-    found = urllib.request.getproxies()
+    found = proxies.found()
     mounts = {f"{scheme}://": recording_transport(runtime, url if "://" in url else "http://" + url)
               for scheme in ("http", "https", "all") if (url := found.get(scheme))}
     return {"transport": recording_transport(runtime), "mounts": mounts,
@@ -433,12 +435,18 @@ def _defaults(key: str) -> str:
 
 
 @functools.cache
+def apple_languages() -> list[str]:
+    """macOS's languages as its settings order them ("zh-Hans-CN", "en-CN"), read once per run."""
+    return re.findall(r'"?([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"?', _defaults("AppleLanguages"))
+
+
+@functools.cache
 def os_languages() -> frozenset[str]:
     """The languages the system's own settings name, read once per run."""
     if sys.platform == "win32":
         codes = _windows_languages()
     elif sys.platform == "darwin":
-        codes = re.findall(r'"?([A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*)"?', _defaults("AppleLanguages"))
+        codes = apple_languages()
     else:
         codes = [locale.getlocale()[0] or ""]
     return frozenset(primary(c) for c in codes if primary(c) not in ("", "c", "posix"))
@@ -480,7 +488,7 @@ def _metered() -> bool | None:
               "ContentType=WindowsRuntime];$p=[Windows.Networking.Connectivity.NetworkInformation]::"
               "GetInternetConnectionProfile();if($p){$p.GetConnectionCost().NetworkCostType}")
     try:
-        answer = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+        answer = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", script],
                                 capture_output=True, text=True, timeout=15).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -594,7 +602,7 @@ def unreadable(runtime: Path) -> set[str]:
 
 
 def supplier(runtime: Path) -> Callable[[Any], float]:
-    """`supply` for many sources at once: the table and the profile read once."""
+    """The log-weight the person's situation adds to a source in the draw, the table and the profile read once."""
     from mibo.feed import profile  # noqa: PLC0415 up
     region, home = value(runtime, "region"), value(runtime, "home")
     lean = profile.load(runtime)["source_lean"]
@@ -612,11 +620,6 @@ def supplier(runtime: Path) -> Callable[[Any], float]:
     return supply_of
 
 
-def supply(runtime: Path, source) -> float:
-    """The log-weight the person's situation adds to a source in the draw."""
-    return supplier(runtime)(source)
-
-
 def priors(runtime: Path) -> dict[str, tuple[float, float]]:
     """(m0, q0) the situation puts on taste-model features."""
     return {"unread_lang": UNREAD_LANG}
@@ -625,12 +628,6 @@ def priors(runtime: Path) -> dict[str, tuple[float, float]]:
 def _hour(now: float) -> str:
     hour = datetime.fromtimestamp(now).hour
     return "night" if hour < 6 else "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
-
-
-def context(runtime: Path, now: float) -> list[str]:
-    """Coarse buckets for now: hour of day, weekday or weekend, and a metered connection."""
-    day = "weekend" if datetime.fromtimestamp(now).weekday() >= 5 else "weekday"
-    return [f"hour:{_hour(now)}", f"day:{day}"] + (["metered"] if value(runtime, "metered") else [])
 
 
 def _season(month: int, region: str) -> str:

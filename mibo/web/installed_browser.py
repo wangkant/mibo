@@ -16,6 +16,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from mibo.consoles import POWERSHELL
+
 logger = logging.getLogger("mibo.installed_browser")
 
 #: Set to a browser's path to use that one.
@@ -98,7 +100,7 @@ def end_profile(profile: Path, process: subprocess.Popen | None = None) -> None:
                   "$_.CommandLine.Contains($env:MIBO_PROFILE) -and $_.ProcessId -ne $PID } | "
                   "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
         try:
-            subprocess.run(["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            subprocess.run([POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
                            env={**os.environ, "MIBO_PROFILE": str(profile)},
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
@@ -115,8 +117,10 @@ def end_profile(profile: Path, process: subprocess.Popen | None = None) -> None:
 class Browser:
     """One browser process on one profile, and the connection to it."""
 
-    def __init__(self, profile: Path, *, executable: Path | None = None, headless: bool | None = None):
+    def __init__(self, profile: Path, *, executable: Path | None = None, headless: bool | None = None,
+                 more: Sequence[str] = ()):
         self.profile = profile
+        self.more = more
         self.executable = executable
         self.headless = headless_wanted() if headless is None else headless
         self._driver: Any = None
@@ -145,7 +149,7 @@ class Browser:
                      "--disable-background-timer-throttling",
                      # Under a Windows compatibility layer Edge starts itself again and ends, and the pipe with it.
                      "--edge-skip-compat-layer-relaunch"]
-        arguments.append("--headless=new" if self.headless else "--start-minimized")
+        arguments += ["--headless=new" if self.headless else "--start-minimized", *self.more]
         try:
             starting = asyncio.ensure_future(async_playwright().start())
             try:

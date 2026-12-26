@@ -46,11 +46,12 @@ SKILLS = "skills"
 
 # Token rights and classes.
 TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TOKEN_ADJUST_DEFAULT = 0x0001, 0x0002, 0x0008, 0x0080
-TOKEN_USER_CLASS, TOKEN_GROUPS_CLASS, TOKEN_RESTRICTED_SIDS_CLASS, TOKEN_INTEGRITY_CLASS = 1, 2, 11, 25
+TOKEN_USER_CLASS, TOKEN_GROUPS_CLASS, TOKEN_DEFAULT_LIST_CLASS = 1, 2, 6
+TOKEN_RESTRICTED_SIDS_CLASS, TOKEN_INTEGRITY_CLASS = 11, 25
 DISABLE_MAX_PRIVILEGE = 0x1
 SE_GROUP_ENABLED, SE_GROUP_USE_FOR_DENY_ONLY, SE_GROUP_INTEGRITY = 0x4, 0x10, 0x20
 # Job object classes and limits.
-JOB_ACCOUNTING, JOB_BASIC_UI_RESTRICTIONS, JOB_EXTENDED_LIMITS = 1, 4, 9
+JOB_ACCOUNTING, JOB_BASIC_UI_RESTRICTIONS, JOB_IO_ACCOUNTING, JOB_EXTENDED_LIMITS = 1, 4, 8, 9
 PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION = 0x1, 0x1000
 JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x400, 0x2000
 UILIMIT_HANDLES, UILIMIT_READCLIPBOARD, UILIMIT_WRITECLIPBOARD = 0x1, 0x2, 0x4
@@ -77,6 +78,8 @@ CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT = 0x4
 CREATE_NO_WINDOW = 0x08000000
 STARTF_USESTDHANDLES = 0x100
 PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x20002
+# ProcThreadAttributeValue(35, input) (microsoft/mxc, secenv.rs; not in the SDK's headers): winwall.py's environment.
+PROC_THREAD_ATTRIBUTE_SECURITY_ENVIRONMENT = 0x20023
 WAIT_OBJECT_0, INFINITE = 0, 0xFFFFFFFF
 # Access control.
 SE_FILE_OBJECT = 1
@@ -86,6 +89,7 @@ GRANT_ACCESS, DENY_ACCESS = 1, 3
 SUB_CONTAINERS_AND_OBJECTS_INHERIT = 0x3
 TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN = 0, 0
 FILE_ALL_ACCESS, FILE_READ_EXECUTE = 0x1F01FF, 0x1200A9
+GENERIC_ALL = 0x10000000
 # Read, write, run and delete: every file right but changing who may (FILE_GENERIC_READ, _WRITE, _EXECUTE and DELETE).
 FILE_MODIFY = 0x1301BF
 SDDL_REVISION_1 = 1
@@ -285,6 +289,11 @@ def _token(tier: str, online: bool = False, server: bool = False):
         token = ctypes.c_void_p()
         _ok(adv.CreateRestrictedToken(own, DISABLE_MAX_PRIVILEGE, len(deny), deny, 0, None, len(restrict), restrict,
                                       ctypes.byref(token)), "CreateRestrictedToken")
+        try:
+            _open_to_person(token, restricting[0])
+        except Unconfined:
+            k32.CloseHandle(token)
+            raise
     finally:
         k32.CloseHandle(own)
     if tier not in LOW_TIERS:
@@ -299,6 +308,21 @@ def _token(tier: str, online: bool = False, server: bool = False):
         k32.CloseHandle(token)
         raise
     return token
+
+
+def _open_to_person(token, person) -> None:
+    """Names the person's SID in the access list of what programs under `token` make, as Chromium's sandbox does
+    (AddUserSidToDefaultDacl). A program with administrator rights has a list that names Administrators in their place,
+    whom this token counts for nothing: a command could not open itself and ended as it started (0xC0000142)."""
+    k32, adv = _api()
+    now, merged = _token_info(token, TOKEN_DEFAULT_LIST_CLASS), ctypes.c_void_p()
+    access = EXPLICIT_ACCESS_W(GENERIC_ALL, GRANT_ACCESS, 0, TRUSTEE_W(None, 0, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, person))
+    _done(adv.SetEntriesInAclW(1, ctypes.byref(access), ctypes.c_void_p.from_buffer(now), ctypes.byref(merged)), "SetEntriesInAcl")
+    try:
+        _ok(adv.SetTokenInformation(token, TOKEN_DEFAULT_LIST_CLASS, ctypes.byref(merged), ctypes.sizeof(merged)),
+            "SetTokenInformation")
+    finally:
+        k32.LocalFree(merged)
 
 
 def _own_sid() -> str:
@@ -322,26 +346,30 @@ def desktop() -> str:
     """The app's own desktop ("<window station>\\<desktop>") for DESKTOP_TIERS but an online change, made once and never
     switched to, so nothing on it is seen or gets input. Unconfined when it cannot be made: the command is not run."""
     with _DESKTOP_LOCK:
-        if _DESKTOP:
-            return _DESKTOP[0]
-        k32, adv = _api()
-        u32 = _user32()
-        station = ctypes.create_unicode_buffer(256)
-        _ok(u32.GetUserObjectInformationW(u32.GetProcessWindowStation(), UOI_NAME, station, ctypes.sizeof(station),
-                                          None), "GetUserObjectInformation")
-        descriptor = ctypes.c_void_p()
-        _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            f"D:P(A;;{DESKTOP_COMMAND:#x};;;{_own_sid()})(A;;RC;;;OW)(A;;GA;;;SY)S:(ML;;NW;;;LW)", SDDL_REVISION_1,
-            ctypes.byref(descriptor), None), "ConvertStringSecurityDescriptorToSecurityDescriptor")
-        try:
-            attributes = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), descriptor, False)
-            # CreateDesktopW must be asked for DESKTOP_CREATEWINDOW, which it uses itself.
-            handle = _ok(u32.CreateDesktopW(DESKTOP_NAME, None, None, 0, DESKTOP_CREATEWINDOW,
-                                            ctypes.byref(attributes)), "CreateDesktop")
-        finally:
-            k32.LocalFree(descriptor)
-        _DESKTOP[:] = [f"{station.value}\\{DESKTOP_NAME}", handle]
+        if not _DESKTOP:
+            _DESKTOP[:] = make_desktop(DESKTOP_NAME)
         return _DESKTOP[0]
+
+
+def make_desktop(name: str, entries: str = "") -> tuple[str, int]:
+    """A desktop as `desktop` gives, by `name`, with more `entries` in its access list: (its full name, its handle)."""
+    k32, adv = _api()
+    u32 = _user32()
+    station = ctypes.create_unicode_buffer(256)
+    _ok(u32.GetUserObjectInformationW(u32.GetProcessWindowStation(), UOI_NAME, station, ctypes.sizeof(station),
+                                      None), "GetUserObjectInformation")
+    descriptor = ctypes.c_void_p()
+    _ok(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        f"D:P(A;;{DESKTOP_COMMAND:#x};;;{_own_sid()}){entries}(A;;RC;;;OW)(A;;GA;;;SY)S:(ML;;NW;;;LW)", SDDL_REVISION_1,
+        ctypes.byref(descriptor), None), "ConvertStringSecurityDescriptorToSecurityDescriptor")
+    try:
+        attributes = SECURITY_ATTRIBUTES(ctypes.sizeof(SECURITY_ATTRIBUTES), descriptor, False)
+        # CreateDesktopW must be asked for DESKTOP_CREATEWINDOW, which it uses itself.
+        handle = _ok(u32.CreateDesktopW(name, None, None, 0, DESKTOP_CREATEWINDOW, ctypes.byref(attributes)),
+                     "CreateDesktop")
+    finally:
+        k32.LocalFree(descriptor)
+    return f"{station.value}\\{name}", handle
 
 
 # The jobs of this app's commands still running, and of the programs they opened (`strays`).
@@ -392,6 +420,12 @@ class Job:
         """How many processes are in it now."""
         info = (DWORD * 12)()  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION: four times, then counts
         self.k32.QueryInformationJobObject(self.handle, JOB_ACCOUNTING, info, ctypes.sizeof(info), None)
+        return info[10]
+
+    def written(self) -> int:
+        """How many bytes its programs have written, those that have ended among them, to files and pipes."""
+        info = (ctypes.c_uint64 * 12)()  # JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION: the above, then IO_COUNTERS
+        self.k32.QueryInformationJobObject(self.handle, JOB_IO_ACCOUNTING, info, ctypes.sizeof(info), None)
         return info[10]
 
 
@@ -474,12 +508,12 @@ def _environment_block(env: dict) -> ctypes.Array:
 
 
 def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = False, *, server: bool = False,
-          errors: int | None = None) -> tuple[Process, Job]:
+          errors: int | None = None, wall: tuple[int, str] | None = None) -> tuple[Process, Job]:
     """Starts `command_line` under the token of `tier` (and `online`: read as using the network, see `sids`), in a
     job of its own before it runs a single instruction, on the app's desktop unless it runs a program (`desktop`),
     with pipes for its standard streams and no other handle of this app's. `server`: a local connector program, whose
     token carries SERVER_SID as well; `errors`: an open file's descriptor its standard error goes to in place of a
-    pipe. Unconfined when any of it fails."""
+    pipe; `wall`: the environment and the desktop of winwall.py it runs in. Unconfined when any of it fails."""
     if tier not in TIERS:
         raise Unconfined(0, f"no such tier: {tier}")
     k32, _ = _api()
@@ -509,18 +543,24 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES
         startup.StartupInfo.hStdInput, startup.StartupInfo.hStdOutput, startup.StartupInfo.hStdError = handles
         size = ctypes.c_size_t()
-        k32.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+        count = 1 if wall is None else 2
+        k32.InitializeProcThreadAttributeList(None, count, 0, ctypes.byref(size))
         attributes = ctypes.create_string_buffer(size.value)
-        _ok(k32.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size)),
+        _ok(k32.InitializeProcThreadAttributeList(attributes, count, 0, ctypes.byref(size)),
             "InitializeProcThreadAttributeList")
         # Only the three pipe ends are inherited, whatever else this app holds open.
         _ok(k32.UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
                                           ctypes.sizeof(handles), None, None), "UpdateProcThreadAttribute")
+        if wall is not None:
+            environment = ctypes.c_void_p(wall[0])
+            _ok(k32.UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_ENVIRONMENT,
+                                              ctypes.byref(environment), ctypes.sizeof(environment), None, None),
+                "UpdateProcThreadAttribute")
         startup.lpAttributeList = ctypes.cast(attributes, ctypes.c_void_p)
         # A change read as using the network stays on the person's desktop: a sign-in it needs (git's credential
         # manager on a push) opens a window they must see, as guards.py keeps its credentials reachable. [own choice]
         if tier in DESKTOP_TIERS and not (online and tier == "change"):
-            startup.StartupInfo.lpDesktop = desktop()
+            startup.StartupInfo.lpDesktop = desktop() if wall is None else wall[1]
         token = _token(tier, online, server=True) if server else _token(tier, online)
         line = ctypes.create_unicode_buffer(command_line)
         # Made and put in its job under the lock `strays` holds, which would end it in between.

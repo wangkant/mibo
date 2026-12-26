@@ -2,7 +2,11 @@
 
 The update runs only on a press on the app's own page, only to the version the app's own check found. The installer
 copy downloads setup.exe and runs it over itself; macOS opens the disk image; other ways are told how. A download runs
-only after its size, its SHA256SUMS.txt line and that file's Ed25519 signature (SIGNING_KEY) check out."""
+only after its size, its SHA256SUMS.txt line and that file's Ed25519 signature (SIGNING_KEY) check out. It takes the
+system's proxy as the app's other requests do, and goes on from where a broken connection left it.
+
+GitHub is asked first. Where it does not answer or is slow, the project's own site hands on the same files (SITE). The
+site is trusted with nothing: what it says is taken only with the signature of the release it names."""
 from __future__ import annotations
 
 import asyncio
@@ -14,11 +18,14 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+import urllib.request
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -26,9 +33,10 @@ import httpx
 
 from mibo import __version__, ed25519
 from mibo import home as homes
-from mibo.store import settingsfile
+from mibo.store import db, proxies, settingsfile
+from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.config_env import env_bool
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, disk_full, remove, replace
 from mibo.web import ingestion
 
 # The newest release on the release page, through GitHub's API.
@@ -38,6 +46,9 @@ RELEASE_URL = "https://github.com/wangkant/mibo/releases/tag/v{version}"
 DOWNLOAD = "https://github.com/wangkant/mibo/releases/download"
 # Where GitHub sends a release file's download on to: release-assets now (curl -I on a v0.1.0 file), objects before.
 ASSET_HOSTS = frozenset({"release-assets.githubusercontent.com", "objects.githubusercontent.com"})
+# The project's site, which hands on GitHub's newest release, for a network where GitHub is out of reach or slow: its
+# listing at /latest, cut down but of the API's shape, and its files at /download, as GitHub has them.
+SITE = "https://charune.com/mibo/releases"
 CHECK_EVERY_S = 24 * 3600
 RETRY_AFTER_S = 3600
 # Generous: through some proxies the TLS handshake alone takes seconds.
@@ -53,16 +64,29 @@ SUMS_MAX = 65_536
 FILE_MAX = 1_000_000_000
 # Left free beside what an update writes, as the installer leaves it (packaging/windows/build.ps1).
 SPARE = 64 * 1024 * 1024
-DOWNLOAD_WITHIN_S = 1800.0
 READ_WITHIN_S = 30.0
+# The waits before each new try at a download whose connection broke, begun anew whenever more of it came.
+AGAIN_S = (1.0, 2.0, 4.0, 8.0)
 HOPS = 5
+# A download slower than this over so many seconds goes on by the other way: GitHub was measured from mainland China at
+# 60 kB/s on 2026-12-24, the site at 230.
+SLOW = 250_000
+PACE_OVER_S = 10.0
+# How often a finished download looks whether the reply it waits for has ended [own choice].
+IDLE_EVERY_S = 1.0
 # Long enough for the page to show that it is installing before the app closes.
 LEAVE_AFTER_S = 2.0
-TIDY_TRIES, TIDY_EVERY_S = 30, 2.0
+# A minute of storage.remove's tries: the installer that opened this start may still be finishing, holding its own file
+# and its log.
+TIDY_TRIES = 1200
+# How long the page keeps saying what became of an update that nobody has closed the line of.
+SAID_FOR_S = 7 * 24 * 3600
+# How long the main screen says nothing of a new version after "Later".
+LATER_S = 7 * 24 * 3600
 # Windows refusing to start a program for a protection: antivirus (225, 226, or the file taken away: 2), policy
 # (1260), Smart App Control or WDAC (4551), and access denied (5).
 BLOCKED = frozenset({2, 5, 225, 226, 1260, 4551})
-BUSY = frozenset({"downloading", "verifying", "installing"})
+BUSY = frozenset({"downloading", "verifying", "waiting", "installing"})
 
 _lock = threading.Lock()
 _running: set[Path] = set()
@@ -70,8 +94,29 @@ _running: set[Path] = set()
 # the page's polling into a request every few seconds.
 _attempted: dict[Path, float] = {}
 _enabled: dict[tuple, bool] = {}
-# The update under way for each home: its state, version, bytes done and total, and the error it ended on.
+# The update under way for each home: its state, version, bytes done and total, and the error it ended
+# on; and the installer checked for it, (its path, SHA-256, whether signed), until it is started.
 _jobs: dict[Path, dict] = {}
+_ready: dict[Path, tuple[Path, str, bool]] = {}
+
+
+@dataclass(frozen=True)
+class Way:
+    """Where a release is had from: the newest one's listing, a version's own, and the folder of its files."""
+    newest: str
+    listing: str
+    files: str
+    hosts: frozenset[str]
+
+
+GITHUB = Way(LATEST_URL, API + "/releases/tags/v{version}", DOWNLOAD + "/v{version}/",
+             frozenset({"api.github.com", "github.com"}) | ASSET_HOSTS)
+MIRROR = Way(SITE + "/latest", SITE + "/latest", SITE + "/download/v{version}/", frozenset({"charune.com"}))
+
+
+def _ways() -> list[Way]:
+    """GitHub, then the site: only for a build that carries the key, as nothing but the signature vouches for the site."""
+    return [GITHUB, MIRROR] if SIGNING_KEY else [GITHUB]
 
 
 def _release(version: str) -> tuple[int, ...] | None:
@@ -95,6 +140,8 @@ def enabled(home: Path) -> bool:
     # Remembered per version of the settings, so a bad value warns once, not every poll.
     key = (str(home), stamp, os.environ.get("UPDATE_CHECK_ENABLED"))
     if key not in _enabled:
+        if stamp is not None and settingsfile.unread(home):
+            return False
         values = settingsfile.values(home, keys=False) if stamp is not None else {}
         values.update(os.environ)  # the environment wins over the settings, as everywhere else
         _enabled[key] = env_bool("UPDATE_CHECK_ENABLED", True, env=values)
@@ -120,22 +167,49 @@ def stale(home: Path) -> bool:
 
 
 def check(home: Path, timeout: float = TIMEOUT_S) -> str:
-    """Ask the release page now and remember the answer; a failure keeps the last one."""
-    latest = ""
-    try:
-        response = httpx.get(LATEST_URL, timeout=timeout, follow_redirects=True,
-                             headers={"User-Agent": f"mibo/{__version__}"})
-        response.raise_for_status()
-        latest = str(response.json()["tag_name"]).removeprefix("v")
-    except Exception:  # offline, blocked, or an answer of another shape
-        pass
+    """Ask for the newest release now and remember the answer with what is new in it; a failure keeps the last one."""
+    last = _read(home)
+    kept, news, latest = str(last.get("latest") or ""), last.get("news") or {}, ""
+    for by in _ways():
+        try:
+            response = httpx.get(by.newest, timeout=timeout, follow_redirects=True,
+                                 headers={"User-Agent": f"mibo/{__version__}"})
+            response.raise_for_status()
+            listing = response.json()
+            found = str(listing["tag_name"]).removeprefix("v")
+        except Exception:  # offline, blocked, or an answer of another shape
+            continue
+        if by is MIRROR and newer(kept, found):
+            latest = kept  # an older answer of the site's takes nothing back
+            break
+        if found != kept or not news:
+            try:
+                news = _news(home, by, listing, found) if newer(found) else {}
+            except Exception:
+                if by is MIRROR:
+                    continue
+                news = {}
+        latest = found
+        break
     failed = not latest
-    latest = latest or str(_read(home).get("latest") or "")
+    latest = latest or kept
     if home.is_dir():
         with contextlib.suppress(OSError):
             atomic_write_text(_cache(home), json.dumps(
-                {"checked": time.time(), "latest": latest, "failed": failed}), fsync=False)
+                {"checked": time.time(), "latest": latest, "failed": failed, "news": news}), fsync=False)
     return latest
+
+
+def _news(home: Path, by: Way, listing: dict, version: str) -> dict[str, str]:
+    """What is new in `version`, by language: the lines "# news <language>: ..." of its signed SHA256SUMS.txt
+    (tools/release_notes.py), asked for first where its listing came from. Raises where that file is not signed or names
+    no file of this version."""
+    sums, signed = asyncio.run(_papers(home, sorted(_ways(), key=lambda one: one is not by), version, _files(listing)))
+    if not signed:
+        raise Refused("update_unsigned")
+    text = sums.decode("utf-8", "replace")
+    _sums_line(text, asset(version, "macos" if way() == "macos" else "installer"))
+    return dict(re.findall(r"^# news ([\w-]+): (.+)$", text, re.M))
 
 
 def refresh_soon(home: Path) -> None:
@@ -158,6 +232,23 @@ def refresh_soon(home: Path) -> None:
                 _running.discard(key)
 
     threading.Thread(target=run, name="mibo-update-check", daemon=True).start()
+
+
+def sign(home: Path, lang: str) -> dict | None:
+    """The newer version as the main screen says it: with what is new in it, and `show`: whether it is said there, which it
+    is not for some days after "Later"."""
+    found = notice(home)
+    if found is None:
+        return None
+    news = _read(home).get("news") or {}
+    later = _state(home).get("later")
+    show = not (later and 0 <= time.time() - later["at"] < LATER_S)
+    return {**found, "news": news.get(lang) or news.get("en") or "", "how": way(), "show": show, "job": job(home)}
+
+
+def later(home: Path) -> None:
+    """Not now: nothing more of a new version for a while."""
+    _save(home, later={"at": time.time()})
 
 
 def notice(home: Path, latest: str | None = None, *, always: bool = False) -> dict | None:
@@ -214,52 +305,46 @@ def _state_file(home: Path) -> Path:
 
 
 def _state(home: Path) -> dict:
-    try:
-        value = json.loads(_state_file(home).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
+    return read_json(_state_file(home))
 
 
 def _save(home: Path, **changes) -> None:
-    state = {**_state(home), **changes}
+    state = {**json_to_change(_state_file(home)), **changes}
     atomic_write_text(_state_file(home), json.dumps({k: v for k, v in state.items() if v is not None}))
 
 
 def settle(home: Path) -> None:
-    """At start: what became of the update the last run began, and nothing left of its download."""
-    state = _state(home)
-    pending = state.get("pending")
-    if isinstance(pending, dict):
-        ok = pending.get("version") == __version__
+    """At start: what became of the update the last run began, or that a newer version was installed since by any other
+    way (by hand, from the disk image, with pip); and nothing left of a download."""
+    try:
+        state = json_to_change(_state_file(home))
+    except PermissionError:
+        return  # held by another program: settled at the next start
+    pending, told, before = state.get("pending"), state.get("outcome"), str(state.get("ran") or "")
+    # A version from before `ran` was kept left its database.
+    used = before or (home / "runtime" / db.FILE).is_file()
+    if pending and newer(pending["version"], __version__):
+        told = {"version": pending["version"], "from": pending["from"], "ok": False, "at": time.time()}
+    elif pending or (used and newer(__version__, before or "0.0.0")):
+        told = {"version": __version__, "from": pending["from"] if pending else before, "ok": True, "at": time.time()}
+    elif told and time.time() - told.get("at", 0) > SAID_FOR_S:
+        told = None
+    now = {**state, "pending": None, "outcome": told, "ran": __version__}
+    if pending and pending.get("signed") and told["ok"]:
         # A signed release installed: from here on an unsigned one is refused in this home (`_signed`).
-        _save(home, pending=None, signed=True if ok and pending.get("signed") else state.get("signed"),
-              outcome={"version": str(pending.get("version") or ""), "from": str(pending.get("from") or ""), "ok": ok})
-    elif state.get("outcome"):
-        # Said during the start after the update, not again.
-        _save(home, outcome=None)
-    failed = not (_state(home).get("outcome") or {}).get("ok", True)
+        now["signed"] = True
+    if {name: value for name, value in now.items() if value is not None} != state:
+        _save(home, **now)
     # The installer's log stays while the page says the update failed.
-    keep = {"state.json", "setup.log"} if failed else {"state.json"}
-    threading.Thread(target=_tidy, args=(_folder(home), keep), name="mibo-update-tidy", daemon=True).start()
-
-
-def _tidy(folder: Path, keep: set[str]) -> None:
-    """Delete what a download left; the installer that opened this start may still be finishing, holding its
-    own file and its log, so what is in use is tried again for a minute."""
-    for _ in range(TIDY_TRIES):
-        left = [path for path in folder.iterdir() if path.name not in keep] if folder.is_dir() else []
-        for path in left:
-            with contextlib.suppress(OSError):
-                path.unlink()
-        if not any(path.exists() for path in left):
-            return
-        time.sleep(TIDY_EVERY_S)
+    keep = {"state.json"} if not told or told["ok"] else {"state.json", "setup.log"}
+    folder = _folder(home)
+    left = [path for path in folder.iterdir() if path.name not in keep] if folder.is_dir() else []
+    threading.Thread(target=remove, args=(left, TIDY_TRIES), name="mibo-update-tidy", daemon=True).start()
 
 
 def outcome(home: Path) -> dict | None:
-    """The update the run before began, as this start settled it: {version, from, ok, url}; until it is read
-    (`dismiss`) or the app starts again."""
+    """The last update, as a start settled it: {version, from, ok, at, url}; until its line is closed (`dismiss`) or
+    SAID_FOR_S have passed."""
     found = _state(home).get("outcome")
     if not isinstance(found, dict) or not found.get("version"):
         return None
@@ -293,10 +378,10 @@ def _set(key: Path, **changes) -> None:
         _jobs[key].update(changes)
 
 
-def start(home: Path, leave: Callable[[], None]) -> dict:
+def start(home: Path, leave: Callable[[], None], waits: Callable[[], bool] = lambda: False) -> dict:
     """Update to the version the app's own last check found, as this copy runs; `leave` closes the app for the
-    installer. Refused when this copy is not updated from inside, when no newer version was found, or while an
-    update runs."""
+    installer, which first `waits` while closing would cut a reply off. Refused when this copy is not updated from inside, when no newer version was
+    found, or while an update runs."""
     how = way()
     if how not in ("installer", "macos"):
         raise Refused("update_unsupported")
@@ -308,83 +393,153 @@ def start(home: Path, leave: Callable[[], None]) -> dict:
         if (_jobs.get(key) or {}).get("state") in BUSY:
             raise Refused("update_running")
         _jobs[key] = {"state": "downloading", "version": found["version"], "done": 0, "total": 0, "error": ""}
-    threading.Thread(target=_run, args=(home, key, found["version"], how, leave), name="mibo-update",
+    if _state(home).get("later"):
+        with contextlib.suppress(OSError):
+            _save(home, later=None)  # how it ends is to be seen, whatever was put off before
+    threading.Thread(target=_run, args=(home, key, found["version"], how, leave, waits), name="mibo-update",
                      daemon=True).start()
     return job(home)
 
 
-def _run(home: Path, key: Path, version: str, how: str, leave: Callable[[], None]) -> None:
+def _stopped_by(error: OSError) -> str:
+    """The page's code for what this computer refused."""
+    return ("update_blocked" if getattr(error, "winerror", None) in BLOCKED or isinstance(error, FileNotFoundError)
+            else "update_failed")
+
+
+def _run(home: Path, key: Path, version: str, how: str, leave: Callable[[], None], waits: Callable[[], bool]) -> None:
     try:
-        path, digest, signed = asyncio.run(asyncio.wait_for(_download(home, key, version, how), DOWNLOAD_WITHIN_S))
+        path, digest, signed = asyncio.run(_download(home, key, version, how))
     except Refused as refused:
         _set(key, state="failed", error=str(refused), need=refused.need)
         return
-    except Exception:  # offline, cut off, out of time, or an answer of another shape
+    except OSError as error:
+        _set(key, state="failed", error=_stopped_by(error))
+        return
+    except Exception:  # offline, cut off, or an answer of another shape
         _set(key, state="failed", error="update_unreachable")
         return
-    try:
-        if how == "installer":
-            _save(home, pending={"version": version, "from": __version__, "signed": signed, "at": time.time()})
-            launch(path, digest, installer_command(path, home))
+    if how == "installer":
+        with _lock:
+            _ready[key] = (path, digest, signed)
+        while waits():
+            _set(key, state="waiting")
+            time.sleep(IDLE_EVERY_S)
+        if _install(home, key):
             _set(key, state="installing")
             threading.Timer(LEAVE_AFTER_S, leave).start()
-        else:
-            launch(path, digest, ["/usr/bin/open", str(path)])
-            # The person installs it by dragging: from here on, as installed.
-            if signed:
-                _save(home, signed=True)
-            _set(key, state="opened")
+    elif _launched(home, key, path, digest, ["/usr/bin/open", str(path)]):
+        # The person installs it by dragging: from here on, as installed.
+        if signed:
+            _save(home, signed=True)
+        _set(key, state="opened")
+
+
+def at_quit(home: Path) -> None:
+    """The person quits while a checked installer waits (`_run`): it runs now and the app stays closed, as electron-updater's
+    autoInstallOnAppQuit has it. Not as the computer shuts down, which would cut it off."""
+    key = home.resolve()
+    if key in _ready and not _shutting_down():
+        _install(home, key, opens=False)
+
+
+def _shutting_down() -> bool:
+    from mibo.system.win32 import user32  # noqa: PLC0415 platform
+    # SM_SHUTTINGDOWN
+    return bool(user32.GetSystemMetrics(0x2000))
+
+
+def _install(home: Path, key: Path, opens: bool = True) -> bool:
+    """The checked installer started, once: whether it was."""
+    with _lock:
+        ready = _ready.pop(key, None)
+    if ready is None:
+        return False
+    path, digest, signed = ready
+    return _launched(home, key, path, digest, installer_command(path, home, opens), {
+        "version": _jobs[key]["version"], "from": __version__, "signed": signed, "at": time.time()})
+
+
+def _launched(home: Path, key: Path, path: Path, digest: str, command: str | list[str], pending: dict | None = None) -> bool:
+    """The verified file started, the update `pending` until the next start. Where nothing ran, neither that nor the file is
+    left, and the job says why."""
+    try:
+        _save(home, pending=pending)
+        launch(path, digest, command)
+        return True
     except Refused as refused:
-        _undo(home, path)
-        _set(key, state="failed", error=str(refused))
-    except OSError as error:
-        _undo(home, path)
-        _set(key, state="failed", error="update_blocked" if getattr(error, "winerror", None) in BLOCKED
-             or isinstance(error, FileNotFoundError) else "update_failed")
-
-
-def _undo(home: Path, path: Path) -> None:
-    """Nothing ran: no pending update, and no file."""
-    _save(home, pending=None)
+        error = str(refused)
+    except OSError as failed:
+        error = _stopped_by(failed)
+    # One still kept as pending is told as not finished at the next start (settle).
+    with contextlib.suppress(OSError):
+        _save(home, pending=None)
     with contextlib.suppress(OSError):
         path.unlink()
+    _set(key, state="failed", error=error)
+    return False
 
 
-async def _reach(url: str, hosts: frozenset[str]) -> tuple[str, str, int] | None:
-    """Where one hop may connect, or None: https on its usual port to a host of `hosts`, the project's own
-    release downloads on github.com, and every address of the name public (ingestion's guard, which pins one)."""
+def _proxy(url: str) -> str:
+    """The system's proxy for `url`, as httpx takes it for the app's other requests; "" to connect directly."""
+    found = proxies.found()
+    proxy = found.get("https") or found.get("all") or ""
+    if not proxy or urllib.request.proxy_bypass(urlsplit(url).hostname or ""):
+        return ""
+    return proxy if "://" in proxy else f"http://{proxy}"
+
+
+async def _reach(url: str, hosts: frozenset[str]) -> httpx.AsyncBaseTransport | None:
+    """What carries one hop, or None where it may not go: https on its usual port to a host of `hosts`, on github.com
+    the project's own release downloads, on the project's site its releases. Directly, every address of the name must
+    be public (ingestion's guard, which pins one); through the system's proxy the proxy finds the address."""
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if (parts.scheme != "https" or host not in hosts or parts.port not in (None, 443) or parts.username
             or parts.password):
         return None
-    if host == "github.com" and not url.startswith(DOWNLOAD + "/"):
+    if not url.startswith({"github.com": DOWNLOAD + "/", "charune.com": SITE + "/"}.get(host, "")):
         return None
-    return await ingestion._resolve_public_target(url)
+    if proxy := _proxy(url):
+        return httpx.AsyncHTTPTransport(verify=ingestion._default_ssl_context(), proxy=proxy, trust_env=False)
+    try:
+        await asyncio.to_thread(socket.getaddrinfo, host, 443)
+    except OSError as error:
+        # No network, not a wrong address: tried again as any broken connection.
+        raise httpx.ConnectError(str(error)) from error
+    target = await ingestion._resolve_public_target(url)
+    return ingestion._PinnedAsyncHTTPTransport(target[0], target[1]) if target else None
 
 
 async def _fetch(url: str, hosts: frozenset[str], cap: int, out=None, seen: Callable[[int], None] | None = None):
     """GET `url` hop by hop, each hop through `_reach` and redirected only within `hosts`; refused past `cap`
-    bytes. The body, or with `out` written there and its length."""
+    bytes. The body, or with `out` written on from where it ends, and its length."""
     headers = {"User-Agent": f"mibo/{__version__}", "Accept-Encoding": "identity",
-               "Accept": "application/vnd.github+json" if url.startswith(API) else "application/octet-stream"}
+               "Accept": "application/octet-stream" if "/download/" in url else "application/vnd.github+json"}
+    begun = out.tell() if out else 0
+    if begun:
+        headers["Range"] = f"bytes={begun}-"
     for _ in range(HOPS + 1):
-        target = await _reach(url, hosts)
-        if target is None:
+        transport = await _reach(url, hosts)
+        if transport is None:
             raise Refused("update_source")
-        hostname, address, _port = target
-        transport = ingestion._PinnedAsyncHTTPTransport(hostname, address)
-        async with httpx.AsyncClient(transport=transport, timeout=READ_WITHIN_S, follow_redirects=False,
+        async with httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(READ_WITHIN_S, connect=TIMEOUT_S), follow_redirects=False,
                                      trust_env=False) as client, client.stream("GET", url, headers=headers) as answer:
             if answer.status_code in (301, 302, 303, 307, 308):
                 url = urljoin(url, answer.headers.get("location", ""))
                 continue
-            if answer.status_code != 200 or answer.headers.get("content-encoding", "identity") != "identity":
+            rest = answer.status_code == 206 and answer.headers.get("content-range", "").startswith(f"bytes {begun}-")
+            whole = answer.status_code == 200
+            if not (rest or whole) or answer.headers.get("content-encoding", "identity") != "identity":
                 raise Refused("update_unreachable")
+            if begun and whole:
+                out.seek(0)
+                out.truncate()
+            count = begun if rest else 0
             stated = answer.headers.get("content-length", "")
-            if stated.isdigit() and int(stated) > cap:
+            if stated.isdigit() and count + int(stated) > cap:
                 raise Refused("update_size")
-            body, count = bytearray(), 0
+            body = bytearray()
             async for chunk in answer.aiter_raw():
                 count += len(chunk)
                 if count > cap:
@@ -397,6 +552,89 @@ async def _fetch(url: str, hosts: frozenset[str], cap: int, out=None, seen: Call
                         seen(count)
             return bytes(body) if out is None else count
     raise Refused("update_source")
+
+
+async def _first(ways: list[Way], ask: Callable[[Way], Awaitable]):
+    """What `ask` gets of the first way that answers, which goes first from here on; where none does, the first's error."""
+    failed: Exception | None = None
+    for by in list(ways):
+        try:
+            got = await ask(by)
+        except (Refused, httpx.TransportError, ValueError) as error:
+            failed = failed or error
+            continue
+        ways.insert(0, ways.pop(ways.index(by)))
+        return got
+    raise failed
+
+
+class _Slow(Exception):
+    """A download that goes on by the other way."""
+
+
+async def _fetch_on(ways: list[Way], version: str, name: str, size: int, out, seen: Callable[[int], None]) -> int:
+    """The whole file into `out`, going on from the bytes there whenever its connection breaks, and by the other way where
+    one is slow (SLOW, its breaks counted in), refuses or breaks with nothing brought; where both are slow the faster one
+    carries the rest. Given up once every wait of AGAIN_S brought nothing more. Its length."""
+    tries, had, since, by = 0, 0, 0.0, None
+    paces: dict[Way, float] = {}
+
+    def came(count: int) -> None:
+        nonlocal had, since
+        seen(count)
+        spent = time.monotonic() - since
+        if len(ways) == 1 or len(paces) == len(ways) or count == size or spent < PACE_OVER_S:
+            return
+        pace, had, since = (count - had) / spent, count, time.monotonic()
+        if pace >= SLOW:
+            return
+        paces[ways[0]] = pace
+        best = next((by for by in ways if by not in paces), max(paces, key=paces.get))
+        if best is not ways[0]:
+            ways.insert(0, ways.pop(ways.index(best)))
+            raise _Slow
+
+    while True:
+        start = out.tell()
+        if by is not ways[0]:
+            by, had, since = ways[0], start, time.monotonic()
+        try:
+            return await _fetch(by.files.format(version=version) + name, by.hosts, size, out, came)
+        except _Slow:
+            continue
+        except Refused:
+            if len(ways) == 1:
+                raise
+            ways.remove(by)
+            continue
+        except httpx.TransportError:
+            tries = 0 if out.tell() > start else tries
+            if tries == len(AGAIN_S):
+                raise
+            if out.tell() == start:
+                ways.append(ways.pop(0))
+        await asyncio.sleep(AGAIN_S[tries])
+        tries += 1
+
+
+def _files(listing: dict) -> dict[str, dict]:
+    return {one.get("name"): one for one in listing.get("assets") or [] if isinstance(one, dict)}
+
+
+async def _papers(home: Path, ways: list[Way], version: str, files: dict[str, dict]) -> tuple[bytes, bool]:
+    """The release's SHA256SUMS.txt, and whether its signature verified (`_signed`)."""
+    size = files[SUMS].get("size")
+    if not (isinstance(size, int) and size <= SUMS_MAX):
+        raise Refused("update_size")
+
+    def paper(name: str, cap: int):
+        return _first(ways, lambda by: _fetch(by.files.format(version=version) + name, by.hosts, cap))
+
+    sums = await paper(SUMS, size)
+    signature = await paper(SIGNATURE, 64) if SIGNATURE in files else None
+    if len(sums) != size:
+        raise Refused("update_size")
+    return sums, _signed(home, sums, signature)
 
 
 def _sums_line(text: str, name: str) -> str:
@@ -421,14 +659,15 @@ def _signed(home: Path, sums: bytes, signature: bytes | None) -> bool:
         if not ed25519.verify(base64.b64decode(SIGNING_KEY), sums, signature):
             raise Refused("update_badsig")
         return True
-    if _state(home).get("signed"):
+    if json_to_change(_state_file(home)).get("signed"):
         raise Refused("update_unsigned")
     return False
 
 
-def _room(home: Path, size: int, how: str) -> None:
-    """Refused where a drive has no room for what the update puts on it: the file, and for the installer a program of this
-    one's size, which stands beside this one until it is whole (mibo.iss SetAside)."""
+def _room(home: Path, size: int, how: str) -> int:
+    """The space the home's drive needs. Refused where a drive has no room for what the update puts on it: the file,
+    and for the installer a program of this one's size, which stands beside this one until it is whole (mibo.iss
+    SetAside)."""
     writes = [(home, size)]
     if how == "installer":
         program = Path(sys.executable)
@@ -442,29 +681,29 @@ def _room(home: Path, size: int, how: str) -> None:
         need = needs[folder.stat().st_dev]
         if shutil.disk_usage(folder).free < need:
             raise Refused("update_no_room", need)
+    return needs[home.stat().st_dev]
+
+
+async def _listing(by: Way, version: str) -> dict:
+    listing = json.loads(await _fetch(by.listing.format(version=version), by.hosts, LISTING_MAX))
+    if (not isinstance(listing, dict) or listing.get("tag_name") != f"v{version}" or listing.get("draft")
+            or listing.get("prerelease") or not newer(version)):
+        raise Refused("update_gone")
+    return listing
 
 
 async def _download(home: Path, key: Path, version: str, how: str) -> tuple[Path, str, bool]:
     """The release's file for this copy in the home's update folder, checked: (path, its SHA-256, signed)."""
-    listing = json.loads(await _fetch(f"{API}/releases/tags/v{version}", frozenset({"api.github.com"}), LISTING_MAX))
-    if (not isinstance(listing, dict) or listing.get("tag_name") != f"v{version}" or listing.get("draft")
-            or listing.get("prerelease") or not newer(version)):
-        raise Refused("update_gone")
-    files = {one.get("name"): one for one in listing.get("assets") or [] if isinstance(one, dict)}
+    ways = _ways()
+    files = _files(await _first(ways, lambda by: _listing(by, version)))
     name = asset(version, how)
     if name not in files or SUMS not in files:
         raise Refused("update_gone")
-    size, sums_size = files[name].get("size"), files[SUMS].get("size")
-    if not (isinstance(size, int) and 0 < size <= FILE_MAX and isinstance(sums_size, int) and sums_size <= SUMS_MAX):
+    size = files[name].get("size")
+    if not (isinstance(size, int) and 0 < size <= FILE_MAX):
         raise Refused("update_size")
-    _room(home, size, how)
-    hosts = frozenset({"github.com"}) | ASSET_HOSTS
-    base = f"{DOWNLOAD}/v{version}/"
-    sums = await _fetch(base + SUMS, hosts, sums_size)
-    signature = await _fetch(base + SIGNATURE, hosts, 64) if SIGNATURE in files else None
-    if len(sums) != sums_size:
-        raise Refused("update_size")
-    signed = _signed(home, sums, signature)
+    need = _room(home, size, how)
+    sums, signed = await _papers(home, ways, version, files)
     digest = _sums_line(sums.decode("utf-8", "replace"), name)
     stated = str(files[name].get("digest") or "")
     if stated.startswith("sha256:") and stated.removeprefix("sha256:").lower() != digest:
@@ -475,16 +714,19 @@ async def _download(home: Path, key: Path, version: str, how: str) -> tuple[Path
     _set(key, total=size)
     try:
         with part.open("xb") as out:
-            count = await _fetch(base + name, hosts, size, out, lambda done: _set(key, done=done))
+            count = await _fetch_on(ways, version, name, size, out, lambda done: _set(key, done=done))
         _set(key, state="verifying")
         if count != size:
             raise Refused("update_size")
         if _sha256_of(part) != digest:
             raise Refused("update_mismatch")
-        os.replace(part, final)
-    except BaseException:
-        part.unlink(missing_ok=True)
-        final.unlink(missing_ok=True)
+        replace(part, final)
+    except BaseException as error:
+        for left in (part, final):
+            with contextlib.suppress(OSError):
+                left.unlink()
+        if disk_full(error):
+            raise Refused("update_no_room", need) from None
         raise
     return final, digest, signed
 
@@ -525,13 +767,15 @@ def _held(path: Path):
         yield stream
 
 
-def installer_command(setup: Path, home: Path) -> str:
+def installer_command(setup: Path, home: Path, opens: bool = True) -> str:
     """The installer's command line: no window and no question, over this copy's own folder, waiting for this
-    app to close (/WAITPID), and opening it again on `home` afterwards (/RESTARTHOME; mibo.iss). The tasks chosen
-    at the first install are kept (Inno Setup's UsePreviousTasks)."""
+    app to close (/WAITPID), and opening it again on `home` afterwards (/RESTARTHOME; mibo.iss), but for an app the person
+    quit (/STAYCLOSED), unless they opened it again meanwhile. The tasks chosen at the first install are kept (Inno Setup's
+    UsePreviousTasks)."""
     folder = Path(sys.executable).parent
     return (f'"{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CLOSEAPPLICATIONS '
-            f'/DIR="{folder}" /LOG="{setup.with_name("setup.log")}" /WAITPID={os.getpid()} /RESTARTHOME="{home}"')
+            f'/DIR="{folder}" /LOG="{setup.with_name("setup.log")}" /WAITPID={os.getpid()} /RESTARTHOME="{home}"'
+            f'{"" if opens else " /STAYCLOSED=1"}')
 
 
 def launch(path: Path, digest: str, command: str | list[str]) -> None:

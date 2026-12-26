@@ -9,16 +9,16 @@ import logging
 import re
 import sqlite3
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from mibo.model.context import CHECKPOINT
 from mibo.recall import chatlog, memgate, memstate, memtool, pastchats, person, personview, tooltrace
 from mibo.store import db
 from mibo.store.paths import runtime_of
-from mibo.store.storage import num as _num
 from mibo.text import channels, i18n, secretwords
 from mibo.text.channels import PAGE_PLATFORM, chat_key
+from mibo.text.textproc import strip_web_desc
 
 logger = logging.getLogger("agent")
 
@@ -103,11 +103,13 @@ class Memory:
             # fold takes it as theirs.
             if row.get("role") == CHECKPOINT or row.get("paged") or row.get("run"):
                 continue
-            bot = row.get("role") != "user"
+            # An agent's assignment is the model's words: nothing in it is what they said of themselves (dm._turn_rows).
+            typed = row.get("typed", row.get("content"))
+            bot = row.get("role") != "user" or not typed
             out.append({"seq": row.get("seq"), "t": row.get("t"), "t1": row.get("t1"),
                         "user_id": "" if bot else reader,
                         "name": self.persona_name if bot else str(row.get("name") or ""),
-                        "text": row.get("content"), "self": bot, "mid": row.get("mid")})
+                        "text": row.get("content") if bot else typed, "self": bot, "mid": row.get("mid")})
         return out
 
     def read_to(self, conv: str) -> int:
@@ -216,7 +218,7 @@ class Memory:
                     out += [{**row, "content": left}] if left else []
                 elif cut is not None:
                     key = "text" if "text" in row else "content"
-                    out.append({**row, key: cut(row[key])})
+                    out.append({**row, key: cut(row[key]), **({"typed": cut(row["typed"])} if row.get("typed") else {})})
             return out
 
         history = self.dm_history
@@ -227,6 +229,8 @@ class Memory:
             unanswered[uid] = [t for t in filtered(
                 [{"role": "user", "user_id": uid, "content": t} for t in unanswered[uid]])
                 for t in [t["content"]]]
+        if uid in self._dm_assigned:
+            self._dm_assigned[uid] = [cut(t) if hit(t) else t for t in self._dm_assigned[uid] if cut or not hit(t)]
         recent = self._recent
         snap = recent.snapshot(conv)
         if snap:
@@ -270,7 +274,7 @@ class Memory:
         uid = channels.dm_user(conv)
         by_reader = {uid, conv} - {""} if uid else set()
         for held, keys in ((self.window_seq, {conv}), (self.dm_history, by_reader),
-                           (self._dm_unanswered, by_reader)):
+                           (self._dm_unanswered, by_reader), (self._dm_assigned, by_reader)):
             for key in keys:
                 if key in held:
                     held.pop(key)
@@ -345,7 +349,7 @@ class Memory:
 
     @property
     def person_store(self) -> person.Person:
-        """Loaded on first use. A damaged file raises MemoryFileDamaged."""
+        """Loaded on first use (person.Person.load)."""
         store = self._sidecar("_person_store", person.Person,
                               self.memory_file.with_name(person.FILE))
         if store._data is None:
@@ -421,43 +425,53 @@ class Memory:
         """After the reply to a turn that forgot something in the chats: its own sentences that name it (their message,
         the card's question, the reply) take the forgotten mark too, as `_forget_everywhere` leaves the page to mark
         its copy (`page`: the words, texts and mark it was given)."""
-        hit = person.forget_hit(page["words"], page["texts"])
+        hit = person.forget_hit(page["words"], page["texts"], page["beside"])
         self._purge_lines(conv, hit, lambda text: person.scrub(text, hit, page["mark"]))
 
     def _drop_unsaid(self, conv: str, said: str, reply: str) -> dict:
         """After the reply to a turn they asked not to keep: the turn, its
         reply too (which often repeats it), leaves the turns, the recent file
         and the log. What the page drops from its own copy."""
-        lines = [said, reply]
-        line_set = {" ".join(x.split()) for x in lines}
+        # What they typed beside an agent's assignment stands in the record alone (_log_rows).
+        typed = next((row.get("typed") or "" for row in reversed(self.dm_history.get(channels.dm_user(conv)) or [])
+                      if row.get("role") == "user"), "")
+        # As the turns hold them, as the page does (without what came with their words) and as the record does.
+        lines = [said, strip_web_desc(said), chatlog.recorded(said), chatlog.recorded(typed), reply, chatlog.recorded(reply)]
+        # A file sent alone has no words of theirs, and an empty line stands in most long messages.
+        line_set = {" ".join(x.split()) for x in lines} - {""}
         self._purge_lines(conv, lambda text: " ".join(text.split()) in line_set
                           or any(" ".join(t.split()) in line_set for t in text.split("\n")))
         return {"lines": lines, "unsaid": True}
 
-    def _forget_kept(self, conv: str, query: str) -> str:
+    def _forget_kept(self, conv: str, query: str, ident: str = "") -> str:
         """A forget the memory tool read in their own words in the chat `conv`: the kept facts and plans `query`
-        names, at once, their chats left as they are, as ChatGPT's memory deletes a memory on request (Memory FAQ).
-        What the model reads of it."""
+        names, or the one with the id `ident` (`query` its words), at once, their chats left as they are, as ChatGPT's
+        memory deletes a memory on request (Memory FAQ). What the model reads of it."""
         store = self.person_store
-        hit = person.forget_hit([query], [query])
-        if not any(hit(r["text"]) or hit(str(r.get("said") or "")) for r in store.facts(active=False) + store.plans()):
+        hit = person.forget_hit([query], [query], store.beside([query], [query], ident))
+        if not ident and not any(hit(r["text"]) or hit(str(r.get("said") or ""))
+                                 for r in store.facts(active=False) + store.plans()):
             said, _chats = self._said_where(conv, hit)
             if said:
                 return (f"(nothing kept matches those words; their chats hold them in {said} sentence(s). If they "
                         "want those gone, forget again with chats, which asks them first)")
             return ("(nothing kept or said matches those words. If they meant something said in other words, forget "
                     "it by the words it was said in; else say plainly that nothing was found)")
-        gone, _lines = self._forget_everywhere(conv, [query], [query], time.time(), chats=False)
+        said, _chats = self._said_where(conv, hit)
+        gone, _lines = self._forget_everywhere(conv, [query], [query], time.time(), chats=False, ident=ident)
         named = json.dumps([personview.shown(r) for r in gone][:FORGET_NAMED], ensure_ascii=False)
-        return (f"(forgotten: {len(gone)} kept item(s) {named}; their chats keep their own words. Tell them it is done "
+        # What the chats still hold is found again by a search of them: said, so they can have it gone there too.
+        left = (f"their chats keep their own words, and still hold it in {said} sentence(s): say so, and that you can "
+                "take it out of the chats too" if said else "their chats keep their own words")
+        return (f"(forgotten: {len(gone)} kept item(s) {named}; {left}. Tell them it is done "
                 "without saying the forgotten words again)")
 
-    async def _forget_asked(self, conv: str, query: str, conversation: str) -> str:
+    async def _forget_asked(self, conv: str, query: str, conversation: str, ident: str = "") -> str:
         """A forget the memory tool was asked for in the chat `conv` (its page id `conversation`): of the thing
-        `query` names in their words, or of everything kept for "*". What it would take from the kept items and every
-        chat is counted first and asked on the chat's card, and nothing changes without their yes ("For dangerous
-        operations, like deleting all memories, always require user confirmation": embracethered.com, ChatGPT memory
-        hacking, 2024). What the model reads of it."""
+        `query` names in their words (`ident` as `_forget_kept` has it), or of everything kept for "*". What it would
+        take from the kept items and every chat is counted first and asked on the chat's card, and nothing changes
+        without their yes ("For dangerous operations, like deleting all memories, always require user confirmation":
+        embracethered.com, ChatGPT memory hacking, 2024). What the model reads of it."""
         store = self.person_store
         if query == "*":
             count = len(store.facts(active=False) + store.plans())
@@ -469,15 +483,16 @@ class Memory:
             self._page_scrub[conv] = {"all": True}
             return "(everything kept about them is forgotten; their chats stay. Tell them it is done)"
         # Its words as written, and a line or a sentence that carries most of them (person.forget_hit).
-        hit = person.forget_hit([query], [query])
-        rows = [r for r in store.facts(active=False) + store.plans() if hit(r["text"]) or hit(str(r.get("said") or ""))]
+        hit = person.forget_hit([query], [query], store.beside([query], [query], ident))
+        rows = [r for r in store.facts(active=False) + store.plans()
+                if r.get("id") == ident or hit(r["text"]) or hit(str(r.get("said") or ""))]
         said, chats = self._said_where(conv, hit)
         if not (rows or said):
             return ("(nothing kept or said matches those words. If they meant something said in other words, forget "
                     "it by the words it was said in; else say plainly that nothing was found)")
         if await self.ask_in_chat(conversation, _forget_card(query, rows, said, chats), "delete") is not True:
             return "(they did not say yes: nothing was forgotten. Do not ask again)"
-        gone, lines = self._forget_everywhere(conv, [query], [query], time.time())
+        gone, lines = self._forget_everywhere(conv, [query], [query], time.time(), ident=ident)
         named = json.dumps([personview.shown(r) for r in gone][:FORGET_NAMED], ensure_ascii=False)
         return (f"(forgotten: {len(gone)} kept item(s) {named}, and {lines} line(s) of the chats now marked forgotten. "
                 "Tell them it is done without saying the forgotten words again)")
@@ -506,30 +521,15 @@ class Memory:
             said, chats = said + n, chats + bool(n)
         return said, chats
 
-    def _replies_after(self, conv: str, seqs: set[int]) -> list[str]:
-        """The character's lines that answered the lines `seqs` names."""
-        out, after = [], False
-        for row in self._log_rows(conv) or self.chat_log.read(conv):
-            if self._own_line(row):
-                if after:
-                    out.append(str(row.get("text") or ""))
-            else:
-                after = _num(row.get("seq"), int) in seqs
-        return out
-
-    def _forget_everywhere(self, conv: str, words: list[str], texts: list[str], now: float,
-                           replies: Iterable[str] = (), *, chats: bool = True,
-                           code: str = "") -> tuple[list[dict], int]:
+    def _forget_everywhere(self, conv: str, words: list[str], texts: list[str], now: float, *,
+                           chats: bool = True, ident: str = "") -> tuple[list[dict], int]:
         """Forget at once from the store, profile, trash and daily copies, keeping only hashes; with `chats`, each sentence
-        holding the words in every page chat becomes the forgotten mark. Returns (rows that went, chat lines changed)."""
+        holding the words in every page chat becomes the forgotten mark. `ident`: the one item it is of (Person.beside).
+        Returns (rows that went, chat lines changed)."""
         store = self.person_store
-        said = person.forget_hit(words, texts)
-        replies = [r for r in replies if r.strip()]
-        whole = {" ".join(r.split()) for r in replies}
-
-        def hit(text: str) -> bool:
-            return said(text) or " ".join(text.split()) in whole
-        gone = store.forget(hit, now)
+        beside = store.beside(words, texts, ident)
+        hit = person.forget_hit(words, texts, beside)
+        gone = store.forget(hit, now, [ident] if ident else ())
         for text in words + texts:
             store.tomb(text, now)
         self._save_person()
@@ -545,11 +545,15 @@ class Memory:
         try:
             # What the chat lines go by: their words, or most of a forgotten fact said again (a thing the profile
             # holds by other words than the fact's).
-            profile.forget(today_runtime(self), tokens, [*texts, *(r["text"] for r in gone)])
+            said = [*texts, *(r["text"] for r in gone)]
+            profile.forget(today_runtime(self), tokens, said)
         except (OSError, ValueError) as e:
             logger.warning("[Agent] profile forget failed: %s", e)
-        lines = 0
-        code = code or self.chat_lang
+        # A preference kept in much the same words left the profile with it: told there again.
+        near = person.forget_hit(tokens, said)
+        self._tell_profile([f for f in store.facts()
+                            if f.get("kind") in person.PREFERENCE_KINDS and near(f["text"])], now)
+        lines, code = 0, self.chat_lang
         for room in self._page_convs() | {conv}:
             if chats:
                 lines += self._purge_lines(room, hit, lambda text: person.scrub(text, hit, code))
@@ -558,7 +562,7 @@ class Memory:
         # The page drops what went from its “Memory updated”, “Remembered” and “Referred to” rows, with or without the chats.
         page = {"ids": [r["id"] for r in gone], "items": sorted({t for r in gone for t in (r["text"], personview.shown(r))})}
         if chats:
-            page.update(words=list(words), texts=list(texts), lines=replies, mark=code)
+            page.update(words=list(words), texts=list(texts), beside=beside, mark=code)
         self._page_scrub[conv] = page
         logger.info("[Agent] forgotten: %d rows, %d chat lines", len(gone), lines)
         return gone, lines
@@ -631,20 +635,24 @@ class Memory:
         back to them (person.Person.tellable)."""
         store = self.person_store
         use = store.data["use"]
-        upto = store.data["fold"].setdefault("upto", {})
-        if on is True and not use["on"]:
-            for key in self._person_cursors(store):
-                upto[key] = max(int(upto.get(key) or 0), self.chat_log.last_seq(key))
         if (on is True and not use["on"]) or (health is True and not use["health"]):
-            passed = store.data["fold"].setdefault("passed", {})
-            for key, seq in upto.items():
-                passed[key] = max(int(passed.get(key) or 0), int(seq or 0))
+            self._pass_over(unread=on is True and not use["on"])
         for name, value in (("on", on), ("chats", chats), ("health", health)):
             if value is not None:
                 use[name] = value
         self._save_person()
         logger.info("[Agent] person: memory %s, past chats %s, health details %s", "on" if use["on"] else "off",
                     "read" if use["chats"] else "not read", "kept" if use["health"] else "not kept")
+
+    def _pass_over(self, unread: bool) -> None:
+        """The lines read so far, and with `unread` those no fold has read yet, are passed over: none is read again,
+        nor told back to them (person.Person.tellable)."""
+        store = self.person_store
+        upto, passed = (store.data["fold"].setdefault(key, {}) for key in ("upto", "passed"))
+        for key in self._person_cursors(store) if unread else ():
+            upto[key] = max(int(upto.get(key) or 0), self.chat_log.last_seq(key))
+        for key, seq in upto.items():
+            passed[key] = max(int(passed.get(key) or 0), int(seq or 0))
 
     def _person_undo(self, uid: str, n: int) -> bool:
         """“Undo” on row `n` of the “Memory updated” line `uid` (person.Person.undo): what that fold did and nothing else, and
@@ -714,7 +722,7 @@ class Memory:
         if chats and row.get("conv") and row.get("refs"):
             refs = set(row["refs"])
             texts += [str(r.get("text") or "") for r in self.chat_log.read(row["conv"]) if r.get("seq") in refs]
-        self._forget_everywhere(conv, texts, texts, time.time(), chats=chats)
+        self._forget_everywhere(conv, texts, texts, time.time(), chats=chats, ident=item_id)
         return self._page_scrub.pop(conv, {})
 
     def _person_edit(self, item_id: str, text: str) -> dict | None:
@@ -744,12 +752,14 @@ class Memory:
 
     def _person_forget_all(self) -> int:
         """Everything the store knows of the person goes, and from the profile
-        too; what they said in the chats stays until those are forgotten."""
+        too; what they said in the chats stays until those are forgotten, and
+        no fold learns it again from what they said before now."""
         from mibo.feed import profile  # noqa: PLC0415 up
         store = self.person_store
         texts = [r["text"] for r in store.facts(active=False) + store.plans()]
         now = time.time()
         n = store.forget_all(now)
+        self._pass_over(unread=True)
         self._forgot("")
         self._save_person()
         try:

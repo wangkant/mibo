@@ -1,15 +1,14 @@
-"""The person's own 3D character: a VRM file (0.x or 1.0, a GLB with the VRM extensions) they pick, kept in the home.
-It is outside material: refused at the first thing outside the GLB, glTF and VRM specifications, any `uri` or a
-decoder the app does not take; every picture is re-encoded by Pillow (PNG or JPEG, at most KEEP_SIDE a side) and the
-file written anew, so every offset the page reads is the app's. Kept as runtime/desktop/model/{model.vrm, meta.json,
-face.webp}, meta as short plain strings never fetched."""
+"""A character's 3D model: a VRM file (0.x or 1.0, a GLB with the VRM extensions) from a character pack (panels/packs.py),
+or one the person gave their own character before 0.6.0. It is outside material: refused at the first thing outside the GLB,
+glTF and VRM specifications, any `uri` or a decoder the app does not take; every picture is re-encoded by Pillow (PNG or
+JPEG, at most KEEP_SIDE a side) and the file written anew, so every offset the page reads is the app's. One's own is kept as
+runtime/desktop/model/{model.vrm, meta.json, face.webp}, meta as short plain strings never fetched."""
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import io
 import json
-import math
 import os
 import shutil
 import struct
@@ -20,7 +19,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
 
-from mibo.store.appfiles import save_app_settings
+from mibo.store.storage import strict_json
 
 TOO_LARGE = "model_too_large"
 NOT_VRM = "model_not_vrm"
@@ -29,7 +28,8 @@ UNSUPPORTED = "model_unsupported"
 BAD_PICTURE = "model_bad_picture"
 BAD_FACE = "model_bad_face"
 ERRORS: frozenset[str] = frozenset({TOO_LARGE, NOT_VRM, BAD_FILE, UNSUPPORTED, BAD_PICTURE, BAD_FACE})
-# The figure key the pet and the page know it by: the person's own character's (look.CUSTOM).
+# The figure key the pet and the page know it by: that of the person's own character (look.CUSTOM), given it before 0.6.0.
+# A pack's model is kept in its folder (skills/characters.py).
 KEY = "custom"
 # The header the pet names the model with whose face it sends.
 MODEL_HEADER = "X-Mibo-Model"
@@ -103,54 +103,6 @@ async def read_upload(request: Request, most: int, error: str) -> bytes:
         if len(raw) > most:
             raise ValueError(error)
     return bytes(raw)
-
-
-def strict_json(data: bytes, error: str):
-    """JSON from outside: UTF-8, no NaN or Infinity, no key given twice, no nesting deep enough to break the parser
-    (json refuses brackets nested thousands deep with a RecursionError)."""
-    def pairs(items: list) -> dict:
-        if len({key for key, _ in items}) != len(items):
-            raise ValueError(error)
-        return dict(items)
-
-    def constant(name: str):
-        raise ValueError(error)
-
-    def number(text: str) -> float:
-        # 1e400 reads as infinity, which is written back as a word no JSON parser takes.
-        value = float(text)
-        if not math.isfinite(value):
-            raise ValueError(error)
-        return value
-
-    try:
-        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=pairs, parse_constant=constant,
-                          parse_float=number)
-    except (UnicodeDecodeError, ValueError, RecursionError):
-        raise ValueError(error) from None
-
-
-def swap_in(desktop: Path, name: str, files: dict[str, bytes]) -> None:
-    """`files` kept as the folder `name`, in place of what was there: written whole beside it first, so a write that
-    fails leaves the earlier folder as it was, then swapped in by two renames."""
-    target, staged, aside = desktop / name, desktop / f"{name}.new", desktop / f"{name}.aside"
-    if aside.exists() and not target.exists():
-        # A swap stopped between its two renames: the earlier folder goes back before anything is cleared.
-        os.replace(aside, target)
-    for spare in (staged, aside):
-        shutil.rmtree(spare, ignore_errors=True)
-    staged.mkdir(parents=True)
-    for file, content in files.items():
-        (staged / file).write_bytes(content)
-    if target.exists():
-        os.replace(target, aside)
-    try:
-        os.replace(staged, target)
-    except OSError:
-        if aside.exists():
-            os.replace(aside, target)
-        raise
-    shutil.rmtree(aside, ignore_errors=True)
 
 
 def present(desktop: Path) -> bool:
@@ -441,20 +393,18 @@ def read_meta(doc: dict) -> dict:
 
 # ---- kept
 
-# One change to the kept model at a time: two imports share the folders swap_in stages in.
+# One change to the kept model at a time.
 _CHANGING = threading.Lock()
 
 
-def install(desktop: Path, data: bytes) -> None:
-    """Read the file, and keep what passed in place of any model imported before; its face is drawn again."""
+def read_in(data: bytes) -> dict[str, bytes]:
+    """The file as it is kept, by name: the model written anew and its meta."""
     doc, chunk = read_glb(data)
     check(doc, chunk)
     written = rewrite(doc, chunk)
-    # Which file it is, for the pet to know a model it could not draw from one imported since.
+    # Which file it is, for the pet to know a model it could not draw from one added since.
     meta = {"id": hashlib.sha256(written).hexdigest()[:16], **read_meta(doc)}
-    files = {"model.vrm": written, "meta.json": json.dumps(meta, ensure_ascii=False).encode("utf-8")}
-    with _CHANGING:
-        swap_in(desktop, FOLDER, files)
+    return {"model.vrm": written, "meta.json": json.dumps(meta, ensure_ascii=False).encode("utf-8")}
 
 
 def keep_face(desktop: Path, data: bytes, of: str = "") -> None:
@@ -492,28 +442,7 @@ def remove(desktop: Path) -> None:
 
 
 def mount(app, workspace, body) -> None:
-    from mibo.panels import look  # noqa: PLC0415 cycle
-
     desktop = workspace.home / "runtime" / "desktop"
-
-    def kept(lang: str) -> dict:
-        # The pet draws it at once when the person's own character is the one in use.
-        if look.chosen(workspace, workspace.config()) == look.CUSTOM:
-            save_app_settings(desktop, pet=KEY)
-        workspace.figure_changed()
-        return look.characters(workspace, lang)
-
-    @app.post("/api/vrm")
-    async def import_model(request: Request, lang: str = ""):
-        raw = await read_upload(request, MAX_FILE, TOO_LARGE)
-        await asyncio.to_thread(install, desktop, raw)
-        return await asyncio.to_thread(kept, lang)
-
-    @app.post("/api/vrm/remove")
-    async def remove_model(request: Request):
-        lang = str((await body(request)).get("lang") or "")
-        await asyncio.to_thread(remove, desktop)
-        return await asyncio.to_thread(kept, lang)
 
     @app.post("/api/vrm/face")
     async def model_face(request: Request):

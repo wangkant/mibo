@@ -43,6 +43,23 @@ def text_menus(window) -> bool:
     return found["regions"]
 
 
+def unheard(window) -> None:
+    """pywebview hears every request of its page, and every answer, in Python on the window's thread, for events nothing
+    here listens to, and each request waits for that before it goes out: no more. Only while the page is still empty: a
+    request on its way as the hearing ends is lost. A pywebview that hears otherwise is left as it is, only slower."""
+    form = window.native
+
+    def end() -> None:
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext  # noqa: PLC0415 platform
+        core = form.browser.webview.CoreWebView2
+        core.WebResourceRequested -= form.browser.on_web_resource_request
+        core.WebResourceResponseReceived -= form.browser.on_web_resource_response
+        core.RemoveWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All)
+
+    with contextlib.suppress(Exception):
+        on_thread(form, end)
+
+
 def rest(view) -> None:
     """On the form's thread, before its window goes out of sight: the WebView hidden first (hidden after its
     window, it would never learn it is out of sight, and only a WebView that knows suspends), then kept to little

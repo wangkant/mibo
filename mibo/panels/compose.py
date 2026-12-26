@@ -1,7 +1,8 @@
-"""What the chat's "+" offers besides pictures and files: a screenshot, the app browser's pages, the clipboard, finds.
+"""What the chat's "+" offers besides pictures and files: a screenshot, the window that was in front as the keys brought
+the small chat up, the clipboard, finds.
 
-GET /api/compose says which of them can work now; the other routes take the screenshot, read the clipboard, list the
-recent pages and bring one find.
+GET /api/compose says which of them can work now and reads none of them; the other routes take the pictures, read the
+clipboard and bring one find.
 """
 from __future__ import annotations
 
@@ -21,22 +22,26 @@ from pathlib import Path
 from fastapi import Request
 
 from mibo.feed.sources import catalog
+from mibo.home import CHECKOUT
 from mibo.panels.feedpage import Feed
+from mibo.panels.page import own_page
 from mibo.safety.acting import Modes
 from mibo.text import i18n, langs
-from mibo.web import browsed
+from mibo.window import macchat
 
 ERRORS: frozenset[str] = frozenset({"compose_unavailable"})
-# The pages offered under "recent", and how long a screenshot may wait for the person's drag or click.
-RECENT_SHOWN = 6
+# How long a screenshot may wait for the person's drag or click.
 SNIP_S = 300
 # Clipboard text up to this many characters is offered whole.
 CLIP_MAX = 20_000
 DWMWA_CLOAK = 13
+MACOS = sys.platform == "darwin"
+# A Mac's names for what its clipboard may hold (Uniform Type Identifiers).
+MAC_TEXT, MAC_PICTURES = "public.utf8-plain-text", {"public.png", "public.tiff"}
 
 
 def _own_windows() -> list[int]:
-    """This process's visible top-level windows: the app window, the pet, the browser pane."""
+    """This process's visible top-level windows: the app window, the pet."""
     from mibo.system import win32  # noqa: PLC0415 platform
     return [hwnd for hwnd in win32.top_windows()
             if win32.pid_of(hwnd) == os.getpid() and win32.user32.IsWindowVisible(hwnd)]
@@ -54,7 +59,7 @@ _ready: dict = {"snip": None}
 
 def _snipper() -> subprocess.Popen:
     return subprocess.Popen([sys.executable, "-m", "mibo.snip", "--wait"], stdin=subprocess.PIPE,
-                            text=True)
+                            text=True, cwd=CHECKOUT)
 
 
 def warm() -> None:
@@ -89,14 +94,34 @@ def snip(lang: str) -> bytes | None:
     finally:
         _cloak(own, False)
         if own:
-            user32.SetForegroundWindow(own[0])
+            win32.give_back(own[0])
         with contextlib.suppress(OSError):
             out.unlink()
             os.rmdir(folder)
 
 
+def window_picture(hwnd: int) -> bytes:
+    """The window as it draws itself, as PNG, whatever lies over it."""
+    from mibo.see import capture  # noqa: PLC0415 platform
+    from mibo.system import win32  # noqa: PLC0415 platform
+    with capture.aware():
+        picture, _ = win32.capture(hwnd)
+    out = BytesIO()
+    picture.save(out, "PNG")
+    return out.getvalue()
+
+
+def _mac_board(read):
+    """What `read` gives of a Mac's clipboard, on the app window's thread: elsewhere two reads at once end the app."""
+    from AppKit import NSPasteboard  # noqa: PLC0415 platform
+    return macchat.wait(lambda: read(NSPasteboard.generalPasteboard()))
+
+
 def clipboard_kind() -> str:
     """"text", "picture" or "" for what the clipboard holds, without reading it."""
+    if MACOS:
+        kinds = _mac_board(lambda board: set(map(str, board.types())))
+        return "text" if MAC_TEXT in kinds else "picture" if kinds & MAC_PICTURES else ""
     from mibo.system import win32  # noqa: PLC0415 platform
     user32 = win32.user32
     if user32.IsClipboardFormatAvailable(13):
@@ -105,6 +130,8 @@ def clipboard_kind() -> str:
 
 
 def clipboard_text() -> str:
+    if MACOS:
+        return _mac_board(lambda board: str(board.stringForType_(MAC_TEXT) or ""))
     from mibo.system import win32  # noqa: PLC0415 platform
     user32, kernel32 = win32.user32, win32.kernel32
     if not user32.OpenClipboard(None):
@@ -132,37 +159,15 @@ def clipboard_picture() -> bytes | None:
     return out.getvalue()
 
 
-def open_page(window, desktop: Path) -> dict | None:
-    """The page open in the app's browser, as its bar shows it: {"url", "title"}; None for none, while
-    private, a sign-in page, or with sharing off."""
-    pane = getattr(window, "pane", None)
-    if pane is None or pane.private or not browsed.shared(desktop):
-        return None
-    url = pane.address()
-    if not browsed.web(url) or browsed.secret(url):
-        return None
-    reading = pane._reading or {}
-    title = reading.get("title") if reading.get("url") == url else ""
-    return {"url": url, "title": str(title or "")[:200]}
-
-
-def recent_pages(desktop: Path) -> list[dict]:
-    seen, rows = set(), []
-    for row in browsed.recent(desktop, 40):
-        if row["url"] in seen or browsed.secret(row["url"]):
-            continue
-        seen.add(row["url"])
-        rows.append({"url": row["url"], "title": str(row.get("title") or "")[:200], "host": row.get("host") or ""})
-        if len(rows) >= RECENT_SHOWN:
-            break
-    return rows
-
-
 def mount(app, workspace, body) -> None:
     desktop = Path(workspace.home) / "runtime" / "desktop"
 
     def own_window(request: Request):
         return getattr(app.state, "window", None)
+
+    def board(request: Request) -> bool:
+        """Whether the clipboard can be read here; on a Mac in the app's own window."""
+        return os.name == "nt" or (MACOS and getattr(own_window(request), "summon", None) is not None)
 
     def computer() -> bool:
         return Modes(desktop).mode() != "off"
@@ -172,11 +177,9 @@ def mount(app, workspace, body) -> None:
         windows = os.name == "nt" and window is not None
         return {
             "capture": windows and importlib.util.find_spec("tkinter") is not None,
-            "page": open_page(window, desktop) if windows else None,
-            "recent": windows and bool(browsed.recent(desktop, 1)),
-            "clipboard": clipboard_kind() if os.name == "nt" else "",
-            "browser": windows and getattr(window, "pane", None) is not None,
-            # Its work on this computer: the person's files on every system, other programs and commands on Windows alone.
+            "window": windows and bool(getattr(window, "front_window", 0)),
+            "clipboard": clipboard_kind() if board(request) else "",
+            # Its work on this computer: the person's files on every system, other programs on Windows alone.
             "files": computer(),
             "computer": os.name == "nt" and computer(),
         }
@@ -199,21 +202,23 @@ def mount(app, workspace, body) -> None:
         data = await asyncio.to_thread(snip, lang)
         return {"picture": base64.b64encode(data).decode() if data else ""}
 
+    @app.post("/api/compose/window")
+    async def compose_window(request: Request):
+        await body(request)
+        front = getattr(own_window(request), "front_window", 0)
+        if not front or not own_page(request):
+            raise ValueError("compose_unavailable")
+        return {"picture": base64.b64encode(await asyncio.to_thread(window_picture, front)).decode()}
+
     @app.get("/api/compose/clipboard")
     async def compose_clipboard(request: Request):
-        if os.name != "nt":
+        if not board(request):
             raise ValueError("compose_unavailable")
         kind = await asyncio.to_thread(clipboard_kind)
         if kind == "text":
             return {"kind": "text", "text": (await asyncio.to_thread(clipboard_text))[:CLIP_MAX]}
         data = await asyncio.to_thread(clipboard_picture) if kind == "picture" else None
         return {"kind": "picture", "picture": base64.b64encode(data).decode()} if data else {"kind": ""}
-
-    @app.get("/api/compose/recent")
-    async def compose_recent(request: Request):
-        if own_window(request) is None:
-            raise ValueError("compose_unavailable")
-        return {"pages": await asyncio.to_thread(recent_pages, desktop)}
 
     @app.post("/api/compose/recommend")
     async def compose_recommend(request: Request):

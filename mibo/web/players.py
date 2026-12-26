@@ -72,10 +72,6 @@ _SHORT_VIDEO = (
     ("tiktok.com", r"/v/(\d{6,})\.html", "https://www.tiktok.com/@/video/{0}"),
     ("tiktok.com", r"/(?:embed/v2|embed|player/v1)/(\d{6,})/?", "https://www.tiktok.com/@/video/{0}"),
 )
-# The platforms whose finds are only their videos and notes: a row of theirs that is neither (a profile, a tag) is
-# not one.
-ITEMS_ONLY = ("douyin.com", "tiktok.com")
-
 
 def _on(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)

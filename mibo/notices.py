@@ -148,8 +148,11 @@ def shipped() -> Path:
     return (program.parent / "Resources" if sys.platform == "darwin" else program) / THIRD_PARTY
 
 
-def carried() -> str:
-    """The notices of this copy: the file its freeze wrote, else built from what is installed here."""
+def document(folder: Path) -> Path:
+    """The notices of this copy: the file its freeze wrote, else one written into `folder` from what is installed here."""
     if getattr(sys, "frozen", False):
-        return read(shipped())
-    return third_party(folder=ADDED if home.is_checkout() else None, present=True)[0]
+        return shipped()
+    folder.mkdir(parents=True, exist_ok=True)
+    written = folder / THIRD_PARTY
+    written.write_text(third_party(folder=ADDED if home.is_checkout() else None, present=True)[0], encoding="utf-8")
+    return written

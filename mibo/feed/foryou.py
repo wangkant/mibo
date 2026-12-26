@@ -19,12 +19,18 @@ from mibo.feed import reactions as feed
 from mibo.model.answer import first_object
 from mibo.recall import person
 from mibo.store import db
-from mibo.store.appfiles import read_json
-from mibo.store.library import BROWSED, DISMISSED, Item, Library
+from mibo.store.appfiles import json_to_change, read_json
+from mibo.store.library import DISMISSED, Item, Library
 from mibo.store.storage import atomic_write_text
 from mibo.text import channels
-from mibo.text.textproc import UNTRUSTED_INPUT_RULES, clip, fence_pages, fence_user_data, strip_json_fences
-from mibo.web import browsed
+from mibo.text.textproc import (
+    UNTRUSTED_INPUT_RULES,
+    clip,
+    fence_pages,
+    fence_user_data,
+    strip_json_fences,
+    strip_web_desc,
+)
 
 logger = logging.getLogger("mibo.foryou")
 
@@ -36,7 +42,6 @@ SWITCH = "keep_finds"
 KEEP_MAX = 5
 MENTION_DAYS = 14
 TOOK_DAYS = 30
-ORDER = ("mentioned", "like", "memory", "took", "read")
 # The model's kinds, by the letter an entry's id starts with in the call.
 READ = {"L": "like", "F": "memory", "C": "mentioned"}
 # An earlier find's title as a fact's word, at most this many characters [own choice].
@@ -44,6 +49,7 @@ TITLE_MAX = 32
 # [own choice] One call reads at most READ_MAX finds against the newest LINES_MAX lines and FACTS_MAX memories,
 # each cut to ENTRY_MAX characters; the words a fact rests on are at most SPAN_MAX characters of its entry.
 READ_MAX, LINES_MAX, FACTS_MAX, ENTRY_MAX, SPAN_MAX = 12, 40, 30, 200, 40
+READ_WAIT_S = 3 * 3600
 EXCERPT = 160
 
 _RUNS = "一-鿿ぁ-ヺー가-힣"
@@ -105,8 +111,9 @@ class Record:
         rows = db.at(self.runtime).read(
             "SELECT conv, seq, t, text FROM chatlog WHERE self = 0 AND gone = 0 AND t >= ? "
             "ORDER BY t DESC, seq DESC", (self.now - MENTION_DAYS * 86400,))
-        return [(conv, seq, at, text) for conv, seq, at, text in rows
-                if channels.is_dm(conv) and may(conv, seq, at, text)]
+        # What came with a message (a file, a page, a quote) they did not say.
+        return [(conv, seq, at, said) for conv, seq, at, text in rows
+                if channels.is_dm(conv) and (said := strip_web_desc(text).strip()) and may(conv, seq, at, said)]
 
     @cached_property
     def likes(self) -> list[dict]:
@@ -148,25 +155,11 @@ class Record:
             if (h["acted"] or 0) < since or not (h["like"] or h["back"] or taste._played(h)):
                 continue
             item = self.library.get(ident)
-            if item is None or item.via == BROWSED:
+            if item is None:
                 continue
             own, title = self._subject(item)
             if own:
                 found.setdefault(own, []).append((h["acted"], ident, title))
-        return {own: sorted(rows, reverse=True) for own, rows in found.items()}
-
-    @cached_property
-    def pages(self) -> dict[str, list[tuple]]:
-        """Per subject, (when, id, title) of the pages they read in the app's browser; none while that is not
-        shared with the character."""
-        found: dict[str, list[tuple]] = {}
-        if not browsed.shared(self.runtime / "desktop"):
-            return found
-        for item in self.library.items(since=self.now - TOOK_DAYS * 86400):
-            if item.via == BROWSED:
-                own, title = self._subject(item)
-                if own:
-                    found.setdefault(own, []).append((item.seen_at, item.id, title))
         return {own: sorted(rows, reverse=True) for own, rows in found.items()}
 
     def how(self, ref: str) -> str:
@@ -187,15 +180,9 @@ class Record:
         """Whether a surface showed the find or the person did anything with it."""
         return bool(feed.of(self.runtime, ident))
 
-    # Each kind yields (ref, when, the word the fact rests on), newest first.
-
     def _took(self, item: Item, own: str) -> Iterator[tuple]:
+        """(ref, when, the word the fact rests on) of each earlier find on `own`, newest first."""
         for at, ident, title in self.taken.get(own, ()):
-            if ident != item.id:
-                yield f"item:{ident}", at, clip(title, TITLE_MAX)
-
-    def _read(self, item: Item, own: str) -> Iterator[tuple]:
-        for at, ident, title in self.pages.get(own, ()):
             if ident != item.id:
                 yield f"item:{ident}", at, clip(title, TITLE_MAX)
 
@@ -205,11 +192,8 @@ class Record:
         own = recommend.own_subject(item)
         if judged:
             return judged
-        for kind in ("took", "read"):
-            first = next(getattr(self, "_" + kind)(item, own), None)
-            if first:
-                return {"k": kind, "ref": first[0], "at": first[1]}
-        return None
+        first = next(self._took(item, own), None)
+        return {"k": "took", "ref": first[0], "at": first[1]} if first else None
 
     def anchor(self, fact: dict, item: Item) -> str | None:
         """The word a kept fact rests on as it stands now; None when it no longer holds."""
@@ -222,19 +206,15 @@ class Record:
             start, length = fact.get("span") or (0, 0)
             word = entry[2][start:start + length].strip()
             return word or None
-        # A kind no longer kept (a walk's "wonder") has no way to look its fact up: it no longer holds.
-        kind = getattr(self, "_" + fact["k"], None)
-        if kind is None:
+        # A kind no longer kept (a walk's "wonder", a page "read" in the app) has no way to look its fact up: it no longer
+        # holds.
+        if fact["k"] != "took":
             return None
-        own = recommend.own_subject(item)
-        return next((word for ref, _, word in kind(item, own) if ref == fact["ref"]), None)
+        return next((word for ref, _, word in self._took(item, recommend.own_subject(item)) if ref == fact["ref"]), None)
 
 
-def _load(runtime: Path) -> dict:
-    try:
-        saved = json.loads((Path(runtime) / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        saved = {}
+def _load(runtime: Path, reader=read_json) -> dict:
+    saved = reader(Path(runtime) / FILE)
     return {"looked": saved.get("looked", 0.0), "items": saved.get("items", []), "dropped": saved.get("dropped", {}),
             "read": saved.get("read", {})}
 
@@ -324,7 +304,7 @@ def keep(runtime: Path, now: float, lang: str, here: frozenset[str] = frozenset(
     it was asked about, not asked again. How many were kept."""
     record = Record(runtime, now, lang)
     with _lock:
-        saved = _load(runtime)
+        saved = _load(runtime, json_to_change)
         rows = _waiting(saved, record)
         saved["read"].update(dict.fromkeys(asked, now))
         veins = feed.Veins(record.runtime, record.topics)
@@ -346,10 +326,13 @@ def keep(runtime: Path, now: float, lang: str, here: frozenset[str] = frozenset(
 
 
 async def look(runtime: Path, home: Path, values: dict, now: float, lang: str,
-               here: frozenset[str] = frozenset()) -> int:
+               here: frozenset[str] = frozenset(), fill: bool = False) -> int:
     """A round with the model: the finds it has not read are read against what is on record in one call, then
-    kept (`keep`). Without a model, or when the call fails, the round keeps on the other facts alone."""
+    kept (`keep`). Without a model, or when the call fails, the round keeps on the other facts alone. `fill`: fewer
+    finds than one call reads wait until READ_WAIT_S after the last call."""
     finds, entries = await asyncio.to_thread(unread, runtime, now, lang, here)
+    if fill and len(finds) < READ_MAX and now - max(_load(runtime)["read"].values(), default=0) < READ_WAIT_S:
+        finds = []
     read, asked = {}, []
     if finds and profile.configured(values):
         system, user, ids = ask_prompt(finds, entries)

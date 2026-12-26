@@ -20,6 +20,7 @@ from mibo.text import i18n, langs
 COMMANDS = {
     "start": ("mibo.app.running", "main", "start.command"),
     "quit": ("mibo.app.running", "quit_running", "start.quit"),
+    "erase": ("mibo.panels.desk", "erase", "start.erase"),
     # Windows: the guards on other places (the uninstaller removes them), and the optional hardening's elevated helper.
     "guards": ("mibo.shell.guards", "main", "guards.command"),
     "netguard": ("mibo.shell.netguard", "main", "netguard.command"),

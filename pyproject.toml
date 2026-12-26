@@ -4,18 +4,20 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mibo"
-version = "0.5.0"
-description = "A personal AI agent that works on your own computer: on the web, in your files and, on Windows, in your other programs. Payments and permanent deletions always wait for your approval."
+version = "0.6.0"
+description = "An open-source personal AI agent for your computer: it makes documents, organizes files, researches the web, runs tasks on a schedule and, on Windows, works in your browser and other programs."
 readme = "README.md"
 requires-python = ">=3.10"
 # Mibo's own code and Readability are Apache 2.0, code taken from MIT and BSD projects keeps their licence, the
-# Public Suffix List is MPL 2.0 (NOTICE), and the pictures of the three characters are CC BY-NC-SA 4.0 (no
-# commercial use).
-license = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC-BY-NC-SA-4.0 AND MPL-2.0"
-license-files = ["LICENSE", "NOTICE", "mibo/static/characters/LICENSE.md", "mibo/static/welcome/figures/LICENSE.md",
+# Public Suffix List is MPL 2.0, the icons are ISC, the strokes of handwritten characters are under the Arphic Public License
+# (NOTICE), and the pictures of the character packs are CC BY-NC-SA 4.0 (no commercial use).
+license = "Apache-2.0 AND Arphic-1999 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND CC-BY-NC-SA-4.0 AND ISC AND MPL-2.0"
+license-files = ["LICENSE", "NOTICE", "data/characters/bailong/LICENSE.md", "data/characters/dafeiyu/LICENSE.md",
+                 "data/characters/daxiaojie/LICENSE.md",
                  "mibo/static/welcome/markdown-it.LICENSE.txt", "mibo/static/welcome/vendor/three/LICENSE",
                  "mibo/static/welcome/vendor/three-vrm/LICENSE", "mibo/static/welcome/vendor/highlight/LICENSE",
-                 "mibo/static/welcome/vendor/ansi_up/LICENSE"]
+                 "mibo/static/welcome/vendor/ansi_up/LICENSE", "mibo/static/welcome/vendor/pptx-renderer/LICENSE",
+                 "mibo/shell/bench/icons.LICENSE.txt", "mibo/data/strokes/ARPHICPL.TXT"]
 authors = [{ name = "Qiankang Wang" }]
 keywords = [
     "agent", "ai-agent", "llm", "browser-automation", "computer-use", "desktop", "mcp", "skills",
@@ -46,31 +48,35 @@ classifiers = [
 ]
 dependencies = [
     "fastapi>=0.128,<1",
+    # Direct, not transitive: 1.0.1 no longer lets a request's Host header hide its path (CVE-2026-48710), which an
+    # older FastAPI would leave unmended.
+    "starlette>=1.0.1,<2",
     # A floor here keeps the resolver off the pydantic 1.x line.
     "pydantic>=2.9,<3",
     "uvicorn>=0.34,<1",
     # Direct, not transitive: FastAPI's telemetry calls its get_logger with arguments 1.46.0 no longer takes, and
     # every request then answers 500 (seen in CI on 2026-12-04 with fastapi 0.165.1; 1.45.3 the same day was fine).
     "opentelemetry-api>=1.45,<1.46",
-    # The local connection the Electron shell makes to the app (window/launch.py).
-    "websockets>=13,<18",
+    # Reads and works the windows of other programs and the person's own browser through Windows' accessibility
+    # interface (system/access.py): Python's binding of COM.
+    "comtypes>=1.4,<2; sys_platform == 'win32'",
     "python-dotenv>=1.0,<2",
-    "httpx>=0.27,<1",
+    # Both with what a SOCKS proxy needs (store/proxies.py).
+    "httpx[socks]>=0.27,<1",
     # Every model call: the official SDK on the person's own endpoint (model/transport.py), whose client is httpx2.
     "openai>=3.57,<4",
-    "httpx2>=2.12,<3",
+    "httpx2[socks]>=2.12,<3",
     # Direct, not transitive: web/ingestion.py's SSRF guard imports httpcore._backends.auto.
     "httpcore>=1.0,<2",
     # Direct, not transitive: connectors/mcp_hub.py reads an elicitation address's host as browsers do (IDNA).
     "idna>=3.7,<4",
-    # Decodes the first frame of a GIF for vision endpoints that reject GIFs.
-    "Pillow>=10.4,<14",
+    # Reads pictures, those of websites and connectors among them; before 11.2 it stops at a format it does not know,
+    # as AVIF then was (store/media.py OUTSIDE_FORMATS). 12.3 is the last for Python 3.10.
+    "Pillow>=12.3,<14",
     # The no-key web search backend (DuckDuckGo).
     "ddgs>=9,<10",
     # Direct, not transitive: engine/search.py gives ddgs's primp client the system's DNS resolver (dns_resolver, primp 2).
     "primp>=2,<3",
-    # Reads robots.txt as Scrapy does, wildcards and a group for Mibo before the one for all (web/sites.py).
-    "protego>=0.7,<1",
     # Reads RSS and Atom feeds, broken markup, odd dates and declared encodings included (web/feeds.py).
     "feedparser>=6.0.14,<7",
     # A fetched page's main text, tables kept and menus left out, as trafilatura extracts it (web/fetch.py);
@@ -89,12 +95,19 @@ dependencies = [
     "openpyxl>=3.1.5,<4",
     # PowerPoint decks, the same way (shell/office/pptx.py).
     "python-pptx>=1.0.2,<2",
+    # What the model's own scripts find beside those three and Pillow in the workshop (shell/workshop.py): charts and numbers
+    # (matplotlib brings numpy), and an SVG's outlines made into a PowerPoint shape (bench/workshop.py). 3.10 is the last
+    # for Python 3.10.
+    "matplotlib>=3.10,<4",
+    "fonttools>=4.55,<5",
     # A PDF's text, page by page, for read_file (shell/files.py).
     "pypdf>=6,<7",
     # The person's MCP servers, through the official SDK (connectors/mcp_client.py); jsonschema checks a call's
     # arguments against the tool's schema before the card (connectors/mcp_schema.py).
     "mcp>=2.3,<3",
     "jsonschema>=4.20,<5",
+    # Direct, not transitive (mcp brings it): verifies the ID token of a sign-in with ChatGPT (config/chatgpt_signin.py).
+    "pyjwt[crypto]>=2.10,<3",
     # Keeps the model keys and MCP servers' values and sign-in tokens in the system's credential store
     # (store/secretstore.py, store/settingsfile.py).
     "keyring>=25,<26",
@@ -118,7 +131,8 @@ dependencies = [
 [project.optional-dependencies]
 # The window of its own on macOS and Linux; without it the page opens in the browser.
 # pywebview alone brings no toolkit on Linux, so Qt comes with it there.
-app = ["pywebview>=6,<7; sys_platform != 'linux'", "pywebview[qt]>=6,<7; sys_platform == 'linux'"]
+# A Mac's own notifications come through their PyObjC binding, as the rest of its window does.
+app = ["pywebview>=6,<7; sys_platform != 'linux'", "pywebview[qt]>=6,<7; sys_platform == 'linux'", "pyobjc-framework-UserNotifications>=9; sys_platform == 'darwin'"]
 # Reading dynamic pages for the chat: drives the Edge, Chrome or Chromium already
 # installed, so no browser is downloaded.
 web = ["playwright>=1.49,<2"]

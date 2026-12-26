@@ -10,16 +10,17 @@ import logging
 import re
 import time
 
-from mibo.connectors import mcp_schema
-from mibo.model import context, turnctx, turns
+from mibo.connectors import mcp_market, mcp_schema
+from mibo.engine import schedule_tool
+from mibo.model import context, turnctx
 from mibo.safety import crossing
 from mibo.safety.cardwait import WAIT_S
 from mibo.safety.review import DOWN
 from mibo.shell import written
 from mibo.store import paths
 from mibo.text import i18n
-from mibo.web import browsed
-from mibo.web.browsed import NO_ANSWER, SENT_NO_ANSWER, unanswered
+from mibo.web import apppage
+from mibo.web.apppage import NO_ANSWER, SENT_NO_ANSWER, unanswered
 
 logger = logging.getLogger("agent.tools")
 
@@ -61,7 +62,7 @@ _STATUS = {
     "lost": "Error: no answer from {server} after {tool} was sent ({error}); its outcome is unknown. Do not assume it "
             "succeeded or failed: check the result before doing it again.",
     "no_app": "Error: not called: the app's page is not there.",
-    # Sent, and the page gave no answer: the call may have run (browsed._ask).
+    # Sent, and the page gave no answer: the call may have run (apppage._ask).
     NO_ANSWER: SENT_NO_ANSWER,
 }
 # Why a server is not connected, by its state, for a call or a search that needed it.
@@ -104,7 +105,7 @@ def _home():
 
 
 def _ask(method: str, path: str, timeout: float, **sent) -> dict:
-    return browsed._ask(_home(), method, path, timeout, **sent)
+    return apppage._ask(_home(), method, path, timeout, **sent)
 
 
 #: The hub's own answer for a turn (mcp_hub.Hub.offer), set by the page when it starts the hub.
@@ -127,8 +128,8 @@ ADDRESS, PATH = ("url", "uri", "link"), ("path", "file_path", "filepath", "filen
 
 def elsewhere(missed: str, takes: tuple = (), what: str = "") -> str:
     """After an app lookup found nothing (`missed`), a note naming the person's MCP servers and their tools that take
-    `what`, since models otherwise ask the person rather than try a server; none in a scheduled run."""
-    names = [] if turns.run_of() is not None else servers()
+    `what`, since models otherwise ask the person rather than try a server; none in a scheduled run that is offered none."""
+    names = servers() if schedule_tool.connects() else []
     if not names:
         return ""
     fitting = [called_as(row["name"], tool["tool"]) for row in current().get("servers") or []
@@ -220,15 +221,20 @@ def direct(name: str) -> tuple[str, str]:
     return (server, tool) if server in servers() else ("", "")
 
 
-def _server_lines(offer: dict, named: bool = False) -> str:
-    """Each server in a line with how it stands now; with `named`, a connected one's tools by name."""
+def _server_lines(servers: list[dict], named: bool = False) -> str:
+    """Each server (Hub.offer) in a line with how it stands now; with `named`, a connected one's tools by name."""
     rows = []
-    for row in offer.get("servers") or []:
+    for row in servers:
         if row.get("state") in ("waiting", "declined"):
             rows.append(f"- {row['name']}: not started yet; find_tools with server={row['name']!r} asks them in the "
                         "chat to start it")
         elif row.get("state") == "starting":
             rows.append(f"- {row['name']}: starting")
+        elif row.get("state") in ("signin", "signing_in"):
+            rows.append(f"- {row['name']}: signed out; they sign in at abilities/tools, which the settings tool opens")
+        elif row.get("state") == "failed":
+            rows.append(f"- {row['name']}: not running ({row['error']}); abilities/tools, which the settings tool opens, "
+                        "shows why")
         else:
             names = [n for n in row.get("tool_names") or [] if _TOOL_NAME.fullmatch(n)] if named else []
             more = f" and {len(names) - NAMED} more" if len(names) > NAMED else ""
@@ -249,14 +255,14 @@ def listing(offer: dict, up: frozenset = frozenset()) -> list[str]:
     if not rows:
         return []
     return ["<their_servers>\n" + _LISTING_HEAD + "\n"
-            + mcp_schema.fence("their_mcp_servers", _server_lines({"servers": rows}, named=True))
+            + mcp_schema.fence("their_mcp_servers", _server_lines(rows, named=True))
             + "\n</their_servers>"]
 
 
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
-    """None in a scheduled run, which is offered no server's tools."""
+    """None in a scheduled run that is offered no server's tools (schedule_tool.connects)."""
     from mibo.engine import catalog  # noqa: PLC0415 cycle: catalog -> search -> mcp_offer
-    if turns.run_of() is not None:
+    if not schedule_tool.connects():
         return []
     return listing(current(), catalog.offered(context.budget(window), lean="tools" in turnctx.cuts.get()).servers)
 
@@ -292,7 +298,8 @@ def functions(deferred: list[dict], names: list[str], brief: bool = False) -> li
             "name": FIND,
             "description": (
                 "Load the definitions of tools that are not in your list, when their message asks for something one "
-                "of them does. The few that match join your list; call them by their own names.\n"
+                "of them does. The few that match join your list; call them by their own names. It also names services "
+                "the app can connect.\n"
                 + "\n".join(listed)),
             "parameters": {"type": "object", "properties": {
                 "query": {"type": "string", "description": "a tool's name, several names, or what you need in a few "
@@ -361,6 +368,11 @@ def _named(name: str, text: str) -> bool:
                                             str(text or "").lower()))
 
 
+def _meant(names: list[str], query: str, lookups) -> list[str]:
+    """Those of the servers `names` that their message or the search names."""
+    return [name for name in names if _named(name, getattr(lookups, "said", "")) or _named(name, query)]
+
+
 def matching(query: str, deferred: list[dict]) -> list[dict]:
     """The deferred app tools a search finds: those it names, else the few its words fit best."""
     named = [t for t in deferred if re.search(r"(?<![a-z_])" + re.escape(t["function"]["name"]) + r"(?![a-z_])",
@@ -426,6 +438,17 @@ def load(lookups, found: list[dict]) -> list[str]:
     return names
 
 
+def _addable(query: str) -> str:
+    """The connectors of the app's own list a search's words name, for the character to offer; "" for none."""
+    found = mcp_market.addable(_home(), query) if query else []
+    if not found:
+        return ""
+    return ("\nNot connected, but the app can connect: "
+            + "; ".join(f"{one['title']['en']} ({one['about']['en'].rstrip('.')}), item {mcp_market.PLACE}{one['id']}" for one in found)
+            + ". When one of these is what they ask about, say in a sentence that it can be connected and open its page "
+            "for them with settings (do open, that item): they add it there.")
+
+
 def _found(names: list[str], rows: list[dict], head: str) -> str:
     """What a search found: the tools now in the list by name, then those to call through use_tool."""
     return "\n".join(part for part in (
@@ -446,41 +469,48 @@ async def _find(args: dict, lookups) -> str:
     named = bool(mine) and all(_named(t["function"]["name"], query) for t in mine)
     if not servers() or named:
         # No server to ask, or the search named app tools: the page is not asked.
-        if mine:
+        if named:
             return _found(names, rows, head)
+        if mine:
+            return _found(names, rows, head) + _addable(query)
         return (f"No tool matches {query!r}. Tools that can be loaded:\n" + "\n".join(_line(t) for t in deferred)
-                + "\nCall find_tools with a tool's name.")
+                + "\nCall find_tools with a tool's name." + _addable(query))
     if not server:
         # One server not started yet that their message or the query names: started (on their yes) and searched
         # in this same call, a round sooner than a second find_tools would.
-        waiting = [row["name"] for row in current().get("servers") or []
-                   if row.get("state") in ("waiting", "declined")
-                   and (_named(row["name"], getattr(lookups, "said", "")) or _named(row["name"], query))]
+        waiting = _meant([row["name"] for row in current().get("servers") or []
+                          if row.get("state") in ("waiting", "declined")], query, lookups)
         server = waiting[0] if len(waiting) == 1 else ""
     lookups.doing("mcp", query or server)
     lookups.away_since = time.monotonic()
     try:
-        found = await asyncio.to_thread(_ask, "POST", "/api/mcp/find", 2 * WAIT_S + 120,
-                                        json={"query": query, "server": server, "conversation": lookups.conversation})
+        found = await asyncio.to_thread(_ask, "POST", "/api/mcp/find", 2 * WAIT_S + 120, json={
+            "query": query, "server": server, "conversation": lookups.conversation})
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
     if unanswered(found):
         # A search changed nothing: it may be made again.
         return unanswered(found, reads=True)
     status = found.get("status") or "no_app"
-    logger.info("[Agent] MCP find %r in %s -> %s, %d tools", query[:60], server or "all", status,
+    logger.info("[Agent] MCP find (%d-char query) in %s -> %s, %d tools", len(query), server or "all", status,
                 len(found.get("tools") or []))
     # How each server stands now: kept out of the description, so the tools block does not change with it.
-    now = "\nTheir servers now:\n" + mcp_schema.fence("their_mcp_servers", _server_lines(current()))
+    now = "\nTheir servers now:\n" + mcp_schema.fence("their_mcp_servers", _server_lines(current().get("servers") or []))
     if status != "ok":
         return (_found(names, rows, head) + "\n" if mine else "") + _said(found, server, "find_tools") + now
     tools = found.get("tools") or []
     waiting = found.get("waiting") or []
     later = (f"\nNot started yet, so their tools are not known: {', '.join(waiting)}. If one of these could do it, "
              "call find_tools with that server's name: they are asked in the chat whether to start it.") if waiting else ""
+    if not server and (found.get("unmatched") or not tools):
+        # Where no connected server's tool fits, one they name that is not connected says why.
+        apart = {row["name"]: row for row in current().get("servers") or [] if row.get("state") in _NOT_CONNECTED}
+        meant = _meant(list(apart), query, lookups)
+        if len(meant) == 1:
+            later += "\n" + _said({"status": "not_connected", **apart[meant[0]]}, meant[0], "find_tools")
     if not tools and not mine:
         return (f"No tool matches {query!r}. Their servers: {', '.join(found.get('servers') or []) or 'none connected'}. "
-                "Try other words, or a server's name alone for its list." + later + now)
+                "Try other words, or a server's name alone for its list." + later + now + _addable(query))
     # No tool's words fit the search: every tool follows, and the model must not take a near one for it.
     unmatched = (f"No tool's name or description matches {query!r}. Every tool of their servers follows: call one "
                  "only if it does what they asked; if none does, tell them so.\n") if found.get("unmatched") else ""
@@ -500,7 +530,7 @@ async def _find(args: dict, lookups) -> str:
             f"{t['tool']}: {t['description'][:200] if t in left else t['description']}" for t in tools))
     return (unmatched + _found(names + loaded, rows, head)
             + ("\nWhat their makers say their tools do: " + mcp_schema.fence("third_party_tool_descriptions", about)
-               if left else "") + later + now)
+               if left else "") + later + now + (_addable(query) if not server and (unmatched or not tools) else ""))
 
 
 async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:
@@ -524,6 +554,10 @@ async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:
     lookups.trace.append({"tool": "mcp", "what": _valid(f"{server} · {outcome.get('title') or tool}"),
                           "cmd": _valid(raw[:600]), "out": _valid(" ".join(shown.split())[:OUT_SHOWN]),
                           "status": "error" if outcome.get("is_error") else status})
+    if outcome.get("opened"):
+        # A page of the server's own site it opened in their browser with no question (mcp_hub._elicit).
+        lookups.trace.append({"tool": "mcp_page", "what": _valid(i18n.t(
+            "connectors.pageOpened", i18n.step_lang(_home()), server=server, host=outcome["opened"])), "status": "done"})
     if status == "done":
         pictures = outcome.get("pictures") or []
         left_out = outcome.get("left_out") or []

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import io
 import re
+import zipfile
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 
@@ -20,9 +21,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor, Twips
 from docx.text.run import Run
+from lxml import etree
 
 from mibo.shell.office import design as designs
-from mibo.shell.office import text_width
+from mibo.shell.office import main_part, parsed, patched, related, text_width, word_text
 
 # Fonts: (Latin, East Asian); the East Asian face is the language's (look_of), none for a text without East Asian
 # characters.
@@ -746,55 +748,36 @@ def _made(text: str, look: Look) -> bytes:
 
 # ---------------------------------------------------------------- what a document holds
 
-def _parts(document):
-    """The body and every header and footer, each once."""
-    yield document.element.body
-    seen = set()
-    for section in document.sections:
-        for part in (section.header, section.first_page_header, section.even_page_header,
-                     section.footer, section.first_page_footer, section.even_page_footer):
-            if part.is_linked_to_previous:
-                continue
-            element = part._element
-            if id(element) not in seen:
-                seen.add(id(element))
-                yield element
+_PARSER = etree.XMLParser(huge_tree=True, resolve_entities=False)
 
 
-def _paragraphs(document) -> tuple[list, list]:
-    """(the paragraphs a reader sees, in the body with its tables and text boxes, headers and footers; the copies
+def _paragraphs(roots) -> tuple[list, list]:
+    """(the paragraphs a reader sees, in the body with its tables and text boxes, headers, footers and notes; the copies
     of text boxes kept for older readers, which change with them but are not counted)."""
     shown, copies = [], []
-    for part in _parts(document):
-        for p in part.iter(qn("w:p")):
-            fallback = any(a.tag == _FALLBACK for a in p.iterancestors())
+    for root in roots:
+        for p in root.iter(qn("w:p")):
+            fallback = any(a.tag == word_text.FALLBACK for a in p.iterancestors())
             (copies if fallback else shown).append(p)
     return shown, copies
 
 
-_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
-_RUNS = "./w:r | ./w:hyperlink/w:r | ./w:ins/w:r | ./w:smartTag/w:r | ./w:fldSimple/w:r | ./w:sdt/w:sdtContent/w:r"
-# What a piece of a run that is not a w:t reads as.
-_MARKS = {qn("w:tab"): "\t", qn("w:br"): "\n", qn("w:cr"): "\n", qn("w:noBreakHyphen"): "-"}
 # A character no document holds, standing for a paragraph break inside the new words until they are split.
 _SPLIT = "\ue000"
 
 
 def _pieces(p) -> list[tuple[int, int, object]]:
-    """(start, end, element) for each piece of a paragraph's own text in reading order: a w:t's words, a tab, a
-    break. A text box's paragraphs inside one of its runs are paragraphs of their own."""
+    """(start, end, element) for each piece of a paragraph's own text in reading order (word_text.py). A text box's
+    paragraphs inside one of its runs are paragraphs of their own."""
     pieces, at = [], 0
-    for run in p.xpath(_RUNS):
-        for child in run:
-            words = (child.text or "") if child.tag == qn("w:t") else _MARKS.get(child.tag, "")
-            if words:
-                pieces.append((at, at + len(words), child))
-                at += len(words)
+    for element, words in word_text.pieces(p):
+        pieces.append((at, at + len(words), element))
+        at += len(words)
     return pieces
 
 
 def _text(p) -> str:
-    return "".join((e.text or "") if e.tag == qn("w:t") else _MARKS[e.tag] for _, _, e in _pieces(p))
+    return "".join(words for _, words in word_text.pieces(p))
 
 
 def _swap(p, old: str, new: str, every: bool) -> None:
@@ -888,15 +871,60 @@ def _split(p, t) -> None:
     _split_marked(rest)
 
 
+def _cells(line: str) -> list[str] | None:
+    """The cells of a table row as read_file shows one (| a |  |), or None."""
+    line = line.strip()
+    return [cell.strip() for cell in line[1:-1].split("|")] if len(line) > 1 and line.startswith("|") and line.endswith("|") else None
+
+
+def _rows(roots, old: str, new: str) -> list:
+    """The paragraphs of the table rows `old` names, a line each, changed to hold what the same line of `new` does: only the cells
+    that differ, an empty one among them. [] for a text that names none."""
+    was, now = ([_cells(line) for line in text.split("\n")] for text in (old, new))
+    if None in was:
+        return []
+    if None in now or [len(cells) for cells in was] != [len(cells) for cells in now if cells is not None]:
+        raise ValueError("old_string is a table row: give new_string as the same row, | a | b |, with the same number of cells")
+    trs = [tr for root in roots for tr in root.iter(qn("w:tr"))]
+    lines = [list(map(word_text.said_in, word_text.cells(tr))) for tr in trs]
+    found = [n for n in range(len(trs)) if lines[n:n + len(was)] == was]
+    if len(found) > 1:
+        raise ValueError(f"that table row is in the document {len(found)} times: give the row before or after it too")
+    changed = []
+    for tr, before, after in zip(trs[found[0]:] if found else [], was, now):
+        for tc, one, other in zip(word_text.cells(tr), before, after):
+            if one == other:
+                continue
+            ps = [p for p in tc if p.tag == qn("w:p")]
+            for p in ps[1:]:
+                tc.remove(p)
+            if _pieces(ps[0]):
+                _swap(ps[0], _text(ps[0]), other, False)
+            else:
+                run, words = OxmlElement("w:r"), OxmlElement("w:t")
+                words.text = other
+                words.set(qn("xml:space"), "preserve")
+                run.append(words)
+                ps[0].append(run)
+            changed.append(ps[0])
+    return changed
+
+
 def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
-    """The document with `old` replaced by `new`, exactly once unless `every`. A `new` of several lines becomes as
-    many paragraphs, each in the style of the one it was written into. ValueError says what went wrong."""
+    """The document with `old` replaced by `new`, exactly once unless `every`; or the table rows `old` names as read_file shows
+    them. A `new` of several lines becomes as many paragraphs, each in the style of the one it was written into. ValueError says
+    what went wrong."""
     old, new = old.replace("\r\n", "\n").strip("\n"), new.replace("\r\n", "\n").strip("\n")
     if not old:
         raise ValueError("old_string is empty: give the exact text to replace.")
-    document = Document(io.BytesIO(data))
-    shown, copies = _paragraphs(document)
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        main = main_part(package)
+        roots = {place: etree.fromstring(package.read(place), _PARSER) for place in dict.fromkeys(
+            [main, *(place for kind, _, place in related(package, main) if kind in ("header", "footer", *word_text.NOTES))])}
+    shown, copies = _paragraphs(roots.values())
     count = sum(_text(p).count(old) for p in shown)
+    if count == 0 and (changed := _rows(roots.values(), old, new)):
+        return _with(data, roots, changed)
     if count == 0 and "\n" in old:
         raise ValueError("old_string spans more than one paragraph: in a Word document, replace within one paragraph "
                          "(or one table cell) at a time; new_string may hold several lines, which become paragraphs.")
@@ -904,25 +932,32 @@ def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
         row = " | " in old or old.startswith("|")
         raise ValueError("old_string was not found in the document: it must match the text of one paragraph exactly, "
                          "as read_file shows it without the line numbers"
-                         + ("; a table row read_file shows as | a | b | is several cells, so replace within one cell"
+                         + ("; a table row is given whole, each of its cells as shown and an empty one empty: | a |  |"
                             if row else "") + ".")
     if count > 1 and not every:
         raise ValueError(f"old_string is in the document {count} times: give more of the text around it so it is "
                          "found once, or set replace_all to change every one.")
-    for p in shown + copies:
-        if old in _text(p):
-            _swap(p, old, new.replace("\n", _SPLIT), every)
-    out = io.BytesIO()
-    document.save(out)
-    return out.getvalue()
+    changed = [p for p in shown + copies if old in _text(p)]
+    for p in changed:
+        _swap(p, old, new.replace("\n", _SPLIT), every)
+    return _with(data, roots, changed)
+
+
+def _with(data: bytes, roots: dict, changed: list) -> bytes:
+    """The document with the parts whose paragraphs are among `changed`."""
+    touched = {p.getroottree().getroot() for p in changed}
+    return patched(data, {place: etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+                          for place, root in roots.items() if root in touched})
 
 
 def summary(data: bytes) -> str:
     """A few words for the model: “a Word document titled “…”, of 12 paragraphs and 2 tables”."""
-    document = Document(io.BytesIO(data))
-    paragraphs = sum(1 for p in document.paragraphs if p.text.strip())
-    tables = len(document.tables)
-    title = document.core_properties.title
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        body = parsed(package.read(main_part(package))).find(word_text.W + "body")
+        about = [parsed(package.read(place)) for kind, _, place in related(package) if kind == "core-properties"]
+    paragraphs = sum(p.tag == word_text.W + "p" and bool("".join(words for _, words in word_text.pieces(p)).strip()) for p in body)
+    tables = len(body.findall(word_text.W + "tbl"))
+    title = about[0].findtext("{http://purl.org/dc/elements/1.1/}title") if about else ""
     return ("a Word document" + (f" titled “{title}”," if title else "")
             + f" of {paragraphs} paragraph{'s' if paragraphs != 1 else ''}"
             + (f" and {tables} table{'s' if tables != 1 else ''}" if tables else ""))

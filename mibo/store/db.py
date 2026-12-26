@@ -14,17 +14,23 @@ import sqlite3
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
+
+from mibo.store.appfiles import was_damaged
+from mibo.store.storage import remove, replace
 
 logger = logging.getLogger("agent.db")
 
 FILE = "mibo.db"
 BUSY_S = 10.0
 JOURNAL_MAX = 4 * 1024 * 1024
+# Between the name of a database set aside as damaged and the time it was (`_opened`).
+DAMAGED = ".damaged."
 
 # A page message row's kind: "message" is what the page shows; another kind (a summary marker, say) is kept in
 # the same table at its own seq and left alone by PageChat, which reads and writes only its own kind.
-# A row that holds a whole thing as JSON (a find, an event's extra, a showing, a page read) keeps beside it, as
+# A row that holds a whole thing as JSON (a find, an event's extra, a showing) keeps beside it, as
 # columns, only what a query picks rows by.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -54,7 +60,6 @@ CREATE TABLE IF NOT EXISTS feed_platforms (n INTEGER PRIMARY KEY, key TEXT NOT N
 CREATE TABLE IF NOT EXISTS shown (
     n INTEGER PRIMARY KEY, at REAL NOT NULL, id TEXT NOT NULL, gated INTEGER NOT NULL, row TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS shown_id ON shown (id);
-CREATE TABLE IF NOT EXISTS browsed (n INTEGER PRIMARY KEY, at REAL NOT NULL, url TEXT NOT NULL, row TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS source_state (
     key TEXT PRIMARY KEY, reads INTEGER NOT NULL, fails INTEGER NOT NULL, items INTEGER NOT NULL,
     points REAL NOT NULL, hides INTEGER NOT NULL, blocked INTEGER NOT NULL, tried INTEGER NOT NULL) WITHOUT ROWID;
@@ -72,7 +77,7 @@ ADDED = {"feed_platforms": ("fed INTEGER NOT NULL DEFAULT 0",)}
 BACKFILLED = "chatlog_backfilled"
 # What a backup carries: everything but the chat record, which a forget must reach in full.
 BACKED_UP = ("page_chats", "page_messages", "embeddings", "library", "feed_events", "feed_topics", "feed_platforms",
-             "shown", "browsed", "source_state", "own_feeds", "source_reads", "situation", "hosts")
+             "shown", "source_state", "own_feeds", "source_reads", "situation", "hosts")
 
 
 class Db:
@@ -85,6 +90,13 @@ class Db:
         self._lock = threading.RLock()
         self._depth = 0
         self._commits = 0
+        try:
+            self._prepare()
+        except BaseException:
+            self._conn.close()
+            raise
+
+    def _prepare(self) -> None:
         # trusted_schema off: a database a restore attaches runs no function of its own schema. The write-ahead log
         # is cut back to JOURNAL_MAX after each checkpoint, so one large write does not leave a large file behind.
         for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "secure_delete=ON", "trusted_schema=OFF",
@@ -98,7 +110,7 @@ class Db:
                     self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
         # Windows ACLs do not map to POSIX mode bits.
         with contextlib.suppress(OSError):
-            os.chmod(path, 0o600)
+            os.chmod(self.path, 0o600)
 
     def read(self, sql: str, args=()) -> list[tuple]:
         with self._lock:
@@ -132,14 +144,44 @@ class Db:
         with self._lock:
             return self._commits, self._conn.execute("PRAGMA data_version").fetchone()[0]
 
-    def scrubbed(self) -> None:
-        """After a forget or a delete: the WAL's pages go into the file and the WAL is cut to nothing."""
+    def settle(self) -> None:
+        """What was committed is on the disk for good; else the computer's own sudden end may lose the last of it
+        (synchronous NORMAL)."""
+        with self._lock:
+            self._conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+
+    def cut_back(self) -> None:
+        """The WAL's pages go into the file and the WAL is cut to nothing."""
         with self._lock:
             self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def scrubbed(self) -> None:
+        """After a forget or a delete: no copy of the words is left in the WAL. A database set aside as damaged, whose
+        words cannot be told apart, goes with any."""
+        self.cut_back()
+        remove(self.path.parent.glob(self.path.name + DAMAGED + "*"), 1)
 
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+
+def _opened(path: Path) -> Db:
+    """The database at `path`. One that is none any more, cut short or written over, is set aside with its log and a new
+    one begins, which the chat says: the restore of a backup is in Settings, which opens only with the app."""
+    try:
+        return Db(path)
+    except sqlite3.OperationalError:
+        # In use, no room left or not to be opened: the file itself may be whole.
+        raise
+    except sqlite3.DatabaseError as error:
+        aside = path.with_name(f"{path.name}{DAMAGED}{datetime.now():%Y%m%d-%H%M%S}")
+        for end in ("-wal", "-shm", ""):
+            with contextlib.suppress(FileNotFoundError):
+                replace(f"{path}{end}", f"{aside}{end}")
+        logger.error("%s does not open (%s): kept aside as %s, and a new one begins", path, error, aside.name)
+        was_damaged(path.parent, "chats", aside.name)
+        return Db(path)
 
 
 _open: dict[str, Db] = {}
@@ -153,7 +195,7 @@ def at(runtime: Path) -> Db:
     with _guard:
         db = _open.get(key)
         if db is None:
-            db = _open[key] = Db(Path(key))
+            db = _open[key] = _opened(Path(key))
             move_in(db, Path(runtime))
         return db
 
@@ -209,7 +251,7 @@ def take_back(runtime: Path, archived: Path | None) -> None:
         finally:
             if archived is not None:
                 db._conn.execute("DETACH DATABASE archived")
-    db.scrubbed()
+    db.cut_back()
 
 
 def empty(runtime: Path) -> None:
@@ -301,7 +343,7 @@ def _move(db: Db, key: str, old: list[Path], read: Callable, write: Callable) ->
                 now.replace(path)
             return
         # The whole move went through the write-ahead log: cut it back now.
-        db.scrubbed()
+        db.cut_back()
         for path in unplaced:
             moving.pop(path).replace(path.with_name(path.name + ".unmoved"))
         old = list(moving.values())
@@ -335,10 +377,9 @@ def _write_chats(conn: sqlite3.Connection, held: tuple) -> None:
                 len(records), len(chats), len(stored), FILE)
 
 
-# The finds' files: the library, the feed's events and topics, the showings, the pages read in the app's
-# browser, the sources' state and the person's own feeds, and the situation.
-FINDS = ("library/items.jsonl", "feed.json", "shown.jsonl", "desktop/browsed.jsonl", "sources_taste.json",
-         "sources.json", "situation.json")
+# The finds' files: the library, the feed's events and topics, the showings, the sources' state and the person's own
+# feeds, and the situation.
+FINDS = ("library/items.jsonl", "feed.json", "shown.jsonl", "sources_taste.json", "sources.json", "situation.json")
 
 
 def _lines(path: Path) -> list[dict]:
@@ -390,10 +431,6 @@ def _read_finds(runtime: Path, moving: dict[Path, Path]) -> tuple[dict[str, list
     if "shown.jsonl" in by_name:
         rows["shown"] = [(None, r.pop("at"), r.pop("id"), bool(r.pop("gated", False)), json.dumps(r, ensure_ascii=False))
                          for r in _lines(by_name["shown.jsonl"][1]) if "at" in r and "id" in r]
-    if "desktop/browsed.jsonl" in by_name:
-        rows["browsed"] = [(None, float(r.get("at") or 0), r["url"], json.dumps(r, ensure_ascii=False))
-                           for r in _lines(by_name["desktop/browsed.jsonl"][1])
-                           if str(r.get("url", "")).startswith(("http://", "https://"))]
     if "sources_taste.json" in by_name and (saved := whole("sources_taste.json")) is not None:
         state = saved.get("sources") if isinstance(saved.get("sources"), dict) else {}
         rows["source_state"] = [(str(key), *({**weights._blank(), **{f: v for f, v in row.items() if f in weights.FIELDS}}[f]

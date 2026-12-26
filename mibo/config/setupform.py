@@ -8,13 +8,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.config import setup_wizard as sw
+from mibo.model import chatgpt
 from mibo.model.endpoints import model_problem
 from mibo.store import settingsfile
 from mibo.text import langs
 
-# What a failed key probe means, as the page names it; anything else is model_unreachable.
+# What a failed key probe means, as the page names it (probe_error).
 PROBLEMS = {"key": "key_rejected", "limited": "model_limited", "no_balance": "model_no_balance",
-            "not_found": "model_not_found"}
+            "not_found": "model_not_found", "region": "model_region", "inactive": "model_inactive",
+            "privacy": "model_privacy", "plan_limit": "model_plan_limit", "plan_off": "model_plan_off",
+            "signed_out": "model_signed_out"}
 #: The variable each service's own documentation names -> the page's provider.
 ENV_KEYS = {
     "OPENROUTER_API_KEY": "openrouter",
@@ -96,15 +99,15 @@ def _key(payload: dict, old: dict, provider: sw.Provider, base: str, same: bool)
     return key
 
 
-def _avatar(home: Path, payload: dict) -> str | None:
-    """The picture the page names; None when it names none."""
-    avatar = payload.get("avatar")
-    if avatar is None:
-        return None
-    avatar = str(avatar)
-    if not (avatar == "" or sw.portrait(avatar) or (avatar == sw.OWN_AVATAR and sw.own_avatar(home))):
-        raise ValueError("invalid_character")
-    return avatar
+def probe_error(probe: sw.Probe) -> str:
+    """The code of a probe that failed (an empty balance included); never the service's own text, which may echo a key. The
+    ChatGPT plan's address is not the person's to mend, so an answer nothing is known of is told as OpenAI's no or its fault."""
+    if probe.late:
+        return "model_timeout"
+    problem = model_problem(probe.status, probe.detail) if probe.status else ""
+    if problem not in PROBLEMS and chatgpt.serves(probe.url):
+        return "signin_chatgpt_unreachable" if not probe.status else "model_down" if probe.status >= 500 else "model_rejected"
+    return PROBLEMS.get(problem, "model_down" if probe.status >= 500 else "model_unreachable")
 
 
 def _probe(base: str, key: str, model: str) -> None:
@@ -113,26 +116,37 @@ def _probe(base: str, key: str, model: str) -> None:
     except Exception:
         raise ValueError("model_unreachable") from None
     if not probe.ok:
-        # Never return an upstream response body: it may echo a key.
-        problem = model_problem(probe.status, probe.detail) if probe.status else ""
-        raise ValueError(PROBLEMS.get(problem, "model_unreachable"))
+        raise ValueError(probe_error(probe))
 
 
-def chosen(home: Path, old: dict, payload: dict) -> tuple[dict, str]:
-    """The settings to write for the choice in `payload` over the saved `old`, and the character chosen ("custom"
-    for a persona of one's own); the key is tried against the model first."""
+def left(old: dict) -> dict:
+    """The saved settings that name another model of the service being left, or the window of the one in use there, blank:
+    the new service would answer each name as a model it does not have. A backup at an address of its own stays."""
+    apart = old.get("LLM_FALLBACK_MODEL") if old.get("LLM_FALLBACK_BASE_URL") else None
+    return {name: "" for name in ("LLM_FALLBACK_MODEL", "LLM_JUDGE_MODEL", "LLM_DM_MODEL", "CONTEXT_WINDOW")
+            if old.get(name) and old[name] != apart}
+
+
+def service(old: dict, payload: dict) -> tuple[str, str, str]:
+    """The base URL, the key and the model of the choice in `payload` over the saved `old`."""
     provider, base, same = _provider(payload, old)
     key = _key(payload, old, provider, base, same)
     base = endpoint(base)
     model = str(payload.get("model") or provider.model).strip()
     if not model or len(model) > 256:
         raise ValueError("model_required")
+    return base, key, model
+
+
+def chosen(home: Path, old: dict, payload: dict) -> tuple[dict, str]:
+    """The settings to write for the choice in `payload` over the saved `old`, and the character chosen ("custom"
+    for a persona of one's own); the key is tried against the model first."""
+    base, key, model = service(old, payload)
     lang = langs.normalize(payload.get("lang")) or "en"
-    character = str(payload.get("character") or sw.CHARACTERS[0].key)
+    character = str(payload.get("character") or sw.MIBO)
     if character not in (*sw.PERSONA_KEYS, "custom"):
         raise ValueError("invalid_character")
-    own = sw.character_for(character).name_in(lang) if character != "custom" else ""
-    avatar = _avatar(home, payload)
+    own = sw.MIBO_NAME if character == sw.MIBO else ""
     name = str(payload.get("name") or own or old.get("PERSONA_NAME") or sw.DEFAULT_NAMES[lang]).strip()
     if not name:
         raise ValueError("name_required")
@@ -140,9 +154,9 @@ def chosen(home: Path, old: dict, payload: dict) -> tuple[dict, str]:
         raise ValueError("invalid_character")
     _probe(base, key, model)
     values = {"LLM_BASE_URL": base, "LLM_MODEL": model, "LLM_API_KEY": key, "PERSONA_NAME": name, "AGENT_LANG": lang}
-    # The page names the picture; without it, a written character keeps its own.
-    if avatar is not None:
-        values["PERSONA_AVATAR"] = avatar
-    elif character != "custom":
-        values["PERSONA_AVATAR"] = sw.kept_avatar(home, old, character)
+    if base.rstrip("/") != old.get("LLM_BASE_URL", "").rstrip("/"):
+        values.update(left(old))
+    # Mibo keeps a picture the person gave it, and has no pack's figure.
+    if character != "custom" and old.get("PERSONA_AVATAR", "").strip() != sw.OWN_AVATAR:
+        values["PERSONA_AVATAR"] = ""
     return values, character

@@ -1,13 +1,11 @@
 """Reading any page: an address in, its rows, its content or the wall it shows out, by reader.js with Mozilla's
-Readability. An address known dead, a wall in its back-off, or for a background read a path robots.txt keeps from
-Mibo, is not loaded. Walls come from the address, HTTP 404/410, a refusal, or the page's structure; words alone go only
+Readability. An address known dead or a wall in its back-off is not loaded. Walls come from the address, HTTP 404/410, a refusal, or the page's structure; words alone go only
 to the page judge. Nothing gets around a wall: a check is never waited on or clicked, a layer never closed.
 """
 from __future__ import annotations
 
 import asyncio
 import functools
-import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -17,10 +15,8 @@ from urllib.parse import urlsplit
 from mibo import guards
 from mibo.model.llm import purpose
 from mibo.text import i18n
-from mibo.web import pagejudge
+from mibo.web import pagejudge, signin
 from mibo.web.tabs import Tab, TabError
-
-logger = logging.getLogger("mibo.web")
 
 _HERE = Path(__file__).parent
 
@@ -49,9 +45,8 @@ STOPS = ("verification", "sign_in", "error", "dead", "sign_in_overlay")
 _REFUSALS = (401, 403, 429, 503)
 # Answers that say this one address is gone.
 _GONE = (404, 410)
-# The evidence of a wall the page judge named, and of a page in `doubt` read in the background with no model.
+# The evidence of a wall the page judge named.
 JUDGED = "page judge"
-SUSPECT = "suspect"
 _SETTLE = "() => [document.getElementsByTagName('*').length, document.body ? document.body.innerText.length : 0]"
 # Where a site sends a visitor it will not serve.
 _CHECK_PATHS = ("/sorry/", "/captcha", "/challenge")
@@ -155,7 +150,6 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
     """The wall the person's model reads on a page in `doubt` (pagejudge.judge: one call, none for a page judged
     before): "sign_in", "verification", or "" for a page that reads or when the model gave no answer; "" in the lean
     set, where the main model reads the page (web/older.py)."""
-    from mibo.web import signin  # noqa: PLC0415 cycle: signin -> sites -> read
     ask = guards.older("web").judge(ask)
     if ask is None:
         return ""
@@ -166,7 +160,7 @@ async def judged(seen: dict, ask: Callable[[str, list], Awaitable[str]]) -> str:
 
 def asker(agent) -> Callable[[str, list], Awaitable[str]]:
     """The page judge's call on the turn's agent: its judging model, one JSON answer, hidden reasoning off, as
-    the other short judging calls of a turn ask (inbox.py)."""
+    the other short judging calls of a turn ask."""
     async def ask(system: str, messages: list) -> str:
         with purpose("tools"):
             return await agent.models.ask(system, messages, agent.llm_judge_model, max_tokens=pagejudge.MAX_TOKENS,
@@ -175,27 +169,22 @@ def asker(agent) -> Callable[[str, list], Awaitable[str]]:
 
 
 async def read(tab: Tab, url: str, *, screens: int = 0, here: bool = False, runtime: Path | None = None,
-               background: bool = False, mode: str = "signed_out", within_s: float = 0.0,
+               mode: str = "signed_out", within_s: float = 0.0,
                judge: Callable[[str, list], Awaitable[str]] | None = None) -> Page:
     """`url` read in `tab` (`here`: as it is), by `within_s` when given; with `runtime` the host's card may keep it
-    from loading. A page in doubt goes to `judge` (full set only), else a background read takes it as "empty"."""
+    from loading. A page in doubt goes to `judge` (full set only)."""
     from mibo.web import sites  # noqa: PLC0415 cycle: web.sites imports web.read
     judge = guards.older("web").judge(judge) if judge is not None else None
     if runtime is not None and not here:
         held = sites.held(runtime, url, mode)
         if held:
             return Page(url, wall=held, evidence="remembered")
-        if background and not await sites.robots_allow(runtime, tab, url):
-            return Page(url, wall="robots", evidence="robots.txt")
     page = await _read(tab, url, screens=screens, here=here,
                        until=time.monotonic() + within_s if within_s else 0.0)
     seen = doubt(page) if judge is not None else {}
     wall = await judged(seen, judge) if seen else ""
     if wall:
         page.wall, page.evidence = wall, JUDGED
-    elif judge is None and background and page.wall in ("", "empty") and doubt(page):
-        # No model to tell a check said in words from a short page: not content, and retried soon.
-        page.wall, page.evidence = "empty", SUSPECT
     if runtime is not None:
         sites.saw(runtime, page, mode, asked=url)
     return page

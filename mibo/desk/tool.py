@@ -15,7 +15,7 @@ from mibo.model import abilities
 from mibo.model.llm import home_only, purpose
 from mibo.store.paths import runtime_of
 from mibo.text import i18n
-from mibo.web.browsed import NO_ANSWER, SENT_NO_ANSWER
+from mibo.web.apppage import NO_ANSWER, SENT_NO_ANSWER
 
 logger = logging.getLogger("mibo.desk")
 
@@ -26,10 +26,10 @@ TOOL = {"type": "function", "function": {
     "name": NAME,
     "description": (
         "Do something for them in a program's window on this computer, as they asked in this message: when they "
-        "name the program (\"in WeChat…\", \"on the calculator…\", \"the title in Word\") or mean the window in "
-        "front (\"this pop-up\"). You see its controls, read what it shows, press its buttons and write its text; "
-        "the program is found by its name and opened first when it is not open. A sum is worked out by you, not "
-        "typed into Calculator unless they asked; a document, sheet or slides they ask for are write_file's."),
+        "name the program (\"in WeChat…\", \"the title in Word\") or mean the window in front (\"this pop-up\"). "
+        "You see its controls, read what it shows, press its buttons and write its text; the program is found by "
+        "its name and opened first when it is not open. A sum is worked out by you, not typed into Calculator "
+        "unless they asked; a document, sheet or slides they ask for are run_python's."),
     "parameters": {"type": "object", "properties": {
         "task": {"type": "string", "description": "what they asked, in their words, with every detail they gave "
                                                   "(the exact text, the numbers, the file names)"},
@@ -58,21 +58,22 @@ _SAID = {
     "declined": "they answered the app's question with something other than a yes, so that step was not done (the steps below are what was done before it). Do "
                 "not try this same task again this turn; other parts of their request go on as usual",
     "asked": "it needs something from them",
-    "paused": "they used the computer themselves and did not press “{go}” on the strip, so it stopped there; they "
-              "can ask you to go on",
-    "stopped": "they stopped it themselves (“{stop}” on the strip), and you stopped as they asked",
-    "handover": "handed back to them (they pressed “{take}” on the strip, or nothing changed)",
+    "paused": "they used the computer themselves and did not press “{go}” at the top of their screen, so it "
+              "stopped there; they can ask you to go on",
+    "stopped": "they stopped it themselves (“{stop}” at the top of their screen, or Esc), and you stopped "
+               "as they asked",
+    "handover": "handed back to them: nothing changed, or the rest is theirs to do in the window",
     "unchanged": "nothing you did changed the window: if they only asked what it shows, the result below is that, "
                  "read off the window; if they asked for a change, it was not made",
     "looked": "not done: the window can only be worked by its picture, and your model did not point at the right "
               "place in the app's check, so nothing was pressed",
     "cap": "too many steps, so it stopped",
     "no_app": "the app window is not open",
-    # Sent with no answer (browsed._ask): the steps may have been done.
+    # Sent with no answer (apppage._ask): the steps may have been done.
     NO_ANSWER: SENT_NO_ANSWER,
 }
-# The results that name a button of the strip, by its label in the interface's language.
-_STRIP = ("paused", "stopped", "handover")
+# The results that name a button of the pill on the screen, by its label in the interface's language.
+_BUTTONS = ("paused", "stopped")
 
 
 def _eyes(agent, model: str) -> tuple[str, str]:
@@ -87,10 +88,10 @@ def _eyes(agent, model: str) -> tuple[str, str]:
 
 
 def _said(status: str, ui: str) -> str:
-    """How a task ended, for the model; a strip's button named by its label in `ui`."""
+    """How a task ended, for the model; a button of the pill on the screen named by its label in `ui`."""
     said = _SAID.get(status, status)
-    return said.format(**{key: i18n.t(f"desk.strip.{key}", ui) for key in ("go", "stop", "take")}) if (
-        status in _STRIP) else said
+    return said.format(**{key: i18n.t(f"using.{key}", ui) for key in ("go", "stop")}) if (
+        status in _BUTTONS) else said
 
 
 def _names(program: str, also: tuple[str, ...]) -> list[str]:
@@ -123,7 +124,7 @@ async def use(agent, args: dict, lookups) -> str:
     if len(task) > TASK_MAX:
         # Never cut: the end of a task is as much theirs as its start.
         return f"Error: invalid arguments: task is {len(task)} characters, at most {TASK_MAX}"
-    # What a window or a command was refused, or the person stopped or took over, this turn is not tried another way.
+    # What a window or a command was refused, or the person stopped, this turn is not tried another way.
     held = getattr(lookups, "desk_held", "") or getattr(lookups, "shell_held", "")
     if held:
         return f"(no new task in a program this turn: {held}. Tell them how far it got.)"
@@ -134,7 +135,7 @@ async def use(agent, args: dict, lookups) -> str:
                 "not asked again. Do not ask for it again this turn; other parts of their request go on as usual.)")
     home = runtime_of(agent).parent
     page = i18n.step_lang(home)
-    # The app's questions and its strip are in the interface's language; what the model reads is English.
+    # The app's questions and its pill are in the interface's language; what the model reads is English.
     remote = operate.Remote(home, lookups.conversation, page)
     given = _names(program, also)
     # Until the app has found it: the first name the model gave, or the window in front.

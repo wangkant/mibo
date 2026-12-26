@@ -2,28 +2,25 @@
 picture, a key probe, and how this install spells its own command."""
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import functools
-import json
 import os
 import re
-import secrets
 import shutil
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx2
+
 from mibo import home as homes
 from mibo.config.prompts import render_persona_template
+from mibo.model import chatgpt, transport
 from mibo.model.endpoints import chat_completions_url as completions_url
-from mibo.store import situation
-from mibo.store.media import own_avatar_kind
-from mibo.store.storage import atomic_write_text, dated_copy
-from mibo.store.storage import replace as _replace
-from mibo.text import i18n, langs
+from mibo.store import proxies, situation
+from mibo.store.storage import atomic_write_text
+from mibo.text import langs
 
 LANGS = langs.CODES
 DEFAULT_NAMES = langs.DEFAULT_NAMES
@@ -39,33 +36,56 @@ class Provider:
     base_url: str
     model: str
     key_url: str
+    # Where the provider runs a separate service for the rest of the world: its base URL and key page. An account and
+    # its keys belong to one of the two.
+    abroad: tuple[str, ...] = ()
 
     @property
     def needs_key(self) -> bool:
         return self.key not in LOCAL_PROVIDERS
 
+    @property
+    def bases(self) -> tuple[str, ...]:
+        return (self.base_url, *self.abroad[:1])
+
+    def addresses(self, region: str) -> list[tuple[str, str]]:
+        """(base URL, key page) of each of its services, the one for `region` first."""
+        both = [(self.base_url, self.key_url), *([self.abroad] if self.abroad else [])]
+        return both if region == "CN" else both[::-1]
+
 
 # Servers on this computer: no key, and what works depends on the model loaded.
 LOCAL_PROVIDERS = ("ollama", "lmstudio")
 
-# Base URLs as each vendor documents them for OpenAI-compatible chat.
+# Base URLs as each vendor documents them for OpenAI-compatible chat; the ones abroad read 2026-12-23
+# (docs.siliconflow.com/en/userguide/quickstart, alibabacloud.com/help/en/model-studio/regions, docs.z.ai/guides/overview/
+# quick-start, platform.kimi.ai/docs/guide/start-using-kimi-api, platform.minimax.io/docs/guides/quickstart). A model is
+# one its service still offers (tests/parts/catalogs/test_providers.py holds each to the bundled catalogue).
 PROVIDERS: tuple[Provider, ...] = (
     Provider("openrouter", "https://openrouter.ai/api/v1",
              "openrouter/free", "https://openrouter.ai/keys"),
+    # Signed in to, with no key; its models are the account's own (model/chatgpt.py).
+    Provider("chatgpt", chatgpt.URL, "", ""),
     Provider("deepseek", "https://api.deepseek.com",
              "deepseek-flash", "https://platform.deepseek.com/api_keys"),
     Provider("siliconflow", "https://api.siliconflow.cn/v1",
-             "deepseek-ai/DeepSeek-V4-Flash", "https://cloud.siliconflow.cn/account/ak"),
-    Provider("bailian", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus",
-             "https://bailian.console.aliyun.com/"),
+             "deepseek-ai/DeepSeek-V4-Flash", "https://cloud.siliconflow.cn/account/ak",
+             ("https://api.siliconflow.com/v1", "https://cloud.siliconflow.com/account/ak")),
+    Provider("bailian", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash",
+             "https://bailian.console.aliyun.com/",
+             ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+              "https://modelstudio.console.alibabacloud.com/ap-southeast-1/model/settings/api-key")),
     Provider("zhipu", "https://open.bigmodel.cn/api/paas/v4",
-             "glm-4.7-flash", "https://bigmodel.cn/usercenter/proj-mgmt/apikeys"),
+             "glm-4.7-flash", "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+             ("https://api.z.ai/api/paas/v4", "https://z.ai/manage-apikey/apikey-list")),
     Provider("moonshot", "https://api.moonshot.cn/v1",
-             "kimi-k3", "https://platform.kimi.com/console/api-keys"),
+             "kimi-k3.1-pro", "https://platform.kimi.com/console/api-keys",
+             ("https://api.moonshot.ai/v1", "https://platform.kimi.ai/console/api-keys")),
     Provider("ark", "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-lite-260915",
              "https://console.volcengine.com/ark/region:ark+cn-beijing/apikey"),
-    Provider("minimax", "https://api.minimax.cn/v1", "MiniMax-M3",
-             "https://platform.minimax.cn/"),
+    Provider("minimax", "https://api.minimax.cn/v1", "MiniMax-M3.1-Flash",
+             "https://platform.minimax.cn/",
+             ("https://api.minimax.io/v1", "https://platform.minimax.io/user-center/basic-information/interface-key")),
     Provider("qianfan", "https://qianfan.baidubce.com/v2",
              "ernie-5.1", "https://console.bce.baidu.com/iam/#/iam/apikey/list"),
     Provider("hunyuan", "https://tokenhub.tencentcloudmaas.com/v1", "hy4-flash",
@@ -80,86 +100,57 @@ PROVIDERS: tuple[Provider, ...] = (
     Provider("mistral", "https://api.mistral.ai/v1", "mistral-small-latest",
              "https://console.mistral.ai/api-keys"),
     Provider("groq", "https://api.groq.com/openai/v1",
-             "llama-3.3-70b-versatile", "https://console.groq.com/keys"),
+             "openai/gpt-oss-120b", "https://console.groq.com/keys"),
     Provider("ollama", "http://localhost:11434/v1", "qwen3", ""),
     Provider("lmstudio", "http://localhost:1234/v1", "qwen/qwen3-8b", ""),
     Provider("other", "", "", ""),
 )
 PROVIDER_KEYS = tuple(p.key for p in PROVIDERS)
-
-# The order a person sees, and the first of it is the service the setup form opens on. The rule, for every
-# interface language: the services reachable in the person's region first, then those free to start before
-# the paid ones, then by key. A service moves by the rule only where both facts are on its own pages (_REACHES,
-# _FREE); one with a fact missing keeps its place in the list below, and the services that do move take the
-# places they had among themselves. The computer's own servers and "other" stay last: they are no service in a
-# region. The lists below are the places held before the rule (Chinese: the services from mainland China first).
-_ORDER_ZH = ("deepseek", "bailian", "zhipu", "moonshot", "ark", "siliconflow", "minimax", "qianfan",
-             "hunyuan", "openrouter", "openai", "anthropic", "gemini", "xai", "mistral", "groq",
-             "ollama", "lmstudio", "other")
-_ORDER = ("openrouter", "deepseek", "openai", "anthropic", "gemini", "xai", "mistral", "groq",
-          "bailian", "moonshot", "zhipu", "minimax", "siliconflow", "ark", "qianfan", "hunyuan",
-          "ollama", "lmstudio", "other")
+#: The services signed in to in the browser.
+SIGN_INS = ("chatgpt", "openrouter")
 
 # [own choice] The region an interface language stands for, when the system names none: where it is the main
 # language (English: the United States; Traditional Chinese: Taiwan).
 _REGION = {"en": "US", "zh": "CN", "zh-TW": "TW", "ja": "JP", "ko": "KR", "es": "ES", "fr": "FR", "de": "DE",
            "pt-BR": "BR", "ru": "RU"}
 
-# Where each service's own pages (read 2026-12-04) say it can be used, looked up for the regions above only: another
-# region's fact is missing. OpenAI (developers.openai.com/api/docs/supported-countries), Anthropic
-# (anthropic.com/supported-countries: "available only in the countries and regions listed below") and Gemini
-# (aistudio.google.com/docs/available-regions) list Taiwan, the United States, Japan, South Korea, Spain, France,
-# Germany and Brazil, and neither China nor Russia. Bailian's Beijing region serves
-# dashscope.aliyuncs.com (alibabacloud.com/help/en/model-studio/regions) and Kimi's mainland platform serves
-# api.moonshot.cn (platform.kimi.com/docs/guide/start-using-kimi-api). No page read states it for the others.
-_LISTED = {"US", "TW", "JP", "KR", "ES", "FR", "DE", "BR"}
-_REACHES: dict[str, dict[str, bool]] = {
-    **{key: {region: region in _LISTED for region in _REGION.values()} for key in ("openai", "anthropic", "gemini")},
-    "bailian": {"CN": True}, "moonshot": {"CN": True},
-}
+# The services whose own list of countries (read 2026-12-04 and 2026-12-23) leaves out mainland China and Russia: OpenAI
+# (developers.openai.com/api/docs/supported-countries, and for ChatGPT help.openai.com/en/articles/7947663), Anthropic
+# (anthropic.com/supported-countries) and Gemini (aistudio.google.com/docs/available-regions). No page read says it of another.
+_UNSERVED = {"openai", "chatgpt", "anthropic", "gemini"}
+_UNSERVED_IN = {"CN", "RU"}
 
-# Whether a new account can use the address and model above without paying first, as each page says (read
-# 2026-12-04). Free: OpenRouter ("All new users receive a small free allowance", openrouter.ai/docs/faq), Gemini
-# ("Free of charge", aistudio.google.com/docs/pricing), Groq (a Free tier, console.groq.com/docs/billing-faqs), Kimi's
-# mainland platform (a 15 yuan voucher for new verified users, platform.kimi.com/docs/pricing/promotion), Zhipu
-# (GLM-4.7-Flash "free text model", docs.bigmodel.cn model overview), Ark (500k free tokens,
-# ark.volcengine.com docs free-tokens-only-mode), Qianfan (free tokens for new users, cloud.baidu.com/doc/qianfan),
-# Tencent TokenHub (a free trial allowance, cloud.tencent.com/document/product/1823/130053). Paid: Anthropic ("no free
-# tier", platform.claude.com pricing), Mistral ("no API usage" in free mode, docs.mistral.ai tier), Bailian's Beijing
-# region ("Only models in the Singapore region are entitled to free quotas"). Not stated: DeepSeek, OpenAI, xAI,
-# MiniMax, SiliconFlow's mainland site.
-_FREE = {"openrouter": True, "gemini": True, "groq": True, "moonshot": True, "zhipu": True, "ark": True,
-         "qianfan": True, "hunyuan": True, "anthropic": False, "mistral": False, "bailian": False}
-# Of those, the ones whose model above stays free within the service's own limits, by the pages named above. A voucher
-# (Kimi) or an allowance of trial tokens (Ark, Qianfan, Tencent TokenHub) runs out, so it does not count.
-STANDING_FREE = frozenset({"openrouter", "gemini", "groq", "zhipu"})
+# What a new account can use without paying, at the address and model above, as each service's own page says (read 2026-12-04,
+# Zhipu's abroad 2026-12-25). "standing": within the service's limits for as long as the account is there. OpenRouter
+# (openrouter.ai/docs/faq), Gemini ("Free of charge", aistudio.google.com/docs/pricing), Groq (console.groq.com/docs/
+# billing-faqs), Zhipu (GLM-4.7-Flash, docs.bigmodel.cn model overview and docs.z.ai/guides/overview/pricing).
+# "trial": an amount that runs out, told of the mainland's address alone. Kimi (15 yuan for new verified users,
+# platform.kimi.com/docs/pricing/promotion), Ark (500k tokens, ark.volcengine.com docs free-tokens-only-mode), Qianfan
+# (cloud.baidu.com/doc/qianfan), Tencent TokenHub (cloud.tencent.com/document/product/1823/130053). None: Anthropic
+# (platform.claude.com pricing), Mistral (docs.mistral.ai tier), Bailian's Beijing region. Not stated: DeepSeek, OpenAI, xAI,
+# MiniMax, SiliconFlow.
+FREE = {"openrouter": "standing", "gemini": "standing", "groq": "standing", "zhipu": "standing",
+        "moonshot": "trial", "ark": "trial", "qianfan": "trial", "hunyuan": "trial"}
 
 
-def _here(lang: str) -> tuple[str, str]:
-    """The interface language `lang` names and the region this computer is in."""
-    # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag.
-    code = langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"
-    # Windows' "Country or region" (GetUserDefaultGeoName,
-    # https://learn.microsoft.com/windows/win32/api/winnls/nf-winnls-getuserdefaultgeoname), else the language's.
-    return code, situation.os_region() or _REGION[code]
+def region_for(lang: str) -> str:
+    """The region this computer is in, else the one the interface language `lang` stands for."""
+    # A browser's Accept-Language ("zh-TW,zh;q=0.9") counts by its first tag; Windows' "Country or region"
+    # (GetUserDefaultGeoName, https://learn.microsoft.com/windows/win32/api/winnls/nf-winnls-getuserdefaultgeoname).
+    return situation.os_region() or _REGION[langs.normalize(re.split(r"[,;]", lang or "")[0]) or "en"]
 
 
-def start_for(lang: str) -> dict:
-    """The way to a model the start screen opens on, and its service: a sign-in with no key to paste; in mainland
-    China, a key of the service there whose model stays free."""
-    _, region = _here(lang)
-    return {"way": "key", "first": "zhipu"} if region == "CN" else {"way": "signin", "first": "openrouter"}
+def serves(provider: Provider, region: str) -> bool:
+    """False where the service's own list of countries leaves the region out."""
+    return not (provider.key in _UNSERVED and region in _UNSERVED_IN)
 
 
-def providers_for(lang: str) -> list[Provider]:
-    """PROVIDERS in the order a person on this computer whose interface is in `lang` should see them (the rule
-    above)."""
-    code, region = _here(lang)
-    base = _ORDER_ZH if code.startswith("zh") else _ORDER
-    known = [key for key in base if region in _REACHES.get(key, {}) and key in _FREE]
-    ranked = iter(sorted(known, key=lambda key: (not _REACHES[key][region], not _FREE[key], key)))
-    order = [next(ranked) if key in known else key for key in base]
-    return sorted(PROVIDERS, key=lambda p: order.index(p.key) if p.key in order else len(order))
+def free_in(provider: Provider, region: str) -> str:
+    """The FREE a new account in `region` has at the address used there, "" for none known."""
+    kind = FREE.get(provider.key, "")
+    if not serves(provider, region) or (kind == "trial" and provider.addresses(region)[0][0] != provider.base_url):
+        return ""
+    return kind
 
 
 def provider_named(key: str) -> Provider:
@@ -174,15 +165,12 @@ def _same_url(a: str, b: str) -> bool:
 
 
 def provider_for_base(base_url: str) -> Provider | None:
-    """The preset serving `base_url`, also when it was written without /v1."""
+    """The preset serving `base_url`, at either of its addresses, also when it was written without /v1."""
+    if chatgpt.serves(base_url):
+        return provider_named("chatgpt")
     base_url = base_url.strip().rstrip("/")
-    for provider in PROVIDERS:
-        if provider.base_url and (
-                _same_url(base_url, provider.base_url)
-                or _same_url(base_url + "/v1", provider.base_url)
-                or _same_url(base_url, provider.base_url + "/v1")):
-            return provider
-    return None
+    return next((provider for provider in PROVIDERS for base in provider.bases if base and (
+        _same_url(base_url, base) or _same_url(base_url + "/v1", base) or _same_url(base_url, base + "/v1"))), None)
 
 
 # ---------------------------------------------------------------------------
@@ -200,67 +188,17 @@ def mask_secret(value: str) -> str:
 # Persona
 # ---------------------------------------------------------------------------
 
-# The fan-made characters' names before their own were the product's name plus this (PAST_NAMES).
-_NAME_SUFFIX = {"zh": "娘", "zh-TW": "娘", "ja": "ちゃん", "ko": "쨩"}
-
-
-@dataclass(frozen=True)
-class Character:
-    key: str
-    # Its name in every language, unless `translated`, and what its PAST_NAMES were built on; "" = it has none.
-    stem: str = ""
-    # The name it had before 1.5, which homes set up then still carry.
-    old_name: str = ""
-    # Its own name is what people call it in each language, names.characters.<key> in the locales.
-    translated: bool = False
-
-    def name_in(self, lang: str) -> str:
-        """The character's own name in `lang`, which a name nobody chose follows."""
-        if not self.stem:
-            return ""
-        return i18n.t(f"names.characters.{self.key}", lang) if self.translated else self.stem
-
-    @property
-    def own_names(self) -> frozenset:
-        """Every name this character has had in any language."""
-        if not self.stem:
-            return frozenset()
-        return frozenset({self.old_name, *(self.name_in(lang) for lang in i18n.CODES)} - {""})
-
-
 TEMPLATE = "template"
-CHARACTERS: tuple[Character, ...] = (
-    # Mibo, the app's own robot, the first: new homes start as it.
-    Character("mibo", stem="Mibo"),
-    Character("chatgpt", stem="GPT", old_name="ChatGPT", translated=True),
-    Character("deepseek", stem="DeepSeek", old_name="DeepSeek", translated=True),
-    Character("claude", stem="Claude", old_name="Claude", translated=True),
-    Character(TEMPLATE),
-)
-PERSONA_KEYS = tuple(c.key for c in CHARACTERS)
-# The local page's portrait sprites, <key>.webp.
-PORTRAITS = homes.PACKAGE_DIR / "static" / "characters"
-
-
-def character_for(key: str) -> Character:
-    return CHARACTERS[PERSONA_KEYS.index(key)]
-
-
-def portrait(key: str) -> Path | None:
-    """The portrait sprite of character `key`, when it ships one."""
-    path = PORTRAITS / f"{key}.webp"
-    return path if key in PERSONA_KEYS and path.is_file() else None
-
-
-def avatar_for(key: str) -> str:
-    """PERSONA_AVATAR for a persona written as character `key`."""
-    return key if portrait(key) else ""
+# Mibo, which a new home starts as, and the basic persona to write one's own from; every other character is a pack
+# (skills/characters.py).
+MIBO = "mibo"
+MIBO_NAME = "Mibo"
+PERSONA_KEYS = (MIBO, TEMPLATE)
 
 
 # PERSONA_AVATAR for the picture the person chose, kept in the home as avatar.<ext>.
 OWN_AVATAR = "own"
 OWN_AVATAR_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
-MAX_OWN_AVATAR = 2 * 1024 * 1024
 
 
 def own_avatar(home: Path) -> Path | None:
@@ -270,50 +208,6 @@ def own_avatar(home: Path) -> Path | None:
         if path.is_file() and not path.is_symlink():
             return path
     return None
-
-
-def write_own_avatar(home: Path, data: bytes) -> Path:
-    """Keep `data` as the home's one picture, avatar.<ext>; a ValueError when it is not one."""
-    kind = own_avatar_kind(data)
-    if not kind:
-        raise ValueError("avatar_type")
-    target = home / f"avatar.{kind}"
-    if target.is_symlink():
-        raise ValueError("avatar_type")
-    tmp = target.with_name(f"avatar.{secrets.token_hex(4)}.tmp")
-    tmp.write_bytes(data)
-    _replace(tmp, target)
-    # One picture: one left by an earlier choice of another type goes.
-    for other in OWN_AVATAR_TYPES:
-        if other != kind:
-            (home / f"avatar.{other}").unlink(missing_ok=True)
-    return target
-
-
-def kept_avatar(home: Path, values: dict, key: str) -> str:
-    """PERSONA_AVATAR after writing character `key`: a picture the person chose stays."""
-    if values.get("PERSONA_AVATAR", "").strip() == OWN_AVATAR and own_avatar(home):
-        return OWN_AVATAR
-    return avatar_for(key)
-
-
-# The names the three fan-made ones had before, a product's name with a suffix: nobody chose those either,
-# so a home still on one takes the character's name the next time it is applied.
-PAST_NAMES = frozenset(c.stem + _NAME_SUFFIX.get(lang, "-chan")
-                       for c in CHARACTERS if c.old_name for lang in LANGS)
-OWN_NAMES = frozenset().union(PAST_NAMES, *(c.own_names for c in CHARACTERS))
-
-
-def name_for(key: str, name: str, lang: str) -> str:
-    """`name`, unless nobody chose it (the default, or another character's
-    own): then character `key`'s own name, or the default when it has none.
-    A name this character already has stays, so no home is renamed."""
-    character = character_for(key)
-    if name in character.own_names:
-        return name
-    if name == DEFAULT_NAMES[lang] or name in OWN_NAMES:
-        return character.name_in(lang) or DEFAULT_NAMES[lang]
-    return name
 
 
 NAME_LINE = {"en": "Your name is {name}.", "zh": "你叫{name}。", "zh-TW": "你叫{name}。",
@@ -344,36 +238,36 @@ def render_persona(text: str, *, name: str, lang: str, admin_name: str = "",
     return out + "\n"
 
 
+def shape(raw: str, lang: str) -> tuple[str, re.Pattern]:
+    """A character's text as it is, and as a home holds it under any name (render_persona), the name the pattern's group."""
+    sentinel = "\x00NAME\x00"
+    pattern = re.escape(_normal(render_persona(raw, name=sentinel, lang=lang)))
+    pattern = pattern.replace(re.escape(sentinel), r"(.+?)", 1).replace(re.escape(sentinel), r"\1")
+    return _normal(raw), re.compile(pattern)
+
+
+def held(text: str, shapes) -> tuple[str, str, str] | None:
+    """(key, lang, name) of the one of `shapes`, (key, lang, its shape) each, that a home's persona `text` is, unedited."""
+    norm = _normal(text)
+    for key, lang, (raw, pattern) in shapes:
+        if norm == raw:
+            return key, lang, ""
+        if found := pattern.fullmatch(norm):
+            return key, lang, found[1]
+    return None
+
+
 def shipped_persona(text: str) -> tuple[str, str, str] | None:
     """(key, lang, name) when `text` is a shipped character as this setup
     writes it, or None when someone has edited it."""
-    norm = _normal(text)
-    for key, lang, raw, pattern in _shipped_shapes(str(homes.resource("data"))):
-        if norm == raw:
-            return (key, lang, "")
-        found = pattern.fullmatch(norm)
-        if found:
-            return (key, lang, found.group(1))
-    return None
+    return held(text, _shipped_shapes(str(homes.resource("data"))))
 
 
 @functools.lru_cache(maxsize=2)
 def _shipped_shapes(data_dir: str) -> tuple:
-    """Every shipped character under `data_dir` as (key, lang, its text, its
-    text with a name slot). Read once: the local page asks on every poll."""
-    sentinel = "\x00NAME\x00"
-    shapes = []
-    for lang in LANGS:
-        for character in CHARACTERS:
-            source = persona_source(character.key, lang)
-            if not source.is_file():
-                continue
-            raw = source.read_text(encoding="utf-8")
-            shape = _normal(render_persona(raw, name=sentinel, lang=lang))
-            pattern = re.escape(shape).replace(re.escape(sentinel), r"(.+?)", 1)
-            pattern = pattern.replace(re.escape(sentinel), r"\1")
-            shapes.append((character.key, lang, _normal(raw), re.compile(pattern)))
-    return tuple(shapes)
+    """Every shipped character under `data_dir`, for `held`. Read once: the local page asks on every poll."""
+    return tuple((key, lang, shape(persona_source(key, lang).read_text(encoding="utf-8"), lang))
+                 for lang in LANGS for key in PERSONA_KEYS if persona_source(key, lang).is_file())
 
 
 def persona_text(key: str, *, name: str, lang: str, admin_name: str = "",
@@ -385,47 +279,29 @@ def persona_text(key: str, *, name: str, lang: str, admin_name: str = "",
                           admin_name=admin_name, admin_relationship=admin_relationship)
 
 
-def default_character(origin: tuple[str, str, str] | None) -> str:
-    """The menu default: the character persona.txt already is, else the first."""
-    if origin and origin[0] in PERSONA_KEYS:
-        return origin[0]
-    return CHARACTERS[0].key
+def write_text(home: Path, text: str) -> bool:
+    """Write persona.txt; False when it already is that."""
+    path = home / "persona.txt"
+    if path.is_file() and _normal(path.read_text(encoding="utf-8")) == _normal(text):
+        return False
+    atomic_write_text(path, text)
+    return True
 
 
 def write_persona(home: Path, key: str, *, name: str, lang: str, admin_name: str = "",
                   admin_relationship: str = "") -> bool:
     """Write persona.txt as `key` for this name; False when it already is that."""
-    text = persona_text(key, name=name, lang=lang, admin_name=admin_name,
-                        admin_relationship=admin_relationship)
-    path = home / "persona.txt"
-    if path.is_file() and _normal(path.read_text(encoding="utf-8")) == _normal(text):
-        return False
-    home.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    _replace(tmp, path)
-    return True
-
-
-def back_up_persona(home: Path) -> Path | None:
-    """Copy a persona.txt someone wrote to persona.txt.bak and a dated copy
-    before it is replaced; a shipped one needs no copy."""
-    path = home / "persona.txt"
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    if not text.strip() or shipped_persona(text) is not None:
-        return None
-    kept = path.with_name("persona.txt.bak")
-    atomic_write_text(kept, text)
-    # The next replacement writes persona.txt.bak again: this one stays.
-    return dated_copy(kept)
+    return write_text(home, persona_text(key, name=name, lang=lang, admin_name=admin_name,
+                                         admin_relationship=admin_relationship))
 
 
 # ---------------------------------------------------------------------------
 # Key probe
 # ---------------------------------------------------------------------------
+
+# What a probe that was sent and got no answer in its time is told by.
+LATE = "no answer in time"
+
 
 @dataclass
 class Probe:
@@ -437,49 +313,29 @@ class Probe:
     def ok(self) -> bool:
         return self.status == 200
 
-
-def _is_loopback(url: str) -> bool:
-    return (urllib.parse.urlsplit(url).hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
-
-
-class _SameOrigin(urllib.request.HTTPRedirectHandler):
-    """A key probe follows a redirect only within the endpoint's origin, or from http to https on the same host
-    (what httpx's own redirect handling treats as staying put): urllib copies Authorization to wherever Location
-    points, where requests and httpx drop it across origins. Elsewhere the answer is the 3xx itself."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
-        stays = (old.scheme, old.hostname, old.port) == (new.scheme, new.hostname, new.port) or (
-            old.scheme == "http" and new.scheme == "https" and old.hostname == new.hostname
-            and old.port in (None, 80) and new.port in (None, 443))
-        return super().redirect_request(req, fp, code, msg, headers, newurl) if stays else None
+    @property
+    def late(self) -> bool:
+        return not self.status and self.detail == LATE
 
 
 def _post(url: str, api_key: str, payload: dict, timeout: float) -> tuple[int, str]:
-    request = urllib.request.Request(
-        url, data=json.dumps(payload).encode("utf-8"), method="POST",
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
-    # A loopback server (Ollama, a test server) must not go through a proxy.
-    handlers = [urllib.request.ProxyHandler({})] if _is_loopback(url) else []
-    handlers.append(_SameOrigin())
-    opener = urllib.request.build_opener(*handlers)
+    """One request through the library, the certificates and the proxies a message goes by (model/transport.py), so what
+    answers it answers the messages. A redirect is not followed: the key is for this address."""
     try:
-        with opener.open(request, timeout=timeout) as response:
-            return response.status, ""
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read().decode("utf-8", "replace")
-        except OSError:
-            body = ""
-        return exc.code, " ".join(body.split())[:240]
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        reason = getattr(exc, "reason", exc)
-        return 0, str(reason)[:240]
+        with httpx2.Client(trust_env=not proxies.loopback(url), timeout=timeout) as client:
+            answer = client.post(url, json=payload, headers={"Authorization": f"Bearer {api_key}"})
+    except httpx2.ReadTimeout:
+        return 0, LATE
+    except httpx2.HTTPError as exc:
+        return 0, str(exc)[:240]
+    return answer.status_code, "" if answer.is_success else " ".join(answer.text.split())[:240]
 
 
 def probe_key(base_url: str, api_key: str, model: str, timeout: float = 30) -> Probe:
     """One tiny chat completion at the URL the agent will use."""
     url = completions_url(base_url)
+    if chatgpt.serves(url):
+        return asyncio.run(_probe_plan(url, api_key, model, timeout))
     messages = [{"role": "user", "content": "Reply with OK."}]
     status, detail = _post(url, api_key, {"model": model, "max_tokens": 1,
                                           "messages": messages}, timeout)
@@ -487,6 +343,26 @@ def probe_key(base_url: str, api_key: str, model: str, timeout: float = 30) -> P
         # Reasoning models refuse max_tokens; ask again without a limit.
         status, detail = _post(url, api_key, {"model": model, "messages": messages}, timeout)
     return Probe(url, status, detail)
+
+
+async def _probe_plan(url: str, api_key: str, model: str, timeout: float) -> Probe:
+    """The same at the ChatGPT plan, which streams every answer and shows what the plan allows only in one. No more is asked
+    than a model there must take: an effort it does not have would end the sign-in."""
+    import openai  # noqa: PLC0415 heavy
+
+    try:
+        answer = await transport.completions(url, api_key).create(
+            model=model, messages=[{"role": "user", "content": "Reply with OK."}], timeout=timeout)
+    except openai.APIStatusError as error:
+        return Probe(url, error.status_code, " ".join(error.response.text.split())[:240])
+    except openai.APIError as error:
+        late = isinstance(error, openai.APITimeoutError) and not isinstance(error.__cause__, httpx2.ConnectTimeout)
+        return Probe(url, 0, LATE if late else str(error)[:240])
+    finally:
+        await transport.client(url, api_key).close()
+    # An answer that began and then failed is no refusal of the request: the service's own trouble, or the plan's limit.
+    failed = answer.get("error")
+    return Probe(url, 500, str(failed.get("code"))) if failed else Probe(url, 200)
 
 
 # ---------------------------------------------------------------------------

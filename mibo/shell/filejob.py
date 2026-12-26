@@ -3,16 +3,18 @@ error a model can fix comes back at once with no question; then done in Python o
 from __future__ import annotations
 
 import errno
+import io
 import os
 import re
 import time
 import webbrowser
 
-from mibo.shell import checkpoint, files, office, read, words
-from mibo.shell.grants import Grants, norm, under
+from mibo.shell import answers, checkpoint, files, office, read, words
+from mibo.shell.grants import Grants, held_inside, norm, under
 from mibo.shell.office import deck_media
 from mibo.shell.paths import names_share, opened
 from mibo.shell.run import _junction
+from mibo.shell.shares import own_place
 from mibo.system.shown import open_path
 from mibo.system.spelling import composed, on_disk, one_name, one_path
 from mibo.text import i18n
@@ -29,12 +31,14 @@ def _missing(path: str) -> ValueError:
 def _found(raw: str, grants: Grants) -> str:
     """The one item in the granted folders named as a badly built path ends ("t27 in budget.xlsx" finds
     t27/budget.xlsx), as coding agents point a missing path to the file that is there; "" for none or several.
-    Folder names written before the name pick among several. Nothing outside the granted folders is looked at."""
+    Folder names written before the name pick among several. Nothing outside the granted folders is looked at, nor in one
+    inside them that their rules hold."""
     parts = [one_name(w) for w in re.split(r"[\\/\s]+", raw) if w]
     hits: dict[str, str] = {}
     seen = 0
-    for root in grants.folders():
-        stack = [root]
+    for root in grants.folders(there=True):
+        answers.at(root)
+        stack, held = [root], files.Held(held_inside(grants, norm(root)))
         while stack and seen < FIND_MOST:
             try:
                 entries = list(os.scandir(stack.pop()))
@@ -44,7 +48,8 @@ def _found(raw: str, grants: Grants) -> str:
                 seen += 1
                 if one_name(entry.name) == parts[-1]:
                     hits[norm(entry.path)] = entry.path
-                if entry.is_dir(follow_symlinks=False) and not entry.is_symlink() and not _junction(entry.path):
+                if entry.is_dir(follow_symlinks=False) and not entry.is_symlink() and not _junction(entry.path) and not (
+                        held.rows and norm(entry.path) in held.rows):
                     stack.append(entry.path)
     found = list(hits.values())
     if len(found) > 1:
@@ -56,7 +61,7 @@ def _place(raw: str, base: str, grants: Grants, find: bool = False) -> str:
     """A path the model gave, absolute: relative ones from the working folder, ~ and %VARS% opened. With
     `find`, one that is not there is looked for in the granted folders by its name (_found)."""
     text = opened(raw)
-    place = os.path.normpath(os.path.join(base, text)) if text else base
+    place = own_place(os.path.normpath(os.path.join(base, text)) if text else base)
     if not place.isascii():
         # Listings show a name composed; the disk may hold it decomposed.
         place = on_disk(place, composed)
@@ -115,7 +120,7 @@ def _look(op: str, args: dict, base: str, grants: Grants) -> dict:
     return job
 
 
-def _text_change(op: str, path: str, args: dict) -> tuple[dict, list[str], list[str]]:
+def _text_change(op: str, path: str, args: dict, near: bool = True) -> tuple[dict, list[str], list[str]]:
     """write_file or edit_file on a text file: the new bytes in the file's own encoding and line ends, with the two
     texts' lines."""
     if op == "write":
@@ -125,7 +130,7 @@ def _text_change(op: str, path: str, args: dict) -> tuple[dict, list[str], list[
     else:
         before, encoding, data = files.read_for_change(path)
         after = files.replaced(before, str(args.get("old_string") or ""),
-                               str(args.get("new_string") or ""), bool(args.get("replace_all")))
+                               str(args.get("new_string") or ""), bool(args.get("replace_all")), near)
         if after == before:
             raise ValueError("old_string and new_string are the same: nothing would change.")
     written = files.written_as(path, after, encoding)
@@ -192,16 +197,16 @@ def _document(op: str, path: str, ext: str, args: dict, grants: Grants) -> tuple
            "before": data, "document": office.summary(ext, made),
            "not_made": office.not_made(ext, text) if op == "write" else [],
            "notes": office.notes(ext, text) if op == "write" else [], "left_out": left_out,
-           "outline": office.outline(ext, text) if op == "write" else ""}
+           "outline": office.outline(ext, text) if op == "write" else "",
+           "loses": office.lost(data, made) if op == "write" and data is not None else ""}
     # A file there that is not a readable document is replaced whole; its question shows all of the new text.
     before = (files.document_lines(path, data, results=False) if data is not None else None) or []
     after = files.document_lines(path, made, results=False) or []
-    job["unworked"] = op == "edit" and ext == ".xlsx" and any(
-        cell.partition("=")[2].startswith("=") for line in after for cell in line.split("\t"))
+    job["unworked"] = ext == ".xlsx" and any(office.UNWORKED in line for line in files.document_lines(path, made) or ())
     return job, before, after
 
 
-def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
+def _write(op: str, args: dict, base: str, grants: Grants, near: bool) -> dict:
     """write or edit, with the question's title and difference when a file there is replaced or changed."""
     path = _place(args.get("path") or "", base, grants, op == "edit")
     name, ext = os.path.basename(path), os.path.splitext(path)[1].lower()
@@ -211,13 +216,16 @@ def _write(op: str, args: dict, base: str, grants: Grants) -> dict:
         raise ValueError(f"{ext} is the {office.NAMES[office.OLD[ext]]} format from before 2007, which is not "
                          f"written here. Write {os.path.splitext(name)[0]}{office.OLD[ext]} instead: it opens "
                          "in the same program.")
+    if like := office.MACROS.get(ext):
+        raise ValueError(f"{name} is a kind of file that holds macros, which is read but not changed here. Ask them to save it as "
+                         f"{like} in its program and change that, or write a new {like}.")
     if ext == ".pdf" and op == "write":
-        raise ValueError("write_file does not make PDFs. Make the document as a .docx instead; Word's Save As PDF "
-                         "makes one when they need it.")
+        raise ValueError("write_file does not make PDFs. Make the document as a .docx instead: they save it as a PDF with "
+                         "Save as PDF, where its card opens beside the chat; or workshop.draw it to a .pdf in run_python.")
     if ext in office.KINDS:
         job, before_lines, after_lines = _document(op, path, ext, args, grants)
     else:
-        job, before_lines, after_lines = _text_change(op, path, args)
+        job, before_lines, after_lines = _text_change(op, path, args, near)
     # What the reviewer reads of it (shell/panel.py): the new text, or its whole difference from the file there.
     job["shown"] = files.diff(before_lines, after_lines, name, most=1 << 30) if job["before"] is not None else \
         "\n".join(after_lines)
@@ -320,13 +328,13 @@ def away(op: str, args: dict, folder: str, grants: Grants) -> dict | None:
     return job
 
 
-def prepare(op: str, args: dict, base: str, grants: Grants) -> dict:
+def prepare(op: str, args: dict, base: str, grants: Grants, near: bool = True) -> dict:
     """What a file tool will do, with absolute paths from the working folder `base`, checked before the gate;
-    ValueError says what the model can fix."""
+    ValueError says what the model can fix, with nothing of what a file holds unless `near` (files.replaced)."""
     if op in ("read", "list", "search", "open"):
         return _look(op, args, base, grants)
     if op in ("write", "edit"):
-        return _write(op, args, base, grants)
+        return _write(op, args, base, grants, near)
     if op == "move":
         return _move(args, base, grants)
     if op == "delete":
@@ -339,15 +347,9 @@ def _open(path: str, home) -> str:
         # The measuring script (tools/measure/computer_tasks.py) checks what would open without a window.
         return f"Opened {path} (not shown: SHELL_OPEN_DRY is set)."
     if _WEB.match(path):
-        # A page for them to see: in the app's own browser; their default browser only when the app window is
-        # not open.
-        from mibo.web import browsed  # noqa: PLC0415 start
-        out = browsed._ask(home, "POST", "/api/browser/op", 20, json={"op": "show", "url": path})
-        if out.get("status") == "ok" and out.get("where") != "system":
-            return f"Opened {path} in the app's browser, in front of them."
-        if out.get("status") != "ok" and not webbrowser.open(path):
+        if not webbrowser.open(path):
             raise OSError(errno.ENOEXEC, "no browser on this computer opens it", path)
-        return f"Opened {path} in their default browser: the app's own browser is not open."
+        return f"Opened {path} in their default browser."
     open_path(path)
     return f"Opened {path} with its default program."
 
@@ -355,8 +357,7 @@ def _open(path: str, home) -> str:
 def _write_file(job: dict) -> str:
     os.makedirs(os.path.dirname(job["path"]), exist_ok=True)
     try:
-        with open(job["path"], "wb") as f:
-            f.write(job["bytes"])
+        files.write_whole(job["path"], io.BytesIO(job["bytes"]))
     except PermissionError as e:
         # Word, Excel and PowerPoint hold the file they have open.
         raise OSError(e.errno, "the file is open in another program or is read-only; ask them to close it "
@@ -369,7 +370,8 @@ def _write_file(job: dict) -> str:
             f" Pictures left out: {'; '.join(job['left_out'])}." if job["left_out"] else ""))
         outline = f" {job['outline']}" if job.get("outline") else ""
         if job["unworked"]:
-            outline += " Its formulas are worked out again when they open it in Excel; until then their results are not in the file."
+            outline += (" Some of its formulas are worked out only when they open it in Excel; until then the results of those "
+                        "are not in the file (read_file marks them).")
         return (f"{done}: {job['document']}.{told}{' Tell them.' if told else ''}{outline} The file is finished and "
                 "saved; no program has to be opened to make it. When it is what they asked for, give it to them with "
                 "present_files.")
@@ -409,13 +411,15 @@ def _moved(job: dict) -> str:
 def perform(job: dict, grants: Grants, home) -> str:
     """Does a judged file tool's work; what came of it, for the model. OSError says what failed."""
     op = job["op"]
+    held = files.Held(held_inside(grants, norm(job["path"]))) if op in ("read", "list", "search") else None
     # A folder given to read_file is listed, which is what the model was after, with no round lost: the gate judged
     # a read of what it holds, and a listing takes less.
     if op == "read" and os.path.isdir(job["path"]):
-        return files.listing(job["path"], grants.places, found=job.setdefault("found", []))
+        return files.listing(job["path"], grants.places, found=job.setdefault("found", []), held=held)
     # A file given to list_files is listed alone, as its folder would list it (files.listing), and never read: the
     # gate judged a listing, which takes names alone.
     if op == "read":
+        answers.at(job["path"])
         shown = files.picture(job["path"])
         if shown:
             job["pictures"] = [shown[1]]
@@ -430,7 +434,7 @@ def perform(job: dict, grants: Grants, home) -> str:
         return out
     if op == "list":
         return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"],
-                             job.setdefault("found", []))
+                             job.setdefault("found", []), held)
     if op == "search" and os.path.isfile(job["path"]):
         # A file given to search_files: that file alone is searched, in its folder.
         return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
@@ -438,7 +442,7 @@ def perform(job: dict, grants: Grants, home) -> str:
                             job.setdefault("took", []))
     if op == "search":
         return files.search(job["path"], job["text"], grants.places, job["pattern"],
-                            found=job.setdefault("found", []), took=job.setdefault("took", []))
+                            found=job.setdefault("found", []), took=job.setdefault("took", []), held=held)
     if op == "open":
         return _open(job["path"], home)
     if op == "write":

@@ -9,6 +9,7 @@ from datetime import date, datetime
 
 from mibo.engine.decision import SEND, final_reply
 from mibo.model.turns import within_turn_budget
+from mibo.recall.person import EVENING
 from mibo.text.channels import chat_key
 
 logger = logging.getLogger("agent")
@@ -17,8 +18,6 @@ logger = logging.getLogger("agent")
 FOLLOW_UP_QUIET_S = 20 * 60.0
 #: How far back a plan's day may be for its follow-up.
 FOLLOW_UP_DAYS = 3
-#: A plan of today's is asked after only from this hour, once it is likely done.
-FOLLOW_UP_EVENING = 18
 
 
 class FollowUp:
@@ -27,7 +26,7 @@ class FollowUp:
         span) 0 to FOLLOW_UP_DAYS days ago, today's only in the `evening`; the
         latest first."""
         due = []
-        for plan in self.person_store.plans("open"):
+        for plan in self.person_store.readable(self.person_store.plans("open")):
             try:
                 end = date.fromisoformat(plan.get("until") or plan["due"])
             except (KeyError, ValueError):
@@ -51,7 +50,7 @@ class FollowUp:
         today = local.date()
         if store.data["followed_day"] == today.isoformat():
             return None
-        plan = self._follow_up_plan(today, local.hour >= FOLLOW_UP_EVENING)
+        plan = self._follow_up_plan(today, local.hour >= EVENING)
         if plan is None:
             return None
         conversation = max(chats, key=lambda c: self.last_dm_activity_at.get(chat_key(c)[0], 0.0))

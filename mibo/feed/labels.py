@@ -1,6 +1,7 @@
 """What finds are about and what the person's words stand for: one batched zero-shot call after a sources round files
 unlabelled finds and words into subjects.py's taxonomy; a word's subjects sit beside it, so a forget takes both. At
-most one call a round, LABEL_GAP_S apart, only while finds are kept and the connection is not metered."""
+most one call a round, LABEL_GAP_S apart and LABEL_WAIT_S for less than a full call of finds, only while finds are kept
+and the connection is not metered."""
 from __future__ import annotations
 
 import asyncio
@@ -13,9 +14,9 @@ from mibo.feed import foryou, profile, subjects
 from mibo.feed import reactions as feed
 from mibo.model.answer import first_object
 from mibo.store import situation, storage
-from mibo.store.library import BROWSED, Item, Library
+from mibo.store.appfiles import json_to_change, read_json
+from mibo.store.library import Item, Library
 from mibo.text.textproc import UNTRUSTED_INPUT_RULES, fence_pages, fence_user_data, strip_json_fences
-from mibo.web import browsed
 
 logger = logging.getLogger("mibo.labels")
 
@@ -24,6 +25,8 @@ LABEL_MAX, WORDS_MAX = 40, 20
 # Finds are labelled while the ranking may still bring them: those of the last LABEL_DAYS (judge.JUDGE_DAYS).
 LABEL_DAYS = 3
 LABEL_GAP_S = 10 * 60
+# Until then an unlabelled find is ranked by what its source brings; judge.JUDGE_GAP_S.
+LABEL_WAIT_S = 3 * 3600
 EXCERPT = 120
 
 # What the call's system prompt opens with.
@@ -36,32 +39,20 @@ _SYSTEM = LEAD + (
     '{{"things": [{{"n": 1, "about": ["<key>"]}}], "words": [{{"n": 1, "about": ["<key>"]}}]}}.\n\n')
 
 
-def _calls(runtime: Path) -> dict:
-    try:
-        saved = json.loads((Path(runtime) / profile.CALLS_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return saved if isinstance(saved, dict) else {}
-
-
-def _claim(runtime: Path, now: float) -> None:
-    """The call's time, kept before it is made, so two never run in one gap."""
-    saved = _calls(runtime)
-    saved["label"] = {"at": now}
-    Path(runtime).mkdir(parents=True, exist_ok=True)
+def _claim(runtime: Path, now: float, filed: bool = False) -> None:
+    """The call's time, kept before it is made, so two never run in one gap, and whether what it asked was `filed`."""
+    saved = json_to_change(Path(runtime) / profile.CALLS_FILE)
+    saved["label"] = {"at": now, "filed": filed}
     storage.atomic_write_text(Path(runtime) / profile.CALLS_FILE, json.dumps(saved, ensure_ascii=False))
 
 
 def things(runtime: Path, now: float) -> list[Item]:
-    """What to label: the ranking's best unseen finds of the last LABEL_DAYS not labelled yet, then the pages the
-    person read in the app's browser while that is shared with the character; LABEL_MAX at most."""
+    """What to label: the ranking's best unseen finds of the last LABEL_DAYS not labelled yet, LABEL_MAX at most."""
     since = now - LABEL_DAYS * 86400
     library = Library(runtime)
     found = [item for shaped, item in feed.ranked(library, feed.events(runtime), now, feed.load_topics(runtime),
                                                   picks=False, since=since)
              if not shaped["seen"] and not item.labelled]
-    if browsed.shared(Path(runtime) / "desktop"):
-        found += [item for item in library.items(since=since) if item.via == BROWSED and not item.labelled]
     return list({item.id: item for item in found}.values())[:LABEL_MAX]
 
 
@@ -109,13 +100,14 @@ async def label(runtime: Path, home: Path | None = None, now: float | None = Non
     home = runtime.parent if home is None else Path(home)
     now = time.time() if now is None else now
     values = profile.values_of(home)
+    last = read_json(runtime / profile.CALLS_FILE).get("label") or {}
     if (not profile.configured(values) or not foryou.on(runtime / "desktop")
-            or situation.value(runtime, "metered")
-            or now - float((_calls(runtime).get("label") or {}).get("at") or 0) < LABEL_GAP_S):
+            or situation.value(runtime, "metered") or now - float(last.get("at") or 0) < LABEL_GAP_S):
         return 0
     picked = await asyncio.to_thread(things, runtime, now)
     words = [w for w in profile.said_words(runtime) if w not in profile.said_subjects(runtime)][:WORDS_MAX]
-    if not picked and not words:
+    waits = last.get("filed") and len(picked) < LABEL_MAX and now - float(last["at"]) < LABEL_WAIT_S
+    if not words and (not picked or waits):
         return 0
     _claim(runtime, now)
     system, user = prompt(picked, words)
@@ -132,5 +124,6 @@ async def label(runtime: Path, home: Path | None = None, now: float | None = Non
         logger.warning("labels: the answer was not the asked JSON; what waits is asked again next round")
         return 0
     done = await asyncio.to_thread(write, runtime, picked, words, read)
+    _claim(runtime, now, filed=True)
     logger.info("labels: %d of %d things filed, %d words read", done, len(picked), len(words))
     return done

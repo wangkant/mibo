@@ -16,7 +16,9 @@ PATH = PACKAGE_DIR / "data" / "modelprofiles.json"
 
 @functools.cache
 def _load(path: Path) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    # One row for each id a row holds for.
+    return {**data, "rows": [{**row, "match": one} for row in data["rows"] for one in row["match"]]}
 
 
 def _layers(rows: list[dict], model: str) -> list[dict]:

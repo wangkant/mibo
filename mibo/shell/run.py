@@ -1,13 +1,15 @@
-"""Running a command that was read and allowed.
+"""Running a command that was read and allowed: on Windows here, on macOS and Linux in posixrun.py.
 
 Each command gets its own profile-less PowerShell (a warm `Spare` per token), no app keys, a time limit, capped output
 and confine.py's limits, else it is not run; nothing one command leaves reaches the next. The preamble's Remove-Item
-moves to the Recycle Bin, so a delete by command can be taken back."""
+moves to the Recycle Bin, so a delete by command can be taken back. One held to its folders (`work`) runs behind the wall
+of winwall.py, where nothing goes to the bin."""
 from __future__ import annotations
 
 import base64
-import collections
 import contextlib
+import ctypes
+import errno
 import html
 import os
 import re
@@ -18,11 +20,14 @@ import tempfile
 import threading
 import time
 import typing
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from mibo import guards as guardrails
-from mibo.shell import confine, guards, scratch
-from mibo.shell.grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
+from mibo.shell import confine, guards, posixrun, scratch, wall
+from mibo.shell.acts import Reading
+from mibo.shell.output import HIDDEN as HIDDEN  # re-export: floors read run.HIDDEN
+from mibo.shell.output import TIME_LIMIT_S, Kept, clipped, hide_secret_names
 
 
 def _windows() -> str:
@@ -31,25 +36,19 @@ def _windows() -> str:
 
 
 POWERSHELL = os.path.join(_windows(), r"System32\WindowsPowerShell\v1.0\powershell.exe")
-# Seconds a command may run, unless the tool asks for less.
-TIME_LIMIT_S = 60
-# The full set's longest (guards/local.py holds each set's).
-TIME_MAX_S = 300
 # How long a PowerShell just started may take before its first answer (a command's own first line, the parser's
 # first parse): it loads PowerShell and compiles its types first, and on a busy computer that alone has taken
 # more than read.READ_TIMEOUT_S. Not part of a command's own time (TIME_LIMIT_S), which is counted from the
 # command's first line, as subprocess.run counts its timeout once the child is started (CPython, subprocess.py:
 # Popen, then communicate(input, timeout=timeout)). [own choice: 90, the cap the parser's start already had]
 START_TIMEOUT_S = 90
-# Characters of output kept: the head and the tail of what is longer, cut between lines; of error text.
-OUTPUT_HEAD = 9000
-OUTPUT_TAIL = 3000
-ERRORS_KEPT = 2500
 # The only variables a command's PowerShell gets from this process.
 ENV_KEPT = ("SystemRoot", "windir", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE",
             "HOMEPATH", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "APPDATA", "LOCALAPPDATA", "PUBLIC", "ProgramData",
             "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)",
-            "CommonProgramW6432", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OneDrive")
+            "CommonProgramW6432", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "OneDrive",
+            # Where a computer keeps PowerShell's index of modules, without which each command that needs one makes it anew.
+            "PSModuleAnalysisCachePath")
 _ENV_KEPT_UPPER = {name.upper() for name in ENV_KEPT}
 # After dsh's pwsh-local (MIT, see NOTICE): Windows PowerShell writes the OEM code page unless told. Programs
 # it starts still write that code page and are read in it; what PowerShell prints goes out through a UTF-8
@@ -65,8 +64,9 @@ PREAMBLE = ("$__out = [System.IO.StreamWriter]::new([Console]::OpenStandardOutpu
             + "; ".join(f"'{c}:Encoding' = 'UTF8'" for c in ("Get-Content", "Set-Content", "Add-Content", "Out-File",
                                                                "Select-String", "Import-Csv", "Export-Csv"))
             + "}; "
-            # Modules load only from Windows' own folders, never from one a command could have written to.
-            "$env:PSModulePath = \"$env:ProgramFiles\\WindowsPowerShell\\Modules;$PSHOME\\Modules\"\n")
+            # Modules load only from Windows' own folders, never from one a command could have written to, PowerShell's own
+            # first (parse.ps1).
+            "$env:PSModulePath = \"$PSHOME\\Modules;$env:ProgramFiles\\WindowsPowerShell\\Modules\"\n")
 # The command runs inside this, so a table is as wide as its text and not cut at a console's width, each error
 # is one line apart from the output, and the exit code is a program's own or the command's `exit`. A refusal
 # ends with its ErrorCategory, which no display language changes as it does the message ("拒绝访问。" on Chinese
@@ -267,7 +267,9 @@ function Remove-Item {
   [CmdletBinding()]
   param([Parameter(Position = 0, ValueFromPipeline = $true)][string[]]$Path,
         [Parameter(ValueFromPipelineByPropertyName = $true)][Alias('PSPath', 'LP')][string[]]$LiteralPath,
-        [string]$Filter, [string[]]$Include, [string[]]$Exclude, [switch]$Recurse, [switch]$Force)
+        [string]$Filter, [string[]]$Include, [string[]]$Exclude, [switch]$Recurse, [switch]$Force,
+        # Nobody is there to answer it: taken, as Expand-Archive hands it on, and asked by the app before anything runs.
+        [switch]$Confirm)
   process {
     $more = @{ Force = $Force }
     foreach ($key in 'Filter', 'Include', 'Exclude') { if ($PSBoundParameters[$key]) { $more[$key] = $PSBoundParameters[$key] } }
@@ -333,25 +335,7 @@ BOOT = ("$__boot = [Console]::In.ReadLine()\nif (-not $__boot) { exit }\n"
 WAIT = ("$__line = [Console]::In.ReadLine()\nif (-not $__line) { exit }\n"
         ". ([ScriptBlock]::Create([System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__line))))\n")
 # Error records as Windows PowerShell writes them to a redirected stderr (CLIXML).
-CLIXML_ERROR = re.compile(r'<S S="(?:Error|warning)">(.*?)</S>', re.DOTALL)
-# A path or a file name whose last part is a key file's, as grants.Places.blocked tells one. In a command's output it
-# becomes HIDDEN, so no route names a file list_files hides. A name that is also a plain word (credentials, cookies,
-# login data) counts only as a path's last part, or alone at the end of a listing's row, so prose keeps it.
-_PART = r"[^\s\\/\"'<>|*?]"
-_END = r"(?=$|[\s\"'<>|,;:)\]])"
-_WORDS = "(?:" + "|".join(re.escape(n) for n in SECRET_NAMES if not re.search(r"[._]", n)) + ")"
-_KEY = (rf"(?:{'|'.join(re.escape(n) for n in SECRET_NAMES if re.search(r'[._]', n))}"
-        rf"|(?:{'|'.join(map(re.escape, SECRET_STARTS))}){_PART}*|{_PART}*(?:{'|'.join(map(re.escape, SECRET_SUFFIXES))}))")
-SECRET_PATH = re.compile(rf"(?<![^\s\"'(\[<>|=,;])(?:{_PART}*[\\/])*{_KEY}{_END}|(?:{_PART}*[\\/])+{_WORDS}{_END}"
-                         rf"|(?:^|(?<=\d))(?P<lead>[ \t]*){_WORDS}[ \t]*$", re.IGNORECASE | re.MULTILINE)
-HIDDEN = "[hidden: key file]"
-
-
-def hide_secret_names(text: str) -> str:
-    """`text` with every key file's name or path as HIDDEN."""
-    return SECRET_PATH.sub(lambda m: (m.group("lead") or "") + HIDDEN, text)
-
-
+CLIXML_SAID = re.compile(r'<S S="(Error|warning)">(.*?)</S>', re.DOTALL)
 def environment() -> dict:
     """The environment a command gets: the listed variables and a PATH of system folders and the person's own."""
     env = {k: v for k, v in os.environ.items() if k.upper() in _ENV_KEPT_UPPER}
@@ -374,8 +358,26 @@ def elevated() -> bool:
     """This app itself runs as administrator, which a child would inherit."""
     if sys.platform != "win32":
         return False
-    import ctypes  # noqa: PLC0415 platform
     return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def _waiting_powershell() -> str:
+    encoded = base64.b64encode(BOOT.encode("utf-16-le")).decode("ascii")
+    return subprocess.list2cmdline([POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded])
+
+
+def _booting(process: confine.Process, job: confine.Job) -> tuple[confine.Process, confine.Job]:
+    """A PowerShell just started (`_waiting_powershell`), given the rest of its start."""
+    def boot() -> None:
+        # The pipe holds less than the line, so the write ends only once the PowerShell reads: off this thread,
+        # and done before a command's own line is written (`_ran` waits for it).
+        with contextlib.suppress(OSError):
+            process.stdin.write(base64.b64encode((PREAMBLE + BIN + WAIT).encode("utf-8")) + b"\n")
+            process.stdin.flush()
+
+    process.boot = threading.Thread(target=boot, daemon=True)
+    process.boot.start()
+    return process, job
 
 
 class Spare:
@@ -400,29 +402,15 @@ class Spare:
 
     @classmethod
     def _start(cls, kind: str) -> tuple[confine.Process, confine.Job]:
-        encoded = base64.b64encode(BOOT.encode("utf-16-le")).decode("ascii")
         tier, online = cls.KINDS[kind]
-        # It waits in Windows' own folder, so it holds no granted folder open.
         env = scratch.offline(environment()) if tier == "scratch" else environment()
         try:
-            process, job = confine.start(subprocess.list2cmdline(
-                [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]),
-                _windows(), env, tier, online=online)
+            # It waits in Windows' own folder, so it holds no granted folder open.
+            return _booting(*confine.start(_waiting_powershell(), _windows(), env, tier, online=online))
         except confine.Unconfined:
             raise
         except OSError as e:
             raise confine.Unconfined(e.errno, str(e)) from e
-
-        def boot() -> None:
-            # The pipe holds less than the line, so the write ends only once the PowerShell reads: off this thread,
-            # and done before a command's own line is written (`run` waits for it).
-            with contextlib.suppress(OSError):
-                process.stdin.write(base64.b64encode((PREAMBLE + BIN + WAIT).encode("utf-8")) + b"\n")
-                process.stdin.flush()
-
-        process.boot = threading.Thread(target=boot, daemon=True)
-        process.boot.start()
-        return process, job
 
     def warm(self, kinds: tuple = ("read", "change")) -> None:
         """One is waiting under each of `kinds` (the two usual tokens) from now on, started if none is; one that
@@ -468,95 +456,107 @@ def _line(raw: bytes) -> str:
         return raw.decode("oem" if sys.platform == "win32" else "latin-1", errors="replace")
 
 
-class _Kept:
-    """Output kept to a bound as it comes: the first lines, a rolling tail, and a count of the lines between."""
-
-    def __init__(self):
-        self.head: list[str] = []
-        self.tail: collections.deque = collections.deque()
-        self.head_chars = self.tail_chars = self.dropped = 0
-        self.last = ""
-
-    def add(self, line: str) -> None:
-        line = line[:4000]
-        if line.strip():
-            self.last = line.strip()
-        if self.head_chars + len(line) < OUTPUT_HEAD and not self.tail:
-            self.head.append(line)
-            self.head_chars += len(line) + 1
-            return
-        self.tail.append(line)
-        self.tail_chars += len(line) + 1
-        while self.tail_chars > OUTPUT_TAIL and len(self.tail) > 1:
-            self.tail_chars -= len(self.tail.popleft()) + 1
-            self.dropped += 1
-
-    def text(self) -> str:
-        cut = [f"[... {self.dropped} lines left out ...]"] if self.dropped else []
-        return "\n".join(self.head + cut + list(self.tail)).strip("\n")
-
-
-# The lines of a running command the page can still ask for (the code view's live output), and of each line the
-# characters [own choice].
-LIVE_LINES = 400
-LIVE_CHARS = 1000
-
-
-class Live:
-    """A running command's output for the page, as it comes: the last LIVE_LINES lines, each numbered from 1 by its
-    place in all the command printed, read from another thread while the command writes."""
-
-    def __init__(self):
-        self.lines: collections.deque = collections.deque(maxlen=LIVE_LINES)
-        self.count = 0
-        self.lock = threading.Lock()
-
-    def add(self, line: str) -> None:
-        with self.lock:
-            self.lines.append(line[:LIVE_CHARS])
-            self.count += 1
-
-    def since(self, after: int) -> tuple[int, list[str]]:
-        """(the number of the last line printed, the kept lines numbered above `after`)."""
-        with self.lock:
-            fresh = min(max(self.count - after, 0), len(self.lines))
-            return self.count, list(self.lines)[len(self.lines) - fresh:]
-
-
 def _quoted(text: str) -> str:
     """`text` as a single-quoted PowerShell string: each character PowerShell reads as a single quote is doubled, as
     its own CodeGeneration.EscapeSingleQuotedStringContent does (a folder's name may hold a curly one)."""
     return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", text) + "'"
 
 
-def errors_of(raw: bytes) -> str:
-    """The error and warning text in what Windows PowerShell wrote to stderr (CLIXML), as plain lines."""
+def errors_of(raw: bytes, warnings: bool = True) -> str:
+    """The error text in what Windows PowerShell wrote to stderr (CLIXML), and with `warnings` theirs, as plain lines."""
     text = "\n".join(_line(line) for line in raw.splitlines())
     own, _, xml = text.partition("#< CLIXML")
     plain = own + "".join(html.unescape(re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m.group(1), 16)), part))
-                          for part in CLIXML_ERROR.findall(xml))
-    return _clipped("\n".join(line.rstrip() for line in plain.replace("\r\n", "\n").split("\n") if line.strip()))
-
-
-def _clipped(plain: str) -> str:
-    return plain if len(plain) <= ERRORS_KEPT else plain[:ERRORS_KEPT] + f"\n[... {len(plain) - ERRORS_KEPT} characters left out ...]"
+                          for kind, part in CLIXML_SAID.findall(xml) if warnings or kind == "Error")
+    return clipped("\n".join(line.rstrip() for line in plain.replace("\r\n", "\n").split("\n") if line.strip()))
 
 
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
-        scratch_folder: str = "") -> dict:
+        scratch_folder: str = "", read_: Reading | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
+        shut: Sequence[str] = ()) -> dict:
     """Runs `command` in `cwd` under `tier`'s and `online`'s limits: {"code", "out", "err", "native", "clipped",
     "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and `seconds` count from the
     script's first line, start-up capped apart (START_TIMEOUT_S); `stop`, from another thread, ends the whole tree.
-    Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail."""
+    Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail.
+    Off Windows posixrun.py runs it by its reading `read_`, which may not open `closed` when the system holds it. `work`: the
+    folders alone it may change, but for the places `shut` in them, on a system that holds a command so (wall.holds_work)."""
+    if sys.platform != "win32":
+        return posixrun.run(command, cwd, read_, limit_s=limit_s, stop=stop, progress=progress, closed=closed, work=work,
+                            shut=shut)
     if home is not None:
         guards.keeper(home).ready()
-    process, job = SPARE.take(tier, online)
+    more = {"limit_s": limit_s, "stop": stop, "progress": progress}
+    if work:
+        return _held(command, cwd, read_, closed, work, shut, **more)
+    kind = SPARE.kind(tier, online)
+    return _ran(*SPARE.take(tier, online), command, cwd, bins=confine.low_folder() if tier in confine.LOW_TIERS else None,
+                scratch_folder=scratch_folder if tier == "scratch" else "", warm=lambda: SPARE.warm((kind,)), **more)
+
+
+# The commands behind the wall now.
+_HELD: list[confine.Job] = []
+
+
+def close() -> None:
+    """Ends the command behind the wall and what waits for the next, and lets the wall go: the app is closing."""
+    from mibo.shell import winwall  # noqa: PLC0415 cycle
+    for job in _HELD:
+        job.end()
+        until = time.monotonic() + posixrun.REST_S
+        while job.handle and job.running() and time.monotonic() < until:
+            time.sleep(0.01)
+    SPARE.close()
+    winwall.close()
+
+
+def _held(command: str, cwd: str, read_: Reading, closed: Sequence[str], work: Sequence[str], shut: Sequence[str],
+          **more) -> dict:
+    """A command behind the wall, by a PowerShell of its own: `_ran`'s dictionary, with "shut", "limit" and "unsaid" as
+    posixrun.run gives them. It is told that there is no network, which the wall says by silence, and gets the person's git settings
+    from a file it can read."""
+    from mibo.shell import winwall  # noqa: PLC0415 cycle
+    before = wall.standing(work, shut)
+    with posixrun.folder() as own:
+        if not own:
+            raise confine.Unconfined(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        env = {**scratch.offline(environment()), "NO_PROXY": "localhost,127.0.0.1,::1",
+               "GIT_CONFIG_GLOBAL": posixrun.git_settings(own), "XDG_CONFIG_HOME": os.path.join(own, "config")}
+        process, job = _booting(*winwall.start(_waiting_powershell(), _windows(), env, work, closed))
+        _HELD.append(job)
+        try:
+            done = _ran(process, job, command, cwd, **more)
+        finally:
+            _HELD.remove(job)
+    return {**done, "held": True, "shut": wall.changed(before, wall.standing(work, shut)),
+            "limit": posixrun.LIMIT if _refused(done) else "",
+            # A connection is not refused there but waits, as slow work does.
+            "unsaid": done["timed_out"] or posixrun.unsaid(done, read_)}
+
+
+# What programs print of what the wall refused, beside posixrun.REFUSED: PowerShell's own mark of it, Python's words for a
+# name or an address not reached, Git Bash's when it cannot start, and git's of a program it could not.
+REFUSED = re.compile(r"PermissionDenied|is denied|to the Recycle Bin|getaddrinfo failed|\bWinError 1(?:0013|006[0-5]|1001)\b|"
+                     r"\b(?:ECONNREFUSED|ETIMEDOUT)\b|remote name could not be resolved|Unable to connect|ProxyError|"
+                     r"Win32 error 5\b|cannot (?:spawn|exec)|external filter", re.IGNORECASE)
+
+
+def _refused(done: dict) -> bool:
+    """The wall refused a command something it needed: by its words, those of Windows in its own language among them, or by
+    an end Windows gave it (an NTSTATUS). What one that went well printed is what it found, but for its errors."""
+    said = "\n".join([done["err"], done["native"], done["out"] if done["code"] else ""])
+    return bool(REFUSED.search(said) or posixrun.REFUSED.search(said) or ctypes.FormatError(5).strip() in said
+                or (done["code"] or 0) >= 0xC0000000)
+
+
+def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, limit_s: float, stop: threading.Event | None,
+         progress: dict | None, bins: str | None = None, scratch_folder: str = "", warm: Callable[[], None] = lambda: None) -> dict:
+    """`command` run by a PowerShell that waits for it: `run`'s dictionary. `bins`: the folder the lists of what went to
+    the Recycle Bin are kept in; `warm`: called once the PowerShell runs it."""
     logs = []
     for prefix in ("mibo-bin-", "mibo-nobin-"):
         # Where a command at low integrity may write them too.
-        handle, log = tempfile.mkstemp(prefix=prefix, suffix=".txt",
-                                       dir=confine.low_folder() if tier in confine.LOW_TIERS else None)
+        handle, log = tempfile.mkstemp(prefix=prefix, suffix=".txt", dir=bins)
         os.close(handle)
         logs.append(log)
     bin_log, nobin_log = logs
@@ -566,12 +566,11 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     mark = "mibo-begun-" + secrets.token_hex(8)
     native_mark = "mibo-native-" + secrets.token_hex(8)
     script = (f"$__out.WriteLine('{mark}')\n$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
-              f"$__scratch = {_quoted(scratch_folder.rstrip(chr(92)) if tier == 'scratch' else '')}\n"
+              f"$__scratch = {_quoted(scratch_folder.rstrip(chr(92)))}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
               f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command, native=native_mark))
     taken = time.monotonic()
-    kind = SPARE.kind(tier, online)
-    kept = _Kept()
+    kept = Kept()
     # Read here: the threads below do not carry the set under way (guardrails.now). The lean set prints key files' names.
     hide = hide_secret_names if guardrails.older("shell").key_names() else str
     err: list[bytes] = []
@@ -597,7 +596,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
             if not began and line == mark:
                 began.append(time.monotonic())
                 # The next PowerShell is made ready now, while this one runs, and not beside its start.
-                SPARE.warm((kind,))
+                warm()
                 continue
             mine = line.startswith(native_mark)
             line = hide(line[len(native_mark):] if mine else line)
@@ -648,7 +647,7 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     job.close()
     # One that never ran its command (given up at the cap, stopped first, or gone on its own) left none waiting.
     if not began:
-        SPARE.warm((kind,))
+        warm()
     process.clean()
     # A pipe still held by a program it opened is left to that program.
     for stream, drained in ((process.stdout, reader), (process.stderr, err_reader)):
@@ -657,8 +656,9 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     recycled, unbinned = ([line for line in Path(log).read_text(encoding="utf-8").splitlines() if line] for log in logs)
     for log in logs:
         os.unlink(log)
-    return {"code": process.returncode, "out": kept.text(), "err": hide(errors_of(b"".join(err))),
-            "native": _clipped("\n".join(line for line in native if line.strip())),
+    said = b"".join(err)
+    return {"code": process.returncode, "out": kept.text(), "err": hide(errors_of(said)), "failed": bool(errors_of(said, warnings=False)),
+            "native": clipped("\n".join(line for line in native if line.strip())),
             "clipped": bool(kept.dropped), "timed_out": timed_out, "unready": unready,
             "stopped": stopped or any(unhanded), "seconds": round(max(ended - began[0], 0.0), 1) if began else 0.0,
             "recycled": recycled, "unbinned": unbinned}

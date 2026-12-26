@@ -1,10 +1,10 @@
-"""Where skills live (builtin/ and <home>/skills, one level deep), how each is read and checked, added or removed.
-Mibo's own records go to runtime/skills.json, never into a skill's folder, so it stays as its author wrote it. A
-built-in can be switched off, never removed, and a person's folder of its name replaces it. A skill that does not read
-is listed with what is wrong, never offered to the model; nothing in a folder runs when it is added."""
+"""Where skills live (<home>/skills, one level deep), how each is read and checked, added or removed. Mibo's own
+records go to runtime/skills.json, never into a skill's folder, so it stays as its author wrote it. A skill that does not
+read is listed with what is wrong, never offered to the model; nothing in a folder runs when it is added."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import io
 import json
@@ -21,12 +21,12 @@ from pathlib import Path, PurePosixPath
 
 import yaml
 
+from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.paths import runtime_dir_for
-from mibo.store.storage import atomic_write_text
+from mibo.store.storage import atomic_write_text, read_waiting
 from mibo.text import i18n
 
 SKILL_FILE = "SKILL.md"
-BUILTIN = Path(__file__).with_name("builtin")
 # The spec's limits.
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_NAME = 64
@@ -38,6 +38,10 @@ MAX_MEMBERS = 2000
 MAX_UNPACKED = 64 * 1024 * 1024
 MAX_MEMBER = 16 * 1024 * 1024
 MAX_DEPTH = 8
+# Characters of the steps of a skill written in the app: what one chat message may hold (page.MAX_BODY).
+MAX_STEPS = 8000
+# Where the record says a skill written in the app came from; its folder holds one SKILL.md of `compose`.
+WRITTEN = "written"
 # What reading a damaged or crafted archive's member raises.
 _BROKEN = (zipfile.BadZipFile, NotImplementedError, EOFError, zlib.error)
 RECORDS = "skills.json"
@@ -46,11 +50,6 @@ USES = "skill-uses.json"
 # The line that names the skill for a command that runs a file in a skill's folder (shell/panel.py), per interface
 # language, its {name} left to fill.
 FROM_SKILL = {code: i18n.t("skillscan.fromSkill", code) for code in i18n.CODES}
-# Built-in skills that are gone (taken into another one, or into the tools), and the ones made of several: a switch
-# stored for a gone one is carried over once (`_carried`).
-GONE = frozenset({"compare-options", "tidy-downloads", "photos-by-date", "rename-files", "summarize-document",
-                  "message-digest", "scheduled-briefing", "weekly-reading-digest"})
-MERGED = {"organize-files": ("tidy-downloads", "photos-by-date", "rename-files")}
 
 _lock = threading.Lock()
 _parsed: dict[tuple, tuple] = {}
@@ -61,7 +60,6 @@ class Skill:
     name: str
     description: str
     folder: Path
-    builtin: bool
     on: bool = True
     # Codes of what is wrong; any makes the skill unusable. Warnings are shown but do not stop it.
     problems: list[str] = field(default_factory=list)
@@ -70,10 +68,11 @@ class Skill:
     origin: str = ""
     source: str = ""
     added: float = 0.0
-    # The Chinese title and description Settings shows for an added skill: its own metadata's, or made when it was
-    # added. A built-in skill's are in every interface language in the locale files (setup_skills.builtins).
+    # The Chinese title and description Settings shows for a skill: its own metadata's, or made when it was added.
     title_zh: str = ""
     description_zh: str = ""
+    # The title a skill written in the app was given, in the person's own words.
+    title: str = ""
     digest: str = ""
     # Turns that used it (`used`): the list keeps the descriptions of the skills used most (tool.listing).
     used: int = 0
@@ -106,25 +105,20 @@ def _records_path(home: Path) -> Path:
 
 
 def records(home: Path, name: str = RECORDS) -> dict:
-    try:
-        data = json.loads(_records_path(home).with_name(name).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    return read_json(_records_path(home).with_name(name))
 
 
 def used(home: Path, name: str) -> None:
     """One more turn that used the skill."""
-    with _lock:
-        counts = records(home, USES)
+    # Held by another program, one use goes uncounted and the turn goes on.
+    with _lock, contextlib.suppress(PermissionError):
+        counts = json_to_change(_records_path(home).with_name(USES))
         counts[name] = int(counts.get(name) or 0) + 1
         atomic_write_text(_records_path(home).with_name(USES), json.dumps(counts, ensure_ascii=False), fsync=False)
 
 
 def _save(home: Path, data: dict) -> None:
-    path = _records_path(home)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=1))
+    atomic_write_text(_records_path(home), json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def _front(text: str) -> tuple[dict, str]:
@@ -153,24 +147,28 @@ def _front(text: str) -> tuple[dict, str]:
     return data, body
 
 
-def read(folder: Path, builtin: bool = False) -> tuple[Skill, str]:
+def read(folder: Path) -> tuple[Skill, str]:
     """The skill in `folder` and its instructions, with what is wrong with it noted rather than raised."""
     path = folder / SKILL_FILE
     try:
         info = path.stat()
     except OSError:
-        return Skill(folder.name, "", folder, builtin, problems=["no_skill_file"]), ""
+        return Skill(folder.name, "", folder, problems=["no_skill_file"]), ""
     key = (str(path), info.st_mtime_ns, info.st_size)
     with _lock:
         hit = _parsed.get(key)
     if hit is None:
-        hit = _read_file(path, info.st_size)
+        try:
+            hit = _read_file(path, info.st_size)
+        except OSError:
+            # Looked at anew each time: its time and size stay as they are when it can be read again.
+            return Skill(folder.name, "", folder, problems=["unreadable"]), ""
         with _lock:
             if len(_parsed) > 400:
                 _parsed.clear()
             _parsed[key] = hit
     name, description, meta, body, problems, warnings, digest = hit
-    return Skill(name or folder.name, description, folder, builtin, problems=list(problems),
+    return Skill(name or folder.name, description, folder, problems=list(problems),
                  warnings=list(warnings), meta=dict(meta), digest=digest), body
 
 
@@ -184,7 +182,7 @@ def _read_file(path: Path, size: int) -> tuple:
     folder = path.parent
     if size > MAX_SKILL_FILE:
         return "", "", {}, "", ["too_large"], [], ""
-    raw = path.read_bytes()
+    raw = read_waiting(path, Path.read_bytes)
     digest = hashlib.sha256(raw).hexdigest()[:16]
     try:
         text = raw.decode("utf-8")
@@ -235,53 +233,40 @@ def _folders(root: Path) -> list[Path]:
 
 
 def all_skills(home: Path) -> list[Skill]:
-    """Every skill, the person's own first, each with its switch and where it came from; a built-in one whose
-    name the person's own takes is marked replaced."""
+    """Every skill, each with its switch and where it came from."""
     kept = records(home)
     sources = kept.get("sources") or {}
     titles = kept.get("titles") or {}
+    off = kept.get("off") or []
     uses = records(home, USES)
     found: list[Skill] = []
     seen: set[str] = set()
-    for builtin, root in ((False, skills_dir(home)), (True, BUILTIN)):
-        for folder in _folders(root):
-            skill, _ = read(folder, builtin)
-            if skill.name in seen:
-                skill.problems.append("replaced" if builtin else "duplicate")
-            seen.add(skill.name)
-            row = sources.get(folder.name) if not builtin else None
-            if isinstance(row, dict):
-                skill.origin, skill.source = str(row.get("origin") or ""), str(row.get("source") or "")
-                skill.added = float(row.get("at") or 0)
-            elif builtin:
-                skill.origin = "builtin"
-            else:
-                skill.origin = "folder"
-            made = titles.get(skill.name) if isinstance(titles.get(skill.name), dict) else {}
-            if builtin or made.get("digest") != skill.digest:
-                made = {}
-            skill.title_zh = skill.meta.get("mibo-title-zh", "") or str(made.get("title_zh") or "")
-            skill.description_zh = skill.meta.get("mibo-description-zh", "") or str(made.get("description_zh") or "")
-            skill.used = int(uses.get(skill.name) or 0)
-            found.append(skill)
-    off = set(_carried(home, kept, {s.name for s in found if not s.builtin}))
-    for skill in found:
+    for folder in _folders(skills_dir(home)):
+        skill, _ = read(folder)
+        if skill.name in seen:
+            skill.problems.append("duplicate")
+        seen.add(skill.name)
+        row = sources.get(folder.name)
+        if isinstance(row, dict):
+            skill.origin, skill.source = str(row.get("origin") or ""), str(row.get("source") or "")
+            skill.added = float(row.get("at") or 0)
+        else:
+            skill.origin = "folder"
+        made = titles.get(skill.name) if isinstance(titles.get(skill.name), dict) else {}
+        if made.get("digest") != skill.digest:
+            made = {}
+        skill.title_zh = skill.meta.get("mibo-title-zh", "") or str(made.get("title_zh") or "")
+        skill.description_zh = skill.meta.get("mibo-description-zh", "") or str(made.get("description_zh") or "")
+        skill.title = skill.meta.get("mibo-title", "")
+        skill.used = int(uses.get(skill.name) or 0)
         skill.on = skill.name not in off
+        found.append(skill)
     return found
 
 
-def _carried(home: Path, data: dict, mine: set[str]) -> list[str]:
-    """The stored switches, with those of built-in skills that are gone carried over and saved once: a skill made of
-    several is off only when every one of them was off, and a gone one's switch is dropped, unless a skill of the
-    person's own now has its name."""
-    off = list(data.get("off") or [])
-    stale = [name for name in off if name in GONE and name not in mine]
-    if not stale:
-        return off
-    merged = [name for name, parts in MERGED.items() if name not in off and all(p in off for p in parts)]
-    data["off"] = [name for name in off if name not in stale] + merged
-    _save(home, data)
-    return data["off"]
+def _switched_anew(data: dict, name: str) -> None:
+    """A skill starts on, whatever the switch of an earlier one of its name was (a skill once built into the app, too)."""
+    data["off"] = [one for one in data.get("off") or [] if one != name]
 
 
 def usable(home: Path) -> list[Skill]:
@@ -292,13 +277,13 @@ def get(home: Path, name: str) -> tuple[Skill, str] | None:
     """A usable skill by name, with its instructions."""
     for skill in usable(home):
         if skill.name == name:
-            return read(skill.folder, skill.builtin)
+            return read(skill.folder)
     return None
 
 
 def set_on(home: Path, name: str, on: bool) -> None:
-    """Switches a skill, built-in or not, by its name."""
-    data = records(home)
+    """Switches a skill by its name."""
+    data = json_to_change(_records_path(home))
     off = [n for n in data.get("off") or [] if n != name]
     data["off"] = off if on else [*off, name]
     _save(home, data)
@@ -312,6 +297,58 @@ def skill_in(command: str, home: Path) -> str:
         if place in text:
             return skill.name
     return ""
+
+
+# ------------------------------------------------------------------ writing
+
+def compose(name: str, title: str, description: str, steps: str) -> str:
+    """The SKILL.md of a skill written in the app: `name` is its folder's, `title` what the person calls it. ValueError
+    with the page's code when a part is empty or too long."""
+    title, description, steps = " ".join(title.split()), " ".join(description.split()), steps.strip()
+    if not (title and description and steps):
+        raise ValueError("skill_unfinished")
+    if len(title) > MAX_NAME or len(description) > MAX_DESCRIPTION or len(steps) > MAX_STEPS:
+        raise ValueError("skill_too_large")
+    head = yaml.safe_dump({"name": name, "description": description, "metadata": {"mibo-title": title}},
+                          allow_unicode=True, sort_keys=False, width=MAX_DESCRIPTION)
+    return f"---\n{head}---\n\n{steps}\n"
+
+
+def _written(home: Path, folder: str) -> dict | None:
+    """The record of a skill written in the app; None for any other."""
+    row = (records(home).get("sources") or {}).get(folder)
+    return row if isinstance(row, dict) and row.get("origin") == WRITTEN and (skills_dir(home) / folder).is_dir() \
+        else None
+
+
+def written(home: Path, folder: str) -> dict:
+    """The parts of a skill written in the app, for the page to change them; ValueError "skill_gone" for any other."""
+    if _written(home, folder) is None:
+        raise ValueError("skill_gone")
+    skill, steps = read(skills_dir(home) / folder)
+    return {"title": skill.meta.get("mibo-title", "") or skill.name, "description": skill.description, "steps": steps}
+
+
+def write(home: Path, title: str, description: str, steps: str, folder: str = "") -> str:
+    """A skill the person wrote on the app's own page, or with `folder` the changed text of one written in the app;
+    returns its folder. No reviewer reads it: the words are theirs."""
+    root = skills_dir(home)
+    row = _written(home, folder) if folder else {}
+    if row is None:
+        raise ValueError("skill_gone")
+    if not folder:
+        base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:MAX_NAME - 4].strip("-") or "skill"
+        folder = next(name for name in (base, *(f"{base}-{n}" for n in range(2, MAX_MEMBERS)))
+                      if not (root / name).exists())
+    text = compose(folder, title, description, steps)
+    data = json_to_change(_records_path(home))
+    if not (root / folder).exists():
+        _switched_anew(data, folder)
+    atomic_write_text(root / folder / SKILL_FILE, text)
+    data.setdefault("sources", {})[folder] = {"origin": WRITTEN, "source": "", "within": folder, "ref": "", **row,
+                                              "at": time.time()}
+    _save(home, data)
+    return folder
 
 
 # ------------------------------------------------------------------ adding
@@ -363,10 +400,41 @@ def _roots(files: _Members, within: str) -> list[PurePosixPath]:
     return chosen
 
 
+def found_in(data: bytes, within: str = "") -> list[dict]:
+    """The skills a zip holds at or under `within`, or else whose folder bears its last name (skills.sh names a skill, not
+    where its repository keeps it), by path: each {"path", "name", "description"}. ValueError as install_zip's."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("skill_bad_archive") from None
+    files = _members(archive)
+    try:
+        chosen = _roots(files, within)
+    except ValueError:
+        named = PurePosixPath(within).name
+        chosen = [p.parent for p in files if p.name == SKILL_FILE and p.parent.name == named]
+        if not chosen:
+            raise
+    # Bounded before any is read: nothing of the archive has been checked yet.
+    if sum(files[root / SKILL_FILE][0].file_size for root in chosen) > MAX_UNPACKED:
+        raise ValueError("skill_too_large")
+    rows = []
+    for root in sorted(chosen):
+        info, meta = files[root / SKILL_FILE][0], {}
+        if info.file_size <= MAX_SKILL_FILE:
+            with contextlib.suppress(ValueError, *_BROKEN):
+                meta, _ = _front(archive.read(info).decode("utf-8", "replace"))
+        # Text only: another YAML value may write out a thousand times its size.
+        name, description = (meta[part] if isinstance(meta.get(part), str) else "" for part in ("name", "description"))
+        rows.append({"path": str(root), "name": (name or root.name)[:MAX_NAME],
+                     "description": " ".join(description.split())[:300]})
+    return rows
+
+
 def _plans(archive: zipfile.ZipFile, files: _Members, chosen: list[PurePosixPath], target_root: Path,
            sources: dict, source: str, market: dict | None) -> list[tuple[PurePosixPath, str]]:
     """Each skill with the folder it goes in, named as its skill, else as it was in the archive; ValueError when
-    that folder is a built-in skill's name or holds a skill from elsewhere. A market entry is told by its id, as its
+    that folder holds a skill from elsewhere. A market entry is told by its id, as its
     address names a commit and so changes with each version."""
     plans = []
     for root in chosen:
@@ -379,8 +447,6 @@ def _plans(archive: zipfile.ZipFile, files: _Members, chosen: list[PurePosixPath
         name = meta.get("name") if isinstance(meta.get("name"), str) and NAME.match(meta["name"].strip()) else ""
         folder = name.strip() if name else re.sub(r"[^a-z0-9-]+", "-", (root.name or "skill").lower()).strip("-")
         folder = folder[:MAX_NAME] or "skill"
-        if (BUILTIN / folder).is_dir() and not (target_root / folder).exists():
-            raise ValueError("skill_builtin_name")
         row = sources.get(folder) if isinstance(sources.get(folder), dict) else {}
         same = (row.get("source") == source and row.get("within", "") == str(root)) or bool(
             market and row.get("market") and row["market"]["id"] == market["id"])
@@ -434,16 +500,20 @@ def install_zip(home: Path, data: bytes, origin: str, source: str, within: str =
         raise ValueError("skill_too_large")
     target_root = skills_dir(home)
     target_root.mkdir(parents=True, exist_ok=True)
-    kept = records(home)
-    sources = kept.setdefault("sources", {})
-    plans = _plans(archive, files, chosen, target_root, sources, source, market)
+    plans = _plans(archive, files, chosen, target_root, json_to_change(_records_path(home)).get("sources") or {},
+                   source, market)
     incoming = _unpack(archive, taken, plans, target_root)
     _scanned(incoming, ask)
+    # Read again: what they switched while the check ran stays.
+    kept = json_to_change(_records_path(home))
+    sources = kept.setdefault("sources", {})
     added: list[str] = []
     for root, folder in plans:
         there = target_root / folder
         if there.exists():
             shutil.rmtree(there)
+        else:
+            _switched_anew(kept, folder)
         incoming[folder].rename(there)
         sources[folder] = {"origin": origin, "source": source, "within": str(root), "ref": ref,
                            "sha256": hashlib.sha256(data).hexdigest(), "at": time.time(),
@@ -482,28 +552,22 @@ def _under(path: PurePosixPath, root: PurePosixPath) -> bool:
 
 
 def remove(home: Path, folder_name: str) -> None:
-    """Deletes one of the person's own skills, one that takes a built-in skill's name among them; built-in ones are
-    never removed, only switched off."""
+    """Deletes a skill and its switch."""
     root = skills_dir(home)
     there = root / folder_name
-    if (BUILTIN / folder_name / SKILL_FILE).is_file() and not there.is_dir():
-        raise ValueError("skill_builtin")
     if not folder_name or folder_name.startswith(".") or there.parent != root or not there.is_dir() \
             or there.is_symlink():
         raise ValueError("skill_gone")
+    data = json_to_change(_records_path(home))
     shutil.rmtree(there)
-    data = records(home)
     (data.get("sources") or {}).pop(folder_name, None)
-    if not (BUILTIN / folder_name / SKILL_FILE).is_file():
-        # Its switch goes with it, so one added later under the name starts on; a built-in skill of the name keeps
-        # the switch the name had.
-        data["off"] = [name for name in data.get("off") or [] if name != folder_name]
+    _switched_anew(data, folder_name)
     _save(home, data)
 
 
 def keep_titles(home: Path, skill: Skill, made: dict) -> None:
     """The Chinese title and description made for a skill, kept by its file's digest."""
-    data = records(home)
+    data = json_to_change(_records_path(home))
     data.setdefault("titles", {})[skill.name] = {"digest": skill.digest, **{
         k: " ".join(str(made.get(k) or "").split())[:limit]
         for k, limit in (("title_zh", 40), ("description_zh", 300))}}
@@ -523,6 +587,19 @@ _HOSTS = (
     (re.compile(r"^https://gitee\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(?:tree|blob)/([^/]+)(?:/(.*))?)?/?$"),
      lambda o, r, ref: f"https://gitee.com/{o}/{r}/repository/archive/{ref or 'master'}.zip"),
 )
+
+
+# "owner/repo" or "owner/repo@skill", the command that adds it (`npx skills add owner/repo --skill name`), or the skill's
+# page on skills.sh.
+_SHORT = re.compile(r"^(?:npx\s+(?:-y\s+)?skills\s+add\s+)?(?:(?:https?://)?(?:www\.)?skills\.sh/)?(?:https://github\.com/)?"
+                    r"([\w-]+)/([\w.-]+)(?:[/@]([\w.-]+))?/?(?:\s+(?:.*?\s)?(?:-s|--skill)[\s=]+([\w.-]+).*|\s.*)?$")
+
+
+def full_address(text: str) -> tuple[str, str]:
+    """(the repository's page, the skill named in it or "") for one of the short forms above; any other text as it is."""
+    short = _SHORT.match(text.strip())
+    return (f"https://github.com/{short.group(1)}/{short.group(2)}", short.group(3) or short.group(4) or "") if short \
+        else (text.strip(), "")
 
 
 def archive_for(address: str) -> tuple[str, str, str]:

@@ -16,7 +16,7 @@ from mibo.config.prompts import (
 from mibo.engine import catalog, findtool, kepthelpers
 from mibo.feed import recommend, today
 from mibo.model import context, turnctx, turns
-from mibo.recall import memtool, pastchats
+from mibo.recall import memtool, pastchats, personview
 from mibo.store.storage import num as _stamp
 from mibo.text import channels, i18n, ranking
 from mibo.text.textproc import (
@@ -41,8 +41,6 @@ _CANT_SEE_NOTE = (
 
 #: What they chose under the chat's "+" for their last message (turns.TURN_CHOICES).
 _CHOICE_NOTES = {
-    "browser": "They chose \"operate the browser\" for it: they ask you to do it in the app's browser, so act "
-               "on the page in this reply; the page in front comes looked at.",
     "computer": "They chose \"operate the computer\" for it: they ask you to do it on this computer, in its programs "
                 "or by commands and files, so do it with those tools in this reply.",
     "search_off": "They switched web search off for it: answer from what you already know, and do not say you "
@@ -90,6 +88,8 @@ class DMPrompt:
     #: Changes every turn, so it goes after the history, not in `system`:
     #: anything before the history would cost the history its prefix cache.
     turn_context: str
+    #: The part of `turn_context` that others wrote: the day's titles, a page's excerpts, the finds the chat showed.
+    listed: str = ""
 
     def messages_with_context(self, messages: list) -> list:
         """`messages` with this turn's context just before the person's last words, so those are what the model reads
@@ -218,6 +218,10 @@ def _blind_note(last_user: str, pictures: int) -> str:
     return ""
 
 
+def _unbuilt(what: str) -> None:
+    logging.getLogger("agent").warning("[Agent] the turn's %s could not be built", what, exc_info=True)
+
+
 class PromptBuilder:
     @staticmethod
     def _last_user_text(history: list[dict]) -> str:
@@ -235,7 +239,7 @@ class PromptBuilder:
         try:
             return build()
         except Exception:
-            logging.getLogger("agent").warning("[Agent] the turn's %s could not be built", what, exc_info=True)
+            _unbuilt(what)
             return none
 
     def _dm_system(self, cut: frozenset | None = None) -> str:
@@ -270,16 +274,23 @@ class PromptBuilder:
         )
         return f"{static_block}\n\n{dm_output_protocol()}"
 
-    def _build_dm_prompt(self, history: list[dict], *, room: float, window: int, pkey: str = "",
-                         follow_up: str = "", pictures: int = 0, cut: frozenset = frozenset()) -> DMPrompt:
+    async def _past(self, history: list[dict], pkey: str) -> str:
+        """Their earlier chats, for a model that will not search them itself (retrieval._past_block): read before the
+        prompt is built, and left out where they cannot be, as `_beside` has it."""
+        try:
+            return await self._past_block(pkey, strip_web_desc(self._last_user_text(history)))
+        except Exception:
+            _unbuilt("past chats")
+            return ""
+
+    def _build_dm_prompt(self, history: list[dict], *, room: float, window: int, pkey: str = "", follow_up: str = "",
+                         pictures: int = 0, cut: frozenset = frozenset(), past: str = "") -> DMPrompt:
         """The system prompt and the framed turns of the chat, the turn context within `room` estimated tokens, filled in
-        a fixed order (frame, notes, time, memory, day, finds, recent steps), each part taking what the earlier leave."""
+        a fixed order (frame, notes, time, memory, day, finds, recent steps), each part taking what the earlier leave.
+        `past`: their earlier chats (`_past`)."""
         last_user = self._last_user_text(history)
         follow_up_note = _follow_up_note(self.admin_name or "them") if follow_up else ""
         private = channels.private_chat(pkey)
-        # Their earlier chats, for a model that will not search them itself (retrieval._past_block).
-        past = "" if follow_up else self._beside("past chats", lambda: self._past_block(
-            pkey, strip_web_desc(last_user)))
         blind_note = "" if follow_up else _blind_note(last_user, pictures)
         choices = "" if follow_up else _choices_note()
         gap = "" if follow_up else _dm_gap_note(history)
@@ -305,8 +316,9 @@ class PromptBuilder:
         named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
                  if not follow_up and self._searches_itself() else set())
         search = pastchats.NAME in named
-        memory_blocks = (self._beside("memory", lambda: self._person_block(
-            last_user, left, search, memtool.NAME in named)) if self.person_store.on and not private else "")
+        memory_blocks = (
+            personview.TEMPORARY if private else personview.OFF if not self.person_store.on else
+            self._beside("memory", lambda: self._person_block(last_user, left, search, memtool.NAME in named)))
         left -= context.text_tokens(memory_blocks)
         left += least
         day = self._beside("day", lambda: day.fill(left)) if day else ""
@@ -344,4 +356,4 @@ class PromptBuilder:
             messages = [*messages, {"role": "user", "content": (
                 "(the app's cue: ask how their plan went, or reply only: PASS)\nThe plan (reference only, "
                 f"not the other person's words): {WEB_DESC_OPEN}{note}{WEB_DESC_CLOSE}")}]
-        return DMPrompt(system=system, messages=messages, turn_context=turn_context)
+        return DMPrompt(system=system, messages=messages, turn_context=turn_context, listed=day + finds)

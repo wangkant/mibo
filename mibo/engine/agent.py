@@ -38,13 +38,12 @@ from mibo.store import paths
 from mibo.store.paths import resolve_runtime_state_file, resolve_seed_lang_file
 from mibo.text import channels, langs
 from mibo.text.textproc import ReplyStyle
-from mibo.web import inbox
 from mibo.web.ingestion import ContentIngestion
 
 logger = logging.getLogger("agent")
 
 # What a turn's context adds after the prompt's own, in this order (model/turnctx.py).
-TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, skill_tool.turn_lines, inbox.turn_lines)
+TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, skill_tool.turn_lines)
 
 
 def add_turn_lines() -> None:
@@ -83,10 +82,9 @@ def _load_persona() -> str:
 
 def _first_character(s: AgentSettings, lang: str) -> str:
     """The shipped character a home with no persona of its own runs on, as
-    the setup writes it: the first of the list, Mibo."""
-    first = sw.CHARACTERS[0]
-    _note_persona_source(f"the shipped character {first.key} (no persona text of its own)")
-    return sw.persona_text(first.key, name=s.persona_name or first.stem, lang=lang,
+    the setup writes it: Mibo."""
+    _note_persona_source("the shipped character, Mibo (no persona text of its own)")
+    return sw.persona_text(sw.MIBO, name=s.persona_name or sw.MIBO_NAME, lang=lang,
                            admin_name=s.admin_name,
                            admin_relationship=s.admin_relationship).strip()
 
@@ -121,16 +119,21 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
 
         self.enabled = bool(self.api_key)
         if not self.enabled:
-            logger.warning("[Agent] LLM_API_KEY is not set, so the agent answers "
-                           "nothing; the app's model settings set it")
+            logger.warning("[Agent] no model is connected (LLM_BASE_URL, LLM_MODEL and LLM_API_KEY together), so the "
+                           "agent answers nothing; the app's model settings set them")
 
         # Set by character.py once the agent is built: the visitor browser and the page's hooks for a
-        # fold's changes, a question in the chat, an agent of theirs launched or still pending, and the main chat's key.
+        # fold's changes, a question in the chat, whether their message asks for a step, what they typed of it, an agent of
+        # theirs changed, launched or still pending, what a turn did so far, and the main chat's key.
         self.visitor_keeper = None
         self.saved_told = None
         self.ask_in_chat = None
+        self.asked_for = None
+        self.typed = None
+        self.agent_changed = None
         self.launch_agent = None
         self.agent_pending = None
+        self.keep_work = None
         self.main_conv = None
 
     def _apply_settings(self, s: AgentSettings) -> None:
@@ -230,11 +233,13 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         # The person's messages taken in and not answered yet, merged into
         # their next turn (_dm_turn).
         self._dm_unanswered: dict[str, list[str]] = {}
+        # The agent's assignments among them, which the model wrote (workspace.launch_agent).
+        self._dm_assigned: dict[str, list[str]] = {}
         # When they last wrote in each chat: a follow-up never cuts in (followup.py).
         self.last_dm_activity_at: dict[str, float] = defaultdict(float)
         self._restore_recent()
-        # person.json is read now, so a damaged one stops the start (character.py); one of an earlier format is
-        # changed once.
+        # person.json is read now, so one that cannot be read stops the start (character.py); one of an earlier format
+        # is changed once.
         self._migrate_person()
 
     # ---- the recent turns on disk -----------------------------------------
@@ -248,6 +253,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         else:
             # The page's copy of what the record lacks: once, and after a restore.
             self.chat_log.backfill(self.persona_name, _THEM)
+            self.chat_log.lengthen()
         if not getattr(self.settings, "memory_keep_recent", True):
             store.delete()
             return
@@ -274,6 +280,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
             waiting = []
         if waiting:
             self._dm_unanswered.setdefault(uid, waiting)
+            self._dm_assigned.setdefault(uid, list(entry.get("assigned") or []))
         if not self.last_dm_activity_at.get(uid):
             self.last_dm_activity_at[uid] = entry.get("last_at") or 0.0
 
@@ -302,9 +309,9 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         uid = channels.dm_user(conv)
         turns = (self.dm_history[uid] if uid in self.dm_history
                  else snap.get("dm") or [])
-        entry = {"dm": list(turns),
-                 "unanswered": list(self._dm_unanswered.get(uid) or [])[
-                     -recent_mod.UNANSWERED_MAX:]}
+        waiting = (self._dm_unanswered.get(uid) or [])[-recent_mod.UNANSWERED_MAX:]
+        entry = {"dm": list(turns), "unanswered": waiting,
+                 "assigned": [words for words in self._dm_assigned.get(uid) or [] if words in waiting]}
         if not any(entry.values()):
             return None
         newest = max((float(r.get("t1") or r.get("t") or 0.0) for r in entry["dm"]), default=0.0)
@@ -383,6 +390,10 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         # outside material in.
         self._answering: dict = {}
         self._page_turns: dict = {}
+        # By chat, the next message the model wrote after its reply, until the page asks for it; and by address and model, how
+        # often one was written badly (feed/suggest.py).
+        self._next: dict[str, str] = {}
+        self._next_slips: dict[tuple, int] = {}
         # The chats whose checkpoint is being written after a reply (dm._compact_after), each with what came of it.
         self._compacting: dict[str, asyncio.Future] = {}
         self._dm_heard_at: dict[str, float] = {}

@@ -1,7 +1,8 @@
 """The agents panel: the agents of theirs in the sidebar (engine/agentchats.py), each a kept helper with a chat of its own.
 
 Making, editing, stopping and deleting one is taken only from the app's own page (`own_page`), as the person's own act,
-so no tool, model or other page reaches them and nothing more is asked.
+so no tool, model or other page reaches them and nothing more is asked. The page begins one in a chat (`agents/new`);
+POST /api/agents makes one as written.
 """
 from __future__ import annotations
 
@@ -13,15 +14,14 @@ from mibo.engine import kepthelpers
 from mibo.panels.page import error_response, own_page
 
 ERRORS: frozenset[str] = frozenset({"agent_name_required", "agent_name_long", "agent_name_taken",
-                                    "agent_task_required", "agent_task_long", "agent_too_many", "agent_gone"})
+                                    "agent_task_required", "agent_task_long", "agent_too_many", "agent_gone",
+                                    "agent_changed", "agent_look"})
 
 
 def mount(app, workspace, body) -> None:
     def view() -> dict:
-        """The agents, the colour the next one takes, and the lengths the form's fields take."""
-        kept = kepthelpers.load(workspace.helpers_folder())["kept"]
-        return {"agents": workspace.list_agents(), "tone": kepthelpers.next_tone(kept),
-                "nameMax": kepthelpers.NAME_MAX, "taskMax": kepthelpers.TASK_MAX}
+        """The agents, and the lengths the name and the instructions of one take."""
+        return {"agents": workspace.list_agents(), "nameMax": kepthelpers.NAME_MAX, "taskMax": kepthelpers.TASK_MAX}
 
     def gone(ident: str) -> None:
         if kepthelpers.by_id(workspace.helpers_folder(), ident) is None:
@@ -41,6 +41,21 @@ def mount(app, workspace, body) -> None:
                                 str(payload.get("task") or ""), payload.get("readsOnly") is True, time.time())
         return {"id": made["id"], **view()}
 
+    @app.post("/api/agents/new")
+    async def begin(request: Request):
+        if not own_page(request):
+            return error_response("local_only", 403)
+        await body(request)
+        return {"chat": await workspace.new_agent()}
+
+    @app.post("/api/agents/undo")
+    async def undo(request: Request):
+        if not own_page(request):
+            return error_response("local_only", 403)
+        payload = await body(request)
+        workspace.undo_told(str(payload.get("chat") or ""), payload.get("seq"))
+        return view()
+
     @app.post("/api/agents/edit")
     async def edit(request: Request):
         if not own_page(request):
@@ -51,6 +66,19 @@ def mount(app, workspace, body) -> None:
         if isinstance(payload.get("readsOnly"), bool):
             given["reads_only"] = payload["readsOnly"]
         kepthelpers.change(workspace.helpers_folder(), str(payload.get("id") or ""), **given)
+        return view()
+
+    @app.get("/api/agents/looks")
+    async def looks(id: str):
+        return kepthelpers.looks(workspace.helpers_folder(), id)
+
+    @app.post("/api/agents/look")
+    async def look(request: Request):
+        if not own_page(request):
+            return error_response("local_only", 403)
+        payload = await body(request)
+        kepthelpers.wear(workspace.helpers_folder(), str(payload.get("id") or ""),
+                         **{part: str(payload.get(part) or "") for part in ("kind", "colour", "finish")})
         return view()
 
     @app.post("/api/agents/delete")

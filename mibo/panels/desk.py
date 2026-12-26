@@ -4,8 +4,10 @@ A restore or reset waits in PENDING for the next start (apply_pending), before a
 the app starts itself again; a restore checks the whole archive before the home changes. HERE never comes in one."""
 from __future__ import annotations
 
+import argparse
 import asyncio
 import contextlib
+import errno
 import json
 import logging
 import math
@@ -17,36 +19,54 @@ import sys
 import time
 import zipfile
 import zlib
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator
 from pathlib import Path, PureWindowsPath
 
 from fastapi import Request
 from keyring.errors import KeyringError
 
-from mibo import __version__
+from mibo import __version__, updates
+from mibo import home as homes
 from mibo.connectors import mcp_market, mcp_tools
 from mibo.engine import schedule, search
+from mibo.model import chatgpt
 from mibo.panels.page import Refused
 from mibo.recall import tooltrace
-from mibo.shell import guards, library
+from mibo.shell import guards, library, netguard, scratch
 
 # The one switch for the person's folders (tests and scratch homes): DIRS_ENV.
 from mibo.shell.grants import DIRS_ENV, KNOWN, known_folder, stand_in  # noqa: F401
 from mibo.shell.paths import _is_link as linked
 from mibo.store import db, secretstore, settingsfile
-from mibo.store.appfiles import read_json
-from mibo.store.storage import atomic_write_text, file_stamp, num, remove
+from mibo.store.appfiles import app_settings, page_info, read_json, save_app_settings
+from mibo.store.storage import (
+    LAST,
+    PRIVATE_FILE_MODE,
+    FileLock,
+    LockUnavailable,
+    atomic_write_text,
+    file_stamp,
+    forget_known,
+    num,
+    remove,
+)
+from mibo.system import phone
 from mibo.system.shown import open_path
+from mibo.text import i18n
 from mibo.window import autostart
 
 logger = logging.getLogger("agent")
 
 ERRORS: frozenset[str] = frozenset({
     "desk_unsupported", "desk_shortcut_failed", "desk_invalid_place", "desk_missing",
-    "desk_open_failed", "desk_backup_failed", "desk_invalid_backup", "desk_bad_names", "desk_no_room"})
+    "desk_open_failed", "desk_backup_failed", "desk_invalid_backup", "desk_newer_backup", "desk_bad_names",
+    "desk_no_room"})
 
 # Where an archive may be written and found; nothing from a request is ever a path.
 TARGETS = ("desktop", "documents", "backups")
+# On a Mac the first look into the Desktop or Documents has macOS ask the person whether the app may, which opening
+# Settings must not bring up: the places they had the app look in or save a backup to, kept in app.json by this name.
+LOOKED = "backup_places"
 PREFIX = "mibo-backup-"
 BACKUP_NAME = re.compile(r"mibo-backup-[0-9A-Za-z_-]{1,64}\.zip")
 MANIFEST = "mibo-backup.json"
@@ -72,36 +92,46 @@ NEVER_NAMES = frozenset({"welcome.json", "__pycache__", secretstore.FILE, *toolt
 NEVER_SUFFIXES = (".lock", ".tmp", ".part", ".pyc", ".log", "-wal", "-shm", "-journal")
 # Where these names are the person's own files, not the app's: what they were given (shell/library.py).
 GIVEN = "library/files/"
+# What the app keeps at the top of a home (`_own`): all a backup takes there, a restore writes and a reset deletes.
+# The rest of the folder is not its own: in a clone Mibo runs from, the program and the work on it; in a folder given
+# with --home, whatever was there; in an archive, code that Python would import, as it starts in the home.
+OWN = re.compile(r"\.?(settings|mcp|credentials)\.json(\..+)?|\.{1,2}env(\..+)?|\.?(persona|avatar)\..+|"
+                 r"skills|library|runtime|backups")
+# The settings that give one of these another place under the home.
+PLACED = ("AGENT_RUNTIME_DIR", "PERSONA_FILE", "PERSONA_CARD_FILE")
 # What stays on this computer: a backup leaves it out and a restore leaves this computer's own as it is (an
 # older archive's copy is passed over).
-# - The browser's profiles and what is kept beside them: the pane's (runtime/desktop/browser: its WebView2
-#   folder, the site permissions allowed always, the downloads), the Electron shell's and the downloads it holds
-#   for a card. Chromium seals cookies and saved passwords with a key DPAPI binds to this Windows user, and
-#   Chrome Sync never carries cookies.
+# - What the browser of versions before 0.6.0 kept (runtime/desktop/browser, signins.json), until the person deletes it
+#   (app/pastbrowser.py): Chromium seals cookies and saved passwords with a key DPAPI binds to this Windows user.
 # - Every yes given here to one program, server, tool, site, folder or kind of step, which later skips a
 #   question: the one rule table of folders, programs, sites, connectors and standing rules (rules.json, with
 #   the copies a damaged one was kept as, and the files earlier versions kept them in, renamed .migrated), local
-#   servers allowed to start (mcp-grants.json), each site's sign-in answers (signins.json). Claude Code keeps a "don't ask
+#   servers allowed to start (mcp-grants.json). Claude Code keeps a "don't ask
 #   again" in settings.local.json and its approval of a project's .mcp.json servers in the user's own state,
 #   never in a file that can be copied in; macOS keeps privacy consents (TCC) on the Mac. So on another
 #   computer, or from an archive someone changed, nothing starts or skips a question without a yes given on
 #   this one; the person's servers are listed and start on one yes.
 # - What is about this computer: the guards on its folders and the firewall hardening, the update under way and
-#   its signed-only mark, checkpoints of its files, the runtimes fetched for it, caches, spilled tool results
-#   and the turn under way (Android's Auto Backup leaves out getCacheDir() and getNoBackupFilesDir() the same way).
-HERE = ("runtime/desktop/browser", "runtime/desktop/electron", "runtime/desktop/held",
+#   its signed-only mark, the folder its keys are kept under, checkpoints of its files, the runtimes fetched for it,
+#   caches, spilled tool results and the turn under way (Android's Auto Backup leaves out getCacheDir() and
+#   getNoBackupFilesDir() the same way).
+HERE = ("runtime/desktop/browser",
         "runtime/desktop/mcp-grants.json", "runtime/desktop/browser-allow.json", "runtime/desktop/shell.json",
         "runtime/desktop/desk.json", "runtime/desktop/standing-rules.json", "runtime/desktop/signins.json",
         "runtime/desktop/rules.json", *(f"runtime/desktop/{name}.migrated" for name in (
             "browser-allow.json", "shell.json", "desk.json", "standing-rules.json")),
         "runtime/desktop/guards.json", "runtime/desktop/netguard.json", "runtime/desktop/netguard.json.error",
         "runtime/updates", "runtime/desktop/update.json", "runtime/checkpoints", "runtime/bin", "runtime/cache",
-        "runtime/spill", "runtime/desktop/chat-doing.json", "runtime/desktop/mcp-latest.json")
+        "runtime/spill", "runtime/desktop/chat-doing.json", "runtime/desktop/tidied.json", "runtime/desktop/mcp-latest.json",
+        secretstore.PLACE)
+COPY = re.compile(r"(runtime/(desktop/)?)?[^/]+\.json" + re.escape(LAST))
 # The runtime database, copied whole and consistent through SQLite's backup API, without the chat
 # record, which a forget must reach in full (db.snapshot); a restore takes it back table by table.
 DB = f"runtime/{db.FILE}"
-# What a reset leaves besides the archives: what the start doing it holds open.
-HELD = frozenset({"runtime/desktop/welcome.lock", "runtime/desktop/app.log", "/".join(PENDING)})
+# What a reset leaves besides the archives: what the start doing it holds open, and the record of the stronger limits,
+# which Windows goes on holding and only an administrator takes away.
+HELD = frozenset({"runtime/desktop/welcome.lock", "runtime/desktop/app.log", "/".join(PENDING),
+                  f"runtime/desktop/{netguard.RECORD}"})
 # [own choice] The starts that take a reset up which was cut short or failed, before the app opens without it; and the
 # tries, 50 ms apart, at the files another program holds: the page's WebView2 may still be closing.
 RESET_STARTS = 3
@@ -145,10 +175,17 @@ def _never(member: str) -> bool:
     return _under(member, NEVER) or bool(NEVER_NAMES & set(parts)) or parts[-1].endswith(NEVER_SUFFIXES)
 
 
+def _here(member: str) -> bool:
+    """A normalized name of what stays on this computer: HERE, the copies that stand in for a file once it is damaged
+    (storage.LAST), and what a damaged one was kept as, the rule table (rules.json.corrupted.<time>) or the database with
+    its chat record."""
+    return (_under(member, HERE) or bool(COPY.fullmatch(member))
+            or member.startswith(("runtime/desktop/rules.json.", DB + db.DAMAGED)))
+
+
 def _left_out(member: str) -> bool:
     member = _norm(member)
-    # A damaged rule table's copies (rules.json.corrupted.<time>) stay with it.
-    return _never(member) or _under(member, HERE) or member.startswith("runtime/desktop/rules.json.")
+    return _never(member) or _here(member)
 
 
 def _unfit(names: list[str]) -> list[str]:
@@ -165,11 +202,32 @@ def _unfit(names: list[str]) -> list[str]:
     return unfit
 
 
+def _own(home: Path) -> Callable[[str], bool]:
+    """Whether a name at the top of `home` is the app's own: OWN, one its settings give (PLACED), or data/, where the
+    home may keep its own copies of what the app ships (store/paths.py) and a clone keeps the program's."""
+    saved = read_json(settingsfile.path(home))
+    placed = {str(saved.get(name) or os.environ.get(name, "")).strip().replace("\\", "/").split("/")[0]
+              for name in PLACED}
+    if not homes.is_checkout(home):
+        placed.add("data")
+    return lambda name: name in placed or bool(OWN.fullmatch(name))
+
+
+def _walk(home: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+    """os.walk of what is the app's own in `home`."""
+    own = _own(home)
+    for folder, dirs, files in os.walk(home):
+        if Path(folder) == home:
+            dirs[:] = [name for name in dirs if own(name)]
+            files = [name for name in files if own(name)]
+        yield folder, dirs, files
+
+
 def members(home: Path, through_links: bool = True) -> list[tuple[Path, str]]:
     """(file on disk, name in the archive) for everything an archive of `home` holds; without `through_links`, none in
     a folder the home only links to."""
     found = []
-    for folder, dirs, files in os.walk(home):
+    for folder, dirs, files in _walk(home):
         base = Path(folder).relative_to(home).as_posix()
         prefix = "" if base == "." else base + "/"
         dirs[:] = [d for d in dirs if not _left_out(prefix + d) and (through_links or not linked(Path(folder) / d))]
@@ -183,7 +241,7 @@ def members(home: Path, through_links: bool = True) -> list[tuple[Path, str]]:
 def _folders(home: Path) -> list[Path]:
     """The folders of `home` an archive's members may be in, deepest first."""
     found = []
-    for folder, dirs, _ in os.walk(home):
+    for folder, dirs, _ in _walk(home):
         base = Path(folder).relative_to(home).as_posix()
         prefix = "" if base == "." else base + "/"
         dirs[:] = [d for d in dirs if not _left_out(prefix + d)]
@@ -193,12 +251,12 @@ def _folders(home: Path) -> list[Path]:
 
 
 def key_names(home: Path) -> list[str]:
-    """Every name the credential store holds for `home`: the model keys, the search API's key, and the values
-    and sign-ins of the connectors in mcp.json."""
+    """Every name the credential store holds for `home`: the model keys, the search API's key, the phone's address, and
+    the values and sign-ins of the connectors in mcp.json."""
     servers = mcp_tools.load_config(home)["mcpServers"]
     refs = {found.group(1) for found in mcp_tools.REF_RE.finditer(json.dumps(servers))
             if found.group(1).startswith(mcp_tools.SECRET_PREFIX)}
-    return [*settingsfile.KEYS, search.SEARCH_KEY, mcp_market.TOKEN_KEY, *sorted(refs),
+    return [*settingsfile.KEYS, search.SEARCH_KEY, phone.KEY, mcp_market.TOKEN_KEY, *sorted(refs),
             *(f"MIBO_OAUTH_{server}" for server in servers)]
 
 
@@ -229,6 +287,8 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "", without: Colle
     temporary chat: not the files it gave, nor those named in `without`, what an open one shows."""
     # Moves a .env, or a key typed into settings.json, where it belongs before anything is copied.
     settingsfile.values(home, keys=False)
+    if settingsfile.unread(home):
+        raise ValueError("desk_backup_failed")
     try:
         library.fit_names(home)
         unkept = library.unkept(home)
@@ -248,6 +308,8 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "", without: Colle
     partial = path.with_suffix(".zip.part")
     try:
         folder.mkdir(parents=True, exist_ok=True)
+        # The person's alone, as the home is: it may carry the keys, into a folder other users of the computer may open.
+        partial.touch(mode=PRIVATE_FILE_MODE)
         with zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr(MANIFEST, json.dumps({"version": __version__, "created": int(time.time()),
                                                    "secrets": secrets}))
@@ -282,7 +344,8 @@ def write(home: Path, folder: Path, secrets: bool, tag: str = "", without: Colle
 
 def _inspect(path: Path) -> tuple[list[zipfile.ZipInfo], dict, dict]:
     """The members an archive puts back, its manifest and the keys it carries; ValueError unless it is one of ours
-    whole. Refused: a name that leaves the home, that Windows does not take as written or that no backup holds
+    whole and made by this version or an earlier one, since what a later one keeps in ways unknown here would be lost
+    without a word. Refused: a name that leaves the home, that Windows does not take as written or that no backup holds
     (NEVER), a name twice as the file system matches names, a manifest that is not one, and keys the manifest does
     not say it carries or that are not names and values. What stays on this computer (HERE), which an older
     backup holds, is passed over."""
@@ -301,6 +364,8 @@ def _inspect(path: Path) -> tuple[list[zipfile.ZipInfo], dict, dict]:
     if (not isinstance(manifest, dict) or not isinstance(manifest.get("secrets", False), bool)
             or _unfit([i.filename for i in infos if not i.is_dir()])):
         raise ValueError("desk_invalid_backup")
+    if updates.newer(str(manifest.get("version") or "")):
+        raise Refused("desk_newer_backup", version=manifest["version"])
     if keys is not None and (manifest.get("secrets") is not True or not isinstance(keys, dict)
                              or not all(isinstance(value, str) for value in keys.values())):
         raise ValueError("desk_invalid_backup")
@@ -311,7 +376,7 @@ def _inspect(path: Path) -> tuple[list[zipfile.ZipInfo], dict, dict]:
             continue
         if _never(normal) or (normal in (MANIFEST, KEYS)) != (name in (MANIFEST, KEYS)):
             raise ValueError("desk_invalid_backup")
-        if name not in (MANIFEST, KEYS) and not _under(normal, HERE):
+        if name not in (MANIFEST, KEYS) and not _here(normal):
             plan.append(info)
     # A name no credential store entry may have (a connector's sign-in named after a server with a dash) is
     # passed over, as before.
@@ -392,7 +457,10 @@ def _stage(home: Path, path: Path, plan: list[zipfile.ZipInfo]) -> Path | None:
 
 def _swap(home: Path, plan: list[zipfile.ZipInfo], archived: Path | None, keys: dict) -> None:
     """The staged archive in place of the home's own, and the keys it carries in the credential store; keys an
-    archive without them does not carry, and what stays on this computer, stay as they are."""
+    archive without them does not carry, what stays on this computer and what is not the home's (OWN) stay as they
+    are."""
+    own = _own(home)
+    forget_known()
     if remove(source for source, _ in members(home, through_links=False)):
         raise PermissionError("a file of the home is in use")
     for folder in _folders(home):
@@ -400,7 +468,7 @@ def _swap(home: Path, plan: list[zipfile.ZipInfo], archived: Path | None, keys: 
         with contextlib.suppress(OSError):
             folder.rmdir()
     for info in plan:
-        if _norm(info.filename) != DB:
+        if _norm(info.filename) != DB and own(info.filename.split("/")[0]):
             target = home.joinpath(*info.filename.split("/"))
             target.parent.mkdir(parents=True, exist_ok=True)
             os.replace(_staged(home, info.filename), target)
@@ -411,7 +479,9 @@ def _swap(home: Path, plan: list[zipfile.ZipInfo], archived: Path | None, keys: 
 
 def _addresses(home: Path) -> dict[str, str]:
     """Each model key's address setting and its value ("" for the default): a key goes only to its own address's
-    host (endpoints.endpoint_for)."""
+    host (endpoints.endpoint_for). PermissionError while another program holds the settings and they are not known."""
+    if settingsfile.unread(home):
+        raise PermissionError(errno.EACCES, "in use", str(settingsfile.path(home)))
     saved = settingsfile.values(home, keys=False)
     return {name: saved.get(name, "") for name in (key.removesuffix("_API_KEY") + "_BASE_URL"
                                                    for key in settingsfile.KEYS)}
@@ -481,12 +551,16 @@ def _restore(home: Path, path: Path) -> str:
 
 
 def _reset(home: Path, keys: Iterable[str] = ()) -> list[Path]:
-    """Everything of the home but its archives, as before the first run, a folder it links to as the link; then its keys
-    in the credential store, `keys` among them. The files that could not be deleted."""
+    """Everything the app keeps in the home (OWN) but its archives, as before the first run, a folder it links to as the
+    link, and the chats' working files outside it (shell/scratch.py); then its keys in the credential store, `keys` among
+    them. The files that could not be deleted."""
+    # First: where the system has no credential store, the sign-in is in a file that goes.
+    with contextlib.suppress(KeyringError):
+        chatgpt.sign_out(home)
     db.close(home / "runtime")
-    names = {*keys, *key_names(home)}
+    names = {*keys, *key_names(home), chatgpt.ENTRY, secretstore.MARK}
     files, folders = [], []
-    for folder, dirs, held in os.walk(home):
+    for folder, dirs, held in _walk(home):
         here = Path(folder)
         if here == home:
             dirs[:] = [d for d in dirs if d != "backups"]
@@ -503,9 +577,47 @@ def _reset(home: Path, keys: Iterable[str] = ()) -> list[Path]:
         # A folder still holding what this start keeps open stays.
         with contextlib.suppress(OSError):
             folder.rmdir()
+    scratch.remove(scratch.root(home.resolve()))
     for name in sorted(names):
         secretstore.delete(home, name)
     return left
+
+
+def erase(argv: list[str] | None = None, prog: str = "mibo erase") -> int:
+    """`mibo erase`: everything the app keeps of a person goes, for an uninstall (packaging/windows/mibo.iss): the home
+    but for its archives, its keys in the credential store, its start at sign-in and its limits in Windows. 0 once
+    nothing is left."""
+    lang = i18n.lang()
+    parser = argparse.ArgumentParser(prog=prog, description=i18n.t("start.erase", lang))
+    parser.add_argument("--yes", action="store_true", help=i18n.t("start.eraseYes", lang))
+    home, info = homes.find_home(), page_info(homes.find_home())
+    if not parser.parse_args(argv).yes:
+        print(i18n.t("start.eraseAsk", lang, path=home))
+        return 1
+    if not info.parent.is_dir():
+        return 0
+    try:
+        with FileLock(info.with_suffix(".lock"), timeout=0):
+            with contextlib.suppress(RuntimeError, ValueError):
+                if autostart.supported() and autostart.status(home) == "on":
+                    autostart.set_login(home, False)
+            if sys.platform == "win32":
+                if netguard.state(info.parent)["on"]:
+                    netguard.elevate(False, info.parent)
+                guards.keeper(home).remove(everything=True)
+            left = _reset(home)
+    except LockUnavailable:
+        print(i18n.t("start.stillRunning", lang))
+        return 1
+    # The administrator prompt declined, the limits hold on, and their record stays to take them away by.
+    still = {info.parent / netguard.RECORD} if netguard.state(info.parent)["on"] else set()
+    left += [*still, *remove({home / name for name in HELD} - still)]
+    for folder in (info.parent, info.parent.parent, home):
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+    for path in left:
+        print(path)
+    return 1 if left else 0
 
 
 def _start_over(home: Path, pending: Path, asked: dict) -> None:
@@ -600,7 +712,7 @@ class Desk:
         restored.unlink(missing_ok=True)
         return {"targets": [{"id": name, "path": str(path)} for name in TARGETS
                             if (path := self.target(name)) is not None],
-                "backups": self.backups(), "restored": told or None, "settings": self.settings(),
+                **self.backups(), "restored": told or None, "settings": self.settings(),
                 "left": [path.relative_to(self.home).as_posix()
                          for path in _left(self.home, read_json(self.home.joinpath(*PENDING)))]}
 
@@ -611,20 +723,42 @@ class Desk:
                 "store": secretstore.store_name() if kept == "store" else str(self.home / secretstore.FILE),
                 **settingsfile.problems(self.home)}
 
-    def backups(self) -> list[dict]:
-        found = []
+    def _looked(self) -> list[str]:
+        return app_settings(self.home / "runtime" / "desktop").get(LOOKED) or []
+
+    def unread(self) -> list[str]:
+        """The places no backup is looked for in until they ask (`look`)."""
+        if sys.platform != "darwin":
+            return []
+        looked = self._looked()
+        return [name for name in TARGETS[:2] if name not in looked and self.target(name) is not None]
+
+    def look(self, places: tuple[str, ...] = TARGETS[:2]) -> dict:
+        """The backups with those in `places`, which they have the app look in from now on."""
+        if new := [name for name in self.unread() if name in places]:
+            save_app_settings(self.home / "runtime" / "desktop", **{LOOKED: [*self._looked(), *new]})
+        return self.backups()
+
+    def backups(self) -> dict:
+        """The newest backups, the places not looked in (`unread`) and those the system keeps closed to the app, as macOS
+        does once the person said no."""
+        found, unread, closed = [], self.unread(), []
         for where in TARGETS:
             folder = self.target(where)
-            if folder is None or not folder.is_dir():
+            if folder is None or where in unread or not folder.is_dir():
                 continue
-            found.extend({"place": where, "name": path.name, "size": _size(path), "when": int(path.stat().st_mtime)}
-                         for path in folder.glob(f"{PREFIX}*.zip")
-                         if BACKUP_NAME.fullmatch(path.name) and path.is_file())
-        return sorted(found, key=lambda item: -item["when"])[:20]
+            try:
+                names = os.listdir(folder)
+            except PermissionError:
+                closed.append(where)
+                continue
+            found.extend({"place": where, "name": name, "size": _size(folder / name), "when": int((folder / name).stat().st_mtime)}
+                         for name in names if BACKUP_NAME.fullmatch(name) and (folder / name).is_file())
+        return {"backups": sorted(found, key=lambda item: -item["when"])[:20], "unread": unread, "closed": closed}
 
     def backup(self, to: str, secrets: bool) -> dict:
         path = write(self.home, self._folder(to), secrets, without=self.workspace.private_media())
-        return {"path": str(path), "name": path.name, "size": _size(path), "backups": self.backups()}
+        return {"path": str(path), "name": path.name, "size": _size(path), **self.look((to,))}
 
     def open(self, place: str) -> dict:
         folder = self._folder(place)
@@ -677,6 +811,11 @@ def mount(app, workspace, body) -> None:
     @app.get("/api/desk/data")
     async def data():
         return await asyncio.to_thread(desk.data)
+
+    @app.post("/api/desk/look")
+    async def look(request: Request):
+        await body(request)
+        return await asyncio.to_thread(desk.look)
 
     @app.post("/api/desk/backup")
     async def backup(request: Request):

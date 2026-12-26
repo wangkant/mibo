@@ -5,15 +5,17 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
-from mibo.shell.acts import Act
-from mibo.shell.paths import Paths, _base, _copy_overwrites, _listed, _local_host, _some, _unzip_overwrites
+from mibo.shell.acts import UNREADABLE, Act
+from mibo.shell.paths import Named, Paths, _base, _copy_overwrites, _listed, _local_host, _some, unpacked_over
+from mibo.shell.programtables import CONTAINERS
 from mibo.shell.psmethods import Methods
-from mibo.shell.psnodes import _bound, _items, _named, _switch
+from mibo.shell.psnodes import _bound, _items, _named, _switch, _values
 from mibo.shell.psprograms import Programs
 from mibo.shell.pstables import (
+    ASSEMBLIES,
     CHANGES,
     CODE_ENV,
     DISK_CLASSES,
@@ -45,6 +47,7 @@ from mibo.shell.pstables import (
     REGISTRY_WRITE,
     RUNNERS,
     SELECT_RESHAPED,
+    STARTS_AT_SIGN_IN,
     SYSTEM_NOUNS,
     VARIABLE_CMDLETS,
     VARIABLE_PARAMS,
@@ -52,7 +55,7 @@ from mibo.shell.pstables import (
 )
 
 # The programs sorted by their name even when PowerShell does not find them here.
-KNOWN_PROGRAMS = {*EXE_NEVER, *INTERPRETERS, *EXE_READ, *EXE_NET, *EXE_INSTALL, *EXE_OPEN, *EXE_STOP, *RUNNERS}
+KNOWN_PROGRAMS = {*EXE_NEVER, *INTERPRETERS, *EXE_READ, *EXE_NET, *EXE_INSTALL, *EXE_OPEN, *EXE_STOP, *RUNNERS, *CONTAINERS}
 # Commands that move where the command works.
 LOCATIONS = ("set-location", "push-location", "pop-location")
 
@@ -78,6 +81,18 @@ def _scopeless(name) -> str:
     return re.sub(r"^(global|script|local|private):", "", str(name or "").lower())
 
 
+def _emptiness(stage: str):
+    """What a filter for empty folders (EMPTY_ONES) counts in one, as a function of the folder; None for any other filter."""
+    found = EMPTY_ONES.fullmatch(stage)
+    looks = found and (found["counted"] or found["missing"])
+    if not found or (looks and not (LOOKS_IN_ITSELF.fullmatch(looks) and "$_" in looks)):
+        return None
+    switches = set(re.findall(r"-\w+", (looks or "").lower()))
+    if "-file" not in switches:
+        return os.listdir
+    return (lambda folder: any(files for _, _, files in os.walk(folder))) if "-recurse" in switches else None
+
+
 def _remote(node: dict) -> bool:
     """The command is pointed at another computer."""
     return any(p.lower() in ("computername", "cimsession", "session") for p in (node.get("bound") or {}))
@@ -88,8 +103,19 @@ FETCHED = re.compile(r"\(\s*(?:irm|iwr|invoke-restmethod|invoke-webrequest)\s[^;
 # A file's text read in parentheses: Get-Content and its aliases, or .NET's whole-file reads.
 FILE_READ = re.compile(r"\(\s*(?:(?:get-content|gc|cat|type)\s[^;|&()]+|\[(?:system\.)?io\.file\]::readall(?:text|lines)"
                        r"\s*\([^;|&()]*\))\s*\)", re.I)
-# A share or device path written anywhere in a command, behind a .NET member, a cast or another program's code too.
-WRITTEN_PLACE = re.compile(r"(?<![\w:/\\])(?:\\\\|//)[^\s'\"`;|(){}<>,]+")
+# A share or device path written anywhere in a command, behind a .NET member, a cast, another program's code or the name
+# of an option (/LOG:\\server\share) too.
+WRITTEN_PLACE = re.compile(r"(?:(?<![\w:/\\])(?=\\\\|//)|(?<![^\s'\"])[/-][\w+-]+:?(?=\\\\))"
+                           r"([\\/]{2}[^\s'\"`;|(){}<>,]+)")
+
+
+# A filter that keeps the folders with nothing in them, by the forms people write it in; with `files`, those with no file in
+# them at any depth.
+EMPTY_ONES = re.compile(r"""(?ix) (?:where-object|where|\?) \s* \{ \s* (?: \$_\.PSIsContainer \s+ -and \s+ )? (?:
+    @? \( \s* (?P<counted>(?:get-childitem|gci|dir|ls) \s [^()|;&]*) \) \.(?:count|length) \s* -eq \s* 0
+    | (?:-not|!) \s* @? \( \s* (?P<missing>(?:get-childitem|gci|dir|ls) \s [^()|;&]*) \)
+    | \$_\.GetFileSystemInfos\(\)\.(?:count|length) \s* -eq \s* 0 ) \s* \} \s*""")
+LOOKS_IN_ITSELF = re.compile(r"(?i)\S+(?:\s+(?:-(?:Literal)?Path\s+)?\$_(?:\.FullName)?|\s+-(?:Force|Recurse|File))+\s*")
 
 
 class Sorter(Programs, Methods):
@@ -100,8 +126,12 @@ class Sorter(Programs, Methods):
         self.paths = Paths(cwd)
         self.acts: list[Act] = []
         self.funcs = {str(n.get("name") or "").lower() for n in _items(parsed.get("nodes")) if n.get("type") == "func"}
-        # Each pipeline's listing so far, or None when what goes down it may be any path at all.
+        # Each pipeline's listing so far, or None when what goes down it may be any path at all; and the one ForEach-Object was
+        # handed, whose items $_ is in its block.
         self.pipes: dict[int, Listing | None] = {}
+        self.overs: dict[int, Listing | None] = {}
+        # What a pipeline begins with, when that is an expression.
+        self.said: dict[int, dict | None] = {}
         self.last_raw: list[str] = []
         self.last_globs: list[str] = []
         self.last_listed: list[str] = []
@@ -110,7 +140,17 @@ class Sorter(Programs, Methods):
         # What the parser wrote in for a variable the command assigns ($env:NAME, $PWD) is not its value as the
         # command runs. (Set through .NET, it is refused: psmethods.)
         self.paths.reset = {_scopeless(str(n.get("var") or "").lstrip("+")) for n in _items(parsed.get("nodes"))
-                            if n.get("type") == "assign"}
+                            if n.get("type") == "assign"} | self.unstable
+        self.paths.redefined = self.funcs
+        self.paths.listed = self.listed
+        # What each variable is given; one set by its name may hold anything.
+        named = self.no_consts or any(_named(n)[0] in VARIABLE_CMDLETS - {"get-variable"} for n in _items(parsed.get("nodes")))
+        for node in _items(parsed.get("nodes")) if not named else ():
+            if node.get("type") in ("assign", "foreach", "count"):
+                self.paths.given.setdefault(_scopeless(str(node.get("var") or "").lstrip("+")), []).append(
+                    {"k": "n", "v": "1"} if node["type"] == "count" else node.get("right"))
+        # Where the computed places of the act under way may lead (Act.within); None for anywhere.
+        self.leads: list[str] | None = []
 
     @staticmethod
     def _unstable(nodes: list) -> tuple[set, bool]:
@@ -131,7 +171,7 @@ class Sorter(Programs, Methods):
                 seen[var] = seen.get(var, 0) + 1
                 if seen[var] > 1:
                     unstable.add(var)
-            elif node.get("type") == "foreach":
+            elif node.get("type") in ("foreach", "count"):
                 unstable.add(strip(node.get("var")))
             elif node.get("type") == "cmd":
                 names = [_bound(node, p) for p in VARIABLE_PARAMS]
@@ -150,22 +190,37 @@ class Sorter(Programs, Methods):
         self.last_raw = []
         self.last_globs = []
         self.last_listed = []
-        act = Act(kind, what, why, **more)
+        act = Act(kind, what, why, cwd=self.folder if what == "script" and not self.paths.adrift else "", **more)
+        act.within = list(dict.fromkeys(self.leads or [])) if act.unresolved else []
+        self.leads = []
         self.acts.append(act)
         return act
+
+    def listed(self, el: dict) -> list[str] | None:
+        """The folders whose items `el` is, or is one of: $_ in a block run for each, or what a pipeline hands on (parse.ps1)."""
+        upstream = self.overs.get(int(el["over"])) if el.get("over") else self.pipes.get(el.get("line"))
+        if upstream is None:
+            return None
+        return [path if os.path.isdir(path) else os.path.dirname(path) for path in upstream.paths]
+
+    def lead(self, el) -> None:
+        """Notes where a computed argument of the act under way may lead."""
+        within = self.paths.within(el)
+        self.leads = None if within is None or self.leads is None else [*self.leads, *within]
 
     def loopback(self, host: str, verb: str = "reaches") -> None:
         """Aimed at this computer's own services, which may hold anything: refused."""
         self.add("system", "loopback", f"{verb} this computer's own services at {host}")
 
-    def files(self, node: dict, params, write: bool, default_cwd: bool = False) -> tuple[list[str], bool, bool, bool]:
-        """(absolute paths, any wildcard, any unresolved, from the pipeline) named by these parameters. A
-        registry, certificate or other provider path is sorted on the spot."""
+    def files(self, node: dict, params, write: bool, default_cwd: bool = False,
+              literal: bool = False) -> tuple[list[str], bool, bool, bool]:
+        """(absolute paths, any wildcard, any unresolved, from the pipeline) named by these parameters, `literal` when none
+        of them is a pattern. A registry, certificate or other provider path is sorted on the spot."""
         out: list[str] = []
         raws: list[str] = []
         globs: list[str] = []
         wild = unresolved = False
-        given = [el for el in (_bound(node, p) for p in params) if el is not None]
+        given = [(literal or p == "LiteralPath", el) for p, el in ((p, _bound(node, p)) for p in params) if el is not None]
         if not given:
             if int(node.get("index") or 0) > 0:
                 return self.piped(node)
@@ -173,12 +228,13 @@ class Sorter(Programs, Methods):
                 self.provider(*self.paths.where, write, node)
                 return [], False, False, False
             if default_cwd:
-                self.last_globs = [self.paths.cwd]
+                self.last_globs = [Named(self.paths.cwd)]
             return ([self.paths.cwd] if default_cwd else []), False, False, False
-        for el in given:
+        for named, el in given:
             strings = self.paths.strings(el)
             if strings is None:
                 unresolved = True
+                self.lead(el)
                 # Its written part up to what is computed, when that names a file there (a stream's spelling,
                 # `.env::$DATA`): a secret named so is still refused.
                 head = re.split(r"[$`(]", str(el.get("t") or "") if isinstance(el, dict) else "", maxsplit=1)[0]
@@ -187,10 +243,10 @@ class Sorter(Programs, Methods):
                 if provider == "file" and os.path.isfile(place):
                     out.append(place)
                     raws.append(head)
-                    globs.append(place)
+                    globs.append(Named(place))
                 continue
             for raw in strings:
-                provider, place = self.paths.place(raw)
+                provider, place = self.paths.pattern(raw, named)
                 if provider == "file":
                     base, has = _base(place)
                     out.append(base)
@@ -208,9 +264,11 @@ class Sorter(Programs, Methods):
         came after only filtered them; anything else may hand on any path at all."""
         upstream = self.pipes.get(node.get("pipe"))
         if upstream is None:
+            self.leads = None
             return [], False, True, True
         if upstream.items is None:
             # More than can be listed first: the listing's own places stand for them.
+            self.leads = self.listed({"line": node.get("pipe")})
             self.last_raw, self.last_globs = list(upstream.raw), list(upstream.globs)
             return list(upstream.paths), False, True, True
         self.last_globs = list(upstream.items)
@@ -250,6 +308,11 @@ class Sorter(Programs, Methods):
         name = _named(node)[0]
         if provider == "env" and write:
             self.paths.reset.add(place)
+        if provider == "variable" and write:
+            variable = place.partition(":")[2].lstrip("\\/")
+            self.paths.reset.add(variable)
+            self.paths.consts.pop(variable, None)
+            self.paths.given.pop(variable, None)
         if provider == "registry":
             if not write and any(place == k or place.startswith(k + "\\") for k in REGISTRY_READ):
                 self.add("read", "info", f"reads the registry key {place}")
@@ -288,12 +351,15 @@ class Sorter(Programs, Methods):
         """Sorts every node parse.ps1 found, in the order they stand in the command."""
         for node in sorted(_items(self.parsed.get("nodes")), key=lambda n: int(n.get("off") or 0)):
             kind = node.get("type")
+            if kind in ("cmd", "expr"):
+                self.paths.given["_"] = self.paths.given["psitem"] = [{"k": "o", "over": node.get("over")}] if node.get("over") else []
             if kind == "cmd":
                 before = len(self.acts)
                 self.command(node)
                 self.pipe_on(node, self.acts[before:])
                 self.redirects(node)
             elif kind == "expr":
+                self.said[node.get("pipe")] = node.get("el")
                 self.redirects(node)
             elif kind == "method":
                 self.method(node)
@@ -333,6 +399,9 @@ class Sorter(Programs, Methods):
         elif (name not in ITEM_FILTERS or int(node.get("index") or 0) == 0
               or (name == "select-object" and given & SELECT_RESHAPED)):
             self.pipes[pipe] = None
+        elif name == "where-object" and (upstream := self.pipes.get(pipe)) and upstream.items and (
+                holds := _emptiness(str(node.get("text") or ""))):
+            self.pipes[pipe] = replace(upstream, items=[p for p in upstream.items if os.path.isdir(p) and not holds(p)])
 
     def redirects(self, node: dict) -> None:
         for redirect in _items(node.get("redirs")):
@@ -344,6 +413,7 @@ class Sorter(Programs, Methods):
                 continue
             strings = self.paths.strings(el)
             if strings is None:
+                self.lead(el)
                 self.add("unknown", "write", "writes its output to a file whose name is computed", unresolved=True,
                          write=True)
                 continue
@@ -385,11 +455,11 @@ class Sorter(Programs, Methods):
         """What cannot be sorted counts as the worst it could be: every literal argument that could be a path is
         taken as written to, so a key or the app's own files named there are still refused."""
         places = []
-        for el in _items(node.get("args")):
+        for el in _values(node):
             for raw in self.paths.strings(el) or []:
                 if "://" in raw or not re.search(r"[\\/:]|\.\w{1,5}$|^\.", raw):
                     continue
-                provider, place = self.paths.place(raw)
+                provider, place = self.paths.pattern(raw)
                 if provider == "file":
                     places.append(_base(place)[0])
                 else:
@@ -409,7 +479,8 @@ class Sorter(Programs, Methods):
                                          "which cannot be read first")
             return
         name, ctype, program = _named(node)
-        if _defeats_dry_run(node):
+        if _defeats_dry_run(node) or any(
+                DRY_DEFEATERS.search(said) for el in _values(node) for said in self.paths.strings(el) or []):
             self.add("hidden", "hidden", f"{node.get('name')} is given -WhatIf or a preference that changes how it "
                                          "deletes")
             return
@@ -452,13 +523,14 @@ class Sorter(Programs, Methods):
             self.program(node, name, str(first.get("v") or ""), ctype)
         elif not ctype:
             self.add("unknown", "unknown", f"runs {node.get('name')}, which PowerShell does not know here",
-                     paths=self.literal_places(node), write=True)
+                     paths=self.literal_places(node), write=True, given=self.given(node))
         else:
             self.cmdlet(node, name)
 
     def foreach(self, node: dict) -> None:
         """ForEach-Object: script blocks are read where they stand; anything else names a member to call on every
         item."""
+        self.overs[node.get("pipe")] = self.pipes.get(node.get("pipe"))
         for param in ("MemberName", "Process", "Begin", "End", "RemainingScripts"):
             el = _bound(node, param)
             for item in (_items(el.get("items")) if isinstance(el, dict) and el.get("k") == "a" else [el]):
@@ -468,6 +540,14 @@ class Sorter(Programs, Methods):
     def cmdlet(self, node: dict, name: str) -> None:
         """A command PowerShell knows (cmdlet, function, alias resolved): refused, harmless, or sorted by what its
         kind of command does."""
+        if name == "clear-recyclebin":
+            self.add("unknown", "empty_bin", "empties the Recycle Bin, whose files nothing restores")
+            return
+        if name == "add-type" and self.known_assembly(node):
+            return
+        if name == "remove-itemproperty" and STARTS_AT_SIGN_IN.search(str(node.get("text") or "")):
+            self.add("system", "system", "runs Remove-ItemProperty, which takes away what starts at sign-in", name=str(node.get("text"))[:120])
+            return
         if name in NEVER_CMDLETS:
             kind = NEVER_CMDLETS[name]
             fed = self._fed_into(node) if name == "invoke-expression" else ""
@@ -475,7 +555,7 @@ class Sorter(Programs, Methods):
                 # What it runs is what it downloads or reads from a file: never read first (acts.never).
                 self.add("hidden", "download_run", fed)
                 return
-            self.add(kind, kind, f"runs {node.get('res', {}).get('n') or name}")
+            self.add(kind, UNREADABLE if name in ("add-type", "new-module") else kind, f"runs {node.get('res', {}).get('n') or name}")
             return
         verb, _, noun = name.partition("-")
         if verb not in READ_VERBS and any(s in noun for s in SYSTEM_NOUNS) and name not in CHANGES:
@@ -497,6 +577,15 @@ class Sorter(Programs, Methods):
         self.add("unknown", "unknown", f"runs {node['res'].get('n') or name}, which the app does not know",
                  paths=self.literal_places(node), write=True)
 
+    def known_assembly(self, node: dict) -> bool:
+        """Add-Type naming only assemblies of .NET whose types the reader follows as it does any other's: nothing is compiled."""
+        named = self.paths.strings(_bound(node, "AssemblyName")) if _bound(node, "AssemblyName") is not None else None
+        given = {str(key).lower() for key in node.get("bound") or {}} - {"assemblyname", "erroraction"}
+        if not named or given or not {one.lower().partition(",")[0].strip() for one in named} <= ASSEMBLIES:
+            return False
+        self.add("read", "loads", f"loads .NET's own {_some(named)}")
+        return True
+
     def sorting_for(self, name: str):
         """The method that sorts this kind of PowerShell command, or None; the first table holding it wins."""
         for names, sorting in ((LOCATIONS, self.location), (FACTS, self.facts), (READS, self.read_items),
@@ -512,8 +601,10 @@ class Sorter(Programs, Methods):
     def read_items(self, node: dict, name: str) -> None:
         what, default_cwd = READS[name]
         paths, wild, unresolved, piped = self.files(node, READ_PARAMS, False, default_cwd)
-        # Items from a recursive listing too large to list first are any file under it.
-        recurse = _switch(node, "Recurse") or self.unlisted_recurse(node, piped)
+        # Items from a recursive listing too large to list first are any file under it; -Depth goes down too.
+        depth = _bound(node, "Depth")
+        recurse = _switch(node, "Recurse") or self.unlisted_recurse(node, piped) or (
+            depth is not None and self.paths.strings(depth) != ["0"])
         self.add("read", what, f"{what}s {_some(paths) or 'what comes down the pipeline'}", paths=paths,
                  wild=wild or piped, unresolved=unresolved, recurse=recurse)
 
@@ -528,10 +619,13 @@ class Sorter(Programs, Methods):
         if given.get("type") == "InvokeMemberExpressionAst":
             # The parser hands a lone member call in parentheses on bare.
             return filed if FILE_READ.fullmatch(f"({text})") else ""
-        first = next((n for n in _items(self.parsed.get("nodes")) if n.get("type") == "cmd" and
-                      n.get("pipe") == node.get("pipe") and n.get("index") == 0), None)
-        source = str((first.get("res") or {}).get("n") or "").lower() if first is not None and node.get("index") else ""
+        source = _named(self.head(node))[0] if node.get("index") else ""
         return {"invoke-restmethod": fetched, "invoke-webrequest": fetched, "get-content": filed}.get(source, "")
+
+    def head(self, node: dict) -> dict:
+        """The command a pipeline begins with; {} when that is an expression."""
+        return next((n for n in _items(self.parsed.get("nodes")) if n.get("type") == "cmd" and n.get("pipe") == node.get("pipe")
+                     and n.get("index") == 0), {})
 
     def clipboard(self, node: dict, name: str) -> None:
         self.add("outside", "clipboard", "reads what is on the clipboard")
@@ -636,14 +730,22 @@ class Sorter(Programs, Methods):
     def new_item(self, node: dict, name: str) -> None:
         typed = self.paths.strings(_bound(node, "ItemType")) if _bound(node, "ItemType") is not None else [""]
         item_type = _item_type(" ".join(typed or []) if typed is not None else None, name)
-        if item_type in ("link", "unknown"):
+        if item_type in ("link", "hardlink", "unknown"):
+            if item_type == "hardlink":
+                # Another name of the file, which would be read by it from then on.
+                paths, wild, unresolved, _ = self.files(node, ("Value",), False, literal=True)
+                self.add("read", "read", f"links {_some(paths)}", paths=paths, wild=wild, unresolved=unresolved)
             self.add("system", "link", "makes a link (or an item of a computed type), which can make a folder "
                                        "reach places outside it")
             return
-        paths, _, unresolved, _ = self.files(node, ("Path",), True, default_cwd=True)
+        paths, _, unresolved, _ = self.files(node, ("Path",), True, default_cwd=True, literal=True)
         names = self.paths.strings(_bound(node, "Name")) if _bound(node, "Name") is not None else None
         if _bound(node, "Name") is not None and names is None:
             unresolved = True
+            leads = self.leads
+            self.lead(_bound(node, "Name"))
+            # A name stands in the folder it is given.
+            self.leads = self.leads and (leads or paths)
         if names:
             paths = [os.path.join(p, n) for p in paths for n in names]
         exists = any(os.path.exists(p) for p in paths)
@@ -655,10 +757,15 @@ class Sorter(Programs, Methods):
     def relocate(self, node: dict, what: str, dest_param: str, paths: list[str], wild: bool, unresolved: bool,
                  piped: bool, recurse: bool) -> None:
         """Copied, moved, renamed, zipped or unzipped to a destination, which may replace what is there."""
+        if what == "copy" or what in ("zip", "unzip"):
+            # What it reads is changed nowhere.
+            self.leads = []
         got = self.destination(node, dest_param, paths)
         if got is None:
             return
         dest, dest_unresolved = got
+        if dest and what != "rename" and self.leads is not None:
+            self.leads = [*self.leads, dest]
         overwrite = bool(dest) and not wild and not unresolved and not piped and _replaces(
             what, paths, dest, _switch(node, "Force"), recurse)
         self.add("overwrite" if overwrite else "change", what,
@@ -680,6 +787,7 @@ class Sorter(Programs, Methods):
             return self.paths.cwd, False
         strings = self.paths.strings(el)
         if strings is None or len(strings) != 1:
+            self.lead(el)
             return "", True
         provider, dest = self.paths.place(strings[0])
         if provider != "file":
@@ -742,7 +850,7 @@ def _item_type(typed: str | None, name: str) -> str:
     if not typed:
         return "file" if name == "new-item" else "dir"
     for full, kind in (("directory", "dir"), ("container", "dir"), ("file", "file"), ("symboliclink", "link"),
-                       ("junction", "link"), ("hardlink", "link")):
+                       ("junction", "link"), ("hardlink", "hardlink")):
         if full.startswith(typed):
             return kind
     return "unknown"
@@ -752,7 +860,7 @@ def _replaces(what: str, paths: list[str], dest: str, force: bool, recurse: bool
     """Copying, moving, renaming, zipping or unzipping `paths` to `dest` would replace a file already there."""
     for src in paths:
         if what == "unzip":
-            if force and _unzip_overwrites(src, dest):
+            if force and unpacked_over(src, dest):
                 return True
             continue
         target = os.path.join(dest, os.path.basename(src)) if os.path.isdir(dest) and what != "rename" else dest

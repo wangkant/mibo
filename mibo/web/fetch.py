@@ -11,6 +11,7 @@ import re
 import warnings
 from html import unescape
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urljoin
 
@@ -162,21 +163,43 @@ class Fetched(NamedTuple):
     title: str
     text: str
     url: str
+    etag: str = ""
 
 
-async def plain(agent: Any, url: str, wide: bool = False) -> Fetched | None:
-    """A plain fetch's status, page, title, main text and final address; None when it failed or may not be made
-    (every redirect hop is checked to be public). `wide` takes more of the page, for a list."""
+class Page(NamedTuple):
+    """A page as the chat reads it (`for_chat`); `etag` is None when a browser drew it, which `again` cannot do."""
+    title: str
+    text: str
+    url: str
+    links: list[str]
+    etag: str | None = None
+
+
+async def plain(agent: Any, url: str, wide: bool = False, etag: str = "") -> Fetched | None:
+    """A plain fetch's status, page, title, main text, final address and ETag; None when it failed or may not be made
+    (every redirect hop is checked to be public). `wide` takes more of the page, for a list; with `etag`, a page still
+    as it was then comes back as status 304 and no text."""
     result = await safe_fetch_url(
         url, timeout=FETCH_S, max_wire_bytes=FETCH_MAX, max_decoded_bytes=2 * FETCH_MAX,
         headers={**HEADERS, "User-Agent": f"{HEADERS['User-Agent']} {TOKEN}",
-                 "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"},
+                 "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8", **({"If-None-Match": etag} if etag else {})},
         allowed_content_types=("text/html", "application/xhtml+xml"), require_content_type=True)
     if result is None:
         return None
+    if result.status_code == 304:
+        return Fetched(304, "", "", "", result.url, etag)
     html, title, text = await asyncio.to_thread(
         _page, result.content, str(result.headers.get("content-type") or ""), result.url, wide)
-    return Fetched(result.status_code, html, title, text, result.url)
+    return Fetched(result.status_code, html, title, text, result.url, str(result.headers.get("etag") or ""))
+
+
+async def again(url: str, etag: str) -> Fetched | None:
+    """A page `for_chat` once read by its plain fetch, as it is now, or of status 304 when its site says that nothing of it
+    changed since `etag`; None when it cannot be read so now."""
+    fetched = await plain(None, url, etag=etag)
+    if fetched is None or reading.wall_at(fetched.url) or (fetched.status != 304 and len(fetched.text) < SHELL):
+        return None
+    return fetched
 
 
 async def _warm(keeper: Any) -> None:
@@ -225,7 +248,7 @@ async def rendered(keeper: Any, url: str, wants_list: bool) -> tuple[str, str, s
         return None
     facts = facts_from(page.data, page.url)
     text = facts.get("text") or str(page.data.get("text") or "")
-    if page.wall in ("verification", "sign_in", "error", "dead", "robots") or (page.wall and not page.rows and not text):
+    if page.wall in ("verification", "sign_in", "error", "dead") or (page.wall and not page.rows and not text):
         logger.info("[Agent] read_page rendered: a %s wall (%s)", page.wall, page.evidence or "-")
         return None
     shown = page.kind == "list" or (page.kind != "item" and len(page.rows) >= 5)
@@ -236,10 +259,30 @@ async def rendered(keeper: Any, url: str, wants_list: bool) -> tuple[str, str, s
             [str(row["link"]) for row in page.rows if str(row.get("link") or "").startswith(("http://", "https://"))])
 
 
-async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str, str, str, list[str]] | None:
-    """(title, readable text, final address, the addresses its links go to) of a public page, or None when it
-    cannot or may not be read: the plain fetch, else, when that is thin and a visitor browser is there (started
-    while the fetch runs), the rendered read, and the fetch's text when that read is not to be had."""
+async def _drawn(keeper: Any, url: str, runtime: Path) -> reading.Page:
+    async with keeper.visitor.tab() as tab:
+        return await reading.read(tab, url, runtime=runtime, within_s=RENDER_S - 2)
+
+
+async def listed(agent: Any, url: str, runtime: Path) -> tuple[list[dict], str]:
+    """The rows of a site's list page as the visitor browser reads it, and why there are none: the wall it met, "error" when
+    it was not read, or "" for a page that read."""
+    keeper = agent.visitor_keeper
+    if keeper is None or keeper.available() or not await keeper.public(url):
+        return [], "error"
+    try:
+        await asyncio.wait_for(_warm(keeper), START_S)
+        page = await asyncio.wait_for(_drawn(keeper, url, runtime), RENDER_S)
+    except Exception as exc:
+        logger.info("[Agent] a site's list was not read: %s", type(exc).__name__)
+        return [], "error"
+    return page.rows, page.wall
+
+
+async def for_chat(agent: Any, url: str, wants_list: bool = False) -> Page | None:
+    """A public page, or None when it cannot or may not be read: the plain fetch, else, when that is thin and a
+    visitor browser is there (started while the fetch runs), the rendered read, and the fetch's text when that read is
+    not to be had."""
     keeper = agent.visitor_keeper
     usable = keeper is not None and not keeper.available()
     if usable and keeper.visitor.context is None:
@@ -250,7 +293,7 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
         return None
     why = "failed" if fetched is None else thin(fetched.status, fetched.html, fetched.text, wants_list)
     kept = (None if fetched is None or fetched.status >= 400 or len(fetched.text) < SHELL
-            else (fetched.title, fetched.text, fetched.url, links(fetched.html, fetched.url)))
+            else Page(fetched.title, fetched.text, fetched.url, links(fetched.html, fetched.url), fetched.etag))
     if not why or not usable:
         return kept
     try:
@@ -263,4 +306,4 @@ async def for_chat(agent: Any, url: str, wants_list: bool = False) -> tuple[str,
         logger.warning("[Agent] the visitor browser could not read a page: %s", type(exc).__name__)
         seen = None
     logger.info("[Agent] read_page: plain fetch %s, rendered read %s", why, "used" if seen else "none")
-    return seen or kept
+    return Page(*seen) if seen else kept

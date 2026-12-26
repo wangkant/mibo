@@ -16,8 +16,9 @@ from mibo import guards
 from mibo.desk import gate
 from mibo.desk.operate import UNANSWERED
 from mibo.safety import acting
-from mibo.safety.cardwait import RULE
-from mibo.safety.crossing import SENDS, excerpt
+from mibo.safety.cardwait import RULE, reviewed_risk
+from mibo.safety.crossing import SENDS, excerpt, titled
+from mibo.safety.opcarry import WHERE_TO, each, listed, names_in
 from mibo.safety.review import DOWN
 from mibo.see import cost
 from mibo.shell.grants import SECRET_DIRS, Places, holds, key_name, norm, parts_of
@@ -41,6 +42,32 @@ ITEMS = ("listitem", "row", "treeitem")
 # Characters of a dialog's words the reviewer reads, its head and its tail half each, as a long file name first can
 # push the question to the end [own choice]; review.messages keeps them whole for "programs".
 DIALOG_CHARS = 600
+# Characters of another field of the window a question shows, and how many files shown there the reviewer is told
+# [own choice, both].
+FIELD_CHARS, FILES_TOLD = 80, 20
+# What a file attached to a message is shown as: a name that ends as documents, pictures, films and archives do.
+ATTACHED = re.compile(r"[^\\/]\.(?:docx?|xlsx?|pptx?|pdf|od[tsp]|rtf|csv|txt|zip|7z|rar|jpe?g|png|gif|heic|webp|mp[34]|mov|wav|m4a|eml|"
+                      r"msg|ics)(?!\w)", re.I)
+# Characters of a field or document as Hands reads it (hands.Hands._said): one this long may be cut [own choice].
+SAID_MAX = 100_000
+# How far past the sides of a message box the name over its chat may stand, in pixels: the buttons beside the box [own choice].
+BESIDE_BOX = 120
+
+
+def raw_values(text: str, typed: list[str]) -> dict:
+    """{"values": the raw words an act may send}: `text`, and what the fields this task typed into hold (`typed`); {}
+    where none are known, one could not be read ("") or one may be cut."""
+    values = list(dict.fromkeys([*([text] if text else []), *typed]))
+    return {"values": values} if values and all(0 < len(value) < SAID_MAX for value in values) else {}
+
+
+def chat_over(view, box, program: str):
+    """The text that stands highest over a message box, as a messenger names the open chat there, for a window whose title says
+    nothing but its program's name; or None."""
+    left, top, wide, _high = box.rect
+    over = [n for n in view.placed.get(box.top, ()) if left - BESIDE_BOX <= n.center()[0] <= left + wide + BESIDE_BOX
+            and n.rect[1] + n.rect[3] <= top and re.search(r"\w", n.name) and n.name.casefold() != program.casefold()]
+    return min(over, key=lambda n: (n.rect[1], n.rect[0]), default=None)
 
 
 class Outward:
@@ -48,7 +75,7 @@ class Outward:
     this task's person let it operate."""
 
     def __init__(self, *, grants, modes, review: Callable[[dict], object] | None, ask: Callable[[dict], dict | None],
-                 held: Callable[[], str], lang: str, said: Callable[[object], str]):
+                 held: Callable[[], str], lang: str, said: Callable[[object], str], went: Callable[[], None] = lambda: None):
         self.grants = grants
         self.modes = modes
         # Auto mode's reviewer on one action (review.decide's Verdict), for what acting.decide sends it.
@@ -57,13 +84,16 @@ class Outward:
         self.held = held
         self.lang = lang
         self.said = said
+        # Told once the act was done.
+        self.went = went
         self.installs: set[str] = set()
 
     def confirm(self, view, program: dict, task: str, kind: str, why: str, node, text: str, files: list[str],
-                run: Callable[[], str], source=None) -> dict:
+                run: Callable[[], str], source=None, typed: list[str] = ()) -> dict:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
         sends it, and a cost it reads makes the card that cost's: see/cost.read_onto); then the action exactly once;
-        then a look again. `source` is the field the text comes from, when it is not the target itself."""
+        then a look again. `source` is the field the text comes from, when it is not the target itself; `typed` what
+        the fields of the window this task typed into hold now."""
         v = view
         name = node.name if node is not None else ""
         # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
@@ -79,11 +109,33 @@ class Outward:
                 " once for this task" if installing else "")
         else:
             installing = False
-        before = (self._fingerprint(node), self._fingerprint(source))
         top = node.top if node else v.hwnd
-        window = clip(win32.title_of(top), 120)
+        title = win32.title_of(top)
+        window = clip(title, 120)
+        # What a send takes along besides its text: what this task typed into the window, and each filled field there,
+        # whoever filled it in (a recipient's name in To or Cc); the files the window shows may be attached.
+        sends = cost.reviewed_as(kind) in SENDS["programs"]
+        mine = [n for n in v.nodes.values() if sends and n.top == top]
+        beside = [n for n in mine if n.role in ("textbox", "combobox", "document") and not n.secret and not n.readonly
+                  and n is not source]
+        holding = [self.said(n) for n in beside]
+        filled = [(n, clip(n.name, 40), held) for n, held in zip(beside, holding) if held.strip() and held not in (text, *typed)]
+        # Those of one line stand in the question, where the task has words of its own to send.
+        one_line = [(name, held) for n, name, held in filled if n.role != "document"]
+        lines = one_line if text or typed else []
+        others = [(name, held) for name, held in lines if WHERE_TO.search(held)]
+        rest = [(name, clip(held, FIELD_CHARS)) for name, held in lines if (name, held) not in others]
+        sent, asked = ("\n".join(dict.fromkeys(filter(None, [
+            *(f"{name}: {held}" if name else held for name, held in fields), text, *typed]))) for fields in (others, others + rest))
+        told, left = listed([(name, held) for _, name, held in filled])
+        attached = list(dict.fromkeys(clip(n.name, FIELD_CHARS) for n in mine if ATTACHED.search(n.name) and not gate.in_shell_view(n)))
+        # Whom a message goes to: the chat or the document the title names, else the one named over the message box.
+        named, box = titled(program["name"], title)[-1:], source or node
+        chat = chat_over(v, box, program["name"]) if sends and not named and text and box is not None else None
+        named = named or ([clip(chat.name, FIELD_CHARS)] if chat else [])
+        before = (self._fingerprint(node), self._fingerprint(source), self._name_of(chat), _steady(title))
         how, gated = "confirmed by the person", kind
-        answer = verdict = read = None
+        answer = verdict = None
         # The person's Ask every time for this program (safety/rules.py): put to them each time, with no reviewer.
         ruled = self.grants.decision(program)[0] == "ask"
         if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
@@ -92,11 +144,30 @@ class Outward:
             asks = node is not None and top != v.hwnd and node.role != "menuitem"
             said = excerpt(" ".join(v.words.get(top, [])) or v.texts(top), DIALOG_CHARS)[0] if asks else ""
             says = f"{clip(name, 40)} ({said})" if said else name
-            action = {"kind": cost.reviewed_as(kind), "where": f"{program['name']} — {window}",
-                      "target": files[:50] or ([name] if name else []), "text": text[:2000], "page_says": says}
-            verdict = read = self.review(action)
-            if cost.cost_unread(verdict):
-                read = self.review(cost.cost_action(action))
+            judged = cost.reviewed_as(kind)
+            # Whom or what an act that sends is for: the chat or the document the title or the window names, not the button.
+            whom = (" — ".join(titled(program["name"], window)) or " ".join(named)) if judged in SENDS["programs"] else ""
+            told_chat = judged in SENDS["programs"] and bool(text)
+            labels = {self.said(n): clip(n.name, 40) for n in v.nodes.values() if n.top == top and n.role in (
+                "textbox", "combobox")} if typed else {}
+            action = {"kind": judged, "where": f"{program['name']} — {window}", "control": clip(name, 40),
+                      "sends": [*([("", text)] if text else []), *one_line, *(
+                          (labels.get(held) or "typed", held) for held in typed if held not in ("", text))],
+                      **({"chat": named[0]} if chat else {}),
+                      "target": files[:50] or [t for t in (whom or name,) if t], "page_says": says,
+                      "text": sent,
+                      # Other fields may be no part of what goes, so what they hold is not said to be their words either.
+                      **({"other_fields": [*told, *([left] if left else [])], "page_adds": True} if told else {}),
+                      **({"shown_beside": attached[:FILES_TOLD]} if attached else {}),
+                      **({"partial": True} if any(len(one) >= SAID_MAX for one in (text, *typed)) else {}),
+                      # Whom the window names, and what its To or Cc may hold.
+                      **({"whom": [*named, *each(held for n, _, held in filled if n.role != "document"),
+                                   *names_in(held for n, _, held in filled if n.role == "document")]} if told_chat else {}),
+                      # No yes to a message whose chat nobody could read covers another, nor does a run they watched.
+                      **({"facts": [guards.FACTS["no_chat"]], "tied": [secrets.token_hex(4)]} if told_chat and not named else {}),
+                      **({"beyond": True} if (text or typed) and not named else {}),
+                      **raw_values(text, [*typed, *(held for _, held in others)])}
+            verdict = self.review(action)
             if verdict.decision == "refuse":
                 return {"status": "declined", "kind": kind,
                         "line": f"[declined] {kind} ({clip(name, 40)}), nothing was done. {verdict.declined()}"
@@ -117,13 +188,14 @@ class Outward:
             card = {"id": secrets.token_urlsafe(8), "type": "desk_action", "kind": kind,
                     "program": program["name"], "exe": program["exe"], "window": window,
                     "target": f"{node.role} {quote(clip(name, 80))}" if node is not None else "",
-                    "text": text[:2000], "files": files[:50], "why": why[:200], "task": task, "picture": picture,
+                    "text": "\n".join(filter(None, [*([clip(chat.name, FIELD_CHARS)] if chat else []), asked])), "files": files[:50],
+                    "why": why[:200], "task": task, "picture": picture,
                     # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
                     # reaches either (cardwait.reaches).
-                    "risk": RULE if ruled and cost.risk_read(kind, read) == "act" else cost.risk_read(kind, read),
-                    # Why the reviewer did not pass it, in one line.
-                    **({"review": verdict.line(self.lang)} if verdict is not None else {})}
-            kind = cost.read_onto(card, read)
+                    "risk": RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(kind, verdict),
+                    # Why the reviewer did not pass it, in one line, and the reading itself for how far a yes reaches.
+                    **({"review": verdict.line(self.lang), "verdict": verdict} if verdict is not None else {})}
+            kind = cost.read_onto(card, verdict)
             answer = self.ask(card)
         if answer is None:
             return {"status": "declined", "kind": kind,
@@ -135,12 +207,14 @@ class Outward:
             self.installs.add(program.get("exe"))
         if self.held():
             return {"status": self.held(), "kind": kind, "line": f"[{self.held()}] nothing was done"}
-        if (self._fingerprint(node), self._fingerprint(source)) != before:
+        if (self._fingerprint(node), self._fingerprint(source), self._name_of(chat), _steady(win32.title_of(top))) != before or (
+                (text or typed) and [self.said(n) for n in beside] != holding):
             return {"status": "failed", "kind": kind,
                     "line": "[changed] the window changed since the question; nothing was done, look again"}
         line = run()
         if not line.startswith("[ok]"):
             return {"status": "failed", "kind": kind, "line": line}
+        self.went()
         proof = self._proof(view, gated, source or node, text, files)
         return {"status": "ok", "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once){proof}"}
 
@@ -154,6 +228,14 @@ class Outward:
             return name, held
         except Exception:
             return ("gone",)
+
+    @staticmethod
+    def _name_of(node) -> str:
+        """What a text of the window says now; "" for none, or one that is gone."""
+        try:
+            return "" if node is None else str(node.el.Current.Name)
+        except Exception:
+            return ""
 
     def _proof(self, view, kind: str, node, text: str, files: list[str]) -> str:
         """Done is not proven by the press: look again. A file view shows the new name or the files gone; a
@@ -372,6 +454,11 @@ class Folders:
         for box in views.values():
             out += [("treeitem" if box.role == "tree" else "listitem", name) for name in self.selected_in(box)]
         return list(dict.fromkeys(out))
+
+
+def _steady(title: str) -> str:
+    """A window's title without what changes by itself: a count of what is new, a mark of what is not saved."""
+    return re.sub(r"[(\[\uff08\u3010]\s*\d+\+?\s*[)\]\uff09\u3011]|^\W*\d+\W|[\W_]", "", title)
 
 
 def composer(view, node, said: Callable[[object], str]):

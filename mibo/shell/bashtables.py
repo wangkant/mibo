@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import sys
 
+from mibo.shell.programtables import ENV_CODE, KEY_TOOLS
 from mibo.shell.pstables import EXE_INSTALL, INSTALLERS, INTERPRETERS, OPEN_RISKY, RUNNABLE
 
 # The name a process substitution's pipe gets in an argument.
@@ -19,7 +20,7 @@ PURE = {
 }
 # Facts about this computer, named by no path.
 FACTS = {
-    "ps": "apps", "pgrep": "apps", "top": "apps", "htop": "apps", "lsof": "apps", "uptime": "info", "free": "info",
+    "ps": "processes", "pgrep": "processes", "top": "processes", "htop": "processes", "lsof": "processes", "uptime": "info", "free": "info",
     "vmstat": "info", "vm_stat": "info", "iostat": "info", "lscpu": "info", "lsblk": "disk", "lsusb": "info",
     "lspci": "info", "lsmod": "info", "sw_vers": "info", "system_profiler": "info", "ioreg": "info", "df": "disk",
     "netstat": "info", "ss": "info", "dmesg": "info", "journalctl": "info", "who": "info", "w": "info",
@@ -61,54 +62,13 @@ OTHER_SHELLS = {"zsh", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "powershell
 INTERPRETERS_POSIX = set(INTERPRETERS) | {"nodejs", "lua", "luajit", "rscript", "r", "julia", "tclsh", "wish",
                                           "irb", "ipython", "jshell", "groovy", "scala", "swift", "elixir", "erl",
                                           "racket", "guile", "sbcl", "ts-node", "tsx"}
-# The letters that give an interpreter code on the command line, alone or bundled (perl -ne, python -Bc).
-INLINE = {"python": "c", "perl": "eE", "ruby": "e", "node": "ep", "nodejs": "ep", "deno": "", "bun": "e",
-          "php": "rBRFE", "ipython": "c", "guile": "c", "ts-node": "ep", "java": "", "javaw": "", "jshell": "",
-          "sbcl": "", "tclsh": "", "wish": ""}
-INLINE_LONG = ("--eval", "--print", "--command", "--execute", "--exec", "--expr", "eval")
 NETWORK = {"curl", "wget", "nc", "ncat", "netcat", "socat", "ping", "ping6", "traceroute", "traceroute6",
            "tracepath", "mtr", "dig", "host", "nslookup", "whois", "ftp", "tftp", "lftp", "http", "https", "xh",
            "aria2c", "drill", "axel"}
-# Their short options that take a value, so the value is not taken for a host.
-NET_VALUES = {"ping": "cisWtlIwQ", "ping6": "cisWtlIw", "traceroute": "mqfwpszgiN", "mtr": "cisa",
-              "dig": "bfpqtcky", "nc": "pswqiTxX", "ncat": "pswix", "netcat": "pswqi", "whois": "hp",
-              "nslookup": "", "host": "tWcR", "socat": ""}
-CURL_VALUES = ("-o", "-d", "-H", "-X", "-u", "-A", "-e", "-b", "-c", "-T", "-F", "-K", "-w", "-m", "-r", "-x", "-D",
-               "-E", "-U", "-y", "-Y", "-z", "-C", "-Q", "-t", "-P")
-WGET_VALUES = ("-O", "-o", "-a", "-P", "-i", "-t", "-T", "-w", "-U", "-e", "-l", "-A", "-R", "-D", "-I", "-X", "-B",
-               "-Q")
-FETCH_LONG = {"--output", "--data", "--data-binary", "--data-raw", "--data-urlencode", "--data-ascii", "--header",
-              "--request", "--user", "--user-agent", "--referer", "--cookie", "--cookie-jar", "--upload-file",
-              "--form", "--form-string", "--config", "--max-time", "--connect-timeout", "--retry", "--proxy",
-              "--resolve", "--cacert", "--cert", "--key", "--dump-header", "--trace", "--trace-ascii",
-              "--output-dir", "--json", "--variable", "--url", "--directory-prefix", "--post-data", "--post-file",
-              "--method", "--body-data", "--body-file", "--input-file", "--output-document", "--output-file",
-              "--append-output", "--level", "--tries", "--timeout", "--save-cookies", "--load-cookies", "--password",
-              "--http-user", "--http-password", "--certificate", "--private-key", "--execute", "--accept",
-              "--reject", "--limit-rate", "--wait", "--dir", "--out"}
-FETCH_OUT = {"-o", "--output", "--output-document", "-c", "--cookie-jar", "-D", "--dump-header", "--trace",
-             "--trace-ascii", "--save-cookies", "--output-file", "--append-output", "-a", "--out"}
-FETCH_IN = {"-T", "--upload-file", "--post-file", "--body-file", "--config", "-K", "--cert", "-E", "--key",
-            "--load-cookies", "-i", "--input-file", "--certificate", "--private-key", "--cacert"}
-FETCH_SENDS = {"-d", "--data", "--data-binary", "--data-raw", "--data-urlencode", "--data-ascii", "-F", "--form",
-               "--form-string", "--post-data", "--post-file", "--body-data", "--body-file", "--json", "-T",
-               "--upload-file", "-H", "--header", "-u", "--user", "-b", "--cookie", "-e", "--referer", "-A",
-               "--user-agent", "--password", "--http-user", "--http-password", "-U"}
-INSTALL = set(EXE_INSTALL) | {"apt", "apt-get", "aptitude", "dnf", "yum", "pacman", "zypper", "apk", "brew", "port",
-                              "snap", "flatpak", "pipx", "uv", "go", "gem", "dpkg", "rpm", "installer",
-                              "softwareupdate", "mas", "nix-env", "nix", "emerge", "xbps-install", "poetry", "pdm",
-                              "rustup", "nvm", "bundle", "composer", "luarocks", "cpan", "cpanm", "bun"}
-# Install tools' words that only list or tell, and those that only search a catalogue online.
-INSTALL_READ = {"list", "ls", "--version", "-v", "-V", "version", "freeze", "show", "info", "check", "policy",
-                "outdated", "doctor", "config", "env", "-l", "-q", "-qa", "-qi", "-ql", "-s", "-L", "--list", "-Q",
-                "-Qi", "-Ql", "query", "why", "deps", "leaves", "audit", "--help", "help"}
-INSTALL_SEARCH = {"search", "view", "-Ss", "find"}
-# Their words that build, test or run the project rather than install: a program run.
-BUILD_WORDS = {"run", "build", "test", "start", "fmt", "vet", "check", "clippy", "bench", "doc", "tool", "lint",
-               "compile", "serve", "dev", "watch"}
-# Running these downloads a package and runs it at once.
-DOWNLOAD_RUN = {"npx", "pnpx", "bunx", "uvx", "yarn dlx", "pipx run", "pnpm dlx", "npm exec", "npm x", "pnpm exec",
-                "bun x"}
+INSTALL = {*EXE_INSTALL, "apt", "apt-get", "aptitude", "dnf", "yum", "pacman", "zypper", "apk", "brew", "port", "snap", "flatpak",
+           "dpkg", "rpm", "installer", "softwareupdate", "mas", "nix-env", "nix", "emerge", "xbps-install"}
+# What opens a file, an address or a program for the person.
+OPENERS = ("open", "xdg-open", "gio", "gnome-open", "kde-open", "kde-open5", "wslview")
 # Build tools, test runners and editors: a program run, asked.
 PROGRAMS = {"make", "gmake", "cmake", "ninja", "gcc", "g++", "cc", "c++", "clang", "clang++", "javac", "rustc", "tsc",
             "mvn", "gradle", "ant", "meson", "bazel", "scons", "xcodebuild", "swiftc", "zig", "gofmt", "rustfmt",
@@ -125,7 +85,7 @@ NEVER = {
     "newgrp": "elevate", "sg": "elevate", "chroot": "elevate", "nsenter": "elevate", "unshare": "elevate",
     "shutdown": "shutdown", "reboot": "shutdown", "halt": "shutdown", "poweroff": "shutdown", "logout": "shutdown",
     "init": "shutdown", "telinit": "shutdown",
-    "eval": "hidden", "osascript": "hidden", "nohup": "hidden", "setsid": "hidden", "disown": "hidden",
+    "eval": "hidden", "nohup": "hidden", "setsid": "hidden", "disown": "hidden",
     "screen": "hidden", "tmux": "hidden", "byobu": "hidden", "at": "hidden", "batch": "hidden", "daemonize": "hidden",
     "coproc": "hidden", "enable": "hidden", "expect": "hidden", "busybox": "hidden", "toybox": "hidden",
     "script": "hidden", "dc": "hidden", "parallel": "hidden", "systemd-run": "hidden", "fc": "hidden",
@@ -138,8 +98,8 @@ NEVER = {
     "groupdel": "system", "passwd": "system", "chpasswd": "system", "chsh": "system", "chfn": "system",
     "gpasswd": "system", "visudo": "system", "vipw": "system", "dscl": "system", "dseditgroup": "system",
     "sysadminctl": "system", "modprobe": "system", "insmod": "system", "rmmod": "system", "kextload": "system",
-    "kextunload": "system", "kmutil": "system", "csrutil": "system", "spctl": "system", "nvram": "system",
-    "bless": "system", "systemsetup": "system", "tccutil": "system", "profiles": "system", "fdesetup": "system",
+    "kextunload": "system", "kmutil": "system", "nvram": "system",
+    "bless": "system", "systemsetup": "system", "tccutil": "system", "profiles": "system",
     "update-rc.d": "system", "chkconfig": "system", "service": "system", "rc-service": "system",
     "rc-update": "system", "grub-install": "system", "update-grub": "system", "grub-mkconfig": "system",
     "efibootmgr": "system", "setenforce": "system", "semanage": "system", "apparmor_parser": "system",
@@ -149,46 +109,49 @@ NEVER = {
     "update-alternatives": "system", "ldconfig": "system", "authconfig": "system", "mkfifo": "system",
     "mknod": "system", "brctl": "system", "tc": "system", "ethtool": "system", "kwriteconfig5": "system",
     "kwriteconfig6": "system", "plutil": "system",
-    "security": "secrets", "secret-tool": "secrets", "kwallet-query": "secrets", "kwalletcli": "secrets",
-    "gnome-keyring-daemon": "secrets", "pass": "secrets", "gopass": "secrets", "ssh-add": "secrets",
-    "ssh-keygen": "secrets", "ssh-agent": "secrets", "ssh-keyscan": "secrets", "keyctl": "secrets", "gpg": "secrets",
-    "gpg2": "secrets", "gpg-agent": "secrets", "op": "secrets", "bw": "secrets", "lpass": "secrets",
-    "keepassxc-cli": "secrets", "dumpkeys": "secrets",
+    **dict.fromkeys(KEY_TOOLS, "secrets"),
 }
-# System tools whose first word (or option) only reads; any other use changes the system.
+# System tools: the words that only show, each where the tool takes what it is to do, and the options that change nothing
+# (bashprograms._only_tells); any other use changes the system.
 SYSTEM_READ = {
     "systemctl": {"status", "show", "list-units", "list-unit-files", "list-timers", "list-sockets", "is-active",
                   "is-enabled", "is-failed", "cat", "--version", "list-dependencies", "help"},
     "launchctl": {"list", "print", "print-disabled", "blame", "version", "managername", "getenv", "procinfo"},
+    "spctl": {"--status"}, "csrutil": {"status"}, "fdesetup": {"status"},
     "crontab": {"-l"}, "defaults": {"read", "read-type", "domains", "find", "help"},
     "diskutil": {"list", "info", "activity", "listfilesystems", "apfs", "cs"}, "hdiutil": {"info", "imageinfo"},
     "scutil": {"--get", "--dns", "--proxy", "--nwi"}, "pmset": {"-g"}, "hostnamectl": {"status"},
     "timedatectl": {"status", "list-timezones", "show"}, "localectl": {"status", "list-locales", "list-keymaps"},
     "loginctl": {"list-sessions", "show-session", "list-users", "session-status", "user-status"},
-    "nmcli": {"general", "g", "device", "d", "dev", "connection", "c", "con", "radio", "monitor", "-t", "-f", "-p"},
-    "networksetup": set(), "xattr": {"-l", "-p", "-x", "-h"}, "mount": {"-l"},
-    "route": {"-n", "print", "get", "show", "-nr"}, "arp": {"-a", "-n", "-an"}, "ifconfig": set(),
-    "ip": {"addr", "a", "address", "link", "l", "route", "r", "neigh", "n", "rule", "maddr", "-br", "-c", "-4", "-6",
-           "-s", "-j", "show", "list", "ls"},
+    "nmcli": {"general", "g", "device", "d", "dev", "connection", "c", "con", "radio", "r", "networking", "n",
+              "-t", "-f", "-p", "-g", "-m", "-e", "-w", "--terse", "--pretty", "--fields", "--active", "-c"},
+    "networksetup": set(), "xattr": {"-l", "-p", "-x", "-h", "-r", "-v"}, "mount": {"-l"},
+    "route": {"-n", "-nr", "-e", "-ee", "-v", "-nv", "-4", "-6"}, "arp": {"-a", "-n", "-an", "-na", "-e", "-v"},
+    "ifconfig": {"-a", "-l", "-u", "-d", "-s", "-v"},
+    "ip": {"addr", "a", "address", "link", "l", "route", "r", "ro", "neigh", "n", "neighbour", "rule", "maddr", "-br", "-brief", "-c",
+           "-color", "-4", "-6", "-s", "-d", "-h", "-j", "-p", "-o", "-details", "-statistics", "-json", "-oneline"},
     "sysctl": {"-a", "-n", "-e", "-N", "-h"}, "date": set(), "hostname": {"-f", "-s", "-i", "-I", "-d", "-A"},
     "gsettings": {"get", "list-keys", "list-schemas", "list-recursively", "range", "describe", "writable",
                   "list-children", "list-relocatable-schemas", "monitor", "help"},
     "dconf": {"read", "list", "dump", "watch", "help"}, "xdg-settings": {"get", "check", "--help", "--list"},
 }
+# Programs that tell (FACTS), by the options with which they change what they tell of.
+FACT_CHANGES = {"journalctl": ("--vacuum", "--rotate", "--flush", "--sync", "--relinquish", "--smart-relinquish", "--setup-keys",
+                               "--update-catalog", "--cursor-file"),
+                "dmesg": ("-C", "-c", "-D", "-E", "-n", "--clear", "--read-clear", "--console"), "ss": ("-K", "--kill")}
+# The options that say what `date` reads, whose value may be worked out as it runs.
+DATE_READS = {"-r", "--reference", "-d", "--date", "-v", "-j", "-f", "-u", "--utc", "-R", "-I"}
+# What leaves a program running after the reply (acts.BACKGROUND).
+LEAVES = {"nohup", "setsid", "disown", "screen", "tmux", "byobu", "daemonize", "systemd-run"}
 # Those that only read when given no words at all.
 SYSTEM_BARE = {"systemctl", "loginctl", "timedatectl", "hostnamectl", "localectl", "nmcli", "ip", "ifconfig",
                "mount", "date", "hostname", "sysctl", "route", "arp"}
-# Words after `ip addr`, `nmcli connection` and the like that change things.
-SYSTEM_VERBS = {"add", "del", "delete", "set", "flush", "change", "replace", "up", "down", "modify", "edit", "load",
-                "reload", "import", "export", "on", "off", "connect", "disconnect", "rename", "append", "prepend",
-                "save", "restore", "exec"}
-# Variables that change what a command runs or loads, or how later words are split and looked up.
+# Variables that change what the shell itself runs or loads, or how later words are split and looked up; beside them, those that
+# have a program run code (programtables.ENV_CODE).
 DANGEROUS_VARS = re.compile(
-    r"^(PATH|LD_\w+|DYLD_\w+|BASH_ENV|ENV|PROMPT_COMMAND|IFS|PS4|SHELLOPTS|BASHOPTS|GLOBIGNORE|CDPATH|HOME|"
-    r"PYTHON(PATH|STARTUP|HOME|INSPECT)|NODE_OPTIONS|NODE_PATH|PERL5OPT|PERL5LIB|PERLLIB|RUBYOPT|RUBYLIB|"
-    r"GIT_\w+|PAGER|EDITOR|VISUAL|LESSOPEN|LESSCLOSE|MANPAGER|BROWSER|SSH_ASKPASS|SUDO_ASKPASS|BASH_FUNC_\w+|"
-    r"TERMINFO|LOCPATH|GCONV_PATH|MALLOC_\w+|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|CLASSPATH|GEM_\w+|BUNDLE_\w+|"
-    r"npm_config_\w+|NPM_CONFIG_\w+|PIP_\w+|XDG_CONFIG_HOME|ZDOTDIR)$")
+    r"^(PATH|LD_\w+|DYLD_\w+|BASH_ENV|ENV|PROMPT_COMMAND|IFS|PS4|SHELLOPTS|BASHOPTS|GLOBIGNORE|CDPATH|HOME|SUDO_ASKPASS|"
+    r"BASH_FUNC_\w+|TERMINFO|LOCPATH|GCONV_PATH|MALLOC_\w+|ZDOTDIR)$")
+CODE_ENV = re.compile(rf"^(?:{ENV_CODE})$")
 # Places on macOS and Linux that a command may never change.
 SYSTEM_PLACES = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/boot", "/opt", "/srv",
                  "/var", "/root", "/System", "/Library", "/Applications", "/private", "/dev", "/proc", "/sys", "/snap",
@@ -197,12 +160,15 @@ SYSTEM_PLACES = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/
 TEMP_PLACES = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/dev/shm", "/run/user")
 # The top level folders that hold the person's own files.
 OWN_TOPS = ("/home", "/Users", "/Volumes", "/media", "/mnt")
-# Places whose contents are keys or passwords, read or written.
+# Places whose contents are keys or passwords, read or written. Of /var/lib/sss (a company's accounts on Linux) not all:
+# its mc folder is where ls and whoami read the accounts' names.
 SECRET_PLACES = ("/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d", "/etc/ssh", "/etc/ssl/private",
                  "/root", "/var/db/sudo", "/private/etc/sudoers", "/private/etc/ssh", "/private/var/db/sudo",
-                 "/Library/Keychains", "/var/lib/sss", "/etc/krb5.keytab", "/dev/mem", "/dev/kmem", "/proc/kcore",
-                 "/private/etc/master.passwd", "/etc/master.passwd")
-SECRET_PATTERNS = re.compile(r"^/proc/[^/]+/(environ|mem|maps|cmdline|root|cwd|fd)(/.*)?$")
+                 "/Library/Keychains", "/var/lib/sss/db", "/var/lib/sss/keytabs", "/var/lib/sss/secrets",
+                 "/etc/krb5.keytab", "/dev/mem", "/dev/kmem", "/proc/kcore", "/private/etc/master.passwd",
+                 "/etc/master.passwd")
+# macOS names any file by its number under /.vol, whatever folder it is in.
+SECRET_PATTERNS = re.compile(r"^/proc/[^/]+/(environ|mem|maps|cmdline|root|cwd|fd)(/.*)?$|^/\.vol(/|$)", re.IGNORECASE)
 # Redirection targets that are not files.
 NOT_FILES = re.compile(r"^/dev/(null|stdout|stderr|stdin|tty|zero|u?random|fd/\d+)$")
 # What opening a file in its own program runs, beyond Windows' list.

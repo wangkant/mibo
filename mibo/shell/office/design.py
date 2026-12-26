@@ -15,6 +15,8 @@ import unicodedata
 from dataclasses import dataclass
 from xml.etree import ElementTree
 
+from mibo.text import money
+
 # Typefaces a design may name: ones Windows ships and Microsoft Office installs on Windows and macOS, so a file
 # looks as designed wherever it is opened (a typeface missing there is replaced by the program). Each with how much
 # wider its letters run than Segoe UI's, the face text is measured against (deck_layout.py) [measured: the average
@@ -78,8 +80,8 @@ _PAPER_MM = {("279", "216"): "letter", ("356", "216"): "legal", ("420", "297"): 
 # supplementalData.xml, paperSize US-Letter and A4 "001"), the data ICU's ulocdata_getPaperSize reads.
 _LETTER_REGIONS = frozenset({"BZ", "CA", "CL", "CO", "CR", "GT", "MX", "NI", "PA", "PH", "PR", "SV", "US", "VE"})
 
-# Unicode's currency signs (general category Sc), any of which may stand before an amount, as a regex class.
-MONEY = "[" + re.escape("".join(chr(c) for c in range(0x20, 0x10000) if unicodedata.category(chr(c)) == "Sc")) + "]"
+# Any of which may stand before an amount.
+MONEY = money.SIGN
 
 COLORS = ("background", "text", "primary", "secondary", "accent")
 KEYS = (*COLORS, "theme", "heading-font", "body-font", "cjk-font", "cjk-heading-font", "title-slides", "cover",

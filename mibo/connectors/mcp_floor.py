@@ -8,26 +8,22 @@ from __future__ import annotations
 import json
 import re
 
+from mibo.safety.opcarry import decoded, names_in
+from mibo.safety.reviewfloor import POINTERS
 from mibo.text import secretwords
-
-#: Characters of a call's arguments, as JSON, that the reviewer is shown whole (mcp_hub._review): review.messages
-#: keeps 4000 characters of an act's text. A longer call is asked about with no reviewer (`cut`).
-ARGUMENTS_CHARS = 4000
 
 
 def group_of(tool: dict) -> str:
     """"read" for a tool its provider marks read-only and not destructive (MCP annotations readOnlyHint and
     destructiveHint), else "write". A hint frees no call: the reviewer reads a read's call like any other."""
     hints = tool["hints"]
-    return "read" if hints.get("readOnlyHint") is True and hints.get("destructiveHint") is not True else "write"
+    return "read" if hints.get("readOnlyHint") is True and not marked(tool) else "write"
 
 
 def asks_each_time(tool: dict) -> bool:
     """A tool that may never be always allowed: its provider marks it destructive or as needing the person on every
     call (mcp_tools.clean_tool), or code reads a floor kind in it (`hard`)."""
-    hints = tool["hints"]
-    return hints.get("destructiveHint") is True or hints.get("requiresUserInteraction") is True \
-        or bool(tool.get("hard"))
+    return marked(tool) or tool["hints"].get("requiresUserInteraction") is True or bool(tool.get("hard"))
 
 
 # A parameter that takes a secret, by the names programs give such a field (the secrets dictionary's English forms
@@ -87,38 +83,97 @@ def _words(name: str) -> list[str]:
     return [_one(w).lower() for w in re.findall(r"[A-Za-z]+|\d+[A-Za-z]*", spaced)]
 
 
-def _walk(value, key: str = "", depth: int = 0, out: list | None = None) -> list[tuple[str, object]]:
-    """(key, value) of every field of an argument value, nested dicts and lists of operations included, to a bound."""
-    out = [] if out is None else out
-    if len(out) >= 4096 or depth > 6:
-        return out
-    if isinstance(value, dict):
-        for inner_key, inner in list(value.items())[:64]:
-            out.append((str(inner_key), inner))
-            _walk(inner, str(inner_key), depth + 1, out)
-    elif isinstance(value, list):
-        for inner in value[:32]:
-            if not isinstance(inner, (dict, list)):
-                out.append((key, inner))
-            _walk(inner, key, depth + 1, out)
+def _walk(value) -> list[tuple[str, object]]:
+    """(key, value) of every field of an argument value in order, nested dicts and lists of operations included."""
+    out, todo = [], [("", value)]
+    while todo:
+        key, one = todo.pop()
+        if isinstance(one, dict):
+            inside = [(str(name), inner) for name, inner in one.items()]
+        elif isinstance(one, list):
+            inside = [(key, inner) for inner in one]
+        else:
+            out.append((key, one))
+            continue
+        out += [(name, inner) for name, inner in inside if isinstance(one, dict) and isinstance(inner, (dict, list))]
+        todo += reversed(inside)
     return out
 
 
-def cut(arguments) -> bool:
-    """Whether arguments are larger than what is read whole: past the floor's bounds (_walk's) or, as JSON, past what
-    the reviewer is shown (ARGUMENTS_CHARS). Such a call is asked about, since what was not read cannot be judged."""
-    return len(json.dumps(arguments, ensure_ascii=False)) > ARGUMENTS_CHARS or _nested(arguments)
+def _named(sent: list[tuple[str, object]]) -> list[str]:
+    """The names of fields that are more than a name: words, or what points somewhere ({"kim@mail.example": "writer"})."""
+    return [key for key, _ in sent if key and (not _TOKEN.fullmatch(key) or POINTERS.search(key))]
 
 
-def _nested(value, depth: int = 0) -> bool:
-    if depth > 6:
-        return True
-    if isinstance(value, dict):
-        return len(value) > 64 or any(_nested(inner, depth + 1) for inner in value.values())
-    if isinstance(value, list):
-        return sum(isinstance(inner, (dict, list)) for inner in value) > 32 or any(
-            _nested(inner, depth + 1) for inner in value)
-    return False
+def encoded(arguments) -> list[tuple[str, str]]:
+    """(field, text) of each value of a call that is an encoded text, as mail services take a whole mail in base64."""
+    return [(key, text) for key, value in _walk(arguments) if isinstance(value, str) and (text := decoded(value))]
+
+
+def values(arguments) -> list[str]:
+    """The raw words a call sends, one an item: every value, what one holds encoded, and a field's name that is more than a
+    name."""
+    sent = _walk(arguments)
+    return [str(value) for _, value in sent if not isinstance(value, (dict, list, bool)) and value is not None] + [
+        text for _, text in encoded(arguments)] + _named(sent)
+
+
+# A field that holds one or more ids of a service's own things: id, page_id, spreadsheetId, ids.
+_ID_KEY = re.compile(r"(?:^|_)ids?$|[a-z]I[Dd]s?$")
+_IDS = re.compile(r"[\w:+=~%/-]+(?:\.\d+)*(?:\s*,\s*[\w:+=~%/-]+(?:\.\d+)*)*")
+
+
+def ids_given(answer: str) -> set[str]:
+    """The ids a server's answer gives its own things: in JSON, what stands in a field for ids of the answer's own structure. A
+    string in it, JSON or not, and any plain text may be a stranger's, whatever its rows look like."""
+    try:
+        fields = _walk(json.loads(answer))
+    except ValueError:
+        return set()
+    return {one.strip() for key, value in fields if _ID_KEY.search(key) and isinstance(value, (str, int)) and not isinstance(value, bool)
+            for one in str(value).split(",")}
+
+
+def written(ids: list[str], answer: str) -> list[str]:
+    """Those of `ids`, words a call sends, that stand as a whole in the text of an `answer`."""
+    return [one for one in ids if re.fullmatch(_IDS, one) and re.search(rf"(?<![\w-]){re.escape(one)}(?![\w-])", answer)]
+
+
+def whom(arguments, ids=frozenset()) -> list[str]:
+    """What a call may say about where it goes, for the second look: each short value that is a name, a channel, an address or an
+    id, those of a list each by itself, and none the server itself gave (`ids`)."""
+    return [value for value in names_in(values(arguments)) if value not in ids]
+
+
+def pointed(tool: dict, arguments, told: str, ids=frozenset()) -> list[str]:
+    """Of the words a call sends (`values`) those that may point somewhere the person did not: not a measure such as a
+    latitude; not an id in its field, which in a tool that writes must be one the server itself gave in this conversation
+    (`ids`: ids_given) or names in its own description of the tool; nor, in a tool its maker marks as only reading, what is
+    searched for and what the server gave this turn (`told`). A mail address and a link stay wherever they stand."""
+    reads = group_of(tool) == "read"
+
+    def own(key: str, value: str) -> bool:
+        if "@" in value or "://" in value:
+            return False
+        if reads and set(_words(key)) & _ASKED_KEYS:
+            return True
+        if _ID_KEY.search(key):
+            return bool(_IDS.fullmatch(value)) and (reads or all(
+                one in ids or re.search(rf"(?<![\w-]){re.escape(one)}(?![\w-])", documented) for one in re.split(r"\s*,\s*", value)))
+        return reads and bool(_TOKEN.fullmatch(value)) and value in told
+
+    documented = f"{tool.get('description') or ''} {json.dumps(tool.get('inputSchema') or {}, ensure_ascii=False)}"
+    sent = _walk(arguments)
+    # A whole number may come as 7720019931.0; any other with a point in it is a measure.
+    plain = [(key, str(int(value) if isinstance(value, float) and value.is_integer() else value)) for key, value in sent
+             if not isinstance(value, (dict, list, bool)) and value is not None and not (isinstance(value, float) and not value.is_integer())]
+    return [value for key, value in plain if not own(key, value)] + [text for _, text in encoded(arguments)] + _named(sent)
+
+
+def cut(arguments, room: int) -> bool:
+    """Whether arguments are, as JSON, longer than the `room` characters the reviewer is shown (review.room). Such a call is
+    asked about, since what was not read cannot be judged."""
+    return len(json.dumps(arguments, ensure_ascii=False)) > room
 
 
 # [own choice] One token of the marks an id, a cursor, an enum, a date, a path or an address is written in.
@@ -200,12 +255,19 @@ def _arguments_kind(tool: dict, arguments: dict) -> str:
     return ""
 
 
+def marked(tool: dict) -> bool:
+    """Its provider marks it destructive: "the tool may perform destructive updates" (MCP ToolAnnotations)."""
+    return tool["hints"].get("destructiveHint") is True
+
+
 def hard(tool: dict, arguments: dict | None = None) -> str:
+    """The floor kind of a tool or one call of it: "delete" for its destructive mark, else what code reads (`shaped`)."""
+    return "delete" if marked(tool) else shaped(tool, arguments)
+
+
+def shaped(tool: dict, arguments: dict | None = None) -> str:
     """The floor kind code alone reads in a tool or one call of it: "delete", "account", or "" for the reviewer to read.
     A read-only tool's description is not read here: there a secret's word more often names what a read needs."""
-    if tool["hints"].get("destructiveHint") is True:
-        # The annotation's own meaning: "the tool may perform destructive updates" (MCP ToolAnnotations).
-        return "delete"
     if secretwords.names_secret(" ".join(_words(tool["name"]))):
         return "account"
     if any(_SECRET_FIELDS.search(f) for f in ((tool.get("inputSchema") or {}).get("properties") or {})):

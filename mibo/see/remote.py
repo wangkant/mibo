@@ -43,7 +43,8 @@ class RemoteSight:
         self.card_s = card_s
 
     async def look(self) -> fr.Frame:
-        answer = await asyncio.to_thread(self.post, "see_look", 60)
+        # Longer than a picture takes: a paused run waits there for the person.
+        answer = await asyncio.to_thread(self.post, "see_look", self.card_s + 60)
         if answer.get("status") != "ok":
             raise capture.Refused(answer.get("line") or "[failed] no picture")
         self.frame = fr.unpack(answer["frame"])

@@ -20,33 +20,39 @@ from mibo.config import setupform
 from mibo.engine import agentchats, kepthelpers, spill
 from mibo.engine.character import PERSON_ACTIONS, Character, NotReady
 from mibo.engine.chatmedia import ChatMedia, read_attachments
-from mibo.engine.dm import OWN_FAULTS
+from mibo.engine.dm import CHAT_DOING_FILE, OWN_FAULTS
 from mibo.engine.pagechat import (
+    DRAFTS,
     MAIN_CHAT,
-    TITLE_FIRST,
     TITLE_MAX,
     PageChat,
     memories,
+    messages_with,
     now_iso,
     stored_names,
+    talks,
     updated,
 )
-from mibo.feed import life, recommend, suggest, taste
+from mibo.feed import life, recommend, taste
 from mibo.feed.chatfinds import ChatFinds
-from mibo.model import abilities, turns
-from mibo.model.endpoints import chat_completions_url
+from mibo.model import abilities, chatgpt, turns
+from mibo.model.endpoints import PROBLEMS, chat_completions_url
 from mibo.model.llm import ProviderError
 from mibo.model.turns import TURN_CHOICES
+from mibo.panels.appsettings import Changed
 from mibo.recall import person, tooltrace
-from mibo.safety import acting, given
-from mibo.shell import checkpoint, files, library, scratch
+from mibo.safety import acting, cardwait, crossing, given
+from mibo.shell import checkpoint, files, library, scratch, winfit
+from mibo.skills import characters
 from mibo.store import db, settingsfile
 from mibo.store.appfiles import read_json
-from mibo.store.media import own_avatar_kind
+from mibo.store.storage import disk_full, remove
 from mibo.text import channels, i18n, langs
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
+# The characters of a search of the chats (chatsearch.js's field holds as many).
+SEARCH_WORDS = 120
 # What the character shared since the person last spoke, quoted in their next message so it knows.
 SHARE_QUOTED = 5
 # Seconds past the turn's own budget (turns.budget_s) before the page process stops waiting for a reply stuck outside
@@ -63,8 +69,8 @@ WRITING_EVERY_S = 0.1
 ANSWER_KEPT_S = 120
 # The steps a reply in progress names above the chat (lookups.ChatLookups.doing), and those that may wait minutes on
 # the person's press or on work of their own: a step in the browser, a command, a program or a helper.
-DOING_TOOLS = ("recall", "search", "read", "pick", "write", "reconnect", "look", "pages", "operate", "shell", "desk",
-               "mcp", "skill", "helper", "chats", "other", "turn_on", "settings")
+DOING_TOOLS = ("recall", "search", "read", "pick", "write", "reconnect", "limited", "look", "pages", "operate", "shell",
+               "desk", "mcp", "skill", "helper", "chats", "other", "turn_on", "settings")
 DOING_LONG = ("operate", "shell", "desk", "mcp", "helper")
 # [own choice] Seconds a step without a clock of its own has run before the page is told how long (`history`): a
 # step shorter than this is over before a clock beside it would say anything.
@@ -76,26 +82,53 @@ class AppFault(RuntimeError):
 
 
 class Unanswered(RuntimeError):
-    """The model gave no answer to a turn."""
+    """The model gave no answer to a turn, by the code the chat names it with."""
 
 
 class InLine:
-    """A message of the person's waiting for the turn under way to end: its chat, the page's own mark of it, what a page
-    opened meanwhile draws of it (`shown`), the wait for the lock that a stop cancels, and why it was stopped, "" while
-    it waits."""
+    """A message of the person's waiting for the turn under way to end, or for its files to be read: its chat, the page's
+    own mark of it, what a page opened meanwhile draws of it (`shown`), the wait that a stop cancels, and why it was
+    stopped, "" while it waits; the row that keeps it for the next start (PageChat.keep_waiting), and its files, once
+    they are read."""
 
-    def __init__(self, room: PageChat, mark: str, shown: dict, turn: asyncio.Task) -> None:
+    def __init__(self, room: PageChat, mark: str, shown: dict, turn: asyncio.Task, reading: bool = False) -> None:
         self.room, self.mark, self.shown, self.turn, self.why = room, mark, shown, turn, ""
+        self.reading = reading
+        self.row: int | None = None
+        self.records: list[dict] | None = None
 
     def stop(self, why: str) -> None:
         self.why = why
         self.turn.cancel()
 
+    def keep(self) -> None:
+        marks = {key: self.shown[key] for key in (crossing.PASTED, "choices", "quote") if self.shown.get(key)}
+        with contextlib.suppress(sqlite3.Error):
+            self.row = self.room.keep_waiting(self.row, {
+                "text": self.shown["text"], **marks, **({"attachments": self.records} if self.records else {})})
 
-# What the model's service said was wrong (endpoints.model_problem, abilities.note_problem), as the chat names it.
+    def gone(self) -> None:
+        """It has its turn, or goes: the next start tells nothing of it."""
+        if self.row is not None:
+            with contextlib.suppress(sqlite3.Error):
+                self.row = self.room.keep_waiting(self.row, None)
+
+
+# What kept a reply from coming (llm.Failure's kinds), as the chat names it; any other is "chat_failed".
 PROBLEM_CODES = {"no_balance": "model_no_balance", "window_small": "model_window_small", "key": "key_rejected",
                  "not_found": "model_not_found", "limited": "model_limited", "context": "model_context",
-                 "refused": "model_refused"}
+                 "refused": "model_refused", "region": "model_region", "rejected": "model_rejected",
+                 "inactive": "model_inactive", "privacy": "model_privacy",
+                 "down": "model_down", "unreached": "model_unreached", "empty": "model_empty", "timeout": "timeout",
+                 "plan_limit": "model_plan_limit", "plan_off": "model_plan_off", "signed_out": "model_signed_out",
+                 "disk_full": "disk_full"}
+
+
+def _why(failure: dict) -> dict:
+    """The code of what ended a reply (llm.Failure), with the service's own sentence and when it takes requests again,
+    where it gave them."""
+    code = "app_failed" if failure.get("fault") else PROBLEM_CODES.get(failure["kind"], "chat_failed")
+    return {"code": code, **{k: failure[k] for k in ("said", "until") if failure[k]}}
 
 
 class Sent:
@@ -109,6 +142,8 @@ def chat_failure(error: BaseException) -> str:
     # The app is closing: said as at the next start (PageChat).
     if isinstance(error, asyncio.CancelledError):
         return "interrupted"
+    if disk_full(error):
+        return "disk_full"
     # The character itself could not be built: a different thing to fix than a reply that failed.
     if isinstance(error, NotReady):
         return "agent_failed"
@@ -118,10 +153,11 @@ def chat_failure(error: BaseException) -> str:
     # No answer in time: not the model's setup.
     if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
         return "timeout"
+    if isinstance(error, Unanswered):
+        return str(error)
     # The model's service or its answer. Anything else failed in the app.
     import openai  # noqa: PLC0415 heavy
-    return ("chat_failed" if isinstance(error, (openai.APIError, ProviderError, Unanswered, ConnectionError))
-            else "app_failed")
+    return "chat_failed" if isinstance(error, (openai.APIError, ProviderError, ConnectionError)) else "app_failed"
 
 
 # The most a step's record keeps of each text the code view draws (shell/tool.py CMD_KEPT, LOG_KEPT; panel.VIEW_CHARS).
@@ -130,6 +166,7 @@ CODE_VIEW = {"cmd": 4000, "lang": 16, "cwd": 400, "ended": 16, "log": 6000, "err
 # A reply keeps these texts whole for its last CODE_STEPS commands and file steps, to CODE_BUDGET characters in all;
 # an earlier one keeps its command as the step log did before the code view, and the marks of its fold [own choice].
 CODE_TEXTS = ("cmd", "log", "err", "text", "diff")
+CODE_OUTPUT = frozenset(CODE_TEXTS) - {"cmd"}
 CODE_STEPS, CODE_BUDGET = 8, 48_000
 
 
@@ -163,9 +200,9 @@ def _seconds(value) -> float:
 
 
 # The steps of a long task a reply keeps [own choice], and those it keeps whatever their number: the changes and their
-# undo, the files given, the page worked in, a run's proposals and the plan are each drawn from their step.
+# undo, the files given, a run's proposals and the plan are each drawn from their step.
 STEPS_KEPT = 32
-DRAWN_FROM = frozenset({"changes", "presented", "browser", "propose", "plan"})
+DRAWN_FROM = frozenset({"changes", "presented", "propose", "plan", "character"})
 
 
 def _latest(steps: list[dict]) -> list[dict]:
@@ -190,10 +227,10 @@ def _trace(item: dict) -> list[dict]:
             # (recall/pastchats.py); a helper keeps how it ended (engine/subagent.py).
             | ({k: str(t.get(k, ""))[:600] for k in ("out", "status")}
                if t.get("tool") in ("operate", "plan", "chats", "helper") else {})
-            # The turn that worked in the app's browser keeps its token, by which the chat's box shows and brings the
-            # page it worked in to the front, and that page's title (lookups.ChatLookups.browsed, browsechip.js).
-            | ({"turn": str(t.get("turn") or "")[:32], "title": str(t.get("title") or "")[:200]}
-               if t.get("tool") == "browser" else {})
+            # A character added keeps its folder's name, by which its row under the reply shows and takes it (packchat.js), and
+            # whether it was there before.
+            | ({"id": str(t.get("id") or "")[:64], **({"status": "there"} if t.get("status") == "there" else {})}
+               if t.get("tool") == "character" else {})
             # A program step keeps its programs and task for the page to word (desk/tool.py, activity.js).
             | ({"program": [str(p)[:200] for p in t["program"]][:8], "task": str(t.get("task") or "")[:80]}
                if t.get("tool") == "desk" and isinstance(t.get("program"), list) else {})
@@ -243,6 +280,10 @@ class Workspace(ChatFinds):
                                    chats=lambda: [c.conversation for c in self._all_chats() if not c.private])
         self.character.launch_agent = self.launch_agent
         self.character.agent_pending = self.agent_pending
+        self.character.page_look = lambda: self.chat_changed()
+        self.character.keep_work, self.character.built = self.keep_work, self.tell_cut_off
+        # The turns that were cut off in the middle of an act: what it changed is looked for (panels/shell.py tidy).
+        self.cut_turns: set[str] = set()
         self.agent_runs: dict[str, str] = {}
         self._assignments: dict[str, tuple[str, asyncio.Task]] = {}
         self.setup_lock = threading.RLock()
@@ -262,10 +303,12 @@ class Workspace(ChatFinds):
         self._replying_at = 0.0
         # The questions said in a chat and not yet decided, by id: (chat, the question's message) (safety/cardwait.py).
         self._asked: dict[str, tuple] = {}
-        # The guess of each chat's next message under way, by chat id (`suggest`): a message sent there cancels it.
-        self._suggesting: dict[str, asyncio.Task] = {}
         # The scheduled tasks, set when their panel is mounted (panels/schedule.py).
         self.schedule = None
+        # Words stand in the message box of the app's window, not sent (`keep_draft`).
+        self.drafting = False
+        # What the replies changed of the app's settings and of their agents, with their Undo.
+        self.changed = self.character.changed = Changed(self)
         self._forgetting = False
         self.closed = False
         self.desktop = self.home / "runtime" / "desktop"
@@ -281,12 +324,24 @@ class Workspace(ChatFinds):
         self._main = PageChat(self.db, MAIN_CHAT, rows.pop(MAIN_CHAT, None), messages.get(MAIN_CHAT, ()))
         self._chats: dict[str, PageChat] = {ident: PageChat(self.db, ident, row, messages.get(ident, ()))
                                             for ident, row in sorted(rows.items())}
+        # What was under way, or waited for its turn, as the app ended (`tell_cut_off`, PageChat.tell_waiting).
+        left: dict[tuple, list] = {}
+        for ident, kind, body in self.db.read("SELECT chat, kind, body FROM page_messages WHERE kind IN ('work', 'waiting') "
+                                              "ORDER BY seq DESC"):
+            left.setdefault((ident, kind), []).append(json.loads(body))
+        for chat in self._all_chats():
+            if work := left.get((chat.id, "work")):
+                (chat.work,) = work
+            if waited := left.get((chat.id, "waiting")):
+                chat.tell_waiting(waited)
         for chat in self._chats.values():
             if ident := channels.agent_of(chat.conversation):
                 chat.tell_launch()
                 if chat.cut_off():
                     self.agent_runs[ident] = "failed"
         self.media.prune()
+        # No turn is under way as the app starts: what the last one left there tells nothing (guards.doing).
+        remove([self.desktop / CHAT_DOING_FILE])
         # The one thing brought when the person asks for a find (the pet's card, the + menu).
         self.chooser = recommend.Chooser(self)
         self.teller = recommend.Teller(self)
@@ -295,7 +350,9 @@ class Workspace(ChatFinds):
         return [self._main, *self._chats.values()]
 
     def _messages(self):
-        return (m for chat in self._all_chats() for m in chat.history)
+        yield from (m for chat in self._all_chats() for m in chat.history)
+        # The files of a message that waits are read, and kept, before it is in its chat.
+        yield from ({"attachments": one.records} for one in self._waiting if one.records)
 
     def room(self, ident) -> PageChat:
         """The chat an id names: "main" or nothing for the main chat."""
@@ -354,24 +411,26 @@ class Workspace(ChatFinds):
             updates.refresh_soon(self.home)
             avatar = values.get("PERSONA_AVATAR", "").strip()
             own_picture = sw.own_avatar(self.home)
-            if avatar == sw.OWN_AVATAR and not own_picture:
+            pack = characters.get(self.home, avatar) if avatar else None
+            if not (own_picture if avatar == sw.OWN_AVATAR else pack):
                 avatar = ""
-            if avatar != sw.OWN_AVATAR and not sw.portrait(avatar):
-                avatar = origin[0] if origin and sw.portrait(origin[0]) else ""
-            return {"version": __version__, "update": updates.notice(self.home),
+            lang = langs.normalize(values.get("AGENT_LANG"))
+            return {"version": __version__, "update": updates.sign(self.home, lang),
                     # The update the run before began, as this start found it: the chat says it in one line.
                     "updated": updates.outcome(self.home),
-                    "configured": bool(values.get("LLM_API_KEY")),
-                    # "" while nothing is chosen (no key, no address): no service is named for it.
-                    "provider": known.key if known else ("other" if values.get("LLM_BASE_URL")
-                                                          else "deepseek" if values.get("LLM_API_KEY")
-                                                          else ""),
+                    "configured": settingsfile.connected(values),
+                    # Where settings.json does not read: the chat says it over its box.
+                    "broken": settingsfile.broken(self.home),
+                    # "" while nothing is chosen (no address): no service is named for it.
+                    "provider": known.key if known else ("other" if values.get("LLM_BASE_URL") else ""),
                     "model": values.get("LLM_MODEL", ""), "baseUrl": values.get("LLM_BASE_URL", ""),
-                    "name": self._name(values), "lang": langs.normalize(values.get("AGENT_LANG")),
+                    "name": self._name(values), "lang": lang,
+                    # The language of the screens now, for a page that opened in another (app.js).
+                    "ui": i18n.lang(values),
                     # What the page calls the person at it, where a name is set.
                     "adminName": values.get("ADMIN_NAME", "").strip()[:64],
-                    "character": (sw.default_character(origin) if origin
-                                  else "custom" if (self.home / "persona.txt").is_file() else sw.CHARACTERS[0].key),
+                    # Mibo, else a text the model's form leaves as it is: a pack's or the person's own.
+                    "character": origin[0] if origin else "custom" if (self.home / "persona.txt").is_file() else sw.MIBO,
                     "avatar": avatar,
                     # Changes with the file, so the page fetches a replaced picture again.
                     "ownAvatar": self._own_avatar_version(own_picture)}
@@ -381,7 +440,7 @@ class Workspace(ChatFinds):
         name = values.get("PERSONA_NAME", "").strip()
         if name or (self.home / "persona.txt").is_file():
             return name
-        return sw.CHARACTERS[0].name_in(i18n.lang(values))
+        return sw.MIBO_NAME
 
     @staticmethod
     def _own_avatar_version(path: Path | None) -> str:
@@ -402,7 +461,7 @@ class Workspace(ChatFinds):
             settingsfile.write(self.home, values)
             if character != "custom":
                 # A persona.txt someone wrote is copied aside before a shipped one replaces it.
-                sw.back_up_persona(self.home)
+                characters.back_up_persona(self.home)
                 sw.write_persona(self.home, character, name=values["PERSONA_NAME"], lang=values["AGENT_LANG"],
                                  admin_name=old.get("ADMIN_NAME", ""),
                                  admin_relationship=old.get("ADMIN_RELATIONSHIP", ""))
@@ -410,6 +469,17 @@ class Workspace(ChatFinds):
             self.model_answered()
             self.figure_changed()
             return self.summary()
+
+    def leave_plan(self) -> bool:
+        """Signed out of ChatGPT: no request of the character or of its helpers goes there any more, then the session is
+        ended (chatgpt.sign_out). False where OpenAI did not confirm its end."""
+        with self.setup_lock:
+            values = self.config()
+            if chatgpt.serves(values.get("LLM_BASE_URL", "")):
+                settingsfile.write(self.home, dict.fromkeys(("LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL",
+                                                             *setupform.left(values)), ""))
+                self.character.reload()
+        return chatgpt.sign_out(self.home)
 
     def model_answered(self) -> None:
         """A probe of the saved model was answered: what its failed calls left is over."""
@@ -434,46 +504,31 @@ class Workspace(ChatFinds):
                 return {"text": path.read_text(encoding="utf-8").strip()}
             values = self.config()
             lang = langs.normalize(values.get("AGENT_LANG")) or "en"
-            text = sw.persona_text(sw.CHARACTERS[0].key, name=values.get("PERSONA_NAME") or sw.DEFAULT_NAMES[lang],
+            text = sw.persona_text(sw.MIBO, name=values.get("PERSONA_NAME") or sw.DEFAULT_NAMES[lang],
                                    lang=lang, admin_name=values.get("ADMIN_NAME", ""),
                                    admin_relationship=values.get("ADMIN_RELATIONSHIP", ""))
             return {"text": text.strip()}
 
-    def save_own_avatar(self, data: bytes) -> dict:
-        """Keep `data` as the character's picture on this page and show it."""
-        if len(data) > sw.MAX_OWN_AVATAR:
-            raise ValueError("avatar_too_large")
-        if not own_avatar_kind(data):
-            raise ValueError("avatar_type")
-        with self.setup_lock:
-            sw.write_own_avatar(self.home, data)
-            settingsfile.write(self.home, {"PERSONA_AVATAR": sw.OWN_AVATAR})
-            self.figure_changed()
-            return self.summary()
-
-    def remove_own_avatar(self) -> dict:
-        """Delete the picture; the character goes back to its portrait or initial."""
-        with self.setup_lock:
-            for kind in sw.OWN_AVATAR_TYPES:
-                path = self.home / f"avatar.{kind}"
-                if path.is_file() and not path.is_symlink():
-                    path.unlink(missing_ok=True)
-            if self.config().get("PERSONA_AVATAR", "").strip() == sw.OWN_AVATAR:
-                origin = self._origin()
-                settingsfile.write(self.home, {"PERSONA_AVATAR": sw.avatar_for(origin[0]) if origin else ""})
-                self.figure_changed()
-            return self.summary()
-
     # -- the chats
 
-    def history(self, after: int | None = None, chat: str = MAIN_CHAT, mark: str = "") -> dict:
+    def history(self, after: int | None = None, chat: str = MAIN_CHAT, mark: str = "", before: int | None = None,
+                most: int | None = None, reach: int | None = None, read: int | None = None) -> dict:
         """The chat as the page shows it (PageChat.view), with the step of a reply on its way; `mark`: the page's own of
-        the message it waits on, told to wait for its turn while it does. The whole chat comes with the messages on
-        their way to an answer (`_on_way`)."""
+        the message it waits on, told to wait for its turn while it does. The end of the chat comes with the messages on
+        their way to an answer (`_on_way`) and reaches back to those the chat holds, to a question that waits, and to the
+        first the character said since their own last one and since `read`, the newest they have read."""
         room = self.room(chat)
-        view = room.view(after)
-        if after is None and (sent := self._on_way(room)):
+        sent = self._on_way(room) if after is None and before is None else []
+        needed = [reach, *(one.get(name) for one in sent for name in ("seq", "retry")),
+                  *(m["seq"] for m in room.history if (m.get("ask") or {}).get("state") == "waiting")]
+        if read is not None:
+            needed.append(1 + max([read, *(m["seq"] for m in room.history if m.get("role") == "user")]))
+        view = room.view(after, before, most, min((seq for seq in needed if seq is not None), default=None))
+        if sent:
             view["sent"] = sent
+        # Found once the page was open: it reads the state again and says so (chatpoll.js).
+        if self.character.model_unreachable():
+            view["unreachable"] = True
         # While a reply is on its way: the step it is on (lookups.ChatLookups.doing).
         if self._chat_lock.locked():
             doing = read_json(self.runtime() / "desktop" / "chat-doing.json")
@@ -505,12 +560,28 @@ class Workspace(ChatFinds):
                     since = _seconds(doing.get("since"))
                     if since and since >= self._replying_at and now - since >= DOING_CLOCK_S:
                         view["doing"]["seconds"] = round(now - since)
-            if doing.get("conversation") == room.conversation and doing.get("browser"):
-                # The site the turn works in in the app's browser, for the waiting row's box (browsechip.js).
-                view["browsing"] = {"turn": str(doing.get("turn") or ""), "host": str(doing["browser"])[:200]}
-        if mark and any(one.mark == mark for one in self._waiting):
-            view["waiting"] = self._holder()
+        if mark and (theirs := next((one for one in self._waiting if one.mark == mark), None)):
+            view["waiting"] = {"reading": True} if theirs.reading else self._holder()
+        if self.schedule is not None and self.schedule.running and self.schedule.trial and self.schedule.room is room:
+            # A scheduled task's run they watch, shown as a reply on its way is (chatpoll.js).
+            view["trying"] = self._holder()
         return view
+
+    def draft(self, chat: str, box: str) -> dict:
+        """{"said": what is typed and not sent in a chat's `box`, and the messages that wait there behind a reply, each
+        `queued`}, as the page puts them back (static/welcome/chatdraft.js)."""
+        room = self.room(chat)
+        return {"said": [{**m, "quote": self._quoted(self._shared(room, m["reply_to"]))} for m in room.draft(box)]}
+
+    def keep_draft(self, chat: str, box: str, said: list) -> None:
+        if box == "window":
+            self.drafting = any(str(m.get("text") or "").strip() and not m.get("queued") for m in said)
+        self.room(chat).keep_draft(box, [{
+            "role": "user", "text": str(m.get("text") or ""), **crossing.marked(str(m.get("text") or ""), m.get("pasted")),
+            "reply_to": str(m.get("reply_to") or ""), "choices": [c for c in TURN_CHOICES if c in (m.get("choices") or [])],
+            "files": [str(name)[:200] for name in m.get("files") or []], "queued": bool(m.get("queued")),
+            # Of the pasted stretches those that count only once more is typed beside them (static/welcome/pasted.js).
+            "loose": [n for n in m.get("loose") or [] if isinstance(n, int)]} for m in said])
 
     def _on_way(self, room: PageChat) -> list[dict]:
         """The messages in `room` on their way to an answer, for a page opened meanwhile, each with its `mark`: the one
@@ -520,9 +591,10 @@ class Workspace(ChatFinds):
                 *({"mark": one.mark, **one.shown} for one in self._waiting if one.room is room)]
 
     def now(self) -> dict:
-        """What the character is doing now, with the chat it answers in, "" for none (a scheduled run)."""
-        replying, home = self._replying, self.character.now()
-        return {**home, "now": {**home["now"], "chat": replying[0].id if replying else ""}}
+        """What the character is doing now, with the chat it answers in: "" for none, or a scheduled run in the main one."""
+        replying, own = self._replying, self.character.now()
+        room = replying[0] if replying else self.schedule.room if self.schedule and self.schedule.running else self._main
+        return {**own, "now": {**own["now"], "chat": room.id if replying or room is not self._main else ""}}
 
     def _holder(self) -> dict:
         """The turn a waiting message waits for: {"chat": its chat, "name": the agent's or the chat's, "turn": what a
@@ -541,12 +613,13 @@ class Workspace(ChatFinds):
         """The chats' lock, held for one message in `room`. One of the person's (`theirs`) waits where a stop finds it,
         and goes ahead of an agent's assignment still queued. ValueError with why once it is stopped: nothing is held,
         and nothing kept of it but that on a "no" the chat already holds (`answering`)."""
+        line = None
         if theirs:
-            why = await self._in_line(room, mark, shown)
-            if why and answering is not None:
-                self._unanswered(self._take_answer(room, answering), why, room)
-            if why:
-                raise ValueError(why)
+            line = await self._in_line(room, mark, shown)
+            if line.why and answering is not None:
+                self._unanswered(self._take_answer(room, answering), line.why, room)
+            if line.why:
+                raise ValueError(line.why)
         else:
             await self._chat_lock.acquire()
             while self._waiting:
@@ -555,61 +628,68 @@ class Workspace(ChatFinds):
                 await self._chat_lock.acquire()
         self._mark = mark
         try:
-            yield
+            yield line
+        except Exception:
+            if line is not None:
+                line.gone()
+            raise
         finally:
             self._mark = ""
             self._chat_lock.release()
 
-    async def _in_line(self, room: PageChat, mark: str, shown: dict) -> str:
-        """Waits for the chats' lock: "" once it is held, else why the message was stopped."""
+    async def _in_line(self, room: PageChat, mark: str, shown: dict) -> InLine:
+        """Waits for the chats' lock, held once this returns unless the message was stopped (`why`)."""
         waiting = InLine(room, mark, shown, asyncio.ensure_future(self._chat_lock.acquire()))
         self._waiting.append(waiting)
-        sent = self._sent.get(mark)
+        sent, keeping = self._sent.get(mark), None
         try:
             # A free lock is had at once.
             await asyncio.sleep(0)
-            if sent is not None and not waiting.turn.done():
-                sent.in_line.set()
+            if not waiting.turn.done():
+                if sent is not None:
+                    sent.in_line.set()
+                if shown.get("text") is not None and shown["retry"] is None:
+                    keeping = asyncio.ensure_future(self._keep_waiting(waiting))
             await asyncio.wait({waiting.turn})
         except asyncio.CancelledError:
+            # The app closes: the next start shows it as not answered, to send again.
             waiting.stop("stopped")
+            if keeping is not None:
+                await asyncio.wait({keeping})
             raise
         finally:
             self._waiting.remove(waiting)
             if sent is not None:
                 sent.in_line.clear()
+            if keeping is not None:
+                keeping.cancel()
             # Stopped as the lock was already its own.
             if waiting.why and waiting.turn.done() and not waiting.turn.cancelled():
                 self._chat_lock.release()
-        return waiting.why
+        if waiting.why:
+            waiting.gone()
+            if waiting.records:
+                self.media.prune(stored_names({"attachments": waiting.records}))
+        return waiting
 
-    async def suggest(self, chat: str) -> dict:
+    async def _keep_waiting(self, waiting: InLine) -> None:
+        """A message that has to wait kept for the next start, should the app end first: its words at once, its files as soon
+        as they are read. What is wrong with one is told when its turn comes."""
+        waiting.keep()
+        if attached := waiting.shown["attachments"]:
+            with contextlib.suppress(ValueError):
+                waiting.records = self.media.keep(await asyncio.to_thread(self._read, waiting.room, attached))
+                waiting.keep()
+
+    def suggest(self, chat: str) -> dict:
         """{"text": the message the person would likely send next in chat `chat`} (feed/suggest.py), asked by the page once
-        a reply has come; "" while suggestions are off, a reply is on its way there or a question there waits on the
-        person, in an agent's own chat (the model writes its assignments), or when the guess gave none. A message sent
-        there, a second ask or the page's stop (stop_suggesting) cancels the call."""
+        a reply has come, which brought it; "" while a reply is on its way there or a question there waits on the
+        person."""
         room = self.room(chat)
-        if (not suggest.settings(self.runtime())["on"] or channels.agent_of(room.conversation)
-                or (self._replying is not None and self._replying[0] is room)
-                or any(asked is room for asked, _ in self._asked.values())):
-            return {"text": ""}
-        said = suggest.said(room.history)
-        if not said:
-            return {"text": ""}
-        self.stop_suggesting(room.id)
-        task = self._suggesting[room.id] = asyncio.create_task(self.character.suggest(said))
-        try:
-            await asyncio.wait({task})
-        finally:
-            task.cancel()
-            if self._suggesting.get(room.id) is task:
-                del self._suggesting[room.id]
-        return {"text": "" if task.cancelled() else task.result()}
-
-    def stop_suggesting(self, chat: str) -> None:
-        """Cancels the guess under way in chat `chat`, if one is."""
-        if (guessing := self._suggesting.get(str(chat or MAIN_CHAT))) is not None:
-            guessing.cancel()
+        text = self.character.next_message(room.conversation)
+        held = ((self._replying is not None and self._replying[0] is room)
+                or any(asked is room for asked, _ in self._asked.values()))
+        return {"text": "" if held else text}
 
     def reset_chat(self) -> None:
         given.kept(self.desktop).forget(self._main.conversation)
@@ -627,7 +707,8 @@ class Workspace(ChatFinds):
         return agent.memory_file.parent if agent is not None else self.runtime()
 
     def chats(self) -> dict:
-        """The main chat, the plain chats, the latest first, and the agents with their own chats (engine/agentchats.py)."""
+        """The main chat with the conversations held in it, the plain chats, the latest first, the agents with their own chats
+        (engine/agentchats.py) and the scheduled tasks (panels/schedule.py)."""
         main = self._main
         agents = self.list_agents()
         own = {agent["chat"] for agent in agents}
@@ -638,7 +719,20 @@ class Workspace(ChatFinds):
                          "last": main.history[-1]["seq"] if main.history else 0,
                          **({"asking": True} if MAIN_CHAT in asking else {})},
                 "chats": [{**chat.listed(), **({"asking": True} if chat.id in asking else {})} for chat in listed],
-                "agents": agents}
+                "talks": talks(main.history),
+                "agents": agents,
+                "tasks": self.schedule.listed(life.clock()) if self.schedule else [],
+                "settings": self.changed.count}
+
+    def settings_undone(self, ident: str) -> None:
+        """The row `ident` under a reply (Changed.attach) says from now on that its change was undone."""
+        for chat in self._all_chats():
+            for message in chat.history:
+                for row in message.get("settings") or ():
+                    if row["id"] == ident:
+                        row["undone"] = True
+                        self._save_chat(chat)
+        self.changed.seen_again()
 
     def _asking_chats(self) -> set[str]:
         """The chats where a question waits for the person's answer."""
@@ -737,17 +831,61 @@ class Workspace(ChatFinds):
         """The own chat of the agent `ident` (engine/agentchats.py), made the first time it is opened."""
         return self._agent_room(ident).listed()
 
+    async def new_agent(self) -> dict:
+        """The chat a new agent is begun in. The agent itself is there with its first message (`_begun`), so nothing of a
+        chat left without one is shown, and that one is given again."""
+        kept = {helper["id"] for helper in kepthelpers.load(self.helpers_folder())["kept"]}
+        if len(kept) >= kepthelpers.MOST:
+            raise ValueError("agent_too_many")
+        blank = next((c for c in self._chats.values() if (ident := channels.agent_of(c.conversation)) and ident not in kept
+                      and not c.history and not any(one.room is c for one in self._waiting)), None)
+        return (blank or self._agent_chat_made(secrets.token_hex(8))).listed()
+
     def _agent_room(self, ident: str) -> PageChat:
         if not kepthelpers.by_id(self.helpers_folder(), ident):
             raise ValueError("agent_gone")
-        chat = next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident), None)
-        if chat is None:
-            chat = PageChat(self.db, secrets.token_hex(8))
-            chat.conversation = channels.AGENT_CHAT + ident
-            chat.at = now_iso()
-            self._chats[chat.id] = chat
-            self._save_chat(chat)
+        return next((c for c in self._chats.values() if channels.agent_of(c.conversation) == ident),
+                    None) or self._agent_chat_made(ident)
+
+    def _agent_chat_made(self, ident: str) -> PageChat:
+        chat = PageChat(self.db, secrets.token_hex(8))
+        chat.conversation = channels.AGENT_CHAT + ident
+        chat.at = now_iso()
+        self._chats[chat.id] = chat
+        self._save_chat(chat)
         return chat
+
+    def _begun(self, room: PageChat, said: dict) -> dict | None:
+        """The agent whose chat `room` is as the reply to `said` finds it: begun now by what they typed, where the message is
+        its chat's first or it has no instructions yet; None in any other chat, and in that of an agent since deleted."""
+        folder, ident = self.helpers_folder(), channels.agent_of(room.conversation)
+        agent = kepthelpers.by_id(folder, ident) if ident else None
+        if (agent or {}).get("task") or not ident or (agent is None and len(room.history) > 1):
+            return agent
+        agent = kepthelpers.begin(folder, ident, crossing.by_hand(said), i18n.t("agents.new", i18n.lang(self.config())), time.time())
+        self.chat_changed()
+        return agent
+
+    def _agent_told(self, room: PageChat, agent: dict, said: dict, items: list) -> bool:
+        """What the reply to `said` made of the agent of `room`, `agent` as the reply found it; whether its instructions
+        are others now. The model's words for them stand only where nothing but what they typed can have written them
+        (agentchats.heard); else what they typed is added as it is."""
+        told, name, task, kind = next((item["agent"] for item in items if item.get("agent")), None), "", "", ""
+        if told and told["theirs"] and not said.get(crossing.PASTED):
+            name, task, kind = told["name"], told["task"], told["kind"]
+        elif told and not agent.get("new") and (typed := crossing.by_hand(said).strip()):
+            task = f"{agent['task']}\n{typed}"
+        return kepthelpers.told(self.helpers_folder(), agent, name, task, str(said["seq"]), kind)
+
+    def undo_told(self, chat: str, seq: int) -> None:
+        """The instructions of the agent of `chat` as they were before the reply `seq` changed them."""
+        room = self.room(chat)
+        reply = next((m for m in room.history if m["seq"] == seq and m.get("retold")), None)
+        if reply is None:
+            raise ValueError("agent_changed")
+        kepthelpers.undo(self.helpers_folder(), channels.agent_of(room.conversation), reply["retold"])
+        reply["retold"] = ""
+        self._save_chat(room)
 
     async def rename_chat(self, payload: dict) -> dict:
         title = " ".join(str(payload.get("title") or "").split())
@@ -759,6 +897,12 @@ class Workspace(ChatFinds):
         chat.title = title
         self._save_chat(chat)
         return {"ok": True}
+
+    async def search_chats(self, words: str) -> dict:
+        """The messages and the chats' names that hold every one of `words`, the newest first (pagechat.messages_with); no
+        “Temporary chat” is searched."""
+        rooms = [(chat.id, chat.title, chat.at, chat.history) for chat in self._all_chats() if not chat.private]
+        return await asyncio.to_thread(messages_with, rooms, words[:SEARCH_WORDS])
 
     async def delete_chat(self, payload: dict) -> dict:
         """The chat and all that was kept of it; a message or an agent's assignment there still waiting for its turn goes
@@ -782,6 +926,7 @@ class Workspace(ChatFinds):
                 await self.character.forget_chat(chat.conversation, [c.conversation for c in self._all_chats()])
             # And the developers' record of its turns' tool calls.
             await asyncio.to_thread(tooltrace.forget, self.runtime(), [chat.conversation])
+            await asyncio.to_thread(winfit.forget, chat.conversation)
             if chat.private:
                 await asyncio.to_thread(self.forget_private)
                 return {"ok": True}
@@ -811,6 +956,82 @@ class Workspace(ChatFinds):
         # Named after the files, so a chat opened meanwhile keeps its own.
         held = [channels.file_name(chat.conversation) for chat in self._all_chats() if chat.private]
         files.destroy([path for path in left if not any(name in os.path.basename(path) for name in held)])
+
+    def cut_short(self, conversation: str, turn: str) -> None:
+        """The files the reply changed which the app stopped in the middle of, in its chat with their undo."""
+        room = self.room_of(conversation)
+        if room is not None and not any(step.get("tool") == "changes" and step.get("what") == turn
+                                        for message in room.history for step in message.get("trace") or ()):
+            self._append([{"role": "assistant", "text": "", "stopped": True, "trace": [{"tool": "changes", "what": turn}]}], room)
+            self._save_chat(room)
+
+    def keep_work(self, conversation: str, work: dict) -> None:
+        """What the turn under way in `conversation` did so far (dm._work_so_far), kept with its chat until its reply is
+        there: the message it answers, and what the page shows of it, without the texts only the code view draws."""
+        room = self.room_of(conversation)
+        if room is None or (work["told"] and self._replying is None):
+            # Deleted meanwhile, or over already.
+            return
+        item = {**work["item"], "trace": [{key: value for key, value in step.items() if key not in CODE_OUTPUT}
+                                          for step in work["item"]["trace"]]}
+        with contextlib.suppress(sqlite3.Error):
+            room.keep_work({"turn": work["turn"], "step": work["step"], "told": work["told"], "entry": self._text_entry(item),
+                            "said": self._replying[1]["seq"] if work["told"] else None})
+
+    def _tell_work(self, room: PageChat, said: dict | None, code: str, asking: bool = False) -> bool:
+        """What a turn in `room` did that came to no reply, told where the reply to `said` would stand, with why (`code`): the
+        person sees it and can undo it, and the character is told, so it is not done again. `asking`: the act under way
+        waited for their answer. Of a scheduled run only what it changed is told here, as its Board says the rest.
+        Whether anything was."""
+        work = room.work
+        if work is None or work["said"] != (said and said["seq"]):
+            return False
+        entry, step, told = work["entry"], work["step"], work["told"]
+        done = bool(entry.get("trace") or entry.get("activity")) or (step is not None and not asking)
+        if step:
+            # A change it was in the middle of telling (panels/shell.py tidy).
+            self.cut_turns.add(work["turn"])
+        if done and told:
+            self.character.cut_off(room.conversation, told, timed_out=code == "timeout", unanswered=asking)
+            if step and step["tool"] in DOING_LONG:
+                entry.setdefault("trace", []).append({**step, "status": "unanswered" if asking else "no_answer"})
+            # What it changed, with its Undo: under a later reply it would be taken for that one's.
+            self.changed.attach([entry])
+            if self.schedule is not None:
+                self.schedule.attach([entry])
+            room.append([{**entry, "why": {"code": code, **said.pop("why", {})}}])
+            said.pop("failed", None)
+        with self.db.write():
+            if told is None and any(one["tool"] == "changes" for one in entry.get("trace") or ()):
+                self.cut_short(room.conversation, work["turn"])
+            room.keep_work(None)
+            self._save_chat(room)
+        return done
+
+    def tell_cut_off(self) -> None:
+        """The turns the app closed on that had done something, told once the character is there (Character.built)."""
+        for room in self._all_chats():
+            if room.work is None:
+                continue
+            said = next((m for m in room.history if m["seq"] == room.work["said"] and m.get("failed") == "interrupted"), None)
+            with contextlib.suppress(sqlite3.Error):
+                if said is None and room.work["told"]:
+                    # Its reply was kept after all.
+                    room.keep_work(None)
+                else:
+                    self._tell_work(room, said, "interrupted", room.asking)
+
+    def settle_run(self, room: PageChat, task: str, due: float) -> None:
+        """The run in `room` of the scheduled task `task` that was due at `due` is over: what it changed can be undone under
+        what it said, though it did not finish or its task is gone."""
+        if room.work is None:
+            return
+        said = [m for m in room.history if (m.get("task") or {}).get("id") == task and m["task"]["due"] == int(due)]
+        changed = [step for step in room.work["entry"].get("trace") or () if step["tool"] == "changes"]
+        if changed and said and not any(step in changed for m in said for step in m.get("trace") or ()):
+            said[-1].setdefault("trace", []).extend(changed)
+        with contextlib.suppress(sqlite3.Error):
+            self._tell_work(room, None, "")
 
     def _entry(self, item: dict) -> dict | None:
         """A reply item as a chat message: text, or a picture stored for the page
@@ -851,8 +1072,10 @@ class Workspace(ChatFinds):
                 **({"sources": sources} if sources else {}), **({"trace": trace} if trace else {}),
                 **({"activity": activity} if activity else {}),
                 **({"thinking": thinking} if thinking else {}), **({"memory": {"used": used}} if used else {}),
-                # Stopped part way through its words (engine/dm.py).
-                **({"stopped": True} if item.get("stopped") else {})}
+                # Stopped part way through its words, cut off at its length limit, or not finished, with why
+                # (engine/dm.py).
+                **({"stopped": True} if item.get("stopped") else {}), **({"short": True} if item.get("short") else {}),
+                **({"why": _why(item["failure"])} if item.get("failure") else {})}
 
     def chat_entries(self, items: list) -> list[dict]:
         return [entry for entry in map(self._entry, items) if entry]
@@ -872,6 +1095,9 @@ class Workspace(ChatFinds):
 
     def busy(self, doing: str) -> None:
         """The window app replaces this: a reply is on its way ("thinking"), or "" when it is in (window.py pet_busy)."""
+
+    def page_drawn(self) -> None:
+        """The window app replaces this: a page has drawn the chat it opens on (window.py page_drawn)."""
 
     def take_said(self, conversation: str, items: list) -> None:
         """What the character said on its own (the follow-up of a plan) joins the chat it is for."""
@@ -913,10 +1139,18 @@ class Workspace(ChatFinds):
             return {"stopped": bool(waiting)}
         return await self._stop_reply(why)
 
+    async def stop_turn(self, conversation: str) -> None:
+        """The turn under way in `conversation`, a reply or a scheduled run, stopped as by its chat's Stop."""
+        turn = self._holder()
+        held = self._replying[0] if self._replying is not None else self.schedule.room if self.schedule is not None else None
+        if turn and held is not None and held.conversation == conversation:
+            await self.stop_chat(turn["chat"], turn=turn["turn"])
+
     async def _stop_run(self, ident: str) -> dict:
         """The scheduled run `ident` under way is stopped as a reply is, once it has reached its model call."""
         while self.schedule.running == ident:
-            if self.character.stop(self._main.conversation):
+            if self.character.stop(self.schedule.room.conversation):
+                self.schedule.stopped = True
                 return {"stopped": True}
             await asyncio.sleep(0.05)
         return {"stopped": False}
@@ -1054,29 +1288,32 @@ class Workspace(ChatFinds):
     async def chat(self, text: str, after: int | None = None, retry: int | None = None,
                    chat: str = MAIN_CHAT, reply_to: str = "", attachments: list | None = None,
                    choices: list | None = None, answering: int | None = None,
-                   approved_agent: dict | None = None, mark: str = "") -> dict:
-        """Send `text` in one chat; returns the reply and every message since `after`. `retry` resends an unanswered
-        message; with `answering`, that "no" message's own words are answered and `text` is unread. ValueError
-        "key_required" with no key, "generic" when empty, "invalid_message" past 8000 characters, "stopped" when it
-        was stopped before its turn came (`mark`, stop_chat)."""
+                   approved_agent: dict | None = None, mark: str = "", pasted: list | None = None,
+                   own: bool = False) -> dict:
+        """Send `text` in one chat; returns the reply and every message since `after`. `pasted`: the stretches of it
+        the page saw pasted (crossing.PASTED).
+        `own`: sent from the app's own page, where alone an agent is begun or told how to work (`_begun`).
+        `retry` resends an unanswered message; with `answering`, that "no"
+        message's own words are answered and `text` is unread. ValueError "key_required" with no model, "generic" when
+        empty, "invalid_message" past 8000 characters, "stopped" when it was stopped before its turn came (`mark`,
+        stop_chat)."""
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
-        if not self.config().get("LLM_API_KEY"):
+        if not settingsfile.connected(self.config()):
             raise ValueError("key_required")
         if not text.strip() and not attachments and retry is None and answering is None:
             raise ValueError("generic")
         if len(text) > 8000:
             raise ValueError("invalid_message")
-        taken = read_attachments(attachments or [])
-        # A suggestion still being guessed there is for the chat before this message.
-        self.stop_suggesting(chat)
         room = self.room(chat)
         shown = {"seq": answering} if answering is not None else {
-            "text": text, "attachments": attachments or [], "choices": picked, "retry": retry,
+            "text": text, **crossing.marked(text, pasted), "attachments": attachments or [], "choices": picked,
+            "retry": retry,
             "quote": self._quoted(self._shared(room, reply_to))}
-        async with self._turn(room, approved_agent is None, mark, answering, shown):
+        async with self._turn(room, approved_agent is None, mark, answering, shown) as line:
             began = time.monotonic()
-            asked_at = time.time()
             room = self.room(chat)
+            read = line.records if line is not None else None
+            taken = await self._attached(room, mark, shown, attachments) if attachments and read is None else []
             if approved_agent is not None:
                 ident = channels.agent_of(room.conversation)
                 # Its name, instructions and access as approved; a use of it by name since changes none of them.
@@ -1087,24 +1324,27 @@ class Workspace(ChatFinds):
             elif not self.agent_pending(ident := channels.agent_of(room.conversation)):
                 # The chat goes on from what became of its last assignment.
                 self.agent_runs.pop(ident, None)
-            again, picked = self._take_retried(room, retry, picked)
+            again, picked, marks = self._take_retried(room, retry, picked)
+            if approved_agent is not None:
+                marks["assigned"] = True
             answer = None if answering is None else self._take_answer(room, answering)
             if answer is not None:
                 text = answer["text"]
             # Stored and recorded with no wait between, so no save in between finds them unshown.
-            records = self.media.keep(taken) if taken else again
+            records = self.media.keep(taken) if taken else read or again
             if not text.strip() and not records:
                 raise ValueError("generic")
-            if room is not self._main and not room.title:
-                room.title = (" ".join(text.split())
-                              or next((r["file"] for r in records if r["kind"] == "file"), ""))[:TITLE_FIRST]
+            room.titled(text, records)
             if answer is None:
-                said, quotes = self._record_asked(room, text, records, picked, reply_to)
+                said, quotes = self._record_asked(room, text, records, picked, reply_to,
+                                                  {**marks, **crossing.marked(text, pasted)}, line)
             else:
                 said, quotes = answer, _quotes(room)
             if approved_agent is not None:
                 room.launch("")
-            items = await self._reply(room, said, quotes, text, records, picked, again=retry is not None)
+            agent = self._begun(room, said) if own and not marks.get("assigned") else None
+            items = await self._reply(room, said, quotes, text, records, picked, again=retry is not None,
+                                      assigned=bool(marks.get("assigned")))
             said.pop("pending", None)
             if any(item.get("type") == "cut" for item in items):
                 # Longer than the model reads at once: the character took its head and tail (dm._cut_message).
@@ -1116,14 +1356,22 @@ class Workspace(ChatFinds):
                 # Stopped from the page: nothing came, and the message waits to be sent again.
                 self._unanswered(said, stopped, room)
                 return {"reply": "", "stopped": True, **room.view(said["seq"] - 1 if after is None else after)}
-            self._refuse_unanswered(room, said, items, shown, asked_at)
+            self._refuse_unanswered(room, said, items, shown)
             entries = self._reply_entries(items, began)
+            if agent and self._agent_told(room, agent, said, items):
+                next(e for e in reversed(entries) if e["role"] == "assistant")["retold"] = str(said["seq"])
             room.append(entries)
             scrub = next((i["scrub"] for i in items if isinstance(i.get("scrub"), dict)), None)
             # A forget's message, the question it asked and the reply stay as they are; a turn not to keep goes whole.
             turn = room.history[next(i for i, m in enumerate(room.history) if m is said):]
-            dropped = self._scrub_chats(scrub, room, set() if scrub.get("unsaid") else set(map(id, turn))) if scrub else 0
-            self._save_chat(room)
+            dropped = 0
+            with self.db.write():
+                # The reply takes the place of what was kept of it meanwhile, before anything is forgotten.
+                self._save_chat(room)
+                room.keep_work(None)
+            if scrub:
+                dropped = self._scrub_chats(scrub, room, set() if scrub.get("unsaid") else set(map(id, turn)))
+                self._save_chat(room)
             if not room.private:
                 # A “Temporary chat” tells the recommender nothing.
                 await self._chat_finds(items, entries, said.get("quote"))
@@ -1134,15 +1382,38 @@ class Workspace(ChatFinds):
                 return {**done, "forgotLines": dropped, **room.view()}
             return {**done, **room.view(said["seq"] - 1 if after is None else after)}
 
+    def _read(self, room: PageChat, raw: list) -> list:
+        """What came with a message checked and read, its files laid in the chat's scratch folder."""
+        files = any(isinstance(item, dict) and item.get("kind") == "file" for item in raw)
+        folder = scratch.made(self.home, room.conversation) if files else ""
+        if files and not folder:
+            raise ValueError("generic")
+        return read_attachments(raw, Path(folder) if folder else None)
+
+    async def _attached(self, room: PageChat, mark: str, shown: dict, raw: list) -> list:
+        """`_read` off the page's thread, as a long document takes its time, where a stop still finds the message
+        (`stop_chat`)."""
+        reading = InLine(room, mark, shown, asyncio.ensure_future(asyncio.to_thread(self._read, room, raw)), reading=True)
+        self._waiting.append(reading)
+        try:
+            await asyncio.wait({reading.turn})
+        finally:
+            self._waiting.remove(reading)
+        if reading.why:
+            raise ValueError(reading.why)
+        return reading.turn.result()
+
     @staticmethod
-    def _take_retried(room: PageChat, retry: int | None, picked: list) -> tuple[list, list]:
-        """The unanswered message `retry` names leaves the chat: its attachments, and its choices unless the
-        message sent again chose its own."""
+    def _take_retried(room: PageChat, retry: int | None, picked: list) -> tuple[list, list, dict]:
+        """The unanswered message `retry` names leaves the chat: its attachments, its choices unless the message sent
+        again chose its own, and its marks: what was pasted into it, and that the model wrote it, an agent's assignment."""
         if retry is None:
-            return [], picked
+            return [], picked, {}
         failed = next((m for m in room.history if m.get("seq") == retry and m.get("failed")), {})
         room.history = [m for m in room.history if m is not failed]
-        return failed.get("attachments") or [], picked or failed.get("choices") or []
+        return (failed.get("attachments") or [], picked or failed.get("choices") or [],
+                {**crossing.marked(str(failed.get("text") or ""), failed.get(crossing.PASTED)),
+                 **({"assigned": True} if failed.get("assigned") else {})})
 
     @staticmethod
     def _take_answer(room: PageChat, seq: int) -> dict:
@@ -1153,6 +1424,7 @@ class Workspace(ChatFinds):
         if said is None:
             raise ValueError("generic")
         said.pop("failed", None)
+        said.pop("why", None)
         said["pending"] = True
         return said
 
@@ -1162,13 +1434,13 @@ class Workspace(ChatFinds):
         """A question a step of the reply under way waits on joins that reply's chat as the character's message,
         after the request and before the reply; a picture the fold shows is stored as the chat's pictures are. Only
         into the chat of the reply under way, and only when its conversation is the asking step's; a scheduled run's
-        question joins the main chat."""
+        question joins the chat it runs in."""
         if self._replying is not None and self._replying[0].conversation == conversation:
             room = self._replying[0]
-        elif self.schedule is not None and self.schedule.running and conversation == self._main.conversation:
+        elif self.schedule is not None and self.schedule.running and conversation == self.schedule.room.conversation:
             # A scheduled run is no reply to a message (panels/schedule.py `_turn`), and what it asks is asked in
-            # the main chat it runs in: unseen there, the step would wait on a question nobody can answer.
-            room = self._main
+            # the chat it runs in: unseen there, the step would wait on a question nobody can answer.
+            room = self.schedule.room
         else:
             return
         detail = entry["ask"]["detail"]
@@ -1181,11 +1453,32 @@ class Workspace(ChatFinds):
         with contextlib.suppress(sqlite3.Error):
             self._save_chat(room)
 
-    def answer_said(self, ident: str, state: str, line: str = "", pending: bool = False) -> int | None:
+    def replying(self, conversation: str) -> bool:
+        """Whether the reply in `conversation` is still on its way: its turn may be over a moment before it is kept."""
+        return self._replying is not None and self._replying[0].conversation == conversation
+
+    def in_line(self) -> bool:
+        """Whether a message of the person's waits for the turn under way to end."""
+        return bool(self._waiting)
+
+    def said_meanwhile(self, conversation: str, entry: dict) -> int | None:
+        """A message that joins the chat of the reply under way before that reply is there: what the person typed on the pill
+        while the character works in a program, and its line back (desk/panel.py). Its number, None where no reply is on its
+        way in `conversation`."""
+        if self._replying is None or self._replying[0].conversation != conversation:
+            return None
+        room = self._replying[0]
+        (said,) = room.append([{**entry, "meanwhile": True}])
+        with contextlib.suppress(sqlite3.Error):
+            self._save_chat(room)
+        return said["seq"]
+
+    def answer_said(self, ident: str, state: str, line: str = "", pending: bool = False,
+                    pasted: list | None = None) -> int | None:
         """How question `ident` was decided ("yes", "no", "unanswered", or "left": a browser act the next message
         beside the page may still answer), kept on it with the time; the person's words, when there are any, after
         it as their message, marked `pending` (a typed no) until they are answered as a message (chat
-        `answering`). The number of that message, or None. A question decided already is not decided again."""
+        `answering`), with what they `pasted` of them. The number of that message, or None. A question decided already is not decided again."""
         held = self._asked.get(ident)
         if held is None or held[1]["ask"]["state"] not in ("waiting", "left"):
             return None
@@ -1195,7 +1488,7 @@ class Workspace(ChatFinds):
             del self._asked[ident]
         seq = None
         if line.strip():
-            (said,) = room.append([{"role": "user", "text": line, "answers": ident,
+            (said,) = room.append([{"role": "user", "text": line, "answers": ident, **crossing.marked(line, pasted),
                                     **({"pending": True} if pending else {})}])
             seq = said["seq"]
         with contextlib.suppress(sqlite3.Error):
@@ -1203,13 +1496,14 @@ class Workspace(ChatFinds):
         return seq
 
     def _record_asked(self, room: PageChat, text: str, records: list[dict], picked: list,
-                      reply_to: str) -> tuple[dict, list[dict]]:
-        """The person's message recorded in `room` and kept marked as pending, so a page process that ends
+                      reply_to: str, marks: dict, line: InLine | None = None) -> tuple[dict, list[dict]]:
+        """The person's message recorded in `room` with its `marks` (crossing.PASTED) and kept marked as
+        pending, so a page process that ends
         mid-reply leaves it to send again; the quotes it carries to the character."""
         # The character's own record of the chat holds only what was said in turns: what it
         # shared since the person last spoke reaches it as quotes in this message.
         quotes = _quotes(room)
-        asked = {"role": "user", "text": text, **({"attachments": records} if records else {}),
+        asked = {"role": "user", "text": text, **marks, **({"attachments": records} if records else {}),
                  **({"choices": picked} if picked else {})}
         # The thing answered is quoted last, nearest the words about it, and shown in the message: what they reply
         # to, an aside no longer.
@@ -1221,8 +1515,10 @@ class Workspace(ChatFinds):
         # Recorded first, so what the character says on its own during the reply comes after it.
         (said,) = room.append([asked])
         said["pending"] = True
-        with contextlib.suppress(sqlite3.Error):
+        with contextlib.suppress(sqlite3.Error), self.db.write():
             room.save()
+            if line is not None:
+                line.gone()
         return said, quotes
 
     @staticmethod
@@ -1246,18 +1542,20 @@ class Workspace(ChatFinds):
         return turns.budget_s(timeout, acting.guardrails(self)["set"]) + REPLY_MARGIN_S
 
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
-                     picked: list, again: bool = False) -> list:
+                     picked: list, again: bool = False, assigned: bool = False) -> list:
         """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered.
-        `again`: the words are an unanswered message sent again, which the character holds once (dm._answer)."""
+        `again`: the words are an unanswered message sent again, which the character holds once (dm._answer);
+        `assigned`: an agent's assignment, which the model wrote."""
         self._replying = (room, said, asyncio.Event())
         self._replying_at = time.time()
         try:
             # Its own line, apart from what follows it.
-            words = ([{"type": "text", "text": f"{text}\n" if records else text, **({"again": True} if again else {})}]
-                     if text.strip() else [])
+            words = ([{"type": "text", "text": f"{text}\n" if records else text, **({"again": True} if again else {}),
+                       **({"assigned": True} if assigned else {})}] if text.strip() else [])
             # Within the turn's limit and a margin, the time it waits on the person aside, as the turn counts it.
             return await turns.within(self.character.reply(
-                room.conversation, [*quotes, *words, *self.media.parts(records)], choices=picked),
+                room.conversation, [*quotes, *words, *self.media.parts(
+                    records, scratch.folder(self.home, room.conversation))], choices=picked),
                 lambda: self.turn_s() + self.character.away(room.conversation))
         except BaseException as error:
             self._unanswered(said, chat_failure(error), room)
@@ -1269,29 +1567,30 @@ class Workspace(ChatFinds):
             # run, before its own first step is written): it is given no clock there.
             self._replying_at = time.time()
 
-    def _refuse_unanswered(self, room: PageChat, said: dict, items: list, shown: list, asked_at: float) -> None:
+    def _refuse_unanswered(self, room: PageChat, said: dict, items: list, shown: list) -> None:
         """A reply the model failed, or one with no words, leaves the message unanswered to send again, and is
         reported: here the admin checks the setup, so it is not chatted about."""
-        if any(item.get("fault") for item in items):
-            self._unanswered(said, "app_failed", room)
+        failure = next((item["failure"] for item in items if item.get("reason") == "excuse"), None)
+        if failure is None and shown:
+            return
+        # With no failure the character had no words for it.
+        failure = failure or {"kind": "empty", "said": "", "until": 0}
+        why = _why(failure)
+        code = why.pop("code")
+        if why:
+            said["why"] = why
+        self._unanswered(said, code, room)
+        if code == "app_failed":
             raise AppFault("the turn failed in the app")
-        if any(item.get("reason") == "excuse" for item in items):
-            # An account out of balance is named, with its console, and a window too small for the chat's
-            # setup with its sentence (abilities.note_problem).
-            problem = abilities.problem_since(self.runtime(), asked_at)
-            if problem in PROBLEM_CODES:
-                self._unanswered(said, PROBLEM_CODES[problem], room)
-                raise ValueError(PROBLEM_CODES[problem])
-            self._unanswered(said, "chat_failed", room)
-            raise Unanswered("the model did not answer")
-        if not shown:
-            # The character had no words for it: shown as not sent, to send again.
-            self._unanswered(said, "generic", room)
-            raise ValueError("generic")
+        if failure["kind"] in PROBLEMS or failure["kind"] == "window_small":
+            # Something of the set-up or the message to change, where any other failure is the service's.
+            raise ValueError(code)
+        raise Unanswered(code)
 
     def _reply_entries(self, items: list, began: float) -> list[dict]:
         """The reply as chat messages."""
         entries = self.chat_entries(items)
+        self.changed.attach(entries)
         if self.schedule is not None:
             # What the reply did to scheduled tasks, under it (panels/schedule.py).
             self.schedule.attach(entries)
@@ -1306,7 +1605,7 @@ class Workspace(ChatFinds):
         transaction leaving no older copy; messages in `keep` stay. Returns how many messages changed."""
         lines = {" ".join(part.split()) for x in scrub.get("lines") or [] for part in [str(x), *str(x).split("\n")]}
         lines.discard("")
-        said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [])
+        said = person.forget_hit(scrub.get("words") or [], scrub.get("texts") or [], scrub.get("beside") or [])
         mark = scrub.get("mark")
         # The kept items that went (`ids`, their words as kept and shown in `items`), or all of them (`all`): every row
         # that lists one goes, whether or not the chats' lines went too.
@@ -1338,6 +1637,11 @@ class Workspace(ChatFinds):
                     changed += 1
                     left = [row for row in used if not went(row)]
                     m = {**{k: v for k, v in m.items() if k != "memory"}, **({"memory": {"used": left}} if left else {})}
+                changed_there = m.get("settings") or []
+                if any(hit(row["about"]) for row in changed_there):
+                    changed += 1
+                    left = [row for row in changed_there if not hit(row["about"])]
+                    m = {**{k: v for k, v in m.items() if k != "settings"}, **({"settings": left} if left else {})}
                 saved = m.get("saved") or []
                 if any(map(went, saved)):
                     changed += 1
@@ -1350,25 +1654,37 @@ class Workspace(ChatFinds):
                     continue
                 changed += 1
                 if mark:
-                    rows.append({**m, "text": person.scrub(text, hit, mark)})
+                    text = person.scrub(text, hit, mark)
+                    # Where the pasted stretches now end is not told: the whole of it counts as pasted.
+                    rows.append({**m, "text": text, **({crossing.PASTED: [[0, len(text)]]} if m.get(crossing.PASTED) else {})})
             if len(rows) != len(chat.history) or any(a is not b for a, b in zip(rows, chat.history)):
                 chat.history = rows
                 touched.append(chat)
-        if touched:
+        # What is typed and not sent yet goes whole where it holds the words.
+        drafts = [(chat, box, left) for chat in self._all_chats() for box in DRAFTS if (kept := chat.draft(box))
+                  and (left := [m for m in kept if not said(m["text"])]) != kept]
+        if touched or drafts:
             with self.db.write():
                 for chat in touched:
                     self._save_chat(chat)
+                for chat, box, left in drafts:
+                    chat.keep_draft(box, left)
             self.db.scrubbed()
         if mark:
-            # The reasoning in the developers' record loses the words too.
+            # The reasoning in the developers' record loses the words too, and what the scheduled tasks keep of them.
             tooltrace.scrub(self.runtime(), said, mark)
+            if self.schedule is not None:
+                self.schedule.forget(lambda text: person.scrub(text, said, mark))
         return changed
 
     def _unanswered(self, said: dict, code: str, room: PageChat) -> None:
-        """Kept, marked, so the person can see which message went unanswered and send it again."""
+        """Kept, marked, so the person can see which message went unanswered and send it again; not one that something was
+        done for, which would be done twice (`_tell_work`)."""
         said.pop("pending", None)
-        said["failed"] = code
         with contextlib.suppress(sqlite3.Error):
+            if self._tell_work(room, said, code):
+                return
+            said["failed"] = code
             self._save_chat(room)
 
     # -- what the character knows of the one person (person.json)
@@ -1419,6 +1735,12 @@ class Workspace(ChatFinds):
             self._append([{"role": "assistant", "text": text, "remark": True}])
             self._save_chat()
         return True
+
+    def closing(self) -> None:
+        """The app begins to close, and its page takes no new request: a reply under way takes no further step, and a question
+        that waits goes unanswered."""
+        self.character.closing()
+        cardwait.asking(self).closing = self
 
     def close(self) -> None:
         with self.setup_lock:

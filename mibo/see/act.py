@@ -1,26 +1,23 @@
-"""Acting at a point of a picture, through the surfaces the two loops already have.
+"""Acting at a point of a window's picture, through its surface (desk/surface.py).
 
 `Sight` gates every action by what the structure names at the point; an unnamed spot needs the person's lease, asked
-once per window or site for the task. A password, payment detail or code is never typed. The second picture after an
+once per window for the task. A password, payment detail or code is never typed. The second picture after an
 action shows dispatch, never proof of the outcome."""
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import inspect
 import re
 import secrets
 from collections.abc import Callable
 from typing import Any
 
+from mibo.safety.cardwait import reviewed_risk
 from mibo.safety.review import DOWN
 from mibo.safety.reviewfloor import carries_secret
 from mibo.see import capture, words
-from mibo.see.cost import cost_action, cost_unread, read_onto, reviewed_as, risk_read
+from mibo.see.cost import read_onto, reviewed_as
 from mibo.see.frame import Frame, b64, change, ring
-from mibo.web.gate import classify, site_of
-from mibo.web.pagejs import UNRING_JS
-from mibo.web.pageops import Page
 
 SETTLE_S = 0.5
 DRAG_STEPS = 12
@@ -32,147 +29,6 @@ DRAWN_SHARE = 0.15
 MARKS_MAX = 12
 # Keys that may send or commit what was typed: asked each time by sight.
 SENDING_KEYS = re.compile(r"^(?:(?:Ctrl|Shift|Alt)\+)*Enter$|^Ctrl\+(?:S|P)$|^Alt\+S$", re.IGNORECASE)
-
-
-# --- the pane
-
-POINT_JS = """function () {
-  const e = this.nodeType === 1 ? this : this.parentElement;
-  const r = e.getBoundingClientRect();
-  return {tag: e.tagName.toLowerCase(), w: r.width, h: r.height, area: innerWidth * innerHeight};
-}"""
-
-MARKS_JS = """(max) => {
-  const sel = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],' +
-    '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=slider],[contenteditable=true],[onclick]';
-  const out = [];
-  for (const e of document.querySelectorAll(sel)) {
-    const r = e.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) continue;
-    if (!e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
-    const name = (e.getAttribute('aria-label') || e.innerText || e.value || e.title || e.getAttribute('placeholder') || '')
-      .trim().replace(/\\s+/g, ' ').slice(0, 40);
-    out.push([r.x, r.y, r.width, r.height, (e.getAttribute('role') || e.tagName.toLowerCase()) + (name ? ' "' + name + '"' : '')]);
-    if (out.length > max) break;
-  }
-  return out;
-}"""
-
-WEB_KEYS = {"Enter": 13, "Escape": 27, "Tab": 9, "Backspace": 8, "Delete": 46, "Space": 32, "ArrowDown": 40,
-            "ArrowUp": 38, "ArrowLeft": 37, "ArrowRight": 39, "PageDown": 34, "PageUp": 33, "Home": 36, "End": 35}
-WEB_MODS = {"Alt": 1, "Ctrl": 2, "Shift": 8}
-
-
-class PaneSurface:
-    kind = "pane"
-
-    def __init__(self, tab, page=None):
-        self.tab = tab
-        self.page = page or Page(tab)
-
-    @property
-    def name(self) -> str:
-        return site_of(self.tab.url) or "the page"
-
-    def place(self) -> str:
-        """Where a lease holds: the site."""
-        return self.name
-
-    async def capture(self, long_edge: int) -> Frame:
-        # The ring shown before an action is gone before the picture after it, or it would read as a change.
-        with contextlib.suppress(Exception):
-            await self.tab.evaluate(f"() => {{ {UNRING_JS} }}")
-        return await capture.pane(self.tab, long_edge)
-
-    async def marks(self) -> list:
-        found = await self.tab.evaluate(MARKS_JS, MARKS_MAX) or []
-        return [((x, y, w, h), what) for x, y, w, h, what in found]
-
-    async def at(self, x: float, y: float) -> dict:
-        """What the page has at a viewport point: {"known", "role", "name", "what", "facts"}."""
-        try:
-            node = await self.tab.cdp("DOM.getNodeForLocation", {"x": int(x), "y": int(y),
-                                                                 "includeUserAgentShadowDOM": False})
-        except Exception:
-            await self.tab.cdp("DOM.getDocument", {"depth": 0})
-            node = await self.tab.cdp("DOM.getNodeForLocation", {"x": int(x), "y": int(y),
-                                                                 "includeUserAgentShadowDOM": False})
-        ident = node.get("backendNodeId")
-        if not ident:
-            return {"known": False, "what": "nothing the page names"}
-        facts = await self.page.facts(ident) or {}
-        shape = await self.page.on_node(ident, POINT_JS) or {}
-        tag = shape.get("tag", "")
-        role = str(facts.get("role") or tag)
-        name = " ".join(str(facts.get("label") or facts.get("text") or facts.get("tip") or "").split())[:80]
-        drawn = tag in ("canvas", "html", "body", "svg", "embed", "object", "video") or (
-            not name and shape.get("w", 0) * shape.get("h", 0) >= DRAWN_SHARE * shape.get("area", 1))
-        known = not drawn and bool(name or facts.get("link") or tag in ("button", "input", "select", "textarea", "a"))
-        return {"known": known, "role": role, "name": name, "facts": facts, "ident": ident,
-                "what": f"{role} \"{name}\"" if known else f"a drawn area ({tag or 'no element'})"}
-
-    async def gate(self, mode: str, hit: dict) -> tuple[str, str]:
-        kind, why = classify(mode, hit["name"], hit["role"], hit["facts"], self.tab.url)
-        # A point on a picture is pressed without watching its requests: a bare submission, and a button code could
-        # not sort, ask first here.
-        if not kind and mode == "click" and not hit["facts"].get("link") and hit["role"] in ("button", "menuitem"):
-            return "submit", "a button pressed here with its requests unwatched"
-        return ("submit" if kind == "watch" else kind), why
-
-    async def focused(self) -> dict:
-        ident = await self.page.active()
-        if ident is None:
-            return {"known": False, "secret": False}
-        facts = await self.page.facts(ident) or {}
-        return {"known": bool(facts.get("textEntry")), "secret": await self.page.secret(ident), "facts": facts,
-                "role": str(facts.get("role") or facts.get("tag") or ""),
-                "name": str(facts.get("label") or "")[:80]}
-
-    async def ready(self, x: float, y: float) -> str:
-        return ""
-
-    async def _mouse(self, kind: str, x: float, y: float, **more: Any) -> None:
-        await self.tab.cdp("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, **more})
-
-    async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
-        button = "right" if right else "left"
-        self.page.cue("click", x, y, None)
-        await self._mouse("mouseMoved", x, y)
-        for n in range(1, count + 1):
-            await self._mouse("mousePressed", x, y, button=button, clickCount=n, buttons=2 if right else 1)
-            await self._mouse("mouseReleased", x, y, button=button, clickCount=n)
-
-    async def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:
-        await self._mouse("mouseMoved", x0, y0)
-        await self._mouse("mousePressed", x0, y0, button="left", clickCount=1, buttons=1)
-        for i in range(1, DRAG_STEPS + 1):
-            t = i / DRAG_STEPS
-            await self._mouse("mouseMoved", x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, button="left", buttons=1)
-            await asyncio.sleep(0.015)
-        await self._mouse("mouseReleased", x1, y1, button="left", clickCount=1)
-
-    async def scroll(self, x: float, y: float, notches: int) -> None:
-        await self._mouse("mouseWheel", x, y, deltaX=0, deltaY=-120 * notches)
-
-    async def type(self, text: str) -> None:
-        # Key by key with its character, so a page that listens for keys (a drawn field) hears them too.
-        for ch in text:
-            await self.tab.cdp("Input.dispatchKeyEvent", {"type": "keyDown", "key": ch, "text": ch,
-                                                          "unmodifiedText": ch})
-            await self.tab.cdp("Input.dispatchKeyEvent", {"type": "keyUp", "key": ch})
-
-    async def key(self, keys: str) -> None:
-        *mods, last = keys.split("+")
-        flags = sum(WEB_MODS[m] for m in mods)
-        code = WEB_KEYS.get(last) or ord(last.upper())
-        key = " " if last == "Space" else last
-        base = {"key": key, "code": last if last in WEB_KEYS else f"Key{last.upper()}", "modifiers": flags,
-                "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code}
-        await self.tab.cdp("Input.dispatchKeyEvent", {"type": "rawKeyDown", **base})
-        if last in ("Enter", "Space") and not flags:
-            text = "\r" if last == "Enter" else " "
-            await self.tab.cdp("Input.dispatchKeyEvent", {"type": "char", **base, "text": text, "unmodifiedText": text})
-        await self.tab.cdp("Input.dispatchKeyEvent", {"type": "keyUp", **base})
 
 
 # --- a window
@@ -255,7 +111,7 @@ class Sight:
                 return "refused", ("[refused] the text looks like a password, code, key or card number; the person "
                                    "types it themselves")
             # Typing into the window is free; what an Enter sends goes to the reviewer with it.
-            self.typed = a["text"][:2000]
+            self.typed = a["text"]
             return "", "typing into the window"
         if do == "key":
             decided = await self._key_allowed(a["key"])
@@ -270,13 +126,14 @@ class Sight:
             kind, why = await self.surface.gate("drag" if do == "drag" else "click", hit)
             if not kind:
                 return None
-            verdict, read = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"]})
+            # What was typed by sight goes with the press that may send it.
+            verdict = await self._reviewed(kind, {"target": [hit["what"]], "page_says": hit["what"], "text": self.typed})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind)
-            card = {"type": "see_action", "kind": kind, "why": why, "target": hit["what"],
-                    "picture": self._picture(at), "risk": risk_read(kind, read), **self._why(verdict)}
+            card = {"type": "see_action", "kind": kind, "why": why, "target": hit["what"], "text": self.typed,
+                    "picture": self._picture(at), "risk": reviewed_risk(kind, verdict), **self._why(verdict)}
             # A cost the reviewer read is the card's kind, asked every time.
-            kind = read_onto(card, read)
+            kind = read_onto(card, verdict)
             answer = await self._card(card)
             if not _yes(answer):
                 return "declined", (f"[declined] the person {'said no to' if answer else 'did not answer'} "
@@ -296,15 +153,14 @@ class Sight:
         elif focus.get("known") and key in ("Enter", "Space"):
             kind, why = await self.surface.gate("enter" if key == "Enter" else "click", focus)
         if kind or SENDING_KEYS.match(key):
-            verdict, read = await self._reviewed(kind or "submit",
-                                                 {"target": [], "text": self.typed, "page_says": key})
+            verdict = await self._reviewed(kind or "submit", {"target": [], "text": self.typed, "page_says": key})
             if verdict is not None and (verdict.decision != "ask" or verdict.down == "again"):
                 return self._verdict(verdict, kind or "submit")
             card = {"type": "see_key", "key": key, "kind": kind or "submit",
                     "why": why or "a key that may send, pressed by sight", "picture": self._picture(None),
-                    "text": self.typed, "risk": risk_read(kind or "submit", read), **self._why(verdict),
+                    "text": self.typed, "risk": reviewed_risk(kind or "submit", verdict), **self._why(verdict),
                     "said": words.say(words.KEY, self.lang, who=self.who, window=self.surface.name, key=key)}
-            read_onto(card, read)
+            read_onto(card, verdict)
             answer = await self._card(card)
             if not _yes(answer):
                 return "declined", f"[declined] the person did not let {key} be pressed; nothing was done"
@@ -314,8 +170,8 @@ class Sight:
         return None
 
     async def _lease(self, target: str, at: tuple | None) -> bool:
-        """The card that lets the character work by sight in this window (or on this site) for this task;
-        True when the person allowed it, and the lease is held from then on."""
+        """The card that lets the character work by sight in this window for this task; True when the person allowed
+        it, and the lease is held from then on."""
         answer = await self._card({"type": "see_lease", "text": words.say(words.LEASE, self.lang, who=self.who,
                                                                            window=self.surface.name),
                                    "target": target, "picture": self._picture(at), "choices": ["allow", "no"]})
@@ -325,15 +181,9 @@ class Sight:
         return True
 
     async def _reviewed(self, kind: str, action: dict):
-        """(The reviewer's verdict on an act of `kind` in this window, its reading of what the act costs): both None
-        when the kind is the person's. A press the gate could not read is judged as an outward act
-        (see/cost.reviewed_as); where code's floor asked before the reviewer was reached, the cost is read apart
-        (see/cost.cost_unread)."""
-        action = {"where": self.surface.name, **action}
-        verdict = read = await self.review(reviewed_as(kind), action)
-        if cost_unread(verdict):
-            read = await self.review("press", cost_action(action))
-        return verdict, read
+        """The reviewer's verdict on an act of `kind` in this window, None when the kind is the person's. A press the
+        gate could not read is judged as an outward act (see/cost.reviewed_as)."""
+        return await self.review(reviewed_as(kind), {"where": self.surface.name, **action})
 
     @staticmethod
     def _verdict(verdict, kind: str) -> tuple[str, str]:
@@ -347,8 +197,8 @@ class Sight:
             "; turned down three times in a row: stop and hand the task back" if verdict.stop else "")
 
     def _why(self, verdict) -> dict:
-        """The card's line on why the reviewer did not pass it."""
-        return {"review": verdict.line(self.lang)} if verdict is not None else {}
+        """The card's line on why the reviewer did not pass it, and the reading itself for how far a yes reaches."""
+        return {"review": verdict.line(self.lang), "verdict": verdict} if verdict is not None else {}
 
     async def act(self, a: dict) -> dict:
         """One action read by ask.read: {"status", "line"}; status ok, failed, declined, refused, handover (the

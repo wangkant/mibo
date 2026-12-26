@@ -69,14 +69,6 @@ def env_bool(name: str, default: bool, *, env=None) -> bool:
     return default
 
 
-#: The model and address of a home that holds a key and no LLM_MODEL / LLM_BASE_URL: the homes set up before
-#: the setup form wrote all three (setupform.chosen), which held a DeepSeek key alone and keep working on it. A
-#: home with no key has nothing chosen (agent.enabled is off; the page, its state and the settings tool say so)
-#: and names no service; the setup form writes all three together.
-KEY_ONLY_MODEL = "deepseek-flash"
-KEY_ONLY_BASE_URL = "https://api.deepseek.com"
-
-
 def vision_endpoint_from_env(env=None) -> tuple[str, str]:
     """``(api_key, base_url)`` of the vision endpoint; no default base URL,
     since ``VISION_MODEL`` decides the provider."""

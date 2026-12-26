@@ -1,8 +1,6 @@
-"""The fixed line between what the character may do in a page by itself and what needs the person or the reviewer,
-drawn by the page's structure alone, never its words. Reading and scrolling are free; typing never goes into a secret
-field. A press is sorted by what HTML says it is (`classify`): a link's requests are watched and held, a form is a
-"submit", a send code cannot hold first is "outward", a password form is the "account", an OAuth grant is asked every
-time. No word list says what an act is; what is kept here is notation and shape."""
+"""What a site is to the character: which addresses are never read or acted on by themselves, what makes an act there the
+person's every time by its shape alone (an identity number handed over, an OAuth grant), and the person's rows for a
+site. No word list says what an act is; what is kept here is notation and shape."""
 from __future__ import annotations
 
 import json
@@ -13,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from mibo import guards
-from mibo.safety.rules import SITES, Rules
+from mibo.safety.rules import EVERY, SITES, Rules, strongest
 from mibo.web.sites import key_of
 
 # Where earlier versions kept the sites let through, read once into the rule table (safety/rules.py).
@@ -57,79 +55,45 @@ def authorizes(url: str, *sent: str) -> bool:
     return any(_parameters(part) >= AUTHORIZATION for part in (url, *sent))
 
 
-# A name with no letters in it: a count (with its unit: 1.2 wan (12,000), 11.8K), a sign, nothing.
-NO_WORDS = re.compile(r"^[\W\d_]*(?:\d\s*[万萬亿億千kKmMbBwW]\+?[\W\d_]*)?$")
-# A press or Enter in another site's frame does what nothing here can see: the floor, asked in the chat.
-FRAME_WHY = "a press or Enter in a frame from another site, whose controls the app cannot see"
-
-def classify(mode: str, name: str, role: str, facts: dict, url: str = "") -> tuple[str, str]:
-    """(kind, why) of one action, by the page's structure: "" when it is pressed and what it sends is watched,
-    "watch" for a form sent by GET (what its press sends is watched), "submit" for a form posted, "outward" for what
-    sends with no request code can hold first, "account" for a form that holds a password field. `mode` is "click"
-    (a click, or Enter or Space on a focused button or link) or "enter" (Enter in a field). `facts` is what FACTS_JS
-    read of the target; its name is never read for what the press does."""
-    form = facts.get("form") or None
-    if mode == "enter":
-        if facts.get("link") or role in ("button", "link", "menuitem", "tab", "checkbox", "switch"):
-            return classify("click", name, role, facts, url)
-        if form:
-            if form.get("password"):
-                return "account", "Enter submits a form that holds a password field"
-            if form.get("search"):
-                return "", "a search form"
-            return _sent(form), "Enter submits the form"
-        if facts.get("textEntry") and not facts.get("search"):
-            return "outward", "Enter in a text box with no form sends what it holds"
-        if facts.get("tag") in ("iframe", "frame", "object", "embed"):
-            return "outward", FRAME_WHY
-        return "", "Enter does nothing outside here"
-    if form and form.get("password") and (facts.get("submitter") or role == "button"):
-        return "account", "a button in a form that holds a password field"
-    if facts.get("composer") and not facts.get("textEntry") and role in ("button", "generic", "img", "") and (
-            facts.get("iconOnly") or not " ".join(str(name or "").split())):
-        return "outward", "a button with no words by a text box"
-    if facts.get("submitter") and form and not form.get("search"):
-        return _sent(form), f"it submits its form ({str(form.get('method') or 'get').upper()})"
-    return "", "what its press sends is watched"
-
-
-# Ours: chords that read the person's clipboard, which may hold their password (paste), and that fill it (copy, cut:
-# refused in the full set alone, guards web.copy); keys that only edit a field.
-PASTE = re.compile(r"^(?:(?:Control|Meta)\+(?:Shift\+)?[vV]|Shift\+Insert)$")
-COPY = re.compile(r"^(?:(?:Control|Meta)\+(?:Shift\+)?[cxCX]|Shift\+Delete|Control\+Insert)$")
-EDITING = re.compile(r"^(?:(?:Control\+)?(?:Shift\+)?(?:[azyAZY]|Arrow\w+|Home|End|Backspace|Delete)|Shift\+.)$")
-
-
-def chord(keys: str, editing: bool) -> tuple[str, str]:
-    """How a key or chord, as pageinput.chord spells it ("Control+Enter"), is pressed: "enter" or "click" when it
-    ends in Enter or Space (classify then decides as for that key alone: Control+Enter sends as Enter does),
-    "refuse" for the clipboard (copy and cut in the full set alone), "watch" for a shortcut a page may act on (any chord with Control, Alt or Meta; a
-    letter or Delete outside a field, as a mail page deletes on #), "" for moving about and editing a field.
-    `editing`: the focus is in a text field."""
-    key = keys.rsplit("+", 1)[-1]
-    if key == "Enter":
-        return "enter", f"{keys} is Enter"
-    if key == "Space":
-        return "click", f"{keys} is Space"
-    if PASTE.match(keys) or (COPY.match(keys) and guards.settle(guards.Finding("web.copy"), {}) is not None):
-        return "refuse", f"{keys} uses the person's clipboard"
-    if editing and EDITING.match(keys):
-        return "", "editing the field"
-    if re.match(r"(?:Control|Alt|Meta)\+", keys) or (not editing and (len(key) == 1 or key in ("Delete", "Backspace"))):
-        return "watch", f"{keys} is a shortcut the page may act on"
-    return "", "moving about"
-
-
-def _sent(form: dict) -> str:
-    """A form posted is a submission; one sent by GET only reads, unless its page posts on the press."""
-    return "submit" if str(form.get("method") or "get").lower() == "post" else "watch"
-
-
 def site_of(url: str) -> str:
     """The site as the card and the allow list name it: its registrable host (an address stays whole), and a
     port other than the scheme's."""
     parts = urlsplit(url)
     return key_of(url) + (f":{parts.port}" if parts.port else "")
+
+
+def host_of(url: str) -> str:
+    """The whole host of an address, which may be another's place than its site's (crossing.others_pages)."""
+    return urlsplit(url.removeprefix("blob:")).hostname or ""
+
+
+# Sign-in, account and payment pages: never read on their own.
+_SECRET_HOSTS = ("accounts.google.com", "login.microsoftonline.com", "login.live.com", "account.microsoft.com",
+                 "appleid.apple.com", "idmsa.apple.com", "passport.bilibili.com", "passport.baidu.com",
+                 "passport.weibo.com", "login.taobao.com", "login.tmall.com", "passport.jd.com", "auth0.com",
+                 "okta.com", "paypal.com", "checkout.stripe.com", "pay.google.com", "alipay.com", "pay.weixin.qq.com",
+                 "wx.tenpay.com", "tenpay.com", "unionpay.com", "github.com/login", "github.com/session")
+_SECRET_LABELS = frozenset({"login", "signin", "sign-in", "auth", "sso", "passport", "account", "accounts", "id",
+                            "checkout", "pay", "payment", "payments", "billing", "wallet", "secure"})
+_SECRET_PATH = re.compile(r"/(log-?in|sign-?in|sign-?up|register|oauth\d?|authorize|auth|sso|session|password|"
+                          r"account|checkout|payment|pay|billing|wallet|cart/checkout)(/|$|\?)", re.I)
+
+
+def web(address: str) -> bool:
+    return urlsplit(str(address)).scheme in ("http", "https")
+
+
+def secret(address: str) -> bool:
+    """A sign-in, account or payment address, by its host or its path."""
+    parts = urlsplit(str(address))
+    host = (parts.hostname or "").lower()
+    where = host + parts.path.lower()
+    if any(where == known or where.startswith(known + "/") or host == known or host.endswith("." + known)
+           for known in _SECRET_HOSTS):
+        return True
+    if host.split(".")[0] in _SECRET_LABELS:
+        return True
+    return bool(_SECRET_PATH.search(parts.path or "/"))
 
 
 class Allowed:
@@ -147,8 +111,8 @@ class Allowed:
         return {row["key"]: ["act"] for row in self.table.rows("site") if row["decision"] == "allow"}
 
     def decision(self, site: str) -> str:
-        """The site's row: "allow", "ask", "deny", or "" when it has none."""
-        return next((row["decision"] for row in self.table.rows("site") if row["key"].lower() == site.lower()), "")
+        """The site's row, or the one for every site where that is stricter: "allow", "ask", "deny", or "" with neither."""
+        return strongest(row["decision"] for row in self.table.rows("site") if row["key"].lower() in (site.lower(), EVERY))
 
     def skips(self, site: str) -> bool:
         """The person lets this site's acts through, within the day's cap in the full set (guards web.always_cap:

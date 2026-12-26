@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from operator import mul
 
-from mibo.text.textproc import focus_tokens
+from mibo.text.textproc import CJK, focus_tokens
 
 BM25_K1 = 1.2
 BM25_B = 0.75
@@ -57,15 +58,19 @@ class Lexicon:
         df = dict.fromkeys(tokens, 0)
         n = len(docs)
         totals = [0] * (len(docs[0]) if docs else 0)
-        for doc in docs:
+        #: The numbers of the docs that hold a term: the others score nothing.
+        self.held: list[int] = []
+        for at, doc in enumerate(docs):
             for i, text in enumerate(doc):
                 totals[i] += len(text)
             # One substring test per token; NUL never occurs in a token, so
             # no match can straddle two fields.
             blob = doc[0] if len(doc) == 1 else "\x00".join(doc)
-            for tok in df:
-                if tok in blob:
-                    df[tok] += 1
+            there = [tok for tok in df if tok in blob]
+            for tok in there:
+                df[tok] += 1
+            if there:
+                self.held.append(at)
         self.avg_len = [max(1.0, total / n) for total in totals]
         idf = {tok: math.log(1.0 + (n - d + 0.5) / (d + 0.5))
                for tok, d in df.items() if d}
@@ -81,6 +86,54 @@ class Lexicon:
                     norm = 1.0 - BM25_B + BM25_B * len(text) / avg
                     s += weight * idf * tf * (BM25_K1 + 1.0) / (tf + BM25_K1 * norm)
         return s
+
+
+# What focus_tokens leaves out as too common for a message's focus, and a search is for: a word of two letters or digits
+# ("AI", "5G", "Bo"), a lone character of a script written without spaces ("猫", "책") and a run of hiragana.
+_SMALL = re.compile(rf"(?<![^\W_])(?:(?!{CJK.pattern})[^\W_]){{2}}(?![^\W_])")
+_ALONE = re.compile(rf"(?<!{CJK.pattern}){CJK.pattern}(?!{CJK.pattern})|[ぁ-ゖ]{{2,}}")
+#: Beside longer words, such a term counts only when it is not written in lower case ("AI", "Bo" and "5G" are names, the
+#: "at" of "dog at home" is not) and at most this share of the lines, or SMALL_FEW of them, hold it ([own choice]): how
+#: common one is comes from the lines, never from a list of any language's.
+SMALL_SHARE, SMALL_FEW = 0.1, 2
+
+
+def search_terms(words: str, lang: str, texts: Sequence[str],
+                 asked: bool = True) -> tuple[set[str], list[tuple[str]]]:
+    """(the terms of a search for `words` in `texts`, `texts` as Lexicon reads them): the focus tokens, and the small
+    ones (_SMALL, matched as whole words; _ALONE) that the lines do not all hold. Not `asked`: `words` is a message, not
+    a search, and its small words ("ok", "is it on?") name nothing."""
+    terms, texts = focus_tokens(words, lang), [text.lower() for text in texts]
+    if not asked:
+        return terms, [(t,) for t in texts]
+    small = {f" {w.lower()} " for w in _SMALL.findall(words) if not (terms and w.islower())}
+    if small:
+        # After a line that may hold one, its own small words, spaced: "ai" is not found in "said".
+        texts = [f"{text}\n {'  '.join(_SMALL.findall(text))} " if any(w.strip() in text for w in small) else text
+                 for text in texts]
+    small |= set(_ALONE.findall(words)) - terms
+    few = max(SMALL_FEW, SMALL_SHARE * len(texts))
+    return terms | {w for w in small if not terms or sum(w in text for text in texts) <= few}, [(t,) for t in texts]
+
+
+def excerpt(text: str, terms: Iterable[str], most: int) -> str:
+    """`text` in at most `most` characters, and where that is less than all of it, the part that holds the most of
+    `terms`, each cut end marked."""
+    if len(text) <= most:
+        return text
+    low, room = text.lower(), most - 2
+    at = sorted((m.start(), term) for term in {t.strip() for t in terms} for m in re.finditer(re.escape(term), low))
+    # A quarter of the room stands before the first of them, for what they are about.
+    start, best, first, held = 0, 0, 0, Counter()
+    for place, term in at:
+        held[term] += 1
+        while place - at[first][0] >= room * 3 // 4:
+            held[at[first][1]] -= 1
+            first += 1
+        if (found := sum(n > 0 for n in held.values())) > best:
+            start, best = at[first][0], found
+    start = min(max(0, start - room // 4), len(text) - room)
+    return "…" * (start > 0) + text[start:start + room].strip() + "…" * (start + room < len(text))
 
 
 _HAN = re.compile(r"[一-鿿]")
@@ -135,7 +188,7 @@ def recency(age_s: float, half_life_days: float) -> float:
 
 
 def age_phrase(age_s: float) -> str:
-    """How old a note is, as a prompt tells the model."""
+    """How old a note or a find is, as a prompt tells the model."""
     days = int(max(0.0, age_s) / 86400.0)
     if days == 0:
         return "today"
@@ -143,7 +196,7 @@ def age_phrase(age_s: float) -> str:
         return "yesterday"
     if days < 60:
         return f"{days} days ago"
-    return f"{days // 30} months ago"
+    return f"{days // 30} months ago" if days < 730 else f"{days // 365} years ago"
 
 
 def score(weights: Weights, *, lexical: float = 0.0,

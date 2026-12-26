@@ -1,8 +1,8 @@
 """The remarks panel: the character now and then says a line of its own about what its person is doing.
 
-Every EVERY_S the loop reads what is in front on this computer and, when `remarks.Pace` says a line is due, has the
-person's model write one (none without a model). It goes into the main chat, and the pet takes it once, to say in a
-bubble; a line not taken within STALE_S is dropped."""
+Every EVERY_S, while the desktop character is there to say a line (PetWindow.heard), the loop reads what is in front on
+this computer and, when `remarks.Pace` says a line is due, has the person's model write one (none without a model). It
+goes into the main chat, and the pet takes it once, to say in a bubble; a line not taken within STALE_S is dropped."""
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +27,10 @@ class Remarks:
         self.pending: dict | None = None
         # remarks.json as last read or written here, its only writer.
         self.state: dict | None = None
-        # Tells the pet a line is waiting (mount sets it).
+        # Whether there is a desktop character here, whether it would be heard now, and what tells it a line is waiting
+        # (mount sets the three).
+        self.available = lambda: False
+        self.heard = lambda: False
         self.said = lambda: None
         # Set when the settings are saved: switched off, the loop sleeps until then.
         self.switched = asyncio.Event()
@@ -38,10 +41,11 @@ class Remarks:
         return self.state
 
     def settings(self) -> dict:
-        """The switch, the programs never looked at, and `fewer`: half as many lines, which is also what asking
-        for fewer messages in the chat sets (profile.manner), so that it can be taken back here."""
+        """The switch, the programs never looked at, whether there is a character to say a line, and `fewer`: half as many
+        lines, which is also what asking for fewer messages in the chat sets (profile.manner), so that it can be taken
+        back here."""
         state = self._state()
-        return {"on": state["on"], "ignore": state["ignore"],
+        return {"on": state["on"], "ignore": state["ignore"], "available": self.available(),
                 "fewer": profile.load(self.ws.runtime(), False)["fewer"]}
 
     def set_settings(self, payload: dict) -> dict:
@@ -65,7 +69,8 @@ class Remarks:
     async def step(self, now: float) -> None:
         runtime = self.ws.runtime()
         state = self.state or await asyncio.to_thread(self._state)
-        if not state["on"]:
+        if not state["on"] or not self.heard():
+            # Nobody to say a line: what is in front is not read, and no model is asked for one.
             self.pace = None
             return
         sample = await asyncio.to_thread(activity.sense, state["ignore"])
@@ -101,9 +106,11 @@ class Remarks:
             await quiet.wait()
             try:
                 await self.step(life.clock())
+                on = self._state()["on"]
             except Exception:
                 traceback.print_exc()
-            if not self._state()["on"]:
+                continue
+            if not on:
                 # Switched off: nothing is looked at until the settings are saved again.
                 await self.switched.wait()
                 self.switched.clear()
@@ -113,20 +120,27 @@ def mount(app, workspace, body) -> None:
     panel = Remarks(workspace)
     app.state.remarks = panel
 
+    def available() -> bool:
+        window = getattr(app.state, "window", None)
+        return window is not None and window.pet
+
+    def heard() -> bool:
+        return available() and app.state.window.heard()
+
     def said() -> None:
         # The pet asks for the line at once, not at its next look (the window app only).
         window = getattr(app.state, "window", None)
         if window is not None:
             window.pet_look()
 
-    panel.said = said
+    panel.available, panel.heard, panel.said = available, heard, said
 
     @app.get("/api/remark/next")
     async def remark_next():
-        # A video in a window in front: the pet keeps still, and the line waits for after it.
-        if quiet.state()["video_front"]:
-            return {"remark": None, "video_front": True}
-        return {**panel.take(), "video_front": False}
+        # A video in a window in front, or a call: the pet keeps still, and the line waits for after it.
+        if quiet.state()["video_front"] or activity.on_call():
+            return {"remark": None, "wait": True}
+        return {**panel.take(), "wait": False}
 
     @app.get("/api/remarks/settings")
     async def remarks_settings():

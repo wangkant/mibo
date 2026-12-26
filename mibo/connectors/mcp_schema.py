@@ -163,7 +163,8 @@ def ask_fields(schema) -> list[dict] | None:
             return None
         else:
             continue
-        if "default" in item and isinstance(item["default"], (str, int, float, bool, list)):
+        # Several ticks begin as a list, any other field as one value: what a server gives otherwise begins nothing.
+        if isinstance(item.get("default"), list if field["kind"] == "choices" else (str, int, float)):
             field["default"] = item["default"]
         fields.append(field)
     return fields

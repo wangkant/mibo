@@ -150,7 +150,9 @@ def sorted_out(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str, st
     why = window_never(base, hwnd) if hwnd else ""
     if why:
         return why, "listed", ""
-    kind = kind_of(program, kinds)
+    from mibo.system import browser  # noqa: PLC0415 platform
+    # What Windows itself names a browser is no question for a model.
+    kind = "other" if hwnd and browser.is_browser(hwnd) else kind_of(program, kinds)
     key = never_key(kind)
     if not never_now(key):
         return "", "", kind

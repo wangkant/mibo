@@ -2,7 +2,7 @@
 import re
 from urllib.parse import SplitResult, urlsplit, urlunsplit
 
-from mibo.model import dialects
+from mibo.model import chatgpt, dialects
 
 
 def endpoint_for(model: str, *, primary_model: str, fallback_model: str,
@@ -37,7 +37,9 @@ def _split_base(base: str) -> tuple[SplitResult, str]:
 
 def chat_completions_url(base: str) -> str:
     """The chat endpoint of a provider root, a version base or a complete chat URL: a base ending in a version segment
-    (or Gemini's /v1beta/openai) gets /chat/completions, a root /v1/chat/completions."""
+    (or Gemini's /v1beta/openai) gets /chat/completions, a root /v1/chat/completions. The ChatGPT plan's is its own."""
+    if chatgpt.serves(base):
+        return chatgpt.URL
     parts, path = _split_base(base)
     if not path.endswith("/chat/completions"):
         path += "/chat/completions" if _is_version_root(path) else "/v1/chat/completions"
@@ -83,10 +85,65 @@ def _refuses_field(text: str, field: str) -> bool:
     return False
 
 
-# Said in place of pictures an endpoint would not take.
+# Said in place of pictures an endpoint would not take, of pictures it could not take as they were, and of older ones left
+# out where it takes only so many.
 PICTURES_REFUSED_NOTE = (
     "(Correction: the picture in this message was not shown to you after all, as this "
     "model takes no pictures. Say plainly that you can't see it; never guess what it shows.)")
+PICTURE_FAILED_NOTE = (
+    "(Correction: the picture in this message was not shown to you after all: the model's service refused it as it is, "
+    "for its size, its format or what it could read of it. Say plainly that you could not open it; never guess what it "
+    "shows.)")
+PICTURE_OLDER_NOTE = (
+    "(The picture in this message is no longer shown to you: the model's service takes only so many in one request. Look "
+    "again if you still need it.)")
+# A refusal that speaks of pictures, one that says the model takes none, one of the picture sent (Claude's "image exceeds
+# 5 MB maximum", OpenAI's "Please make sure your image is valid", DashScope's "The image length and width do not meet the
+# model restrictions"), and one of how many there are (vLLM's "At most 1 image(s) may be provided in one request"). Only
+# the second is learned: a picture too large once is no model without eyes.
+_OF_PICTURES = re.compile(r"image|vision|visual|multi-?modal")
+_NO_EYES = re.compile(r"(?:does not|doesn't|do not|not) support|not supported|unsupported|unknown variant"
+                      r"|only supported by|not (?:a |an )?(?:multi|vision)|not enabled|not available|text[- ]only"
+                      r"|no endpoints? found|takes? no|cannot (?:read|see)|at most 0")
+_OF_THIS_PICTURE = re.compile(r"\bsizes?\b|dimension|pixel|length and width|format|mime|media.?type|valid image"
+                              r"|image is valid|exceed|too (?:large|big|small|many)|process|decod")
+_TOO_MANY = re.compile(r"(?:too many|at most \d+|up to \d+|maximum (?:of )?\d+|number of) (?:images?|pictures?)\b")
+# A request past the window that counts its pictures is refused for its length.
+_OF_LENGTH = re.compile(r"context[ _](?:length|window)|prompt is too long")
+# What `adapt_rejected_payload` says of a picture refused as it is, which says nothing of the model.
+PICTURE = "picture"
+
+
+def _pictures(message: dict) -> set[int]:
+    """The pictures of a message, each by the hash of the address it is carried in."""
+    content = message.get("content")
+    return ({hash(p["image_url"]["url"]) for p in content if p["type"] == "image_url"} if isinstance(content, list)
+            else set())
+
+
+def refused_pictures(payload: dict, error_text: str) -> dict[int, str]:
+    """The pictures a refusal is of (`PICTURE`), each with what the model is told in its place: those of the last message
+    with any, as the requests before it were taken with the others; the others, where they are too many."""
+    sent = [shown for m in payload.get("messages") or [] if (shown := _pictures(m))]
+    older = set().union(*sent[:-1]) - sent[-1]
+    if older and _TOO_MANY.search(error_text.lower()):
+        return dict.fromkeys(older, PICTURE_OLDER_NOTE)
+    return dict.fromkeys(sent[-1], PICTURE_FAILED_NOTE)
+
+
+def leave_out(payload: dict, notes: dict[int, str]) -> None:
+    """The pictures of a request that `notes` holds (`refused_pictures`) dropped, with their note after their message's
+    words."""
+    def without(message: dict) -> dict:
+        gone = _pictures(message) & notes.keys()
+        if not gone:
+            return message
+        left = [p for p in message["content"] if p["type"] == "text" or hash(p["image_url"]["url"]) not in gone]
+        note = "\n".join(sorted({notes[one] for one in gone}))
+        if any(p["type"] != "text" for p in left):
+            return {**message, "content": [*left, {"type": "text", "text": note}]}
+        return {**message, "content": "\n".join(p["text"] for p in left) + f"\n\n{note}"}
+    payload["messages"] = list(map(without, payload["messages"]))
 
 
 def without_pictures(payload: dict) -> bool:
@@ -105,7 +162,8 @@ def without_pictures(payload: dict) -> bool:
 
 def adapt_rejected_payload(payload: dict, error_text: str) -> str:
     """Rewrite `payload` for the field a 400 refused (the field itself, not its value or the model's name); return its
-    name, or "". `thinking` and `temperature` drop, `max_tokens` becomes `max_completion_tokens`."""
+    name, or "". `thinking` and `temperature` drop, `max_tokens` becomes `max_completion_tokens`. PICTURE changes
+    nothing: which pictures were refused is `refused_pictures`'s to say."""
     text = (error_text or "").lower()
     model = str(payload.get("model") or "").lower()
     if model:
@@ -121,8 +179,10 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
         return "reasoning_switch"
     # Or a router with no upstream for the request: with tools it asks for upstreams that take every parameter
     # (dialects._router), and a model that does not reason has none taking `reasoning`, the off switch included
-    # (OpenRouter's 404 "No endpoints found ..."). The switch is what such a model does not need.
-    if dialects.reasoning_off(payload.get("reasoning")) and payload.get("tools") and "no endpoints found" in text:
+    # (OpenRouter's 404 "No endpoints found ..."). The switch is what such a model does not need. Found for none by the
+    # account's data policy, it is no field's fault.
+    if (dialects.reasoning_off(payload.get("reasoning")) and payload.get("tools") and "no endpoints found" in text
+            and "data policy" not in text):
         payload.pop("reasoning")
         return "reasoning_switch"
     if "thinking" in payload and _refuses_field(text, "thinking"):
@@ -147,9 +207,13 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
             return "reasoning_effort_none"
         payload.pop("reasoning_effort")
         return "reasoning_effort"
-    # Pictures refused: a model that takes none ("unknown variant `image_url`", "not a multimodal model").
-    if re.search(r"image|vision|visual|multi-?modal", text) and without_pictures(payload):
-        return "images"
+    # Pictures refused: by a model that takes none ("unknown variant `image_url`", "not a multimodal model"), or these.
+    if _OF_PICTURES.search(text) and not _OF_LENGTH.search(text):
+        if _NO_EYES.search(text) and not _OF_THIS_PICTURE.search(text):
+            if without_pictures(payload):
+                return "images"
+        elif any(map(_pictures, payload.get("messages") or [])):
+            return PICTURE
     # JSON mode refused, or no host behind a router takes it (OpenRouter's 404 "no endpoints
     # found ... filter by parameters"): the prompts ask for the JSON in words too.
     # Claude's compatible endpoint takes only json_schema and 400s json_object ("response_format.type:
@@ -167,18 +231,40 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
 # vendors' own error bodies (machine output, matched as sent). insufficient_quota: developers.openai.com/api/docs/guides/error-codes
 # [own choice: no link for the other phrases, none could be confirmed].
 _PROBLEM_WORDS = (
+    # The ChatGPT plan's codes (developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery, read 2026-12-24),
+    # and chatgpt.SIGNED_OUT.
+    ("plan_limit", r"subscription_sharing_\w*usage_limit_exceeded"),
+    ("plan_off", r"subscription_sharing_user_not_eligible|subscription_sharing_route_not_supported"
+                 r"|chatpass_v2_scope_not_authorized|chatpass_v2_invalid_authorization_context"),
+    ("signed_out", r"chatgpt_signed_out|subscription_sharing_invalid_user"),
+    # Also in the words of SiliconFlow's 403 ("your account balance is insufficient"), xAI's ("doesn't have any credits") and
+    # Model Studio's (AllocationQuota.FreeTierOnly, "The free tier of the model has been exhausted").
     ("no_balance", r"insufficient[ _](?:balance|quota|credits?|funds)|exceeded (?:your )?current[ _]quota"
+                   r"|balance is insufficient|n[o'\u2019]t have any credits|freetieronly|free tier[^.\n]{0,40}exhausted"
                    r"|exceeded_current_quota|credit balance is too low|arrear|good standing|account ?overdue"
                    r"|payment required|billing|prepay|欠费|余额不足|额度不足|资源包"),
     ("key", r"invalid[ _-]?(?:api[ _-]?key|authentication|token)|incorrect api key|api[ _]key[ _]invalid"
             r"|valid api key|api key not valid|authentication[ _](?:error|fails?)|invalid_iam_token|login fail|令牌已过期或验证不正确"),
+    # OpenAI's 403 (unsupported_country_region_territory) and Gemini's 400 ("User location is not supported").
+    ("region", r"(?:country|region|territory|location)[^.\n]{0,40}not (?:supported|available|allowed)"
+               r"|unsupported_country|not (?:supported|available|allowed) in (?:your|this) (?:country|region|location)"),
+    # A model the account has yet to turn on in the service's console: Ark's 404 ModelNotOpen ("has not activated the model"),
+    # Model Studio's 403 AccessDenied.Unpurchased (help.aliyun.com/en/model-studio/error-code).
+    ("inactive", r"modelnotopen|has not activated the model|accessdenied\.unpurchased|eligible for using the model"),
+    # OpenRouter's 404 where the account's privacy settings leave the model no host: "No endpoints found matching your data
+    # policy" (openrouter.ai/settings/privacy).
+    ("privacy", r"matching your [^.\n]{0,40}data policy"),
     ("not_found", r"model[^.\n]{0,40}(?:not (?:found|exist)|does not exist|is not a valid|not available|unknown)"
                   r"|unknown model|model_not_found|no such model|invalid model|endpointormodel\.notfound|模型不存在"),
     ("context", r"context[ _](?:length|window)|maximum context|input token length too long|prompt is too long"
-                r"|range of input length|tokens? exceeds?|exceeds? the (?:maximum|context)"),
+                r"|range of input length|tokens? exceeds?|exceeds? the (?:maximum|context)|request too large"),
     ("refused", r"content[ _]?filter|content[ _]policy|data_inspection_failed|inappropriate content"
                 r"|considered high risk|content exists risk|requires moderation|sensitive ?content|不安全|敏感内容"),
 )
+
+# Gemini's 429 for a limit by the minute or the day opens as one for a spent account does ("You exceeded your current quota,
+# please check your plan and billing details"), then names its page of limits (ai.google.dev/gemini-api/docs/rate-limits).
+_LIMITS_PAGE = re.compile(r"/docs/rate-limits")
 
 # One sentence for each, telling the person what to do.
 PROBLEMS = {
@@ -190,13 +276,28 @@ PROBLEMS = {
     "not_found": ("The service does not know this model name, or the account has no access to it. Copy the "
                   "exact name from the service's model list; some services require enabling the model in "
                   "their console first."),
+    "inactive": ("The account has not activated this model. Activate it in the service's console, then try again."),
+    "privacy": ("The account's privacy settings at the service exclude every host of this model. Allow it there, or "
+                "choose another model."),
     "limited": ("The service is limiting requests right now. Wait a minute and try again, or check the rate "
                 "limits of your plan."),
+    "region": ("The service does not serve the region this computer's connection comes from. Use a connection it "
+               "serves, or choose another service."),
     "context": ("The conversation is longer than this model can read at once. Choose a model with a longer "
                 "context window; for a model on this computer, raise its context length."),
     "refused": ("The service's content review withheld this request or its answer. Rephrase the message, "
                 "or choose another model."),
+    "plan_limit": ("The usage limit of the ChatGPT plan, or the one set for this app in ChatGPT's settings, is reached. "
+                   "Wait until it resets, or connect another service."),
+    "plan_off": ("This ChatGPT account, workspace or region does not allow the plan to be used here. Sign in with "
+                 "another account, or connect another service."),
+    "signed_out": "The sign-in with ChatGPT has ended. Sign in again.",
 }
+# Those of the account behind the ChatGPT plan: neither another try nor the backup model is the answer.
+PLAN_PROBLEMS = frozenset({"plan_limit", "plan_off", "signed_out"})
+
+# Those that are of the model asked for, or of the account's right to it, and not of the service.
+MODEL_PROBLEMS = frozenset({"not_found", "inactive", "privacy", "window_small"})
 
 
 def model_problem(status, text: str) -> str:
@@ -205,15 +306,21 @@ def model_problem(status, text: str) -> str:
     a 429, DashScope and Claude with a 400, Gemini a wrong key with a 400."""
     text = (text or "").lower()
     found = next((kind for kind, words in _PROBLEM_WORDS if re.search(words, text)), "")
+    if found in PLAN_PROBLEMS:
+        return found
+    if status == 429 and _LIMITS_PAGE.search(text):
+        return "limited"
     if status == 402 or found == "no_balance":
         return "no_balance"
     if status in (401, 403):
-        # OpenRouter answers a flagged message with a 403.
-        return "refused" if status == 403 and found == "refused" else "key"
+        # A 403 is the key's only where it says nothing else: OpenRouter answers a flagged message with one, OpenAI a
+        # region it does not serve and a model the project has no access to.
+        return found if status == 403 and found in ("refused", "region", *MODEL_PROBLEMS) else "key"
     if status == 429:
-        return "limited"
+        # OpenAI's to a request above the account's allowance for a minute: waiting never lets it through.
+        return "context" if "request too large" in text else "limited"
     if status == 404:
-        return "not_found"
+        return found if found in MODEL_PROBLEMS else "not_found"
     if status == 413:
         return "context"
     if status in (400, 422) or status is None:

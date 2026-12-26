@@ -1,4 +1,4 @@
-"""How the character reads one granted program's window, in pageprint's lines: `[id] role "name" = value states`.
+"""How the character reads one granted program's window, in the lines of text/viewpart.py: `[id] role "name" = value states`.
 
 `## ` heads groups, `*` marks ids new since the last look, `[secret]` a password field, whose value is never asked.
 Which windows are the program's is decided by its process, never a title. The grammar and RuntimeId handles follow
@@ -12,7 +12,7 @@ from collections.abc import Callable
 from mibo.desk import shape
 from mibo.system import uia, win32
 from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
-from mibo.web.pageprint import STATE_MAX
+from mibo.text.viewpart import STATE_MAX
 
 # Fewer controls than this and the picture carries a grid of numbered points to click.
 FEW = 3
@@ -48,7 +48,7 @@ class Looking:
 
     def __init__(self, hwnd: int, pid: int, *, shared: bool = False,
                  halted: Callable[[], str] = lambda: "", never: Callable[[int], str] = lambda h: "",
-                 busy: Callable[[], None] = lambda: None):
+                 busy: Callable[[], None] = lambda: None, clear: Callable[[int, int], None] = lambda x, y: None):
         win32.dpi_aware()
         self.hwnd = hwnd
         self.pid = pid
@@ -57,11 +57,15 @@ class Looking:
         self.halted = halted
         self.never = never
         self.busy = busy
+        # Takes the app's own pill off a point about to be clicked (strip.Strip.clear).
+        self.clear = clear
         self.nodes: dict[int, uia.Node] = {}
         self.handles: dict[str, int] = {}
         self.grid: dict[str, tuple[int, int]] = {}
         self.interactive = 0
         self.words: dict[int, list[str]] = {}
+        # The texts each window shows, where they stand.
+        self.placed: dict[int, list[uia.Node]] = {}
         self.serial = 0
         self.shown: dict[str, tuple] = {}
         # The last look's lines uncut, each id's own line and the lines under it, and what the print left out.
@@ -156,7 +160,7 @@ class Looking:
     def look(self, limit: int = STATE_MAX) -> str:
         cache = uia.cache_request()
         previous = set(self.nodes)
-        self.nodes, self.grid, self.interactive, self.words, self.shown = {}, {}, 0, {}, {}
+        self.nodes, self.grid, self.interactive, self.words, self.placed, self.shown = {}, {}, 0, {}, {}, {}
         self.spans, self.cut = {}, []
         self.serial += 1
         wins = self.windows()
@@ -184,7 +188,7 @@ class Looking:
         body = one.lines or [f"(nothing in the accessibility tree{asked}: the window draws itself)"]
         if one.count >= uia.NODES_MAX:
             body.append(f"... stopped reading at {uia.NODES_MAX} elements")
-        # Uncut, for a look at a part of it (pageprint.view_of).
+        # Uncut, for a look at a part of it (viewpart.view_of).
         self.lines = list(body)
         if _fit(body, limit) < len(body):
             head = _fit(body, limit * 0.8)
@@ -386,7 +390,7 @@ class Looking:
                  if h not in after["windows"]]
         new = [h for h in after["tops"] - before["tops"]
                if win32.shown(h) and win32.pid_of(h) not in self.pids and h not in after["windows"]]
-        # The app's own strip and cards are not another program.
+        # The app's own line and cards are not another program.
         own = win32.own_tree() if new else set()
         others = sorted({os.path.basename(win32.exe_of(win32.pid_of(h))) or "a protected program"
                          for h in new if win32.pid_of(h) not in own})
@@ -512,6 +516,7 @@ class Pass:
         if name:
             # A dialog's message, for the gate's reading of what its OK confirms.
             self.view.words.setdefault(top, []).append(name)
+            self.view.placed.setdefault(top, []).append(node)
         if name and name.lower() not in inside and (not self.lines or self.lines[-1] != name):
             self.lines.append(name)
 

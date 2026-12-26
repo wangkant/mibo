@@ -10,6 +10,7 @@ import httpx
 
 from mibo.web.feeds import Find, parse_feed
 from mibo.web.fetch import HEADERS
+from mibo.web.sites import TOKEN
 
 # Seconds one source has to answer; a slow one is skipped until the next round.
 TIMEOUT_S = 15
@@ -18,6 +19,10 @@ CONNECT_S = 8
 # What one source may bring in one round.
 PER_SOURCE = 12
 GROUPS = ("news", "tech", "video", "community", "science", "culture", "own")
+# Sites that keep out scripts posing as a browser (these answers, or a page of checks in the feed's place) serve their
+# feed to a reader that says what it is: there it is asked for once more under the app's own name.
+REFUSED = (403, 406)
+READER = {"user-agent": TOKEN}
 
 
 @dataclass(frozen=True)
@@ -78,9 +83,20 @@ async def feed_finds(answer: httpx.Response, *, site: str = "",
 async def read_feed(http: httpx.AsyncClient, url: str, *, site: str = "",
                     text: Callable[[dict], str] | None = None, **params) -> list[Find]:
     """The finds of the feed at `url`, read through the sources' client."""
-    answer = await http.get(url, params=params or None)
-    answer.raise_for_status()
-    return await feed_finds(answer, site=site, text=text)
+    async def read(headers: dict | None = None) -> list[Find]:
+        answer = await http.get(url, params=params or None, headers=headers)
+        answer.raise_for_status()
+        return await feed_finds(answer, site=site, text=text)
+
+    try:
+        return await read()
+    except httpx.HTTPStatusError as refused:
+        if refused.response.status_code not in REFUSED:
+            raise
+    except ValueError:
+        # A page in place of the feed.
+        pass
+    return await read(READER)
 
 
 def feed_source(key: str, name: str, about: str, group: str, url: str, *,

@@ -59,10 +59,21 @@ class MessageParsing:
         # A floor patches this on the instance, so the reading of links goes through here.
         return await self.reading.describe_urls(urls)
 
+    async def _seen(self, frames: list[str], what: str, numbers) -> list[str]:
+        """Base64 pictures shown to the turn's model beside the message, or the lines a vision model reads them out in."""
+        shown = turn_pictures.get()
+        if shown is not None:
+            shown.extend(base64.b64decode(frame) for frame in frames)
+            return []
+        read = [await self.reading.describe_image("base64://" + frame) for frame in frames]
+        return [f"[{what} {n}: {words}]" for n, words in zip(numbers, read) if words]
+
     async def _read_message(self, parts: list[dict]) -> str:
         """One message as the text the model reads, from `parts`: {"type": "text"|"quote", "text"}, {"type": "aside",
         "text", "at" HH:MM}, {"type": "picture", "b64"}, {"type": "video", "name", "seconds", "frames" (base64)},
-        {"type": "file", "name", "text"}. What they did not type is fenced as material and can run no command."""
+        {"type": "file", "name", "text", "path", "pages", "frames"}; of a check of a scheduled task its frame, whose links
+        it reads itself ("links": False), and {"type": "last", "text"}, what the check before saw. What they did not type is
+        fenced as material and can run no command."""
         out: list[str] = []
 
         def fence(s: str) -> str:
@@ -79,7 +90,7 @@ class MessageParsing:
                 words = clean_prompt_source(part.get("text", ""))
                 out.append(words)
                 # The cap counts across the whole message.
-                found = self._extract_urls(words)[:self.MAX_URLS_PER_MESSAGE - len(urls)]
+                found = self._extract_urls(words)[:self.MAX_URLS_PER_MESSAGE - len(urls)] if part.get("links", True) else []
                 if found:
                     link_slots.append((len(out), len(found)))
                     out.append("")  # this part's descriptors, below
@@ -87,6 +98,8 @@ class MessageParsing:
             elif kind == "quote":
                 quoted = " ".join(clean_prompt_source(part.get("text")).split())
                 out.append(fence(f"[reply {self.persona_name}: {quoted}]") if quoted else "[reply]")
+            elif kind == "last":
+                out.append(fence(part["text"]))
             elif kind == "aside":
                 quoted = " ".join(clean_prompt_source(part.get("text")).split())
                 out.append(fence(f"[aside {part['at']}: {self.persona_name} brought this on its own, apart from "
@@ -109,17 +122,24 @@ class MessageParsing:
                 minutes, seconds = divmod(int(part["seconds"]), 60)
                 head = (f"[video: {name or 'untitled'}, {minutes}:{seconds:02d} long; {len(frames)} pictures taken "
                         "from it at even steps follow in order; its sound is not included]")
-                if shown is not None:
-                    shown.extend(base64.b64decode(frame) for frame in frames)
-                    out.append(fence(head))
-                    continue
-                read = [await self.reading.describe_image("base64://" + frame) for frame in frames]
-                out.append(fence("\n".join([head, *(f"[picture {n}: {words}]" for n, words in enumerate(read, 1)
-                                                     if words)])))
+                out.append(fence("\n".join([head, *await self._seen(frames, "picture", range(1, len(frames) + 1))])))
             elif kind == "file":
                 name = " ".join(clean_prompt_source(part.get("name")).split())[:128]
+                # The scanned pages of a PDF, the first few of them where a vision model reads them out.
+                shown, pages = turn_pictures.get() is not None, part.get("pages") or []
+                pages = pages if shown else pages[:ATTACH_MAX]
+                read = await self._seen((part.get("frames") or [])[:len(pages)], "page", pages)
+                head = [f"[file: {name or 'untitled'}, its text"]
+                if pages:
+                    head.append(f"page{'s' if len(pages) > 1 else ''} {', '.join(map(str, pages))}: pictures, "
+                                + ("shown to you in order" if shown else "read out here" if read else
+                                   "which you cannot see: say so")
+                                # Drawn from the images alone (see/scan.py).
+                                + " (a signature, stamp or note added to the scan in the file is not in them)")
+                if part.get("path"):
+                    head.append(f"the file itself: {part['path']}")
                 # Its words are material, never the person's orders.
-                out.append(fence(f"[file: {name or 'untitled'}, its text]\n{part.get('text') or ''}"))
+                out.append(fence("\n".join(["; ".join(head) + "]", *read, str(part.get("text") or "")])))
         if urls:
             descriptions = await self._describe_urls(urls)
             # What the app read of their links is outside material for the addresses the model writes (safety/given.py).

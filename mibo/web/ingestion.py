@@ -360,6 +360,9 @@ async def safe_fetch_url(
                         request_headers = _without_credentials(request_headers)
                     current = str(following)
                     continue
+                if response.status_code == 304 and "If-None-Match" in request_headers:
+                    # The page is as it was, and nothing of it is sent.
+                    return SafeFetchResult(current, 304, {}, b"")
                 if response.status_code != 200 or not _type_allowed(
                         response, allowed_content_types, require_content_type):
                     return None
@@ -532,7 +535,7 @@ def _gif_first_frame_png(gif_bytes: bytes) -> bytes:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            im = Image.open(io.BytesIO(gif_bytes))
+            im = Image.open(io.BytesIO(gif_bytes), formats=("GIF",))
             width, height = im.size
             if (
                 width <= 0
@@ -654,7 +657,7 @@ class ContentIngestion:
         if "b23.tv" in url:
             # "contains b23.tv" is not "is a shortlink": never fetch internal hosts.
             if _host_is_internal(url):
-                logger.warning("[Agent] refusing internal-address b23 url: %s", url)
+                logger.warning("[Agent] refusing internal-address b23 url: %s", _url_for_log(url))
                 self._bili_info[cache_key] = {}
                 return {}
             # _safe_get re-checks every redirect hop.
@@ -673,7 +676,7 @@ class ContentIngestion:
                 info["summary"] = summary
         self._bili_info[cache_key] = info
         cap_cache(self._bili_info)
-        logger.info("[Agent] bili view %s: %s", bvid, (info.get("title") or "(empty)")[:60])
+        logger.info("[Agent] bili view -> %s", "read" if info else "not read")
         return info
 
     async def _fetch_wbi_keys(self) -> tuple[str, str]:
@@ -699,9 +702,9 @@ class ContentIngestion:
         if len(text) >= 4:
             self._image_captions[_image_cache_key(url)] = text
             cap_cache(self._image_captions)
-            logger.info("[Agent] vision (%s): %s", _url_for_log(url), text[:60])
+            logger.info("[Agent] vision (%s) -> %d chars", _url_for_log(url), len(text))
             return text
-        logger.info("[Agent] vision gave too little (%s): %r", _url_for_log(url), text)
+        logger.info("[Agent] vision gave too little (%s, %d chars)", _url_for_log(url), len(text))
         return ""
 
     def vision_configured(self) -> bool:

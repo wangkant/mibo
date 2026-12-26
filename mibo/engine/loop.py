@@ -11,42 +11,49 @@ import json
 import logging
 import math
 import re
-import sys
 import threading
 import time
-from typing import TYPE_CHECKING
 
 from mibo import guards, toolcounts
-from mibo.engine import catalog, findtool, lookup_need, mcp_offer, schedule_tool, spill, subagent, surface, turnon
+from mibo.engine import (
+    agentchats,
+    catalog,
+    findtool,
+    lookup_need,
+    mcp_offer,
+    schedule_tool,
+    spill,
+    subagent,
+    surface,
+    turnon,
+)
 from mibo.engine.lookups import (  # noqa: F401 - floors and model/turns.py read these here
     UNBOUNDED_S,
     WITHIN_S,
     ChatLookups,
     within_s,
 )
-from mibo.feed import today
-from mibo.model import abilities, context, dialects
+from mibo.feed import suggest, today
+from mibo.model import abilities, context, dialects, turns
 from mibo.model.endpoints import model_problem
 from mibo.model.llm import (
     _RETRY_FIRST_S,
     _RETRY_MAX_S,
     ANSWERED,
     FROM_BUDGET,
+    ProviderError,
     classify_error,
     home_only,
     purpose,
 )
-from mibo.model.turns import not_the_reply, turn_choices
+from mibo.model.turns import turn_choices
 from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing, given, review
-from mibo.safety.answered import LONGEST_S
+from mibo.shell import office
 from mibo.shell import written as _written
-from mibo.skills import tool as skill_tool
+from mibo.shell.office import guide
 from mibo.text import channels, i18n
-from mibo.text.textproc import fence_search_results, typed_part, without_end
-
-if TYPE_CHECKING:
-    import openai
+from mibo.text.textproc import fence_search_results, without_end
 
 logger = logging.getLogger("agent")
 
@@ -77,7 +84,7 @@ _REPEATED = {
     8: "\n\n<system-reminder>You have made this exact call 8 times. Stop calling it. Answer now with what you have "
        "and say what is left undone.</system-reminder>",
 }
-# What a look's result numbers anew each time (surface.look, act), whatever the page shows.
+# What a look's result numbers anew each time (surface.look), whatever the window shows.
 _SNAPSHOT = re.compile(r"snapshot \d+")
 STOPPED = "Error: stopped by them"
 RAN_OUT = "Error: not finished: the time for this message ran out"
@@ -91,14 +98,13 @@ FAULT_READ = "Error: {name} failed in the app ({error}); nothing came of it. Try
 FAULT_ACTED = ("Error: {name} failed in the app ({error}) and may have acted; its outcome is unknown. Check before "
                "doing it again.")
 # One retry a tool a turn, Pydantic AI's built-in default retry count of 1: its second fault ends its calls this turn,
-# and the model goes another way where there is one before it says so.
-FAULTS = guards.table("mind").LIMITS[guards.FULL].faults
+# and the model goes another way where there is one before it says so (guards/mind.py LIMITS).
 FAULT_AGAIN_READ = ("Error: {name} failed in the app again; it is not run again this turn. Get it another way, or tell "
                     "them it could not be done.")
 FAULT_AGAIN_ACTED = ("Error: {name} failed in the app again and may have acted; it is not run again this turn. Check "
                      "what it did another way, and tell them what is unknown.")
 # What the error of a call that may have acted says (OUTCOME_UNKNOWN, FAULT_ACTED, FAULT_AGAIN_ACTED,
-# browsed.SENT_NO_ANSWER): its entry is marked, so what was done is told again as of unknown outcome (dm._done_so_far).
+# apppage.SENT_NO_ANSWER): its entry is marked, so what was done is told again as of unknown outcome (dm._done_so_far).
 _MAY_HAVE_ACTED = ("outcome is unknown", "may have acted")
 # A name no tool has, answered with the turn's tools, as LangGraph's ToolNode does (INVALID_TOOL_NAME_ERROR_TEMPLATE:
 # "Error: {requested_tool} is not a valid tool, try one of [{available_tools}].").
@@ -115,6 +121,14 @@ NOT_RUN = ("Error: not run: an earlier call in this batch failed or was turned d
 # A tool whose switch in the settings went off after the turn's list was made (memory.Memory._tools_off).
 SWITCHED_OFF = "Error: {name} is switched off in their settings now; nothing was read."
 ANSWER_NOW = "[Note from the app, not from them] Answer now from what was done; say what is left."
+# An answer cut off at its length limit is gone on from, so nothing is written, or paid for, twice. [own choice] Three
+# times: four times the first answer's room, what an answer asked for again whole was given.
+GO_ON = ("[Note from the app, not from them] Your answer was cut off here by its length limit. Go on from exactly where "
+         "it stopped, in the middle of the sentence if need be: repeat nothing and say nothing of the cut.")
+GOES_ON = 3
+# [own choice] The least and most of an answer's last words that are looked for written again. One that opens with as many
+# of its first ones is begun anew; fewer may be a table's heading, written again over the rows that follow.
+_SAME_LEAST, _SAME_MOST = 12, 200
 # The last word when a result was too large for the window: the model saw only its start and end.
 PART_READ = ("[Note from the app, not from them] A result was too large to read whole: only its start and end are "
              "above, with how much was left out between them. Answer now from that part, say that you read only "
@@ -123,15 +137,13 @@ PART_READ = ("[Note from the app, not from them] A result was too large to read 
 _DSML_CALL = re.compile(r"<｜DSML｜invoke name=\"([^\"]+)\">(.*?)</｜DSML｜invoke>", re.S)
 _DSML_ARG = re.compile(r"<｜DSML｜parameter name=\"([^\"]*)\"([^>]*)>(.*?)</｜DSML｜parameter>", re.S)
 _DSML_TAG = re.compile(r"</?｜DSML｜[^>]*>")
+# [own choice] As much of arguments that are no JSON as the model is shown again: a file cut off midway is long, and paid
+# for with every later request.
+_UNREADABLE_KEPT = 2000
 _TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
 # A lone surrogate escaped in a call's JSON text, and one as a character.
 _ESCAPED_SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
 _SURROGATE = re.compile("[\ud800-\udfff]")
-# The turn choices of a message typed beside the page (panels/browser.py).
-_BESIDE_PAGE = frozenset({"page", "page_on"})
-# The turn choices that ask for the work to be done in the app's browser (prompt.py's notes).
-_ON_PAGE = _BESIDE_PAGE | {"browser"}
-
 
 def _leaked_calls(content: str, offered: set) -> list[dict]:
     """Tool calls a model wrote into its text in DeepSeek's markup, as calls (`offered` tools only)."""
@@ -208,11 +220,16 @@ def _calls_in(message: dict, offered: set) -> tuple[str, list[dict]]:
     return content, calls
 
 
-def _app_call(convo: list[dict], ident: str, name: str, arguments: str, result: str) -> None:
-    """A call the app made for the model before its first round, and its result, put in `convo`."""
-    convo += [{"role": "assistant", "content": "", "tool_calls": [
-                  {"id": ident, "type": "function", "function": {"name": name, "arguments": arguments}}]},
-              {"role": "tool", "tool_call_id": ident, "content": result}]
+def _joined(before: str, more: str) -> str:
+    """An answer cut off and what the model went on with: words written again at the seam once, and one begun anew from
+    its start alone."""
+    again = more.lstrip()
+    if len(before) > _SAME_MOST and again.startswith(before.lstrip()[:_SAME_MOST]):
+        return more
+    for n in range(min(len(before), len(again), _SAME_MOST), _SAME_LEAST - 1, -1):
+        if before.endswith(again[:n]):
+            return before + again[n:]
+    return before + more
 
 
 def _arguments(value) -> str:
@@ -318,6 +335,22 @@ def _line(name: str, args: dict) -> str:
     return f"{name}: {said[:80]}" if said else name
 
 
+def _read_line(name: str, args: dict) -> str:
+    """What a call read, for the gates (crossing.Read): another program's window by the program's name, else as `_line`."""
+    if name != crossing.WINDOW:
+        return _line(name, args)
+    return f"{name}: {', '.join(map(str, [args.get('program') or 'the window in front', *(args.get('also') or [])]))}"[:200]
+
+
+# [own choice] As much of what a connector was given as a turn that came to no answer is told of its call.
+_SENT_KEPT = 300
+
+
+def _sent(name: str, args: dict) -> str:
+    """A connector's call with all it was given: two sends may differ in the last of it alone."""
+    return f"{name} {json.dumps(args, ensure_ascii=False)}"[:_SENT_KEPT]
+
+
 def _event_tool(module, name: str) -> str:
     """A call's tool as the developers' record names it (recall/tooltrace.py): a built-in name only, as an invented name or a
     connector's can carry private data."""
@@ -340,14 +373,14 @@ def stopped_reply(lookups: ChatLookups, lang: str) -> str:
 
 
 def worked(lookups: ChatLookups) -> bool:
-    """Whether the turn has work to tell of: a step or a call."""
-    return bool(lookups.trace or lookups.activity)
+    """Whether the turn has work to tell of: a step or a call, one under way that may act among them."""
+    return bool(lookups.trace or lookups.activity or lookups.begun)
 
 
 def _document_tools(lookups: ChatLookups) -> None:
-    """Offer the skill its file tools within the turn's existing search budget."""
+    """Offer the file tools a document is made with, within the turn's existing search budget."""
     available = {t["function"]["name"]: t for t in lookups.deferred}
-    names = ("write_file", "present_files", "read_file", "edit_file", "list_files", "search_files")
+    names = ("run_python", "write_file", "present_files", "read_file", "edit_file", "list_files", "search_files", "find_pictures")
     mcp_offer.load(lookups, [available[n] for n in names if n in available])
     # A document needs no shell setup. Keep commands discoverable for a separate task, without
     # taking away a definition that was explicitly loaded or one the turn has already used.
@@ -382,12 +415,25 @@ def _numbered(calls: list) -> list[dict]:
             for n, c in enumerate(calls)]
 
 
+def _readable(call: dict) -> dict:
+    """A call as it goes back to the service: arguments that are no JSON object, which the model is told of in the call's
+    result, inside one, since LiteLLM for Anthropic and others read every past call's and refuse the whole request."""
+    given = call["function"]["arguments"]
+    try:
+        if isinstance(json.loads(given), dict):
+            return call
+    except ValueError:
+        pass
+    kept = json.dumps({"unreadable": given[:_UNREADABLE_KEPT]}, ensure_ascii=False)
+    return {**call, "function": {**call["function"], "arguments": kept}}
+
+
 def _with_calls(message: dict, calls: list[dict]) -> dict:
-    """The round's own message in the turn, with its calls. DeepSeek, Kimi K3 and MiniMax want the round's reasoning
-    back with its calls; OpenRouter its `reasoning_details` and Volcengine Ark its `encrypted_content` as they came,
-    which dialects.prepare sends to that host alone (dialects.KEPT)."""
+    """The round's own message in the turn, with its calls (`_readable`). DeepSeek, Kimi K3 and MiniMax want the round's
+    reasoning back with its calls; OpenRouter its `reasoning_details` and Volcengine Ark its `encrypted_content` as they
+    came, which dialects.prepare sends to that host alone (dialects.KEPT)."""
     reasoning = message.get("reasoning_content")
-    return {"role": "assistant", "content": str(message.get("content") or ""), "tool_calls": calls,
+    return {"role": "assistant", "content": str(message.get("content") or ""), "tool_calls": list(map(_readable, calls)),
             **({"reasoning_content": reasoning} if reasoning else {}),
             **{k: message[k] for k in dialects.KEPT if message.get(k)}}
 
@@ -486,6 +532,8 @@ class _Rounds:
         self.overflowed = False
         # The seconds the round's last request was given: a whole call's, or what was left of the turn.
         self.given = agent.llm_timeout_s
+        # The answer so far, each time cut off at its length limit, and how often it was gone on from (`taken`).
+        self.answer, self.cuts = "", 0
         lookups.requests = self
 
     def planned(self) -> context.Budget:
@@ -501,7 +549,7 @@ class _Rounds:
 
         agent, lookups = self.agent, self.lookups
         if lookups.parent is None:
-            await agent._before_rounds(self.convo, self.schemas, lookups)
+            await agent._before_rounds(self.convo, self.schemas, self.made, lookups)
         for count in itertools.count():
             # Read each round: the set is that of the model that answered the last one.
             limits = guards.limits("mind")
@@ -514,9 +562,13 @@ class _Rounds:
             lookups.doing("write")
             try:
                 fits, message = await self.answered(left)
-            except openai.APITimeoutError:
+            except Exception as e:
+                if self.answer:
+                    logger.warning("[Agent] the answer could not be gone on from: %r", e)
+                    return self.ended_cut()
                 # A service silent for a whole call's time has failed; one given less met the turn's own limit.
-                if self.given >= agent.llm_timeout_s or not lookups.activity:
+                if (not isinstance(e, openai.APITimeoutError) or self.given >= agent.llm_timeout_s
+                        or not lookups.activity):
                     raise
                 break
             if not fits:
@@ -524,6 +576,8 @@ class _Rounds:
             reply = await self.taken(message)
             if reply is not None:
                 return reply
+        if self.answer:
+            return self.ended_cut()
         # At a ceiling of rounds, time or refusals: answered from what was done, not on its own.
         lookups.cut_short = True
         if not await self.fitted():
@@ -532,26 +586,26 @@ class _Rounds:
 
     async def fitted(self) -> bool:
         lookups = self.lookups
-        if not self.document_tools and lookups.loaded_skills.intersection(skill_tool.MADE_WITH.values()):
-            # Small windows defer whole modules. Supply the document tools with the skill, using the same
+        if not self.document_tools and lookups.guides.intersection(office.KINDS):
+            # Small windows defer whole modules. Supply the document tools with how a document is made, using the same
             # budget and exclusions as find_tools, before measuring this request.
             self.document_tools = True
             _document_tools(lookups)
         # The fit ladder: results held and cut (context.Fit), then the history compacted now (dm.py).
         fits = self.fit(self.convo) or await self.agent._fit_history(self.system, lookups.tools, self.convo,
                                                                      self.fit, lookups)
-        skill_tool.cut_out(self.convo, self.brought, self.fit.cut, lookups)
+        guide.cut_out(self.convo, self.brought, self.fit.cut, lookups.guides)
         return fits
 
-    async def refitted(self, e: openai.APIStatusError) -> bool:
-        # Past the window: the request counted what the error states, or at least what the window left, the
+    async def refitted(self, told: str) -> bool:
+        # Past the window: the request counted what the error `told`, or at least what the window left, the
         # window is the one the error stated (ModelClient.recovered learned it), and the request is fitted again to be
         # sent once more (dsh compaction-basic's overflow retry).
         room = self.fit.plan.answer
         self.fit.plan = self.planned()
         context.refused(self.agent.models, self.url, self.model,
                         {"messages": self.lead + self.convo, "tools": self.lookups.tools},
-                        max(self.fit.plan.window - room + 1, context.stated_input(e.response.text)))
+                        max(self.fit.plan.window - room + 1, context.stated_input(told)))
         return await self.fitted()
 
     async def asked(self, left: float) -> dict | None:
@@ -598,25 +652,38 @@ class _Rounds:
         ANSWERED.set(answered)
         try:
             message = await self.reached(left)
-        except openai.APIStatusError as e:
-            if self.overflowed or model_problem(e.status_code, e.response.text) != "context":
+        except (openai.APIStatusError, ProviderError) as e:
+            # A service that answers before it has counted the request says so in its answer.
+            told = str(e) if isinstance(e, ProviderError) else e.response.text
+            if self.overflowed or model_problem(e.status_code, told) != "context":
                 raise
             self.overflowed = True
-            if not await self.refitted(e):
+            if not await self.refitted(told):
                 return False, None
             message = await self.reached(left)
         self.agent._guard_round(self.lookups, answered.get("model") or self.model)
+        if message is not None and answered.get("cut"):
+            # An answer with its calls in writing (shell/written.py).
+            message = {**message, "cut": True, "written": answered["written"]}
         return True, message
 
     async def taken(self, message: dict | None) -> str | None:
-        """What the round's answer leads to: the reply, or None once its calls ran (or a written call was asked
-        again) and the turn goes on."""
+        """What the round's answer leads to: the reply, its words or those one of its calls ended the turn with
+        (schedule_tool.CHECK), or None once its calls ran (or a written call was asked again) and the turn goes on."""
         agent, lookups, convo, system, model = self.agent, self.lookups, self.convo, self.system, self.model
         if message is None:
+            if self.answer:
+                return self.ended_cut()
             # No tools at this endpoint: the answer without them.
             lookups.sent = (system, None)
             return await agent._plain_reply(system, convo, model)
+        if channels.agent_of(lookups.conversation) and lookups.parent is None:
+            message = {**message, **{key: agentchats.heard(str(message.get(key) or ""), lookups)
+                                     for key in ("content", "written") if key in message}}
         content, calls = _calls_in(message, set(self.schemas))
+        written = message.get("written", content)
+        if self.answer and not calls:
+            content = _joined(self.answer, written).strip()
         reason = "" if calls or self.reasked else _written.unread(content, set(self.schemas))
         if reason:
             # A call written into the words that could not be run: told once, to be written again.
@@ -625,18 +692,47 @@ class _Rounds:
                       {"role": "user", "content": _written.UNREAD.format(reason=reason)}]
             return None
         if not calls:
+            if content and message.get("cut") and not suggest.reached(content):
+                if written.strip() and self.cuts < GOES_ON:
+                    self.go_on(written)
+                    return None
+                turns.cut_off()
+            if told := await surface.heard(agent, lookups, last=True):
+                # They typed on the pill as it was written: it is not the answer yet.
+                turns.not_the_reply()
+                convo += [{"role": "assistant", "content": content or "..."}, {"role": "user", "content": told}]
+                self.answer, self.cuts = "", 0
+                return None
             # What is left of a block that still cannot be run is not said to them.
             content = _words_of(content) if self.reasked else content
             # An empty answer (thinking alone, a blank message) is asked for once more without tools.
-            return content or await agent._plain_reply(system, [*convo, {"role": "user", "content": ANSWER_NOW}], model)
-        if content:
+            if suggest.parted(content).words:
+                return content
+            return await agent._plain_reply(system, [*convo, {"role": "user", "content": ANSWER_NOW}], model)
+        if content := suggest.parted(content).words:
             lookups.text.append(content)
-        not_the_reply()
+        self.answer, self.cuts = "", 0
+        turns.not_the_reply()
         lookups.cut = bool(message.get("cut"))
         await agent._round(message, calls, convo, self.schemas, self.made, lookups)
-        return None
+        if lookups.ended is None and (told := await surface.heard(agent, lookups)):
+            convo.append({"role": "user", "content": told})
+        return lookups.ended
+
+    def go_on(self, written: str) -> None:
+        """The answer cut off at its length limit is gone on from in the next round."""
+        self.answer, self.cuts = _joined(self.answer, written) if self.answer else written, self.cuts + 1
+        turns.go_on(self.answer)
+        self.convo += [{"role": "assistant", "content": written}, {"role": "user", "content": GO_ON}]
+
+    def ended_cut(self) -> str:
+        """The answer as far as it was written, which could not be gone on from."""
+        turns.cut_off()
+        return self.answer.strip()
 
     async def last_word(self) -> str:
+        if self.answer:
+            return self.ended_cut()
         return await self.agent._last_word(self.system, self.convo, self.model, self.fit, self.lookups)
 
 
@@ -727,16 +823,15 @@ class _Calls:
 
 
 class ToolLoop:
+    # The app is closing (Character.closing).
+    closing = False
+
     async def _reply(self, system: str, messages: list[dict], model: str, lookups: ChatLookups,
                      said: str = "") -> str:
         """The reply model answers `messages`, calling the catalog's tools on the way, every round with the turn's
         tools, those find_tools found added, and the choice left to it (tool_choice auto). The turn ends on an answer
         with no call, whose text is the reply; at a ceiling, one last call without tools answers from what was done.
         A stop raises CancelledError with each call under way answered. `said` is the person's message."""
-        if turn_choices() & _BESIDE_PAGE and lookups.parent is None:
-            # Typed beside the page (the column's input, panels/browser.py): it answers the question the last turn
-            # left waiting, a yes when read as one and anything else as a no; then the turn goes on as any other.
-            await self._beside_page(said)
         url = self.models.endpoint_for(model)[0]
         await abilities.checked(url, model, MEASURE_WAIT_S)
         started = lookups.began = time.monotonic()
@@ -749,7 +844,8 @@ class ToolLoop:
         # No round answered yet: the full set.
         guarded = guards.ROUND.set(guards.FULL)
         try:
-            return await rounds.run(started)
+            answer = suggest.parted(await rounds.run(started))
+            reply, lookups.next = answer.words, answer
         except asyncio.CancelledError:
             if lookups.stopped:
                 logger.info("[Agent] turn stopped with %d calls made", len(lookups.activity))
@@ -763,10 +859,9 @@ class ToolLoop:
             if lookups.counts:
                 threading.Thread(target=toolcounts.add, daemon=True,
                                  args=(today.runtime_of(self), model, lookups.counts, time.time())).start()
-            if any(step.get("tool") == "operate" for step in lookups.trace):
-                await self._let_pages_go(lookups, ended_well=sys.exc_info()[0] is None)
             if rounds.fit.rewrites:
                 logger.info("[Agent] %d older results cut to fit the model's window", rounds.fit.rewrites)
+        return reply
 
     def _offer(self, url: str, model: str, lookups: ChatLookups) -> catalog.Offer:
         """The turn's tools by share of the model's window, put on `lookups`; the deferred ones through find_tools, a
@@ -802,25 +897,22 @@ class ToolLoop:
         which = guards.resolve(answered, self.model, guards.chosen(today.runtime_of(self) / "desktop"))
         guards.ROUND.set(which)
         lookups.sets.add(which)
+        lookups.answered = answered
         if which != lookups.guard_set:
             lookups.guard_set = which
             lookups._write(lookups._step)
 
-    async def _before_rounds(self, convo: list[dict], schemas: dict, lookups: ChatLookups) -> None:
+    async def _before_rounds(self, convo: list[dict], schemas: dict, made: dict, lookups: ChatLookups) -> None:
         """What the app reads for the model before its first round."""
-        if turn_choices() & _ON_PAGE and "look" in schemas:
-            # Asked to work in the app's browser: the page in front comes with the task, as browser agents hand
-            # the model the page's state with it, and the first act takes its refs from there.
-            await self._page_in_front(convo, lookups)
-
-    async def _let_pages_go(self, lookups: ChatLookups, *, ended_well: bool) -> None:
-        """The pages acted in this turn let go (panels/browser.py, place_done) before the reply goes; a stopped or
-        failed turn's at once, from a thread of its own."""
-        done = (today.runtime_of(self).parent, "/api/browser/op", 30, {"op": "place_done", "stopped": lookups.stopped})
-        if ended_well:
-            await asyncio.to_thread(surface._ask, *done)
-        else:
-            threading.Thread(target=surface._ask, args=done, daemon=True).start()
+        looks = schedule_tool.looks()
+        if looks:
+            # A check looks again at what the check before it read, else at the pages its task names: one request less, and
+            # the same places each time, which code can then compare by itself. An address the check before opened stays
+            # given, however much the chat has read since, and once it is started anew.
+            lookups.given.took(lookups.conversation, [args["url"] for tool, args in looks if tool == "read_page"])
+            await self._round({"content": ""}, [
+                {"id": f"check_{n}", "function": {"name": tool, "arguments": json.dumps(args, ensure_ascii=False)}}
+                for n, (tool, args) in enumerate(looks)], convo, schemas, made, lookups)
 
     async def _last_word(self, system: str, convo: list, model: str, fit: context.Fit, lookups: ChatLookups) -> str:
         """A request still past the input limit with the older results cut and the history compacted: the turn's
@@ -853,6 +945,11 @@ class ToolLoop:
         its area asked for first), the repeat reminder added, and its activity entry kept. use_tool naming an app
         tool is that tool's own call. A fault of the app's own while it runs is its result (`_fault`);
         an invalid or unknown call counts as a repeat as a call that ran does."""
+        if self.closing:
+            # The page a step needs answers no more, and what they quit goes on acting no further.
+            raise asyncio.CancelledError
+        # A call after the one that ended the turn in the same round: what it gives is answered from first.
+        lookups.ended = None
         name, arguments = mcp_offer.unwrapped(called["function"]["name"], called["function"]["arguments"], schemas)
         module = catalog.module_of(name) if name in schemas else None
         # Its event in the developers' record (recall/tooltrace.py): interrupted until it returns.
@@ -861,7 +958,10 @@ class ToolLoop:
         began, unfinished = time.monotonic(), lookups.unfinished
         args, result = self._checked(name, arguments, module, schemas, lookups)
         refused = bool(result)
+        sent = {"sent": _sent(name, args)} if module is not None and module.mark == "mcp" and name != mcp_offer.FIND else {}
         if not refused:
+            if name not in catalog.READS | catalog.LOADS and not subagent.reads_only(name, arguments):
+                lookups.begin(sent.get("sent") or _line(name, args))
             result = await self._ran(name, arguments, args, module, event, lookups)
         error = result.startswith("Error:")
         failed = error or lookups.unfinished != unfinished
@@ -873,7 +973,7 @@ class ToolLoop:
         state = _state_of(event, module, name, schemas, refused, result)
         event.update(state=state, ms=round((time.monotonic() - began) * 1000), attempt=attempt)
         lookups.note({"place": "", "mark": module.mark if module else "", "line": _line(name, args),
-                      "status": "error" if failed else "ok", "thumb": "",
+                      "status": "error" if failed else "ok", "thumb": "", **sent,
                       **({"unknown": True} if error and any(m in result for m in _MAY_HAVE_ACTED) else {})})
         logger.info("[Agent] call %s -> %s (%d chars)", name if module is not None else "(unknown)",
                     "error" if failed else "ok", len(result))
@@ -925,7 +1025,7 @@ class ToolLoop:
             # read, so the same command made again (as a step not run is told to be) is not taken from it.
             seen = result.removeprefix("Command: " + str(args.get("command") or "").strip()) if (
                 name == "use_computer") else result
-            lookups.crossing.saw(material, _line(name, args), seen)
+            lookups.crossing.saw(material, _read_line(name, args), seen)
             if name in crossing.UNTYPED_TOOLS:
                 # Not their typing either.
                 lookups.crossing.untyped.append(_line(name, args))
@@ -953,16 +1053,18 @@ class ToolLoop:
     async def _run(self, module, called: dict, args: dict, lookups: ChatLookups) -> str:
         name = called["name"]
         # A scheduled run uses only what it may (schedule_tool.py).
-        refusal = schedule_tool.refused(name)
+        refusal = schedule_tool.refused(name if name in schedule_tool.called() or not mcp_offer.direct(name)[0] else mcp_offer.USE)
         if refusal:
             return refusal
+        if (run := turns.run_of()) is not None:
+            run.setdefault("used", []).append(name)
         if module.switch and name not in module.unswitched:
             # Its area switched off: the call asks to turn it on, and goes on once they do. Reads run side by
             # side, so the check and the card take one lock: one card at a time, and once acting is on the
             # calls waiting behind it skip the card.
             async with self._turning_on:
                 if module.switch in await asyncio.to_thread(turnon.off, today.runtime_of(self).parent):
-                    refusal = await turnon.use(self, module.switch, str(args.get("folder") or ""), lookups)
+                    refusal = await turnon.use(self, module.switch, lookups)
             if refusal:
                 return refusal
         if name in given.READS:
@@ -988,6 +1090,8 @@ class ToolLoop:
         with purpose("reply"):
             message = await self.models.tool_round(system, asked, model, tools, timeout=self.llm_timeout_s, choice="none")
         content = str(message.get("content") or "").strip() if message is not None else ""
+        if content and message.get("cut"):
+            turns.cut_off()
         # No tools at this endpoint, or no words (another call, where tool_choice none is not taken): without tools.
         return content or await self._plain_reply(system, asked, model)
 
@@ -1008,27 +1112,16 @@ class ToolLoop:
 
     async def _plain_reply(self, system: str, convo: list, model: str) -> str:
         """The reply without tools, for an endpoint that takes none (or after the last call's refusal)."""
-        with purpose("reply"):
-            return await self.models.ask(system, _flat(convo), model, max_tokens=FROM_BUDGET)
-
-    async def _page_in_front(self, convo: list[dict], lookups: ChatLookups) -> bool:
-        """The page in front of them looked at now and put in `convo` as a look call the app made; whether one
-        was (no page in front, or a private one, is left to the model)."""
-        seen = await surface.look(self, {}, lookups)
-        if not seen.startswith("Place "):
-            return False
-        lookups.crossing.saw(crossing.OUTSIDE, "look", seen)
-        _app_call(convo, "front_0", "look", "{}", seen)
-        return True
-
-    async def _beside_page(self, said: str) -> None:
-        """What they typed beside the page, when the last turn left a question waiting there: the page reads their
-        own message alone against that question (safety/answered.py) and keeps it as the answer, a yes only when read as
-        one. Waited for, so the turn's acts find the answer kept."""
-        home = today.runtime_of(self).parent
-        # The page's own ten seconds beside the longest reading.
-        await asyncio.to_thread(surface._ask, home, "/api/browser/op", LONGEST_S + 10,
-                                {"op": "keep", "text": typed_part(said)})
+        told: dict = {}
+        token = ANSWERED.set(told)
+        try:
+            with purpose("reply"):
+                said = await self.models.ask(system, _flat(convo), model, max_tokens=FROM_BUDGET)
+        finally:
+            ANSWERED.reset(token)
+        if told.get("cut"):
+            turns.cut_off()
+        return said
 
 
 def _flat(convo: list[dict]) -> list[dict]:

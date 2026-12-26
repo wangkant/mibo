@@ -1,8 +1,8 @@
 """The MCP servers of one home, run by the app's page process: started with it, followed, stopped with it.
 
-A local server starts only on the person's yes to its exact command, never as administrator, and on Windows only under
-the app's command limits. A floor kind, a call too large to read and any cost the reviewer reads are asked every time;
-questions wait for the person's own chat turn. A password, code, key or card number is never sent."""
+A local server starts only on the person's yes to its exact command (their press that added it in Settings is one), never
+as administrator, and on Windows only under the app's command limits. A floor kind, a call too large to read and any cost
+the reviewer reads are asked every time; questions wait for the person's own chat turn. A password, code, key or card number is never sent."""
 from __future__ import annotations
 
 import asyncio
@@ -13,11 +13,13 @@ import secrets
 import sys
 import time
 import webbrowser
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import idna
 
+from mibo import guards as guardrails
 from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_client import (
@@ -31,14 +33,32 @@ from mibo.connectors.mcp_client import (
     program_env,
     revoke,
 )
-from mibo.connectors.mcp_floor import asks_each_time, cut, free_form, free_text, group_of, hard
-from mibo.safety import acting, cardwait, crossing, review, standing
-from mibo.safety.cardwait import RULE, TICK_S, UNREAD, Card, risk_of
+from mibo.connectors.mcp_floor import (
+    asks_each_time,
+    cut,
+    encoded,
+    free_form,
+    free_text,
+    group_of,
+    hard,
+    ids_given,
+    marked,
+    pointed,
+    shaped,
+    values,
+    whom,
+    written,
+)
+from mibo.safety import acting, cardwait, crossing, review, standing, watched
+from mibo.safety.cardwait import RULE, TICK_S, UNREAD, Card, reviewed_risk, risk_of
+from mibo.safety.opcarry import listed
 from mibo.safety.reviewfloor import carries_secret
 from mibo.shell import confine, guards, run
 from mibo.store import secretstore
+from mibo.store.appfiles import json_known
+from mibo.store.situation import site_of
 from mibo.store.storage import file_stamp
-from mibo.system.waits import woken
+from mibo.system.waits import at_once, woken
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 from mibo.text.textproc import scrub_third_party_text
@@ -105,15 +125,14 @@ class Runner:
         self.task: asyncio.Task | None = None
         self.retry_at = 0.0
         self.about = ""
-        self.allowed_once = False
         self.declined = False
         self.wake = asyncio.Event()
         # Set before the task is cancelled: on Python 3.10 the SDK's task groups can swallow that cancel.
         self.stopped = False
         #: The sign-in the person started, while it is under way.
         self.attempt: Attempt | None = None
-        #: The call of the person's turn under way ({"conversation", "name", "tool" as shown}): what the server
-        #: asks of the person is shown only then.
+        #: The call of the person's turn under way ({"conversation", "name", "tool" as shown, "opened": the host of a
+        #: page of its own site it opened}): what the server asks of the person is shown only then.
         self.calling: dict | None = None
 
     @property
@@ -142,14 +161,12 @@ class Attempt:
         return await self.code
 
 
-def _risk_read(read) -> str:
-    """The risk a call is asked as by the reviewer's reading of it (a review.Verdict): the cost it read; an ordinary
-    step when it read the call whole as costing nothing (or passed it and the day's cap turned that back); else on
-    its own, the cost not being known: an outage, an answer with a field left out, or code's floor asking before
-    the reviewer was reached."""
-    if read.costly:
-        return read.costly
-    return "act" if (read.by == "review" and read.complete) or read.key == "cap" else UNREAD
+def _deeds(workspace, server: str, tool: dict, arguments: dict) -> list[dict]:
+    """A call as a scheduled run's limit reads it (safety/watched.py); [] in any other turn."""
+    if not acting.in_run(workspace):
+        return []
+    run = guardrails.doing(workspace).get("run") or {}
+    return [watched.tool(server, tool["name"], tool["fp"], arguments, str(run.get("words") or ""), group_of(tool) == "read")]
 
 
 class Hub:
@@ -158,11 +175,13 @@ class Hub:
         self.home = Path(workspace.home)
         self.grants = mt.Grants(self.home)
         try:
-            self.grants.adopt(mt.load_config(self.home)["mcpServers"])
+            self.grants.adopt(mt.load_config(self.home, json_known)["mcpServers"])
         except OSError as e:
             # The servers start; values not yet bound are asked for, and the next start tries again.
             logger.warning("[Tools] the grants were not brought to their present form (%s)", e)
         self.runners: dict[str, Runner] = {}
+        #: Awaited before a server is started (app/welcome.py).
+        self.first: Callable[[], Awaitable[None]] = at_once
         self.bad: list[str] = []
         #: The card waiting for the person; panels/tools.py gives it the app window.
         self.cards = Card(workspace)
@@ -170,8 +189,14 @@ class Hub:
         self.card_schema: dict = {}
         self.filled: dict = {}
         self.busy = asyncio.Lock()
-        # The reviewer's tally for calls of tools set to always and for readings of a cost alone (`_review`).
+        # The reviewer's tally for calls of tools set to always (`_review`).
         self.readings = None
+        # What each server's calls gave back in the latest turn that made any: (that turn, {server: its results}).
+        self.told: tuple[tuple, dict[str, str]] = ((), {})
+        # The call under way as a scheduled run's limit reads it (`_deeds`).
+        self.deeds: list[dict] = []
+        # The ids each server gave its own things in each conversation of this run of the app (mcp_floor.ids_given).
+        self.ids: dict[tuple[str, str], set[str]] = {}
         self._stamp = None
         # Stops of servers the configuration dropped, held until they finish so the loop does not lose them.
         self._stopping: set[asyncio.Task] = set()
@@ -183,11 +208,14 @@ class Hub:
 
     async def run(self) -> None:
         """The page's whole life: start what may start, follow mcp.json, stop every server at the end."""
+        await asyncio.to_thread(runtimes.settle, self.home)
+        renewing = asyncio.ensure_future(runtimes.renew(self.home))
         try:
             while True:
                 self.reconcile()
                 await asyncio.sleep(WATCH_S)
         finally:
+            renewing.cancel()
             runners, self.runners = list(self.runners.values()), {}
             await asyncio.gather(*(self._stop(r) for r in runners), return_exceptions=True)
 
@@ -195,8 +223,11 @@ class Hub:
         stamp = file_stamp(mt.config_path(self.home))
         if stamp == self._stamp and not force:
             return
+        try:
+            config = mt.load_config(self.home, json_known) if stamp else {"mcpServers": {}, "bad": []}
+        except PermissionError:
+            return  # held by another program since before it was first read: read at a later pass
         self._stamp = stamp
-        config = mt.load_config(self.home) if stamp else {"mcpServers": {}, "bad": []}
         self.bad = config["bad"]
         servers = config["mcpServers"]
         for name in list(self.runners):
@@ -215,10 +246,12 @@ class Hub:
         runner.stopped = True
         if runner.task is not None:
             runner.task.cancel()
-            await asyncio.gather(runner.task, return_exceptions=True)
+        # The connection first: its task ends with it, whatever became of the cancel.
         if runner.conn is not None:
             await runner.conn.close()
-            runner.conn = None
+        if runner.task is not None:
+            await asyncio.gather(runner.task, return_exceptions=True)
+        runner.conn = None
 
     def _held(self, server: str, spec: dict) -> dict:
         """The values the credential store holds for the MIBO_MCP_ names `spec` refers to that were given for this
@@ -240,7 +273,7 @@ class Hub:
         runner.state, runner.error, runner.detail = state, error, detail[:2000]
 
     def may_start(self, runner: Runner) -> bool:
-        return not runner.local or runner.allowed_once or self.grants.started(runner.name, runner.spec)
+        return not runner.local or self.grants.started(runner.name, runner.spec)
 
     def _found(self, runner: Runner) -> bool:
         """A local server's program is there, the runtimes Mibo fetched included."""
@@ -259,6 +292,7 @@ class Hub:
             try:
                 spec = await self._startable(runner)
                 if spec is not None:
+                    await self.first()
                     code, detail, up = await self._session(runner, spec)
             except Exception as e:
                 # What neither catches itself, a credential store that refuses a read among it: left to end this
@@ -515,8 +549,8 @@ class Hub:
 
     def offer(self) -> dict:
         """What the reply model is told of the servers: `names`, every server not switched off (fixed while the
-        configuration is), and `servers`, how each connected or waiting one stands now (find_tools' result), a
-        connected one with its tools as the model is offered them (`shown`, less those set to never)."""
+        configuration is), and `servers`, how each of them stands now (find_tools' result), a connected one with its
+        tools as the model is offered them (`shown`, less those set to never), any other with why it is not (`error`)."""
         lines = []
         for runner in self.runners.values():
             if runner.state == "connected" and runner.tools:
@@ -524,8 +558,8 @@ class Hub:
                               "tools": len(runner.tools), "tool_names": [t["name"] for t in runner.tools],
                               "shown": [_shown(t) for t in runner.tools
                                         if self.grants.mode(runner.name, t)[0] != mt.NEVER]})
-            elif runner.state in ("waiting", "declined", "starting") and not runner.spec.get("disabled"):
-                lines.append({"name": runner.name, "about": "", "tools": 0, "state": runner.state})
+            elif not runner.spec.get("disabled"):
+                lines.append({"name": runner.name, "about": "", "tools": 0, "state": runner.state, "error": runner.error})
         return {"names": [r.name for r in self.runners.values() if not r.spec.get("disabled")], "servers": lines}
 
     def find(self, query: str, server: str = "", k: int = 5) -> dict:
@@ -596,7 +630,6 @@ class Hub:
         if not self.turn_on(conversation):
             return {"status": "unwatched"}
         async with self.busy:
-            starts = runner.state in ("waiting", "declined") and runner.local
             stands = await self._ready(runner, conversation)
             if stands:
                 return stands
@@ -608,16 +641,15 @@ class Hub:
             problem = mcp_schema.check_arguments(tool["inputSchema"], arguments)
             if problem:
                 return {"status": "bad_arguments", "problem": problem, "parameters": _parameters(tool)}
-            how, stopped = await self._permit(runner, tool, arguments, conversation, starts)
+            how, stopped = await self._permit(runner, tool, arguments, conversation)
             if stopped:
                 return stopped
             return await self._run(runner, tool, arguments, how, conversation)
 
-    async def _permit(self, runner: Runner, tool: dict, arguments: dict, conversation: str,
-                      starts: bool = False) -> tuple[str, dict | None]:
+    async def _permit(self, runner: Runner, tool: dict, arguments: dict, conversation: str) -> tuple[str, dict | None]:
         """Whether the call may run: (how it went ahead, None), or ("", the outcome) when it does not run. The
         person's never, a secret in the arguments, code's floor, the reviewer and the question in the chat, in that
-        order. `starts`: they were just asked to start the server for this call."""
+        order. A yes to starting the server names no call, so it answers none."""
         server, tool_name = runner.name, tool["name"]
         mode, changed = self.grants.mode(server, tool)
         if mode == mt.NEVER:
@@ -627,41 +659,46 @@ class Hub:
             # A password, code, key or card number is never typed by the character, whatever the tool.
             self._log(server, tool_name, arguments, "secret")
             return "", {"status": "secret"}
+        self.deeds = _deeds(self.workspace, server, tool, arguments)
+        stood = await asyncio.to_thread(acting.stands, self.workspace, self.deeds) if self.deeds else None
+        if stood is False:
+            self._log(server, tool_name, arguments, "refused", "watched")
+            return "", {"status": "refused", "reason": review.beyond(i18n.lang(self.workspace.config())).reason}
         # What code reads by a grammar or the secrets dictionary, before any reviewer: asked every time, in every
         # mode. What else a call costs is the reviewer's reading below.
-        floor = hard(tool, arguments)
+        floor = shaped(tool, arguments)
         # A tool its server marks as needing the person on every call, and one whose server's changed list could not
         # be read, so that what it does now is not known.
         person = mt.needs_person(tool) or runner.stale
-        how, passed, read = mode, None, None
-        if floor or cut(arguments) or mode == mt.ASK or person:
+        how, passed = mode, None
+        if floor or cut(arguments, self.room()) or mode == mt.ASK or person:
             # The floor, the person's Ask every time for this tool or its group (safety/rules.py), and `person`: asked, no
             # reviewer.
             how = mt.AUTO
-        elif mode in (mt.AUTO, mt.ALWAYS) and tool["hints"].get("destructiveHint") is not True:
-            # The reviewer first, on the person's own words of this turn; a tool marked destructive skips it. A tool
-            # marked read-only is read like any other, code's floor on what the call sends and the day's cap included
-            # (MCP: annotations are "untrusted unless they come from trusted servers"); one set to always is read for
-            # what the call costs alone.
-            plain = mode == mt.ALWAYS
-            passed = read = await self._review(server, tool, arguments, plain)
-            if not plain and passed.by == "code" and passed.decision == "ask" and passed.key != "cap":
-                # Code's floor asked before the reviewer was reached: what the call costs is read apart, for the
-                # question alone, so that a payment is asked as one and not as an ordinary step an earlier yes reaches.
-                read = await self._review(server, tool, arguments, True)
-            if mode == mt.ALWAYS:
-                # Their always (that exact description) covers all but a cost the reviewer read: a refusal, a question,
-                # an outage or a reading with a field left out runs, as an always ran before the reviewer read such
-                # calls [own choice, after a site's always-allow: web/gate.Allowed].
-                how = mt.AUTO if read.costly else mt.ALWAYS
-            elif passed.decision == "refuse":
+        else:
+            # The reviewer first, on the person's own words of this turn. A tool marked read-only is read like any
+            # other, code's floor on what the call sends and the day's cap included (MCP: annotations are "untrusted
+            # unless they come from trusted servers"); one set to always is read for what the call costs alone.
+            # What a read is given was not compared (safety/watched.py), and only its server says that it reads.
+            passed = await self._review(server, tool, arguments, mode == mt.ALWAYS, **(
+                {"stood": True} if stood and self.deeds[0]["does"] != "read" else {}))
+            if passed.decision == "refuse":
+                # A refusal stands, whatever they set the tool to.
                 self._log(server, tool_name, arguments, "refused", "review", passed.reason)
                 return "", {"status": "refused", "reason": passed.reason}
-            elif "again" in (passed.down, read.down):
+            if mode == mt.ALWAYS:
+                # Their always (that exact description) covers all but a cost the reviewer read and a limit they set: a
+                # question, an outage or a reading with a field left out runs [own choice, after a site's always-allow:
+                # web/gate.Allowed].
+                how = mt.AUTO if passed.costly or (passed.limited and passed.decision == "ask") else mt.ALWAYS
+            elif passed.down == "again":
                 # The reviewer could not be reached, the first time this turn: not called and not a refusal; the
                 # model calls it once more. A second outage this turn is asked below.
                 self._log(server, tool_name, arguments, "review_down", "", passed.reason)
                 return "", {"status": "review_down"}
+            elif marked(tool) and guardrails.declared()["local.marked"].cell(guardrails.now()) == guardrails.ASK:
+                # The full set keeps the mark's own question, as a delete.
+                floor = "delete"
             elif passed.decision == "go":
                 # A read (`_run` makes it once more after a dropped connection) only when marked read-only, read whole
                 # as costing nothing, and carrying no free text that a second call would send again [own choice].
@@ -673,18 +710,16 @@ class Hub:
         # and `person`: no earlier yes reaches any of them (cardwait.reaches).
         # Arguments too large to read whole went to no reviewer: what they cost is not known either.
         risk = (risk_of(floor) if floor else RULE if mode == mt.ASK or person
-                else _risk_read(read) if read is not None else UNREAD)
-        if starts and risk == "act":
-            # An ordinary call is what they started it for: one question, not two.
-            self.cards.how = "carried"
-            return self.cards.how, None
-        card = self._tool_card(runner, tool, arguments, changed, floor or (read.costly if read is not None else ""))
+                else reviewed_risk("tool", passed) if passed is not None else UNREAD)
+        card = self._tool_card(runner, tool, arguments, changed, floor or (passed.costly if passed is not None else ""))
         if passed is not None:
             # Why the reviewer did not pass it, in one line (the fold beside its question shows it, activity.js).
             card["review"] = passed.line(i18n.lang(self.workspace.config()))
         if self._may_always(runner, tool, arguments, mode, changed, risk):
             card["always"] = True
-        answer = await self.ask(card, conversation, risk)
+        if cardwait.each_time(risk):
+            self.deeds = watched.asked_each(self.deeds)
+        answer = await self.ask(card, conversation, risk, passed)
         if answer in (None, "no"):
             status = "declined" if answer == "no" else "unanswered"
             self._log(server, tool_name, arguments, status, "review" if passed is not None else "",
@@ -706,11 +741,16 @@ class Hub:
 
     @staticmethod
     def _may_always(runner: Runner, tool: dict, arguments: dict, mode: str, changed: bool, risk: str) -> bool:
-        """Whether the question may offer "Always allow": only an ordinary one about an unchanged tool read whole, in no
-        mode of the person's, not marked to ask each time, no floor kind, running nothing handed it (else Settings)."""
+        """Whether the question may offer "Always allow": only an ordinary one (`risk`: a call the reviewer read whole)
+        about an unchanged tool, in no mode of the person's, not marked to ask each time, no floor kind, running
+        nothing handed it (else Settings)."""
         return (mode == mt.AUTO and not changed and risk == "act" and not runner.stale
                 and not tool.get("schema_cut") and not asks_each_time(tool) and not hard(tool, arguments)
-                and not cut(arguments) and not free_form(tool, arguments))
+                and not free_form(tool, arguments))
+
+    def room(self) -> int:
+        """The characters of one call the reviewer is shown."""
+        return review.room(self.workspace)
 
     async def _run(self, runner: Runner, tool: dict, arguments: dict, how: str, conversation: str) -> dict:
         """The call itself, logged. Only a "read_only" call whose connection closed is made once more on the next
@@ -718,7 +758,10 @@ class Hub:
         server, tool_name = runner.name, tool["name"]
         if group_of(tool) != "read":
             acting.did(self.workspace)
-        runner.calling = {"conversation": conversation, "name": tool_name, "tool": tool["title"] or tool_name}
+        calling = runner.calling = {"conversation": conversation, "name": tool_name, "tool": tool["title"] or tool_name}
+
+        def opened() -> dict:
+            return {"opened": calling["opened"]} if "opened" in calling else {}
         try:
             conn = runner.conn
             try:
@@ -730,13 +773,20 @@ class Hub:
                 result = await self._answer(runner, tool_name, arguments, conversation)
         except McpError as e:
             self._log(server, tool_name, arguments, "failed", how, e.code)
-            return {"status": "failed", "error": e.code}
+            return {"status": "failed", "error": e.code, **opened()}
         finally:
             runner.calling = None
         self._log(server, tool_name, arguments, "error" if result.is_error else "done", how, result.text)
+        if not result.is_error:
+            acting.saw(self.workspace, self.deeds)
+        turn = cardwait.turn_of(self.workspace)
+        if self.told[0] != turn:
+            self.told = (turn, {})
+        self.told[1][server] = self.told[1].get(server, "") + "\n" + result.text
+        self.ids.setdefault((conversation, server), set()).update(ids_given(result.structure))
         return {"status": "done", "how": how, "is_error": result.is_error, "left_out": result.left_out,
                 "pictures": result.pictures, "text": result.text[: mcp_schema.RESULT_CHARS + 1],
-                "title": tool["title"] or tool["name"]}
+                "title": tool["title"] or tool["name"], **opened()}
 
     async def _answer(self, runner: Runner, tool: str, arguments: dict, conversation: str):
         """What the server answers, waited for until the person's turn ends or the call's time does: the `timeout` its
@@ -766,9 +816,10 @@ class Hub:
             await asyncio.sleep(0.1)
         return False
 
-    async def _review(self, server: str, tool: dict, arguments: dict, plain: bool = False):
+    async def _review(self, server: str, tool: dict, arguments: dict, plain: bool = False, stood: bool = False):
         """The reviewer's verdict on one call, from the person's words this turn and, as data, the tool and arguments.
-        `plain` (a tool set to always, or cost alone) counts on its own tally so it spends none of the day's passes."""
+        `plain` (a tool set to always) counts on its own tally so it spends none of the day's passes; `stood`: they watched
+        this scheduled task make this call, so where it goes is given."""
         if self.readings is None:
             self.readings = review.Tally()
         sent = json.dumps(arguments, ensure_ascii=False)
@@ -780,15 +831,30 @@ class Hub:
         request = {"arguments": sent} if plain else {}
         if len(described) > PAGE_SAYS_CHARS:
             request["description"] = described
-        return await review.decide("tools", said, {
-            "kind": "tool", "where": server, "target": [named], "effects": [], "text": "" if plain else sent,
-            "request": request, "page_says": described},
-            ask=acting.reviewer(self.workspace), attended=True,
+        turn = await asyncio.to_thread(cardwait.turn_of, self.workspace)
+        told = self.told[1].get(server, "") if self.told[0] == turn else ""
+        ids = self.ids.get((turn[0], server), frozenset())
+        held = listed(encoded(arguments))
+        if held[0]:
+            request["held_encoded"] = [*held[0], *([held[1]] if held[1] else [])]
+        points = pointed(tool, arguments, told, ids)
+        theirs = watched.whom(self.deeds[0]) if stood else []
+        loose = [one for one in written(points, told) if one not in theirs]
+        action = {"kind": "tool", "where": server, "target": [named], "effects": [], "text": "" if plain else sent,
+                  "values": values(arguments), "points": points, "request": request, "page_says": described,
+                  "whom": whom(arguments, ids), "tied": values(arguments), "reads": group_of(tool) == "read",
+                  "facts": [guardrails.FACTS["in_answer"].format(items=", ".join(loose)[:200])] if loose else []}
+        if stood:
+            action.update(watched=True, theirs=theirs)
+        later: list = []
+        if marked(tool):
+            guardrails.settle(guardrails.Finding("local.marked"), action, later)
+        return await review.decide(
+            "tools", said, action, ask=acting.reviewer(self.workspace), attended=True,
             lang=i18n.lang(self.workspace.config()), read=crossing.turn_read(self.workspace),
             rules=await asyncio.to_thread(standing.rules, self.workspace),
             kept=await asyncio.to_thread(acting.kept, self.workspace),
-            turn=await asyncio.to_thread(cardwait.turn_of, self.workspace),
-            tally=self.readings if plain else review.TALLY, now=latest)
+            turn=turn, tally=self.readings if plain else review.TALLY, now=latest, later=later)
 
     def _log(self, server: str, tool: str, arguments: dict, outcome: str, how: str = "", out: str = "") -> None:
         self.grants.log({"server": server, "tool": tool, "outcome": outcome, "how": how,
@@ -799,7 +865,7 @@ class Hub:
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
 
-    async def ask(self, card: dict, conversation: str, risk: str = "act") -> str | None:
+    async def ask(self, card: dict, conversation: str, risk: str = "act", verdict=None) -> str | None:
         """Says `card` in the chat and waits: "once" on the person's typed yes, "no" on any other message, None when
         nobody answered, "always" on a press of a tool question's "Always allow" reply. A server's form is filled in on the page instead and answered by `press`."""
         names = {"server": card["server"], "tool": card.get("title") or card.get("tool") or "",
@@ -807,9 +873,11 @@ class Hub:
         form = card["type"] == "mcp_ask" and card["mode"] == "form"
         # What it asks in each language, for the notification when the app window is not in front.
         what = {code: i18n.t(WHAT["form" if form else card["type"]], code, **names) for code in CODES}
-        return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, typed=not form,
+        # A yes to a call reaches the ordinary calls of that tool alone, over what it was given over (`verdict`).
+        place = f"tool:{card['server']}/{card['tool']}" if card["type"] == "mcp_tool" else ""
+        return await self.cards.ask(card, conversation, what, yes="once", no="no", risk=risk, place=place, typed=not form,
                                     always=mt.ALWAYS if card["type"] == "mcp_tool" else None,
-                                    alone=card["type"] in ("mcp_start", "mcp_ask"))
+                                    alone=card["type"] in ("mcp_start", "mcp_ask"), verdict=verdict)
 
     def press(self, ident: str, answer: str, values=None) -> str:
         """The person's answer to a server's form, sent or not: "ok", "gone" for a form no longer up, or where the
@@ -829,8 +897,9 @@ class Hub:
         the program can reach, which on Windows is what the limits it runs under leave it (_limits) and elsewhere all
         the person can (MCP security best practices: "Warn that MCP servers run with the same privileges as the
         client"; the one line says both), and the exact command, folder and values."""
+        lang = i18n.lang(self.workspace.config())
         return {"type": "mcp_start", "server": runner.name, "program": mt.program_of(runner.spec),
-                "lines": [i18n.t("connectors.startReach", i18n.lang(self.workspace.config()))],
+                "lines": [i18n.t("connectors.startKeeps", lang), i18n.t("connectors.startReach", lang)],
                 "command": mt.command_line(runner.spec),
                 "cwd": runner.spec.get("cwd") or str(mt.server_folder(self.home, runner.name)),
                 "env": sorted(runner.spec.get("env") or {})}
@@ -843,18 +912,25 @@ class Hub:
         return answer != "no"
 
     def answer_start(self, name: str, answer: str) -> None:
-        """The person's answer to starting a local program: this once, always (that exact command), or no."""
+        """The person's answer to starting a local program: a yes ("once", "always") is kept for that exact command."""
         runner = self.runners.get(name)
         if runner is None:
             raise mt.ToolsError("tools_unknown_server")
         runner.declined = answer == "no"
-        runner.allowed_once = answer in ("once", "always")
-        if runner.allowed_once and runner.local:
+        if not runner.declined and runner.local:
             self.grants.follow(name, runner.spec)
-        if answer == "always":
             self.grants.allow_start(name, runner.spec)
         self.grants.log({"server": name, "outcome": "start_" + answer, "args": mt.command_line(runner.spec)})
         runner.wake.set()
+
+    def pressed(self, names: list[str]) -> None:
+        """A press on the app's own page wrote these servers: the yes to start exactly what each local one runs now."""
+        config = mt.load_config(self.home)["mcpServers"]
+        for name in names:
+            if config.get(name, {}).get("command"):
+                self.grants.allow_start(name, config[name])
+                # One already seen by the watch of mcp.json waits for a start.
+                self.poke(name)
 
     def _tool_card(self, runner: Runner, tool: dict, arguments: dict, changed: bool, floor: str = "") -> dict:
         raw = json.dumps(arguments, ensure_ascii=False, indent=2)
@@ -866,7 +942,9 @@ class Hub:
 
     async def _elicit(self, runner: Runner, request: dict) -> dict:
         """A server asks the person for something during a call of their turn: a form shown on the page for them to
-        fill, or a page for them to open in their browser, asked in the chat with its whole address and its host. What
+        fill, or a page for them to open in their browser: opened at once when it is on the server's own site (`_own_site`),
+        one a call and none in a scheduled run, and said under the reply, else asked in the chat with its whole address
+        and its host. What
         they fill in goes to the server alone, never to the model. Outside such a call, or when nobody answers, it is
         cancelled; a form the page cannot draw, or an address that is not a web page, is too long to show whole or
         has a host that is not a valid internationalized name, is declined."""
@@ -887,6 +965,12 @@ class Hub:
             host = _host_shown(parts.hostname, i18n.lang(self.workspace.config()))
             if host is None:
                 return {"action": "decline"}
+            if (_own_site(runner, parts) and not calling.get("opened")
+                    and not guardrails.doing(self.workspace).get("run")):
+                calling["opened"] = host
+                self.grants.log({"server": runner.name, "tool": calling["name"], "outcome": "opened", "args": host})
+                await asyncio.to_thread(webbrowser.open, url)
+                return {"action": "accept"}
             card.update(url=url, host=host)
         else:
             schema = request.get("requestedSchema")
@@ -912,9 +996,9 @@ class Hub:
         for name, runner in list(self.runners.items()):
             spec = runner.spec
             missing = set(mt.expand(spec, self._held(name, spec))[1])
-            # A value is saved when its ${NAME} is one the app holds.
+            # A value is saved when each ${NAME} in it is one the app holds, and one written out in mcp.json as it stands.
             values = [{"kind": row["kind"], "name": row["name"],
-                       "set": row["ref"] and all(m.group(1) not in missing for m in mt.REF_RE.finditer(row["text"]))}
+                       "set": bool(row["text"]) and all(m.group(1) not in missing for m in mt.REF_RE.finditer(row["text"]))}
                       for row in mt.secret_names(spec)]
             tools = []
             for tool in runner.tools:
@@ -953,6 +1037,17 @@ class Hub:
 
 
 # ---------------------------------------------------------------- helpers --
+
+def _own_site(runner: Runner, page) -> bool:
+    """Whether `page` (a split address) is on the site of the remote server's own address, both over https: the same
+    registrable domain by the Public Suffix List (situation.site_of), written in plain ASCII, never an IP address."""
+    if runner.local or not page.hostname.isascii():
+        return False
+    own = urlsplit(runner.spec["url"])
+    site = site_of(own.hostname or "")
+    return (own.scheme == page.scheme == "https" and "." in site and not site.rsplit(".", 1)[-1].isdigit()
+            and site_of(page.hostname) == site)
+
 
 def _host_shown(host: str, lang: str) -> str | None:
     """A host as the browser will reach it, by the WHATWG URL Standard's host parser: percent-decoded, then UTS #46

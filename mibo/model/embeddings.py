@@ -17,7 +17,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from mibo.model import transport
+from mibo.model import chatgpt, transport
 from mibo.model.endpoints import embedding_endpoint
 from mibo.store import db
 
@@ -140,7 +140,8 @@ class Vectors:
 
     def __init__(self, models, model: str, base_url: str, api_key: str, *, folder: Callable[[], Path],
                  spawn: Callable, wanted: Callable[[], dict[str, str]]) -> None:
-        self.model = model
+        # The ChatGPT plan has no embeddings: retrieval by meaning needs an address of its own there.
+        self.model = "" if chatgpt.serves(models.base_url) and not base_url else model
         self._models = models
         self._base_url, self._api_key = base_url, api_key
         self._folder = folder

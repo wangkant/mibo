@@ -3,17 +3,16 @@ start: the part of pssort.Sorter that knows Windows' programs (EXE_* in pstables
 from __future__ import annotations
 
 import os
-import posixpath
 import re
 from urllib.parse import urlsplit
 
 from mibo import guards
 from mibo.safety.crossing import from_web
-from mibo.shell.bashprograms import _fetch_options, fetch_outs
-from mibo.shell.code import python
-from mibo.shell.code import words as code_acts
-from mibo.shell.paths import _base, _local_host
-from mibo.shell.psnodes import _bound, _items, _plain_args
+from mibo.shell.acts import DROPPED, FOR_NOW, LOADER
+from mibo.shell.paths import _base, _local_host, _matches, _wild, named_by, unpacked_over
+from mibo.shell.programs import Shared, code_given, nvidia_tells, tar_options
+from mibo.shell.programtables import CONTAINERS, NET_VALUES_WINDOWS, REPLS
+from mibo.shell.psnodes import _args, _bound, _items, _named, _plain_args, _values
 from mibo.shell.pstables import (
     EXE_INSTALL,
     EXE_NET,
@@ -21,38 +20,23 @@ from mibo.shell.pstables import (
     EXE_OPEN,
     EXE_READ,
     EXE_REMOTE,
+    EXE_REPORTS,
     EXE_STOP,
-    GIT_CODE,
-    GIT_NET,
+    EXE_TELLS,
     INSTALLERS,
     INTERPRETERS,
-    NPM_RUNS,
-    NVIDIA_READ,
+    LOADERS,
+    NETSH_CONTEXTS,
+    NETWORK,
     OPEN_RISKY,
     RUNNABLE,
     RUNNERS,
     SCRIPT_SWITCHES,
-    TEST_MODULES,
 )
 
-# An interpreter's options that give it code on the command line.
-INLINE_CODE = ("-c", "-e", "-p", "--eval", "--print", "-command", "-r", "-jar")
-# curl's, wget's and the like's options and words that send something.
-SENDING = ("-d", "--data", "-f", "--form", "-t", "--upload-file", "-x", "--request", "push", "put", "send", "-h",
-           "--header", "-u", "--user", "-b", "--cookie")
-SENDING_PREFIXES = ("--data", "-d", "-f", "-t", "-h", "-u", "-b")
 # The readers among EXE_READ that name files to read.
 FILE_READERS = ("findstr", "tree", "fc", "comp", "more", "sort")
-
-
-# Options of interpreters that take the next argument as their value, not as the script.
-VALUE_OPTIONS = ("-x", "-w", "--env-file", "--config", "-c", "--cwd")
-# Options that have node load a file of code before the script.
-PRELOAD = ("--require", "--import", "--loader", "--experimental-loader")
-# yarn's and pnpm's subcommands that are not a package.json script's name.
-NOT_SCRIPTS = ("add", "install", "i", "remove", "rm", "upgrade", "up", "update", "create", "global", "link", "unlink",
-               "init", "publish", "config", "set", "info", "list", "ls", "why", "outdated", "audit", "cache", "login",
-               "logout", "version", "help", "import", "pack", "patch", "plugin", "dedupe", "store", "setup", "env")
+TARS = ("tar", "bsdtar")
 # The plain wrappers the lean set reads through (the lead's decision on design 3.4, L2), one level deep.
 WRAPPERS = ("cmd", "powershell", "pwsh")
 # cmd's own commands (`help`); of them only these reads are followed, as the PowerShell cmdlet that does the same.
@@ -123,28 +107,72 @@ def _quoted(text: str) -> str:
     return f"'{text}'"
 
 
-def git_code(words: list[str]) -> str:
-    """A setting of git's that runs a program (pstables.GIT_CODE), set by a git command's -c, --config-env or
-    `git config`; "" for none. An alias runs a program only when its value starts with "!"."""
-    pairs = [w.split("=", 1) for n, w in enumerate(words) if n and words[n - 1] == "-c"]
-    pairs += [w[2:].split("=", 1) for w in words if w.startswith("-c") and len(w) > 2 and "=" in w]
-    pairs += [w.split("=", 2)[1:] for w in words if w.startswith("--config-env=")]
-    if "config" in words and not any(w in ("--unset", "--unset-all", "--get", "--get-all", "--get-regexp", "--list",
-                                           "-l", "--remove-section", "--rename-section") for w in words):
-        rest = words[words.index("config") + 1:]
-        given = [w for n, w in enumerate(rest) if not w.startswith("-") and not (
-            n and rest[n - 1] in ("-f", "--file", "--blob", "--type", "--default", "--comment"))]
-        given = given[1:] if given[:1] == ["set"] else given
-        if len(given) >= 2:
-            pairs.append(given[:2])
-    return next((key for key, *value in pairs if GIT_CODE.match(key) and (
-        not key.startswith("alias.") or "".join(value).lstrip("'\"").startswith("!"))), "")
+def _only_tells(base: str, words: list[str]) -> bool:
+    """Whether a system program's words are a whole form that only shows how things are, on this computer and with no saved
+    password: what it is told to do stands in its place (EXE_TELLS), and nothing after it reaches further."""
+    if base not in EXE_TELLS or not words or any(re.match(r"[-/](?:s|r|u|p|a|c|f)$", word) or word.startswith((
+            "key", "\\\\", "file", "wlanreport")) for word in words[1:]):
+        return False
+    if base == "netsh":
+        at = next((n for n, word in enumerate(words) if word not in NETSH_CONTEXTS), len(words))
+        return words[at:at + 1] == ["show"]
+    return bool(EXE_TELLS[base].fullmatch(words[0]))
 
 
-class Programs:
+def _findstr(args: list[str]) -> tuple[list[str], bool, bool]:
+    """(the files findstr reads, whether it goes down into folders, whether a file tells it which it reads). Its switches
+    begin with / or -, may stand together (/sic:words), and the last of them may take a value: the words themselves (/C:),
+    a file of words (/G:), a file of names (/F:) or the folders it looks in (/D:)."""
+    files, folders, down, worded, unnamed = [], [""], False, False, False
+    given = [a for a in args if a[:1] not in ("/", "-")]
+    for letters, colon, value in (a[1:].partition(":") for a in args if a[:1] in ("/", "-")):
+        letters = letters.lower()
+        down = down or "s" in letters
+        last = letters[-1:] if colon else ""
+        worded = worded or last in ("c", "g")
+        unnamed = unnamed or last == "f"
+        files += [value] if last in ("f", "g") else []
+        folders = value.split(";") if last == "d" else folders
+    return [*files, *(os.path.join(folder, name) for folder in folders for name in given[0 if worded else 1:])], down, unnamed
+
+
+class Programs(Shared):
     """Mixed into pssort.Sorter, whose add(), loopback() and paths these use."""
     # A sorter of the command a wrapper runs follows no wrapper in it.
     inner = False
+    net_values = NET_VALUES_WINDOWS
+
+    @property
+    def folder(self) -> str:
+        return self.paths.cwd
+
+    def at(self, raw: str) -> str | None:
+        kind, place = self.paths.place(raw)
+        return place if kind == "file" else None
+
+    def reach(self, host: str, sends: bool, why: str, **more) -> None:
+        if host and host != "?" and _local_host(host):
+            self.loopback(host)
+        else:
+            self.add("network", "net", why, host=host or "?", sends=sends, **more)
+
+    def sent(self, low: str, raw: str) -> None:
+        place = self.at(raw) if raw else None
+        self.add("read", "read", f"{low} reads {place or 'a file whose name is computed'} to send", paths=[place] if place else [],
+                 unresolved=place is None)
+
+    def may_save(self, low: str, places: list[str]) -> bool:
+        # What may never be written is held by read.judge, by the places the act names.
+        return True
+
+    def script(self, given: str | None, name: str) -> bool:
+        """The file of code a runner is given: never one from the web, else run with what it holds read."""
+        place = self.paths.place(given or "")[1]
+        if from_web(place):
+            self.add("hidden", "downloaded", f"runs {place}, which came from the web", paths=[place])
+        else:
+            self.add("program", "script", f"runs {name}", name=name, paths=[place])
+        return True
 
     def unwrapped(self, base: str, args: list[str]) -> bool:
         """A plain wrapper's command read and sorted as if it were typed (`wrapped`), in the lean set; the full set
@@ -167,8 +195,20 @@ class Programs:
         names it."""
         before = len(self.acts)
         self.sort_program(node, name, path, ctype)
+        given = self.given(node)
         for act in self.acts[before:]:
             act.program = act.program or path or name
+            act.given = act.given or (given if act.kind != "read" else [])
+
+    def given(self, node: dict, words: list[str] | None = None) -> list[str]:
+        """The places a program is given (paths.named_by) by its arguments, or `words`; none while the command works in the
+        registry."""
+        words = [word for el in _values(node) for word in self.paths.strings(el) or []] if words is None else words
+
+        def place(raw: str) -> str:
+            kind, there = self.paths.place(raw)
+            return there if kind == "file" else ""
+        return [] if self.paths.where else named_by(words, self.paths.cwd, place)
 
     def sort_program(self, node: dict, name: str, path: str, ctype: str) -> None:
         base = os.path.splitext(os.path.basename(path or name))[0].lower()
@@ -176,15 +216,23 @@ class Programs:
         ext = os.path.splitext(path or name)[1].lower()
         words = [a.lower() for a in (args or [])]
         # The name as written: a bare one PowerShell found on PATH.
-        typed = str((node.get("first") or {}).get("v") or name)
-        if base == "git" and git_code(words):
-            self.add("unknown", "git_code", f"sets git's {git_code(words)}, which runs a program", name=git_code(words))
-        if base in RUNNERS and args is not None and self.runner(base, args, words):
+        typed, said = str((node.get("first") or {}).get("v") or name), f"{base} {' '.join(args or [])}"[:160]
+        if args is not None and self.started_runner(base, args, said, node):
             return
         if base in WRAPPERS and args is not None and self.unwrapped(base, args):
             return
-        if base in EXE_NEVER:
-            self.add(EXE_NEVER[base], EXE_NEVER[base], f"runs {base}")
+        if args is not None and _only_tells(base, words):
+            self.add("read", "info", f"runs {base} {' '.join(args)[:80]}, which only tells")
+        elif args is not None and base in EXE_REPORTS and words[:1] and words[0].lstrip("/-") in EXE_REPORTS[base]:
+            self.report(base, args, words)
+        elif base in ("scp", "sftp") and args is not None and self.copies(base, args):
+            pass
+        elif base in LOADERS:
+            self.add("hidden", LOADER, f"runs {base}, which runs what other files hold")
+        elif base in EXE_NEVER:
+            # What takes something away or is over once done is told by its words, as a program of bash's is (acts.stays).
+            whole = f"runs {base} {' '.join(args or [])}"[:160]
+            self.add(EXE_NEVER[base], EXE_NEVER[base], whole if FOR_NOW.search(whole) or DROPPED.search(whole) else f"runs {base}")
         elif (ctype == "ExternalScript" or ext in RUNNABLE[2:]) and not (path and not re.search(r"[\\/.]", typed)):
             # A script named by its path; one found on PATH by a bare name is an installed tool's (npm.ps1), sorted
             # below by its name.
@@ -192,20 +240,19 @@ class Programs:
         elif ext in INSTALLERS:
             self.add("install", "install", f"runs the installer {path or name}", name=path or name)
         elif base in INTERPRETERS:
-            self.interpreter(base, args, words)
-        elif base in ("pip", "pip3"):
-            self.pip(words, base)
+            self.add("hidden", "hidden", f"runs {base} with arguments computed as it runs")
         elif base in EXE_INSTALL:
-            self.install_tool(base, args, words)
+            self.manager(base, ["?"] if args is None else args)
         elif base in EXE_STOP:
-            self.add("program", "stop", f"ends a running program ({' '.join(args or [])[:60]})", name=f"{base} {' '.join(args or [])}"[:120])
-        elif base == "git" and args is not None and not (set(words) & GIT_NET) and not any(
-                "://" in a or a.startswith("--remote") for a in words):
-            # Local git work (status, log, add, commit, diff) is a program run in its folder, not the network.
-            self.add("program", "program", f"runs git {' '.join(args)[:80]}", name=f"{path or name} {' '.join(args)}"[:160],
-                     paths=[path] if path else [], args=args)
+            self.add("program", "stop", f"ends a running program ({' '.join(args or [])[:60]})", name=said[:120])
+        elif base == "git" and args is not None:
+            self.git(args, path or name, paths=[path] if path else [])
+        elif base in CONTAINERS:
+            self.container(base, [None] if args is None else args)
+        elif base in ("curl", "wget"):
+            self.fetch(base, [None] if args is None else args)
         elif base in EXE_NET:
-            self.exe_net(base, args, words)
+            self.calls_out(base, [None] if args is None else args)
         elif base in EXE_READ:
             self.exe_read(base, args, words)
         elif base in EXE_OPEN:
@@ -213,48 +260,67 @@ class Programs:
         else:
             self.add("program", "program", f"runs the program {path or name}", name=f"{path or name} {' '.join(args or [])}"[:160],
                      paths=[path] if path else [], args=args)
+        if base in TARS:
+            self.unpacks(_args(node, self.paths))
 
-    def interpreter(self, base: str, args: list[str] | None, words: list[str]) -> None:
-        if args is None:
-            self.add("hidden", "hidden", f"runs {base} with arguments computed as it runs")
-        elif any(a in INLINE_CODE for a in words):
-            # Code written out on the command line hides nothing: the reader cannot read it, so it is a code run
-            # whose code the reviewer and the question show, under a change's limits (acts.tier), with what its
-            # text shows (code.py).
-            at = next(n for n, a in enumerate(words) if a in INLINE_CODE)
-            given = (args[at + 1] if at + 1 < len(args) else "") if base.startswith("py") and words[at] == "-c" else None
-            self.add("program", "inline", f"runs {base} with this code: {' '.join(args)[:300]}",
-                     name=f"{base} {' '.join(args)}"[:160], code=given or "")
-            self.acts += python(given, self.paths.cwd) if given is not None else code_acts(" ".join(args))
-        elif words[:2] == ["-m", "pip"]:
-            self.pip(words[2:], base)
-        elif words and words[0] in ("--version", "-v", "-version"):
-            self.add("read", "info", f"asks {base} its version")
+    def unpacks(self, words: list[str | None]) -> None:
+        """What tar is told to unpack, and where, beside its run."""
+        mode, archive, dest, _, strip = tar_options(words) or ("", "", "", [], 0)
+        if "x" not in mode:
+            return
+        source, target = self.at(archive) if archive else None, self.folder if dest == "" else self.at(dest) if dest else None
+        if source and target:
+            self.add("overwrite" if unpacked_over(source, target, strip) else "change", "unzip", f"unpacks {source} to {target}",
+                     paths=[source], dest=target, strip=strip)
         else:
-            # Started with no file of code: it waits for code on its input.
-            self.add("program", "script", f"runs {base} {' '.join(args)[:80]}", name=f"{base} {' '.join(args)}"[:120])
+            self.leads = [target] if target else None
+            self.add("unknown", "unzip", f"unpacks an archive into {target or 'a folder known only as it runs'}", dest=target or "",
+                     unresolved=True, write=True)
 
-    def runner(self, base: str, args: list[str], words: list[str]) -> bool:
-        """An interpreter or a runner given a file of code, a module, a notebook or a project's tests
-        (pstables.RUNNERS): a code run (acts.CODE) under a change's limits, its file read with it (code.scripts), and
-        never one from the web. False when its arguments give it no such thing (inline code, a version, an install,
-        a switch that keeps it hidden), for the rest of `program` to sort."""
-        kind, cwd = RUNNERS[base], self.paths.cwd
-        name = f"{base} {' '.join(args)}"[:160]
-        plain = [a for n, a in enumerate(args) if not a.startswith(("-", "/")) and not (
-            n and words[n - 1] in VALUE_OPTIONS)]
-        if kind == "script" and base in INTERPRETERS:
-            if any(w in INLINE_CODE for w in words) or words[:1] in (["--version"], ["-v"], ["-version"]):
-                return False
-            if words[:1] == ["-m"] and len(words) > 1:
-                return words[1] != "pip" and self.module(base, args[1], name)
-            plain = plain[1:] if base in ("deno", "bun") and plain[:1] == ["run"] else plain
-            plain = [args[n + 1] for n, w in enumerate(words[:-1]) if w in PRELOAD] + [
-                a for a in plain if not any(a == args[n + 1] for n, w in enumerate(words[:-1]) if w in PRELOAD)][:1]
-            for extra in plain[:-1]:
-                self.script(extra, name)
-            plain = plain[-1:]
-        elif kind == "script":
+    def report(self, base: str, args: list[str], words: list[str]) -> None:
+        """A system program that writes what it tells to a file: the one it is given, or its own name in the folder."""
+        given = next((args[n + 1] for n, word in enumerate(words[:-1]) if word.lstrip("/-") == "output"), "")
+        place = self.at(given or EXE_REPORTS[base][words[0].lstrip("/-")])
+        self.add("overwrite" if place and os.path.isfile(place) else "change", "write", f"writes a report of {base} to {place}",
+                 paths=[place] if place else [], write=True, unresolved=place is None)
+
+    def handed(self, low: str, name: str, node: dict) -> bool:
+        """An interpreter given no code that a pipeline hands something to: text written out is its code, a file's content that
+        file, and anything else is code nobody can read first. False when nothing is handed to it."""
+        if not node.get("index"):
+            return False
+        head, alone = self.head(node), node.get("index") == 1
+        source, _, program = _named(head)
+        text = self.paths.strings(self.said.get(node.get("pipe"))) if alone and not head else None
+        files = self.paths.strings(_bound(head, "Path") or _bound(head, "LiteralPath")) if alone and source == "get-content" else None
+        if text is not None:
+            self.inline(low, "\n".join(text), name)
+        elif files:
+            for file in files:
+                self.script(file, name)
+        elif source in NETWORK or os.path.splitext(os.path.basename(program))[0].lower() in ("curl", "wget"):
+            self.add("hidden", "download_run", f"runs what the network hands to {low}")
+        else:
+            self.add("hidden", "hidden", f"runs code given to {low} on its input, which cannot be read first")
+        return True
+
+    def started_runner(self, base: str, args: list[str], name: str, node: dict | None = None) -> bool:
+        """An interpreter or a runner of a project's code (pstables.RUNNERS): a code run (acts.CODE) under a change's limits, its
+        file read with it (code.scripts), and never one from the web. False when its arguments make it none, for the rest of
+        `sort_program` to sort."""
+        if base in INTERPRETERS:
+            low = "python" if base.startswith("py") else base
+            given = code_given(low, args)
+            for code in given.code.values():
+                self.inline(low, code, name)
+            for file in given.files if given.code else ():
+                self.script(file, name)
+            waits = not (given.files or given.does or given.module) or given.module.split(".")[0] in REPLS
+            if not given.code and not (waits and self.handed(low, name, node or {})):
+                self.interprets(low, given, name)
+            return True
+        kind, words = RUNNERS.get(base), [a.lower() for a in args]
+        if kind == "script":
             # cscript and wscript: their own switches start with //.
             plain = [a for a in args if not a.startswith("//")]
         elif kind == "file":
@@ -273,92 +339,9 @@ class Programs:
                     os.path.splitext(args[at + 1])[1].lower() not in (".bat", ".cmd"):
                 return False
             plain = args[at + 1:]
-        elif kind == "tests":
-            self.add("program", "script", f"runs the project's tests with {base}", name=name, paths=[cwd])
-            return True
-        elif kind == "notebook":
-            if not (words[:1] in (["execute"], ["run"]) or ("nbconvert" in words and "--execute" in words)):
-                return False
-            plain = [a for a in plain if a.lower().endswith((".ipynb", ".py"))]
-        elif kind == "make":
-            given = next((args[n + 1] for n, w in enumerate(words[:-1]) if w in ("-f", "--file", "--makefile")), "")
-            plain = [given or next((f for f in ("GNUmakefile", "makefile", "Makefile")
-                                    if os.path.isfile(os.path.join(cwd, f))), "")]
-        elif kind == "npm":
-            first = words[0] if words else ""
-            if first in ("exec", "x", "dlx"):
-                return self.package(base, args[1:], name)
-            if first not in NPM_RUNS and (base == "npm" or not first or first.startswith("-") or first in NOT_SCRIPTS):
-                return False
-            plain = ["package.json"]
-        elif kind == "package":
-            return self.package(base, args, name)
-        if not plain or not plain[0]:
-            return False
-        return self.script(plain[0], name)
-
-    def script(self, given: str, name: str) -> bool:
-        """The file of code a runner is given: never one from the web, else run with what it holds read."""
-        place = self.paths.place(given)[1]
-        if from_web(place):
-            self.add("hidden", "downloaded", f"runs {place}, which came from the web", paths=[place])
         else:
-            self.add("program", "script", f"runs {name}", name=name, paths=[place])
-        return True
-
-    def module(self, base: str, module: str, name: str) -> bool:
-        """python -m: a project's tests, a module of the folder (its file read), or one installed, judged by its name
-        as an import is (code.python)."""
-        cwd = self.paths.cwd
-        if module.split(".")[0] in TEST_MODULES:
-            self.add("program", "script", f"runs the project's tests with {base} -m {module}", name=name, paths=[cwd])
-            return True
-        top = os.path.join(cwd, *module.split("."))
-        own = next((p for p in (top + ".py", os.path.join(top, "__main__.py")) if os.path.isfile(p)), "")
-        if own:
-            return self.script(own, name)
-        self.add("program", "script", f"runs {name}", name=name)
-        self.acts += python(f"import {module}", cwd)
-        return True
-
-    def package(self, base: str, args: list[str], name: str) -> bool:
-        """npx, npm exec and the like: a package's program installed in the folder runs as code does; one not there
-        is fetched from the registry first, an install."""
-        package = next((a for a in args if not a.startswith("-")), "")
-        bin_ = os.path.join(self.paths.cwd, "node_modules", ".bin", package.split("@")[0] if package else "")
-        if package and any(os.path.isfile(bin_ + ext) for ext in ("", ".cmd", ".ps1")):
-            self.add("program", "script", f"runs the folder's {package}", name=name, paths=[self.paths.cwd])
-        else:
-            self.add("install", "install", f"fetches and runs {package or 'a package'} with {base}", name=name)
-        return True
-
-    def install_tool(self, base: str, args: list[str] | None, words: list[str]) -> None:
-        if words and words[0] in ("list", "ls", "--version", "-v", "freeze", "show", "info"):
-            self.add("read", "apps", f"lists what {base} installed")
-        elif base == "winget" and words and words[0] in ("search", "show"):
-            self.add("network", "net", "searches the winget catalogue online", host="winget", sends=False)
-        else:
-            self.add("install", "install", f"runs {base} {' '.join(args or [])[:80]}",
-                     name=f"{base} {' '.join(args or [])}"[:120])
-
-    def exe_net(self, base: str, args: list[str] | None, words: list[str]) -> None:
-        host = next((a for a in (args or []) if not a.startswith("-") and not a.startswith("/")), "")
-        host = (urlsplit(host).hostname or host).lower()
-        if host and _local_host(host):
-            self.loopback(host)
-            return
-        sends = base in ("curl", "wget", "ftp", "tftp", "nc", "ncat", "git") and (
-            args is None or any(a in SENDING or a.startswith(SENDING_PREFIXES) for a in words))
-        outs = self.fetched(base, args) if base in ("curl", "wget") and args is not None else []
-        self.add("network", "net", f"runs {base} to reach {host or 'the network'}", host=host or base, sends=sends,
-                 name=f"{base} {' '.join(args or [])}"[:120], paths=outs, write=bool(outs))
-
-    def fetched(self, base: str, args: list[str]) -> list[str]:
-        """The files curl or wget saves a download to, a name the address gives taken from its path."""
-        pairs, urls = _fetch_options(base, args)
-        given = posixpath.basename(urlsplit(urls[0]).path) if urls else ""
-        names = [out.replace("*", given or "index.html") for out in fetch_outs(base, pairs)]
-        return [place for kind, place in map(self.paths.place, names) if kind == "file"]
+            return base not in EXE_INSTALL and self.runner(base, args, name)
+        return bool(plain and plain[0]) and self.script(plain[0], name)
 
     def exe_read(self, base: str, args: list[str] | None, words: list[str]) -> None:
         """A program that reads (EXE_READ), unless its words make it change the system, reach another computer
@@ -376,23 +359,23 @@ class Programs:
             self.add("system", "system", "changes the system through wmic")
         elif base == "fsutil" and words[:2] not in (["volume", "diskfree"], ["fsinfo", "drives"]):
             self.add("system", "system", "runs fsutil, a disk tool")
-        elif base in EXE_REMOTE and any(a in ("/s", "-s") for a in words):
+        elif base in EXE_REMOTE and any(a in ("/s", "-s") or a.startswith(("/server", "-server")) for a in words):
             self.add("network", "net", f"runs {base} against another computer", host=base, sends=True,
                      name=f"{base} {' '.join(args)}"[:120])
-        elif base == "nvidia-smi" and any(a.startswith("-") and not a.startswith(NVIDIA_READ) for a in words):
+        elif base == "nvidia-smi" and not nvidia_tells(args):
             self.add("system", "system", "changes the graphics card's settings with nvidia-smi")
         elif (base == "sort" and any(a.startswith(("/o", "/output")) for a in words)) or (
                 base == "gpresult" and any(a.startswith(("/h", "/x")) for a in words)):
             self.add("unknown", "write", f"runs {base}, which writes a file", name=f"{base} {' '.join(args)}"[:120])
         else:
-            files = [a for a in args if a and not a.startswith(("/", "-")) and base in FILE_READERS]
-            if base == "findstr" and files:
-                files = files[1:]
-            files += [a[3:] for a in args if base == "findstr" and a.lower().startswith(("/f:", "/g:"))]
-            places = [self.paths.place(a)[1] for a in files]
-            self.add("read", "search" if base == "findstr" else ("disk" if base == "fsutil" else "info"),
-                     f"runs {base}", paths=[_base(p)[0] for p in places], globs=places,
-                     wild=any(_base(p)[1] for p in places), recurse=base == "findstr" and "/s" in words)
+            files, down, unnamed = _findstr(args) if base == "findstr" else (
+                [a for a in args if a and not a.startswith(("/", "-")) and base in FILE_READERS], base == "tree", False)
+            what = {"findstr": "search", "tree": "list", "fsutil": "disk"}.get(base, "read" if files else "info")
+            if base == "where" and "/r" in words[:-1]:
+                files, what, down = [args[words.index("/r") + 1]], "list", True
+            places = [self.paths.to_program(a)[1] for a in files or (["."] if base == "tree" else [])]
+            self.add("read", what, f"runs {base}", paths=[_base(p)[0] for p in places], globs=places,
+                     wild=any(_base(p)[1] for p in places), recurse=down, unresolved=unnamed)
 
     def exe_open(self, base: str, args: list[str] | None) -> None:
         """notepad, explorer and the like: a program that shows what it is given, unless that runs something."""
@@ -434,12 +417,6 @@ class Programs:
             self.add("program", "program", f"{opens} {target[:120]}", name=target[:160])
         return True
 
-    def pip(self, words: list[str], base: str) -> None:
-        if words and words[0] in ("list", "show", "freeze", "check", "--version", "-v"):
-            self.add("read", "apps", f"lists what {base} installed")
-        else:
-            self.add("install", "install", f"runs pip {' '.join(words)[:80]}", name=f"pip {' '.join(words)}"[:120])
-
     def start(self, node: dict, name: str) -> None:
         """Start-Process and Invoke-Item: each target opened in its own program, run, or installed."""
         if name == "start-process":
@@ -461,20 +438,46 @@ class Programs:
             self.add("unknown", "program", "starts something whose name is computed")
             return
         for target in targets:
-            if not self.address(target, "opens"):
-                self.started(target, arguments)
+            if self.address(target, "opens"):
+                continue
+            place = self.paths.pattern(target, _bound(node, "LiteralPath") is not None)[1] if name == "invoke-item" else ""
+            # Invoke-Item opens all a pattern matches.
+            for one in (_matches(place) if _wild(place) else ()) or [target]:
+                self.started(one, arguments, _bound(node, "WorkingDirectory"))
 
-    def started(self, target: str, arguments: list[str]) -> None:
-        """One file Start-Process or Invoke-Item starts."""
+    def started(self, target: str, arguments: list[str], inside: dict | None = None) -> None:
+        """One file Start-Process or Invoke-Item starts; what its arguments name stands `inside`, the -WorkingDirectory."""
+        before, here, adrift = len(self.acts), self.paths.cwd, self.paths.adrift
+        if inside is not None:
+            # PowerShell looks for a path to start from its own folder first.
+            named, folder = self.paths.place(target)[1], self.paths.strings(inside)
+            target = named if re.search(r"[\\/]", target) and os.path.exists(named) else target
+            if folder:
+                self.paths.cwd = self.paths.place(folder[0])[1]
+            else:
+                self.add("unknown", "unknown", "starts a program in a folder whose name is computed")
+                self.paths.adrift = True
+        self.sort_started(target, arguments)
+        for act in self.acts[before:]:
+            act.given = self.given({}, [word for given in arguments for word in (given, *given.split())]) if (
+                act.kind != "read") else []
+        self.paths.cwd, self.paths.adrift = here, adrift
+
+    def sort_started(self, target: str, arguments: list[str]) -> None:
         base = os.path.splitext(os.path.basename(target))[0].lower()
         ext = os.path.splitext(target)[1].lower()
         place = self.paths.place(target)[1]
         exists = os.path.exists(place)
-        if base in RUNNERS and ext in ("", ".exe", ".cmd", ".bat", ".ps1") and self.runner(
-                base, arguments, [a.lower() for a in arguments]):
+        if ext in ("", ".exe", ".cmd", ".bat", ".ps1") and self.started_runner(base, arguments, f"{base} {' '.join(arguments)}"[:160]):
             return
-        if base in EXE_NEVER:
+        if base in LOADERS:
+            self.add("hidden", LOADER, f"starts {base}, which runs what other files hold")
+        elif base in EXE_NEVER:
             self.add(EXE_NEVER[base], EXE_NEVER[base], f"starts {base}")
+        elif ext in ("", ".exe", ".cmd") and base in EXE_INSTALL:
+            self.manager(base, [word for given in arguments for word in given.split()])
+        elif ext in ("", ".exe") and base == "git":
+            self.git([word for given in arguments for word in given.split()])
         elif ext in INSTALLERS:
             self.add("install", "install", f"starts the installer {target}", name=target, paths=[place] if exists else [])
         elif (ext in OPEN_RISKY or (not exists and not ext)) and base in EXE_OPEN and not arguments:
@@ -484,3 +487,5 @@ class Programs:
                      name=f"{target} {' '.join(arguments)}".strip()[:160], paths=[place] if exists else [])
         else:
             self.add("read", "open", f"opens {place} in its own program", paths=[place], name=os.path.basename(place))
+        if base in TARS and ext in ("", ".exe"):
+            self.unpacks([word for given in arguments for word in given.split()])

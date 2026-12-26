@@ -5,6 +5,7 @@ command may touch. A fresh home grants the person's own folders; the rest of the
 reads, a change there going to the reviewer first; the system drive's other folders need a grant."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -17,8 +18,10 @@ from pathlib import Path
 from mibo import guards
 from mibo.home import PACKAGE_DIR
 from mibo.safety.rules import SHELL, Rules, program_holds, strongest
-from mibo.shell import posixplaces, scratch
+from mibo.shell import answers, posixplaces, scratch, wall
+from mibo.shell.bashtables import SECRET_PLACES
 from mibo.shell.pstables import OPEN_RISKY
+from mibo.shell.shares import own_place
 from mibo.store.paths import spill_folder
 from mibo.store.storage import atomic_write_text
 from mibo.system.spelling import on_disk, one_path, online_only
@@ -28,6 +31,9 @@ WINDOWS = sys.platform == "win32"
 # What runs when it is opened (and a .pth, which every start of its Python loads): a file of these replaced is a
 # program changed.
 RUNS_LATER = (*OPEN_RISKY, ".pth")
+# Of what runs when it is opened, the code a reviewer reads whole: a change to one is the reviewer's, with its difference
+# (read._new_runnable), and undo gives the file back.
+READABLE_CODE = (".py", ".pyw", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".command", ".vbs")
 
 # Where earlier versions kept the grants, read once into the rule table (safety/rules.py).
 SETTINGS_FILE = SHELL
@@ -84,6 +90,7 @@ CODE_PROTECTED_NAMES = (".gitconfig", ".bash_aliases", ".bash_logout", ".zlogout
                         "pyrightconfig.json", ".mcp.json", ".claude.json", "opencode.json", "agents.md", "claude.md",
                         "gemini.md", ".cursorrules", ".clinerules", ".windsurfrules")
 RUNS_PLACES = (*TREES, ("profile.d",), (".git", "hooks"), (".git", "config"), (".git", "info", "attributes"),
+               (".git", "config.worktree"), (".git", "modules"),
                ("start menu", "programs", "startup"), ("system32", "tasks"), ("windowspowershell",), (".vscode",),
                *CODE_PROTECTED)
 # Files that run when a shell, PowerShell, Git, pip or a drive starts, and the code-loading tools' files above.
@@ -101,8 +108,14 @@ ACTIVATE = ("activate", "activate.bat", "activate.ps1", "activate.fish", "activa
 PROJECT_FILES = ("package.json", "makefile", "gnumakefile", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini",
                  "noxfile.py", "conftest.py", ".pre-commit-config.yaml")
 
-# What is never run, as Settings says it: the locales' `steps.never` keys.
-NEVER = ("admin", "security", "system", "secrets", "hidden", "power")
+# The places above by their names, wherever they stand, as the system's wall keeps a command from changing them (wall.popen);
+# not what building and installing fill.
+SHUT = tuple(dict.fromkeys("/".join(run) for run in (*RUNS_PLACES, *posixplaces.RUNS_PLACES, *((name,) for name in RUNS_NAMES))
+                           if run not in TREES))
+
+# What is never run, as Settings says it: the locales' `steps.never` keys; "downloaded" with Strict protection alone
+# (acts.UNREAD_RUNS).
+NEVER = ("admin", "security", "secrets", "hidden", "downloaded")
 
 # The person's own folders, by Windows' own ids for them. They are granted from the start: reading, listing and
 # making or changing a file there needs no grant (what the asking rule asks, it still asks), as a product asks
@@ -121,8 +134,25 @@ KNOWN = (
 def norm(path: str | Path) -> str:
     """A path as compared: absolute, links and junctions followed, `..` gone, one spelling for each file
     (spelling.one_path)."""
+    path = str(path)
+    answers.at(path)
     # Off Windows a `..` after a link goes where the link does, so the link is followed first.
-    return one_path(os.path.realpath(os.path.abspath(str(path)) if WINDOWS else str(path)))
+    real = os.path.realpath(own_place(os.path.abspath(path)) if WINDOWS else path)
+    if WINDOWS and own_place(real) != real:
+        real = os.path.realpath(own_place(real))
+    answers.at()
+    return one_path(real)
+
+
+def spelled(path: str) -> str:
+    """A path that holds no link, as `norm` gives it, with nothing looked up."""
+    return one_path(os.path.normpath(path))
+
+
+def norms(paths: list[str]) -> list[str]:
+    """`norm` of each; one that does not answer as it is spelled."""
+    found = answers.answered(norm, paths)
+    return [found.get(path) or spelled(path) for path in paths]
 
 
 def _there(path: str) -> str:
@@ -184,10 +214,18 @@ def appdata_secret(rest: list[str]) -> bool:
     """A place under AppData (`rest`: the parts after it) that is one of its named secret places: browsers' profiles,
     password managers, wallets and chat apps (guards.SECRETS), network tools' sign-ins (guards.KEYS_ROAMING) and
     Windows' own (WINDOWS_SECRETS)."""
+    return any(rest[:1] == [where] and tuple(rest[1:1 + len(place)]) == place for where, place in _named_secrets())
+
+
+def _named_secrets() -> list[tuple[str, tuple[str, ...]]]:
     from mibo.shell.guards import KEYS_ROAMING, SECRETS  # noqa: PLC0415 start
-    named = [*((where, tuple(parts_of(place))) for where, place in SECRETS),
-             *(("roaming", tuple(parts_of(place))) for place in KEYS_ROAMING), *WINDOWS_SECRETS]
-    return any(rest[:1] == [where] and tuple(rest[1:1 + len(place)]) == place for where, place in named)
+    return [*((where, tuple(parts_of(place))) for where, place in SECRETS),
+            *(("roaming", tuple(parts_of(place))) for place in KEYS_ROAMING), *WINDOWS_SECRETS]
+
+
+def _appdata_secrets(appdata: str) -> list[str]:
+    """AppData's named secret places in full, there or not."""
+    return [os.path.join(appdata, where, *place) for where, place in _named_secrets()]
 
 
 def key_name(name: str) -> bool:
@@ -236,6 +274,9 @@ def git_credentials(path: str) -> bool:
     """A Git repository's settings that hold a sign-in: a password or token in a remote's address, or an
     Authorization header Git sends."""
     try:
+        # Never a pipe, which an archive can hold and which waits for whoever writes to it.
+        if not os.path.isfile(_there(path)):
+            return False
         with open(_there(path), encoding="utf-8", errors="replace") as f:
             text = f.read(65536)
     except OSError:
@@ -335,12 +376,25 @@ def own_folders() -> list[str]:
 
 
 def known_folders() -> list[dict]:
-    rows = []
-    for key, guid in KNOWN:
-        path = known_folder(guid)
-        if path and os.path.isdir(path):
-            rows.append({"key": key, "path": path})
-    return rows
+    def there(row: tuple) -> str:
+        path = known_folder(row[2])
+        return path if path and os.path.isdir(path) else ""
+
+    # By the stand-ins too: a folder that does not answer is what it last was under the same ones.
+    found = answers.answered(there, [("known", os.environ.get(DIRS_ENV, ""), guid) for _, guid in KNOWN])
+    rows = zip((key for key, _ in KNOWN), (found.get(("known", os.environ.get(DIRS_ENV, ""), guid)) for _, guid in KNOWN))
+    return [{"key": key, "path": path} for key, path in rows if path]
+
+
+def _entries(folder: str) -> list[tuple[str, str]]:
+    """What a `norm`ed folder holds: each item's full path, and the place it is, `norm`ed; [] for one that cannot be listed.
+    An item that is no link is not asked about itself: a network folder may no longer answer."""
+    try:
+        with os.scandir(_there(folder)) as entries:
+            return [(entry.path, norm(entry.path) if entry.is_symlink() else one_path(os.path.join(folder, entry.name)))
+                    for entry in entries]
+    except OSError:
+        return []
 
 
 class Places:
@@ -373,11 +427,10 @@ class Places:
             norm(os.path.join(self.appdata, "Local", "Programs"))]
         # PowerShell's own profile and module folders: what is written there runs in the person's PowerShell.
         documents = known_folder(KNOWN[1][1]) or os.path.join(profile, "Documents")
-        self.startup = [norm(os.path.join(documents, d)) for d in ("WindowsPowerShell", "PowerShell")]
+        self.startup = norms([os.path.join(documents, d) for d in ("WindowsPowerShell", "PowerShell")])
         self.drive = norm((env.get("SystemDrive") or "C:") + "\\")
-        # Skills' folders, the person's and the built-in ones: read and run from (asking, as outside any granted
-        # folder), never written (skills/).
-        self.skills = [norm(Path(home) / "skills"), norm(Path(self.package) / "skills" / "builtin")]
+        # The skills' folder: read and run from (asking, as outside any granted folder), never written (skills/).
+        self.skills = [norm(Path(home) / "skills")]
         # Tool results kept whole for the model to read back (engine/spill.py): its files are read, never written.
         self.spill = norm(spill_folder(home))
         # Copies of the files given to the person (shell/library.py), read back in a later chat once scratch is pruned, as
@@ -387,7 +440,7 @@ class Places:
         # The chats' scratch folders (scratch.py): what is in them is the model's own work, read and changed.
         self.scratch = norm(scratch.root(home))
         # The folders programs are looked up in: what is written there runs in place of a program of the same name.
-        self.path_dirs = {norm(p) for p in env.get("PATH", "").split(os.pathsep) if p.strip()}
+        self.path_dirs = set(norms([p for p in env.get("PATH", "").split(os.pathsep) if p.strip()]))
 
     def blocked(self, path: str, write: bool, names: str = "", receives: bool = True, kept: bool = False) -> str:
         """Why a command may not touch this `norm`ed path: "app" or "secrets", never; "system", changed only on a yes
@@ -401,6 +454,9 @@ class Places:
         # A file's other names, wherever this one is: a second name never makes a secret readable.
         if any(self.secret(other, parts_of(other)) or under(other, self.home) for other in link_names(path)):
             return "secrets"
+        if not WINDOWS and under(path, f"{self.profile}/.config/autostart") and not key_name(parts[-1]):
+            # What starts with the desktop is no secret, though it is in a folder whose name begins with a dot.
+            return "system" if write and self.runs_later(path, receives) else ""
         # The temporary folder is inside AppData and is no program's data: a place in it is judged by what follows it.
         if self.temp and under(path, self.temp):
             parts = parts[len(parts_of(self.temp)):]
@@ -417,7 +473,8 @@ class Places:
                 WINDOWS or not self.secret(path, parts, SECRET_DIRS[:-1])):
             return "system"
         # The lean set reads AppData but for its named secret places (design 3.4, L9; shell/older.py keeps it closed).
-        opened = top >= 0 and not write and not appdata_secret(parts[top + 1:]) and not guards.older("shell").appdata()
+        opened = top >= 0 and not write and not guards.older("shell").appdata() and not (
+            appdata_secret(parts[top + 1:]) if parts[top] == "appdata" else posixplaces.programs_secret(parts[top:]))
         if self.secret(path, parts, SECRET_DIRS[:-1] if opened else SECRET_DIRS) or (top >= 0 and not opened):
             return "secrets"
         if not WINDOWS and posixplaces.secret(path):
@@ -442,11 +499,10 @@ class Places:
         return len(parts) >= 2 and parts[-2:] == [".git", "config"] and git_credentials(path)
 
     def runs_later(self, path: str, receives: bool = True) -> str:
-        """Why a file written at this `norm`ed path would run, or be loaded, without the person starting it: a
-        program's or a package manager's own tree, a folder on PATH, Git's hooks, a shell's or PowerShell's start-up
-        file, Startup, a scheduled task, a drive's root; or a runnable file that is there already and would be
-        replaced. A file taken away (deleted, moved out: not `receives`) starts nothing: only a program's tree,
-        Windows' folder and PATH count then. "" for anywhere else."""
+        """Why a file written at this `norm`ed path would run, or be loaded, without the person starting it
+        (`by_itself`), or would replace a file that runs and that no reviewer can read, or stand beside a program. A file
+        taken away (deleted, moved out: not `receives`) starts nothing: only a program's tree, Windows' folder and PATH
+        count then. "" for anywhere else."""
         parts = parts_of(path)
         unc = path.startswith("\\\\")
         if not receives:
@@ -455,14 +511,30 @@ class Places:
                     os.path.dirname(path) in self.path_dirs):
                 return "it changes a program's or Windows' own files"
             return ""
-        hit = next((run for run in RUNS_PLACES if holds(parts[:-1] if len(run) == 1 else parts, run) >= 0), None)
+        why, ext = self.by_itself(path), os.path.splitext(path)[1]
+        if why or ext not in RUNS_LATER:
+            return why
+        if ext not in READABLE_CODE and parts[-1] not in PROJECT_FILES and os.path.isfile(_there(path)):
+            return "it replaces a file that runs"
+        if _program_folder(_there(os.path.dirname(path))):
+            return "a program's own folder loads what is written beside it"
+        return ""
+
+    def by_itself(self, path: str, built: bool = True) -> str:
+        """Why what is written at this `norm`ed path runs by itself: a program's or a package manager's own tree, a folder
+        on PATH, Git's hooks, a tool's settings, a shell's or PowerShell's start-up file, Startup, a scheduled task, a
+        drive's root; "" for anywhere else. With `built` false, not what building and installing fill: such a tree, a
+        virtual environment's scripts."""
+        parts, unc = parts_of(path), path.startswith("\\\\")
+        hit = next((run for run in RUNS_PLACES if (built or run not in TREES)
+                    and holds(parts[:-1] if len(run) == 1 else parts, run) >= 0), None)
         if hit:
             return f"{os.sep.join(hit)} runs or loads what is written there"
         if parts and parts[-1] in CODE_PROTECTED_NAMES:
             return f"{parts[-1]} is loaded by a tool that runs code"
         if parts and parts[-1] in RUNS_NAMES:
             return f"{parts[-1]} runs when a shell, PowerShell, Git, pip or a drive starts"
-        if len(parts) > 2 and parts[-1] in ACTIVATE and parts[-2] in ("scripts", "bin"):
+        if built and len(parts) > 2 and parts[-1] in ACTIVATE and parts[-2] in ("scripts", "bin"):
             return "a virtual environment runs it each time it is activated"
         if not WINDOWS:
             # No drive's root and no Windows folder here: launchd's, the desktop's, systemd's and cron's places.
@@ -475,10 +547,6 @@ class Places:
             return "Windows' own folder runs what is written there"
         if any(under(path, p) for p in self.startup) or os.path.dirname(path) in self.path_dirs:
             return "a folder on PATH or PowerShell's own profile runs what is written there"
-        if os.path.splitext(path)[1] in RUNS_LATER and parts[-1] not in PROJECT_FILES and os.path.isfile(_there(path)):
-            return "it replaces a file that runs"
-        if os.path.splitext(path)[1] in RUNS_LATER and _program_folder(_there(os.path.dirname(path))):
-            return "a program's own folder loads what is written beside it"
         return ""
 
     def grantable(self, path: str) -> str:
@@ -509,17 +577,42 @@ class Grants:
         self.places = Places(home)
         self.lock = threading.Lock()
         self.table = Rules(self.desktop)
+        self._held: list[dict] | None = None
+
+    def now(self) -> Grants:
+        """These grants as they stand, every rule's folder looked up once: for a step that asks about many places."""
+        held = copy.copy(self)
+        held._held = self._folders()
+        return held
 
     def _folders(self, rows: list[dict] | None = None) -> list[dict]:
         """The folder rows, and the person's own folders (own_folders) as Always allow rows where no row names that
         folder, as Windows grants these known folders read and write once the agent is allowed them. An allow row of a
-        folder that can no longer be granted (Places.grantable) holds nothing. `rows`: the table's folder rows as a
-        change would leave them (panels/rules.py)."""
+        folder that can no longer be granted (Places.grantable) holds nothing. Each with its `place` (`norm`) and whether
+        it is `there`; one that does not answer (answers.answered) holds by what it last was, or as it is spelled. `rows`:
+        the table's folder rows as a change would leave them (panels/rules.py)."""
+        if rows is None and self._held is not None:
+            return self._held
+
+        def item(row: dict) -> tuple:
+            return self.places.home, row["decision"], row["key"]
+
+        def look(asked: tuple) -> tuple[str, bool]:
+            place = norm(asked[2])
+            return place, not self.places.grantable(place) if asked[1] == "allow" else os.path.isdir(_there(place))
+
         rows = self.table.rows("folder") if rows is None else rows
-        named = {norm(row["key"]) for row in rows}
-        own = [{"kind": "folder", "key": place, "decision": "allow", "access": "change", "own": True}
-               for place in own_folders() if norm(place) not in named]
-        return [row for row in rows + own if row["decision"] != "allow" or not self.places.grantable(norm(row["key"]))]
+        rows = rows + [{"kind": "folder", "key": place, "decision": "allow", "access": "change", "own": True}
+                       for place in own_folders()]
+        found = answers.answered(look, map(item, rows))
+        out, named = [], set()
+        for row in rows:
+            place, there = found.get(item(row)) or (spelled(row["key"]), True)
+            if (there or row["decision"] != "allow") and not (row.get("own") and place in named):
+                out.append({**row, "place": place, "there": there, "answered": not answers.hangs(item(row))})
+            if not row.get("own"):
+                named.add(place)
+        return out
 
     def decision(self, path: str, write: bool = False, rows: list[dict] | None = None) -> str:
         """What the rows say of a `norm`ed place: "deny", "ask" or "allow", the one that holds of the rows whose folder
@@ -527,35 +620,35 @@ class Grants:
         done there, and one to view only is an ask for a change, as a Read allow rule in Claude Code is no ask rule
         for Edit (code.claude.com/docs/en/permissions). "" when no row holds it. `rows`: the folder rows as `_folders`
         gave them a moment ago."""
-        held = [row for row in (self._folders() if rows is None else rows) if under(path, norm(row["key"]))]
+        held = [row for row in (self._folders() if rows is None else rows) if under(path, row["place"])]
         said = strongest(row["decision"] for row in held)
         if said != "allow" or not write:
             return said
-        inner = max(held, key=lambda row: len(norm(row["key"])))
+        inner = max(held, key=lambda row: len(row["place"]))
         return "ask" if inner.get("access") == "read" else "allow"
 
-    def folders(self, held: bool = False) -> list[str]:
+    def folders(self, held: bool = False, there: bool = False) -> list[str]:
         """Granted folders: the Always allow rows' and the person's own, those still grantable that no Ask every time
-        or Never allow row holds; with `held`, those too."""
+        or Never allow row holds; with `held`, those too; with `there`, only those that answered just now."""
         rows = self._folders()
         out, seen = [], set()
         for row in rows:
-            if row["decision"] == "allow" and norm(row["key"]) not in seen and (
-                    held or self.decision(norm(row["key"]), False, rows) == "allow"):
-                seen.add(norm(row["key"]))
+            if row["decision"] == "allow" and row["place"] not in seen and (row["answered"] or not there) and (
+                    held or self.decision(row["place"], False, rows) == "allow"):
+                seen.add(row["place"])
                 out.append(row["key"])
         return out
 
     def read_only(self) -> set[str]:
         """The granted folders, `norm`ed, where files may be read but nothing made, moved or changed: the person's
         own among them when they set one so in Settings."""
-        return {norm(row["key"]) for row in self._folders() if row["decision"] == "allow" and row.get("access") == "read"}
+        return {row["place"] for row in self._folders() if row["decision"] == "allow" and row.get("access") == "read"}
 
     def roots(self, write: bool = False) -> list[str]:
         """The granted folders, `norm`ed, that no Ask every time or Never allow row holds; with `write`, only those
         that may be changed."""
         rows = self._folders()
-        granted = dict.fromkeys(norm(row["key"]) for row in rows if row["decision"] == "allow")
+        granted = dict.fromkeys(row["place"] for row in rows if row["decision"] == "allow")
         return [root for root in granted if self.decision(root, write, rows) == "allow"]
 
     def held_back(self, path: str, write: bool) -> bool:
@@ -565,12 +658,25 @@ class Grants:
 
     def denied(self, path: str) -> str:
         """The folder of a Never allow row that holds this `norm`ed place, or ""."""
-        return next((row["key"] for row in self._folders() if row["decision"] == "deny"
-                     and under(path, norm(row["key"]))), "")
+        return next((row["key"] for row in self._folders() if row["decision"] == "deny" and under(path, row["place"])), "")
 
-    def asked(self, path: str) -> bool:
-        """An Ask every time row holds this `norm`ed place: a yes lets it through for that turn and keeps nothing."""
-        return any(row["decision"] == "ask" and under(path, norm(row["key"])) for row in self._folders())
+    def rows_inside(self, path: str) -> list[dict]:
+        """The Ask every time and Never allow rows of folders that are inside this `norm`ed one."""
+        return [row for row in self._folders() if row["decision"] != "allow" and row["place"] != path
+                and under(row["place"], path) and row["there"]]
+
+    def held_rows(self) -> list[dict]:
+        """The Ask every time and Never allow rows."""
+        return [row for row in self._folders() if row["decision"] != "allow"]
+
+    def asked(self, path: str) -> str:
+        """The folder of the Ask every time row that holds this `norm`ed place, the innermost, or "": a yes lets it through for
+        that turn and keeps nothing."""
+        return self.asked_row(path).get("key", "")
+
+    def asked_row(self, path: str) -> dict:
+        return max((row for row in self._folders() if row["decision"] == "ask" and under(path, row["place"])),
+                   key=lambda row: len(row["place"]), default={})
 
     def open(self, path: str, write: bool = False, kept: bool = False) -> bool:
         """A `norm`ed place the character may use under the mode with no question first: one an Always allow row holds
@@ -589,12 +695,44 @@ class Grants:
             return True
         return not said and not write and self._by_default(path)
 
+    def closed(self) -> list[str]:
+        """What a command may not open while the system holds it (wall.py, winwall.py): what is refused in the person's home
+        and in the app's own, less what is open inside that, the system's own places for keys, and the folders of Never
+        allow rows. On Windows the guards keep the app's own (guards.py), and of AppData, where programs are too, its
+        named secret places are closed."""
+        places = self.places
+        tools = [norm(os.path.join(places.profile, tool)) for tool in wall.TOOLS] if WINDOWS else []
+        opened = (*places.temps, places.scratch, places.spill, *places.skills, *tools,
+                  *(os.path.join(places.appdata, name) for name in posixplaces.OWN_IN_LIBRARY))
+
+        def shut(folder: str) -> list[str]:
+            found = []
+            for entry, place in _entries(folder):
+                if WINDOWS and place in (places.appdata, places.home, *tools):
+                    continue
+                shuts = places.blocked(place, False) in ("app", "secrets")
+                if any(under(own, place) for own in opened) if shuts else posixplaces.leads_to_secrets(
+                        parts_of(place), parts_of(places.profile)):
+                    found += shut(place)
+                elif shuts:
+                    found.append(entry)
+            return found
+
+        # One that does not answer is not asked about once more: nothing in it can be read now.
+        denied = [row["key"] for row in self._folders() if row["decision"] == "deny" and row["answered"]]
+        kept = _appdata_secrets(places.appdata) if WINDOWS else [*shut(places.home), *SECRET_PLACES]
+        return list(dict.fromkeys([*shut(places.profile), *kept, *denied]))
+
     def outside(self, path: str) -> bool:
         """A `norm`ed place open by default that no row holds and no folder grants to change: a write, an edit, a move
         into it or a delete there goes to the reviewer first, as Claude Code's auto mode approves file edits in the
         working directory alone and sends the rest to its classifier (code.claude.com/docs/en/permission-modes) and
         Codex asks to edit files outside the workspace (developers.openai.com/codex/agent-approvals-security)."""
         return not self.decision(path, True) and not self.open(path, True) and self._by_default(path)
+
+    def theirs(self, path: str) -> bool:
+        """A `norm`ed place that holds the person's own files and not a program's: as `_by_default`, less AppData."""
+        return self._by_default(path) and not (WINDOWS and under(path, self.places.appdata))
 
     def _by_default(self, path: str) -> bool:
         """Open to read with no folder granted: anywhere in the person's profile or on a drive other than Windows'
@@ -618,7 +756,7 @@ class Grants:
 
     def folder_of(self, root: str) -> str:
         """A `norm`ed granted folder as the person chose it."""
-        return next((p for p in self.folders() if norm(p) == root), root)
+        return next((row["key"] for row in self._folders() if row["decision"] == "allow" and row["place"] == root), root)
 
     def set_folder(self, folder: str, decision: str, read_only: bool = False, by: str = "settings") -> str:
         """A folder row: Always allow (to view only, or to change too), Ask every time or Never allow; the reason it
@@ -640,23 +778,24 @@ class Grants:
         """Takes a folder back: it is asked for every time (an Ask every time row) until it is granted again, the
         person's own folders too, and the programs always allowed in it go. A Never allow row of it stays."""
         real = os.path.realpath(os.path.abspath(folder))
-        if not any(row["decision"] == "deny" and norm(row["key"]) == norm(real) for row in self.table.rows("folder")):
+        if not any(row["decision"] == "deny" and row["place"] == norm(real) for row in self._folders()):
             self.table.put({"kind": "folder", "key": real, "decision": "ask", "by": "settings"})
         self.table.drop(lambda row: row["kind"] == "program" and bool(row.get("within"))
-                        and norm(row["within"]) == norm(real))
+                        and norms([row["within"]]) == [norm(real)])
 
     def rules(self) -> list[dict]:
         """The person's always-allow rows for a program run in a granted folder ({id, program, shown, folder, at}),
         the ones whose folder no Ask every time or Never allow row holds."""
         roots = set(self.roots())
+        rows = [row for row in self.table.rows("program") if row["decision"] == "allow" and row["match"] == "path"
+                and row.get("within")]
         return [{"id": row["id"], "program": row["key"], "shown": row.get("shown") or os.path.basename(row["key"]),
-                 "folder": row["within"], "at": row["at"]} for row in self.table.rows("program")
-                if row["decision"] == "allow" and row["match"] == "path" and row.get("within")
-                and norm(row["within"]) in roots]
+                 "folder": row["within"], "root": root, "at": row["at"]}
+                for row, root in zip(rows, norms([row["within"] for row in rows])) if root in roots]
 
     def allowed(self, program: str, root: str) -> bool:
         """`program` (a `norm`ed file) is always allowed in the `norm`ed granted folder `root`."""
-        return any(one_path(r["program"]) == program and norm(r["folder"]) == root for r in self.rules())
+        return any(one_path(r["program"]) == program and r["root"] == root for r in self.rules())
 
     def allow(self, program: str, shown: str, root: str, by: str = "question") -> None:
         """Keeps “Always allow for this program in this folder” as a row, which Settings lists and can take back."""
@@ -665,7 +804,33 @@ class Grants:
 
     def forget(self, program: str, folder: str) -> None:
         self.table.drop(lambda row: row["kind"] == "program" and row["match"] == "path" and row["key"] == program
-                        and norm(row.get("within") or "") == norm(folder))
+                        and norms([row.get("within") or ""]) == norms([folder]))
+
+    def carry(self, moves: list[tuple[str, str, bool]]) -> None:
+        """The Ask every time and Never allow rows of what one change moved (from, to, whether something stands at the first
+        still), and of the folders in it, hold where it is now."""
+        # A folder moved out of one that moved too is where its own move took it.
+        moved = sorted(((norm(src), os.path.realpath(to), stays) for src, to, stays in moves), key=lambda move: -len(move[0]))
+
+        def follow(rows: list[dict]) -> None:
+            last = max((row["id"] for row in rows), default=0)
+            for row in [row for row in rows if row["kind"] == "folder" and row["decision"] != "allow"]:
+                for src, to, stays in moved:
+                    if not under(spelled(row["key"]), src):
+                        continue
+                    # By its last names, as the disk spells them.
+                    further = len(parts_of(spelled(row["key"]))) - len(parts_of(src))
+                    names = os.path.normpath(row["key"]).split(os.sep)
+                    key = os.path.join(to, *names[len(names) - further:])
+                    if stays:
+                        last += 1
+                        rows.append({**row, "id": last, "key": key})
+                    else:
+                        row["key"] = key
+                    break
+        if any(row["decision"] != "allow" and under(spelled(row["key"]), src)
+               for row in self.table.rows("folder") for src, _, _ in moved):
+            self.table.change(follow)
 
     def program(self, exe: str, cwd: str, names: tuple[str, ...] = ()) -> str:
         """What the Ask every time and Never allow rows say of running the `norm`ed program `exe` in the `norm`ed
@@ -673,7 +838,7 @@ class Grants:
         in a folder that holds `cwd`. An Always allow row is `allowed`'s, in its own folder alone."""
         return strongest(row["decision"] for row in self.table.rows("program")
                          if row["decision"] != "allow" and program_holds(row, exe, names)
-                         and (not row.get("within") or under(cwd, norm(row["within"]))))
+                         and (not row.get("within") or under(cwd, norms([row["within"]])[0])))
 
     def log(self, entry: dict) -> None:
         """One command, how it was sorted and decided and what came of it, appended to the log file."""
@@ -713,12 +878,23 @@ class Passed:
     def __getattr__(self, name: str):
         return getattr(self.grants, name)
 
+    def now(self) -> Passed:
+        return Passed(self.grants.now(), self.passes)
+
     def _passed(self, path: str, write: bool) -> str:
+        """The folder let through that holds this place, "" when the place has a row of its own further in."""
         hits = [root for root, change in self.passes.items() if under(path, root) and (change or not write)]
-        return max(hits, key=len) if hits else ""
+        asked = self.grants.asked_row(path).get("place", "") if hits else ""
+        return max((root for root in hits if under(root, asked)), key=len, default="")
 
     def open(self, path: str, write: bool = False, kept: bool = False) -> bool:
         return self.grants.open(path, write, kept) or bool(self._passed(path, write) and not self.grants.denied(path))
 
     def root_of(self, path: str) -> str:
         return self.grants.root_of(path) or self._passed(path, False)
+
+
+def held_inside(grants: Grants | Passed, path: str, write: bool = False) -> list[dict]:
+    """The rows of folders inside this `norm`ed one that keep out a step reaching down into them: the Never allow rows, and
+    the Ask every time rows no yes of this turn let through."""
+    return [row for row in grants.rows_inside(path) if row["decision"] == "deny" or not grants.open(row["place"], write)]

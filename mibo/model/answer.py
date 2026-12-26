@@ -7,31 +7,51 @@ import re
 # Reasoning a model writes into its answer (MiniMax without reasoning_split, DeepSeek-R1 and Qwen3 on a local server
 # without a reasoning parser).
 THINK_OPEN, THINK_CLOSE = "<think>", "</think>"
-_LEADING = re.compile(rf"^\s*{THINK_OPEN}(.*?){THINK_CLOSE}\s*", re.S)
+# Where a closing tag alone ends reasoning: at the start of a line, or right after a sentence. Named inside a line, it is
+# the answer's own word.
+_ENDED = re.compile(r"(?:^|[\n.!?\u3002\uff01\uff1f\u2026])[ \t]*\Z")
 _ANYWHERE = re.compile(rf"{THINK_OPEN}.*?{THINK_CLOSE}", re.S)
 # From the first opening brace of prose-wrapped output to its last closing one.
 _SPAN = re.compile(r"\{.*\}", re.S)
 
 
+def divided(text: str) -> tuple[str, str]:
+    """The reasoning `text` begins with, and what follows it: a leading <think> block, or, from a model whose own template
+    writes the opening tag (Qwen3-4B-Thinking's card), all that comes before the closing one; ("", text) with neither."""
+    before, closed, rest = text.partition(THINK_CLOSE)
+    lead = before.lstrip()
+    if closed and lead.startswith(THINK_OPEN):
+        return lead[len(THINK_OPEN):], rest.lstrip()
+    # An answer that is JSON from its first sign holds the tag as a word of its own.
+    if closed and THINK_OPEN not in before and not lead.startswith(("{", "[")) and _ENDED.search(before):
+        return before, rest.lstrip()
+    return "", text
+
+
 def strip_think(text: str) -> str:
-    """The words, a leading <think> block dropped."""
-    return _LEADING.sub("", str(text or "")).strip()
+    """The words, the reasoning they begin with dropped."""
+    return divided(str(text or ""))[1].strip()
 
 
 def written_reasoning(text: str) -> str:
-    """The reasoning inside a leading <think> block, or ""."""
-    found = _LEADING.match(text)
-    return found.group(1) if found else ""
+    """The reasoning written before the words, or ""."""
+    return divided(text)[0]
 
 
-def answer_text(message: dict) -> str:
-    """The answer's words: a content list (Mistral's reasoning models send thinking and text parts) read for its
-    text, a leading <think> block dropped."""
+def as_written(message: dict, cut: bool = False) -> str:
+    """The answer's words: a content list (Mistral's reasoning models send thinking and text parts) read for its text, the
+    reasoning it begins with dropped, the white space at their ends kept, which an answer gone on from needs. One `cut` off
+    at its length limit inside a <think> block has none."""
     content = message.get("content") or ""
     if isinstance(content, list):
         content = "".join(str(p.get("text") or "") for p in content
                           if isinstance(p, dict) and p.get("type") == "text")
-    return strip_think(content)
+    words = divided(content)[1]
+    return "" if cut and words.lstrip().startswith(THINK_OPEN) else words
+
+
+def answer_text(message: dict, cut: bool = False) -> str:
+    return as_written(message, cut).strip()
 
 
 def _no_repeats(pairs: list) -> dict:

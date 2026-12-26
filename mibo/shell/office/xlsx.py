@@ -6,6 +6,7 @@ comes from how it is written, never its words: digits a number would change stay
 before anything is written."""
 from __future__ import annotations
 
+import copy
 import datetime
 import io
 import re
@@ -13,23 +14,25 @@ import unicodedata
 import zipfile
 from collections import Counter
 from decimal import Decimal
-from posixpath import join, normpath
+from posixpath import join
+from typing import NamedTuple
 from xml.etree import ElementTree
 
 from lxml import etree
-from openpyxl import Workbook, load_workbook
-from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl import Workbook
 from openpyxl.formula import Tokenizer
 from openpyxl.formula.tokenizer import TokenizerError
 from openpyxl.formula.translate import Translator
-from openpyxl.reader.excel import ExcelReader
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.numbers import BUILTIN_FORMATS, is_date_format, is_timedelta_format
 from openpyxl.utils import column_index_from_string, get_column_letter, quote_sheetname
 from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel, to_excel
+from openpyxl.utils.escape import unescape
 from openpyxl.utils.formulas import FORMULAE
 
-from mibo.shell.office import design, text_width
+from mibo.shell.office import UNWORKED, design, formulas, main_part, patched, related, text_width
+from mibo.shell.office.formulas import LAST_COLUMN, LAST_ROW, bounds
+from mibo.shell.office.number_format import plain
 
 _HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
 _TOTAL_FILL = PatternFill("solid", fgColor="F2F2F2")
@@ -52,7 +55,6 @@ _DATE_FUNCTIONS = ("=TODAY(", "=DATE(", "=EDATE(", "=EOMONTH(", "=WORKDAY(", "=D
 _XLFN = frozenset(["CONCAT", "TEXTJOIN", "IFS", "SWITCH", "MAXIFS", "MINIFS", "XLOOKUP", "XMATCH", "IFNA", "DAYS", "ISOWEEKNUM", "XOR", "NUMBERVALUE", "FORMULATEXT", "ISFORMULA", "SHEET", "SHEETS", "UNICHAR", "UNICODE", "ARABIC", "BASE", "DECIMAL", "AGGREGATE", "CEILING.MATH", "FLOOR.MATH", "CEILING.PRECISE", "FLOOR.PRECISE", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "PERCENTILE.INC", "PERCENTILE.EXC", "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "T.DIST", "T.INV", "T.TEST", "CHISQ.TEST", "F.TEST", "BINOM.DIST", "POISSON.DIST", "EXPON.DIST", "GAMMA.DIST", "LOGNORM.DIST", "WEIBULL.DIST", "CONFIDENCE.NORM", "CONFIDENCE.T", "COVARIANCE.S", "COVARIANCE.P", "TEXTBEFORE", "TEXTAFTER"])
 # Functions whose result fills several cells; a file written here has none of the metadata that spilling needs.
 _SPILL = frozenset(["FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "RANDARRAY", "TEXTSPLIT", "LET", "LAMBDA", "VSTACK", "HSTACK", "TOCOL", "TOROW", "CHOOSECOLS", "CHOOSEROWS", "TAKE", "DROP", "EXPAND", "WRAPROWS", "WRAPCOLS"])
-_LAST_COLUMN, _LAST_ROW = 16384, 1048576
 
 
 class _Bad(Exception):
@@ -153,26 +155,13 @@ def _width(text: str) -> int:
 
 # ---------------------------------------------------------------- formulas
 
-def _bounds(ref: str) -> tuple[int, int, int, int] | None:
-    """Columns and rows a reference covers (first column, first row, last column, last row); None if it is not one."""
-    ref = ref.replace("$", "")
-    if m := re.fullmatch(r"([A-Za-z]{1,3})(\d+)(?::([A-Za-z]{1,3})(\d+))?", ref):
-        c1, r1 = column_index_from_string(m[1].upper()), int(m[2])
-        c2, r2 = (column_index_from_string(m[3].upper()), int(m[4])) if m[3] else (c1, r1)
-    elif m := re.fullmatch(r"([A-Za-z]{1,3}):([A-Za-z]{1,3})", ref):
-        c1, c2, r1, r2 = column_index_from_string(m[1].upper()), column_index_from_string(m[2].upper()), 1, _LAST_ROW
-    elif m := re.fullmatch(r"(\d+):(\d+)", ref):
-        c1, c2, r1, r2 = 1, _LAST_COLUMN, int(m[1]), int(m[2])
-    else:
-        return None
-    return c1, r1, c2, r2
-
-
-def _formula(text: str, sheet: str, column: int, row: int, sheets: dict[str, str], names: set[str]) -> str:
+def _formula(text: str, sheet: str, column: int, row: int, sheets: dict[str, str], names: set[str],
+             before: str | None = None) -> str:
     """The formula as the file should hold it, after checking it: brackets and quotes closed, every function one
     Excel has (newer ones given their _xlfn. prefix), every reference inside a sheet the workbook has and not its
     own cell. `sheets` maps each sheet name the model may use, lowercased, to the sheet's name in the workbook;
-    a reference to a renamed sheet is rewritten to the new name."""
+    a reference to a renamed sheet is rewritten to the new name. What a formula already there held (`before`) is Excel's
+    own, a program's added function or another workbook's cells among it, and stands."""
     try:
         tokens = Tokenizer(text)
     except (TokenizerError, IndexError):
@@ -184,7 +173,10 @@ def _formula(text: str, sheet: str, column: int, row: int, sheets: dict[str, str
             break
     if depth:
         raise _Bad(f"the formula {text} has brackets that do not pair up")
+    held = {token.value for token in Tokenizer(before).items} if before else set()
     for token in tokens.items:
+        if token.value in held:
+            continue
         if token.type == "FUNC" and token.subtype == "OPEN" and token.value != "(":
             name = token.value[:-1].upper()
             bare = name.removeprefix("_XLFN.").removeprefix("_XLWS.")
@@ -208,14 +200,14 @@ def _formula(text: str, sheet: str, column: int, row: int, sheets: dict[str, str
                     raise _Bad(f"the formula refers to the sheet {said}, which the workbook does not have (its sheets: "
                                + ", ".join(dict.fromkeys(sheets.values())) + ")")
                 target = sheets[said.lower()]
-            span = _bounds(ref)
+            span = bounds(ref)
             if span is None:
-                if not where and ref.lower() in names:
+                if not where and ref.partition("[")[0].lower() in names:
                     continue
                 raise _Bad(f"the formula uses {token.value}, which is neither a cell reference nor a name in the "
                            "workbook: write a reference such as B2:B9, or put text in double quotes")
             c1, r1, c2, r2 = span
-            if max(c1, c2) > _LAST_COLUMN or max(r1, r2) > _LAST_ROW or min(r1, r2) < 1:
+            if max(c1, c2) > LAST_COLUMN or max(r1, r2) > LAST_ROW or min(r1, r2) < 1:
                 raise _Bad(f"the formula refers to {ref}, which lies beyond the last row or column of a sheet")
             if target == sheet and min(c1, c2) <= column <= max(c1, c2) and min(r1, r2) <= row <= max(r1, r2):
                 raise _Bad(f"the formula refers to its own cell {get_column_letter(column)}{row}, a circular "
@@ -318,27 +310,50 @@ def _sheet_names(said: list[str | None]) -> list[str]:
 
 # ---------------------------------------------------------------- making a workbook
 
-def _finished(data: bytes, digits: dict[int, list[str]], lists: dict[int, str]) -> bytes:
-    """The workbook with Excel's "number stored as text" mark turned off on cells whose digits are a name, and each
-    sheet's `lists` (_lists) put back. openpyxl writes neither, so they go into the sheet's XML where the schema has
-    them."""
-    if not any(digits.values()) and not lists:
-        return data
+def _worked(book: Workbook) -> dict[int, dict[tuple[int, int], object]]:
+    """The results of the workbook's formulas (formulas.py), by each sheet's number and each cell's row and column."""
+    sheets = {ws.title.lower(): (n, ws) for n, ws in enumerate(book.worksheets)}
+
+    def cells(name: str):
+        return (cell for line in sheets[name][1].iter_rows() for cell in line if cell.value is not None)
+
+    def load(name: str) -> dict[tuple[int, int], object]:
+        return {(cell.row, cell.column): formulas.Formula(cell.value) if cell.data_type == "f" else
+                to_excel(cell.value) if isinstance(cell.value, datetime.date) else cell.value for cell in cells(name)}
+
+    places = [(name, cell.row, cell.column) for name in sheets for cell in cells(name) if cell.data_type == "f"]
+    found: dict[int, dict[tuple[int, int], object]] = {}
+    for (name, row, column), value in formulas.worked(formulas.Book(load), places).items():
+        found.setdefault(sheets[name][0], {})[row, column] = value
+    return found
+
+
+# What follows a sheet's ignoredErrors in the schema's order (18.3.1.99).
+_AFTER_IGNORED = ("smartTags", "drawing", "legacyDrawing", "legacyDrawingHF", "drawingHF", "picture", "oleObjects",
+                  "controls", "webPublishItems", "tableParts", "extLst")
+
+
+def _finished(data: bytes, digits: dict[int, list[str]], results: dict[int, dict[tuple[int, int], object]]) -> bytes:
+    """The workbook with what openpyxl does not write: its formulas' `results`, for readers that do not calculate, and
+    Excel's "number stored as text" mark turned off on the cells whose `digits` are a name."""
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
             part = source.read(item.filename)
             sheet = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", item.filename)
             n = int(sheet[1]) - 1 if sheet else None
-            if digits.get(n):
-                xml = part.decode("utf-8")
-                after = re.search(r"<(smartTags|drawing|legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|"
-                                  r"controls|webPublishItems|tableParts|extLst)\b|</worksheet>", xml)
-                block = ('<ignoredErrors><ignoredError sqref="' + " ".join(digits[n])
-                         + '" numberStoredAsText="1"/></ignoredErrors>')
-                part = (xml[:after.start()] + block + xml[after.start():]).encode("utf-8")
-            if n in lists:
-                part = part.replace(b"</worksheet>", f"<extLst>{lists[n]}</extLst></worksheet>".encode())
+            if digits.get(n) or n in results:
+                root = etree.fromstring(part, _PARSER)
+                cells = {(row, column): node for line in _rows(root) for row, column, node in line} if n in results else {}
+                for place, value in results.get(n, {}).items():
+                    _set_result(cells[place], value)
+                if digits.get(n):
+                    ns = f"{{{etree.QName(root).namespace}}}"
+                    mark = etree.Element(f"{ns}ignoredErrors")
+                    etree.SubElement(mark, f"{ns}ignoredError", sqref=" ".join(digits[n]), numberStoredAsText="1")
+                    after = next((node for node in root if _local(node) in _AFTER_IGNORED), None)
+                    root.append(mark) if after is None else after.addprevious(mark)
+                part = _xml(root)
             target.writestr(item, part)
     return out.getvalue()
 
@@ -362,7 +377,7 @@ def _shape_of(formula: str, sheet: str, written: dict[tuple[str, int, int], str]
     for token in Tokenizer(formula).items:
         if token.type == "OPERAND" and token.subtype == "RANGE":
             where, _, ref = token.value.rpartition("!")
-            if span := _bounds(ref):
+            if span := bounds(ref):
                 said = (where[1:-1].replace("''", "'") if where.startswith("'") else where) or sheet
                 c1, r1, c2, r2 = span
                 for (name, c, r), shape in written.items():
@@ -380,7 +395,7 @@ def _sums_above(formula: str, column: int, row: int) -> bool:
         return False
     for token in tokens:
         if token.type == "OPERAND" and token.subtype == "RANGE" and "!" not in token.value:
-            span = _bounds(token.value)
+            span = bounds(token.value)
             if span and span[0] == span[2] == column and span[3] < row and span[3] - span[1] >= 1:
                 return True
     return False
@@ -564,104 +579,134 @@ def make(text: str) -> bytes:
         raise ValueError("the workbook was not written, because of these cells: " + "; ".join(problems[:8])
                          + (f"; and {len(problems) - 8} more" if len(problems) > 8 else "")
                          + ". Correct them and write the whole text again.")
-    # openpyxl stores no computed values, so Excel computes every formula when it opens the file.
+    # Excel works every formula out itself when it opens the file, those left out here among them.
     book.calculation.fullCalcOnLoad = True
     out = io.BytesIO()
     book.save(out)
-    return _finished(out.getvalue(), digits, {})
+    return _finished(out.getvalue(), digits, _worked(book))
 
 
 # ---------------------------------------------------------------- reading a workbook
 
-# Said for a formula whose result the file does not hold: openpyxl, which saves a changed workbook, stores none.
-_UNWORKED = "worked out when Excel opens it"
-# The built-in formats East Asian Excels show dates in, which openpyxl takes for General (ECMA-376 part 1, 18.8.30).
-_EAST_DATES = frozenset([*range(27, 37), *range(50, 59)])
+# The built-in formats East Asian Excels show days in, which openpyxl takes for General (18.8.30), and with them the ones
+# shown in the computer's own form.
+_EAST_DAYS = frozenset([*range(27, 37), *range(50, 59)])
+OWN_DAYS = _EAST_DAYS | {14, 22}
+_PARSER = etree.XMLParser(huge_tree=True, resolve_entities=False)
+_KEEP_SPACES = "{http://www.w3.org/XML/1998/namespace}space"
 
 
 def _local(node) -> str:
-    return node.tag.rpartition("}")[2]
+    return node.tag.rpartition("}")[2] if isinstance(node.tag, str) else ""
+
+
+def _child(node, name: str):
+    return next((child for child in node if _local(child) == name), None)
+
+
+def _xml(root) -> bytes:
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def _texts(item) -> list:
+    """The elements that hold a stored text's words, without the reading Japanese Excel keeps beside its characters (rPh)."""
+    return [t for part in item if _local(part) != "rPh" for t in part.iter() if _local(t) == "t"]
 
 
 def _words(item) -> str:
-    """A stored text without the reading Japanese Excel keeps beside its characters (rPh)."""
-    return "".join(t.text or "" for part in item if _local(part) != "rPh" for t in part.iter() if _local(t) == "t")
+    return unescape("".join(t.text or "" for t in _texts(item)))
 
 
-def _workbook(z: zipfile.ZipFile) -> tuple[list[tuple[str, str]], datetime.datetime]:
-    """Each sheet's heading and part, in the workbook's order, and the day its dates count from."""
-    named, epoch, places = [], WINDOWS_EPOCH, set(z.namelist())
-    if {"xl/workbook.xml", "xl/_rels/workbook.xml.rels"} <= places:
-        parts = {rel.get("Id"): normpath(join("/xl", rel.get("Target", ""))).lstrip("/")
-                 for rel in ElementTree.fromstring(z.read("xl/_rels/workbook.xml.rels"))
-                 if rel.get("Type", "").endswith("/worksheet")}
-        for node in ElementTree.fromstring(z.read("xl/workbook.xml")).iter():
+class _Parts(NamedTuple):
+    """Where a package keeps its workbook: the main part, its worksheets by their relationship's id, and the parts that are
+    one of a kind by that kind."""
+    main: str
+    worksheets: dict[str, str]
+    one: dict[str, str]
+
+    @classmethod
+    def of(cls, z: zipfile.ZipFile) -> _Parts:
+        main = main_part(z) or "xl/workbook.xml"
+        found, names = related(z, main), set(z.namelist())
+        # Where a package does not say, the names Excel gives them.
+        usual = {kind: f"xl/{kind}.xml" for kind in ("sharedStrings", "styles") if f"xl/{kind}.xml" in names}
+        return cls(main, {ident: place for kind, ident, place in found if kind == "worksheet"},
+                   usual | {kind: place for kind, _, place in found})
+
+
+def _sheets_of(z: zipfile.ZipFile, parts: _Parts) -> tuple[list[tuple[str | None, bool, str]], datetime.datetime]:
+    """Each sheet's name, whether it is hidden and its part, in the workbook's order, and the day its dates count from."""
+    named, epoch, names = [], WINDOWS_EPOCH, z.namelist()
+    if parts.main in names:
+        for node in ElementTree.fromstring(z.read(parts.main)).iter():
             if _local(node) == "workbookPr" and node.get("date1904") in ("1", "true"):
                 epoch = MAC_EPOCH
-            elif _local(node) == "sheet":
-                part = parts.get(next((v for k, v in node.items() if k.endswith("}id")), ""))
-                if part in places:
-                    hidden = " (hidden)" if node.get("state", "visible") != "visible" else ""
-                    named.append((f": {node.get('name')}]{hidden}", part))
+            elif _local(node) == "sheet" and (part := parts.worksheets.get(
+                    next((v for k, v in node.items() if k.endswith("}id")), ""))):
+                named.append((node.get("name"), node.get("state", "visible") != "visible", part))
     if not named:
         # A package that does not say: by the parts' numbers.
-        found = [n for n in places if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
-        named = [("]", n) for n in sorted(found, key=lambda n: int(re.findall(r"\d+", n)[0]))]
-    return [(f"[sheet {n}{rest}", part) for n, (rest, part) in enumerate(named, 1)], epoch
+        found = [n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)]
+        named = [(None, False, n) for n in sorted(found, key=lambda n: int(re.findall(r"\d+", n)[0]))]
+    return named, epoch
 
 
-def _kinds(z: zipfile.ZipFile) -> list[str]:
-    """What the number in a cell of each style is shown as: "date" (a day, a time of day or both), "span" (hours past
-    24), "percent" or "" for a plain number."""
-    if "xl/styles.xml" not in z.namelist():
+def _styles(z: zipfile.ZipFile, parts: _Parts) -> list[tuple[str | None, str]]:
+    """What a cell of each style shows its number by: the format's code (None for one of _EAST_DAYS), and what that makes
+    of the number: "date" (a day, a time of day or both), "span" (hours past 24), "percent" or "" for a plain number."""
+    if "styles" not in parts.one:
         return []
-    root = ElementTree.fromstring(z.read("xl/styles.xml"))
+    root = ElementTree.fromstring(z.read(parts.one["styles"]))
     own = {node.get("numFmtId"): node.get("formatCode", "") for node in root.iter() if _local(node) == "numFmt"}
-    kinds = []
+    styles: list[tuple[str | None, str]] = []
     for style in (xf for node in root if _local(node) == "cellXfs" for xf in node):
         ident = style.get("numFmtId", "0")
-        code = own.get(ident) or BUILTIN_FORMATS.get(int(ident), "")
-        kinds.append("span" if is_timedelta_format(code) else
-                     "date" if is_date_format(code) or (not code and int(ident) in _EAST_DATES) else
-                     "percent" if code.split(";")[0].rstrip().endswith("%") else "")
-    return kinds
+        code = own.get(ident) or BUILTIN_FORMATS.get(int(ident))
+        if code is None:
+            styles.append((None, "date") if int(ident) in _EAST_DAYS else ("General", ""))
+            continue
+        styles.append((code, "span" if is_timedelta_format(code) else "date" if is_date_format(code) else
+                       "percent" if code.split(";")[0].rstrip().endswith("%") else ""))
+    return styles
 
 
-def _moment(value: datetime.date | datetime.time | datetime.timedelta) -> str:
-    """A day, a time or a length of time as read_file shows it and edit_file finds it: 2026-11-22, 14:30, 26:15."""
-    if isinstance(value, datetime.timedelta):
-        minutes, seconds = divmod(round(value.total_seconds()), 60)
-        return f"{minutes // 60}:{minutes % 60:02d}" + (f":{seconds:02d}" if seconds else "")
-    if isinstance(value, datetime.time) or (isinstance(value, datetime.datetime) and value.time() != datetime.time()):
-        day = "" if isinstance(value, datetime.time) else f"{value:%Y-%m-%d} "
-        return f"{day}{value:%H:%M}" + (f":{value:%S}" if value.second else "")
-    return f"{value:%Y-%m-%d}"
-
-
-def _number(text: str, kind: str, epoch: datetime.datetime) -> str:
-    """A stored number as its cell shows it (`_kinds`); as stored where that gives no date."""
+def _shown_as(text: str, kind: str, epoch: datetime.datetime) -> str:
+    """A stored number as its cell shows it (`_styles`); as stored where that gives no date."""
     if not kind:
         return text
     try:
         if kind == "percent":
             return f"{float(text) * 100:.10g}%"
-        return _moment(from_excel(float(text), epoch, timedelta=kind == "span"))
+        return plain(from_excel(float(text), epoch, timedelta=kind == "span"))
     except (OverflowError, ValueError):
         return text
 
 
-def lines(z: zipfile.ZipFile, results: bool = True) -> list[str]:
-    """The workbook as read_file gives it: each sheet under its name, a line a row, each cell as B3=value, a formula in
-    brackets after its value. Without `results` a formula stands alone, so that two versions of a workbook compare by
-    what is written in them."""
-    names = z.namelist()
-    shared = [] if "xl/sharedStrings.xml" not in names else [
-        _words(si) for si in ElementTree.fromstring(z.read("xl/sharedStrings.xml")) if _local(si) == "si"]
-    kinds = _kinds(z)
-    sheets, epoch = _workbook(z)
+def _rows(root):
+    """A sheet's rows as lists of (row, column, element); a file may leave the places unsaid (18.3.1.4, 18.3.1.73)."""
+    row = 0
+    for line in (line for data in root if _local(data) == "sheetData" for line in data if _local(line) == "row"):
+        row, column, cells = int(line.get("r") or row + 1), 0, []
+        for cell in line:
+            if _local(cell) == "c":
+                said = re.match(r"[A-Za-z]+", cell.get("r") or "")
+                column = column_index_from_string(said[0].upper()) if said else column + 1
+                cells.append((row, column, cell))
+        yield cells
 
-    def cell(c, first: dict[str, Translator]) -> str:
-        place, kind, style = c.get("r", ""), c.get("t", "n"), int(c.get("s", 0))
+
+def lines(z: zipfile.ZipFile, results: bool = True) -> list[str]:
+    """The workbook as read_file gives it: each sheet under its name, a line a row, each filled cell as B3=value, a formula
+    in brackets after its value. Without `results` a formula stands alone, so that two versions of a workbook compare by
+    what is written in them."""
+    parts = _Parts.of(z)
+    shared = [_words(si) for si in ElementTree.fromstring(z.read(parts.one["sharedStrings"])) if _local(si) == "si"] \
+        if "sharedStrings" in parts.one else []
+    styles = _styles(z, parts)
+    sheets, epoch = _sheets_of(z, parts)
+
+    def cell(row: int, column: int, c, first: dict[str, Translator]) -> str:
+        place, kind, style = f"{get_column_letter(column)}{row}", c.get("t", "n"), int(c.get("s", 0))
         inside = {_local(node): node for node in c}
         stored = inside["v"].text if "v" in inside else None
         if kind == "s" and stored is not None:
@@ -669,226 +714,719 @@ def lines(z: zipfile.ZipFile, results: bool = True) -> list[str]:
         elif kind == "b" and stored is not None:
             stored = "TRUE" if stored == "1" else "FALSE"
         elif kind == "n" and stored is not None:
-            stored = _number(stored, kinds[style] if style < len(kinds) else "", epoch)
+            stored = _shown_as(stored, styles[style][1] if style < len(styles) else "", epoch)
         shown = _words(inside["is"]) if "is" in inside else stored or ""
         if "f" not in inside:
-            return f"{place}={shown}"
+            return f"{place}={shown}" if shown else ""
         formula, group = inside["f"], inside["f"].get("si", "")
         text = f"={formula.text}" if formula.text else ""
         if not results:
-            if text and group and place:
+            if text and group:
                 first[group] = Translator(text, place)
             elif not text and group in first:
                 text = first[group].translate_formula(place)
             return f"{place}={text or 'formula'}"
         text = text or "formula"
         return f"{place}={shown} ({text})" if shown or (kind == "str" and "v" in inside) else \
-            f"{place}=({text}, {_UNWORKED})"
+            f"{place}=({text}, {UNWORKED})"
 
     rows = []
-    for heading, part in sheets:
-        rows.append(heading)
+    for n, (name, hidden, part) in enumerate(sheets, 1):
+        rows.append(f"[sheet {n}{'' if name is None else f': {name}'}]" + (" (hidden)" if hidden else ""))
         # A formula filled down is written out once, in its first cell.
         first: dict[str, Translator] = {}
-        rows += ["\t".join(cell(c, first) for c in row)
-                 for row in ElementTree.fromstring(z.read(part)).iter() if _local(row) == "row"]
+        rows += filter(None, ("\t".join(filter(None, (cell(*one, first) for one in line)))
+                              for line in _rows(ElementTree.fromstring(z.read(part)))))
     return rows
 
 
 # ---------------------------------------------------------------- changing a workbook
 
-def _lost(z: zipfile.ZipFile) -> list[str]:
-    """What the workbook holds that openpyxl does not read, and that saving it again would therefore drop."""
-    names = z.namelist()
-    lost = []
-    if any(n.startswith("xl/charts/") for n in names):
-        lost.append("charts")
-    if any(n.startswith("xl/drawings/drawing") and re.search(rb"<xdr:sp[ >]", z.read(n)) for n in names):
-        lost.append("shapes or text boxes")
-    if any(n.startswith(("xl/slicers/", "xl/timelines/")) for n in names):
-        lost.append("slicers")
-    if any(n.startswith(("xl/activeX/", "xl/ctrlProps/")) for n in names):
-        lost.append("form controls")
-    if any(n.startswith("xl/threadedComments/") for n in names):
-        lost.append("threaded comments")
-    if any(n.startswith("xl/worksheets/sheet") and b"sparklineGroup" in z.read(n) for n in names):
-        lost.append("sparklines")
-    if any(n.startswith("xl/worksheets/sheet") and b"conditionalFormattings" in z.read(n) for n in names):
-        lost.append("conditional formatting set by a newer Excel")
-    return lost
+class _Spot(NamedTuple):
+    """A cell's place: its sheet's name as the workbook has it, its row and its column."""
+    sheet: str
+    row: int
+    column: int
+
+    def __str__(self) -> str:
+        return f"{self.sheet}!{self.ref}"
+
+    @property
+    def ref(self) -> str:
+        return f"{get_column_letter(self.column)}{self.row}"
+
+    @property
+    def key(self) -> tuple[str, int, int]:
+        """The place as formulas.py names it."""
+        return self.sheet.lower(), self.row, self.column
 
 
-# Excel's edit marks, which mean nothing outside the file they were made in.
-_REVISION = "{http://schemas.microsoft.com/office/spreadsheetml/2014/revision}uid"
+class _Table(NamedTuple):
+    """A table of the workbook: its part, that part's root and where it lies (18.5.1.2)."""
+    part: str
+    root: object
+    at: formulas.Table
+
+    @classmethod
+    def of(cls, part: str, root, sheet: str) -> _Table:
+        left, top, right, bottom = bounds(root.get("ref"))
+        return cls(part, root, formulas.Table(
+            formulas.Span(sheet.lower(), left, top, right, bottom),
+            [unescape(column.get("name", "")) for column in _child(root, "tableColumns")],
+            int(root.get("headerRowCount", 1)), int(root.get("totalsRowCount", 0))))
+
+    @property
+    def name(self) -> str:
+        return (self.root.get("displayName") or self.root.get("name") or "").lower()
+
+    def headed(self, spot: _Spot) -> bool:
+        """Whether `spot` is one of its header cells, whose words are its columns' names."""
+        return bool(self.at.heads) and spot.key[0] == self.at.place.sheet and spot.row == self.at.place.top \
+            and self.at.place.holds(spot.row, spot.column)
 
 
-def _lists(z: zipfile.ZipFile, places: list[str]) -> dict[int, str]:
-    """The dropdown lists each sheet keeps in its extension part, where Excel puts one whose choices are on another
-    sheet, as XML by the sheet's number; `places` are the sheets' parts in the workbook's order."""
-    kept = {}
-    for n, place in enumerate(places):
-        part = z.read(place)
-        if b"extLst" not in part or b"dataValidations" not in part:
+class _Package:
+    """A workbook's parts for an edit that leaves the rest of the file as it is: each part read when it is asked for, and
+    only those in `changed` written again."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data, self.z = data, zipfile.ZipFile(io.BytesIO(data))
+        self.parts = _Parts.of(self.z)
+        sheets, self.epoch = _sheets_of(self.z, self.parts)
+        self.sheets = {name or place: place for name, _, place in sheets}
+        self.styles = _styles(self.z, self.parts)
+        self.changed: set[str] = set()
+        self.gone: set[str] = set()
+        self._roots: dict[str, object] = {}
+        self._cells: dict[str, dict[tuple[int, int], object]] = {}
+        self._first: dict[str, dict[str, Translator]] = {}
+        self._arrays: dict[str, list[formulas.Span]] = {}
+        shared = self.parts.one.get("sharedStrings")
+        self.shared = [si for si in self.root(shared) if _local(si) == "si"] if shared else []
+        self.tables = [_Table.of(part, self.root(part), sheet) for sheet, place in self.sheets.items()
+                       for kind, _, part in related(self.z, place) if kind == "table"]
+
+    def root(self, part: str):
+        if part not in self._roots:
+            self._roots[part] = etree.fromstring(self.z.read(part), _PARSER)
+        return self._roots[part]
+
+    def cells(self, sheet: str) -> dict[tuple[int, int], object]:
+        if sheet not in self._cells:
+            self._cells[sheet] = {(row, column): node for line in _rows(self.root(self.sheets[sheet]))
+                                  for row, column, node in line}
+        return self._cells[sheet]
+
+    def spots(self):
+        for sheet in self.sheets:
+            for row, column in self.cells(sheet):
+                yield _Spot(sheet, row, column)
+
+    def node(self, spot: _Spot):
+        return self.cells(spot.sheet)[spot.row, spot.column]
+
+    def formula(self, spot: _Spot) -> str | None:
+        """The formula in a cell; one filled down, which the file writes once, as it stands there."""
+        held = _child(self.node(spot), "f")
+        if held is None:
+            return None
+        if held.text or held.get("t") != "shared":
+            return f"={held.text or ''}"
+        if spot.sheet not in self._first:
+            self._first[spot.sheet] = {
+                f.get("si", ""): Translator(f"={f.text}", _Spot(spot.sheet, *at).ref)
+                for at, node in self.cells(spot.sheet).items()
+                if (f := _child(node, "f")) is not None and f.get("t") == "shared" and f.text}
+        first = self._first[spot.sheet].get(held.get("si", ""))
+        return first.translate_formula(spot.ref) if first else "="
+
+    def stored(self, node):
+        """The value a cell's element keeps, a day as its number; None for an empty cell."""
+        if (inline := _child(node, "is")) is not None:
+            return _words(inline)
+        value, kind = _child(node, "v"), node.get("t", "n")
+        if value is None or (value.text is None and kind != "str"):
+            return None
+        text = value.text or ""
+        if kind == "s":
+            return _words(self.shared[int(text)]) if int(text) < len(self.shared) else None
+        if kind == "b":
+            return text == "1"
+        if kind == "e":
+            return formulas.Error(text)
+        if kind != "n":
+            return unescape(text)
+        return int(text) if re.fullmatch(r"-?\d+", text) else float(text)
+
+    def style(self, node) -> tuple[str | None, str]:
+        index = int(node.get("s", 0))
+        return self.styles[index] if index < len(self.styles) else ("General", "")
+
+    def value(self, spot: _Spot):
+        """What a cell holds as `_sought` compares it: its formula, its text, its number, or the day its number shows."""
+        if (formula := self.formula(spot)) is not None:
+            return formula
+        node = self.node(spot)
+        value, kind = self.stored(node), self.style(node)[1]
+        if kind in ("date", "span") and isinstance(value, (int, float)) and not isinstance(value, bool):
+            try:
+                return from_excel(value, self.epoch, timedelta=kind == "span")
+            except (OverflowError, ValueError):
+                return value
+        return value
+
+    def named(self) -> dict[str, str]:
+        """The workbook's names, in small letters, and what each stands for; "" for one that two sheets have of their own."""
+        found: dict[str, str] = {}
+        for node in self.root(self.parts.main).iter():
+            if _local(node) == "definedName":
+                name = node.get("name", "").lower()
+                found[name] = "" if name in found else node.text or ""
+        return found
+
+    def array(self, spot: _Spot) -> formulas.Span | None:
+        """The cells one formula fills together, when `spot` is among them."""
+        if spot.sheet not in self._arrays:
+            self._arrays[spot.sheet] = [
+                formulas.Span(spot.key[0], *bounds(f.get("ref"))) for node in self.cells(spot.sheet).values()
+                if (f := _child(node, "f")) is not None and f.get("t") in ("array", "dataTable") and ":" in f.get("ref", "")]
+        return next((array for array in self._arrays[spot.sheet] if array.holds(spot.row, spot.column)), None)
+
+    def made(self, spot: _Spot) -> None:
+        """An empty cell given its element, in its place and in the style of the cell over it, which says how its column's
+        values show."""
+        root = self.root(self.sheets[spot.sheet])
+        ns, data = f"{{{etree.QName(root).namespace}}}", _child(root, "sheetData")
+        # A file may leave a row's or a cell's place unsaid: told by those before it, which one put in would move.
+        rows = [line for line in data if _local(line) == "row"]
+        for line, cells in zip(rows, _rows(root)):
+            if cells:
+                line.set("r", str(cells[0][0]))
+            for row, column, node in cells:
+                node.set("r", _Spot(spot.sheet, row, column).ref)
+        line = next((line for line in rows if int(line.get("r") or 0) == spot.row), None)
+        if line is None:
+            line = etree.Element(f"{ns}row", r=str(spot.row))
+            after = [other for other in rows if int(other.get("r") or 0) < spot.row]
+            data.insert(data.index(after[-1]) + 1 if after else 0, line)
+        cell = etree.Element(f"{ns}c", r=spot.ref)
+        over = self.cells(spot.sheet).get((spot.row - 1, spot.column))
+        if over is not None and spot.row > 2 and over.get("s"):
+            cell.set("s", over.get("s"))
+        before = [other for other in line if _local(other) == "c" and column_index_from_string(
+            re.match(r"[A-Za-z]+", other.get("r"))[0].upper()) < spot.column]
+        line.insert(line.index(before[-1]) + 1 if before else 0, cell)
+        line.attrib.pop("spans", None)
+        extent = _child(root, "dimension")
+        if extent is not None and (held := bounds(extent.get("ref") or "")):
+            left, top, right, bottom = min(held[0], spot.column), min(held[1], spot.row), max(held[2], spot.column), max(held[3], spot.row)
+            extent.set("ref", f"{_Spot('', top, left).ref}:{_Spot('', bottom, right).ref}")
+        self._cells.pop(spot.sheet, None)
+
+    def alone(self, spot: _Spot) -> None:
+        """The cell's formula parted from those filled down from it, each of which then says its own."""
+        held = _child(self.node(spot), "f")
+        if held is None or held.get("t") != "shared" or not held.text:
+            return
+        for at, node in self.cells(spot.sheet).items():
+            other = _child(node, "f")
+            if other is not None and other is not held and other.get("t") == "shared" and other.get("si") == held.get("si"):
+                other.text = self.formula(_Spot(spot.sheet, *at))[1:]
+                for name in ("t", "si", "ref"):
+                    other.attrib.pop(name, None)
+
+    def restyled(self, node, code: str) -> None:
+        """The cell in the style it has but for the number format `code`."""
+        if "styles" not in self.parts.one:
+            return
+        root = self.root(self.parts.one["styles"])
+        ns, styles, formats = etree.QName(root).namespace, _child(root, "cellXfs"), _child(root, "numFmts")
+        ident = next((n for n, known in BUILTIN_FORMATS.items() if known == code), None)
+        if ident is None:
+            if formats is None:
+                formats = etree.Element(f"{{{ns}}}numFmts")
+                root.insert(0, formats)
+            ident = next((int(one.get("numFmtId")) for one in formats if one.get("formatCode") == code), None)
+        if ident is None:
+            ident = max([163, *(int(one.get("numFmtId")) for one in formats)]) + 1
+            etree.SubElement(formats, f"{{{ns}}}numFmt", numFmtId=str(ident), formatCode=code)
+            formats.set("count", str(len(formats)))
+        style = copy.deepcopy(styles[int(node.get("s", 0))])
+        style.set("numFmtId", str(ident))
+        style.set("applyNumberFormat", "1")
+        styles.append(style)
+        styles.set("count", str(len(styles)))
+        self.styles.append((code, ""))
+        node.set("s", str(len(styles) - 1))
+        self.changed.add(self.parts.one["styles"])
+
+    def saved(self) -> bytes:
+        return patched(self.data, {part: _xml(self._roots[part]) for part in self.changed}, self.gone)
+
+
+def _sought(old: str, epoch: datetime.datetime):
+    """How often `old` is in a cell's value, and whether it is the whole cell, as a function of the value. Text and
+    formulas match in part; numbers, dates, times and true/false only as a whole, written as make() would read them, as
+    stored or as `lines` shows them."""
+    said, bare = _typed(old), old.strip()
+    # A very large or small number is stored with a power of ten.
+    number = said.value if said.kind in ("number", "percent", "money") else float(bare) if re.fullmatch(
+        r"-?\d+(\.\d+)?E[-+]?\d+", bare, re.IGNORECASE) else None
+    serial = to_excel(said.value, epoch) if said.kind in ("date", "datetime") else said.value if said.kind == "number" else None
+
+    def hits(value) -> tuple[int, bool]:
+        if isinstance(value, str):
+            return (1, True) if value == old else (value.count(old), False)
+        if isinstance(value, bool):
+            return int(str(value).upper() == old.upper()), True
+        if isinstance(value, (int, float)):
+            return int(number is not None and abs(number - value) < 1e-9 * max(1, abs(value))), True
+        if isinstance(value, datetime.datetime):
+            return int(serial is not None and abs(serial - to_excel(value, epoch)) < 1e-9), True
+        return int(value is not None and bare == plain(value)), True
+    return hits
+
+
+def _swapped(item, old: str, new: str, every: bool) -> None:
+    """`old` replaced in a stored text: the new words go into the first run they touch, and every run keeps its look."""
+    for reading in [part for part in item if _local(part) in ("rPh", "phoneticPr")]:
+        item.remove(reading)
+    texts = _texts(item)
+    for text in texts:
+        text.text = unescape(text.text or "")
+        text.set(_KEEP_SPACES, "preserve")
+    starts = [found.start() for found in re.finditer(re.escape(old), "".join(text.text for text in texts))]
+    for start in reversed(starts if every else starts[:1]):
+        at, words = 0, new
+        for text in texts:
+            low, high, held = max(start - at, 0), min(start + len(old) - at, len(text.text)), text.text
+            at += len(held)
+            if low < high:
+                text.text, words = held[:low] + words + held[high:], ""
+
+
+def _emptied(node, *names: str) -> None:
+    for child in [child for child in node if _local(child) in names]:
+        node.remove(child)
+
+
+def _set_result(node, value) -> None:
+    """The result of a cell's formula, in the kinds a file keeps (18.18.11); None for one left to Excel."""
+    _emptied(node, "v")
+    node.attrib.pop("t", None)
+    if value is None:
+        return
+    held = etree.Element(f"{{{etree.QName(node).namespace}}}v")
+    held.text = str(int(value)) if isinstance(value, bool) else str(value)
+    _child(node, "f").addnext(held)
+    if isinstance(value, (bool, str)):
+        node.set("t", "b" if isinstance(value, bool) else "e" if isinstance(value, formulas.Error) else "str")
+
+
+def _text_item(node, words: str):
+    """A text as a cell keeps one of its own."""
+    ns = f"{{{etree.QName(node).namespace}}}"
+    item = etree.Element(f"{ns}is")
+    text = etree.SubElement(item, f"{ns}t")
+    text.text = words
+    text.set(_KEEP_SPACES, "preserve")
+    return item
+
+
+def _set_value(node, value) -> None:
+    """A cell's new contents, its place and its style as they were: a Formula, a stored text with its runs, a text, a
+    number, true or false, or None for nothing."""
+    held = _child(node, "f")
+    # An array's formula stays one, and fills the cells it did.
+    kept = {name: said for name, said in held.items() if name in ("t", "ref", "aca")} if isinstance(
+        value, formulas.Formula) and held is not None and held.get("t") == "array" else {}
+    _emptied(node, "f", "v", "is")
+    for name in ("t", "vm", *(() if kept else ("cm",))):
+        node.attrib.pop(name, None)
+    if value is None:
+        return
+    ns = f"{{{etree.QName(node).namespace}}}"
+    if isinstance(value, formulas.Formula):
+        made = etree.Element(f"{ns}f", kept)
+        made.text = value[1:]
+    elif isinstance(value, (bool, int, float)):
+        made = etree.Element(f"{ns}v")
+        made.text = str(int(value)) if isinstance(value, bool) else repr(value)
+        if isinstance(value, bool):
+            node.set("t", "b")
+    else:
+        made = _text_item(node, value) if isinstance(value, str) else value
+        made.tag = f"{ns}is"
+        node.set("t", "inlineStr")
+    node.insert(0, made)
+
+
+def _change(package: _Package, spot: _Spot, whole: bool, old: str, new: str, every: bool, sheets: dict[str, str],
+            names: set[str]) -> None:
+    """One matched cell changed: a whole match typed as make() types it, a part match within the text or formula."""
+    node, before = package.node(spot), package.value(spot)
+    code, formula = package.style(node)[0], _child(node, "f") is not None
+    table = next((table for table in package.tables if table.headed(spot)), None)
+    if not whole and not formula:
+        inline, value = _child(node, "is"), _child(node, "v")
+        item = copy.deepcopy(inline) if inline is not None else copy.deepcopy(package.shared[int(value.text)]) \
+            if node.get("t") == "s" else _text_item(node, before)
+        _swapped(item, old, new, every)
+        if table:
+            _renamed(package, table, spot, _words(item))
+        _set_value(node, item)
+        return
+    if not whole:
+        typed = _Typed(before.replace(old, new) if every else before.replace(old, new, 1), "formula")
+    elif new.strip() and (table or (spot.row == 1 and isinstance(before, str) and not formula)):
+        # The words of a table's header, and those in a first row, are names.
+        typed = _Typed(new, "text")
+    else:
+        typed = _typed(new.strip(), code == "@")
+    if (array := package.array(spot)) and typed.kind != "formula":
+        raise _Bad(f"its formula fills {_named(array)} together, which Excel changes only as a whole: replace it with another "
+                   "formula")
+    package.alone(spot)
+    value = typed.value
+    if table:
+        _renamed(package, table, spot, value or "")
+    if typed.kind == "formula":
+        value = formulas.Formula(_formula(value, spot.sheet, spot.column, spot.row, sheets, names,
+                                          before if formula else None))
+    elif isinstance(before, bool) and new.strip().upper() in ("TRUE", "FALSE"):
+        value = new.strip().upper() == "TRUE"
+    elif isinstance(before, (datetime.time, datetime.timedelta)) and (clock := _CLOCK.fullmatch(new.strip())):
+        hours, minutes, seconds = (int(part or 0) for part in clock.groups())
+        value = (hours * 3600 + minutes * 60 + seconds) / 86400
+    elif isinstance(value, datetime.date):
+        value = to_excel(value, package.epoch)
+    if code in ("General", "@") and typed.kind not in ("text", "formula", "empty"):
+        wanted = _format(typed.kind, typed.decimals, typed.grouped, typed.unit,
+                         typed.kind == "number" and abs(typed.value) >= 1e11)
+        if wanted != code:
+            package.restyled(node, wanted)
+    _set_value(node, value)
+
+
+def _named(array: formulas.Span) -> str:
+    return f"{_Spot('', array.top, array.left).ref}:{_Spot('', array.bottom, array.right).ref}"
+
+
+# The elements that hold a formula: of a cell, a rule, a name and a table's column.
+_FORMULAS = ("f", "formula", "formula1", "formula2", "definedName", "calculatedColumnFormula", "totalsRowFormula")
+
+
+def _renamed(package: _Package, table: _Table, spot: _Spot, name: str) -> None:
+    """A table's column named as its header cell is (18.5.1.3), and wherever a formula names it; Excel repairs a file where
+    the two differ."""
+    if not name.strip():
+        raise _Bad("the cell heads a table's column, which needs a name")
+    n = spot.column - table.at.place.left
+    if twin := next((other for k, other in enumerate(table.at.columns) if k != n and other.lower() == name.lower()), None):
+        raise _Bad(f"the table has another column named {twin}, and Excel keeps the names in a table apart")
+    _child(table.root, "tableColumns")[n].set("name", name.replace("\n", "_x000a_"))
+    package.changed.add(table.part)
+    old, new = ("[" + re.sub(r"(['\[\]#])", r"'\1", words) + "]" for words in (table.at.columns[n], name))
+    table.at.columns[n] = name
+    said = f"{table.name}["
+    for part in (*package.sheets.values(), package.parts.main, *(one.part for one in package.tables)):
+        for node in package.root(part).iter():
+            if _local(node) in _FORMULAS and said in (node.text or "").lower():
+                tokens = Tokenizer(f"={node.text}")
+                for token in tokens.items:
+                    if token.type == "OPERAND" and token.value.lower().startswith(said):
+                        token.value = re.sub(re.escape(old), lambda _: new, token.value, flags=re.IGNORECASE)
+                node.text = tokens.render()[1:]
+                package.changed.add(part)
+    package._first.clear()
+
+
+def _recounted(package: _Package, changed: set[tuple[str, int, int]], formula_before: set[tuple[str, int, int]]) -> None:
+    """The stored results of the formulas that read the cells `changed` brought up to date: worked out here where that is
+    certain, taken out where it is not, and all of them Excel's to work out again when it opens the file.
+    `formula_before` are the changed cells that held a formula."""
+    titles = {sheet.lower(): sheet for sheet in package.sheets}
+    held: dict[tuple[str, int, int], tuple[str, list[tuple[str, int, int]]]] = {}
+    # What one formula fills together is Excel's alone to work out.
+    together: set[tuple[str, int, int]] = set()
+    for spot in package.spots():
+        if (f := _child(package.node(spot), "f")) is None:
             continue
-        found = etree.fromstring(part).xpath(
-            "/*/*[local-name()='extLst']/*[*[local-name()='dataValidations']]")
-        for ext in found:
-            for one in ext.iter():
-                one.attrib.pop(_REVISION, None)
-        if found:
-            kept[n] = "".join(etree.tostring(ext, encoding="unicode", with_tail=False) for ext in found)
-    return kept
+        kind, formula, fills = f.get("t"), package.formula(spot), []
+        if kind in ("array", "dataTable"):
+            span = formulas.Span(spot.key[0], *(bounds(f.get("ref") or "") or (spot.column, spot.row) * 2))
+            fills = [(spot.key[0], *at) for at in package.cells(spot.sheet) if span.holds(*at) and at != spot[1:]]
+        if fills or kind == "dataTable":
+            together.add(spot.key)
+        if kind == "dataTable":
+            # What-if results: from the values above and left of them, the formula at their corner and its inputs.
+            corner = _Spot(spot.sheet, max(span.top - 1, 1), max(span.left - 1, 1))
+            inputs = [f.get(name) for name in ("r1", "r2") if bounds(f.get(name) or "")]
+            formula = f"=SUM({','.join([_named(span._replace(left=corner.column, top=corner.row)), *inputs])})"
+        held[spot.key] = formula, fills
+    stale: set[tuple[str, int, int]] = set()
+    filled: set[tuple[str, int, int]] = set()
+
+    def load(name: str) -> dict[tuple[int, int], object]:
+        found = {}
+        for at, node in package.cells(titles[name]).items():
+            place, value = (name, *at), package.stored(node)
+            if place in filled:
+                found[at] = formulas.LEFT
+            elif place in held and (place in stale or value is None):
+                found[at] = formulas.Formula(held[place][0])
+            elif value is not None:
+                found[at] = value
+        return found
+
+    book = formulas.Book(load, package.named(), {table.name: table.at for table in package.tables})
+    stale |= formulas.outdated(book, held, changed) | (changed & held.keys())
+    if not stale and not formula_before:
+        return
+    filled |= {one for place in stale & together for one in (place, *held[place][1])}
+    results = formulas.worked(book, sorted(stale - filled))
+    for name, *at in stale | filled:
+        node = package.cells(titles[name])[tuple(at)]
+        if _child(node, "f") is None:
+            _emptied(node, "v")
+        else:
+            _set_result(node, results.get((name, *at)))
+        package.changed.add(package.sheets[titles[name]])
+    _calculated(package, formula_before != changed & held.keys())
 
 
-def _hits(value, old: str) -> tuple[int, bool]:
-    """How often `old` is in the cell, and whether it is the whole cell. Text and formulas match in part;
-    numbers, dates, times and true/false only as a whole, written as make() would read them, as stored or as `lines`
-    shows them."""
-    if isinstance(value, (str, CellRichText)):
-        words = str(value)
-        return (1, True) if words == old else (words.count(old), False)
-    if isinstance(value, bool):
-        return int(str(value).upper() == old.upper()), True
-    said = _typed(old)
-    if isinstance(value, (int, float)):
-        # A date in a format openpyxl takes for General (_EAST_DATES) is its number here.
-        meant = to_excel(said.value) if said.kind in ("date", "datetime") else said.value if said.kind in (
-            "number", "percent", "money") else None
-        return int(meant is not None and abs(meant - value) < 1e-9 * max(1, abs(value))), True
-    if isinstance(value, (datetime.time, datetime.timedelta)):
-        return int(old.strip() == _moment(value)), True
-    if isinstance(value, (datetime.date, datetime.datetime)):
-        moment = value if isinstance(value, datetime.datetime) else datetime.datetime.combine(value, datetime.time())
-        stored = said.value if said.kind in ("date", "datetime") else None
-        if isinstance(stored, datetime.date) and not isinstance(stored, datetime.datetime):
-            stored = datetime.datetime.combine(stored, datetime.time())
-        serial = said.kind == "number" and abs(said.value - to_excel(moment)) < 1e-9
-        return int(stored == moment or serial), True
-    return 0, False
+def worked_out(data: bytes) -> tuple[bytes, list[str]]:
+    """The workbook with the results of the formulas that hold none, as openpyxl writes them all, and what is to be said of
+    them: those that end in an error, and those that are Excel's alone to work out."""
+    package = _Package(data)
+    bare = [spot for spot in package.spots() if _child(package.node(spot), "f") is not None and package.stored(package.node(spot)) is None]
+    if not bare:
+        return data, []
+    titles, waiting = {sheet.lower(): sheet for sheet in package.sheets}, {spot.key for spot in bare}
+
+    def load(name: str) -> dict[tuple[int, int], object]:
+        found = {}
+        for at, node in package.cells(titles[name]).items():
+            if (name, *at) in waiting:
+                # What one formula fills together is Excel's alone to work out.
+                found[at] = formulas.LEFT if _child(node, "f").get("t") in ("array", "dataTable") else formulas.Formula(
+                    package.formula(_Spot(titles[name], *at)))
+            elif (value := package.stored(node)) is not None:
+                found[at] = value
+        return found
+    found = formulas.worked(formulas.Book(load, package.named(), {table.name: table.at for table in package.tables}), [spot.key for spot in bare])
+    for spot in bare:
+        _set_result(package.node(spot), found.get(spot.key))
+        package.changed.add(package.sheets[spot.sheet])
+    _calculated(package, False)
+    wrong = [f"{spot} comes to {found[spot.key]}" for spot in bare if isinstance(found.get(spot.key), formulas.Error)]
+    left = [str(spot) for spot in bare if found.get(spot.key) is None]
+    return package.saved(), wrong[:8] + ([
+        f"{len(left)} formulas have no result until Excel opens the file, {left[0]} for one: another program may show nothing there"] if left else [])
 
 
-def _swap_rich(value: CellRichText, old: str, new: str, every: bool):
-    """Rich text with `old` replaced inside the runs that hold it, so each run keeps its look; flattened to plain
-    text when `old` crosses from one run into the next."""
-    parts = [part.text if isinstance(part, TextBlock) else part for part in value]
-    if sum(words.count(old) for words in parts) < str(value).count(old):
-        plain = str(value)
-        return plain.replace(old, new) if every else plain.replace(old, new, 1)
-    for n, (part, words) in enumerate(zip(value, parts)):
-        if old in words:
-            words = words.replace(old, new) if every else words.replace(old, new, 1)
-            value[n] = TextBlock(part.font, words) if isinstance(part, TextBlock) else words
-            if not every:
-                break
-    return value
+def _calculated(package: _Package, moved: bool) -> None:
+    """Excel told to work the formulas out as it opens the file and, when a cell gained or lost its formula (`moved`), to
+    make its list of them (calcChain) again."""
+    main = package.root(package.parts.main)
+    calculation = _child(main, "calcPr")
+    if calculation is None:
+        calculation = etree.Element(f"{{{etree.QName(main).namespace}}}calcPr")
+        [node for node in main if _local(node) in ("sheets", "functionGroups", "externalReferences", "definedNames")][
+            -1].addnext(calculation)
+    calculation.set("fullCalcOnLoad", "1")
+    package.changed.add(package.parts.main)
+    chain = package.parts.one.get("calcChain")
+    if not moved or not chain:
+        return
+    folder, _, name = package.parts.main.rpartition("/")
+    package.gone.add(chain)
+    for part in ("[Content_Types].xml", join(folder, "_rels", f"{name}.rels")):
+        root = package.root(part)
+        for one in [one for one in root if (one.get("PartName") or one.get("Target") or "").endswith(
+                "/" + chain.rpartition("/")[2]) or one.get("Target") == chain.rpartition("/")[2]]:
+            root.remove(one)
+        package.changed.add(part)
+
+
+def _forgotten(package: _Package, once: set[int]) -> None:
+    """The shared texts no cell shows any more, among those the changed cells did (`once`), taken out of the file, as Excel
+    does when it saves one."""
+    if not once:
+        return
+    used = {int(value.text) for spot in package.spots() if (node := package.node(spot)).get("t") == "s"
+            and (value := _child(node, "v")) is not None and value.text}
+    for n in once - used:
+        item = package.shared[n]
+        for child in list(item):
+            item.remove(child)
+        etree.SubElement(item, f"{{{etree.QName(item).namespace}}}t")
+        package.changed.add(package.parts.one["sharedStrings"])
+
+
+# One cell as `lines` shows it, its sheet before it where two could be meant: B4=3200, Budget!B4=3200, 'My budget'!B6= for an
+# empty one.
+_PLACED = re.compile(r"(?:(?:'((?:[^']|'')+)'|([^'!\t\n=]+))!)?\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})=(.*)", re.DOTALL)
+
+
+class _Twice(ValueError):
+    """A place that names a cell on more than one sheet."""
+
+
+def _placed(package: _Package, old: str, new: str) -> tuple[_Spot, str] | None:
+    """The one cell `old` names by its place, as read_file shows it, and what `new` puts there; None where it names none.
+    ValueError says which it may be."""
+    named = _PLACED.fullmatch(old)
+    if not named:
+        return None
+    quoted, plain_name, letters, row, held = named.groups()
+    sheet, column = (quoted or "").replace("''", "'") or (plain_name or "").strip(), column_index_from_string(letters.upper())
+    ref, shown = f"{letters.upper()}{row}", {}
+    for line in lines(package.z):
+        if at := re.fullmatch(r"\[sheet (\d+)(?:: (.*))?\](?: \(hidden\))?", line, re.DOTALL):
+            title = list(package.sheets)[int(at[1]) - 1]
+            shown[title] = ""
+        elif cell := next((one for one in line.split("\t") if one.startswith(f"{ref}=")), ""):
+            shown[title] = cell.partition("=")[2]
+    if sheet and not (sheets := [title for title in shown if title.lower() == sheet.lower()]):
+        raise ValueError(f"the workbook has no sheet named {sheet}; it has {', '.join(shown)}")
+    def says(value: str) -> bool:
+        # A formula's cell is shown with its result before it.
+        both = re.fullmatch(r"(.*) \((=.*)\)", value, re.DOTALL)
+        return held.strip() in (value, *(both.groups() if both else ()))
+    fits = [title for title in (sheets if sheet else shown) if says(shown[title])]
+    if len(fits) > 1:
+        raise _Twice(f"{ref} is so on more than one sheet ({', '.join(fits)}): put the sheet's name before it, as in {fits[0]}!{ref}={held}")
+    if not fits:
+        said = {title: value for title, value in shown.items() if not sheet or title in sheets}
+        raise ValueError(f"{ref} does not hold that: " + ", ".join(f"{title}!{ref}={value}" for title, value in list(said.items())[:5]))
+    given = _PLACED.fullmatch(new)
+    if given and f"{given[3].upper()}{given[4]}" == ref:
+        new = given[5]
+    return _Spot(fits[0], int(row), column), new
+
+
+def _several(package: _Package, old: str, new: str) -> list[tuple[_Spot, str]]:
+    """The cells `old` names one after another, as a line of read_file's gives them, and what `new` puts in each; [] for a text
+    that is no such line."""
+    was, now = ([part for part in re.split(r"[\t\n]", text) if part.strip()] for text in (old, new))
+    if len(was) < 2 or not all(map(_PLACED.fullmatch, was)):
+        return []
+    if len(was) != len(now) or any(not (one := _PLACED.fullmatch(part)) or one.group(3, 4) != _PLACED.fullmatch(before).group(3, 4)
+                                   for before, part in zip(was, now)):
+        raise ValueError("new_string must name the same cells as old_string, in the same order, each by its place")
+    return [_placed(package, before, part) for before, part in zip(was, now)]
+
+
+def _joined(package: _Package, spot: _Spot) -> None:
+    """What a cell filled belongs to: one straight under a table lengthens the table, as Excel does, with its filter and the
+    formulas its columns repeat; one that merged cells hide is refused by the name of the cell that shows."""
+    for merged in (node.get("ref") for node in package.root(package.sheets[spot.sheet]).iter() if _local(node) == "mergeCell"):
+        left, top, right, bottom = bounds(merged)
+        if left <= spot.column <= right and top <= spot.row <= bottom and (spot.column, spot.row) != (left, top):
+            raise ValueError(f"{spot} lies in the merged cells {merged}, of which only {_Spot('', top, left).ref} shows: change that one")
+    for n, table in enumerate(package.tables):
+        place = table.at.place
+        if place.sheet != spot.key[0] or spot.row != place.bottom + 1 or not place.left <= spot.column <= place.right:
+            continue
+        if table.at.totals:
+            raise ValueError(f"{spot} stands under the totals row of the table there, and what is under it is no part of the table: "
+                             "write a new row over the totals and the totals again below it, or a note one row further down")
+        ref = f"{_Spot('', place.top, place.left).ref}:{_Spot('', spot.row, place.right).ref}"
+        for node in (table.root, _child(table.root, "autoFilter")):
+            if node is not None:
+                node.set("ref", ref)
+        package.changed.add(table.part)
+        package.tables[n] = table._replace(at=table.at._replace(place=place._replace(bottom=spot.row)))
+        for k, column in enumerate(_child(table.root, "tableColumns")):
+            above, here = _Spot(spot.sheet, place.bottom, place.left + k), _Spot(spot.sheet, spot.row, place.left + k)
+            if here != spot and _child(column, "calculatedColumnFormula") is not None and above[1:] in package.cells(spot.sheet) and (
+                    formula := package.formula(above)):
+                if here[1:] not in package.cells(spot.sheet):
+                    package.made(here)
+                _set_value(package.node(here), formulas.Formula(Translator(formula, above.ref).translate_formula(here.ref)))
+        return
 
 
 def replaced(data: bytes, old: str, new: str, every: bool) -> bytes:
-    """The workbook with the cell text `old` replaced by `new`, once, or in every cell when `every`. A whole-cell
-    match takes `new` as make() would type it (a number, a date, a formula); a match inside a cell's text stays
-    text, and one inside a formula keeps it a formula. Styles, widths, formulas and sheets are kept."""
+    """The workbook with the cell text `old` replaced by `new`, once, or in every cell when `every`; or the cells `old` names
+    by their places, as read_file shows them. A whole-cell match takes `new` as make() would type it (a number, a date, a
+    formula); a match inside a cell's text stays text, and one inside a formula keeps it a formula. Only those cells are
+    written, with the results that follow from them, a table that grows by them and the names a table's header gives; every
+    other part of the file stays byte for byte."""
     if not old:
-        raise ValueError("old_string is empty: give the exact text of the cell, or of part of it, to replace")
+        raise ValueError("old_string is empty: give the exact text of the cell, or of part of it, to replace; an empty cell by its "
+                         "place, as B6=")
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            lost = _lost(z)
-            reader = ExcelReader(io.BytesIO(data), rich_text=True)
-            reader.read()
-            book = reader.wb
-            # The same sheets in the same order as openpyxl reads them, which is the order it saves them in.
-            lists = _lists(z, [rel.target for _, rel in reader.parser.find_sheets()
-                               if rel.target in reader.valid_files and "chartsheet" not in rel.Type])
-    except (zipfile.BadZipFile, KeyError, OSError):
+        package = _Package(data)
+        sought = _sought(old, package.epoch)
+        hits = [(spot, *found) for spot in package.spots() if (found := sought(package.value(spot)))[0]]
+        # What an array's formula put into the cells after its first is a result, as any other formula's is.
+        filled = {spot: array for spot, _, _ in hits if (array := package.array(spot)) and package.formula(spot) is None}
+        hits, given, no_place = [hit for hit in hits if hit[0] not in filled], {}, None
+        # A cell named by its place comes first, unless a cell holds just those words: the same words may stand in a formula.
+        if not filled and not any(whole for _, _, whole in hits):
+            try:
+                given = dict(_several(package, old, new) or filter(None, [_placed(package, old, new)]))
+            except _Twice:
+                raise
+            except ValueError as said:
+                no_place = said
+        if no_place is not None and not hits:
+            raise no_place
+        for spot in sorted(given):
+            if (spot.row, spot.column) not in package.cells(spot.sheet):
+                package.made(spot)
+            _joined(package, spot)
+        if given:
+            hits, every = [(spot, 1, True) for spot in given], False
+    except (zipfile.BadZipFile, KeyError, OSError, etree.XMLSyntaxError, ElementTree.ParseError):
         raise ValueError("the file is not a readable Excel workbook (it may be damaged or protected by a password)") \
             from None
-    if lost:
-        raise ValueError(f"this workbook holds {', '.join(lost)}, which would be lost if it were saved again here: "
-                         "tell the person so, or write the changed table to a new workbook with write_file")
-    hits = []
-    for ws in book.worksheets:
-        for line in ws.iter_rows():
-            for cell in line:
-                if cell.value is not None:
-                    count, whole = _hits(cell.value, old)
-                    if count:
-                        hits.append((ws, cell, count, whole))
-    found = sum(count for _, _, count, _ in hits)
+    # The whole text of one cell means that cell, though others hold it among their words.
+    if not every and len(wholes := [hit for hit in hits if hit[2]]) == 1:
+        hits = wholes
+    found = 1 if given else sum(count for _, count, _ in hits)
+    if not found and filled:
+        spot, array = next(iter(filled.items()))
+        raise ValueError(f"{spot} shows a result of the formula in {_Spot(spot.sheet, array.top, array.left).ref}, which fills "
+                         f"{_named(array)}: change that formula, or what it reads")
     if not found:
         if any(mark in old.strip() for mark in ("\n", "\t", "|")):
-            raise ValueError("old_string spans more than one cell: in a workbook, replace the text of one cell at "
-                             "a time")
+            raise ValueError("old_string spans more than one cell: in a workbook, replace the text of one cell, or name several by "
+                             "their places as read_file shows them (A2=Kim, a tab, B2=90)")
         raise ValueError("old_string was not found in the workbook (it must match the text of one cell, or part "
                          "of it, exactly; a number or date matches only as the whole cell, a formula without the "
                          "value and brackets read_file gives it with)")
     if found > 1 and not every:
-        where = ", ".join(f"{ws.title}!{cell.coordinate}" for ws, cell, _, _ in hits[:5])
+        where = ", ".join(str(spot) for spot, _, _ in hits[:5])
         raise ValueError(f"old_string is in the workbook {found} times ({where}{', …' if len(hits) > 5 else ''}): "
-                         "give the whole text of the one cell meant so it is found once, or set replace_all to "
-                         "change every one")
-    sheets = {ws.title.lower(): ws.title for ws in book.worksheets}
-    names = {name.lower() for name in book.defined_names} | {
-        name.lower() for ws in book.worksheets for name in ws.defined_names}
-    for ws, cell, _, whole in hits:
+                         "name the one cell meant by its place, as read_file shows it and with its sheet where two are alike "
+                         f"({hits[0][0]}=...), or set replace_all to change every one")
+    sheets = {sheet.lower(): sheet for sheet in package.sheets}
+    names = {*package.named(), *(table.name for table in package.tables)}
+    nodes = {spot: package.node(spot) for spot, _, _ in hits}
+    formula_before = {spot.key for spot, node in nodes.items() if _child(node, "f") is not None}
+    once = {int(value.text) for node in nodes.values() if node.get("t") == "s" and (value := _child(node, "v")) is not None}
+    for spot, _, whole in hits:
         try:
-            _replace(ws, cell, whole, old, new, every, sheets, names)
+            _change(package, spot, whole, old, given.get(spot, new), every, sheets, names)
         except _Bad as bad:
-            raise ValueError(f"{ws.title}!{cell.coordinate}: {bad}") from None
-        if not every:
-            break
-    digits = {n: _runs(cells) for n, ws in enumerate(book.worksheets)
-              if (cells := {(cell.column, cell.row) for line in ws.iter_rows() for cell in line
-                            if cell.data_type == "s" and isinstance(cell.value, str)
-                            and re.fullmatch(r"[+-]?\d+", cell.value)})}
-    book.calculation.fullCalcOnLoad = True
-    out = io.BytesIO()
-    book.save(out)
-    return _finished(out.getvalue(), digits, lists)
-
-
-def _replace(ws, cell, whole: bool, old: str, new: str, every: bool, sheets: dict[str, str], names: set[str]) -> None:
-    """One matched cell changed: a whole match typed as make() types it, a part match within the text or formula."""
-    before = cell.value
-    if isinstance(before, (datetime.time, datetime.timedelta)) and (clock := _CLOCK.fullmatch(new.strip())):
-        hours, minutes, seconds = (int(part or 0) for part in clock.groups())
-        cell.value = datetime.time(hours, minutes, seconds) if isinstance(before, datetime.time) else \
-            datetime.timedelta(hours=hours, minutes=minutes, seconds=seconds)
-    elif whole:
-        typed = _typed(new.strip(), cell.number_format == "@") if cell.row > 1 else _Typed(new, "text")
-        if typed.kind == "empty":
-            cell.value = None
-            return
-        value = typed.value
-        if typed.kind == "formula":
-            value = _formula(value, ws.title, cell.column, cell.row, sheets, names)
-        cell.value = value
-        if typed.kind in ("text", "digits"):
-            cell.data_type = "s"
-        if cell.number_format in ("General", "@") and typed.kind not in ("text", "formula"):
-            cell.number_format = _format(typed.kind, typed.decimals, typed.grouped, typed.unit,
-                                         typed.kind == "number" and abs(typed.value) >= 1e11)
-    elif isinstance(before, CellRichText):
-        cell.value = _swap_rich(before, old, new, every)
-    else:
-        value = before.replace(old, new) if every else before.replace(old, new, 1)
-        formula = cell.data_type == "f"
-        if formula:
-            value = _formula(value, ws.title, cell.column, cell.row, sheets, names)
-        cell.value = value
-        if not formula:
-            cell.data_type = "s"
+            raise ValueError(f"{spot}: {bad}") from None
+        package.changed.add(package.sheets[spot.sheet])
+    _recounted(package, {spot.key for spot in nodes}, formula_before)
+    _forgotten(package, once)
+    return package.saved()
 
 
 def summary(data: bytes) -> str:
     """A few words for the model: "an Excel workbook with Income_Expense (14 rows), Summary (3 rows)"."""
-    book = load_workbook(io.BytesIO(data), read_only=True)
-    parts = []
-    for ws in book.worksheets[:6]:
-        rows = ws.max_row or sum(1 for _ in ws.iter_rows())
-        first = next(ws.iter_rows(max_row=1, values_only=True), ())
-        if rows <= 1 and not any(v is not None for v in first):
-            parts.append(f"{ws.title} (empty)")
-        else:
-            parts.append(f"{ws.title} ({rows} row{'s' if rows != 1 else ''})")
-    more = len(book.worksheets) - 6
-    book.close()
-    return "an Excel workbook with " + ", ".join(parts) + (f", and {more} more sheets" if more > 0 else "")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        sheets, _ = _sheets_of(z, _Parts.of(z))
+        said = []
+        for name, _, part in sheets[:6]:
+            rows = max((row for line in _rows(ElementTree.fromstring(z.read(part))) for row, _, node in line if len(node)),
+                       default=0)
+            said.append(f"{name} ({f'{rows} row' + 's' * (rows != 1) if rows else 'empty'})")
+    more = len(sheets) - 6
+    return "an Excel workbook with " + ", ".join(said) + (f", and {more} more sheets" if more > 0 else "")

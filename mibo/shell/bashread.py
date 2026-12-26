@@ -1,8 +1,8 @@
 """Reading a bash command before it runs, and sorting what it would do (macOS and Linux).
 
 tree-sitter-bash parses it; every command at any depth becomes acts.py's acts. What is computed only as it runs is
-unresolved, what the tables do not know is "unknown", and a command that does not parse comes back with errors:
-none of them runs without the person's press. The app does not call it yet; the shell tool uses read.py everywhere."""
+unresolved, what the tables do not know is "unknown", and a command that does not parse comes back with errors.
+bashfree.py decides what runs unread; this says what any other command would do."""
 from __future__ import annotations
 
 import fnmatch
@@ -11,20 +11,23 @@ import os
 import posixpath
 import re
 
-from mibo.shell.acts import COMMAND_MAX, NEVER_KINDS, Act, Reading, download_run
+from mibo.shell.acts import BACKGROUND, COMMAND_MAX, NEVER_KINDS, Act, Reading, download_run
 from mibo.shell.bashfiles import Files
 from mibo.shell.bashprograms import Programs
 from mibo.shell.bashtables import (
     ARCHIVERS,
     BIN_DIRS,
     BRACES,
+    CODE_ENV,
     DANGEROUS_VARS,
     FACTS,
     INSTALL,
     INTERPRETERS_POSIX,
+    LEAVES,
     NETWORK,
     NEVER,
     NOT_FILES,
+    OPENERS,
     OTHER_SHELLS,
     OWN_TOPS,
     PIPE,
@@ -43,7 +46,9 @@ from mibo.shell.bashtables import (
 from mibo.shell.bashwords import Word, _descendants, _numeric, _short, _text, _texts, _too_deep, _tree
 from mibo.shell.code import scripts
 from mibo.shell.grants import SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES
-from mibo.shell.paths import _local_host
+from mibo.shell.paths import _local_host, named_by
+from mibo.shell.programtables import CONTAINERS
+from mibo.shell.pstables import RUNNERS
 
 
 def _reaches(p: list[str], root: list[str], deep: bool) -> bool:
@@ -100,6 +105,10 @@ class Sorter(Files, Programs):
         # Variables assigned once, outside loops, functions and subshells: their value is known where it is set.
         self.once: set[str] = set()
         self.stack: list[str | None] = []
+        # What each variable is given anywhere in the command (a node, None for what its text does not show).
+        self.given: dict[str, list] = {}
+        # Where the computed words of the command under way may lead (Act.within): None for anywhere.
+        self.leads: list[str] | None = []
         # Functions defined at the top level before this point: a call runs the body, sorted where it stands.
         self.funcs: set[str] = set()
         # The command nodes sorted, by their id.
@@ -150,10 +159,12 @@ class Sorter(Files, Programs):
             prefix = node.parent is not None and node.parent.type == "command"
             counts[_text(name)] = counts.get(_text(name), 0) + (2 if inside or prefix else 1)
             value = node.child_by_field_name("value")
+            self.given.setdefault(_text(name), []).append(value)
             if value is None or not _numeric(value):
                 self.unsafe.add(_text(name))
         elif kind == "for_statement" and name is not None:
             values = node.children_by_field_name("value")
+            self.given.setdefault(_text(name), []).extend(values or [None])
             counts[_text(name)] = 2
             if not values or not all(_numeric(v) for v in values):
                 self.unsafe.add(_text(name))
@@ -161,6 +172,7 @@ class Sorter(Files, Programs):
             for text in (_text(w) for w in node.children_by_field_name("argument")):
                 if re.fullmatch(r"[A-Za-z_]\w*", text):
                     self.unsafe.add(text)
+                    self.given.setdefault(text, []).append(None)
                     counts[text] = 2
         for child in node.children:
             self._survey(child, inside, counts)
@@ -168,7 +180,9 @@ class Sorter(Files, Programs):
     # ------------------------------------------------------------ acts
 
     def add(self, kind: str, what: str, why: str, **more) -> Act:
-        act = Act(kind, what, why, **more)
+        act = Act(kind, what, why, cwd=self.folder if what == "script" else "", **more)
+        if act.unresolved and not act.within and self.cwd is not None:
+            act.within = list(dict.fromkeys(self.leads or []))
         if act.wild and kind not in NEVER_KINDS:
             content = what in ("read", "search", "zip", "copy") or act.write or kind in ("change", "overwrite", "delete")
             for glob in act.globs:
@@ -308,6 +322,49 @@ class Sorter(Files, Programs):
             return Word(PIPE)
         return None
 
+    def lead(self, node) -> None:
+        """Notes where a word of the command under way that is computed as it runs may lead."""
+        within = self.within(node, frozenset(), True)
+        self.leads = None if within is None or self.leads is None else [*self.leads, *(within or [self.cwd or "/"])]
+
+    def within(self, node, seen: frozenset, first: bool) -> list[str] | None:
+        """The folders a computed word begins in, [] for the one worked in, when all it is made of is plain names, patterns,
+        numbers and dates, or variables given such, none of which leads out; None when any part may hold anything. `first`:
+        nothing stands before it."""
+        kind, text = node.type if node is not None else "", _text(node) if node is not None else ""
+        if kind in ("word", "string_content", "raw_string", "number"):
+            text = text[1:-1] if kind == "raw_string" else text
+            if re.search(r"(?:^|/)\.\.(?:/|$)", text):
+                return None
+            if first and text.startswith(("/", "~/")):
+                place = self.resolve(re.split(r"[*?\[]", self.home + text[1:] if text[0] == "~" else text)[0])
+                return [place]
+            return None if first and text.startswith("~") else []
+        if kind == "arithmetic_expansion":
+            return []
+        if kind == "command_substitution":
+            inner = node.named_children[0] if len(node.named_children) == 1 else None
+            name = inner.child_by_field_name("name") if inner is not None and inner.type == "command" else None
+            return [] if name is not None and _text(name) in ("basename", "date", "seq") and ".." not in text else None
+        if kind in ("simple_expansion", "expansion"):
+            name = next((_text(c) for c in node.named_children if c.type == "variable_name"), "")
+            if name in ("HOME", "PWD") and name not in self.given:
+                return [self.variable(name) or "/"]
+            given = self.given.get(name, [None])
+            if name in seen or not re.fullmatch(r"\$\w+|\$\{\w+(?:(?:%%?|##?)[^/]*|##\*/|\^\^?|,,?)?\}", text):
+                return None
+            found = [self.within(value, seen | {name}, first) for value in given]
+            return None if None in found else [place for places in found for place in places]
+        if kind in ("string", "concatenation"):
+            found = []
+            for child in node.named_children:
+                got = self.within(child, seen, first)
+                if got is None:
+                    return None
+                found, first = found + got, False
+            return found
+        return None
+
     def quoted(self, node) -> Word | None:
         """A double-quoted string: its text with escapes undone and expansions put in, never a pattern."""
         out = ""
@@ -363,7 +420,7 @@ class Sorter(Files, Programs):
         """One statement and all it holds; `upstream`: the acts of the pipeline stages before it."""
         kind = node.type
         if kind == "&":
-            self.add("hidden", "hidden", "leaves a command running in the background, out of sight")
+            self.add("hidden", BACKGROUND, "leaves a command running in the background after the reply")
         elif kind == "command":
             self.command(node, upstream, [])
         elif kind == "redirected_statement":
@@ -466,6 +523,8 @@ class Sorter(Files, Programs):
         if DANGEROUS_VARS.match(name) and not (name == "IFS" and not keep):
             self.add("hidden", "redefine", f"sets {name}, which changes what later commands run or load")
             return
+        if CODE_ENV.match(name):
+            self.env(name)
         got = self.word(value) if keep and value is not None and name in self.once else None
         if got is not None:
             self.consts[name] = got.text
@@ -483,6 +542,8 @@ class Sorter(Files, Programs):
                 self.assign(child, keep=True)
             elif child.type == "variable_name" and DANGEROUS_VARS.match(_text(child)):
                 self.add("hidden", "redefine", f"exports {_text(child)}, which changes what later commands run")
+            elif child.type == "variable_name" and CODE_ENV.match(_text(child)):
+                self.env(_text(child))
             else:
                 self.nested(child)
 
@@ -524,6 +585,8 @@ class Sorter(Files, Programs):
             if reading:
                 self.add("read", "read", "reads a file whose name is computed", unresolved=True)
             else:
+                self.leads = []
+                self.lead(dest)
                 self.add("unknown", "write", "writes its output to a file whose name is computed", unresolved=True,
                          write=True)
             return
@@ -571,6 +634,11 @@ class Sorter(Files, Programs):
                 words.append(self.word(child))
         for redirect in redirects:
             self.redirect(redirect, stdin)
+        self.leads = []
+        for child, word in zip([c for c in node.named_children if c != name_node and c.type not in (
+                "variable_assignment", "file_redirect", "heredoc_redirect", "herestring_redirect")], words):
+            if word is None:
+                self.lead(child)
         if name_node is None:
             return
         self.nested(name_node)
@@ -646,8 +714,11 @@ class Sorter(Files, Programs):
         """Sorts one command by its name; every act read from it names it, the innermost of a wrapper's."""
         before = len(self.acts)
         self.sort_run(name, words, upstream, stdin)
+        given = named_by([text for text in _texts(words) if text], self.cwd, lambda raw: self.resolve(raw) or "") if (
+            self.cwd) else []
         for act in self.acts[before:]:
             act.program = act.program or name
+            act.given = act.given or (given if act.kind != "read" else [])
 
     def sort_run(self, name: str, words: list[Word | None], upstream: list[Act], stdin: dict) -> None:
         """Sorts one command by its name, with its arguments as they will be after expansion: first what decides
@@ -656,8 +727,22 @@ class Sorter(Files, Programs):
         low = base.lower()
         texts = _texts(words)
         never = NEVER.get(low) or NEVER.get(low.split(".")[0])
-        if never:
+        if low in LEAVES:
+            self.add("hidden", BACKGROUND, f"leaves a program running after the reply, with {base}")
+        elif low in ("scp", "sftp") and self.copies(low, texts):
+            pass
+        elif low == "trash-empty" or (low == "gio" and texts[:2] == ["trash", "--empty"]):
+            self.add("unknown", "empty_bin", "empties the Trash, whose files nothing restores")
+        elif never:
             self.add(never, never, f"runs {base}")
+            if low in ("ln", "link") and not any(t and re.match(r"-\w*s|--symbolic", t) for t in texts):
+                # A second name of a file, which would be read by it from then on.
+                sources, globs, wild, unresolved = self.places([word for word in words if word is None or not (
+                    word.text.startswith("-"))][:-1])
+                self.touch("read", "read", f"links {', '.join(sources)}", sources, wild=wild, unresolved=unresolved,
+                           globs=globs)
+        elif low == "plistbuddy" and folder in ("", "/usr/libexec"):
+            self.plist_buddy(texts)
         elif folder and posixpath.normpath(folder) not in BIN_DIRS:
             self.program(name, words)
         elif low in WRAPPERS:
@@ -666,6 +751,8 @@ class Sorter(Files, Programs):
             if (low == "alias" and any(t is None or "=" in t for t in texts)) or (
                     low == "trap" and len(texts) >= 2 and texts[0] not in ("-", "-p", "-l")):
                 self.add("hidden", "redefine", f"{base} makes later words run something else")
+        elif low == "osascript":
+            self.applescript(texts)
         elif low in ("source", "."):
             self.source(texts)
         elif low in ("cd", "pushd", "popd"):
@@ -703,11 +790,15 @@ class Sorter(Files, Programs):
             self.change(low, words)
         elif low in ARCHIVERS:
             self.archive(low, words)
+        elif low in ("curl", "wget", "http", "https", "xh", "aria2c", "axel"):
+            self.fetch(low, texts)
         elif low in NETWORK:
-            self.network(low, words)
+            self.calls_out(low, texts)
+        elif low == "git" and None in texts:
+            self.add("unknown", "unknown", "runs git with computed arguments")
         elif low == "git":
             self.git(texts)
-        elif low in ("open", "xdg-open", "gio", "gnome-open", "kde-open", "kde-open5", "wslview"):
+        elif low in OPENERS:
             self.open(low, texts)
         elif low in ("kill", "pkill", "killall", "xkill", "skill"):
             self.add("program", "stop", f"ends a running program ({_short(texts)[:60]})",
@@ -715,14 +806,16 @@ class Sorter(Files, Programs):
         elif low in ("pbpaste", "wl-paste", "xclip", "xsel"):
             if low in ("pbpaste", "wl-paste") or any(t in ("-o", "--output", "-out") for t in texts):
                 self.add("outside", "clipboard", "reads what is on the clipboard")
-        elif low in ("docker", "podman", "nerdctl", "kubectl", "lima", "colima", "vagrant"):
+        elif low in CONTAINERS:
             self.container(base, texts)
-        elif low in INSTALL or low in ("npx", "pnpx", "bunx", "uvx"):
-            self.install(low, texts)
-        elif low in PROGRAMS:
-            if self.named_places(base, words) is not None:
-                self.add("program", "program", f"runs {base} {_short(texts)[:80]}".strip(),
-                         name=f"{base} {_short(texts)}", args=[t or "?" for t in texts])
+        elif low == "brew" and texts[:1] == ["services"] and texts[1:2] not in (["list"], ["info"]):
+            self.add("system", "system", "changes background services with brew")
+        elif low in INSTALL:
+            self.manager(low, texts)
+        elif low in PROGRAMS or low in RUNNERS:
+            name = f"{base} {_short(texts)}"
+            if self.named_places(base, words) is not None and not self.runner(low, texts, name):
+                self.add("program", "program", f"runs {name[:80]}".strip(), name=name, args=[t or "?" for t in texts])
         else:
             self.unknown(base, words)
 
@@ -759,7 +852,7 @@ def read(command: str, cwd: str, home: str | None = None, most: int = COMMAND_MA
     sorter = Sorter(cwd, home or os.path.expanduser("~"))
     sorter.sort(root)
     acts = sorter.acts
-    acts += scripts(acts, cwd) + download_run(acts)
+    acts += scripts(acts) + download_run(acts)
     return Reading(command, cwd, acts, [])
 
 

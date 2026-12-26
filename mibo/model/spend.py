@@ -8,10 +8,12 @@ import json
 import logging
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from mibo.model import modelcatalog, transport, usage
-from mibo.model.abilities import runtime_of
-from mibo.model.endpoints import chat_completions_url
+from mibo.model import chatgpt, modelcatalog, transport, usage
+from mibo.model.abilities import problem_now, runtime_of
+from mibo.model.endpoints import PLAN_PROBLEMS, chat_completions_url
+from mibo.store.appfiles import json_known, json_to_change
 from mibo.store.storage import FileLock, atomic_write_text
 
 logger = logging.getLogger("agent")
@@ -19,7 +21,7 @@ logger = logging.getLogger("agent")
 FILE = "spend.json"
 # The groups the page shows, and the call purposes (usage.PURPOSES) in each.
 GROUPS = (("chat", ("reply", "gate", "search", "tools", "proactive")),
-          ("memory", ("memory", "learning")),
+          ("memory", ("memory", "learning", "filing")),
           ("recommend", ("recommend", "sorting")),
           ("operate", ("operate",)),
           ("other", ("check", "persona", "other")))
@@ -40,18 +42,16 @@ def _group(label: str) -> str:
 
 
 def _read(runtime) -> dict:
-    try:
-        data = json.loads((Path(runtime) / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    """PermissionError while another program has held it since before it was first read (appfiles.json_known): the limit
+    is never taken for none."""
+    return json_known(Path(runtime) / FILE)
 
 
 def change(runtime, edit) -> dict:
     path = Path(runtime) / FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(path.with_suffix(".lock"), timeout=10):
-        data = _read(runtime)
+        data = json_to_change(path)
         edit(data)
         atomic_write_text(path, json.dumps(data, ensure_ascii=False), fsync=False)
     _states.pop(Path(runtime), None)
@@ -111,9 +111,10 @@ def _empty() -> dict:
 
 
 def _out(total: dict) -> dict:
+    """`cost` None when some of the tokens have no known price; `known` what the rest cost."""
     priced = total["unpriced"] == 0
     return {"tokens": int(total["tokens"]), "cost": round(total["cost"], 6) if priced and total["tokens"] else
-            (0.0 if not total["tokens"] else None),
+            (0.0 if not total["tokens"] else None), "known": round(total["cost"], 6),
             "by": [{"group": g, "tokens": int(total["by"][g]["tokens"]),
                     "cost": round(total["by"][g]["cost"], 6) if priced else None}
                    for g, _ in GROUPS if total["by"].get(g, {}).get("tokens")]}
@@ -220,34 +221,26 @@ CONSOLE = {
     "openrouter": "https://openrouter.ai/settings/credits",
     "deepseek": "https://platform.deepseek.com/usage",
     "openai": "https://platform.openai.com/usage",
+    "chatgpt": chatgpt.USAGE_PAGE,
 }
 
 
 def service_of(base: str):
     from mibo.config import setup_wizard as sw  # noqa: PLC0415 up
-    known = sw.provider_for_base(base)
-    if known is None and "moonshot.ai" in base:
-        known = sw.provider_named("moonshot")
-    if known is None and "siliconflow.com" in base:
-        known = sw.provider_named("siliconflow")
-    return known
+    return sw.provider_for_base(base)
 
 
 def console_of(base: str) -> str:
     known = service_of(base)
     if known is None:
         return ""
-    url = CONSOLE.get(known.key) or known.key_url
-    if known.key == "moonshot" and "moonshot.ai" in base:
-        url = "https://platform.kimi.ai/console"
-    return url
+    abroad = bool(known.abroad) and urlsplit(base).hostname == urlsplit(known.abroad[0]).hostname
+    return CONSOLE.get(known.key) or (known.abroad[1] if abroad else known.key_url)
 
 
 async def balance(values: dict, *, fresh: bool = False) -> dict | None:
     """The balance from the saved service's own endpoint, at most every BALANCE_EVERY_S;
     None where the service has no such endpoint or it did not answer."""
-    import openai  # noqa: PLC0415 heavy
-
     base, key = values.get("LLM_BASE_URL", "").strip(), values.get("LLM_API_KEY", "")
     known = service_of(base)
     if not base or not key or known is None or known.key not in BALANCE:
@@ -256,6 +249,9 @@ async def balance(values: dict, *, fresh: bool = False) -> dict | None:
     kept = _balances.get(slot)
     if kept and time.monotonic() - kept[0] < (60 if fresh else BALANCE_EVERY_S):
         return kept[1]
+    await transport.loaded()
+    import openai  # noqa: PLC0415 heavy
+
     path, read = BALANCE[known.key]
     # DeepSeek documents the path at its root, beside no /v1.
     root = base.rstrip("/")
@@ -303,10 +299,8 @@ def limit_state(runtime, view: dict | None = None, now: float | None = None) -> 
         return None
     now = time.time() if now is None else now
     view = view or month_view(runtime, now=now)
-    used = view["month"]["cost"] if limit["kind"] == "cost" else view["month"]["tokens"]
-    if used is None:
-        # A money limit while some tokens have no price: the priced part is all that is known.
-        used = 0.0
+    # Where some tokens have no price, what the rest cost is all that is known.
+    used = view["month"]["known"] if limit["kind"] == "cost" else view["month"]["tokens"]
     share = used / limit["value"]
     told = _read(runtime).get("told") or {}
     month = month_of(now)
@@ -330,25 +324,58 @@ def paused(runtime) -> bool:
     kept = _states.get(runtime)
     if kept and time.monotonic() - kept[0] < STATE_EVERY_S:
         return kept[1]
-    state = limit_state(runtime)
+    try:
+        state = limit_state(runtime)
+    except PermissionError:
+        # What is left of the limit is not known: what spends unasked waits.
+        return True
     value = bool(state and state["state"] == "reached")
     _states[runtime] = (time.monotonic(), value)
     return value
 
 
-def paused_for(caller, label: str) -> bool:
-    """Before a model call: the work that spends unasked waits while the limit is reached.
-    The caller answers as it does without a model ("" or None)."""
+def plan_unasked(runtime) -> bool | None:
+    """Whether the person lets work they did not ask for use their ChatGPT plan; None before they were asked. While another
+    program holds what they said and it is not known, it waits and nobody is asked."""
+    try:
+        allowed = _read(runtime).get("plan_unasked")
+    except PermissionError:
+        return False
+    return allowed if isinstance(allowed, bool) else None
+
+
+def allow_plan(runtime, allowed: bool) -> None:
+    change(runtime, lambda data: data.__setitem__("plan_unasked", bool(allowed)))
+
+
+def ask_about_plan(runtime) -> None:
+    """The person is asked at the plan's next use: its account is not the one they answered for, if they did."""
+    change(runtime, lambda data: data.pop("plan_unasked", None))
+
+
+def paused_for(caller, label: str, model: str) -> bool:
+    """Before a call to `model`: the work that spends unasked waits while the limit is reached, and on a ChatGPT plan
+    until the person has allowed it ("Obtain express consent before background use", openai.com/policies/
+    sign-in-with-chatgpt-terms, 3.1). The caller answers as it does without a model ("" or None)."""
     if usage.purpose_of(label) not in UNASKED:
         return False
     runtime = runtime_of(caller)
-    if runtime is None or not paused(runtime):
+    if runtime is None:
         return False
-    if not caller.paused_said:
+    url = caller.endpoint_for(model)[0]
+    why = ""
+    if chatgpt.serves(url) and not plan_unasked(runtime):
+        why = "background use of the ChatGPT plan is not allowed in Settings"
+    elif chatgpt.serves(url) and problem_now(runtime, url, model) in PLAN_PROBLEMS:
+        # At the limit "pause new requests", and an account not allowed is not asked again (errors-and-recovery): until a
+        # message of the person's is answered.
+        why = "the ChatGPT plan refused the last request, for its limit, the account or the sign-in"
+    elif paused(runtime):
+        why = "the monthly limit set in Settings is reached, until next month or a higher limit"
+    if why and not caller.paused_said:
         caller.paused_said = True
-        logger.info("[Agent] the monthly limit set in Settings is reached; memory folds, the "
-                    "sorting of finds and remarks of its own wait until next month or a higher limit")
-    return True
+        logger.info("[Agent] %s; memory folds, the sorting of finds and remarks of its own wait", why)
+    return bool(why)
 
 
 def _spent(home: Path, values: dict) -> tuple[dict, dict | None]:
@@ -357,7 +384,9 @@ def _spent(home: Path, values: dict) -> tuple[dict, dict | None]:
     runtime = usage.usage_path(Path(home), values).parent
     days = usage.merged(usage.load(runtime / usage.USAGE_FILE), usage.load(runtime / usage.PAGE_USAGE_FILE))
     used_models = {m for models in days.values() for m in models}
-    prices = prices_of(values, used_models)
+    # A model of a service left this month keeps the price it was used at.
+    kept = {m: tuple(p) for m, p in (_read(runtime).get("prices") or {}).items() if m in used_models}
+    prices = {**kept, **prices_of(values, used_models)}
     if prices:
         keep_prices(runtime, prices, used_models)
     month = month_view(runtime, prices or None)
@@ -371,6 +400,6 @@ async def view(home: Path, values: dict, *, fresh: bool = False) -> dict:
     month, limit = await asyncio.to_thread(_spent, home, values)
     return {"usage": month, "balance": await balance(values, fresh=fresh),
             "balanceKnown": bool(known and known.key in BALANCE),
-            "local": bool(known and not known.needs_key),
+            "local": bool(known and not known.needs_key), "plan": chatgpt.serves(base),
             "console": console_of(base), "service": known.key if known else "other",
             "limit": limit}

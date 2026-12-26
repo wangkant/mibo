@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import html
-import logging
 import re
 import unicodedata
 from collections.abc import Mapping
@@ -12,18 +11,28 @@ from datetime import datetime, timedelta, timezone
 
 from mibo.text.clock import env_tz_offset
 
-logger = logging.getLogger("agent")
-
 # STX/ETX wrap web-derived enrichment. Control decisions run with these spans
 # removed, so page content can't trigger them; the prompt keeps them.
 WEB_DESC_OPEN = "\x02"
 WEB_DESC_CLOSE = "\x03"
-_WEB_DESC_SPAN = re.compile("\x02[^\x03]*\x03")
+# One its text was cut inside of runs to the end: nothing after its opening was typed.
+_WEB_DESC_SPAN = re.compile("\x02([^\x03]*)(?:\x03|\\Z)")
+_WEB_DESC_LABEL = re.compile(r"\A\[\w+\]\n|\n\[/\w+\]\Z")
 
 
 def strip_web_desc(text: str) -> str:
     """Control-plane view: web-derived enrichment spans removed entirely."""
     return _WEB_DESC_SPAN.sub("", text)
+
+
+def web_desc(text: str) -> str:
+    """What the enrichment spans of `text` hold, without the labels that open and close them."""
+    return "\n".join(filter(None, (_WEB_DESC_LABEL.sub("", span).strip() for span in _WEB_DESC_SPAN.findall(text))))
+
+
+def brief_web_desc(text: str, most: int) -> str:
+    """`text` with each enrichment span cut to `most` characters, its frame kept."""
+    return _WEB_DESC_SPAN.sub(lambda span: f"{WEB_DESC_OPEN}{span[1][:most]}{WEB_DESC_CLOSE}", text)
 
 
 # RS/US frame what a person wrote; a separate pair so a user turn can nest
@@ -241,6 +250,33 @@ def clip(text: object, limit: int) -> str:
     return value if len(value) <= limit else value[:limit - 1] + "…"
 
 
+# Markdown's marks: what opens a line, a link or picture's address, and marks round words. The text may be a page's, so
+# none of them may be tried in many ways at one place.
+_MARK_OPENS = re.compile(r"#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?")
+_MARK_LINK = re.compile(r"!?\[([^\[\]]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+\"[^\"]*\")?\)")
+_MARK_ROUND = re.compile(r"(\*\*|__|~~|`{1,3})(?=\S)(.+?)(?<=\S)\1|(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])")
+
+
+def _unmarked_line(line: str) -> str:
+    line = line.strip()
+    if line.startswith(("```", "~~~")) or not line.strip("-*_|: "):
+        # A fence, a rule, the line under a table's head.
+        return ""
+    if line.startswith("|"):
+        line = " · ".join(cell.strip() for cell in line.strip("| ").split("|"))
+    opens = _MARK_OPENS.match(line)
+    line = _MARK_LINK.sub(r"\1", line[opens.end():] if opens else line)
+    for _ in range(2):
+        # Marks inside marks: ***both***, **`code`**.
+        line = _MARK_ROUND.sub(lambda found: found[2] or found[3], line)
+    return line
+
+
+def unmarked(text: str) -> str:
+    """The words of a Markdown text, for what draws none: a system notification, the character's line."""
+    return "\n".join(filter(None, map(_unmarked_line, str(text or "").splitlines())))
+
+
 # Function words that would inflate every relevance score; chat-signal words
 # like lol stay, since they carry meaning for scenario matching.
 _EN_STOPWORDS = frozenset({
@@ -342,9 +378,6 @@ _UNSEEN_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff\u202a-\u202e
 
 # The place of a picture the model was neither shown nor had described (messages._read_message).
 _BLIND_NOTE_RE = re.compile(r"\[image\]")
-
-# A Chinese or Japanese full stop that ends a sentence, not the one in "3" + ideographic full stop + "5" (recall/memory.py).
-_FULL_STOP_RE = re.compile(r"。+(?!\d)")
 
 
 @dataclass(frozen=True)

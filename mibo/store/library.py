@@ -2,11 +2,17 @@
 `library` table, its cover (made small) in `<runtime>/library/pictures/`."""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import math
 import time
 from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+
+from dateutil.parser import isoparse
 
 from mibo.store import db
 
@@ -14,8 +20,6 @@ KINDS = ("video", "article", "post", "page")
 # What became of an item: the owner's doing, never the character's.
 NEW, KEPT, DISMISSED = "", "kept", "dismissed"
 CHAT = "chat"
-# Read by the person themselves in the app's own browser (web/browsed.py), not by the character.
-BROWSED = "browsed"
 TEXT_MAX = 20_000
 EXCERPT_MAX = 400
 PICTURE_MAX_BYTES = 200_000
@@ -26,6 +30,22 @@ REACTED_DAYS = 45
 STALE_DAYS = 30
 # What the feed counts as the person taking a thing up; a showing or a skip is not.
 ENGAGED = ("open", "like", "play", "read")
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+@functools.lru_cache(maxsize=2 * ITEMS_MAX)
+def _moment(date: str) -> datetime | None:
+    """The moment a source's date names (ISO 8601, or RFC 822 as in RSS), in UTC, which it is read in where it names no
+    zone; None for anything else, a month or a year alone too."""
+    if len(date) < 8:
+        return None
+    for read in (isoparse, parsedate_to_datetime):
+        try:
+            named = read(date)
+            return (named if named.tzinfo else named.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return None
 
 
 @dataclass
@@ -60,9 +80,32 @@ class Item:
     # whether it was filed at all, so "not filed yet" and "filed under none" differ.
     subjects: list = field(default_factory=list)
     labelled: bool = False
-    # CHAT when the character read it during a chat, BROWSED when the person read it in the app's browser;
+    # CHAT when the character read it during a chat;
     # "" for a source's find.
     via: str = ""
+
+    def came_out(self) -> float | None:
+        """When it was published, as its source says; None where that says no time, or one more than a day after it was
+        found (when a film is to be shown). Less than that is the moment it was found: many feeds give their own local
+        time as GMT."""
+        named = _moment(self.published)
+        at = named.timestamp() if named else math.inf
+        return min(at, self.seen_at) if at <= self.seen_at + 86400 else None
+
+    def age(self, now: float) -> float:
+        """Seconds since it was published, or since it was found where its source says no time."""
+        out = self.came_out()
+        return max(0.0, now - (self.seen_at if out is None else out))
+
+    def dated(self) -> str:
+        """`came_out` for a page: the day alone where the source names no hour, "" where it says no time."""
+        out = self.came_out()
+        if out is None:
+            return ""
+        if len(self.published) <= 10:
+            return _moment(self.published).date().isoformat()
+        # Not by fromtimestamp: Windows refuses it a time before 1970, as an old song's or film's is.
+        return (_EPOCH + timedelta(seconds=out)).isoformat(timespec="seconds")
 
     def card(self) -> dict:
         """What the page draws: public facts, no file paths."""
@@ -188,7 +231,7 @@ class Library:
             shown = {i for i, in conn.execute("SELECT DISTINCT id FROM feed_events")}
             rows = conn.execute("SELECT id, seen_at, state, via FROM library ORDER BY seen_at, id").fetchall()
             old = time.time() - STALE_DAYS * 86400
-            # The person's own reading has its own keeping (web/browsed.py).
+            # What was read in a chat stays.
             stale = [i for i, at, state, via in rows if at < old and state != KEPT and i not in taken and not via]
             retired = set(stale)
             left = [r for r in rows if r[0] not in retired]

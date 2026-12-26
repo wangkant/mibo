@@ -43,8 +43,19 @@ _SM_CYSIZEFRAME, _SM_CXPADDEDBORDER = 33, 92
 # and how far a maximized page stays from it.
 _ABM_GETAUTOHIDEBAREX = 0x0000000B
 _HIDDEN_TASKBAR_GAP = 2
-# The ids of the window subclasses: the title bar's, the moves', the scale's.
-_FRAME_ID, _MOVES_ID, _SCALE_ID = 1, 2, 3
+# Where Windows keeps the text size; not there until it is first changed.
+TEXT_SIZE_KEY = r"Software\Microsoft\Accessibility"
+# The ids of the window subclasses: the title bar's, the moves', the scale's, the screens', the hot key's.
+_FRAME_ID, _MOVES_ID, _SCALE_ID, _SCREENS_ID, _KEYS_ID = 1, 2, 3, 4, 5
+# A hot key (summon.py): its message; the keys that may be held, in the order they are written, by RegisterHotKey's flags
+# and their virtual keys; the keys themselves, by the names Settings sends (F12 is a debugger's); and what is said of others.
+_WM_HOTKEY, _MOD_NOREPEAT, _VK_RMENU = 0x0312, 0x4000, 0xA5
+HELD = {"Ctrl": (0x0002, 0x11), "Alt": (0x0001, 0x12), "Shift": (0x0004, 0x10)}
+KEYS = {"Space": 0x20, **{chr(code): code for code in (*range(0x30, 0x3A), *range(0x41, 0x5B))},
+        **{f"F{n}": 0x6F + n for n in range(1, 25) if n != 12}}
+INVALID = "summon_invalid"
+# What every window gets when a screen came, went or changed size, and when a taskbar did.
+_WM_DISPLAYCHANGE, _WM_SETTINGCHANGE, _SPI_SETWORKAREA = 0x007E, 0x001A, 0x002F
 
 
 def own_process() -> None:
@@ -86,16 +97,27 @@ def fitted(size: tuple[int, int], area: tuple[int, int, int, int]) -> tuple[int,
     return area[0] + (area[2] - wide) // 2, area[1] + (area[3] - high) // 2, wide, high
 
 
+def text_size() -> float:
+    """The person's text size (Settings > Accessibility > Text size), 1 to 2.25: WebView2 draws a page that much
+    larger, UISettings.TextScaleFactor's number, kept by Windows as a percentage."""
+    import winreg  # noqa: PLC0415 platform
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, TEXT_SIZE_KEY) as key:
+        return winreg.QueryValueEx(key, "TextScaleFactor")[0] / 100
+    return 1.0
+
+
 def fit_screen(window) -> None:
-    """Before it shows: the window goes to the middle of its screen's work area, no larger than it. pywebview asks
-    WinForms to centre the form after its handle is made, which is too late: it would open where Windows puts a new
-    window, at the size asked, and on a screen smaller than that (1920 x 1080 at 150% is 1280 x 672 of the
-    window's px) its lower edge, where the chat's box is, would lie under the taskbar."""
+    """Before it shows: the window goes to the middle of its screen's work area, larger by the person's text size, so
+    its page has the room it is laid out for, and no larger than the area. pywebview asks WinForms to centre the form
+    after its handle is made, which is too late: it would open where Windows puts a new window, at the size asked, and
+    on a screen smaller than that (1920 x 1080 at 150% is 1280 x 672 of the window's px) its lower edge, where the
+    chat's box is, would lie under the taskbar."""
     from System.Drawing import Rectangle  # noqa: PLC0415 platform
     from System.Windows.Forms import Screen  # noqa: PLC0415 platform
     form = window.native
     area = Screen.FromHandle(form.Handle).WorkingArea
-    form.Bounds = Rectangle(*fitted((form.Width, form.Height), (area.Left, area.Top, area.Width, area.Height)))
+    size = tuple(round(side * text_size()) for side in (form.Width, form.Height))
+    form.Bounds = Rectangle(*fitted(size, (area.Left, area.Top, area.Width, area.Height)))
 
 
 def strip_title_bar(window):
@@ -210,6 +232,96 @@ def watch_scale(hwnd: int, changed: Callable[[float, tuple[int, int, int, int]],
             changed((wparam & 0xFFFF) / 96, (box.left, box.top, box.right, box.bottom))
 
     return _subclass(hwnd, _SCALE_ID, heard)
+
+
+def watch_screens(hwnd: int, changed: Callable[[], None]):
+    """Call `changed` on the window's own thread when a screen came, went or changed size, or its taskbar did. Called on
+    that thread; returns what must stay referenced while the window lives."""
+    def heard(message: int, wparam: int, lparam: int) -> None:
+        if message == _WM_DISPLAYCHANGE or (message == _WM_SETTINGCHANGE and wparam == _SPI_SETWORKAREA):
+            changed()
+
+    return _subclass(hwnd, _SCREENS_ID, heard)
+
+
+class HotKey:
+    """One hot key of pywebview's `window`, `pressed(front)` called with the window in front each time it is pressed. Made,
+    taken and dropped on the window's own thread, which hears it (RegisterHotKey)."""
+
+    def __init__(self, window, pressed: Callable[[int], None]) -> None:
+        from mibo.system import win32  # noqa: PLC0415 platform
+        self._hwnd, self._user32 = window.native.Handle.ToInt64(), win32.user32
+
+        def heard(message: int, wparam: int, lparam: int) -> None:
+            if message == _WM_HOTKEY and wparam == _KEYS_ID and not self._altgr(front := win32.foreground()):
+                pressed(front)
+
+        # .NET holds no reference to it.
+        self._watch = _subclass(self._hwnd, _KEYS_ID, heard)
+
+    def take(self, held: tuple[str, ...], key: str) -> str:
+        """"" once the keys are this window's; else why they are not: "taken" by another program, or "types", as a keyboard
+        of the person's writes a character with them (AltGr is Ctrl and Alt to Windows)."""
+        code = KEYS[key]
+        if any(self._types(held, code, layout) for layout in self._layouts()):
+            return "types"
+        flags = sum(HELD[name][0] for name in held) | _MOD_NOREPEAT
+        return "" if self._user32.RegisterHotKey(self._hwnd, _KEYS_ID, flags, code) else "taken"
+
+    def drop(self) -> None:
+        self._user32.UnregisterHotKey(self._hwnd, _KEYS_ID)
+
+    def _layouts(self) -> list[int]:
+        import ctypes  # noqa: PLC0415 platform
+        found = (ctypes.c_void_p * self._user32.GetKeyboardLayoutList(0, None))()
+        self._user32.GetKeyboardLayoutList(len(found), found)
+        return list(found)
+
+    def _types(self, held: tuple[str, ...], code: int, layout: int) -> bool:
+        import ctypes  # noqa: PLC0415 platform
+        down, wrote = (ctypes.c_ubyte * 256)(), ctypes.create_unicode_buffer(8)
+        for name in held:
+            down[HELD[name][1]] = 0x80
+        # 4: the keyboard keeps its state, a dead key waiting in it too.
+        count = self._user32.ToUnicodeEx(code, self._user32.MapVirtualKeyExW(code, 0, layout), down, wrote, 8, 4, layout)
+        # A space counts where AltGr writes it, as on Romanian (Legacy): held on from the character before, it would be lost.
+        return count < 0 or (count > 0 and wrote[0] >= (" " if {"Ctrl", "Alt"} <= set(held) else "!"))
+
+    def _altgr(self, front: int) -> bool:
+        """AltGr itself is down on a keyboard that has one: it was held on from the character before."""
+        user32 = self._user32
+        layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(front, None))
+        shifts = [user32.VkKeyScanExW(sign, layout) for sign in "€@{}[]|~"]
+        return bool(user32.GetAsyncKeyState(_VK_RMENU) & 0x8000) and any(
+            found != -1 and found >> 8 & 6 == 6 for found in shifts)
+
+
+def placement(user32, hwnd: int):
+    """The window's WINDOWPLACEMENT: how it is shown, and how it comes back from the taskbar (`flags`)."""
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
+
+    class Placement(ctypes.Structure):
+        _fields_ = [("length", wintypes.UINT), ("flags", wintypes.UINT), ("show", wintypes.UINT),
+                    ("min", wintypes.POINT), ("max", wintypes.POINT), ("normal", wintypes.RECT)]
+
+    found = Placement()
+    found.length = ctypes.sizeof(Placement)
+    user32.GetWindowPlacement(wintypes.HWND(hwnd), ctypes.byref(found))
+    return found
+
+
+def work_area(user32, box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """What the taskbar leaves of the screen nearest to `box`, each (left, top, right, bottom)."""
+    import ctypes  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
+
+    from mibo.system import win32  # noqa: PLC0415 platform
+    info = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO))
+    # MONITOR_DEFAULTTONEAREST.
+    user32.GetMonitorInfoW(user32.MonitorFromRect(ctypes.byref(wintypes.RECT(*box)), 2), ctypes.byref(info))
+    w = info.rcWork
+    return w.left, w.top, w.right, w.bottom
 
 
 def primary_button(user32) -> int:

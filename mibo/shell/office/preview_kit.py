@@ -1,4 +1,4 @@
-"""What the panel's previews of a deck and a Word document share (preview_deck.py, preview_doc.py): colours as
+"""What the panel's previews of a Word document, a chart and a sheet share (preview_doc.py, preview_chart.py, preview_sheet.py): colours as
 DrawingML and WordprocessingML write them, worked out to CSS colours, and pictures made small enough to send.
 
 A preview is data, never markup: colours only as "#rrggbb" or "rgba(r, g, b, a)", pictures only as PNG or JPEG
@@ -10,7 +10,10 @@ import colorsys
 import io
 import re
 
+from lxml import etree
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from mibo.store.media import OUTSIDE_FORMATS
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -24,6 +27,8 @@ EMU_PT = 12700
 # blank box of its size [own choice: sharp at the panel's width on a 2x screen, and a preview under ~8 MB].
 PICTURE_SIDE = 1100
 PICTURES_MOST = 6 * 1024 * 1024
+# What a picture inside a document or a slide may be: none that Pillow has another program draw (an EPS, a metafile).
+FORMATS = (*OUTSIDE_FORMATS, "TIFF")
 # DrawingML's preset colours that decks use (ECMA-376 20.1.10.48), and Word's highlight colours (17.18.40).
 PRESET = {"black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "008000", "blue": "0000FF",
           "yellow": "FFFF00", "gray": "808080", "grey": "808080", "darkGray": "A9A9A9", "lightGray": "D3D3D3",
@@ -135,6 +140,44 @@ def theme_fonts(theme_xml) -> dict:
     return out
 
 
+# Automatic numbering (20.1.10.61): the number's form and what stands around it.
+_ROMAN = ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+          (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i"))
+_CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
+
+
+def _roman(n: int) -> str:
+    out = ""
+    for value, mark in _ROMAN:
+        while n >= value:
+            out, n = out + mark, n - value
+    return out
+
+
+def _alpha(n: int) -> str:
+    out = ""
+    while n > 0:
+        n, rest = divmod(n - 1, 26)
+        out = chr(97 + rest) + out
+    return out
+
+
+def auto_number(kind: str, n: int) -> str:
+    if kind.startswith("circleNum"):
+        return _CIRCLED[n - 1] if 0 < n <= len(_CIRCLED) else f"{n}."
+    form = re.match(r"(arabic|alphaLc|alphaUc|romanLc|romanUc)", kind)
+    base = form[1] if form else "arabic"
+    text = {"arabic": str(n), "alphaLc": _alpha(n), "alphaUc": _alpha(n).upper(), "romanLc": _roman(n),
+            "romanUc": _roman(n).upper()}[base]
+    if kind.endswith("ParenBoth"):
+        return f"({text})"
+    if kind.endswith("ParenR"):
+        return f"{text})"
+    if kind.endswith("Plain"):
+        return text
+    return f"{text}."
+
+
 class Pictures:
     """Pictures made into data: URLs, within PICTURES_MOST bytes for one preview; past it, or for a picture that
     cannot be opened (a vector EMF or WMF among them), "" and the page draws a blank box of the picture's size."""
@@ -150,7 +193,7 @@ class Pictures:
         made = ""
         if self.used < PICTURES_MOST:
             try:
-                with Image.open(io.BytesIO(data)) as source:
+                with Image.open(io.BytesIO(data), formats=FORMATS) as source:
                     source.seek(0)
                     image = ImageOps.exif_transpose(source)
                     w, h = image.size
@@ -177,6 +220,12 @@ class Pictures:
                 made = ""
         self.seen[key] = made
         return made
+
+
+def bare(*roots) -> None:
+    """The comments in a part left out, which stand among its elements and have no name of their own."""
+    for root in roots:
+        etree.strip_elements(root, etree.Comment, etree.ProcessingInstruction, with_tail=False)
 
 
 def pt(emu) -> float:

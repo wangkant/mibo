@@ -3,7 +3,7 @@
 `plain` knows about seventy programs that only read, their harmless options, and the joiners | && || and ;. It expands
 ~, $HOME, $PWD, * and ? itself, finds each program itself, and gives back a script in which every word is quoted, so
 bash is left with nothing to interpret. Whatever it does not know whole raises `Asks`: the person is asked.
-Nothing here is to be grown for loops, variables or $(...): a command with one asks. The app does not call it yet."""
+Nothing here is to be grown for loops, variables or $(...): a command with one asks."""
 from __future__ import annotations
 
 import fnmatch
@@ -11,6 +11,7 @@ import os
 import posixpath
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 
 from mibo.shell.acts import COMMAND_MAX, Act, Reading
@@ -25,6 +26,10 @@ SYSTEM_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 # One file for every tool, whose options are not the rows' (BusyBox, Toybox).
 MANY_IN_ONE = ("busybox", "toybox")
 MATCHES_MOST = 500
+# What a file's name may not hold: bash 3.2, macOS' own, mishandles the bytes 0x01 and 0x7F, and a name that is no text
+# reads as surrogates. Between quotes any other is a character like the rest: the space macOS writes in a screenshot's
+# name (U+202F), the carriage return in a folder's Icon file.
+UNQUOTABLE = re.compile("[\x01\x7f\ud800-\udfff]")
 # The shape of an option's value: a count, sort's key, a list of columns, one to three characters, any text.
 VALUES = {"n": re.compile(r"[+-]?\d+[kKmMgGbBcw]?"), "k": re.compile(r"[\d.,bdfgiMhnRrV]+"),
           "l": re.compile(r"[\d,\-]+"), "c": re.compile(r".{1,3}", re.DOTALL), "t": re.compile(r".*", re.DOTALL),
@@ -50,8 +55,10 @@ class Row:
     bare: bool = False
     # The flags that make it go down folders; "*": it always does.
     deep: str = ""
-    # The flags that make it read what links inside a folder lead to; "*": it always does.
+    # The flags that make it, going down folders, go where the links in them lead; "*": it always does.
     follows: str = ""
+    # The options that make it tell a folder's size and nothing in it.
+    totals: tuple[str, ...] = ()
     # So many operands first are text, unless -e gave it.
     first: int = 0
     # -20 for -n 20.
@@ -80,7 +87,7 @@ NONE = Row(what="", most=0)
 LS = "aAlhrtSRd1isFpngGocuLHkmxCqB"
 DU = "shackmxHP"
 ROWS = {
-    "ls": Row(LS, longs=_longs("", color="?"), what="list", bare=True, deep="R"),
+    "ls": Row(LS, longs=_longs("", color="?"), what="list", bare=True, deep="R", follows="L"),
     "cat": Row("nbsve"),
     "head": Row("", {"n": "n", "c": "n"}, _longs("", lines="n", bytes="n"), dash_number=True),
     "tail": Row("qv", {"n": "n", "c": "n"}, _longs("quiet", lines="n", bytes="n"), dash_number=True),
@@ -93,7 +100,7 @@ ROWS = {
     "cut": Row("s", {"d": "c", "f": "l", "c": "l", "b": "l"}),
     "tr": Row("dscC", what="", least=1, most=2),
     "grep": GREP, "egrep": GREP, "fgrep": GREP,
-    "du": Row(DU, {"d": "n"}, what="list", bare=True, deep="*"),
+    "du": Row(DU, {"d": "n"}, what="list", bare=True, deep="*", totals=("-s",)),
     # Always deep: given a folder and a file, it reads a file of the folder that nobody named.
     "diff": Row("ucyqrsiwbBaN", {"U": "n", "C": "n", "W": "n"},
                 _longs("brief side-by-side recursive ignore-all-space ignore-case", unified="?", color="?"),
@@ -113,19 +120,21 @@ ROWS = {
     "whoami": NONE, "uptime": NONE, "arch": NONE, "hostname": NONE, "groups": NONE,
     "uname": Row("asnrvmp", what="", most=0), "id": Row("ugnGr", what="", most=1), "pwd": Row("PL", what="", most=0),
     "seq": Row("w", {"s": "t"}, what="", least=1, most=3),
+    # NAME=VALUE sets one.
+    "sysctl": Row("n", what="", least=1, forms=r"[A-Za-z][A-Za-z0-9_.]*"),
     "which": Row("a", what="", least=1),
 }
 LINUX = {
     "ls": Row(LS, longs=_longs("all almost-all human-readable recursive directory reverse size full-time "
                                "group-directories-first", color="?", sort="t", time="t", time_style="t"),
-              what="list", bare=True, deep="R"),
+              what="list", bare=True, deep="R", follows="L"),
     "cat": Row("nbsveA"),
     "head": Row("qv", {"n": "n", "c": "n"}, _longs("quiet", lines="n", bytes="n"), dash_number=True),
     "wc": Row("lwcmL", longs=_longs("lines words bytes chars")),
     "cut": Row("s", {"d": "c", "f": "l", "c": "l", "b": "l"}, _longs("", delimiter="c", fields="l")),
     "cmp": Row("ls", {"n": "n"}, least=2, most=2),
     "du": Row(DU, {"d": "n"}, _longs("summarize human-readable apparent-size total all", max_depth="n"), what="list",
-              bare=True, deep="*"),
+              bare=True, deep="*", totals=("-s", "--summarize")),
     "df": Row("hkiTHPalm", longs=_longs("human-readable print-type total"), what="look"),
     "stat": Row("ftL", {"c": "t"}, _longs("", format="t", printf="t"), what="look", least=1),
     # A word with no + sets the clock.
@@ -310,9 +319,8 @@ def expand(word: Word, cwd: str, looked: list[str]) -> list[str]:
                 if not rule.match(name) or (name.startswith(".") and not piece.startswith(".")) or (
                         slash and not os.path.isdir(posixpath.join(folder, name))):
                     continue
-                if not name.isprintable():
-                    # bash 3.2, macOS' own, mishandles the bytes 0x01 and 0x7F.
-                    raise Asks("a file whose name holds a character that does not show")
+                if UNQUOTABLE.search(name):
+                    raise Asks("a file whose name bash cannot be given")
                 matched.append(base + name + slash)
                 if len(matched) > MATCHES_MOST:
                     raise Asks("a pattern that matches too many files")
@@ -431,7 +439,8 @@ AWK_TOKEN = re.compile(r"""\s+|"(?:[^"\\\n]|\\[^\n])*"|\d+(?:\.\d+)?|[A-Za-z_]\w
                        r"""[-+*/%^=!<>~?:;,$(){}\[\]]""")
 AWK_REGEX = re.compile(rf"/{_PATTERN}+/")
 # After one of these a / begins a pattern, after a value it divides, and after anything else it asks: gawk goes by the
-# grammar there and mawk by the word before (scan.c, can_precede_div), so after if (x) one hides what the other runs.
+# grammar there and mawk by the word before (scan.c, can_precede_div), so after if (x) one hides what the other runs. A /=
+# asks too: after a value that takes no other, as in 1/=")/, it begins a pattern in gawk.
 AWK_STARTS = ("", "{", "}", "(", ";", ",", "~", "!", "&&", "||")
 AWK_CONTROL = {"if", "for", "while"}
 
@@ -446,7 +455,8 @@ def awk_reads(code: str) -> bool:
             found = AWK_REGEX.match(code, at)
             if found and '"' in found[0]:
                 return False
-        elif code[at] == "/" and (last in AWK_KEYWORDS | AWK_CALLS or not re.match(r"[\w)\]]", last[-1:])):
+        elif code[at] == "/" and (last in AWK_KEYWORDS | AWK_CALLS or code[at + 1:at + 2] == "="
+                                  or not re.match(r"[\w)\]]", last[-1:])):
             return False
         else:
             found = AWK_TOKEN.match(code, at)
@@ -567,12 +577,19 @@ def _bracket(args: list[str]) -> tuple[list[str], Taken]:
 # Programs whose words are no plain list of options and files.
 OWN_RULES = {"sed": _sed, "awk": _awk, "jq": _jq, "ps": _ps, "find": _find, "printf": _printf, "test": _test,
              "[": _bracket}
+# Those that run a program written in their words, which only a proven wall lets go without a question (read._bash).
+LANGUAGES = ("awk", "sed", "jq")
 SAME_AS = {"egrep": ("grep", ["-E"]), "fgrep": ("grep", ["-F"])}
 
 
 def rows() -> dict[str, Row]:
     """This system's programs with a row."""
     return {**ROWS, **(LINUX if SYSTEM == "linux" else DARWIN)}
+
+
+def names() -> list[str]:
+    """The programs whose plain commands go without a question on this system, for the tool's own description."""
+    return sorted({*rows(), *OWN_RULES, "echo"} - {"[", *LANGUAGES})
 
 
 def _no_links(folders: list[str], cwd: str) -> None:
@@ -599,8 +616,8 @@ def _by_row(row: Row, args: list[str], cwd: str) -> tuple[list[str], Taken]:
             raise Asks("a word that begins with +")
         named = [file for file in files if file != "-"]
         if named or row.bare or (got.deep and row.what == "search"):
-            taken.append((row.what, named or ["."], got.deep))
-        if row.follows == "*" or any(opt[1:] in row.follows for opt in got.opts if re.fullmatch("-.", opt)):
+            taken.append(("look" if set(row.totals) & set(got.opts) else row.what, named or ["."], got.deep))
+        if got.deep and (row.follows == "*" or any(opt[1:] in row.follows for opt in got.opts if re.fullmatch("-.", opt))):
             _no_links(named or ["."], cwd)
     return [*got.opts, *(["--"] if got.operands and not row.forms else []), *got.operands], taken
 
@@ -691,14 +708,16 @@ def _place(word: str, cwd: str) -> str:
 # ---------------------------------------------------------------- the whole command
 
 
-def _started_in(tokens: list, cwd: str) -> tuple[list, str, list[Act]]:
-    """`cd FOLDER &&` at the start taken off: what is left, the folder it runs in, and the act of going there."""
+def _started_in(command: str, tokens: list, cwd: str) -> tuple[list, str, list[Act]]:
+    """`cd FOLDER &&` at the start of `command` taken off: what is left, the folder it runs in, and the act of going there."""
     if not tokens or tokens[0] != "cd":
         return tokens, cwd, []
     if len(tokens) < 4 or not isinstance(tokens[1], Word) or tokens[2] != ("&&",) or tokens[1].globs or (
             not tokens[1] or tokens[1].startswith("-") or ".." in tokens[1].split("/")):
         raise Asks("a change of folder other than one cd FOLDER && at the start")
     folder = _place(tokens[1], cwd)
+    if "PWD" in command:
+        raise Asks("$PWD after a change of folder")
     if not os.path.isdir(folder):
         raise Asks("a folder that is not there")
     return tokens[3:], folder, _acts([("list", [folder], False)], cwd)
@@ -711,9 +730,9 @@ def plain(command: str, cwd: str, home: str) -> Reading:
         raise Asks("this system, whose programs are not known")
     if len(command) > COMMAND_MAX:
         raise Asks(f"more than {COMMAND_MAX} characters")
-    if any(not c.isprintable() and c not in "\n\t" for c in command):
+    if any(not c.isprintable() and c not in "\n\t" and unicodedata.category(c) != "Zs" for c in command):
         raise Asks("a character that does not show")
-    tokens, cwd, acts = _started_in(lex(command.strip(), home, cwd), cwd)
+    tokens, cwd, acts = _started_in(command, lex(command.strip(" \t\n"), home, cwd), cwd)
     out: list[str] = []
     words: list[Word] = []
     redirections: list[str] = []

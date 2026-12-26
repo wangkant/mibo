@@ -33,6 +33,7 @@ from mibo.shell.confine import (
     _done,
     _ok,
 )
+from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.storage import atomic_write_text
 
 RECORD = ("runtime", "desktop", "guards.json")
@@ -134,6 +135,11 @@ class Place:
 
 def _stand_in() -> str | None:
     return os.environ.get(PLACES_ENV)
+
+
+def standing_in() -> bool:
+    """The guards are on stand-ins (PLACES_ENV), and on none of this computer's own places."""
+    return _stand_in() is not None
 
 
 def _keys_root() -> str:
@@ -413,6 +419,21 @@ def _key_exists(place_path: str) -> bool:
         return False
 
 
+def _only_read(place_path: str) -> bool:
+    """Whether Windows lets this account neither set a value of the key nor make a key in it."""
+    import winreg  # noqa: PLC0415 platform
+
+    for right in (winreg.KEY_SET_VALUE, winreg.KEY_CREATE_SUB_KEY):
+        try:
+            winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, place_path[len("HKCU\\"):], 0, right))
+        except PermissionError:
+            continue
+        except FileNotFoundError:
+            pass
+        return False
+    return True
+
+
 def _exists(path: str, kind: str) -> bool:
     return _key_exists(path) if kind == "key" else os.path.lexists(path)
 
@@ -478,17 +499,21 @@ class Keeper:
 
     # The record: {"on": bool, "places": {path: {...}}}. A place is written there before its entry is, with
     # "done" null until Windows has carried the entry down.
-    def read(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            data = {}
+    def read(self, reader=read_json) -> dict:
+        data = reader(self.path)
         data.setdefault("on", True)
         data.setdefault("places", {})
         return data
 
+    def _to_change(self) -> dict:
+        """The record for a change to it. Unconfined while another program holds it: taken for empty, it would turn guards on
+        that they turned off and forget the entries to take out."""
+        try:
+            return self.read(json_to_change)
+        except PermissionError as e:
+            raise Unconfined(e.errno, f"{self.path}: {e.strerror}") from e
+
     def write(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(self.path, json.dumps(data, ensure_ascii=False, indent=1))
 
     def start(self) -> None:
@@ -516,7 +541,7 @@ class Keeper:
     def keep(self) -> dict:
         """One pass: each place there guarded, a guard not finished finished, small ones walked."""
         with self.lock:
-            data = self.read()
+            data = self._to_change()
             on = data["on"]
             for place in places(self.home):
                 if place.why != "app" and not on:
@@ -587,7 +612,7 @@ class Keeper:
         """Takes the guards out: those of other places (Settings, which also turns them off until turned on again),
         or with `everything` the app's own too (reset, uninstall). Each list is left as it was before the entry."""
         with self.lock:
-            data = self.read()
+            data = self._to_change()
             made: list[tuple[str, str]] = []
             for path, row in list(data["places"].items()):
                 if row.get("why") == "app" and not everything:
@@ -622,10 +647,18 @@ class Keeper:
 
     def turn_on(self) -> dict:
         with self.lock:
-            data = self.read()
+            data = self._to_change()
             data["on"] = True
             self.write(data)
         return self.keep()
+
+    def open_places(self) -> list[str]:
+        """The places outside the app that no guard could be put on and a command could still get at. A key this account
+        may not write itself is no such place: a command has no more rights than the account."""
+        rows = self.read()["places"]
+        return [path for path, row in rows.items() if row.get("failed") and row.get("why") != "app"
+                and not (row.get("kind") == "key" and all(
+                    _only_read(key) for key in (path, *(inside for inside, _ in _inside(path, "key")))))]
 
     def view(self) -> dict:
         """What Settings lists: whether the guards are on, and each place with why, when and the entry itself."""

@@ -118,7 +118,7 @@ async def summary(bvid: str, cid: int, up_mid: int, img_key: str, sub_key: str) 
                 return ""
             line = _summary_line(result)
             if line:
-                logger.info("[Agent] bili summary %s: %s", bvid, line[:80])
+                logger.info("[Agent] bili summary -> %d chars", len(line))
             return line
     except Exception as e:
         logger.debug("[Agent] bili summary failed (%s): %s", bvid, e)

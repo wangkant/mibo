@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import secrets
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,11 +12,18 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from mibo.app.workspace import Workspace, chat_failure
 from mibo.engine.chatmedia import ATTACH_ROOM
 from mibo.engine.pagechat import MAIN_CHAT
-from mibo.panels.page import MAX_BODY
+from mibo.panels.appsettings import page_left
+from mibo.panels.page import MAX_BODY, own_page
 from mibo.recall.memstore import MemoryFileDamaged
+from mibo.safety import acting
 from mibo.safety.cardwait import Card, asking
+from mibo.shell import winwall
 from mibo.store.media import PICTURE_TYPES
 
+# The largest draft taken, with what waits behind a reply: it is read for secrets at each change [own choice].
+DRAFT_MAX = 100_000
+# [own choice] Seconds a page has to draw the chat it read.
+DRAWN_S = 1
 LIBRARY_PICTURE_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 
 
@@ -36,6 +44,11 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         # Room for what is attached: pictures go as base64.
         payload = await body(request, MAX_BODY + ATTACH_ROOM)
         mark = str(payload.get("mark") or "") or secrets.token_hex(8)
+        # Done by the time the turn's first command is there, which waits for none of it; no message waits for a held file.
+        with contextlib.suppress(PermissionError):
+            if await asyncio.to_thread(acting.Modes(workspace.desktop).mode) != "off":
+                winwall.begin()
+        own = own_page(request)
 
         async def work():
             workspace.busy("thinking")
@@ -43,8 +56,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
                 return await workspace.chat(str(payload.get("text") or ""), _number(payload.get("after")),
                                             _number(payload.get("retry")), str(payload.get("chat") or MAIN_CHAT),
                                             str(payload.get("reply_to") or ""), payload.get("attachments"),
-                                            **({"choices": payload["choices"]} if payload.get("choices") else {}),
-                                            answering=_number(payload.get("answering")), mark=mark)
+                                            **{key: payload[key] for key in ("choices", "pasted") if payload.get(key)},
+                                            answering=_number(payload.get("answering")), mark=mark, own=own)
             finally:
                 workspace.busy("")
         job = workspace.send(mark, work())
@@ -115,9 +128,29 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
     async def clear_context(request: Request):
         return await workspace.clear_context(str((await body(request)).get("chat") or MAIN_CHAT))
 
+    def drawn() -> None:
+        app.state.page_up.set()
+        workspace.page_drawn()
+
     @app.get("/api/chat/history")
-    async def history(after: int | None = None, chat: str = MAIN_CHAT, mark: str = ""):
-        return workspace.history(after, chat, mark)
+    async def history(after: int | None = None, chat: str = MAIN_CHAT, mark: str = "", before: int | None = None,
+                      most: int | None = None, reach: int | None = None):
+        if after is None and before is None:
+            # A page opens on it (welcome._lifespan).
+            asyncio.get_running_loop().call_later(DRAWN_S, drawn)
+        # With the newest message of the main chat they have read, in whichever window, for what is new since (chat.js).
+        read = page_left(workspace.desktop).get("read") if chat == MAIN_CHAT else None
+        return {**workspace.history(after, chat, mark, before, most, reach, read), **({} if read is None else {"read": read})}
+
+    @app.get("/api/chat/draft")
+    async def draft(chat: str = MAIN_CHAT, box: str = "window"):
+        return workspace.draft(chat, box)
+
+    @app.post("/api/chat/draft")
+    async def keep_draft(request: Request):
+        payload = await body(request, DRAFT_MAX)
+        workspace.keep_draft(str(payload.get("chat") or MAIN_CHAT), str(payload.get("box") or ""), payload.get("said") or [])
+        return {"ok": True}
 
     @app.post("/api/chat/bring")
     async def bring(request: Request):
@@ -148,6 +181,10 @@ def _mount_chats(app: FastAPI, workspace: Workspace, body) -> None:
     @app.post("/api/chats")
     async def new_chat(request: Request):
         return await workspace.new_chat((await body(request)).get("private") is True)
+
+    @app.post("/api/chats/search")
+    async def search_chats(request: Request):
+        return await workspace.search_chats(str((await body(request)).get("words") or ""))
 
     @app.post("/api/chats/rename")
     async def rename_chat(request: Request):

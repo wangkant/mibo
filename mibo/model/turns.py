@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from mibo.text import i18n
@@ -24,10 +26,8 @@ _TURN_BUDGET_CALLS = 1.5
 # Seconds an abandoned turn's work has to end, its calls answered on the way [own choice].
 _ENDS_S = 5.0
 
-#: What the person may choose for one message in the chat: no web search this time,
-#: do it in the app's browser, do it in other programs or by commands. A message typed beside the page in the app's browser carries "page", or
-#: "page_on" when a card waits there, which its words may answer (engine/loop.py, _beside_page).
-TURN_CHOICES = ("search_off", "browser", "computer", "page", "page_on")
+#: What the person may choose for one message in the chat: no web search this time, do it on this computer.
+TURN_CHOICES = ("search_off", "computer")
 
 
 # The seconds left of the running turn's budget, as `within_turn_budget` counts them; unset outside a turn.
@@ -61,8 +61,11 @@ class Turn:
         self._coming = ""
         self._sent = self._moved = 0.0
         # The reply's words as the model has written them so far (dm._said_so_far says what of them is shown). A call
-        # made again keeps those of the call before it until it has words of its own.
-        self.words = ""
+        # made again keeps those of the call before it until it has words of its own. `_kept`: those of an answer cut off
+        # at its length limit, which the call under way goes on from (`go_on`).
+        self.words = self._kept = ""
+        # The reply was still cut off at its length limit in the end.
+        self.short = False
         # Whether the app read ahead a link in their message (engine/messages.py): its page is outside material for the
         # addresses the model writes (safety/given.py).
         self.linked = False
@@ -76,7 +79,7 @@ class Turn:
         words or calls."""
         self._coming = reasoning
         if answering:
-            self.words = words
+            self.words = self._kept + words
             self._moved = self._moved or time.monotonic()
 
     def _coming_s(self) -> float:
@@ -113,16 +116,50 @@ reasoning_shown: contextvars.ContextVar[bool] = contextvars.ContextVar("reasonin
 
 def not_the_reply() -> None:
     """What the model wrote in the call just answered stands beside a call of a tool: it is no part of the reply."""
+    go_on("")
+
+
+def go_on(words: str) -> None:
+    """The next call goes on from `words`, the reply's so far."""
     turn = current_turn.get()
     if turn is not None and reasoning_shown.get():
-        turn.words = ""
+        turn.words = turn._kept = words
+
+
+def cut_off() -> None:
+    """The reply under way ends cut off at its length limit; not a helper's report, which the model reads."""
+    turn = current_turn.get()
+    if turn is not None and reasoning_shown.get():
+        turn.short = True
+
+
+@contextmanager
+def held_up(step: str) -> Iterator[None]:
+    """Meanwhile the chat shows that the reply under way waits for the model's service (`step`, lookups.doing; "" for a
+    call that is not the reply's). Under a helper the chat goes on naming the helper."""
+    lookups = chat_lookups.get()
+    if not step or not reasoning_shown.get() or lookups is None or lookups.work is None:
+        yield
+        return
+    lookups.doing(step)
+    try:
+        yield
+    finally:
+        lookups.doing("write")
 
 
 def run_of() -> dict | None:
-    """The task this turn runs ({"id", "kind", "acts", "words"}: its request and condition), or None for a turn of
-    the person's."""
+    """The task this turn runs ({"id", "kind", "acts", "words"}: its request and condition; "trial" for a run the person
+    watches, "watched" for one held to what they watched: panels/schedule.py; "used", the tools it called so far), or None for a
+    turn of the person's."""
     turn = current_turn.get()
     return turn.run if turn is not None else None
+
+
+def alone() -> bool:
+    """Whether this turn is a scheduled run nobody watches."""
+    run = run_of()
+    return run is not None and not run.get("trial")
 
 
 def turn_choices() -> frozenset[str]:

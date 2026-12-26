@@ -74,11 +74,13 @@ def looks(image, box: tuple, origin: tuple) -> str:
 
 
 def label(box: tuple, texts: list[tuple[str, tuple]]) -> str:
-    """The text that names a nameless control by being next to it: under it, beside it on the right, or over it,
+    """The text that names a nameless control by standing in it, or next to it: under it, beside it on the right, or over it,
     as `"Lumen" under it`; "" when no text is that near."""
     x, y, wide, high = box
     best = None
     for text, (tx, ty, tw, th) in texts:
+        if x <= tx + tw // 2 < x + wide and y <= ty + th // 2 < y + high:
+            return f'"{text[:40]}" in it'
         across = min(x + wide, tx + tw) - max(x, tx) > 0
         level = min(y + high, ty + th) - max(y, ty) > 0
         if across and 0 <= ty - (y + high) <= max(high, 24):

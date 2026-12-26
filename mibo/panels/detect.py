@@ -56,8 +56,8 @@ async def _local(client: httpx.AsyncClient, row: tuple) -> dict | None:
 
 
 async def found() -> dict:
-    # Loopback only: no proxy has a say.
-    async with httpx.AsyncClient(trust_env=False) as client:
+    # Loopback only: no proxy has a say, and no certificates are loaded, for which the page would stand still.
+    async with httpx.AsyncClient(trust_env=False, verify=False) as client:
         local = await asyncio.gather(*(_local(client, row) for row in LOCAL))
     return {"local": [row for row in local if row],
             "keys": [{"variable": variable, "provider": provider}

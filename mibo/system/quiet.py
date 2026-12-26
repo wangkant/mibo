@@ -2,24 +2,19 @@
 
 Starts at once on a signal (a plain full-screen window only if a second look CONFIRM_S later still sees it) and ends
 only after CALM_S without one, so alt-tab does not flap it. Background loops `await wait()`; replies the person asks
-for never do. While quiet the process runs at below-normal priority; only the setting is written to disk."""
+for never do. While quiet the process runs at below-normal priority."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import sys
 import threading
 import time
 from collections.abc import Callable
-from pathlib import Path
-
-from mibo.store.storage import atomic_write_text
 
 logger = logging.getLogger("agent.quiet")
 
-SETTINGS_FILE = "quiet.json"
 # macOS: how often it looks.
 SENSE_S = 2.0
 CONFIRM_S = 1.0
@@ -64,14 +59,12 @@ _calm: asyncio.Event | None = None
 _listeners: list[Callable[[dict], None]] = []
 # Told each time the window in front, or its title, changes (desk/panel.py).
 _front_listeners: list[Callable[[], None]] = []
-# When the caret last moved in the program in front (time.monotonic()): the person typing.
-_typed = float("-inf")
 _priority = 0
-# The window in front at the last look (Windows), and the hook that looks.
+# The window in front at the last look (Windows), the process whose window last gave a signal there, and the hook that
+# looks.
 _front = {"hwnd": 0, "pid": 0, "path": "", "title": "", "signal": ""}
+_signalled = 0
 _hook: _Hook | None = None
-# Told by the page (the character service): its own looks no longer count.
-_told = False
 # A video full screen in the app's own window (window.py): it counts as any other program's.
 _own_full = False
 
@@ -84,6 +77,11 @@ def state() -> dict:
 
 def active() -> bool:
     return _quiet
+
+
+def taken() -> bool:
+    """Whether the screen is not there to work on: something fills it, or it is locked."""
+    return _quiet or (sys.platform == "win32" and win32.locked())
 
 
 def front() -> dict:
@@ -108,11 +106,6 @@ def on_front(fn: Callable[[], None]) -> None:
     _front_listeners.append(fn)
 
 
-def typed_ago() -> float:
-    """Seconds since the caret last moved in the program in front; inf when never seen (Windows only)."""
-    return time.monotonic() - _typed
-
-
 def own_full_screen(on: bool) -> None:
     global _own_full
     _own_full = on
@@ -129,28 +122,6 @@ def _tell(listeners: list[Callable], *args) -> None:
             logger.exception("quiet: a listener failed")
 
 
-def _moved() -> None:
-    if not _told:
-        _tell(_front_listeners)
-
-
-def settings(runtime: Path) -> dict:
-    try:
-        on = json.loads((Path(runtime) / SETTINGS_FILE).read_text(encoding="utf-8")).get("on", True)
-    except (OSError, ValueError, AttributeError):
-        on = True
-    return {"on": on is not False}
-
-
-def save_settings(runtime: Path, on: bool) -> dict:
-    Path(runtime).mkdir(parents=True, exist_ok=True)
-    atomic_write_text(Path(runtime) / SETTINGS_FILE, json.dumps({"on": bool(on)}))
-    if _hook is not None:
-        # A look now, by the new setting; the service hears the outcome from the page (follow).
-        _hook.poke()
-    return {"on": bool(on)}
-
-
 def _change(quiet: bool, why: str, now: float) -> None:
     global _quiet, _why, _since
     _quiet, _why, _since = quiet, why, now
@@ -163,75 +134,37 @@ def _change(quiet: bool, why: str, now: float) -> None:
     _tell(_listeners, state())
 
 
-def step(signal: str, video: bool, on: bool, now: float) -> None:
+def step(signal: str, video: bool, now: float) -> None:
     """One look's outcome: `signal` is why it is quiet now ('' for nothing)."""
     global _last_signal, _video, _why
     _video = video
-    if signal and on:
+    if signal:
         _last_signal = now
         if not _quiet:
             _change(True, signal, now)
         else:
             _why = signal
-    elif _quiet and (not on or now - _last_signal >= CALM_S):
+    elif _quiet and now - _last_signal >= CALM_S:
         _change(False, "", now)
 
 
-def _seen(signal: str, video: bool, on: bool, now: float) -> None:
-    """A look of this process's own, unless the page now tells it."""
-    if not _told:
-        step(signal, video, on, now)
-
-
-def follow(quiet: bool, why: str) -> None:
-    """The character service, told by the page that started it whether quiet
-    holds: its own hook stops the first time, and quiet goes as the page says."""
-    global _hook, _told
-    if not _told:
-        logger.info("quiet: told by the page from now on")
-    _told = True
-    if _hook is not None:
-        _hook.stop()
-        _hook = None
-    if quiet != _quiet:
-        _change(quiet, why, time.time())
-
-
-class _Setting:
-    """The setting as the file says, read again only when the file changed."""
-
-    def __init__(self, path: Path):
-        self.path, self.stamp, self.on = path, None, True
-
-    def __call__(self) -> bool:
-        try:
-            stamp = self.path.stat().st_mtime_ns
-        except OSError:
-            stamp = 0
-        if stamp != self.stamp:
-            self.stamp, self.on = stamp, settings(self.path.parent)["on"]
-        return self.on
-
-
-async def watch(runtime: Callable[[], Path]) -> None:
+async def watch() -> None:
     """The sensing task; cancelled with the process's other tasks."""
     global _watching, _calm, _hook
     if _watching:
         return
     _watching, _calm = True, asyncio.Event()
     _calm.set()
-    setting = _Setting(Path(runtime()) / SETTINGS_FILE)
     try:
         if sys.platform == "win32":
             loop = asyncio.get_running_loop()
-            _hook = _Hook(setting, lambda *look: loop.call_soon_threadsafe(_seen, *look),
-                          lambda: loop.call_soon_threadsafe(_moved))
+            _hook = _Hook(lambda *look: loop.call_soon_threadsafe(step, *look),
+                          lambda: loop.call_soon_threadsafe(_tell, _front_listeners))
             _hook.start()
-            # Until cancelled: the hook's thread does the looking, or the page (follow).
+            # Until cancelled: the hook's thread does the looking.
             await asyncio.Future()
         elif sys.platform == "darwin":
-            await _poll(setting)
-            await asyncio.Future()
+            await _poll()
     finally:
         if _hook is not None:
             _hook.stop()
@@ -241,13 +174,12 @@ async def watch(runtime: Callable[[], Path]) -> None:
         _watching = False
 
 
-async def _poll(setting: _Setting) -> None:
-    """macOS: a look every SENSE_S, until the page tells it (follow)."""
+async def _poll() -> None:
+    """macOS: a look every SENSE_S."""
     failing = False
-    while not _told:
-        on = setting()
+    while True:
         try:
-            signal, video = await asyncio.to_thread(sense) if on else ("", False)
+            signal, video = await asyncio.to_thread(sense)
             if signal == "fullscreen" and not _quiet:
                 # Alt-tab, a screenshot's overlay: gone a moment later; a fullscreen video is not.
                 await asyncio.sleep(CONFIRM_S)
@@ -257,7 +189,7 @@ async def _poll(setting: _Setting) -> None:
             if not failing:
                 logger.exception("quiet: a look failed")
             signal, video, failing = "", False, True
-        _seen(signal, video, on, time.time())
+        step(signal, video, time.time())
         await asyncio.sleep(SENSE_S)
 
 
@@ -297,7 +229,7 @@ if sys.platform == "win32":
 
     # shellapi.h QUERY_USER_NOTIFICATION_STATE
     _QUNS_BUSY, _QUNS_D3D, _QUNS_PRESENTATION = 2, 3, 4
-    _WS_CAPTION = 0x00C00000
+    _WS_CAPTION, _GWL_EXSTYLE, _WS_EX_TRANSPARENT = 0x00C00000, -20, 0x20
     # The desktop, the taskbar, alt-tab and task view: never quiet.
     _SHELL = frozenset({"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
                         "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "ForegroundStaging",
@@ -313,7 +245,6 @@ if sys.platform == "win32":
 
     # winuser.h: the events the hook follows, and the message loop.
     _EVENT_FOREGROUND, _EVENT_DESKTOP, _EVENT_LOCATION, _EVENT_NAME = 0x0003, 0x0020, 0x800B, 0x800C
-    _OBJID_CARET = -8
     _QS_ALLINPUT, _PM_REMOVE, _WM_QUIT, _WM_APP, _INFINITE = 0x04FF, 1, 0x0012, 0x8000, 0xFFFFFFFF
 
 
@@ -321,10 +252,9 @@ class _Hook(threading.Thread):
     """Windows: the window in front, followed by out-of-context WinEvent hooks on a thread with its own message loop
     (nothing is loaded into other programs); it looks only on an event or a time quiet keeps."""
 
-    def __init__(self, setting: _Setting, tell: Callable[[str, bool, bool, float], None],
-                 moved: Callable[[], None]):
+    def __init__(self, tell: Callable[[str, bool, float], None], moved: Callable[[], None]):
         super().__init__(name="mibo-front", daemon=True)
-        self.setting, self.tell, self.moved = setting, tell, moved
+        self.tell, self.moved = tell, moved
         # The window and title in front at the last look, to tell `moved` of a change.
         self.shown = (0, "")
         self.callback = win32.WINEVENTPROC(self._event)
@@ -375,8 +305,7 @@ class _Hook(threading.Thread):
             if self.followed:
                 win32.user32.UnhookWinEvent(self.followed)
 
-    def _event(self, _hook, event, _hwnd, object_id, *_about) -> None:
-        global _typed
+    def _event(self, _hook, event, *_about) -> None:
         if event == _EVENT_FOREGROUND:
             self.later(0)
         elif event == _EVENT_DESKTOP:
@@ -384,8 +313,6 @@ class _Hook(threading.Thread):
             # foreground event: looked at once the desktop is back.
             self.later(SETTLE_S)
         else:
-            if event == _EVENT_LOCATION and object_id == _OBJID_CARET:
-                _typed = time.monotonic()
             # The program in front moved something or changed a title (made fullscreen, another tab).
             self._follow(0)
             self.later(SETTLE_S)
@@ -402,7 +329,6 @@ class _Hook(threading.Thread):
 
     def look(self) -> None:
         self.next = None
-        on = self.setting()
         try:
             signal, video = _sense_windows()
         except Exception:
@@ -414,7 +340,7 @@ class _Hook(threading.Thread):
         if (_front["hwnd"], _front["title"]) != self.shown:
             self.shown = (_front["hwnd"], _front["title"])
             self.moved()
-        if signal == "fullscreen" and on and not _quiet:
+        if signal == "fullscreen" and not _quiet:
             # Alt-tab, a screenshot's overlay: gone a moment later; a fullscreen video is not.
             if self.confirm_at is None:
                 self.confirm_at = time.monotonic() + CONFIRM_S
@@ -425,11 +351,11 @@ class _Hook(threading.Thread):
         now = time.time()
         if not signal and self.held:
             # The signal lasted until this look: the calm counts from here.
-            self.tell(self.held, video, on, now)
+            self.tell(self.held, video, now)
             self.signal_at = now
         elif signal or _quiet or video != _video:
             # Nothing at all to tell the loop otherwise, as for most looks while the person types.
-            self.tell(signal, video, on, now)
+            self.tell(signal, video, now)
             if signal:
                 self.signal_at = now
         self.held = signal
@@ -459,7 +385,7 @@ _pid_path = (0, "")
 
 def _sense_windows() -> tuple[str, bool]:
     """The look: what is in front, kept in `_front`, and quiet's signal for it."""
-    global _front, _pid_path
+    global _front, _pid_path, _signalled
     hwnd = win32.user32.GetForegroundWindow()
     pid = wintypes.DWORD()
     if hwnd:
@@ -472,6 +398,8 @@ def _sense_windows() -> tuple[str, bool]:
     if hwnd:
         win32.user32.GetWindowTextW(hwnd, title, len(title))
     signal, video = _judge(hwnd, pid.value, path, title.value) if hwnd else ("", False)
+    if signal:
+        _signalled = pid.value
     _front = {"hwnd": hwnd or 0, "pid": pid.value, "path": path, "title": title.value, "signal": signal}
     return signal, video
 
@@ -497,7 +425,8 @@ def _judge(hwnd, pid: int, path: str, title: str) -> tuple[str, bool]:
             return "presentation", video
     if _covers_monitor(hwnd) or (notice.value == _QUNS_BUSY and not win32.user32.IsIconic(hwnd)
                                  and not win32.user32.IsZoomed(hwnd)):
-        return "fullscreen", video
+        # The app's own screenshot lies over the whole screen while it is taken (mibo/snip.py).
+        return ("", False) if pid in win32.own_tree() else ("fullscreen", video)
     return "", video
 
 
@@ -520,6 +449,26 @@ def _covers_monitor(hwnd) -> bool:
         return False
     return not win32.user32.IsZoomed(hwnd) or \
         (work.left, work.top, work.right, work.bottom) != (mon.left, mon.top, mon.right, mon.bottom)
+
+
+def fills(monitor: int) -> bool:
+    """Whether the program that last made it quiet still fills `monitor`: the first window over most of it, from the top
+    down, is a full-screen one of that program's. A video or slides on one screen while the person works on another
+    (Windows), their presenter view too."""
+    if _hook is None or not _signalled:
+        return False
+    info = win32.MONITORINFO(cbSize=ctypes.sizeof(win32.MONITORINFO))
+    win32.user32.GetMonitorInfoW(monitor, ctypes.byref(info))
+    screen = info.rcMonitor
+    for hwnd in win32.top_windows():
+        # One that lets the pointer through is an overlay of the screen's, such as a recorder's.
+        if not win32.shown(hwnd) or win32.user32.GetWindowLongW(hwnd, _GWL_EXSTYLE) & _WS_EX_TRANSPARENT:
+            continue
+        left, top, right, bottom = win32.rect(hwnd)
+        wide, high = min(right, screen.right) - max(left, screen.left), min(bottom, screen.bottom) - max(top, screen.top)
+        if wide > 0 and high > 0 and 2 * wide * high > (screen.right - screen.left) * (screen.bottom - screen.top):
+            return win32.pid_of(hwnd) == _signalled and _covers_monitor(hwnd)
+    return False
 
 
 def _lower(quiet: bool) -> None:

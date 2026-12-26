@@ -39,12 +39,12 @@ def _bundles(word: str, letters: str) -> bool:
 
 
 def _numeric(node) -> bool:
-    """A value that can only be a number: a number written out, {1..3}, or what `seq` prints."""
+    """A value that can only be a number: a number written out, {1..3}, $((...)), or what `seq` prints."""
     if node.type == "command_substitution":
         inner = node.named_children[0] if node.named_children else None
         name = inner.child_by_field_name("name") if inner is not None and inner.type == "command" else None
         return name is not None and _text(name) == "seq"
-    return node.type in ("number", "brace_expression") or NUMERIC_VALUES.fullmatch(_text(node)) is not None
+    return node.type in ("number", "brace_expression", "arithmetic_expansion") or NUMERIC_VALUES.fullmatch(_text(node)) is not None
 
 
 def _descendants(node):

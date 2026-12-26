@@ -135,7 +135,7 @@ def _list(agent, runtime, wish: str, avoid: list, kind: str, length: str) -> lis
     for shaped, item, words in rows:
         chip = why.of(shaped, item)["why"]["text"]
         line = " | ".join(v for v in (f"[{item.id}] {shaped['title'][:100]}", shaped["site"], shaped["kind"],
-                                      recommend.size(item, shaped), chip) if v)
+                                      recommend.size(item, shaped), _published(item, now), chip) if v)
         listed.append((item.id, chip, line, words))
     return listed
 
@@ -147,11 +147,17 @@ def _found(source: dict):
                 embed=embed, via=CHAT)
 
 
+def _published(item, now: float) -> str:
+    since = recommend.published(item, now)
+    return f"published {since}" if since else ""
+
+
 def _picked(item, chip: str) -> str:
     """What the reply model writes about once a find is the card."""
     shaped = feed.shape(item, {}) or {"kind": item.kind, "site": item.site}
     facts = " | ".join(v for v in (f"title: {item.title}", shaped["site"], shaped["kind"],
-                                   recommend.size(item, shaped) if "title" in shaped else "", chip) if v)
+                                   recommend.size(item, shaped) if "title" in shaped else "",
+                                   _published(item, time.time()), chip) if v)
     return ("The card under your reply is now this find. Write about it by its title, a sentence of your own on why "
             "it is for them, and no link to it: the card is the link. To change it, pick another or none.\n"
             + fence_pages(f"{facts}\n{' '.join((item.description or item.text).split())[:400]}"))

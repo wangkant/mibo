@@ -18,6 +18,7 @@ import locale
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -27,21 +28,24 @@ import time
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from typing import BinaryIO
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from mibo import guards
 from mibo.model import context
-from mibo.shell import office, trash
-from mibo.shell.acts import Act
+from mibo.shell import answers, office, trash
+from mibo.shell.acts import LOADER, Act
 from mibo.shell.bashtables import PACKAGES, open_risky
 from mibo.shell.grants import key_file, norm
-from mibo.shell.office import design
-from mibo.shell.paths import _base, _copy_overwrites, _local_host
+from mibo.shell.office import design, word_text
+from mibo.shell.paths import Named, _copy_overwrites, _local_host
 from mibo.shell.pssort import Sorter
-from mibo.shell.pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, POWERSHELL_FILES, VERBED
+from mibo.shell.pstables import EXE_NEVER, EXE_OPEN, INSTALLERS, LOADERS, POWERSHELL_FILES, VERBED
 from mibo.shell.run import _junction
 from mibo.store import situation
+from mibo.store.media import ATTACH_MAX, OUTSIDE_FORMATS
+from mibo.store.storage import remove
 from mibo.system.spelling import composed, one_name, one_path, online_only
 from mibo.text import i18n, langs
 
@@ -58,6 +62,8 @@ ANSWER_TOKENS = 25_000
 # long edge of its standard tier, which all but its newest models have).
 PICTURE_EDGE = 1568
 PICTURE_KINDS = (".png", ".jpg", ".jpeg", ".jfif", ".webp", ".gif", ".bmp", ".tif", ".tiff")
+# What such a file may be read as, whatever its name says: none that Pillow has another program draw (an EPS).
+PICTURE_FORMATS = (*OUTSIDE_FORMATS, "TIFF")
 # A video file goes as a video attached in the chat goes (static/welcome/attach.js): a picture for each second, at
 # most VIDEO_FRAMES, each at most VIDEO_EDGE on its long edge, taken by ffmpeg when this computer has it.
 VIDEO_KINDS = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".3gp")
@@ -83,6 +89,8 @@ DOC_KEPT_CHARS = 4_000_000
 MISSING, EMPTY, NO_HITS = "There is no ", "(empty)", ": 0 files hold it"
 # Files larger than this are not searched, nor read whole for an edit.
 TEXT_MAX = 10 * 1024 * 1024
+# A document larger than this is not changed: what undo keeps a copy of (checkpoint.KEEP_MAX).
+DOCUMENT_MAX = 20 * 1024 * 1024
 # Bytes of a text file its encoding is found by when none of the usual ones holds it [own choice: a page or more].
 GUESS_FROM = 1 << 16
 # Characters beyond ASCII that must be whole UTF-8 for each damaged one [own choice: about one in five pairs of GB 18030's
@@ -124,25 +132,24 @@ def acts(job: dict, cwd: str) -> list[Act]:
     doing the same is sorted into (pssort.Sorter), found from the tool's full paths."""
     sorter = Sorter({"nodes": []}, cwd)
 
-    def places(raws: list[str], write: bool) -> tuple[list[str], bool]:
-        """The paths as the judge takes them, and whether any has a wildcard; a share or a device path is an act
-        of its own."""
-        out, globs, given, wild = [], [], [], False
+    def places(raws: list[str], write: bool) -> list[str]:
+        """The paths as the judge takes them, each a name whatever it holds; a share or a device path is an act of its
+        own."""
+        out, given = [], []
         for raw in raws:
             provider, place = sorter.paths.place(raw)
             if provider != "file":
                 sorter.provider(provider, place, write, {})
                 continue
-            base, has = _base(place)
-            out.append(base)
-            globs.append(place)
+            out.append(place)
             given.append(raw)
-            wild = wild or has
-        sorter.last_raw, sorter.last_globs = given, globs
-        return out, wild
+        # One with a * that nothing there has for a name is held as the pattern it would be to a command.
+        sorter.last_raw, sorter.last_globs = given, [
+            place if re.search(r"[*?]", place) and not os.path.lexists(place) else Named(place) for place in out]
+        return out
 
     def made(folder: str) -> None:
-        paths, _ = places([folder], True)
+        paths = places([folder], True)
         sorter.add("change", "mkdir", f"creates {', '.join(paths)}", paths=paths, write=True)
 
     op = job["op"]
@@ -154,16 +161,15 @@ def acts(job: dict, cwd: str) -> list[Act]:
         if op == "delete":
             sorter.add("delete", "delete", f"deletes {', '.join(job['away'])}", write=True)
     elif op in ("read", "list", "search"):
-        paths, wild = places([job["path"]], False)
+        paths = places([job["path"]], False)
         # A search is of the folder as one named place: what is searched inside it skips protected files (_walk).
-        sorter.add("read", op, f"{op}s {', '.join(paths)}", paths=paths, wild=wild,
-                   recurse=op == "list" and bool(job["recursive"]))
+        sorter.add("read", op, f"{op}s {', '.join(paths)}", paths=paths, recurse=op == "list" and bool(job["recursive"]))
     elif op == "write":
         if not os.path.isdir(job["folder"]):
             made(job["folder"])
-        paths, wild = places([job["path"]], True)
+        paths = places([job["path"]], True)
         sorter.add("overwrite" if any(os.path.isfile(p) for p in paths) else "change", "write",
-                   f"writes {', '.join(paths)}", paths=paths, write=True, wild=wild)
+                   f"writes {', '.join(paths)}", paths=paths, write=True)
     elif op == "open" and re.match(r"^https?://", job["path"], re.IGNORECASE):
         host = (urlsplit(job["path"]).hostname or "").lower()
         if _local_host(host):
@@ -179,7 +185,9 @@ def acts(job: dict, cwd: str) -> list[Act]:
         exts = {ext} if windows else {ext, os.path.splitext(os.path.realpath(target))[1].lower()}
         place = sorter.paths.place(target)[1]
         exists = os.path.exists(place)
-        if base in EXE_NEVER:
+        if base in LOADERS:
+            sorter.add("hidden", LOADER, f"starts {base}, which runs what other files hold")
+        elif base in EXE_NEVER:
             sorter.add(EXE_NEVER[base], EXE_NEVER[base], f"starts {base}")
         elif exts.intersection(INSTALLERS if windows else PACKAGES):
             sorter.add("install", "install", f"starts the installer {target}", name=target, paths=[place] if exists else [])
@@ -197,7 +205,7 @@ def acts(job: dict, cwd: str) -> list[Act]:
             what = "copy" if job["copy"] else (
                 "rename" if os.path.dirname(m["from"].rstrip("\\/")).lower() == os.path.dirname(m["to"]).lower() else "move")
             recurse = what == "copy" and os.path.isdir(m["from"])
-            paths, wild = places([m["from"]], True)
+            paths = places([m["from"]], True)
             if what == "rename":
                 dest = os.path.join(os.path.dirname(paths[0]) if len(paths) == 1 else cwd, os.path.basename(m["to"]))
             else:
@@ -206,17 +214,17 @@ def acts(job: dict, cwd: str) -> list[Act]:
                     sorter.provider(provider, dest, True, {})
                     continue
             overwrite = False
-            for src in paths if not wild else []:
+            for src in paths:
                 target = os.path.join(dest, os.path.basename(src)) if os.path.isdir(dest) and what != "rename" else dest
                 overwrite = overwrite or (what == "copy" and os.path.isfile(target)
                                           and one_path(target) != one_path(src)) or (
                     recurse and os.path.isdir(src) and _copy_overwrites(src, target))
             sorter.add("overwrite" if overwrite else "change", what,
                        f"{VERBED.get(what, what + 's')} {', '.join(paths) or 'items'} to {dest}", paths=paths, dest=dest,
-                       write=what in ("move", "rename"), wild=wild, recurse=recurse)
+                       write=what in ("move", "rename"), recurse=recurse)
     elif op == "delete":
-        paths, wild = places(job["paths"], True)
-        sorter.add("delete", "delete", f"deletes {', '.join(paths)}", paths=paths, write=True, wild=wild,
+        paths = places(job["paths"], True)
+        sorter.add("delete", "delete", f"deletes {', '.join(paths)}", paths=paths, write=True,
                    recurse=any(os.path.isdir(p) for p in job["paths"]))
     else:
         raise ValueError(op)
@@ -322,87 +330,63 @@ def kind_of(path: str) -> str:
 
 # ---------------------------------------------------------------- documents a person has
 
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-# The main part of each kind of Office package, by which a copy kept under another name is known too.
-_MAIN_PARTS = {"word/document.xml": ".docx", "xl/workbook.xml": ".xlsx", "ppt/presentation.xml": ".pptx"}
-# What a tab and a line break in a Word paragraph read as.
-_BREAKS = {_W + "tab": "\t", _W + "br": "\n", _W + "cr": "\n"}
-# Pages of a PDF read at most.
-PDF_PAGES = 300
+# The folder each kind of Office package keeps its document in, by which a copy kept under another name is known too.
+_FOLDERS = {"word": ".docx", "xl": ".xlsx", "ppt": ".pptx"}
+# Pages of a PDF read at most, and those that are pictures shown by one read: as many as are read out to a model that is
+# shown none (tool._shown), so that every page is seen and none passed over.
+PDF_PAGES, SCANS = 300, ATTACH_MAX
 
 
-def _xml_text(data: bytes, tag: str, para: str) -> list[str]:
-    """Paragraphs of an Office XML part: the text of each `para` element, its `tag` runs joined."""
-    root = ElementTree.fromstring(data)
-    rows = []
-    for p in root.iter():
-        if p.tag.endswith("}" + para):
-            words = "".join(t.text or "" for t in p.iter() if t.tag.endswith("}" + tag))
-            if words.strip():
-                rows.append(words)
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _drawn_lines(paragraph) -> list[str]:
+    """The lines of a paragraph of a slide or its notes, parted at its line breaks."""
+    words = "".join("\n" if piece.tag == _A + "br" else piece.text or "" for piece in paragraph.iter()
+                    if piece.tag in (_A + "t", _A + "br"))
+    return [line for line in words.split("\n") if line.strip()]
+
+
+def _slide_lines(part: bytes) -> list[str]:
+    """A slide's words in the order the file has them, a table's cells and a group's shapes among them."""
+    rows: list[str] = []
+
+    def walk(node) -> None:
+        for child in node:
+            if child.tag == _A + "p":
+                rows.extend(_drawn_lines(child))
+            elif child.tag != word_text.FALLBACK:
+                walk(child)
+
+    walk(office.parsed(part))
     return rows
 
 
-def _related(z: zipfile.ZipFile, part: str, kind: str) -> str:
-    """The name of the part `part` points to by a relationship whose type ends in `kind`; "" when it has none."""
-    folder, name = part.rsplit("/", 1)
-    rels = f"{folder}/_rels/{name}.rels"
-    if rels not in z.namelist():
-        return ""
-    for rel in ElementTree.fromstring(z.read(rels)):
-        if rel.get("Type", "").endswith(kind) and rel.get("TargetMode") != "External":
-            target = rel.get("Target", "")
-            parts = (target.lstrip("/") if target.startswith("/") else f"{folder}/{target}").split("/")
-            out: list[str] = []
-            for piece in parts:
-                if piece == "..":
-                    if out:
-                        out.pop()
-                elif piece not in ("", "."):
-                    out.append(piece)
-            return "/".join(out)
-    return ""
+def _slides(z: zipfile.ZipFile, main: str) -> list[str]:
+    """A deck's slides in the order it shows them (p:sldIdLst), which the numbers of their files need not follow."""
+    places = {ident: place for kind, ident, place in office.related(z, main) if kind == "slide"}
+    return [places[ident] for node in ElementTree.fromstring(z.read(main)).iter()
+            if node.tag.endswith("}sldId") for key, ident in node.items() if key.endswith("}id") and ident in places]
 
 
 def _notes_text(part: bytes) -> list[str]:
     """A notes page's words: the text of its body placeholder, without the slide number."""
     p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
-    a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     rows = []
-    for shape in ElementTree.fromstring(part).iter(p + "sp"):
+    for shape in office.parsed(part).iter(p + "sp"):
         ph = shape.find(f"{p}nvSpPr/{p}nvPr/{p}ph")
         if ph is None or ph.get("type") != "body":
             continue
-        for paragraph in shape.iter(a + "p"):
-            words = "".join(t.text or "" for t in paragraph.iter(a + "t"))
-            if words.strip():
-                rows.append(words)
+        for paragraph in shape.iter(_A + "p"):
+            rows += _drawn_lines(paragraph)
     return rows
 
 
 def _word(part: bytes) -> list[str]:
-    """A Word part's paragraphs in reading order, each table row as one line of its cells: | a | b |."""
-    root = ElementTree.fromstring(part)
-    rows = []
-
-    def walk(parent) -> None:
-        for child in parent:
-            if child.tag == _W + "p":
-                # Tabs as tabs and a line break as a new line, as edit_file reads the paragraph.
-                words = "".join(node.text or "" if node.tag == _W + "t" else _BREAKS.get(node.tag, "")
-                                for run in child.iter(_W + "r") for node in run)
-                rows.extend(line for line in words.split("\n") if line.strip())
-            elif child.tag == _W + "tbl":
-                for tr in child.iter(_W + "tr"):
-                    cells = [" ".join("".join(t.text or "" for t in p.iter(_W + "t")) for p in tc.iter(_W + "p")).strip()
-                             for tc in tr if tc.tag == _W + "tc"]
-                    if any(cells):
-                        rows.append("| " + " | ".join(cells) + " |")
-            elif child.tag in (_W + "body", _W + "sdt", _W + "sdtContent", _W + "customXml"):
-                walk(child)
-
-    walk(root)
-    return rows
+    """A Word part's paragraphs in reading order, each table row as one line of its cells (word_text.py)."""
+    root = office.parsed(part)
+    body = root.find(word_text.W + "body")
+    return word_text.lines(root if body is None else body)
 
 
 def document_lines(path: str, data: bytes | None = None, results: bool = True) -> list[str] | None:
@@ -417,35 +401,40 @@ def document_lines(path: str, data: bytes | None = None, results: bool = True) -
                 if f.read(4) != b"PK\x03\x04":
                     return None
         with zipfile.ZipFile(io.BytesIO(data) if data is not None else path) as z:
+            if office.bulky(z):
+                return None
             names = set(z.namelist())
-            kind = ext if ext in office.KINDS else next((k for part, k in _MAIN_PARTS.items() if part in names), "")
+            main = office.main_part(z)
+            kind = ext if ext in office.KINDS else _FOLDERS.get(main.partition("/")[0], "")
             if kind == ".docx":
-                rows = _word(z.read("word/document.xml"))
+                rows = _word(z.read(main))
                 # Headers and footers after the body, as edit_file reaches them too; a page number alone is left out.
                 for name in sorted(n for n in names if re.match(r"word/(header|footer)\d*\.xml$", n)):
                     words = [line for line in _word(z.read(name)) if not line.strip().isdigit()]
                     if words:
                         rows += [f"[{'header' if 'header' in name else 'footer'}]", *words]
+                for kind, _, name in office.related(z, main):
+                    if kind in word_text.NOTES and (words := word_text.notes(office.parsed(z.read(name)))):
+                        rows += [f"[{kind}]", *words]
                 return rows
             if kind == ".xlsx":
                 from mibo.shell.office import xlsx  # noqa: PLC0415 start
                 return xlsx.lines(z, results)
             if kind != ".pptx":
                 return None
-            slides = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)),
-                            key=lambda n: int(re.findall(r"\d+", n)[0]))
             # The deck's design first, as the front matter that makes it (office/design.py), then each slide's
             # words and its speaker notes as > lines: what write_file takes, so a deck written again keeps both.
-            theme = _related(z, "ppt/slideMasters/slideMaster1.xml", "/theme")
-            rows = design.theme_lines(z.read(theme)) if theme in names else []
-            for n, name in enumerate(slides, 1):
-                rows.append(f"[slide {n}]")
-                rows += _xml_text(z.read(name), "t", "p")
-                notes = _related(z, name, "/notesSlide")
-                if notes in names:
-                    rows += [f"> {line}" for line in _notes_text(z.read(notes))]
+            theme = [place for kind, _, place in office.related(z, "ppt/slideMasters/slideMaster1.xml") if kind == "theme"]
+            rows = design.theme_lines(z.read(theme[0])) if theme else []
+            for n, name in enumerate(_slides(z, main), 1):
+                drawn = office.drawn(z, name)
+                rows.append(f"[slide {n}{f', which also holds {drawn}' if drawn else ''}]")
+                rows += _slide_lines(z.read(name))
+                for part in [place for kind, _, place in office.related(z, name) if kind == "notesSlide"]:
+                    rows += [f"> {line}" for line in _notes_text(z.read(part))]
             return rows
-    except (OSError, zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError):
+    # RecursionError: a table within a table past any a person makes.
+    except (OSError, zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError, RecursionError):
         return None
 
 
@@ -568,7 +557,7 @@ def _opened(source) -> tuple[str, int, object] | None:
     stream; None when Pillow cannot open it or it unpacks past Pillow's limit."""
     from PIL import Image, ImageOps  # noqa: PLC0415 heavy
     try:
-        with Image.open(source) as opened:
+        with Image.open(source, formats=PICTURE_FORMATS) as opened:
             kind, frames = opened.format, getattr(opened, "n_frames", 1)
             image = ImageOps.exif_transpose(opened).convert("RGBA")
     except (OSError, Image.DecompressionBombError):
@@ -650,7 +639,7 @@ def notebook(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, 
 
 
 def taken(path: str, offset: int = 1, limit: int = READ_LINES) -> tuple[str, list[str], tuple[int, int, int] | None]:
-    """`read`'s text, a notebook's picture outputs among the lines it shows (`notebook`), and the lines it showed as
+    """`read`'s text, the pictures among the lines it shows (a notebook's outputs, a PDF's scanned pages), and the lines it showed as
     (first, last, of how many), None when it showed none or the file is past what is read whole: the reads before a
     change must together show every line (Claude Code: "a read cut short with a `PARTIAL view` notice doesn't
     count"; its ranged reads do)."""
@@ -681,20 +670,54 @@ def _document_text(path: str, info: os.stat_result) -> list[str] | str | None:
     return lines
 
 
+_SCANNED = re.compile(r"\[page (\d+): no text, a picture\]")
+
+
+def _scanned(path: str, lines: list[str] | str, first: int, limit: int) -> tuple[list[str] | str, str, dict[int, bytes], int]:
+    """(lines, how it was read, the pictures by the index of their line, how many lines to give) of a PDF read from line
+    `first` on: its pages that are pictures drawn as pictures (mibo.see.scan), SCANS at a time; one that is nothing else
+    has a line a page."""
+    from mibo.see import scan  # noqa: PLC0415 start
+    how = ""
+    if isinstance(lines, str):
+        limit = max(1, min(limit, SCANS))
+        count, drawn = scan.pages(path, range(first, first + limit))
+        if not drawn and (first == 1 or first <= count):
+            return lines, "", {}, limit
+        lines = [f"[page {n}: no text, a picture]" for n in range(1, count + 1)]
+        how = f", a scanned PDF of {count} pages, {SCANS} of them at a time"
+    at = {int(found[1]): k for k, line in enumerate(lines[first - 1:first - 1 + limit], first - 1)
+          if (found := _SCANNED.fullmatch(line))}
+    if not at:
+        return lines, how, {}, limit
+    if not how:
+        drawn = scan.pages(path, list(at)[:SCANS])[1]
+    lines = list(lines)
+    for k, (n, line) in enumerate(at.items()):
+        if n not in drawn:
+            lines[line] = f"[page {n}: no text, a picture " + (
+                "that could not be drawn]" if k < SCANS else f"given with offset {line + 1}]")
+    return lines, how, {at[n]: picture for n, picture in drawn.items()}, limit
+
+
 def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[int, int, int] | None]:
-    """`read`'s text, the bytes of the notebook pictures among the lines it shows, and those lines (`taken`)."""
+    """`read`'s text, the bytes of the pictures among the lines it shows (a notebook's, a PDF's scanned pages), and those
+    lines (`taken`)."""
     if os.path.isdir(path):
         return f"{path} is a folder, not a file: list it with list_files.", [], None
     if not os.path.isfile(path):
         return f"{MISSING}file {path}. List the folder with list_files to see what is there.", [], None
     info = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
-    lines = _document_text(path, info)
+    lines, how, held = _document_text(path, info), "", {}
+    if pdf:
+        lines, how, held, limit = _scanned(path, lines, max(1, offset), limit)
     if isinstance(lines, str):
         return lines, [], None
-    how, held = "", {}
     if pdf:
-        how = f", text of the PDF, {sum(line.startswith('[page ') for line in lines)} pages read"
+        how = how or f", text of the PDF, {sum(line.startswith('[page ') for line in lines)} pages read"
+        # Drawn from the images alone (see/scan.py).
+        how += "; a signature, stamp or note added to a scanned page in the file is not in its picture" if held else ""
     elif lines is None:
         with open(path, "rb") as f:
             data = f.read(TEXT_MAX + 1)
@@ -758,15 +781,40 @@ def _shut(folders: list[str]) -> str:
     return f"{len(folders)} folder{'s' if len(folders) != 1 else ''} could not be opened" if folders else ""
 
 
+class Held:
+    """The folders the person's rules hold inside one that is searched or listed (grants.held_inside, as `rows`): named, never
+    looked into, and told of in the answer when they were met."""
+
+    def __init__(self, rows: list[dict] = ()):
+        self.rows = {row["place"]: row for row in rows}
+        self.met: dict[str, str] = {}
+
+    def holds(self, path: str, place: str) -> bool:
+        if place not in self.rows:
+            return False
+        self.met[path] = self.rows[place]["decision"]
+        return True
+
+    def told(self) -> str:
+        if not self.met:
+            return ""
+        never, ask = ([path for path, said in self.met.items() if said == kind] for kind in ("deny", "ask"))
+        return "\n[not looked into, by the person's own rules: " + "; ".join(filter(None, (
+            f"{', '.join(never)} (never allowed)" if never else "",
+            f"{', '.join(ask)} (they are asked every time: call this again with that folder as its path only when the task "
+            "needs what is in it)" if ask else ""))) + ". Say so when it matters to the answer]"
+
+
 def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False, until: float | None = None,
-          shut: list[str] | None = None):
+          shut: list[str] | None = None, held: Held | None = None):
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
-    skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents); (None, False)
-    last when it stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed. Folders that
-    could not be opened are added to `shut`."""
+    skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents), and the folders of
+    `held` named but not gone into; (None, False) last when it stopped at `most` entries or, given `until`, when that time
+    (time.monotonic) had passed. Folders that could not be opened are added to `shut`."""
     stack, seen = [root], 0
     while stack and seen < most and (until is None or time.monotonic() <= until):
         folder = stack.pop()
+        answers.at(folder)
         try:
             entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
         except OSError:
@@ -775,23 +823,25 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
             continue
         for entry in entries:
             seen += 1
-            if places.blocked(norm(entry.path), False, kept=True):
+            place = norm(entry.path)
+            if places.blocked(place, False, kept=True):
                 if keys and key_file(entry.path) and entry.is_file(follow_symlinks=False):
                     yield entry, False
                 continue
             link = entry.is_symlink() or (entry.is_dir(follow_symlinks=False) and _junction(entry.path))
+            kept_out = held is not None and not link and held.holds(entry.path, place)
             yield entry, link
-            if deep and not link and entry.is_dir(follow_symlinks=False):
+            if deep and not link and not kept_out and entry.is_dir(follow_symlinks=False):
                 stack.append(entry.path)
     if stack:
         yield None, False
 
 
-def _folder_total(path: str, places, most: int, until: float | None = None,
-                  shut: list[str] | None = None) -> tuple[int, int, bool]:
+def _folder_total(path: str, places, most: int, until: float | None = None, shut: list[str] | None = None,
+                  held: Held | None = None) -> tuple[int, int, bool]:
     """(files, bytes, whether it stopped at `most` entries or at the time `until`) of everything in a folder."""
     files = total = 0
-    for entry, link in _walk(path, places, True, most, until=until, shut=shut):
+    for entry, link in _walk(path, places, True, most, until=until, shut=shut, held=held):
         if entry is None:
             return files, total, True
         if not link and entry.is_file(follow_symlinks=False):
@@ -828,10 +878,11 @@ def _listed_file(path: str, places, keys: bool, found: list[str]) -> str:
 
 
 def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name",
-            found: list[str] | None = None) -> str:
+            found: list[str] | None = None, held: Held | None = None) -> str:
     """Files and folders under `path` with sizes and dates; a folder's own total when not recursive. A file at
-    `path` is listed alone (`_listed_file`). The full path of each file shown is added to `found`."""
-    found = [] if found is None else found
+    `path` is listed alone (`_listed_file`). The full path of each file shown is added to `found`; of the folders of `held`
+    only the name is shown."""
+    found, held = [] if found is None else found, held or Held()
     if os.path.isfile(path):
         return _listed_file(path, places, not guards.older("shell").key_names(), found)
     if not os.path.isdir(path):
@@ -844,7 +895,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
     until = time.monotonic() + TOTALS_S
     # The lean set names key files in a listing (design 3.4, L9); the full set leaves them out (shell/older.py).
     keys = not guards.older("shell").key_names()
-    for entry, link in _walk(path, places, recursive, keys=keys, shut=shut):
+    for entry, link in _walk(path, places, recursive, keys=keys, shut=shut, held=held):
         if entry is None:
             cut = True
             break
@@ -856,6 +907,8 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
         info = entry.stat(follow_symlinks=False)
         if link:
             rows.append((entry.path, 0, info.st_mtime, "link"))
+        elif entry.path in held.met:
+            rows.append((entry.path, None, info.st_mtime, "folder, not looked into"))
         elif is_dir and recursive:
             rows.append((entry.path, 0, info.st_mtime, "folder"))
         elif is_dir and time.monotonic() > until:
@@ -864,7 +917,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             rows.append((entry.path, None, info.st_mtime, "folder, size not counted"))
         elif is_dir:
             # Each folder's total, walked within what is left of one budget for the whole listing.
-            count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until, shut)
+            count, total, cut_here = _folder_total(entry.path, places, max(1, budget), until, shut, held)
             budget -= count + 1
             partly += cut_here
             rows.append((entry.path, total, info.st_mtime,
@@ -894,7 +947,7 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
                      + (f"  [{what}]" if what else ""))
     more = (f"\n[{len(rows) - LIST_ROWS} more not shown: narrow with pattern, or list a subfolder]"
             if len(rows) > LIST_ROWS else "")
-    return head + "\n" + ("\n".join(lines) or EMPTY) + more
+    return head + "\n" + ("\n".join(lines) or EMPTY) + more + held.told()
 
 
 def nothing(out: str) -> bool:
@@ -925,8 +978,8 @@ def _one_file_lines(path: str, info: os.stat_result) -> list[str] | str:
 
 
 # What the lines of a document read say in the app's own words, which no search is for.
-_MARKS = re.compile(r"^\[(?:page \d+(?:: no text, a picture)?|slide \d+|header|footer|\d+ more pages not read)\]$"
-                    r"|, worked out when Excel opens it(?=\))| \(formula\)(?=\t|$)")
+_MARKS = re.compile(r"^\[(?:page \d+(?:: no text, a picture)?|slide \d+|header|footer|footnotes|endnotes|comments|\d+ more pages not read)\]$"
+                    rf"|, {office.UNWORKED}(?=\))| \(formula\)(?=\t|$)")
 
 
 def _too_large(path: str) -> bool:
@@ -941,18 +994,19 @@ def _too_large(path: str) -> bool:
 
 
 def search(path: str, text: str, places, pattern: str = "", only: str = "", found: list[str] | None = None,
-           took: list[str] | None = None) -> str:
+           took: list[str] | None = None, held: Held | None = None) -> str:
     """Lines holding `text` (any case) in the files under `path`: text in every common encoding, a document's and a
     PDF's as `read` shows it, the PDFs last, as each takes longest; what could not be read is said beside the hits.
     With `only`, in the one file of that name in `path` itself, and when that file cannot be searched the answer says
     why rather than that nothing holds the text. A file kept online only is matched by its name and never opened. The
-    full path of each file shown is added to `found`, and of each whose words were to `took`."""
+    full path of each file shown is added to `found`, and of each whose words were to `took`. The folders of `held` are
+    passed over and named after the hits."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
     refused = closed(path)
     if refused:
         return refused
-    found, took = [] if found is None else found, [] if took is None else took
+    found, took, held = [] if found is None else found, [] if took is None else took, held or Held()
     rows, files, hits, away, unsearched, shut = [], 0, set(), 0, "", []
     pdfs, unread, large, late, part = [], 0, 0, 0, 0
 
@@ -973,7 +1027,7 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
                     took.append(entry.path)
     needle = one_name(text)
     until = time.monotonic() + SEARCH_S
-    for entry, link in _walk(path, places, not only, shut=shut):
+    for entry, link in _walk(path, places, not only, shut=shut, held=held):
         if entry is None:
             rows.append(f"[stopped after {WALK_MOST} entries]")
             break
@@ -990,6 +1044,7 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
         rel = composed(os.path.relpath(entry.path, path))
         if needle in one_name(entry.name):
             show(entry, f"{rel}: (the name holds it)")
+        answers.at(entry.path)
         info = entry.stat(follow_symlinks=False)
         if only:
             lines = _one_file_lines(entry.path, info)
@@ -1047,7 +1102,7 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
     head += f"; looked at by name only: {left}" if left else ""
     head += f"; read to page {PDF_PAGES} only: {part} PDF{'s' * (part != 1)}" if part else ""
     return head + ("\n" + "\n".join(rows) if rows else "") + (
-        "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "")
+        "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "") + held.told()
 
 
 # ---------------------------------------------------------------- changes
@@ -1081,24 +1136,28 @@ def document_for_change(path: str) -> bytes:
     """The bytes of a Word, Excel or PowerPoint file about to be changed; ValueError says why not."""
     if not os.path.isfile(path):
         raise ValueError(f"There is no file {path}; write_file makes a new one.")
-    if os.path.getsize(path) > TEXT_MAX:
-        raise ValueError(f"{path} is larger than 10 MB, too large to change this way.")
+    if os.path.getsize(path) > DOCUMENT_MAX:
+        raise ValueError(f"{path} is larger than {DOCUMENT_MAX >> 20} MB, too large to change this way: undo could not give it back.")
     with open(path, "rb") as f:
         return f.read()
 
 
-def replaced(text: str, old: str, new: str, every: bool) -> str:
-    """`text` with `old` replaced by `new`: exactly once unless `every`; ValueError says what went wrong."""
+def replaced(text: str, old: str, new: str, every: bool, near: bool = True) -> str:
+    """`text` with `old` replaced by `new`: exactly once unless `every`; ValueError says what went wrong, with nothing of the
+    text in it unless `near`."""
     if not old:
         raise ValueError("old_string is empty: give the exact text to replace.")
     crlf = "\r\n" in text
     if old not in text and crlf and old.replace("\r\n", "\n").replace("\n", "\r\n") in text:
-        old, new = old.replace("\r\n", "\n").replace("\n", "\r\n"), new.replace("\r\n", "\n").replace("\n", "\r\n")
+        old = old.replace("\r\n", "\n").replace("\n", "\r\n")
+    if crlf and text.count("\n") == text.count("\r\n"):
+        # The new lines end as every line of the file does.
+        new = new.replace("\r\n", "\n").replace("\n", "\r\n")
     count = text.count(old)
     if count == 0:
-        near = difflib.get_close_matches(old.strip().splitlines()[0] if old.strip() else old,
-                                         [line.strip() for line in text.splitlines()], n=2, cutoff=0.5)
-        hint = ("; the nearest lines are: " + " | ".join(near)) if near else ""
+        close = difflib.get_close_matches(old.strip().splitlines()[0] if old.strip() else old,
+                                          [line.strip() for line in text.splitlines()], n=2, cutoff=0.5) if near else []
+        hint = ("; the nearest lines are: " + " | ".join(close)) if close else ""
         raise ValueError(f"old_string was not found in the file (it must match exactly, without the line numbers "
                          f"read_file shows){hint}")
     if count > 1 and not every:
@@ -1107,10 +1166,10 @@ def replaced(text: str, old: str, new: str, every: bool) -> str:
     return text.replace(old, new) if every else text.replace(old, new, 1)
 
 
-def diff(before: list[str], after: list[str], name: str, most: int = DIFF_LINES) -> str:
-    """The unified difference of two texts' lines, as coding agents show an edit: @@ hunks with three lines around
+def diff(before: list[str], after: list[str], name: str, most: int = DIFF_LINES, around: int = 3) -> str:
+    """The unified difference of two texts' lines, as coding agents show an edit: @@ hunks with `around` lines around
     each change, whole lines with their indentation; at most `most` lines, then how many more."""
-    lines = list(difflib.unified_diff(before, after, name, name, lineterm=""))[2:]
+    lines = list(difflib.unified_diff(before, after, name, name, lineterm="", n=around))[2:]
     return "\n".join(lines[:most]) + (f"\n… +{len(lines) - most}" if len(lines) > most else "")
 
 
@@ -1411,6 +1470,31 @@ def _copy(src: str, to: str, whole: bool = False) -> str:
         destroy([to])
         raise
     return ""
+
+
+def beside(path: str) -> str:
+    """A name of the app's own in the folder of `path`, for what is made ready there first."""
+    return os.path.join(os.path.dirname(os.path.realpath(path)), f".{secrets.token_hex(8)}.mibo")
+
+
+def write_whole(path: str, content: BinaryIO) -> None:
+    """`content` written to `path`. A disk with no room for it leaves the file there whole: it is written beside it first. A
+    file already there is then written in place, which keeps its rights, its marks and its other names."""
+    ready = beside(path)
+    try:
+        with open(ready, "xb") as f:
+            shutil.copyfileobj(content, f)
+        if not os.path.lexists(path):
+            os.rename(ready, path)
+            return
+    except PermissionError:
+        # The folder takes no new file; the file itself may be open to change.
+        pass
+    finally:
+        remove([ready])
+    content.seek(0)
+    with open(path, "wb") as f:
+        shutil.copyfileobj(content, f)
 
 
 def relocate(src: str, to: str) -> bool:

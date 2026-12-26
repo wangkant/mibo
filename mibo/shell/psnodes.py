@@ -33,15 +33,25 @@ def _named(node: dict) -> tuple[str, str, str]:
     return name.lower(), str(res.get("ct") or ""), str(res.get("path") or "")
 
 
+def _values(node: dict) -> list:
+    """A command's arguments; of an option written with its value (-name:value) the value."""
+    return [el.get("given") or el if isinstance(el, dict) else el for el in _items(node.get("args"))]
+
+
 def _plain_args(node: dict, paths: Paths) -> list[str] | None:
     """A command's arguments as written (parameters with their dash), or None when one is computed."""
-    out = []
-    for el in _items(node.get("args")):
-        if isinstance(el, dict) and el.get("k") == "p":
-            out.append("-" + str(el.get("v") or ""))
+    args = _args(node, paths)
+    return None if None in args else args
+
+
+def _args(node: dict, paths: Paths) -> list[str | None]:
+    """A command's arguments as written, None for each that is computed."""
+    out: list[str | None] = []
+    for el, value in zip(_items(node.get("args")), _values(node), strict=True):
+        option = "-" + str(el.get("v") or "") if isinstance(el, dict) and el.get("k") == "p" else ""
+        if option and value is el:
+            out.append(option)
             continue
-        got = paths.strings(el)
-        if got is None:
-            return None
-        out += got
+        got = paths.strings(value)
+        out += [None] if got is None else [f"{option}:{' '.join(got)}"] if option else got
     return out

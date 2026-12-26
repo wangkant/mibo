@@ -130,7 +130,6 @@ UNSEARCHED = ("[Note from the app] The search could not be made: no search engin
               "failing, a search service of their own helps: the settings tool opens it at privacy/search-key.")
 
 # The app's note under a page that could not be read.
-UNREAD = ("\n[Note from the app] When this is a link they sent, read it with read_with_their_session (the app's "
-          "browser reads what a plain fetch cannot) before giving up. Otherwise read another result or answer "
-          "from the search snippets; what those do not say, you do not know.")
+UNREAD = ("\n[Note from the app] Read another result or answer from the search snippets; what those do not say, you "
+          "do not know.")
 

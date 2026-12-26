@@ -36,7 +36,7 @@ class Older:
 
     def change_asked(self) -> bool:
         """A change or an end of a kept fact that stands on no words of theirs is asked in the chat first, one question
-        a turn; the lean set makes it on the model's reading, shown under the reply with its undo."""
+        a turn; the lean set makes it on the model's reading, and the reply says it (recall/memtool.py SAY)."""
         return True
 
     # ---- helpers and agents (engine/kepthelpers.py, engine/subagent.py)
@@ -63,9 +63,14 @@ class Older:
 
     # ---- suggestions (feed/suggest.py)
 
-    def unconsenting(self, answer: dict) -> bool:
-        """A guess the model marks as agreeing to or asking for an act, or leaves unmarked, is not shown."""
-        return answer.get("consent") is not False
+    def unconsenting(self, kind: str) -> bool:
+        """A next message the model marks as agreeing to or asking for an act is not shown."""
+        return kind != "talk"
+
+    def outside_unsuggested(self) -> bool:
+        """None is shown while a stranger's words stand anywhere in the request, a title the app lists among them; in the
+        lean set one marked as talk, in none of their words, is."""
+        return True
 
     # ---- standing rules (engine/appmap.py)
 
@@ -90,7 +95,7 @@ class Older:
         return (scope_of(fields, words),)
 
     def run_reads(self) -> bool:
-        """A run uses its short list of tools: reading, and the app's browser within a stored scope. In the lean
+        """A run uses its short list of tools: reading, and their browser within a stored scope. In the lean
         set a run with a stored scope has the tools of the scope's area, each act reviewed against that scope."""
         return True
 
@@ -101,7 +106,7 @@ class Older:
 
 @contextlib.contextmanager
 def written_by(model: str, reviewer: str, runtime):
-    """The guardrail set of a call `model` writes outside a turn's rounds (the fold, a suggestion: the judge model),
+    """The guardrail set of a call `model` writes outside a turn's rounds (the fold: the judge model),
     by the rule a round's set follows (guards.resolve, loop.ToolLoop._guard_round)."""
     token = guards.ROUND.set(guards.resolve(model, reviewer, guards.chosen(runtime / "desktop")))
     try:

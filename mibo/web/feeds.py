@@ -82,7 +82,7 @@ def find(url: str, title: str, *, site: str = "", kind: str = "", text: str = ""
     player = player_for(url)
     picture = secure(picture)
     return Find(Item(url=url, site=site or site_name(url), kind="video" if player else (kind or "article"),
-                     title=plain(title, 200), author=plain(author, 80), published=published,
+                     title=plain(title, 200), author=plain(author, 80), published=str(published or ""),
                      length=length, description=plain(text), embed=player),
                 smaller(picture) if picture.startswith("https://") else "")
 

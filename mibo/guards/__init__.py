@@ -18,7 +18,8 @@ from pathlib import Path
 
 from mibo.model.modelcatalog import fits
 from mibo.model.modelcatalog import listed_name as bare
-from mibo.store.storage import file_stamp
+from mibo.store.appfiles import json_to_change
+from mibo.store.storage import file_stamp, read_text_known
 
 LEAN, FULL = "lean", "full"
 SETS = (LEAN, FULL)
@@ -37,7 +38,7 @@ DID = ("asked", "refused", "capped", "noted")
 SMALL = frozenset({"mini", "nano", "lite", "flash", "haiku", "air"})
 # Each area's full-set-only behaviours, one class `Older` a module.
 OLDER = {"web": "mibo.web.older", "shell": "mibo.shell.older", "desk": "mibo.desk.older", "mind": "mibo.safety.older"}
-# The header a page request's marks go back in to the agent (browsed._ask), as its other results do.
+# The header a page request's marks go back in to the agent (apppage._ask), as its other results do.
 HEADER = "X-Mibo-Guards"
 
 # The facts code tells the reviewer, each a fixed English sentence under a fixed id: the reviewer contract. A package
@@ -50,17 +51,37 @@ FACTS = {
     "composed": "the address was composed, not given",
     "inside": "the address is inside the person's own network or on this computer, and their words do not name it",
     "followed": "addresses of this site opened this turn, each listed by the site's own pages alone: {addresses}",
-    "page_words": "the address carries words read on a page",
     "unattended": "nobody is present: a scheduled run, scope {scope}",
+    "watched": "they watched this task do this act, in this place and to these recipients, and turned it on for each run; code did not "
+               "compare its words, its numbers, the item it acts on and the names shown beside it",
     "hidden_window": "the app's window is hidden",
-    "method_delete": "the request's method is DELETE",
-    "dialog": "the page's dialog says: {text}",
-    "sent_before": "sent once already this turn",
     "kept": "the text holds what the app keeps of them: {spans}",
     "not_given": "a link, number, address or mention is not in their words: {items}",
+    "in_answer": "these stand in the text of what this connector answered this turn, where whoever wrote a message in it may have put "
+                 "them: {items}",
+    "no_chat": "the window's title names no chat, and no name could be read over the message box: whose chat is open is not known",
     "hidden_letters": "the text holds invisible characters or look-alike letters",
     "startup": "it writes where something starts by itself: {place}",
     "command_words": "the command holds words of the {what} list: {words}",
+    "source": "the turn also read {names} on this computer, not named in their words; they may have named the place only to read from",
+    "source_read": "the turn also read {names} as the person, in another place than this act goes to; their words may name it only "
+                   "to read from",
+    "system": "an install, a push or a step the app cannot sort",
+    "adrift": "what it changes is worked out only as it runs and may be anywhere: undo gives back nothing past the folders the "
+              "app copies first, and what is written where something starts by itself runs later",
+    "publisher": "its publisher is {publisher}, whom their words do not name; others may offer a program of the same name",
+    "hosts": "the code connects to: {hosts}, not named in their words",
+    "share": "it reaches the computer {host}, not named in their words",
+    "reaches": "the command connects to: {hosts}, not named in their words",
+    "cut": "the text is longer than what is shown here; its middle is left out",
+    "partial": "not everything this press sends could be read: a part of it is not shown here",
+    "remote": "the push goes to {host}",
+    "outside": "the page is worked from outside the browser: fields it keeps out of sight and what its scripts send cannot be "
+               "seen; the fields, the words and the addresses given here are all that could be read",
+    "goes_to": "the control stands in a frame of {host}, another site than the page's",
+    "other_forms": "filled fields elsewhere on the page, which may go with it too: {fields}",
+    "sent_before": "done once already this turn, and the page has not changed since",
+    "marked": "its maker marks the tool as able to delete or overwrite",
 }
 
 # The set of the agent's round under way (engine/loop.py), from the model that answered it.
@@ -83,7 +104,8 @@ _MARKS: contextvars.ContextVar[list | None] = contextvars.ContextVar("guard_mark
 @dataclass(frozen=True)
 class Guard:
     """One guardrail: its cell in each set, the floor tests that hold it, why it is there, the fact it tells the
-    reviewer (FACTS) and the sentence its coded verdict says (review.said.<said>)."""
+    reviewer (FACTS), the sentence its coded verdict says (review.said.<said>), and whether what it finds is a part of
+    the act that is not the person's own (`origin`), which no undo makes theirs (review.settled)."""
     id: str
     lean: str
     full: str
@@ -91,6 +113,7 @@ class Guard:
     why: str = ""
     fact: str = ""
     said: str = ""
+    origin: bool = False
 
     def cell(self, which: str) -> str:
         return self.lean if which == LEAN else self.full
@@ -139,7 +162,7 @@ def chosen(desktop: Path) -> str:
     if not path.exists():
         return BY_MODEL
     try:
-        choice = json.loads(path.read_text(encoding="utf-8"))["choice"]
+        choice = json.loads(read_text_known(path))["choice"]
     except (OSError, ValueError, KeyError, TypeError):
         return FULL
     return choice if choice in CHOICES else FULL
@@ -166,11 +189,9 @@ def turn() -> dict:
 
 
 def doing(workspace) -> dict:
-    """The app's record of the chat turn under way (lookups.ChatLookups): {"conversation", "turn", ...}, or {}."""
-    try:
-        return json.loads((Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    """The app's record of the chat turn under way (lookups.ChatLookups): {"conversation", "turn", ...}, or {}.
+    PermissionError while another program holds it: what the turn has read is never taken for nothing."""
+    return json_to_change(Path(workspace.home) / "runtime" / "desktop" / "chat-doing.json")
 
 
 def _record(workspace) -> dict:
@@ -229,17 +250,24 @@ def costs() -> tuple[str, ...]:
     return table("mind").COSTS[now()]
 
 
-def settle(finding: Finding, action: dict):
+def settle(finding: Finding, action: dict, later: list | None = None):
     """A detector's finding as its row's cell in the set under way decides it: a coded verdict (ask or refuse,
-    review.Verdict with `guard`), or None after its fact joins `action["facts"]`, which the reviewer reads."""
+    review.Verdict with `guard`), or None after its fact joins `action["facts"]`, which the reviewer reads. With
+    `later`, an ask that has a fact is told to the reviewer too, and its verdict joins `later` for after the
+    reading (review.objected). A finding that a part is not theirs joins `action["foreign"]` as well (review.second)."""
     guard = declared()[finding.id]
     cell = guard.cell(now())
     if cell in (ASK, REFUSE):
         from mibo.safety.review import coded  # noqa: PLC0415 up
-        mark(guard.id, "asked" if cell == ASK else "refused")
-        return coded(cell, guard.said, guard=guard.id, **finding.fill)
-    if cell == FACT:
+        verdict = coded(cell, guard.said, guard=guard.id, **finding.fill)
+        if cell == REFUSE or later is None or not guard.fact:
+            mark(guard.id, "asked" if cell == ASK else "refused")
+            return verdict
+        later.append(verdict)
+    if cell in (ASK, FACT):
         action.setdefault("facts", []).append(FACTS[guard.fact].format(**finding.fill))
+        if guard.origin:
+            action.setdefault("foreign", []).append(finding)
         mark(guard.id, "noted")
     return None
 

@@ -8,6 +8,7 @@ import hashlib
 import re
 import shutil
 import unicodedata
+from calendar import isleap
 from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta, tzinfo
 from itertools import pairwise
@@ -52,6 +53,8 @@ TOPICS_MAX = 40
 TRASH_DAYS = 30
 #: An open plan this many days past its day is over.
 DONE_AFTER_DAYS = 7
+#: The hour from which a plan of today's is likely done, and asked after.
+EVENING = 18
 #: A fact of one dated day ("11-27 had a wisdom tooth out") is past this many days after it ([own choice]); a fact with no day stays
 #: until a line of theirs changes or ends it: Graphiti's facts have validity windows set by new information
 #: (github.com/getzep/graphiti), and ChatGPT moves what is less important "to the background" (Memory FAQ) rather
@@ -360,6 +363,14 @@ def _day(t: float, tz) -> date:
     return datetime.fromtimestamp(t, tz).date()
 
 
+def _next_year(due: date, today: date, leap: bool) -> date:
+    """The next time from `today` on that the yearly day `due` comes round; `leap`: it is a 29 February."""
+    while due < today:
+        year = due.year + 1
+        due = date(year, 2, 29 if isleap(year) else 28) if leap else due.replace(year=year)
+    return due
+
+
 def own(f: dict) -> bool:
     """A preference the person wrote themselves."""
     return f.get("kind") in PREFERENCE_KINDS and f.get("src") in OWN_SRCS
@@ -414,11 +425,14 @@ def _holds_place(active: dict, past: dict) -> bool:
 
 
 def _lapses(f: dict, tz) -> float:
-    """When an active fact stops being true by itself: a dated day's DAY_FACT_DAYS on; 0 for a fact with no day or
-    a lasting one."""
-    if f.get("kind") in LASTING_KINDS or not f.get("day"):
+    """When an active fact stops being true by itself: a like said for now after its last day, a dated day's
+    DAY_FACT_DAYS on; 0 for a fact with no day or a lasting one."""
+    if f.get("last_day"):
+        d = date.fromisoformat(f["last_day"]) + timedelta(days=1)
+    elif f.get("kind") in LASTING_KINDS or not f.get("day"):
         return 0.0
-    d = date.fromisoformat(f["day"]) + timedelta(days=DAY_FACT_DAYS + 1)
+    else:
+        d = date.fromisoformat(f["day"]) + timedelta(days=DAY_FACT_DAYS + 1)
     return datetime(d.year, d.month, d.day, tzinfo=tz).timestamp()
 
 
@@ -431,8 +445,11 @@ def refresh_copies(path: Path, lose: Callable[[Person], object] | None) -> None:
     """After a forget, or their own change of the talk's summary or topics, no copy of person.json keeps the words
     that went. The daily copy becomes the file as it is now; a copy from before a change of format keeps its own
     content, for going back from a faulty change, less what `lose` takes from it, the same part the change took from
-    the file (a forget's items and words, a topic, the summary); after forgetting everything (`lose` None) it goes."""
+    the file (a forget's items and words, a topic, the summary); after forgetting everything (`lose` None) it goes. One
+    kept aside as damaged, whose words cannot be told apart, goes with any."""
     memstore.refresh_backup(path)
+    for aside in memstore.damaged(path):
+        aside.unlink()
     for kept in Path(path).parent.glob(f"{Path(path).name}.format*.bak"):
         if lose is None:
             kept.unlink()
@@ -443,8 +460,8 @@ def refresh_copies(path: Path, lose: Callable[[Person], object] | None) -> None:
 
 
 class Person:
-    """runtime/person.json, loaded on first use. A damaged file raises
-    memstore.MemoryFileDamaged, as memory.json does."""
+    """runtime/person.json, loaded on first use. Its daily copy takes the place of a damaged one (memstore.load_json), and
+    what was said since is read again, as how far the folds have read is in it."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -457,7 +474,7 @@ class Person:
         return self._data
 
     def load(self) -> dict:
-        raw = memstore._read_strict(self.path, lambda d: isinstance(d, dict)) or {}
+        raw = memstore.load_json(self.path, lambda d: isinstance(d, dict)) or {}
         name = raw.get("name") if isinstance(raw.get("name"), dict) else {}
         talk = raw.get("talk") if isinstance(raw.get("talk"), dict) else {}
         fold = raw.get("fold") if isinstance(raw.get("fold"), dict) else {}
@@ -611,6 +628,11 @@ class Person:
         """Whether a new fact or plan of `kind` (the model's) may be kept: memory is on, and a health detail only while
         they keep those."""
         return self.on and (self.data["use"]["health"] or kind != "health")
+
+    def readable(self, rows: list[dict]) -> list[dict]:
+        """`rows`, facts or plans, without the health details while they keep none: those stay in the store and out of
+        every reply."""
+        return rows if self.data["use"]["health"] else [r for r in rows if not health(r.get("kind", ""))]
 
     def health_said(self, lines: Iterable[tuple[str, int]]) -> None:
         """The lines (chat, number) a model read a health detail from, kept by number alone whatever becomes of the
@@ -899,12 +921,30 @@ class Person:
         return any(len(mine & set(row["h"])) / len(mine) >= TOMB_SHARE
                    for row in self.data["never"] if _num(row.get("at")) >= said_at)
 
+    def beside(self, words: list[str], texts: list[str], ident: str = "") -> list[str]:
+        """The kept items near a forget of `words` and `texts` that it does not name: a second cat beside the one
+        named. `ident` names one item alone; without it an item is named by holding `words` as written, else by carrying
+        the most of `texts`. What another took the place of is no item beside it but its older words, and a hint,
+        shown nowhere, is none either: both go by their words."""
+        rows = [r for r in self.data["facts"] + self.data["plans"]
+                if r.get("status") != "seen" and r.get("why") not in ("replaced", MERGED)]
+        near = {r["text"]: max((_share(t, r["text"]) for t in texts), default=0.0) for r in rows}
+        if ident:
+            left = set(near) - {r["text"] for r in rows if r.get("id") == ident}
+        else:
+            named = forget_hit(words)
+            left = {r["text"] for r in rows if not (named(r["text"]) or named(str(r.get("said") or "")))}
+            if left == set(near):
+                most = max(near.values(), default=0.0)
+                left = {text for text in left if near[text] < max(most, SAME_FACT)}
+        return sorted(text for text in left if near[text])
+
     def forget(self, hit: Callable[[str], bool], now: float, ids: Iterable[str] = ()) -> list[dict]:
         """Remove every fact, plan, trash row and topic `hit` names, and the
         summary sentences it names; nothing goes to the trash, and the words
-        are kept only as hashes. `ids`: items that went from the file itself,
-        taken from a copy of it in whatever words the copy holds them. Returns
-        what went."""
+        are kept only as hashes. `ids`: items that go whatever their words:
+        one named by its id, and in a copy of the file what went from the file.
+        Returns what went."""
         data = self.data
         ids = set(ids)
         gone = [r for r in data["facts"] + data["plans"]
@@ -939,13 +979,6 @@ class Person:
             if went(name):
                 data["name"][key] = ""
         return gone
-
-    def forget_topic(self, words: str) -> bool:
-        """One topic of the talk out, and nothing else in the same words (a fact may say just that); whether it was
-        there."""
-        topics = self.data["talk"]["topics"]
-        self.data["talk"]["topics"] = [t for t in topics if t.get("words") != words]
-        return len(self.data["talk"]["topics"]) < len(topics)
 
     def kept_beside(self) -> bool:
         """Whether anything `forget_all` clears is kept beside the facts and plans: a name, the talk's summary and
@@ -1165,10 +1198,10 @@ class Person:
                 continue
             changed = True
             if plan.get("yearly"):
-                due = date.fromisoformat(plan["due"])
-                while due < today:
-                    due = due.replace(year=due.year + 1)
-                plan.update(due=due.isoformat(), until="", status="open", asked_at=0.0)
+                # A 29 February is kept on 28 February of the years that have none, and is the 29th again after them.
+                leap = plan.get("leap") or plan["due"].endswith("-02-29")
+                due = _next_year(date.fromisoformat(plan["due"]), today, leap)
+                plan.update(due=due.isoformat(), until="", status="open", asked_at=0.0, **({"leap": True} if leap else {}))
             else:
                 plan["status"] = "done"
         hints = [f for f in self.hints() if now - _num(f.get("at")) >= SEEN_DAYS * 86400]
@@ -1189,16 +1222,30 @@ class Person:
 # ---- the turn's operations -----------------------------------------------------
 
 def apply_turn(store: Person, reply: str, at: float, tz: tzinfo | None) -> list[dict]:
-    """The open plans a sent reply asked about: those due by today that the reply shares two words with.
-    What the person says of themselves is the fold's. Never saves."""
+    """The open plans a sent reply asked about: over by then (`over`), shared two words with, in a reply that asks
+    something; wishing luck in the morning asks nothing. What the person says of themselves is the fold's. Never saves."""
     asked = []
-    today = _day(at, tz).isoformat()
+    if not _ASKS.search(reply):
+        return asked
     said = _tokens(reply)
     for plan in store.plans("open"):
-        if str(plan.get("due") or "9") <= today and len(_tokens(plan["text"]) & said) >= 2:
+        if over(plan, datetime.fromtimestamp(at, tz)) and len(_tokens(plan["text"]) & said) >= 2:
             store.mark_asked(plan, at)
             asked.append(plan)
     return asked
+
+
+# A question mark, or the か a polite question in Japanese ends with in place of one.
+_ASKS = re.compile(r"[?？]|か(?=[。」\s]|$)")
+
+
+def over(plan: dict, now: datetime) -> bool:
+    """Whether a plan's last day has gone by at the local time `now`, or is today and it is evening."""
+    try:
+        end = date.fromisoformat(plan.get("until") or plan["due"])
+    except (KeyError, ValueError):
+        return False
+    return end < now.date() or (end == now.date() and now.hour >= EVENING)
 
 
 def topic_of(text: str) -> str:
@@ -1254,52 +1301,98 @@ def about_of(row: dict) -> str:
             else "kind" if media else "topic")
 
 
+#: How near each other in a chat line the words of a forgotten fact stand ([own choice]: a fact is TEXT_MAX characters
+#: at most, and said in as many again), so a long answer that holds them here and there is not about it.
+NEAR_CHARS = 2 * TEXT_MAX
 # Where a chat line breaks into sentences for a forget.
 _SENTENCES = re.compile(r"(?<=[。！？；\n])|(?<=[.!?;] )|(?<=[!?;])(?=\S)")
 
 
+def _gone(line: str, hit: Callable[[str], bool]) -> tuple[list[str], set[int]]:
+    """(`line` in sentences, the numbers of those a forget takes): each that names the thing, else every run of
+    sentences within NEAR_CHARS that names it only together, else all of them."""
+    if not hit(line):
+        return [line], set()
+    pieces = _SENTENCES.split(line)
+    taken = {n for n, piece in enumerate(pieces) if hit(piece)}
+    near = [] if taken else [(start, end) for start, end in _runs(pieces) if hit("".join(pieces[start:end]))]
+    return pieces, taken or {n for start, end in near or [(0, len(pieces))] for n in range(start, end)}
+
+
 def hit_sentences(line: str, hit: Callable[[str], bool]) -> int:
-    """How many sentences of `line` a forget takes (`scrub`): one when only all of it together names the thing."""
-    n = sum(1 for piece in _SENTENCES.split(line) if piece.strip() and hit(piece))
-    return n or int(bool(line.strip()) and hit(line))
+    """How many sentences of `line` a forget takes (`scrub`); one when they name the thing only together."""
+    pieces, taken = _gone(line, hit)
+    return sum(1 for n in taken if hit(pieces[n])) or int(bool(taken))
 
 
 def scrub(line: str, hit: Callable[[str], bool], code: str) -> str:
-    """`line` with each sentence `hit` names put as the forgotten mark (one mark for a run of them); the
-    whole line when only all of it together names the thing."""
+    """`line` with each sentence a forget takes (`_gone`) put as the forgotten mark, one mark for a run of them."""
     mark = i18n.t("memory.forgottenMark", code)
     out, held = [], False
-    for piece in _SENTENCES.split(line):
-        if piece.strip() and hit(piece):
+    pieces, taken = _gone(line, hit)
+    for n, piece in enumerate(pieces):
+        if n in taken:
             if not held:
                 out.append(mark + (" " if piece.endswith(" ") else ""))
             held = True
         else:
             out.append(piece)
             held = held and not piece.strip()
-    text = "".join(out).strip()
-    return mark if text == line.strip() else text
+    return "".join(out).strip()
 
 
 # ---- forgetting everywhere: what a line must lose ------------------------------
 
-def forget_hit(words: Iterable[str], texts: Iterable[str] = ()) -> Callable[[str], bool]:
-    """Whether a chat line holds forgotten words: one of `words` as written
-    (two or more characters in CJK, a whole word of three or more letters
-    otherwise), or most of one of `texts` (a forgotten fact said again)."""
+def _runs(pieces: list[str]) -> list[tuple[int, int]]:
+    """Every longest run of adjacent `pieces` within NEAR_CHARS, one piece at least, as (start, end)."""
+    runs, end, size = [], 0, 0
+    for start, piece in enumerate(pieces):
+        while end < len(pieces) and (end == start or size + len(pieces[end]) <= NEAR_CHARS):
+            size += len(pieces[end])
+            end += 1
+        runs.append((start, end))
+        if end == len(pieces):
+            break
+        size -= len(piece)
+    return runs
+
+
+def _written(words: Iterable[str]) -> list[re.Pattern]:
+    """Each of `words` as written: two or more characters in CJK, a whole word of three or more letters otherwise."""
     words = [w.strip() for w in words if w and w.strip()]
-    pats = []
-    for w in words:
-        if CJK.search(w):
-            if len(w) >= 2:
-                pats.append(re.compile(re.escape(w)))
-        elif len(w) >= 3:
-            pats.append(re.compile(rf"(?<!\w){re.escape(w)}(?!\w)", re.IGNORECASE))
-    texts = [t for t in texts if len(_tokens(t)) >= 2]
+    return [re.compile(re.escape(w)) if CJK.search(w) else re.compile(rf"(?<!\w){re.escape(w)}(?!\w)", re.IGNORECASE)
+            for w in words if len(w) >= (2 if CJK.search(w) else 3)]
+
+
+def forget_hit(words: Iterable[str], texts: Iterable[str] = (), beside: Iterable[str] = ()) -> Callable[[str], bool]:
+    """Whether a chat line holds forgotten words: one of `words` as written (_written), or most of one of `texts` (a
+    forgotten fact said again) in a sentence or within NEAR_CHARS. Never a line that says as much of an item kept
+    `beside` it (Person.beside) which says more: a line about the second cat, or about tea ceremonies where a liking
+    for tea is forgotten."""
+    pats, beside = _written(words), list(beside)
+    fuller = _written(t for t in beside if any(p.search(t) for p in pats))
+    said = [tokens for t in texts if len(tokens := _tokens(t)) >= 2]
+    others = [tokens for t in beside if (tokens := _tokens(t))]
+
+    def written(line: str) -> bool:
+        return any(p.search(line) for p in pats) and not any(p.search(line) for p in fuller)
+
+    def carried(line: str) -> bool:
+        held = _tokens(line)
+        most, what = max(((len(t & held) / len(t), t) for t in said), key=lambda s: s[0], default=(0.0, set()))
+        return most >= SAME_FACT and not any(
+            (share := len(t & held) / len(t)) > most or (share == most and t > what) for t in others)
 
     def hit(line: str) -> bool:
         line = str(line or "")
-        if any(p.search(line) for p in pats):
+        if written(line):
             return True
-        return any(_share(t, line) >= SAME_FACT for t in texts)
+        # Most lines hold too few of the words anywhere in them: no sentence of theirs is read.
+        low = line.lower()
+        if not (any(p.search(line) for p in pats)
+                or any(sum(t in low for t in tokens) >= SAME_FACT * len(tokens) for tokens in said)):
+            return False
+        pieces = _SENTENCES.split(line)
+        return any(written(p) or carried(p) for p in pieces) or any(
+            carried("".join(pieces[start:end])) for start, end in _runs(pieces))
     return hit

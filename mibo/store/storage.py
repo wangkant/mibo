@@ -7,6 +7,7 @@ import contextlib
 import errno
 import json
 import logging
+import math
 import os
 import shutil
 import stat
@@ -54,6 +55,11 @@ def file_stamp(path: str | Path) -> tuple[int, int, int] | None:
         return info.st_size, info.st_mtime_ns, info.st_ino
     except OSError:
         return None
+
+
+def disk_full(error: BaseException | None) -> bool:
+    """Whether a write failed for want of space; SQLite says so in words of its own ("database or disk is full")."""
+    return getattr(error, "errno", None) == errno.ENOSPC or "disk is full" in str(error)
 
 
 class LockUnavailable(RuntimeError):
@@ -167,10 +173,10 @@ class FileLock:
 _WINDOWS = os.name == "nt"
 
 
-def _waited(do: Callable[[], _T]) -> _T:
+def _waited(do: Callable[[], _T], tries: int = 20) -> _T:
     """What `do` gives once no other program holds its file: antivirus, a backup or a sync program holds one on Windows
     for an instant. Held for longer than a second, its PermissionError is raised."""
-    for _ in range(19):
+    for _ in range(tries - 1):
         try:
             return do()
         except PermissionError:
@@ -186,10 +192,81 @@ def replace(source: str | Path, target: str | Path) -> None:
     _waited(lambda: os.replace(source, target))
 
 
+# The files whose wait ran out, until one is read again.
+_given_up: set[str] = set()
+# The text of each file `read_text_known` read, as it was then.
+_known: dict[str, str] = {}
+
+
+def read_waiting(path: str | Path, read: Callable[[Path], _T]) -> _T:
+    """What `read` gives of a file that another program may hold: one that is held is waited for (`_waited`), and never
+    taken for one that is not there, or the save after it would write over it. While it stays held the next reads of it
+    do not wait again: a page or a step reads one many times."""
+    key = os.path.abspath(path)
+    try:
+        found = _waited(lambda: read(Path(path)), 1 if key in _given_up else 20)
+    except PermissionError:
+        _given_up.add(key)
+        raise
+    except FileNotFoundError:
+        _given_up.discard(key)
+        raise
+    _given_up.discard(key)
+    return found
+
+
 def read_text_waiting(path: str | Path, encoding: str = "utf-8") -> str:
-    """The text of a file that is written back after it is read: one that is held is waited for, and never taken for
-    one that is not there, or the save after it would write over it."""
-    return _waited(lambda: Path(path).read_text(encoding=encoding))
+    """The text of a file that is written back after it is read (`read_waiting`)."""
+    return read_waiting(path, lambda file: file.read_text(encoding=encoding))
+
+
+def forget_known() -> None:
+    """What was read is read anew: the home's files were put back from a backup."""
+    _known.clear()
+    _last.clear()
+
+
+def read_text_known(path: str | Path, encoding: str = "utf-8") -> str:
+    """The text of a small file that only this app writes; while another program holds it, as it was last read or written
+    here. PermissionError when it was never read."""
+    key = os.path.abspath(path)
+    try:
+        text = read_text_waiting(path, encoding)
+    except FileNotFoundError:
+        _known.pop(key, None)
+        raise
+    except PermissionError:
+        text = _known.get(key)
+        if text is None:
+            raise
+    _known[key] = text
+    return text
+
+
+# Ends the name of the copy beside a file whose damage would lose what the person chose (`keep_whole`).
+LAST = ".last"
+# The text of each such copy, as this process last read or wrote it.
+_last: dict[str, str] = {}
+
+
+def last_whole(path: str | Path) -> str:
+    """The text `path` had when it last read as it should; "" where none was kept."""
+    try:
+        return Path(f"{path}{LAST}").read_bytes().decode("utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def keep_whole(path: str | Path, text: str) -> None:
+    """`text`, which read as the file at `path` should, kept to stand in for it once it no longer does (`last_whole`)."""
+    key = os.path.abspath(path)
+    if key not in _last:
+        _last[key] = last_whole(path)
+    if _last[key] != text:
+        _last[key] = text
+        # The file itself was read all the same.
+        with contextlib.suppress(OSError):
+            atomic_write_text(f"{path}{LAST}", text)
 
 
 def unlock(path: str | Path) -> None:
@@ -250,6 +327,8 @@ def atomic_write_text(path: str | Path, text: str, *,
             if fsync:
                 os.fsync(handle.fileno())
         replace(tmp, path)
+        if (key := os.path.abspath(path)) in _known:
+            _known[key] = text
         _set_private_permissions(path)
         if fsync:
             _sync_directory(path.parent)
@@ -267,7 +346,7 @@ def load_rebuildable_json(path: str | Path,
     moved aside as ``<name>.corrupt``. Never for a fsynced file (memory, settings): damage there must stop with an error."""
     path = Path(path)
     try:
-        blob = path.read_bytes()
+        blob = read_waiting(path, Path.read_bytes)
     except FileNotFoundError:
         return None
     try:
@@ -283,3 +362,55 @@ def load_rebuildable_json(path: str | Path,
     logger.warning("%s does not load (%s): %s, starting empty",
                    path, reason, kept)
     return None
+
+
+def strict_json(data: bytes, error: str):
+    """JSON from outside: UTF-8, no NaN or Infinity, no key given twice, no nesting deep enough to break the parser
+    (json refuses brackets nested thousands deep with a RecursionError)."""
+    def pairs(items: list) -> dict:
+        if len({key for key, _ in items}) != len(items):
+            raise ValueError(error)
+        return dict(items)
+
+    def constant(name: str):
+        raise ValueError(error)
+
+    def number(text: str) -> float:
+        # 1e400 reads as infinity, which is written back as a word no JSON parser takes.
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError(error)
+        return value
+
+    try:
+        return json.loads(data.decode("utf-8-sig"), object_pairs_hook=pairs, parse_constant=constant,
+                          parse_float=number)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        raise ValueError(error) from None
+
+
+def swap_in(place: Path, name: str, files: dict[str, bytes]) -> None:
+    """`files` kept as the folder `name` in `place`, in place of what was there: written whole beside it first, so a write that
+    fails leaves the earlier folder as it was, then swapped in by two renames."""
+    target, staged, aside = place / name, place / f"{name}.new", place / f"{name}.aside"
+    if aside.exists() and not target.exists():
+        # A swap stopped between its two renames: the earlier folder goes back before anything is cleared.
+        os.replace(aside, target)
+    for spare in (staged, aside):
+        shutil.rmtree(spare, ignore_errors=True)
+    staged.mkdir(parents=True)
+    try:
+        for file, content in files.items():
+            (staged / file).write_bytes(content)
+    except OSError:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise
+    if target.exists():
+        os.replace(target, aside)
+    try:
+        os.replace(staged, target)
+    except OSError:
+        if aside.exists():
+            os.replace(aside, target)
+        raise
+    shutil.rmtree(aside, ignore_errors=True)

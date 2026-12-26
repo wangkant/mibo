@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import functools
 import hashlib
 import json
@@ -16,7 +17,7 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 from mibo import guards
 from mibo.model.turns import current_turn, run_of
@@ -25,6 +26,7 @@ from mibo.safety.crossing import steered
 from mibo.safety.opcarry import leaving
 from mibo.safety.reviewfloor import CREDENTIAL, NOT_SECRET, SECRET_NAMES, SECRET_TEXT, _field_words, carries_secret
 from mibo.store import storage
+from mibo.store.appfiles import json_to_change
 from mibo.store.situation import _suffixes, host_of, site_of
 from mibo.text import i18n
 from mibo.text.channels import private_chat
@@ -33,10 +35,9 @@ from mibo.text.textproc import strip_web_desc
 FILE = "given.json"
 MOST, MOST_CHATS = 2000, 32
 # The tools whose results hand the model addresses it may open.
-SOURCES = frozenset({"web_search", "read_page", "read_with_their_session", "find_on_site", "bring_find",
-                     "pages_they_read"})
+SOURCES = frozenset({"web_search", "read_page", "find_on_site", "bring_find"})
 # The tools that open the address the model gives as `url`.
-READS = frozenset({"read_page", "read_with_their_session"})
+READS = frozenset({"read_page"})
 # An address as the chat page finds one in a message (linkcard.js URL_RE): cut by `_cut`, its closing marks trimmed.
 SCHEMED = re.compile(r"https?://\S+", re.I)
 _CLOSING = ".,;:!?)]"
@@ -225,12 +226,12 @@ def typed(url: str, words: list[str]) -> bool:
 @functools.lru_cache(maxsize=1)
 def hosts() -> frozenset[str]:
     """The hosts the app knows for its sites, as `form` writes them: each platform's registrable host, and the hosts
-    of the pages the sign-in hints and the places opened by name name."""
+    of the pages the large sites and the places opened by name name."""
     from mibo.engine.resolve import PLACES  # noqa: PLC0415 up
     from mibo.web import signin  # noqa: PLC0415 up
     from mibo.web.platforms import PLATFORMS  # noqa: PLC0415 up
     pages = [row.get(key) for row in signin.hints() for key in ("home", "signin")]
-    pages += [m["url"] for row in signin.hints() for m in row.get("messages") or []]
+    pages += [url for row in signin.hints() for url in row.get("messages", ())]
     pages += [row.get(key) for row in json.loads(PLACES.read_text(encoding="utf-8")) for key in ("home", "signin")]
     seeds = json.loads(PLACES.with_name("seeds.json").read_text(encoding="utf-8"))["hosts"]
     pages += [p for row in seeds.values() for p in (row.get("home"), row.get("search"), *(row.get("hot") or []))]
@@ -250,10 +251,12 @@ def site_host(host: str) -> str:
     return site if site in hosts() else host
 
 
-def given(address: str, kept: set[str], words: list[str]) -> bool:
+def given(address: str, kept: set[str], words: list[str], private: bool = False) -> bool:
     """Whether `address` is given: its normal form's hash is among `kept` (what material handed the model) or it
     stands in the person's own `words`, or its host is one the app knows or they typed and it carries no address that
-    is not given. One inside the person's own network never is by its host being known or typed for another."""
+    is not given. A host only they typed gives none with a query in other words than theirs, and once the turn read what is
+    `private` (crossing.holds_private) none that the model wrote: it could carry that out. One inside the person's own
+    network never is by its host being known or typed for another."""
     own = form(address)
     if not own:
         return False
@@ -263,6 +266,9 @@ def given(address: str, kept: set[str], words: list[str]) -> bool:
     if internal(address):
         return names_host(address, words)
     near = hosts() | {host_of(a) for a in said}
+    if site_host(host_of(own)) not in hosts() and (private or not all(
+            crossing.own_words(value, words) for _, value in parse_qsl(_place(address).query, keep_blank_values=True) if value)):
+        return False
     return site_host(host_of(own)) in near and all(
         digest(form(a)) in kept or form(a) in said or site_host(host_of(form(a))) in near for a in carried(address))
 
@@ -310,20 +316,56 @@ class Given:
     def __init__(self, desktop: Path) -> None:
         self.path = Path(desktop) / FILE
         self.lock = threading.Lock()
-        try:
-            self.chats: dict = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.chats = {}
+        self.chats: dict = {}
         self.private: dict = {}
+        # Whether `chats` holds what the file did (`_join`).
+        self.joined = False
+        self._join()
+
+    def _join(self) -> bool:
+        """What the file held taken in, at the first use it can be read at; False while another program holds it, when
+        nothing is written over it and every conversation counts as steered."""
+        if self.joined:
+            return True
+        try:
+            held = json_to_change(self.path)
+        except PermissionError:
+            return False
+        self.joined, since, self.chats = True, self.chats, held
+        for conversation, row in since.items():
+            into = self._row(conversation)
+            self._add(into, row["given"], set(row.get("own", [])))
+            into.update({key: True for key in ("outside", "read") if row.get(key)})
+        if since:
+            self._save()
+        return True
+
+    @staticmethod
+    def _add(row: dict, new: list[str], listed: set[str]) -> bool:
+        """`new` kept in `row` as given last, `listed` those a page of their own site listed; whether it changed."""
+        before, was = row["given"], row.get("own", [])
+        own = [a for a in was if a not in new or a in listed] + [a for a in new if a in listed and a not in before]
+        kept = [a for a in before if a not in new]
+        if kept + new == before and own == was:
+            return False
+        row.update(at=time.time(), given=(kept + new)[-MOST:], **({"own": own[-MOST:]} if own or was else {}))
+        return True
 
     def _row(self, conversation: str) -> dict:
         rows = self.private if private_chat(conversation) else self.chats
         return rows.setdefault(conversation, {"at": time.time(), "outside": False, "given": []})
 
+    def _of(self, conversation: str) -> dict:
+        return self.private.get(conversation) or self.chats.get(conversation) or {}
+
+    def _unknown(self, conversation: str) -> bool:
+        return not self._join() and not private_chat(conversation)
+
     def _save(self) -> None:
+        if not self._join():
+            return
         for gone in sorted(self.chats, key=lambda c: self.chats[c]["at"])[:max(0, len(self.chats) - MOST_CHATS)]:
             del self.chats[gone]
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         storage.atomic_write_text(self.path, json.dumps(self.chats))
 
     def took(self, conversation: str, addresses: list[str], pages=()) -> None:
@@ -332,19 +374,15 @@ class Given:
         sites = {site_of(form(page)) for page in pages} - {""}
         listed = {digest(form(a)) for a in addresses if site_of(form(a)) in sites}
         with self.lock:
-            row = self._row(conversation)
-            before, was = row["given"], row.get("own", [])
-            own = [a for a in was if a not in new or a in listed] + [a for a in new if a in listed and a not in before]
-            kept = [a for a in before if a not in new]
-            if kept + new == before and own == was:
-                return
-            row.update(at=time.time(), given=(kept + new)[-MOST:], **({"own": own[-MOST:]} if own or was else {}))
-            self._save()
+            self._join()
+            if self._add(self._row(conversation), new, listed):
+                self._save()
 
     def mark(self, conversation: str, outside: bool = True) -> None:
         """`conversation` read outside material, or took in what the person did not type; `outside` false: it read
         material of this computer alone."""
         with self.lock:
+            self._join()
             row = self._row(conversation)
             if not row.get("outside" if outside else "read"):
                 row.update(at=time.time(), **{"outside" if outside else "read": True})
@@ -352,17 +390,22 @@ class Given:
 
     def steered(self, conversation: str) -> bool:
         with self.lock:
-            return bool((self.private.get(conversation) or self.chats.get(conversation) or {}).get("outside"))
+            return self._unknown(conversation) or bool(self._of(conversation).get("outside"))
 
     def read_any(self, conversation: str) -> bool:
         """An earlier turn of `conversation` read material of any kind."""
         with self.lock:
-            row = self.private.get(conversation) or self.chats.get(conversation) or {}
-            return bool(row.get("outside") or row.get("read"))
+            row = self._of(conversation)
+            return self._unknown(conversation) or bool(row.get("outside") or row.get("read"))
+
+    def after_any(self, conversation: str, read: dict) -> bool:
+        """Material of any kind was read in `conversation`: by the turn under way (`read`, crossing.turn_read) or an earlier one."""
+        return any(read.values()) or self.read_any(conversation)
 
     def hashes(self, conversation: str, key: str = "given") -> set[str]:
         with self.lock:
-            return set((self.private.get(conversation) or self.chats.get(conversation) or {}).get(key) or ())
+            self._join()
+            return set(self._of(conversation).get(key) or ())
 
     def has(self, conversation: str, address: str) -> bool:
         return digest(form(address)) in self.hashes(conversation)
@@ -372,9 +415,12 @@ class Given:
         return digest(form(address)) in self.hashes(conversation, "own")
 
     def forget(self, conversation: str) -> None:
-        """A chat deleted or started anew: what it was given goes with it."""
+        """A chat deleted or started anew: what it was given goes with it. PermissionError while another program holds
+        the file and what it held is not known."""
         with self.lock:
             self.private.pop(conversation, None)
+            if self._unknown(conversation):
+                raise PermissionError(errno.EACCES, "in use", str(self.path))
             if self.chats.pop(conversation, None) is not None:
                 self._save()
 
@@ -384,19 +430,21 @@ _KEPT: dict[str, Given] = {}
 
 def kept(desktop: Path) -> Given:
     """The one Given of the app whose desktop folder is `desktop`."""
-    return _KEPT.setdefault(str(Path(desktop).resolve()), Given(desktop))
+    key = str(Path(desktop).resolve())
+    return _KEPT.get(key) or _KEPT.setdefault(key, Given(desktop))
 
 
 # ------------------------------------------------------------ the page's side
 
 def chat_record(workspace, conversation: str) -> tuple[set[str], list[str]]:
-    """What the chat `conversation` itself holds: the hashes of the finds it shows, and the person's own messages as
-    they typed them."""
+    """What the chat `conversation` itself holds: the hashes of the finds it shows and of the addresses in what the
+    person pasted, and their own messages as they typed them."""
     room = workspace.room_of(conversation)
     history = room.history if room is not None else []
     cards = [m["card"]["url"] for m in history if (m.get("card") or {}).get("url")]
-    return (set(digests(url for url in cards if not internal(url))),
-            [str(m.get("text") or "") for m in history if m.get("role") == "user"])
+    mine = [m for m in history if m.get("role") == "user"]
+    pasted = [url for m in mine for words, handed in crossing.stretches(m) if handed for url in found(words)]
+    return (set(digests(url for url in [*cards, *pasted] if not internal(url))), [crossing.by_hand(m) for m in mine])
 
 
 def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
@@ -415,7 +463,7 @@ def shown(workspace, chat: str, address: str = "", host: str = "") -> bool:
     store = kept(workspace.desktop)
     read = crossing.turn_read(workspace) if guards.doing(workspace).get("conversation") == room.conversation else {}
     if not (store.steered(room.conversation) or steered(read) or (
-            guards.now() == guards.LEAN and (any(read.values()) or store.read_any(room.conversation)))):
+            guards.now() == guards.LEAN and store.after_any(room.conversation, read))):
         return True
     cards, words = chat_record(workspace, room.conversation)
     known = store.hashes(room.conversation) | cards
@@ -457,6 +505,25 @@ async def composed(workspace, url: str, run: bool, followed=()) -> dict:
     return {"passed": False, "line": not_opened(url, run, followed)}
 
 
+async def composed_in(workspace, store: Given, conversation: str, read: dict, words: str, before: str) -> str:
+    """The first address the model wrote itself in `words`, a scheduled task's, which its runs take for the person's own: one
+    carrying a credential they did not type, or once the chat read anything one that is neither given nor passed by the
+    reviewer (`composed`); "" for none. Those `before` holds, the task as it stood, are theirs already."""
+    stood, after = {form(a) for a in found(before)}, store.after_any(conversation, read)
+    # A site's bare name carries nothing, and a file's may read as one (notes.md, backup.zip).
+    wrote = [as_opened(a) if SCHEMED.match(a) else f"https://{a}" for a in found(words) if SCHEMED.match(a) or form(a) != site_of(form(a))]
+    asked = [a for a in dict.fromkeys(wrote) if form(a) not in stood and (after or credentials(a) != [])]
+    if not asked:
+        return ""
+    cards, mine = chat_record(workspace, conversation)
+    listed, private = store.hashes(conversation) | cards, crossing.holds_private(read)
+    for url in asked:
+        if (credentials(url) != [] and not typed(url, mine)) or (after and not given(url, listed, mine, private) and not (
+                await composed(workspace, url, False)).get("passed")):
+            return url
+    return ""
+
+
 # ----------------------------------------------------------- the agent's side
 
 def _followed(url: str, lookups, words: list[str], read: dict) -> list[str]:
@@ -481,7 +548,7 @@ async def opens(agent, url: str, lookups) -> str:
     given by nothing but its own site's pages counts as given FOLLOWS times a site, unless the app knows or they typed
     its host."""
     from mibo.feed import today  # noqa: PLC0415 up
-    from mibo.web.browsed import _ask  # noqa: PLC0415 up
+    from mibo.web.apppage import _ask  # noqa: PLC0415 up
     store = lookups.given
     url = as_opened(url)
     if store is None or urlsplit(url).scheme not in ("http", "https") or not form(url):
@@ -505,8 +572,7 @@ async def opens(agent, url: str, lookups) -> str:
     # The full set keeps the conversation-long mark (web/older.py); in the lean set any material of the turn steers,
     # their own files and an earlier turn's reading among it, and a page their link brought (design 3.3 #2).
     if not (steered(read) or guards.older("web").sticky(store, lookups.conversation, read)
-            or (guards.now() == guards.LEAN and (any(read.values()) or bool(turn and turn.linked)
-                                                 or store.read_any(lookups.conversation)))):
+            or (guards.now() == guards.LEAN and (bool(turn and turn.linked) or store.after_any(lookups.conversation, read)))):
         store.took(lookups.conversation, [url])
         return ""
     followed: list[str] = []

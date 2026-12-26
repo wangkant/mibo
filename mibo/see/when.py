@@ -1,16 +1,16 @@
-"""Whether to look by picture at all, the person's switch for it, and the one notice of where pictures go.
+"""Whether to look by picture at all, and the person's switch for it.
 
 A window goes to sight only when its structure gives almost nothing; then profile.reach decides: point, look and
-tell, or hand back. The person is told where pictures go once, and again only when the service's host changes;
-pictures go with no question unless they turned the switch off."""
+tell, or hand back. Where pictures go stands on the page a service is connected on (static/welcome/setup/modelpick.js);
+they go with no question unless the person turned the switch off."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from mibo.see import words
-from mibo.store.config_env import KEY_ONLY_BASE_URL
+from mibo.store.appfiles import json_to_change
+from mibo.store.storage import atomic_write_text, read_text_known
 
 FEW = 3
 DRAWN = 0.5
@@ -20,7 +20,7 @@ SWITCH_FILE = "see.json"
 def _read(folder: Path) -> dict | None:
     """see.json's object; {} when there is none, None when it cannot be read."""
     try:
-        data = json.loads((Path(folder) / SWITCH_FILE).read_text(encoding="utf-8"))
+        data = json.loads(read_text_known(Path(folder) / SWITCH_FILE))
     except FileNotFoundError:
         return {}
     except (OSError, ValueError):
@@ -28,10 +28,9 @@ def _read(folder: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _write(folder: Path, data: dict) -> None:
+def _change(folder: Path, **changes) -> None:
     path = Path(folder) / SWITCH_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data), encoding="utf-8")
+    atomic_write_text(path, json.dumps({**json_to_change(path), **changes}))
 
 
 class Switch:
@@ -47,28 +46,11 @@ class Switch:
         return data is not None and not data.get("off") and data.get("always") != ""
 
     def set(self, on: bool) -> None:
-        kept = {key: value for key, value in (_read(self.folder) or {}).items() if key != "always"}
-        _write(self.folder, {**kept, "off": not on})
+        _change(self.folder, off=not on, always=None)
 
     @staticmethod
     def sentence(lang: str, who: str, service: str) -> str:
         return words.say(words.SWITCH, lang, who=who, service=service)
-
-
-def host_of(values: dict) -> str:
-    """The host of the model service the home's settings name."""
-    return urlsplit(values.get("LLM_BASE_URL") or KEY_ONLY_BASE_URL).hostname or ""
-
-
-def told(folder: Path) -> str:
-    """The model service's host the person was last told about; "" before the first."""
-    return str((_read(folder) or {}).get("told") or "")
-
-
-def tell(folder: Path, host: str) -> None:
-    """The person was told that page text, pictures and file text go to `host`."""
-    if host and host != told(folder):
-        _write(folder, {**(_read(folder) or {}), "told": host})
 
 
 def decide(*, named: int, drawn: float, eyes: str) -> tuple[str, str]:

@@ -11,10 +11,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from mibo.consoles import POWERSHELL
+from mibo.shell import grants
+
 WINDOWS = os.name == "nt"
 LINK = "Mibo.lnk"
 # Where each kind of link lives; Startup is the one that runs at sign-in.
 SPECIAL = {"desktop": "Desktop", "programs": "Programs", "startup": "Startup"}
+PLACES = {"desktop": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}", "programs": "{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}",
+          "startup": "{B97D20BB-F46A-4C97-BA10-5E3608430854}"}
 ICON = ("desktop", "programs")
 LOGIN = ("startup",)
 # "desktop;programs;startup" in place of the real folders, for tests and trial runs.
@@ -123,7 +128,7 @@ def _powershell(source: str) -> tuple[str, str]:
     encoded = base64.b64encode(source.encode("utf-16-le")).decode("ascii")
     try:
         done = subprocess.run(
-            ["powershell", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            [POWERSHELL, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
              "-EncodedCommand", encoded],
             capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -142,9 +147,17 @@ def run(source: str) -> str:
     return _powershell(source)[1]
 
 
+def linked() -> bool:
+    """Whether there is a link of any kind, read without PowerShell, which takes a second to start."""
+    folders = _override() or {kind: grants.known_folder(guid) for kind, guid in PLACES.items()}
+    return any(os.path.exists(os.path.join(folder, LINK)) for folder in folders.values())
+
+
 def status(home: Path) -> dict[str, str]:
     """Each link kind: "on" (opens this install on `home`), "other" (opens
     something else) or "off". RuntimeError when Windows cannot be asked."""
+    if not linked():
+        return dict.fromkeys(SPECIAL, "off")
     pairs = ", ".join(f"@({_quoted(kind)}, {_where((kind,))}[0])" for kind in SPECIAL)
     source = "\n".join([
         "$ErrorActionPreference = 'Stop'",

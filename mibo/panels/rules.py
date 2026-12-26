@@ -14,10 +14,10 @@ from urllib.parse import urlsplit
 from fastapi import Request
 
 from mibo import guards
-from mibo.panels.page import error_response, own_page
+from mibo.panels.page import error_response, own_page, seen
 from mibo.safety import acting
 from mibo.safety.rules import DECISIONS, Rules, fold
-from mibo.shell.grants import Grants, norm, own_folders
+from mibo.shell.grants import Grants, norm, own_folders, spelled
 from mibo.web.gate import site_of
 
 # The longest key the page sends: a path, a site or a word.
@@ -45,6 +45,14 @@ def _site(text: str) -> str:
     return site_of(url) if host else ""
 
 
+def _without_tier(row: dict) -> dict:
+    """A browser's row says nothing of its tier, which holds for its window alone (use_program): its pages are worked."""
+    if os.name != "nt" or row["kind"] != "program" or not row.get("tier"):
+        return row
+    from mibo.desk.grants import ceiling  # noqa: PLC0415 platform
+    return {k: v for k, v in row.items() if k != "tier"} if ceiling(row) == "view" else row
+
+
 class Page:
     """The table as the page shows it and changes it, over the shell's grants (folders, programs run as commands)."""
 
@@ -61,7 +69,7 @@ class Page:
         rows = self.table.rows()
         named = {fold(row["key"]) for row in rows if row["kind"] == "folder"}
         own = self.own()
-        shown = [{**row, "own": fold(row["key"]) in own} if row["kind"] == "folder" else row for row in rows]
+        shown = [{**row, "own": fold(row["key"]) in own} if row["kind"] == "folder" else _without_tier(row) for row in rows]
         defaults = [{"id": None, "kind": "folder", "key": place, "decision": "allow", "access": "change", "own": True,
                      "by": "default"} for place in own_folders() if fold(place) not in named]
         order = {kind: i for i, kind in enumerate(("folder", "program", "site", "connector", "said"))}
@@ -71,10 +79,12 @@ class Page:
         """Whether the folder `key` may be viewed or changed with fewer questions once its row is `row` (None: no
         row) than now, by what the gate says of it with every row above and the person's own folders counted."""
         now = self.table.rows("folder")
-        then = [r for r in now if norm(r["key"]) != norm(key)] + ([row] if row else [])
+        then = [r for r in now if spelled(r["key"]) != spelled(key)] + ([row] if row else [])
         before, after = self.grants._folders(now), self.grants._folders(then)
-        return any(_rank(self.grants.decision(norm(key), write, after)) > _rank(
-            self.grants.decision(norm(key), write, before)) for write in (False, True))
+        # As the rows have it already: a rule on a drive that is gone can be taken back.
+        place = next((r["place"] for r in before + after if spelled(r["key"]) == spelled(key)), "") or norm(key)
+        return any(_rank(self.grants.decision(place, write, after)) > _rank(
+            self.grants.decision(place, write, before)) for write in (False, True))
 
     def _put(self, row: dict, mine: bool, before: str) -> str:
         """Keeps `row` in place of a row that said `before`; the error, or ""."""
@@ -187,7 +197,7 @@ def mount(app, workspace, body) -> None:
 
     @app.get("/api/rules")
     async def rules_view():
-        return {"rows": await asyncio.to_thread(table().rows)}
+        return {"rows": await seen(lambda: table().rows())}
 
     @app.post("/api/rules")
     async def rules_change(request: Request):
@@ -195,14 +205,14 @@ def mount(app, workspace, body) -> None:
         payload = await body(request)
         mine = own_page(request)
         if isinstance(payload.get("add"), dict):
-            error = await asyncio.to_thread(table().add, payload["add"], mine)
+            error = await seen(lambda: table().add(payload["add"], mine))
         elif isinstance(payload.get("change"), dict):
-            error = await asyncio.to_thread(table().change, payload["change"], mine)
+            error = await seen(lambda: table().change(payload["change"], mine))
         elif type(payload.get("remove")) is int:
-            error = await asyncio.to_thread(table().remove, payload["remove"], mine)
+            error = await seen(lambda: table().remove(payload["remove"], mine))
         else:
             error = "rules_invalid"
         if error:
             status = 403 if error == "local_only" else 404 if error == "rules_gone" else 400
             return error_response(error, status)
-        return {"rows": await asyncio.to_thread(table().rows)}
+        return {"rows": await seen(lambda: table().rows())}

@@ -17,14 +17,15 @@ UNANSWERED_MAX = 3
 
 
 def clean_entry(entry: dict) -> dict:
-    """One chat's entry: its turns (held within the history's share by the chat's compaction, dm.py) and its
-    newest unanswered messages."""
+    """One chat's entry: its turns (held within the history's share by the chat's compaction, dm.py), its newest
+    unanswered messages, and the agent's assignments among those."""
     rows = entry.get("dm")
-    unanswered = entry.get("unanswered")
+    unanswered, assigned = entry.get("unanswered"), entry.get("assigned")
     return {"seq": _num(entry.get("seq"), int), "last_at": _num(entry.get("last_at")),
             "dm": [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else [],
             "unanswered": [str(r) for r in unanswered if isinstance(r, str)][-UNANSWERED_MAX:]
-            if isinstance(unanswered, list) else []}
+            if isinstance(unanswered, list) else [],
+            "assigned": [r for r in assigned if isinstance(r, str)] if isinstance(assigned, list) else []}
 
 
 def _parse(data) -> dict:

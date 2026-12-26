@@ -7,24 +7,23 @@ from __future__ import annotations
 import json
 import re
 from collections import deque
-from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from mibo.feed import life, profile, subjects
+from mibo.feed import life, profile, stories, subjects
 from mibo.feed import taste as model
 from mibo.feed.sources import weights
 from mibo.store import db, situation
 from mibo.store.library import DISMISSED, KEPT, Item, Library
-from mibo.store.storage import atomic_write_text
-from mibo.web import browsed, platforms, signin, sites
+from mibo.web import gate, platforms
 
 # "hide_source" is "less like this source": the thing is skipped and its source read and ranked far less.
-# "play" carries the seconds the app's own player ran, sent when it stops or the card closes; "read" the
-# seconds a find stayed in front in the app's own browser. "end" is how the pet's card went (ENDS), with
+# "play" carries the seconds the app's own player ran, sent when it stops or the card closes. "end" is how the pet's card went (ENDS), with
 # the seconds it was out.
 # "talk": the person answered the thing in the chat (app/welcome.py keeps it; the page does not send it).
-ACTIONS = ("seen", "open", "like", "unlike", "skip", "hide_source", "play", "read", "end", "talk")
+ACTIONS = ("seen", "open", "like", "unlike", "skip", "hide_source", "play", "end", "talk")
+# Kept from versions before 0.6.0, which had a browser in the app: "read", the seconds a find stayed in front there, and
+# "walled", a find that opened to a sign-in or a check there.
 # Opened, liked, closed by the person (within QUICK_S it is "quick"), gone by itself, or put away with the
 # pet (a game came to the front). One gone by itself while the person was away is kept as "away".
 # "next": passed over for another at once (the card's "Another"). "known": the person had seen it already,
@@ -34,8 +33,6 @@ ENDS = ("open", "like", "close", "timeout", "hushed", "next", "known")
 # feature leans to less, profile "leans"). "Less from this source" is the action "hide_source".
 SAID_ABOUT = ("thing", "topic")
 QUICK_S = 3
-# Where the person's agreement to `read_chosen` is kept: the desktop folder, beside the app's other notices.
-AGREED_FILE = "ownfeeds.json"
 # Shops and booking sites by their name: their pages are for buying and booking, not for reading.
 ERRAND_SITES = frozenset({"taobao", "tmall", "jd", "pinduoduo", "yangkeduo", "suning", "amazon", "ebay", "aliexpress",
                           "etsy", "temu", "shein", "walmart", "bestbuy", "rakuten", "mercari", "coupang", "ozon",
@@ -49,7 +46,7 @@ EVENTS_MAX = 8000
 # Points a site or kind earns for each thing of it liked, opened or skipped, and their bound.
 LIKE, OPEN, SKIP = 2, 1, -2
 TASTE_MAX = 6
-# Worth this much when just found, half of it a day later, a quarter two days later.
+# Worth this much when just published, half of it a day later, a quarter two days later.
 FRESH = 4.0
 # The character itself thought this one fits its person.
 FITS = 2.0
@@ -175,13 +172,11 @@ def source_points(row: dict | None) -> float:
     return SOURCE * weights.learned(row) - SOURCE_HIDDEN * (row["hides"] if row else 0)
 
 
-def score(shaped: dict, found_at: int, fits: bool, taste: dict, now: float, topical: float = 0.0,
-          source: float = 0.0) -> float:
-    """Its site's points, half its kind's, freshness, FITS when the character said it fits,
+def score(shaped: dict, age: float, fits: bool, taste: dict, topical: float = 0.0, source: float = 0.0) -> float:
+    """Its site's points, half its kind's, freshness by its `age` in seconds, FITS when the character said it fits,
     `topical` when it is on a topic the person named, and its source's points."""
-    days = max(0.0, now - found_at) / 86400
     return (taste.get("site:" + shaped["site"], 0) + taste.get("kind:" + shaped["kind"], 0) / 2
-            + FRESH * 0.5 ** days + (FITS if fits else 0) + topical + source)
+            + FRESH * 0.5 ** (age / 86400) + (FITS if fits else 0) + topical + source)
 
 
 def spread(rows: list, origin) -> list:
@@ -225,11 +220,6 @@ def clean_platforms(raw) -> list[str]:
     if not isinstance(raw, list) or not all(isinstance(key, str) and platforms.known(key) for key in raw):
         raise ValueError("feed_platforms")
     return list(dict.fromkeys(raw))
-
-
-def _signed_in(saved: dict, key: str) -> bool:
-    entry = saved.get(key) or {}
-    return entry.get("state") == "in" and not entry.get("gone")
 
 
 def _word(word: str) -> str:
@@ -292,7 +282,7 @@ def shape(item: Item, marks: dict) -> dict | None:
     return {"id": item.id, "kind": kind, "title": card["title"], "words": " ".join(item.why.split()),
             "text": card["excerpt"], "site": card["site"], "url": card["url"], "player": player,
             "picture": card["picture"], "source": item.source,
-            "at": datetime.fromtimestamp(item.seen_at).astimezone().isoformat(timespec="seconds"),
+            "published": item.dated(),
             "seen": bool(marks.get(item.id, {}).get("seen")), "liked": item.state == KEPT,
             # Set by `ranked`: the feature the ranking's reason rests on, and the slot that served it.
             "reason_term": "", "slot": ""}
@@ -304,13 +294,14 @@ def errand(url: str) -> bool:
     parts = urlsplit(url)
     query = [key for key, _ in parse_qsl(parts.query) if not key.lower().startswith(TRACKING)]
     return ((parts.path.strip("/").lower() in ("", "index.html", "index.htm", "index.php") and not query)
-            or browsed.secret(url) or situation.site_of(url).split(".")[0] in ERRAND_SITES)
+            or gate.secret(url) or situation.site_of(url).split(".")[0] in ERRAND_SITES)
 
 
 def ranked(library: Library, events: list, at: float, topics: list[str] = (), *, seed: int | None = None,
            picks: bool = True, since: float = 0) -> list[tuple[dict, Item]]:
     """Everything showable found by `at`, unseen first, then by the model's draw seeded by `seed` (or the point sum),
-    unwanted topics and hidden sources last. Reactions after `at` move nothing, so a cursor's pages hold still."""
+    unwanted topics and hidden sources last; of an unseen story several sources tell, the first alone, and none once they
+    were shown one (stories). Reactions after `at` move nothing, so a cursor's pages hold still."""
     runtime = library.root.parent
     then, _ = _marks(events, at)
     now, _ = _marks(events)
@@ -329,21 +320,11 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
         acted = sum(1 for mark in then.values() if mark["open"] or mark["like"] or mark["skip"])
         topical = TOPIC * 0.5 ** (acted / TOPIC_HALF)
     reachable: dict[str, bool] = {}
-    # A site and kind whose find opened to a sign-in or a check: held back while the person is signed out there.
-    walls = {(mark["site"], mark["kind"]) for mark in now.values() if mark["walled"]}
-    signed: dict[str, bool] = {}
 
     def up(host: str) -> bool:
         if host not in reachable:
             reachable[host] = situation.gate(runtime, host=host)
         return reachable[host]
-
-    def held(shaped: dict) -> bool:
-        if (shaped["site"], shaped["kind"]) not in walls:
-            return False
-        if shaped["site"] not in signed:
-            signed[shaped["site"]] = signin.signed_in(runtime / "desktop", shaped["url"])
-        return not signed[shaped["site"]]
 
     rows = []
     for item in items:
@@ -351,7 +332,7 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
                 or now.get(item.id, {}).get("walled"):
             continue
         shaped = shape(item, now)
-        if shaped is None or errand(shaped["url"]) or held(shaped):
+        if shaped is None or errand(shaped["url"]):
             continue
         # A thing whose page or player cannot be reached is held back, not shown and not counted against.
         if all(up(host) for host in model.hosts(item, shaped)):
@@ -359,7 +340,7 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
             if ranker:
                 points = ranker.score(item, shaped)
             else:
-                points = score(shaped, item.seen_at, item.fits, taste, at,
+                points = score(shaped, item.age(at), item.fits, taste,
                                topical if topics_on(list(topics), item, said) else 0,
                                source_points(learned.get(item.source)))
             rows.append((seen, -points, -item.seen_at, item.id, shaped, item))
@@ -377,6 +358,13 @@ def ranked(library: Library, events: list, at: float, topics: list[str] = (), *,
         shown, chosen = ranker.picks(shown, model.pick_share(events))
     rows = (shown + [row for row in rows if row[5].source not in hidden and row[3] in away]
             + [row for row in rows if row[5].source in hidden])
+    told = stories.Told()
+    for item in items:
+        mark = then.get(item.id, {})
+        # One that opened to a sign-in or a check told them nothing.
+        if item.state == DISMISSED or item.told or (mark.get("seen") and not mark["walled"]):
+            told.add(item.title, item.source or item.site, item.author)
+    rows = [row for row in rows if row[0] or told.first(row[5].title, row[5].source or row[5].site, row[5].author)]
     if ranker:
         for rank, row in enumerate(rows):
             ranker.finish(row[4], rank, row[3] in chosen)
@@ -392,7 +380,7 @@ def remember(runtime: Path, item: Item, action: str, now: float | None = None, *
              rank: int | None = None, play_s: float = 0.0, slot: str = "", end: str = "",
              shown_s: float = 0.0, said: dict | None = None, line: str = "") -> bool:
     """Keep one reaction with the thing's snapshot, surface, rank and slot; returns whether it was kept. A repeat is not
-    kept, a "play"/"read" (`play_s` seconds) only when longer than before; any reaction but a showing asks for a refit."""
+    kept, a "play" (`play_s` seconds) only when longer than before; any reaction but a showing asks for a refit."""
     store = db.at(runtime)
     shaped = shape(item, {})
     at = round(life.clock() if now is None else now, 3)
@@ -403,8 +391,8 @@ def remember(runtime: Path, item: Item, action: str, now: float | None = None, *
         model.shown(runtime, item, surface, rank, at, model._host(item.url), slot)
     extra = {"f": model.Reader(runtime, now=at).snapshot(item, shaped, at) if shaped else None, "r": rank,
              "s": surface, "p": slot}
-    if action in ("play", "read"):
-        extra[action + "_s"] = round(play_s, 1)
+    if action == "play":
+        extra["play_s"] = round(play_s, 1)
     if action == "end":
         extra.update(end=end, shown_s=round(shown_s, 1))
     if said:
@@ -418,20 +406,19 @@ def remember(runtime: Path, item: Item, action: str, now: float | None = None, *
                 "talk": any(e[2] == "talk" for e in mine), "like": mark and mark["like"],
                 "unlike": not (mark and mark["like"]), "skip": mark and mark["skip"],
                 "hide_source": mark and mark["hide"], "play": play_s <= (mark["play"] if mark else 0),
-                "read": play_s <= (mark["play"] if mark else 0), "end": mark and mark["end"]}[action]
+                "end": mark and mark["end"]}[action]
         # A find that opened to a wall says nothing more of the person's taste.
         if done or (mark and mark["walled"]):
             return False
         if action == "seen":
             from mibo.feed import foryou, recommend  # noqa: PLC0415 cycle
             extra["why"] = recommend.facts(item, extra["f"], slot, surface, there.get("t", ""), line,
-                                           model.history(events(runtime)),
+                                           model.history(events(runtime)), at,
                                            foryou.fact_of(runtime, item.id) if surface == "kept" else None)
         _add(conn, [at, item.id, action, shaped["site"] if shaped else item.site, shaped["kind"] if shaped else "text",
                     extra])
-        # Time in the app's player or browser, how a card ended and a talk only tell the model; the source
-        # learns nothing from them.
-        if item.source and action not in ("play", "read", "end", "talk"):
+        # Time in the app's player, how a card ended and a talk only tell the model; the source learns nothing from them.
+        if item.source and action not in ("play", "end", "talk"):
             if action == "hide_source":
                 weights.hidden(runtime, item.source)
             # Hiding a source skips the thing too, unless it was skipped already.
@@ -473,45 +460,6 @@ def take_back(runtime: Path, item: Item) -> None:
     model.fit(runtime)
 
 
-def walled(runtime: Path, item: Item) -> bool:
-    """A find opened in the app's browser came to a sign-in or a check: its open, its time there and the card's
-    ending by the open go, with the open's points for its source, so it counts as neither interest nor dislike;
-    it is not shown again, and its site's finds of its kind wait while the person is signed out there (`ranked`).
-    Whether it was new."""
-    with db.at(runtime).write() as conn:
-        mine = _numbered(conn, "WHERE id = ?", (item.id,))
-        mark = _marks(mine)[0].get(item.id)
-        if mark is None or mark["walled"]:
-            return False
-        gone = [e for e in mine if e[2] in ("open", "read") or (e[2] == "end" and e[5].get("end") == "open")]
-        _drop(conn, gone)
-        _add(conn, [round(life.clock(), 3), item.id, "walled", mark["site"], mark["kind"], {}])
-    if item.source and any(e[2] == "open" for e in gone):
-        def edit(state: dict) -> None:
-            row = state[item.source]
-            row["points"] = round(row["points"] - weights.POINTS["open"], 2)
-
-        weights.change(runtime, edit)
-    model.fit(runtime)
-    return True
-
-
-def forget_items(runtime: Path, ids: set[str]) -> None:
-    """Things taken out of the library (a page deleted from the browser's history): their events and showings go,
-    with no byte of them left, and the model is fitted again without them."""
-    store = db.at(runtime)
-    ids, gone = list(ids), 0
-    with store.write() as conn:
-        for n in range(0, len(ids), 500):
-            part = ids[n:n + 500]
-            marks = ",".join("?" * len(part))
-            gone += conn.execute(f"DELETE FROM feed_events WHERE id IN ({marks})", part).rowcount
-            gone += conn.execute(f"DELETE FROM shown WHERE id IN ({marks})", part).rowcount
-    if gone:
-        store.scrubbed()
-        model.fit(runtime)
-
-
 def keep_topics(runtime: Path, topics: list[str]) -> None:
     with db.at(runtime).write() as conn:
         conn.execute("DELETE FROM feed_topics")
@@ -519,69 +467,10 @@ def keep_topics(runtime: Path, topics: list[str]) -> None:
 
 
 def keep_platforms(runtime: Path, keys: list[str]) -> None:
-    """The person's chosen platforms (clean_platforms' keys), each row keeping whether its choice turned its feed on
-    (`fed`). A platform no longer chosen has such a feed turned off; then the chosen are read (`read_chosen`)."""
+    """The person's chosen platforms (clean_platforms' keys)."""
     with db.at(runtime).write() as conn:
-        fed = {key for key, in conn.execute("SELECT key FROM feed_platforms WHERE fed")}
         conn.execute("DELETE FROM feed_platforms")
-        conn.executemany("INSERT INTO feed_platforms (key, fed) VALUES (?, ?)", [(key, key in fed) for key in keys])
-    for key in fed - set(keys):
-        sites._change(runtime, key, _unfed)
-    read_chosen(runtime)
-
-
-def _unfed(card: dict) -> None:
-    # Off, and nobody's choice again, so a later choice may turn it on; one a wall stopped stays as it is.
-    feed = card.get("feed") or {}
-    if feed.get("on"):
-        feed.pop("on")
-
-
-def agreed(runtime: Path) -> bool:
-    """Whether the person agreed that a chosen platform read only signed in is read from their own feed there."""
-    try:
-        saved = json.loads((Path(runtime) / "desktop" / AGREED_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(saved, dict) and saved.get("agreed") is True
-
-
-def agree(runtime: Path) -> None:
-    """Their yes to reading the feeds of the platforms they chose; an earlier first run asked it."""
-    path = Path(runtime) / "desktop" / AGREED_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, json.dumps({"agreed": True}))
-
-
-def switch_feed(runtime, key: str, on: bool, home: str, chosen: bool = False) -> None:
-    """A site's feed read in the background, on or off: the person's switch in Settings or their word to the
-    character, or with `chosen` turned on for a platform they chose (feed.read_chosen). Read at the address it has,
-    else where the site's hint says its feed reads as a list, else `home`. The platform's row keeps whether its
-    choice turned it on (feed_platforms.fed), so the person's own switch takes it over."""
-    def switch(card: dict) -> None:
-        feed = card.setdefault("feed", {})
-        feed.update(on=on, url=feed.get("url") or signin.hint(key).get("feed") or home)
-        feed.pop("stopped", None)
-    sites._change(runtime, key, switch)
-    with db.at(runtime).write() as conn:
-        conn.execute("UPDATE feed_platforms SET fed = ? WHERE key = ?", (chosen, key))
-
-
-def read_chosen(runtime: Path, site: str = "") -> None:
-    """With their agreement, each chosen platform read only signed in (platforms.SIGNIN) that they are signed in to
-    has its own feed read in the background, by the switch Settings uses (switch_feed: its pace, day's cap
-    and walls), unless that feed is a choice already: turned on or off by the person, or stopped by a wall. `site`:
-    that platform alone (a sign-in just seen)."""
-    if not agreed(runtime):
-        return
-    saved, cards = signin.load(Path(runtime) / "desktop"), sites.load(runtime)
-    for key in load_platforms(runtime):
-        card = cards.get(key) if isinstance(cards.get(key), dict) else {}
-        feed = card.get("feed") if isinstance(card.get("feed"), dict) else {}
-        if ((site and key != site) or platforms.PLATFORMS[key].reach != platforms.SIGNIN
-                or not _signed_in(saved, key) or "on" in feed or feed.get("stopped")):
-            continue
-        switch_feed(runtime, key, True, saved[key].get("home") or f"https://{key}/", chosen=True)
+        conn.executemany("INSERT INTO feed_platforms (key) VALUES (?)", [(key,) for key in keys])
 
 
 def forget_said(runtime: Path, match: re.Pattern) -> int:

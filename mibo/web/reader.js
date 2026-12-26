@@ -714,29 +714,11 @@
     wall.suspect = true; wall.words = bodyText;
   }
 
-  // ---------- where the site lets a visitor go ----------
-  const sameSite = (u) => { try { const a = new URL(u).hostname.split('.').slice(-2).join('.'); return a === location.hostname.split('.').slice(-2).join('.'); } catch (e) { return false; } };
-  const discovery = {nav: []};
-  // Its own links inside navigation landmarks (WAI-ARIA 1.2 landmark and menu roles,
-  // https://www.w3.org/TR/wai-aria-1.2/#landmark_roles) and icon links named only by aria-label or title, in page
-  // order. Which leads where is for their reader to tell (inbox.py's summing up).
-  const NAV = 'nav,[role=navigation],[role=menubar],[role=tablist],[role=banner]';
-  // A header is the page's banner only outside sectioning content (HTML-AAM, https://www.w3.org/TR/html-aam-1.0/#el-header).
-  const SECTIONED = 'article,aside,main,section,[role=article],[role=complementary],[role=main],[role=region]';
-  const banner = (a) => { const h = a.closest('header'); return !!h && !(h.parentElement && h.parentElement.closest(SECTIONED)); };
-  for (const a of document.querySelectorAll('a[href]')) {
-    if (discovery.nav.length >= 40) break;
-    const h = realHref(a);
-    if (!h || !sameSite(h) || discovery.nav.some(l => l.href === h)) continue;
-    const shown = clean(a.innerText), named = clean(a.getAttribute('aria-label') || a.getAttribute('title'));
-    if (a.closest(NAV) || banner(a) || (!shown && named)) discovery.nav.push({href: h, text: (shown || named).slice(0, 40)});
-  }
   const ldText = [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 10).map(s => (s.textContent || '').slice(0, 100000));
 
   return {
     url: here, title, kind, wall,
     meta: Object.entries(meta), ld: ldText, canonical: links.canonical || '', oembed: (links.oembed || [])[0] || '', text,
-    discovery,
     main,
     rows,
     facts: {meta: Object.keys(meta).length, ld: ld.map(o => types(o).join(',')).slice(0, 12), microdata: microdata.slice(0, 5), links},
