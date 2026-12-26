@@ -1,3 +1,4 @@
+"use strict";
 // What the pet brings (pet.js): a find on a card when its menu asks for one, a line of its own in a bubble, and
 // its "do not disturb". It never brings a find by itself: while finds kept for the person wait, a small still
 // mark by its head says so, and a press on it brings the first.
@@ -19,8 +20,9 @@ async function bringNews(path = `/api/feed/next?now=true&lang=${encodeURICompone
     // The service is not answering: nothing to bring this time.
   }
   if (!item || told.has(item.id) || resting() || press || opening) return false;
-  told.add(item.id);
+  // One the pet could not show, called away as it came, is still to be brought.
   if (!(await card.show(item))) return false;
+  told.add(item.id);
   // One kept for them is on its card: one fewer waits.
   if (item.surface === "kept") keptWaiting = Math.max(0, keptWaiting - 1);
   await flip(!document.body.classList.contains("card-right"));
@@ -91,8 +93,8 @@ new MutationObserver(() => {
 
 // ---- a line of its own about what the person is doing, or one a scheduled task says: on the surface under it,
 // and the line is in the main chat too (the service puts it there). True when
-// it is out, or when a video plays in a window in front, or while it is not
-// to disturb.
+// it is out, or when a video plays in a window in front or a call is on, or
+// while it is not to disturb.
 async function bringRemark() {
   // Over the app window, or with the figure turned off (petoff.js), the line is to be read in the chat:
   // taken, and not shown.
@@ -104,7 +106,7 @@ async function bringRemark() {
     const response = await api("/api/remark/next");
     if (response.ok) {
       const value = await response.json();
-      if (value.video_front) return true;
+      if (value.wait) return true;
       remark = value.remark;
     }
   } catch {
@@ -124,7 +126,7 @@ function petLook() {
   if (timers) lookOut();
 }
 // From its menu: something found, now, even while not to disturb, in place of whatever is out; with
-// nothing to bring it shakes its head. Where no card can show (over the app window, tucked at a side, the chat out, a
+// nothing to bring it shakes its head and says so. Where no card can show (over the app window, tucked at a side, the chat out, a
 // reply on its way), it is brought into the main chat. "Do not disturb for an hour", on or
 // off, kept by this page (it ends when the page is loaded again); and whether it is on, for the menu's label.
 async function petBring() {
@@ -136,11 +138,13 @@ async function petBring() {
   const looking = setTimeout(() => !resting() && play("busy", "searching", news), LOOKING_MS);
   const brought = await news;
   clearTimeout(looking);
-  if (brought) return;
-  if (!card.open) play("shakeHead");
+  if (brought || card.open) return;
+  if (await sayOne(paI18n.t("plus.noFind"))) play("shakeHead");
 }
 function petSnooze(on) {
   snoozed = on ? Date.now() + SNOOZE_MS : 0;
+  // No line is written for it meanwhile either (panels/remarks.py).
+  window.pywebview.api.snooze(on ? SNOOZE_MS : 0);
   if (on) card.close("seen");
   showQuiet(on);
   showKept();

@@ -1,0 +1,124 @@
+/* Search in the chats (chatsearch.js): the sidebar's button for it, and the dialog, in the shared dialog's look
+   (controls.css), as tall as what it lists, from one place near the top. */
+#side-search {
+  margin-left: auto;
+}
+.chat-search {
+  width: 600px;
+  max-height: min(560px, calc(100vh - 32px));
+  margin-top: max(16px, 14vh);
+  overflow: hidden;
+}
+.chat-search[open] {
+  display: flex;
+  flex-direction: column;
+}
+.chat-search-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s3);
+  padding: var(--pa-s3) var(--pa-s3) var(--pa-s3) var(--pa-s5);
+}
+.chat-search-head > .i {
+  flex: none;
+  color: var(--pa-muted);
+}
+.chat-search-field {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-lg);
+}
+.chat-search-field::placeholder {
+  color: var(--pa-muted);
+}
+.chat-search-note {
+  margin: 0;
+  padding: 0 var(--pa-s5) var(--pa-s4);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.chat-search-note:empty {
+  display: none;
+}
+.chat-search-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--pa-s2);
+  overflow-y: auto;
+  border-top: 1px solid var(--pa-line);
+  list-style: none;
+}
+.chat-search-list:empty {
+  display: none;
+}
+.chat-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px var(--pa-s3);
+  border-radius: var(--pa-r-sm);
+  cursor: pointer;
+}
+.chat-search-row[aria-selected="true"] {
+  background: var(--pa-hover);
+}
+.chat-search-about {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pa-s2);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.chat-search-about > :is(strong, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-search-about strong {
+  flex: none;
+  max-width: 60%;
+  color: var(--pa-ink);
+}
+/* A chat alone, by its name. */
+.chat-search-row:not(:has(> .chat-search-text)) strong {
+  max-width: 76%;
+  font-size: var(--pa-fs-md);
+}
+.chat-search-about time {
+  flex: none;
+  margin-left: auto;
+}
+.chat-search-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.chat-search-row mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pa-ink) 13%, transparent);
+  color: inherit;
+}
+/* A contrast theme drops the fill that says which row Enter opens. */
+@media (forced-colors: active) {
+  .chat-search-row[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

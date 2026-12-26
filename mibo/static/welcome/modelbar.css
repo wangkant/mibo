@@ -1,5 +1,6 @@
-/* The model control beside the composer's "+" (modelbar.js): a quiet pill with the model's short name, its
-   menu in the "+" menu's style (plus.css), and the usage popover; then Settings' ability rows and usage card. */
+/* The menus of the message box beside its "+" (kit.js menuButton): a quiet pill, the model's (modelbar.js), and its
+   menu in the "+" menu's style (plus.css); then what the model's menu holds, and Settings'
+   ability rows and usage card. */
 .mb-wrap {
   position: relative;
   flex: none;
@@ -9,14 +10,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 220px;
+  max-width: min(220px, 100%);
   height: 32px;
-  padding: 0 8px 0 10px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--pa-r-pill);
+  border-radius: var(--pa-r-sm);
   background: none;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
   white-space: nowrap;
   transition: background var(--pa-t-fast), color var(--pa-t-fast);
 }
@@ -36,7 +37,7 @@
   flex: none;
   width: 14px;
   height: 14px;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
 }
 
 /* The menu: opens upward from the pill, as the "+" menu does. */
@@ -45,26 +46,22 @@
   bottom: calc(100% + 8px);
   left: -2px;
   z-index: var(--pa-z30);
-  width: 288px;
+  width: 260px;
   max-width: none;
   overflow-y: auto;
   overscroll-behavior: contain;
   cursor: default;
 }
-.side-menu.mb-menu.mb-wide {
-  width: 320px;
-}
 .mb-back .mb-label {
   color: var(--pa-muted);
 }
-.mb-free {
+.mb-value,
+.mb-free,
+.mb-old {
   flex: none;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--pa-green600) 10%, transparent);
-  color: var(--pa-green600);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The model list: a search box when long. */
@@ -89,7 +86,7 @@
   background: none;
   color: var(--pa-ink);
   font: inherit;
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
 }
 /* The list scrolls inside the menu, so the menu keeps its place above the box. */
 .mb-list {
@@ -101,12 +98,12 @@
   margin: 0;
   padding: 10px;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
 }
 
-/* The usage: two figures side by side, the month split by what used it, the limit, the balance. */
+/* The usage: today and the month, the month split by what used it, the limit, the balance. */
 .mb-usage-wrap {
-  padding: 4px 10px 6px;
+  padding: 7px 12px;
 }
 .mb-loading {
   height: 120px;
@@ -117,45 +114,22 @@
   flex-direction: column;
   gap: 12px;
 }
-.mb-periods {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.mb-period {
+.mb-line {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
+  justify-content: space-between;
+  gap: var(--pa-s3);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
 }
-.mb-period-name {
+.mb-line-value {
   color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 16px;
-}
-.mb-period-main {
-  overflow: hidden;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-lg);
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 22px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mb-period-sub {
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
 }
 .mb-split-title {
   margin: 0 0 -4px;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 16px;
+  line-height: 18px;
 }
 .mb-split {
   display: flex;
@@ -168,15 +142,15 @@
   align-items: center;
   gap: 8px;
   font-size: var(--pa-fs-xs);
-  line-height: 16px;
+  line-height: 18px;
 }
 .mb-split-name {
-  color: var(--pa-text);
+  color: var(--pa-ink);
 }
 .mb-split-bar {
-  height: 6px;
+  height: 4px;
   border-radius: var(--pa-r-pill);
-  background: linear-gradient(var(--pa-n400), var(--pa-n400)) left / var(--share) 100% no-repeat, var(--pa-sunken);
+  background: linear-gradient(var(--pa-muted), var(--pa-muted)) left / var(--share) 100% no-repeat, var(--pa-fill);
 }
 .mb-split-value {
   min-width: 48px;
@@ -188,23 +162,18 @@
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-size: var(--pa-fs-xs);
   font-variant-numeric: tabular-nums;
 }
 .mb-meter {
-  height: 6px;
+  height: 4px;
   border-radius: var(--pa-r-pill);
-  background: linear-gradient(var(--pa-n600), var(--pa-n600)) left / var(--used) 100% no-repeat, var(--pa-sunken);
+  background: linear-gradient(var(--pa-accent), var(--pa-accent)) left / var(--used) 100% no-repeat, var(--pa-fill);
 }
 /* The chat's context: the share of the window, its parts beside the menu on hover or focus. */
 .mb-ctx {
   cursor: default;
-}
-.mb-ctx .mb-meter {
-  height: 4px;
-  margin: 6px 0 3px;
-  background: linear-gradient(var(--pa-n500), var(--pa-n500)) left / var(--used) 100% no-repeat, var(--pa-n150);
 }
 .mb-ctx-tip {
   position: fixed;
@@ -222,7 +191,7 @@
   gap: 12px;
 }
 .mb-ctx-n {
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-variant-numeric: tabular-nums;
 }
 .mb-ctx-total {
@@ -232,61 +201,54 @@
   font-variant-numeric: tabular-nums;
 }
 .mb-limit-near .mb-meter {
-  background: linear-gradient(var(--pa-amber700), var(--pa-amber700)) left / var(--used) 100% no-repeat, var(--pa-sunken);
+  background: linear-gradient(var(--pa-error), var(--pa-error)) left / var(--used) 100% no-repeat, var(--pa-fill);
 }
 .mb-limit-reached .mb-meter {
   background: var(--pa-error);
-}
-.mb-balance {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--pa-line);
-}
-.mb-balance-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: var(--pa-fs-sm);
-}
-.mb-balance-name {
-  color: var(--pa-text);
-}
-.mb-balance-value {
-  color: var(--pa-ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .mb-note {
   margin: 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 17px;
+  line-height: 18px;
 }
 .mb-note-strong {
   margin-top: 6px;
-  color: var(--pa-text);
+  color: var(--pa-ink);
 }
 .mb-link {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   width: fit-content;
-  color: var(--pa-text);
   font-size: var(--pa-fs-xs);
-  line-height: 17px;
-  text-decoration: underline;
-  text-decoration-color: var(--pa-line-strong);
-  text-underline-offset: 3px;
-}
-.mb-link:hover {
-  color: var(--pa-ink);
-  text-decoration-color: currentColor;
+  line-height: 18px;
 }
 .mb-link .i {
   width: 12px;
   height: 12px;
+}
+
+/* The ChatGPT plan in use: its mark, that it is, and the way to its usage. */
+.mb-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--pa-s2);
+  min-height: 34px;
+  padding: 7px 12px;
+}
+.mb-plan-mark {
+  display: grid;
+  width: 16px;
+  height: 16px;
+}
+.mb-plan > .mb-link {
+  margin-left: auto;
+}
+.confirm-body > .mb-link {
+  margin-top: var(--pa-s3);
+  font-size: var(--pa-fs-md);
 }
 
 /* A reply that failed for the balance: the sentence, then the console's link. */
@@ -294,82 +256,31 @@
   margin: 0;
 }
 
-/* Settings › Model: the two figures are rows of the page, and so is what each ability is. */
-.mb-state {
-  flex: none;
+/* Settings › Model: the month and the balance are rows of the page. */
+.mb-month {
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-}
-.mb-state-yes {
-  color: var(--pa-green600);
-}
-.mb-state-unstable {
-  color: var(--pa-amber700);
-}
-.setup-section-model .mb-usage {
-  gap: 0;
-  padding-bottom: var(--pa-s4);
-}
-.setup-section-model .mb-periods {
-  display: block;
-}
-.setup-section-model .mb-period {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--pa-s3);
-  min-height: 52px;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-}
-.setup-section-model .mb-period + .mb-period {
-  border-top: 1px solid var(--pa-line);
-}
-.setup-section-model .mb-period-name {
-  order: -2;
-  flex: 1;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-}
-.setup-section-model .mb-period-main {
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
-  font-weight: 400;
-}
-.setup-section-model .mb-period-sub {
-  order: -1;
-  font-size: var(--pa-fs-sm);
-}
-.setup-section-model .mb-split-title {
-  display: none;
+  font-variant-numeric: tabular-nums;
 }
 .setup-section-model .mb-split {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   gap: var(--pa-s2) var(--pa-s4);
+  padding: var(--pa-s2) 0 var(--pa-s3);
 }
 .setup-section-model .mb-split-row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
   line-height: 20px;
 }
-.setup-section-model .mb-split-bar {
-  background: linear-gradient(var(--pa-n500), var(--pa-n500)) left / var(--share) 100% no-repeat, var(--pa-pale);
+.setup-section-model .mb-split > .mb-note {
+  grid-column: 1 / -1;
 }
-.setup-section-model :is(.mb-limit, .mb-balance) {
-  margin-top: var(--pa-s4);
-}
-.mb-limit-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pa-s2);
-  padding-bottom: 14px;
+.mb-limit-form > .setup-option-words {
+  min-width: 64px;
 }
 .setup-input.mb-limit-input {
   width: 120px;
+  min-width: 48px;
 }

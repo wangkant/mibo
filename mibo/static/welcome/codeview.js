@@ -1,11 +1,11 @@
 "use strict";
-// Code as the person sees it (the code view): a command the character runs, what it prints, and a file it writes or
+// Code as the person sees it (the code view): a command the character runs, what it prints, and a file it reads, writes or
 // edits. One quiet line a step, said in the app's words with how it ended and the time it took, that opens to the code
 // and what it printed; while a command runs, the last line it printed stands under the step and opens to the same. Colours come from highlight.js and ansi_up (vendor/, NOTICE), loaded the first time code
 // is drawn; until then, and where a language has no grammar here, the text stands as it is. Nothing is typed out for
 // show. A step's texts are the record's own, masked where the app masks them (shell/tool.py, engine/pagechat.py).
 window.paCode = (() => {
-  const { I, el, svg, button, fill, goes } = window.paKit;
+  const { I, el, svg, button, fill, goes, scrolls } = window.paKit;
   const VENDOR = "/assets/vendor";
   // The grammars vendored (vendor/highlight/languages), each with the names a fence or a file's ending gives it.
   const GRAMMARS = {
@@ -117,14 +117,27 @@ window.paCode = (() => {
 
   // ---- Shared pieces
   const say = () => paI18n.words("activity").code;
+  // A step's line: `head` its parts, and `parts` what the line itself opens to, where the step has any.
+  function line(head, parts, grew) {
+    const row = el(parts.length ? "summary" : "div", "run-step");
+    row.append(...head);
+    if (!parts.length) return row;
+    row.classList.add("cv-head");
+    row.append(goes());
+    const box = el("details", "cv");
+    const body = el("div", "cv-body");
+    body.append(...parts);
+    box.append(row, body);
+    box.addEventListener("toggle", () => grew?.());
+    return box;
+  }
   // The time a step took, by the app's own words; tenths under ten seconds. [own choice] Under a second it is not
   // said: on every quick command it would only be noise.
   function took(seconds) {
     const w = paI18n.words("activity");
     const s = Number(seconds);
     if (!(s >= 1)) return "";
-    const whole = Math.round(s);
-    if (whole >= 60) return fill(w.minutes, { m: Math.floor(whole / 60), s: whole % 60 });
+    if (Math.round(s) >= 60) return window.paActivity.clock(s, w);
     const digits = s < 10 && Math.round(s * 10) % 10 ? 1 : 0;
     return fill(w.seconds, { s: new Intl.NumberFormat(paI18n.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(s) });
   }
@@ -159,7 +172,7 @@ window.paCode = (() => {
   }
   // Code in its language's colours; a command wraps, as it is read and not scrolled.
   function codeNode(text, lang, command) {
-    const pre = el("pre", command ? "cv-code is-command" : "cv-code");
+    const pre = scrolls(el("pre", command ? "cv-code is-command" : "cv-code"));
     const inner = el("code", "", text);
     pre.append(inner);
     paint(inner, lang);
@@ -185,29 +198,10 @@ window.paCode = (() => {
     return box;
   }
   function output(text, className, grew) {
-    const pre = el("pre", `cv-out ${className}`.trim());
+    const pre = scrolls(el("pre", `cv-out ${className}`.trim()));
     printer(pre).add(text);
     return folded(pre, text, grew);
   }
-  // An edit's unified difference (shell/files.py diff): a line each, its sign in a gutter of its own, added and
-  // removed lines tinted. The first @@ says nothing the rows do not; a later one, or lines left out, is a quiet gap.
-  function diffNode(text) {
-    const pre = el("pre", "cv-diff");
-    // As wide as the longest line, so a tint runs the whole width when the box scrolls sideways.
-    const rows = el("span", "cv-rows");
-    pre.append(rows);
-    String(text || "").split("\n").forEach((line, n) => {
-      const gap = line.startsWith("@@") || line.startsWith("…");
-      if (gap && n === 0) return;
-      const kind = gap ? "gap" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "same";
-      const row = el("span", `cv-row cv-${kind}`);
-      row.append(el("span", "cv-sign", gap ? "⋯" : kind === "add" ? "+" : kind === "del" ? "−" : " "));
-      if (!gap) row.append(el("span", "cv-text", line.slice(1) || " "));
-      rows.append(row);
-    });
-    return pre;
-  }
-  const counted = (diff, sign) => diff.split("\n").filter((line) => line.startsWith(sign)).length;
   // Where the code ran, for the fold's line once it is open: its program and folder, where the record has them.
   function toldOf(lang, where) {
     const told = [];
@@ -218,7 +212,17 @@ window.paCode = (() => {
     return node;
   }
 
-  // ---- A step that ended (the record under a reply, workspace._trace): one fold, shut
+  // What a file tool found, of its record: the tool's call and the line its answer begins with are the model's. Of a file
+  // read, its lines without their numbers, and how many more it has (shell/files.py read).
+  function foundBy(call, out) {
+    const [first, ...rows] = out.split("\n");
+    if (!call.startsWith("read_file ")) return { found: rows.filter((row) => row !== "(empty)").join("\n") };
+    const lines = rows.map((row) => /^ *(\d+)\t(.*)$/.exec(row)).filter(Boolean);
+    const total = Number(/; lines \d+-\d+ of (\d+)\)$/.exec(first)?.[1]);
+    return { found: lines.map((one) => one[2]).join("\n"), more: lines.length ? total - Number(lines.at(-1)[1]) : 0 };
+  }
+
+  // ---- A step that ended (the record under a reply, workspace._trace): one line, which opens to what it holds
   function step(record, opts = {}) {
     const w = say();
     const status = String(record.status || "");
@@ -232,35 +236,32 @@ window.paCode = (() => {
     // A new file cut short ends with how many more lines it had (shell/panel.py _view): said apart, not coloured.
     const rest = file && !diff ? text.match(/\n(… \+\d+)$/) : null;
     if (rest) text = text.slice(0, rest.index);
-    const box = el("details", "cv");
-    const head = el("summary", "cv-head run-step");
     const words = paI18n.words("activity");
     const said = el("span", "run-said", record.what || words.title.shell);
     said.title = file || said.textContent;
     const marks = [];
-    if (file) marks.push(el("span", "cv-count", diff ? `+${record.adds ?? counted(diff, "+")} −${record.dels ?? counted(diff, "-")}` : w.newFile));
-    else marks.push(toldOf(lang, record.cwd));
+    const call = !lang && /^\w+ \{/.test(code) ? code : "";
+    const count = file && (diff ? window.paChange.places(diff) : w.newFile);
+    if (count) marks.push(el("span", "cv-count", count));
+    if (!file && (lang || record.cwd)) marks.push(toldOf(lang, record.cwd));
     // How it ended: not run, stopped by them or at its time limit (said instead of the exit code that came of it), or
-    // failed.
-    const wrong = record.ended === "timed_out" || (failed && record.ended !== "stopped");
-    if (!ran) marks.push(el("span", "act-status", words.status[status] || words.status.other));
-    else if (record.ended === "stopped") marks.push(el("span", "act-status", words.status.stopped));
-    else if (wrong) marks.push(el("span", "cv-exit", record.ended ? words.status.timeout : fill(w.exit, { code: record.code })));
-    head.classList.toggle("failed", wrong);
-    head.append(svg(wrong ? I.alert : ran ? I.seen : I.skip), said, ...marks);
+    // failed, in the quiet colour whichever it was: a step that failed is often mended by the next.
+    const ended = !ran ? words.status[status] || words.status.other : record.ended === "stopped" ? words.status.stopped
+      : record.ended ? words.status.timeout : failed ? w.failed : "";
+    if (ended) marks.push(el("span", "act-status", ended));
+    const head = [svg(ended ? I.skip : I.seen), said, ...marks];
     const time = took(record.secs);
-    if (time) head.append(el("span", "run-took", time));
-    head.append(goes());
-    box.append(head);
-    const body = el("div", "cv-body");
+    if (time) head.push(el("span", "run-took", time));
+    const parts = [];
+    let copy = null;
     if (file) {
-      // A file written or edited: its difference from the file there, or the new file's text in its language.
-      box.append(copier(() => diff || text));
-      body.append(diff ? diffNode(diff) : codeNode(text, file, false));
-      if (rest) body.append(el("div", "cv-note", rest[1]));
-    } else if (code) {
-      box.append(copier(() => code));
-      body.append(codeNode(code, lang, true));
+      // A file edited, as it is now with what changed marked; or the new file's text in its language.
+      copy = copier(() => (diff ? window.paChange.now(diff) : text));
+      parts.push(diff ? window.paChange.node(diff, { code: Boolean(langOf(file)), grew: opts.grew }) : codeNode(text, file, false));
+      if (rest) parts.push(el("div", "cv-note", rest[1]));
+    } else if (code && !call) {
+      copy = copier(() => code);
+      parts.push(codeNode(code, lang, true));
     }
     // What it printed, then its errors. A step that did not run says why in the app's words (`out`), unless its
     // title already does; a record from before the code view has only `out` for what it printed.
@@ -271,20 +272,40 @@ window.paCode = (() => {
     const binned = [["binGone", record.bin_gone], ["binLeft", record.bin_left]].filter(([, count]) => count > 0);
     const out = String(record.out || "").split("\n").slice(binned.length ? 1 : 0).join("\n");
     const grew = opts.grew;
-    if (log) body.append(output(log, "", grew));
-    if (err) body.append(output(err, "cv-err", grew));
-    if (!ran && out && out !== record.what) body.append(el("div", "cv-note", out));
-    else if (ran && !file && !lang && out) body.append(output(out, "", grew));
-    for (const [key, count] of binned) body.append(el("div", "cv-note", paI18n.t(`activity.code.${key}`, { count })));
-    box.append(body);
-    box.addEventListener("toggle", () => grew?.());
+    if (log) parts.push(output(log, "", grew));
+    if (err) parts.push(output(err, "cv-err", grew));
+    if (failed && !record.ended) parts.push(el("div", "cv-note cv-exit", fill(w.exit, { code: record.code })));
+    if (!ran && out && out !== record.what) parts.push(el("div", "cv-note", out));
+    else if (ran && !file && !lang && out) {
+      const { found, more = 0 } = call ? foundBy(call, out) : { found: out };
+      if (found) parts.push(output(found, "", grew));
+      if (more > 0) parts.push(el("div", "cv-note", `… +${more}`));
+    }
+    for (const [key, count] of binned) parts.push(el("div", "cv-note", paI18n.t(`activity.code.${key}`, { count })));
+    const box = line(head, parts, grew);
+    if (copy) box.firstChild.after(copy);
+    if (diff) box.addEventListener("toggle", () => box.open && window.paChange.arrive(box));
     return box;
   }
 
-  // ---- The turn under way, on the waiting row or the line of a question it waits on (chatthread.js): its last steps a
-  // line each above the step under way, and under that the command running now, its output asked for as it is printed
+  // ---- The turn under way, on the waiting row or the line of a question it waits on (chatthread.js): that it is at work,
+  // with how long it has been where that is known (`opts.began`), over its last steps, a line each; the step under way, and under that the command running now, its output asked for as it is printed
   // (/api/shell/running).
   const rows = new WeakMap();
+  function pastOf(began) {
+    const w = paI18n.words("activity");
+    const past = el("details", "act cv-past");
+    past.open = true;
+    const time = el("span", "act-took");
+    const head = el("summary", "act-head");
+    head.append(el("span", "act-sentence", w.live.other), time, svg(I.chevron, "i act-chevron"));
+    past.append(head, el("div"));
+    if (!began) return past;
+    const say = () => (time.textContent = w.listSep + fill(w.elapsed, { t: window.paActivity.clock((Date.now() - began) / 1000, w) }));
+    say();
+    const timer = setInterval(() => (past.isConnected ? say() : clearInterval(timer)), 1000);
+    return past;
+  }
   function live(row, doing, opts = {}) {
     if (!row) return;
     const steps = doing?.steps || [];
@@ -293,12 +314,13 @@ window.paCode = (() => {
     let state = rows.get(row);
     if (!state) {
       if (!steps.length && !turn) return;
-      state = { past: el("div", "cv-past"), kept: new Map(), run: null, turn: "", busy: false };
-      row.prepend(state.past);
+      state = { past: pastOf(opts.began), kept: new Map(), run: null, turn: "", busy: false };
       rows.set(row, state);
     }
     // The steps that ended, each drawn once and kept as it stands (opened or shut) while the list moves on.
     if (doing) {
+      if (steps.length && !state.past.isConnected) row.prepend(state.past);
+      const list = state.past.lastChild;
       const keys = steps.map((one) => JSON.stringify(one));
       const added = keys.filter((key) => !state.kept.has(key));
       for (const [key, node] of state.kept)
@@ -310,7 +332,7 @@ window.paCode = (() => {
         if (!state.kept.has(key)) state.kept.set(key, step(steps[n], opts));
         const node = state.kept.get(key);
         // Moved only when out of place: a move takes its focus, its scroll and a selection in it.
-        if (state.past.children[n] !== node) state.past.insertBefore(node, state.past.children[n] || null);
+        if (list.children[n] !== node) list.insertBefore(node, list.children[n] || null);
       });
       // The command that ran is among them now, or the turn has moved on: its view gives way to its own
       // line, which is open when they had opened the view.
@@ -335,7 +357,7 @@ window.paCode = (() => {
     const last = el("span", "cv-last");
     const head = el("summary", "cv-head");
     head.append(last, toldOf(lang, told.cwd), goes());
-    const out = el("pre", "cv-out cv-stream");
+    const out = scrolls(el("pre", "cv-out cv-stream"));
     const body = el("div", "cv-body");
     body.append(codeNode(code, lang, true), out);
     box.append(head, copier(() => code), body);
@@ -421,5 +443,5 @@ window.paCode = (() => {
     run.shown = LIVE_LINES;
   }
 
-  return { paint, langOf, printer, step, live, diffNode };
+  return { paint, line, step, live, langOf };
 })();

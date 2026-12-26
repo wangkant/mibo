@@ -1,7 +1,6 @@
 "use strict";
-// ---- Show the desktop pet off (window/petoff.py): no figure and nothing it does by itself. Its window waits at the
-// screen's corner, takes the pointer over a card alone, and a find asked for from the tray still comes as its card
-// there; what it would say goes to the chat only (petbring.js bringRemark).
+// ---- Show the desktop pet off (window/petoff.py): no figure, nothing it does by itself and no card; its window takes no
+// pointer, and a scheduled task's line is in the chat only (petbring.js bringRemark).
 (() => {
   let edge = false;
   const bareBefore = petUx.setBare;
@@ -17,12 +16,14 @@
       hideQuick();
       pet.dataset.off = "";
       card.close("seen");
+      still();
+      room(false);
       // A model is closed while there is no figure, and drawn again when the figure comes back.
       dropModel();
     } else {
       card.close("seen");
       delete pet.dataset.off;
-      showFigure();
+      showFigure().then(busyAgain);
     }
     bareBefore(edge || on);
   };

@@ -7,13 +7,13 @@
   window.paSetup.part("language", (kit) => {
     const { el, ctx } = kit;
     const t = kit.words("setup_language");
-    const node = kit.section("language", t.displayText);
+    const node = kit.section("language");
     // Every language in its own name, so it is found by who cannot read the present one.
-    const names = kit.among(kit.stage("setup-languages"), t.display, paI18n.languages, choose, {
-      cls: "setup-language",
+    const names = kit.among(el("div", "setup-options"), t.display, paI18n.languages, choose, {
+      cls: "setup-option setup-choice",
       draw(one, text, code) {
         one.lang = code;
-        one.append(el("span", "", text), kit.icon("check", "setup-icon setup-language-tick"));
+        one.append(el("span", "setup-option-words", text), kit.icon("check", "setup-icon setup-choice-tick"));
       },
     });
     const error = kit.errorLine();

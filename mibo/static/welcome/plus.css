@@ -1,5 +1,5 @@
 /* The composer's "+" menu (plus.js): the sidebar's menu (controls.css .side-menu), opening upward from the
-   button, three small headings with thin rules between them; the choices for a message as chips beside it. */
+   button; the choices a kept draft brought back as chips beside it. */
 .plus-wrap {
   position: relative;
   flex: none;
@@ -13,8 +13,9 @@
   bottom: calc(100% + 8px);
   left: -2px;
   z-index: var(--pa-z30);
-  width: 272px;
-  max-width: none;
+  width: max-content;
+  min-width: 192px;
+  max-width: 272px;
   overflow-y: auto;
   overscroll-behavior: contain;
   cursor: default;
@@ -23,9 +24,6 @@
 .side-menu:is(.plus-menu, .mb-menu).down {
   top: calc(100% + 8px);
   bottom: auto;
-}
-.plus-back .plus-label {
-  color: var(--pa-muted);
 }
 
 /* Chosen for this message: beside the "+", one row, never wrapping. */
@@ -43,11 +41,11 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 30px;
+  height: 28px;
   padding: 0 4px 0 10px;
-  border-radius: var(--pa-r-pill);
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
+  border-radius: var(--pa-r-sm);
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
   white-space: nowrap;
 }
 .plus-chip > .i {
@@ -63,12 +61,46 @@
 .plus-chip-x {
   width: 22px;
   height: 22px;
-  border-radius: 50%;
 }
 .plus-chip-x .i {
   width: 12px;
   height: 12px;
   stroke-width: 2.5;
+}
+
+/* Offered as the keys brought the small chat up: over the text, words to press. */
+.plus-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 8px 10px 0;
+}
+.plus-offer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  background: transparent;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+}
+.plus-offer:hover {
+  background: var(--pa-hover);
+  color: var(--pa-ink);
+}
+.plus-offer .i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.plus-offer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A page attached or sent: a chip like a file's, its site under its title. */
@@ -79,7 +111,7 @@ a.att-page {
   text-decoration: none;
 }
 a.att-page:hover {
-  background: var(--pa-n150);
+  background: var(--pa-fill);
 }
 
 /* What a sent message asked for, quietly under its bubble. */
@@ -91,7 +123,7 @@ a.att-page:hover {
   margin-top: 6px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 16px;
+  line-height: 18px;
 }
 .me-choice {
   display: inline-flex;

@@ -3,7 +3,8 @@
     "live": {
       "recall": "正在回想",
       "write": "正在思考",
-      "reconnect": "正在等待模型服务商恢复响应",
+      "reconnect": "正在重新连接",
+      "limited": "服务商繁忙，正在等待",
       "search": "正在搜索",
       "read": "正在阅读",
       "pick": "正在挑选推荐",
@@ -16,27 +17,33 @@
       "skill": "正在读取技能",
       "mcp": "正在使用工具",
       "helper": "子智能体正在处理",
-      "other": "正在处理"
+      "other": "正在处理",
+      "character": "正在添加角色"
     },
     "title": {
-      "search": "搜索网页",
-      "read": "阅读网页",
-      "pick": "挑选推荐",
-      "look": "查看当前网页",
-      "pages": "查看最近浏览的网页",
-      "chats": "查找以往对话",
+      "search": "已搜索网页",
+      "read": "已阅读网页",
+      "pick": "已挑选推荐",
+      "look": "已查看当前网页",
+      "pages": "已查看最近浏览的网页",
+      "chats": "已查找以往对话",
+      "operate": "已操作浏览器",
+      "shell": "已运行命令",
+      "desk": "已操作程序",
+      "skill": "已使用技能",
+      "mcp": "已使用工具",
+      "helper": "子智能体",
+      "character": "已添加角色"
+    },
+    "toDo": {
       "operate": "操作浏览器",
       "shell": "运行命令",
       "desk": "操作程序",
-      "skill": "使用技能",
-      "mcp": "使用工具",
-      "helper": "子智能体",
-      "other": "处理"
+      "mcp": "使用工具"
     },
     "mcped": "已使用工具“{name}”",
-    "mcpNot": "工具“{name}”未完成",
+    "mcpNot": "工具“{name}”未成功",
     "mcpDeclined": "已取消使用工具“{name}”",
-    "args": "参数",
     "searched": "已搜索网页",
     "picked": "已挑选推荐",
     "looked": "已查看当前网页",
@@ -46,25 +53,25 @@
     "chatUntitled": "未命名对话",
     "operated": "已在浏览器中完成操作",
     "operateNot": "浏览器中的操作未完成",
-    "desked": "已在{program}中完成操作",
+    "desked": "已在“{program}”中完成操作",
     "deskNot": "“{program}”中的操作未完成",
     "deskDeclined": "已取消“{program}”中的操作",
-    "deskLooked": "已查看“{program}”，未作更改",
+    "deskLooked": "已查看“{program}”，没有改动",
     "shelled": "{what}",
-    "shellNot": "命令未完成",
+    "shellNot": "命令未成功",
     "shellDeclined": "已取消运行命令",
+    "filesNot": "文件操作未成功",
+    "filesDeclined": "已取消文件操作",
     "skilled": "已使用技能“{name}”",
-    "helped": "已委派给子智能体“{name}”",
+    "helped": "已交给子智能体“{name}”",
     "helpNot": "子智能体“{name}”未完成",
-    "took": "用时 {t}",
     "elapsed": "已用时 {t}",
     "thought": "思考过程",
     "thoughtFor": "已思考 {t}",
     "seconds": "{s} 秒",
     "minutes": "{m} 分 {s} 秒",
-    "more": "详细信息",
-    "command": "命令",
-    "result": "输出",
+    "wholeMinutes": "{m} 分钟",
+    "more": "详情",
     "goOn": "继续",
     "goOnSaid": "继续",
     "changes": "本次改动",
@@ -81,16 +88,18 @@
       "copy": "复制",
       "copied": "已复制",
       "exit": "退出代码 {code}",
+      "failed": "未成功",
       "showAll_other": "显示全部 {count} 行",
       "showLess": "收起",
       "newFile": "新文件",
-      "binGone_other": "{count} 项内容无法移到回收站，已永久删除。",
-      "binLeft_other": "{count} 项内容无法移到回收站，仍保留在原处。"
+      "binGone_other": "{count} 项无法放入回收站，已永久删除。",
+      "binLeft_other": "{count} 项无法放入回收站，仍在原处。"
     },
-    "reveal": "在文件夹中显示",
-    "undoTurn": "撤销这次的改动",
-    "undone": "已撤销这次的改动",
-    "undoLeft_other": "{count} 个文件未还原：之后已被修改或已不存在",
+    "reveal": "打开所在文件夹",
+    "undoTurn": "撤销",
+    "undone": "已撤销",
+    "undoLeft_other": "{count} 个文件未还原：之后有改动，或已不存在。",
+    "undoNewer_other": "{count} 个文件的较新版本已移到回收站；无法放入的，留在原文件旁。",
     "status": {
       "declined": "已取消",
       "stopped": "已停止",
@@ -110,22 +119,38 @@
       "start_declined": "未启动",
       "not_connected": "未连接",
       "review_down": "自动审查不可用",
+      "too_large": "文件夹过大，无法备份",
       "error": "出错",
       "other": "未完成"
     },
-    "searchedRead_other": "已搜索网页并阅读 {count} 篇来源",
+    "searchedRead_other": "已搜索并阅读 {count} 个来源",
     "readPages_other": "已阅读 {count} 个网页",
-    "otherSteps": "已完成 {count} 个步骤",
     "sources_other": "{count} 个来源",
-    "sourceOpen": "打开{host}的网页：{title}",
-    "listSep": "，"
+    "sourceOpen": "打开 {host} 的网页：{title}",
+    "listSep": "，",
+    "undoHeld": "未能还原：{names}。文件正被占用、无法访问，或磁盘空间不足。解决后请再次撤销。",
+    "undoMade": "命令运行后新增的文件已移到回收站：{names}。要保留的文件可从回收站还原。",
+    "skillKept": "已保存技能“{name}”",
+    "change": {
+      "places_other": "已修改 {count} 处",
+      "removed_other": "已删除 {count} 行",
+      "before": "显示原文",
+      "beforeHide": "隐藏原文"
+    },
+    "characterAdded": "已添加角色“{name}”",
+    "characterThere": "已有角色“{name}”",
+    "tookAfter": "，用时 {t}"
   },
   "app": {
     "someone": "你的角色",
     "keptNote": "已保存 {count} 条",
     "settings": "设置",
     "setup": "设置",
-    "newVersion": "新版本 {v} 可用",
+    "newVersion": "更新到 {v}",
+    "updateNow": "正在更新",
+    "updateGet": "下载更新",
+    "updateLater": "稍后提醒",
+    "updateAgain": "重试",
     "unread": "有新消息",
     "sideOpen": "打开侧边栏",
     "sideClose": "收起侧边栏",
@@ -141,85 +166,138 @@
     "restore": "还原",
     "close": "关闭",
     "nav": "对话",
+    "search": "搜索",
+    "searchNone": "没有包含“{words}”的消息",
+    "searchMost": "只显示最近 {n} 条",
+    "searchYou": "你",
     "today": "今天",
-    "week": "前 7 天",
+    "week": "过去 7 天",
     "earlier": "更早",
+    "tasks": "定时任务",
+    "all": "显示全部（{n}）",
+    "fewer": "收起",
     "renameChat": "重命名对话",
     "now": {
       "answering": "正在回复",
-      "home": "就绪",
-      "noModel": "未连接模型"
+      "noModel": "未连接"
     },
     "privateChat": "临时对话"
   },
   "agents": {
-    "runNew": "是否创建“{name}”，并在独立对话中执行任务？",
-    "runExisting": "是否在“{name}”的对话中执行任务？",
-    "normalAccess": "常规权限，操作仍需按规则确认",
+    "runNew": "创建“{name}”，在单独的对话中运行此任务？",
+    "runExisting": "在“{name}”的对话中运行此任务？",
+    "normalAccess": "常规权限，仍按规则确认",
     "firstJob": "本次任务",
     "queued": "排队中",
     "running": "运行中",
     "finished": "已结束",
     "failed": "未完成",
     "title": "智能体",
-    "about": "用于重复的工作。每个智能体在独立的对话中遵循你编写的说明。",
     "new": "新建智能体",
+    "ask": "这个智能体负责什么？",
+    "example": "例如：查指定日期的机票，列出最便宜的三班",
     "renameTitle": "重命名智能体",
     "editTitle": "编辑说明",
     "rename": "重命名",
     "edit": "编辑说明",
     "delete": "删除",
     "deleteAsk": "删除此智能体？",
-    "deleteNote": "其说明和对话记录将一并删除，无法恢复。",
+    "deleteNote": "说明和对话会一起删除，无法恢复。",
     "name": "名称",
-    "namePlaceholder": "例如：查机票",
     "instructions": "说明",
-    "instructionsPlaceholder": "每次如何工作、如何汇报。例如：查询指定日期的机票，列出最便宜的三班。",
-    "instructionsHint": "在此智能体的对话中，每次回复都遵循这些说明。",
     "readsOnly": "只搜索和阅读",
-    "readsOnlyNote": "不更改任何内容",
-    "create": "创建",
+    "readsOnlyRule": "只搜索和阅读，不做更改。",
     "save": "保存",
+    "retold": "说明已更新",
+    "undo": "撤销",
+    "undone": "已恢复原说明",
+    "looks": {
+      "title": "头像",
+      "all": "全部头像",
+      "kinds": {
+        "papers": "论文",
+        "study": "学习",
+        "research": "调研",
+        "data": "数据",
+        "reports": "报告",
+        "writing": "写作",
+        "translation": "翻译",
+        "languages": "外语",
+        "travel": "出行",
+        "calendar": "日程",
+        "mail": "邮件",
+        "files": "文件",
+        "code": "编程",
+        "film": "影音",
+        "pictures": "图片",
+        "news": "新闻",
+        "shopping": "购物",
+        "price": "比价",
+        "money": "记账",
+        "law": "法律",
+        "health": "健康",
+        "cooking": "烹饪",
+        "home": "居家",
+        "children": "育儿",
+        "other": "其他"
+      },
+      "colours": {
+        "coral": "珊瑚色",
+        "orange": "橙色",
+        "gold": "金色",
+        "green": "绿色",
+        "teal": "青色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色"
+      },
+      "finishes": {
+        "painted": "彩色",
+        "white": "白色",
+        "deep": "深色"
+      }
+    },
     "errors": {
       "agent_name_required": "请输入名称。",
       "agent_name_long": "名称过长。",
       "agent_name_taken": "已有同名的智能体。",
       "agent_task_required": "请填写说明。",
       "agent_task_long": "说明过长。",
-      "agent_too_many": "智能体数量已达上限，请先删除一个。",
+      "agent_too_many": "智能体已达上限，请先删除一个。",
       "agent_gone": "此智能体已删除。",
-      "local_only": "此项仅可在 Mibo 窗口中更改。",
-      "generic": "操作失败。请重试。"
+      "agent_changed": "说明已有新的改动，请在智能体菜单中编辑。",
+      "agent_look": "此头像不可用。",
+      "local_only": "请在 Mibo 窗口中更改。",
+      "generic": "操作失败，请重试。"
     },
-    "afterMaterial": "提出此请求之前，本次任务读取过网页、文件等不受信任的外部内容。"
+    "afterMaterial": "本次任务已读取过不受信任的外部内容，如网页或文件。"
   },
   "ask": {
-    "goOn": "是否继续？",
+    "asks": "{what}？",
     "in": "在“{where}”中{what}",
     "costly": {
-      "order": "此操作将付款，无法撤销。",
+      "order": "付款后无法撤销。",
       "delete": "删除后无法恢复。",
-      "binFull": "回收站无法保留这些内容，删除后无法恢复。",
-      "replace": "原内容将被覆盖，无法恢复。",
-      "account": "此操作将更改账号本身，无法撤销。",
-      "grant": "此操作将授予访问权限或提供个人信息，无法撤回。",
-      "bind": "提交后即具有约束力，无法撤回。",
-      "setting": "此设置更改无法撤销。",
-      "system": "此更改无法通过撤销还原。",
-      "widen": "此更改将扩大角色的权限。",
-      "standing": "此任务每次运行时将自动执行操作，不再询问。",
-      "agent": "此智能体将把下方任务作为你的请求执行，并保留在侧边栏中，直至删除。",
-      "critical_other": "共 {count} 个文件，可以从回收站恢复。",
-      "criticalUnknown": "无法预先统计将删除的文件数量。",
-      "unbinned": "无法将这些内容移到回收站，删除后无法恢复。",
-      "unbinnedKept": "无法将这些内容移到回收站；可通过“撤销这次的改动”还原。"
+      "binFull": "无法放入回收站，删除后无法恢复。",
+      "replace": "原内容无法恢复。",
+      "account": "账号更改后无法撤销。",
+      "grant": "对方会获得访问权限或你的信息，无法撤回。",
+      "bind": "提交后即有约束力，无法撤回。",
+      "setting": "更改后无法撤销。",
+      "system": "此更改无法用“撤销”还原。",
+      "widen": "角色会获得更多权限。",
+      "agent": "智能体会按你的请求运行以下任务，删除前一直留在侧边栏。",
+      "critical_other": "共 {count} 个文件，可从回收站恢复。",
+      "criticalUnknown": "无法预先得知会删除多少文件。",
+      "unbinned": "无法移到回收站，删除后无法恢复。",
+      "later": "之后会自动运行，不再询问。"
     },
     "acts": {
       "order": "付款",
       "orderAmount": "付款 {amount}",
       "delete": "永久删除",
       "deleteCount_other": "永久删除 {count} 项",
-      "replace": "覆盖原文件",
+      "replace": "覆盖",
       "account": "更改账号",
       "grant": "授权",
       "bind": "提交",
@@ -233,7 +311,7 @@
     "decline": "取消",
     "forget": "忘记“{what}”",
     "memoryChange": "将记忆中的“{old}”改为“{new}”",
-    "keepHelper": "保存子智能体“{name}”，并将此类任务交由其处理？",
+    "keepHelper": "保存子智能体“{name}”，以后由其处理此类任务？",
     "memoryEnd": "将记忆中的“{old}”标记为已失效",
     "forgetKept_other": "{count} 条记忆：{items}",
     "forgetSaid_other": "对话记录中的 {count} 句（{chats}）",
@@ -242,19 +320,19 @@
     "facts": {
       "where": "位置",
       "command": "命令",
-      "target": "要点击的控件",
+      "target": "点击的位置",
       "text": "内容",
       "newName": "新名称",
-      "files": "涉及的文件",
+      "files": "文件",
       "env": "环境变量",
       "address": "网址",
-      "raw": "原始参数（JSON）"
+      "raw": "原始参数（JSON）",
+      "window": "窗口",
+      "tool": "工具"
     },
-    "ring": "将点击页面上圈出的“{button}”。",
-    "yes": "已执行 · {time}",
-    "no": "未执行 · {time}",
-    "unanswered": "未答复，此步未执行",
-    "desk": "确认在“{program}”中{kind}？",
+    "ring": "点击页面上的“{button}”。",
+    "notWhole": "部分详情无法显示。不确定时请取消。",
+    "desk": "在“{program}”中{kind}？",
     "deskKinds": {
       "send": "发送",
       "post": "发布",
@@ -272,169 +350,25 @@
       "press": "点击控件",
       "use": "代你操作"
     },
-    "mcpTool": "使用工具：{tool}",
-    "mcpStart": "启动本机程序：{server}",
+    "mcpTool": "使用“{tool}”",
+    "mcpStart": "启动本机程序“{server}”",
     "mcpLink": "打开 {server} 请求的网页（{host}）",
-    "mcpChanged": "此工具在上次允许后已更改，需要重新确认。",
-    "mcpHard": "此操作涉及付款、删除或账号安全与权限，需单独确认。",
-    "mcpDestructive": "服务器将此工具标注为破坏性：可能删除或覆盖数据。",
+    "mcpChanged": "此工具在你允许后有改动，请重新确认。",
+    "mcpHard": "涉及付款、删除、账号安全或权限，需要你单独确认。",
+    "mcpDestructive": "服务器注明：此工具可能删除或覆盖数据。",
     "forgetAll": "忘记关于你的全部记忆",
-    "forgetAllKept_other": "{count} 条记忆和此前删除的所有记忆将被永久删除，无法恢复。",
-    "forgetAllChats": "对话将保留，可在侧边栏中逐个删除。",
-    "forgetHelper": "删除智能体“{name}”？"
+    "forgetAllKept_other": "永久删除 {count} 条记忆和此前已删除的记忆，无法恢复。",
+    "forgetAllChats": "对话会保留，可从侧边栏逐个删除。",
+    "forgetHelper": "删除智能体“{name}”？",
+    "onSite": "在 {where} {what}",
+    "keepSkill": "保存技能“{name}”？",
+    "addCharacter": "添加角色“{name}”？",
+    "picture": "网页截图"
   },
-  "browse": {
-    "back": "后退",
-    "forward": "前进",
-    "reload": "刷新",
-    "stop": "停止",
-    "address": "网址",
-    "system": "在系统浏览器中打开",
-    "close": "关闭",
-    "private": "新建无痕标签页：其中浏览的网页不会被记录",
-    "privateTab": "新建无痕标签页",
-    "newTab": "新标签页",
-    "closeTab": "关闭标签页",
-    "tabs": "标签页",
-    "privateTag": "无痕",
-    "beside": "在网页旁显示对话",
-    "besideOn": "隐藏对话",
-    "minimize": "最小化：网页保持打开",
-    "context": "已将此网页作为上下文，操作在此网页中执行",
-    "contextOff": "不再共享此网页",
-    "contextAdd": "共享此网页",
-    "contextAddTitle": "将此网页作为上下文共享，操作在此网页中执行",
-    "return": "返回网页",
-    "reopen": "重新打开：{title}",
-    "reopenTitle": "重新打开上次浏览的网页",
-    "mute": "将此网页静音",
-    "unmute": "取消此网页的静音",
-    "typeAddress": "搜索或输入网址",
-    "searchWeb": "必应搜索",
-    "openAddress": "打开网址",
-    "suggestions": "搜索与浏览记录建议",
-    "notSecure": "不安全",
-    "notSecureTitle": "与此网站的连接未加密，请勿在此输入密码或付款信息",
-    "fit": "适应宽度",
-    "fitTitle": "网页已按窗格宽度缩放；点击可按原始大小显示",
-    "fitOffTitle": "按原始大小显示网页（Ctrl +/- 缩放）；点击可适应窗格宽度",
-    "col": {
-      "modes": {
-        "waiting": "等待确认",
-        "theirs": "等待你接管",
-        "stopping": "正在停止…"
-      },
-      "thinking": "正在查看网页",
-      "times": "（{n} 次）",
-      "stop": "停止",
-      "take": "接管",
-      "takeTitle": "停止操作，由你接管网页",
-      "goOn": "已完成，继续",
-      "goOnPaused": "继续",
-      "open": "显示对话",
-      "ends": {
-        "cap": "已达到本次操作的步骤上限，任务尚未完成。",
-        "asked": "需要你回复："
-      },
-      "handover": {
-        "secret": "请自行填写“{field}”，然后选择“{button}”。",
-        "verification": "网页要求进行人机验证。完成后请选择“{button}”。",
-        "sign_in": "网页要求登录。请登录后选择“{button}”。",
-        "error": "网页出错，无法继续。请检查网页，处理后选择“{button}”。",
-        "empty": "网页为空白，任务无法继续。",
-        "drawn": "此网页以图形（canvas）渲染，无法自动操作，请接管后继续。",
-        "stuck": "同一步骤多次失败，请接管后继续。"
-      },
-      "signin": {
-        "modes": {
-          "sign_in": "等待登录",
-          "verification": "等待人机验证"
-        },
-        "autoTitle": "允许在 {site} 自动登录？",
-        "autoMeta": "浏览器已填入保存的密码。仅点击网站的登录按钮，不读取密码。",
-        "once": "允许",
-        "always": "始终允许",
-        "no": "不允许",
-        "gone": "此请求已失效。"
-      },
-      "strip": {
-        "inChat": "请在对话中确认或取消",
-        "yours": "你已接管网页",
-        "yoursThen": "完成后选择“{button}”，{name} 将接着操作。"
-      }
-    },
-    "more": "更多操作",
-    "zoom": "缩放",
-    "zoomIn": "放大",
-    "zoomOut": "缩小",
-    "zoomReset": "恢复为 100%",
-    "find": "在页面中查找",
-    "print": "打印",
-    "copyLink": "复制链接",
-    "copied": "已复制链接",
-    "downloads": "下载",
-    "downloadOpen": "打开",
-    "downloadFolder": "在文件夹中显示",
-    "askSelection": "询问 Mibo",
-    "linkTab": "在新标签页中打开链接",
-    "linkSystem": "在系统浏览器中打开链接",
-    "downloadStates": {
-      "progress": "正在下载",
-      "progressPart": "正在下载 {n}%",
-      "waiting": "等待确认",
-      "failed": "下载失败",
-      "cancelled": "已取消",
-      "gone": "文件已删除"
-    },
-    "modes": {
-      "title": "权限模式",
-      "off": "关闭",
-      "read": "只读",
-      "auto": "自动审查"
-    },
-    "prompt": {
-      "permission": "{site} 请求{what}权限",
-      "kinds": {
-        "camera": "摄像头",
-        "microphone": "麦克风",
-        "geolocation": "位置信息",
-        "clipboard": "剪贴板读取",
-        "downloads": "自动下载",
-        "files": "文件编辑",
-        "fonts": "本机字体",
-        "midi": "MIDI 设备",
-        "windows": "窗口管理"
-      },
-      "once": "允许",
-      "always": "始终允许",
-      "no": "不允许",
-      "app": "{site} 请求打开外部应用",
-      "popup": "已阻止 {site} 打开的弹出窗口",
-      "open": "打开",
-      "cancel": "取消",
-      "close": "关闭",
-      "thisPage": "此网页"
-    },
-    "chip": {
-      "live": "{name} 正在操作浏览器",
-      "done": "{name} 操作了浏览器",
-      "show": "在浏览器中显示此网页",
-      "gone": "此网页已关闭",
-      "picture": "网页截图"
-    },
-    "start": {
-      "title": "打开网页",
-      "text": "在上方输入网址或搜索内容。",
-      "ask": "在对话中让 {name} 查找",
-      "private": "其中浏览的网页不会被记录。"
-    },
-    "failed": {
-      "title": "无法打开此网页",
-      "notFound": "未找到 {host}。请检查网址是否正确。",
-      "noAnswer": "{host} 未响应。请稍后刷新。",
-      "offline": "本机未接入网络。请连接网络后刷新。",
-      "other": "打开 {host} 时出错。"
-    }
+  "using": {
+    "stopping": "正在停止…",
+    "go": "继续",
+    "stop": "停止"
   },
   "card": {
     "open": "在 Mibo 中打开",
@@ -444,131 +378,149 @@
     "chat": "在 Mibo 中对话",
     "next": "下一条",
     "nope": "不感兴趣",
-    "none": "暂无更多内容",
-    "more": "增加此类推荐",
-    "less": "减少此类推荐",
-    "leaned": {
-      "0": "已恢复默认推荐量",
-      "1": "已增加此类推荐",
-      "-1": "已减少此类推荐"
-    },
+    "none": "暂无更多",
     "ask": "不感兴趣的原因",
     "thing": "此内容",
     "topic": "主题：{name}",
     "source": "此来源",
     "seen": "已浏览过",
     "said": {
-      "thing": "已标记为不感兴趣。",
-      "topic": "将减少“{name}”主题的推荐。",
-      "source": "将减少此来源的推荐。",
-      "seen": "已标记为浏览过。"
+      "thing": "已标记为不感兴趣",
+      "topic": "会减少“{name}”的推荐",
+      "source": "会减少此来源的推荐",
+      "seen": "已标记为浏览过"
     },
-    "undo": "撤销"
+    "undo": "撤销",
+    "mute": "关闭此类消息",
+    "muted": "已关闭。可在“设置 › 隐私和安全性”中重新开启。"
   },
   "characters": {
-    "own": "自定义",
-    "ownLine": "自拟名字与性格",
-    "name": "名字",
-    "namePlaceholder": "输入名字",
-    "about": "性格",
-    "aboutPlaceholder": "描述角色的身份、说话方式和关注的事物。例如：一只爱睡觉的橘猫，说话慢，嘴硬心软。",
-    "picture": "头像",
-    "pictureHelp": "用作对话中的头像。可选，PNG、JPG 或 WebP，不超过 2 MB。",
-    "pickPicture": "选择图片",
-    "removePicture": "移除",
-    "model": "3D 模型",
-    "modelHelp": "桌宠的 3D 形象。可选：VRM 0.x 或 1.0 文件，不超过 64 MB。",
-    "pickModel": "导入 VRM 文件",
+    "miboLine": "一个小机器人，好奇而温暖，常按字面理解话语",
+    "more": "更多角色",
+    "use": "使用",
+    "using": "使用中",
+    "switching": "正在切换…",
+    "add": "添加",
+    "adding": "正在下载…",
+    "checking": "正在检查…",
+    "reading": "正在读取…",
+    "size": "{size} MB",
+    "undo": "撤销",
+    "remove": "移除 {name}",
+    "removing": "正在移除…",
+    "removed": "已移除",
+    "removeAsk": "移除“{name}”？",
+    "removeOk": "移除",
+    "removeOurs": "可以随时重新添加。",
+    "removeText": "重新添加时需要角色包的文件或地址。",
+    "removeOwn": "移除后无法恢复。要保留，请先导出。",
+    "export": "导出",
+    "exported": "已保存到“下载”：{file}",
+    "fromFile": "从文件添加…",
+    "design": "设计角色",
+    "tell": "要添加其他角色，在对话中把角色包的地址发给 Mibo。",
+    "licence": "许可证：{license}",
+    "noLicence": "未注明许可证",
+    "from": "来自 {address}",
+    "cancel": "取消",
+    "unfit": "无法添加此角色包",
+    "left": "未使用的文件：{files}",
     "modelUntitled": "未命名的模型",
     "modelBy": "作者：{authors}",
     "modelLicence": "许可证：",
-    "modelCredit": "该模型要求在使用时注明作者。",
-    "modelKept": "桌宠使用此模型；本机无法渲染 3D 模型时，显示 Mibo 的默认形象。",
-    "save": "保存",
-    "saving": "正在保存…",
-    "cancel": "取消",
-    "edit": "编辑",
-    "choosing": "正在切换…",
+    "modelCredit": "使用此模型时要注明作者。",
     "errors": {
-      "custom_name": "请输入名字，不超过 64 个字符。",
-      "custom_about": "请描述角色的性格，不超过 16000 个字符。",
-      "custom_empty": "请先填写名字和性格。",
-      "avatar_type": "不支持该图片格式。请使用 PNG、JPG 或 WebP。",
-      "avatar_too_large": "图片超过 2 MB。请换一张较小的图片。",
-      "busy": "上一项操作仍在进行。请稍后重试。",
-      "offline": "无法连接到 Mibo。请确认它仍在运行。",
-      "generic": "操作失败。请重试。",
-      "model_too_large": "VRM 文件超过 64 MB。",
-      "model_not_vrm": "该文件不是 VRM 模型。请选择 VRM 0.x 或 1.0 文件。",
-      "model_bad_file": "VRM 文件已损坏，无法读取。",
-      "model_unsupported": "该模型含有 Mibo 不支持的内容：压缩的网格或纹理、外部文件，或 PNG 与 JPG 以外的纹理图片。",
-      "model_bad_picture": "模型中的纹理图片无法读取，或单边超过 4096 像素。"
+      "character_exists": "已有同名角色，请先移除。",
+      "character_gone": "此角色已不存在。",
+      "character_no_archive": "这不是 ZIP 压缩包，或文件已损坏。",
+      "character_too_large": "角色包不能超过 80 MB。",
+      "skill_high_risk": "角色的文本含有可能对你不利的指令，未添加。",
+      "market_check_unavailable": "模型没有响应，无法检查角色。请稍后重试。",
+      "market_fetch_failed": "角色下载失败。请检查网络后重试。",
+      "market_hash_mismatch": "下载的内容与记录的版本不符，未添加。",
+      "busy": "正在处理上一项操作，请稍后重试。",
+      "offline": "无法连接 Mibo，请重新打开应用。",
+      "generic": "操作失败，请重试。",
+      "model_too_large": "VRM 文件不能超过 64 MB。",
+      "model_not_vrm": "这不是 VRM 模型。请选择 VRM 0.x 或 1.0 文件。",
+      "model_bad_file": "VRM 文件已损坏。",
+      "model_unsupported": "不支持此模型：含有压缩的网格或纹理、外部文件，或 PNG、JPG 以外的纹理。",
+      "model_bad_picture": "模型的纹理无法读取，或单边超过 4096 像素。"
+    },
+    "problems": {
+      "several": "文件中有多个角色包。请选择只含一个角色包的 ZIP。",
+      "no_file": "缺少 CHARACTER.md。",
+      "file_large": "{file} 过大：不得超过 {most} KB。",
+      "front": "{file}：无法读取开头两行“---”之间的内容。",
+      "title": "{file}：缺少“title”。",
+      "text": "{file}：缺少角色描述。",
+      "text_long": "{file}：文本超过 {most} 个字符。",
+      "name": "CHARACTER.md：“name”只能包含小写字母、数字和连字符，不超过 {most} 个字符。",
+      "name_taken": "CHARACTER.md：名称“{name}”为保留名称，请更换。",
+      "figure_picture": "无法读取形象图片。请使用 PNG、WebP 或 JPG。",
+      "figure_picture_large": "形象图片单边超过 {most} 像素。",
+      "figure_small": "形象过小：高度不得低于 {least} 像素。",
+      "figure_ground": "形象图片的背景不是纯色。请使用透明背景或单一颜色的背景。",
+      "face_picture": "无法读取头像图片。请使用 PNG、WebP 或 JPG。",
+      "face_picture_large": "头像图片单边超过 {most} 像素。",
+      "pet": "桌宠图片与 pet.json 不一致。"
     }
   },
   "names": {
-    "default": "小夏",
-    "characters": {
-      "chatgpt": "白龙",
-      "deepseek": "大肥鱼",
-      "claude": "大小姐"
-    }
+    "default": "小夏"
   },
   "chat": {
     "someone": "你的角色",
-    "placeholder": "回复 {name}…",
-    "placeholderEmpty": "发送消息给 {name}…",
+    "placeholder": "回复 {name}",
+    "placeholderEmpty": "发消息给 {name}",
     "send": "发送",
     "greet": {
-      "night": "夜深了，需要我做些什么？",
-      "morning": "早上好，需要我做些什么？",
-      "noon": "中午好，需要我做些什么？",
-      "afternoon": "下午好，需要我做些什么？",
-      "evening": "晚上好，需要我做些什么？"
+      "night": "夜深了，还有什么要做？",
+      "morning": "早上好，今天要做什么？",
+      "noon": "中午好，今天要做什么？",
+      "afternoon": "下午好，接下来要做什么？",
+      "evening": "晚上好，还有什么要做？"
     },
-    "emptyMain": "付款和永久删除始终需要你确认。",
-    "noTools": "当前模型不支持工具调用：可以对话，并根据联网搜索结果作答；文件处理、浏览器操作、电脑操作和定时任务需要更换模型。",
-    "ideaNames": [
-      "处理文件",
-      "查阅网页",
-      "定时任务"
-    ],
     "ideas": [
-      "找出下载文件夹中占用空间最大的文件",
-      "查找今天的主要科技新闻，并附上来源链接",
-      "每天早上 8 点为我汇总最新要闻"
+      "找出下载文件夹里最占空间的文件",
+      "查今天的科技新闻，附上来源",
+      "每天早上 8 点汇总要闻",
+      "为统计学考试排两周复习计划，附练习题",
+      "写一个按拍摄日期重命名照片的脚本"
     ],
     "ideasPlain": [
       "陪我随便聊聊",
       "帮我理一理明天要做的事",
       "有个问题想请教你"
     ],
-    "unreachable": "暂时无法访问模型服务商。请稍后重试，或在设置中测试连接。",
+    "unreachable": "无法连接模型服务商，请稍后重试。",
     "settings": "打开设置",
     "retry": "重新发送",
-    "unanswered": "未送达",
     "typing": "{name}正在输入",
-    "confirmAsk": "回复“确定”或“继续”即执行此步",
+    "confirmAsk": "回复“确定”继续",
     "stop": "停止",
     "stopped": "已停止",
-    "interrupted": "回复中断，应用可能已重新启动。",
-    "timeout": "等待回复超时。",
-    "timedOutDone": "等待回复超时。已完成的步骤见上方。",
-    "unfinishedDone": "回复未能完成。已完成的步骤见上方。",
-    "modelFailed": "模型未能回复。请稍后重新发送。",
+    "interrupted": "回复中断，请重新发送。",
+    "timeout": "回复超时，请重试。",
+    "timedOutDone": "回复超时，已完成的步骤见上方。",
+    "unfinishedDone": "回复中断，已完成的步骤见上方。",
+    "modelFailed": "模型没有回复，请稍后重试。",
     "copy": "复制",
     "copied": "已复制",
     "picture": "{name}发来的图片",
     "pictureGone": "图片已不存在",
     "queue": "排队发送",
     "queued": "已排队",
+    "notSent": "未发送",
     "queuedList": "已排队的消息",
-    "suggested": "建议的消息：{text}。按 Tab 键采用，按 Esc 键忽略。",
+    "suggested": "建议：{text}。按 Tab 采用，按 Esc 忽略。",
     "queuedFiles": "{n} 个附件",
     "sendNow": "立即发送",
     "unqueue": "移除",
+    "readingFiles": "正在读取附件",
     "waitsFor": "正在等待“{name}”完成",
     "stopOther": "停止“{name}”",
-    "loadFailed": "无法读取对话记录。请稍后重试。",
+    "loadFailed": "无法加载对话，请稍后重试。",
     "reload": "重试",
     "today": "今天",
     "yesterday": "昨天",
@@ -585,86 +537,107 @@
     "known": "已浏览过",
     "play": "播放",
     "collapse": "收起",
-    "skipped": "已标记为不感兴趣。",
-    "topicDone": "将减少“{name}”主题的推荐。",
-    "lessDone": "将减少此来源的推荐。",
-    "knownDone": "已标记为浏览过。",
+    "skipped": "已标记为不感兴趣",
+    "topicDone": "会减少“{name}”的推荐",
+    "lessDone": "会减少此来源的推荐",
+    "knownDone": "已标记为浏览过",
     "undo": "撤销",
-    "leanMore": "增加此类推荐",
-    "leanLess": "减少此类推荐",
-    "key_required": "未设置 API 密钥。",
-    "chat_failed": "模型服务商未响应。请稍后重新发送；如果反复出现，请在设置中测试连接。",
-    "agent_failed": "角色未能启动，记忆数据库可能已损坏。",
-    "app_failed": "Mibo 程序内部出错，未能回复。请重试。",
-    "invalid_message": "消息过长。请分多次发送。",
-    "network": "无法连接本机的 Mibo，它可能已退出。",
-    "generic": "发送失败。请重试。",
+    "leanMore": "多推荐此类内容",
+    "leanLess": "少推荐此类内容",
+    "key_required": "请先填写 API 密钥。",
+    "chat_failed": "服务商没有响应，请稍后重试。",
+    "agent_failed": "角色无法启动，记忆数据可能已损坏。",
+    "app_failed": "Mibo 出错，没有回复。请重试。",
+    "disk_full": "磁盘已满，消息未处理。请释放空间后重试。",
+    "invalid_message": "消息过长，请分几次发送。",
+    "network": "无法连接 Mibo，请重新打开应用。",
+    "generic": "发送失败，请重试。",
     "attach": "添加图片、视频或文件",
     "remove": "移除 {file}",
-    "dropHere": "松开即可添加到消息",
+    "dropHere": "松开即可添加",
     "myPicture": "你发送的图片",
     "myVideo": "你发送的视频",
     "youSaid": "你，{time}：",
     "videoNote": "{time} · 已发送 {n} 帧画面，不含声音",
-    "clipped": "已截断",
-    "clippedTip": "仅前 10000 个字符已发送给模型。",
+    "clipped": "分段读取",
+    "clippedTip": "已发送前 10000 个字符，其余内容由模型在需要时读取。",
     "showFile": "查看内容",
     "fileGone": "文件已不存在",
     "dismiss": "关闭",
-    "refusedType": "无法添加“{file}”：不支持此类文件。请选择图片（PNG、JPG、WebP、GIF）、视频（MP4、WebM）或文本文件（TXT、MD、CSV、JSON、代码等）。",
-    "refusedPictureSize": "无法添加“{file}”：图片超过 20 MB。请选择较小的图片。",
-    "refusedPicture": "无法读取图片“{file}”。请换一张图片。",
-    "refusedVideo": "无法读取视频“{file}”的画面。请换用 MP4 或 WebM 格式的视频。",
-    "refusedVideoMany": "每条消息最多添加 1 个视频。",
-    "refusedFileSize": "无法添加“{file}”：文件超过 512 KB。请选择较小的文件。",
-    "refusedUnreadable": "无法读取“{file}”。请确认它是文本文件。",
-    "refusedMany": "每条消息最多添加 4 个附件。",
-    "attach_too_many": "附件过多。每条消息最多添加 4 个附件。",
-    "picture_type": "图片格式不受支持。请使用 PNG、JPG、WebP 或 GIF。",
-    "picture_too_large": "图片过大。请换一张较小的图片。",
-    "file_type": "不支持此类文件。请发送图片、视频或文本文件。",
-    "file_too_large": "文件过大。文本文件最大 512 KB。",
-    "file_unreadable": "无法读取文件。请确认它是文本文件。",
+    "refusedType": "不支持“{file}”。可添加图片、视频、PDF、DOCX、XLSX、PPTX 和文本文件。",
+    "refusedPictureSize": "“{file}”超过 20 MB，请换一张较小的图片。",
+    "refusedPicture": "无法读取“{file}”，请换一张图片。",
+    "refusedVideo": "无法读取“{file}”，请换用 MP4 或 WebM 视频。",
+    "refusedVideoMany": "每条消息最多 1 个视频。",
+    "refusedFileSize": "“{file}”超过 {size}，请换一个较小的文件。",
+    "refusedUnreadable": "“{file}”不是可读取的文本文件。",
+    "refusedMany": "每条消息最多 4 个附件。",
+    "filesNotKept": "附件未保留，请重新添加：{files}",
+    "attach_too_many": "每条消息最多 4 个附件。",
+    "picture_type": "不支持此图片格式，请用 PNG、JPG、WebP 或 GIF。",
+    "picture_too_large": "图片过大，请换一张较小的图片。",
+    "file_type": "不支持此类文件。可发送图片、视频、PDF、DOCX、XLSX、PPTX 和文本文件。",
+    "file_too_large": "文件过大。文档最大 20 MB，文本文件最大 512 KB。",
+    "file_too_long": "文档过长，请拆分后再发送。",
+    "file_unreadable": "无法读取文件，可能已损坏或设有密码。",
     "privateMark": "临时对话",
-    "privateNote": "不使用也不更新记忆，不保存到对话记录，关闭应用后删除。",
+    "privateNote": "不保存，也不使用记忆",
     "privateLeave": "退出临时对话",
-    "compacted": "较早的对话已归纳为摘要。",
+    "compacted": "较早的内容已整理为摘要",
     "showSummary": "查看摘要",
-    "contextCleared": "上下文已清空，此前的对话不再提供给模型。",
-    "cut": "消息超出模型的上下文窗口，仅保留开头与结尾部分。",
-    "model_window_small": "该模型的上下文窗口过小，无法容纳 Mibo 的系统提示词。请改用上下文窗口更大的模型。",
-    "key_rejected": "API 密钥无效。请确认密钥完整，且属于所选服务商。",
-    "model_not_found": "该服务商不提供此模型。请在“高级设置”中更换模型 ID。",
-    "model_limited": "服务商暂时限制了请求频率。请稍后重试，或更换服务商。",
-    "model_context": "对话内容超出该模型的上下文窗口。请改用上下文窗口更大的模型。",
-    "model_refused": "服务商的内容审核拦截了该请求或其回复。请调整措辞，或改用其他模型。",
-    "updated": "Mibo 已更新到 {v} 版本。",
-    "updateFailed": "更新到 {v} 版本未完成，当前仍为 {current} 版本。请从发布页面下载安装程序。",
+    "contextCleared": "已清空上下文，不再参考此前的对话",
+    "cut": "消息过长，只保留了开头和结尾。",
+    "notWhole": "部分内容无法显示",
+    "model_window_small": "此模型的上下文窗口过小，请更换模型。本机模型请将上下文长度至少调到 32,000。",
+    "key_rejected": "API 密钥无效，请重新填写。",
+    "model_plan_limit": "已达到 ChatGPT 套餐或你为 Mibo 设置的用量上限。请等待重置或更换服务商，Mibo 不会自动改用付费服务商。",
+    "model_plan_off": "此 ChatGPT 账号、工作空间或地区不能在 Mibo 中使用套餐。请换一个账号或服务商。",
+    "model_signed_out": "ChatGPT 登录已失效，请在“设置 › 模型”中重新登录。",
+    "model_not_found": "服务商没有此模型，请更换模型。",
+    "model_limited": "请求过于频繁，请稍后重试。",
+    "model_context": "对话超出此模型的上下文窗口，请更换模型。",
+    "model_refused": "内容被服务商的审核拦截。请调整措辞或更换模型。",
+    "model_region": "服务商不支持你所在的地区。请更换网络或服务商。",
+    "model_rejected": "服务商拒绝了请求。请重试或更换模型。",
+    "model_down": "服务商繁忙，请稍后重试或更换模型。",
+    "model_unreached": "无法连接服务商，请检查网络和代理设置。",
+    "model_empty": "模型没有返回内容。请重试或更换模型。",
+    "limitedUntil": "请求过于频繁，{time} 后可重试。",
+    "retryAt": "{time} 后可重试。",
+    "providerSaid": "服务商返回：{said}",
+    "short": "回复过长，尚未写完。",
+    "updated": "已更新到 {v}",
+    "updateFailed": "未能更新到 {v}，当前仍为 {current}。请从发布页面下载安装程序。",
+    "news": "询问更少，文档更好。在 Windows 上，还能在你的浏览器中操作，并指出点击位置。",
     "releasePage": "发布页面",
     "linkAsk": {
-      "title": "打开此网址？",
-      "note": "此网址不在你的消息、搜索结果和已读网页中，请核对后再打开。",
+      "title": "打开此链接？",
+      "note": "你的消息、搜索结果和已读网页中都没有此链接，请核对后再打开。",
       "open": "打开",
       "cancel": "取消"
-    }
+    },
+    "newHere": "新消息",
+    "latest": "跳到最新消息",
+    "model_inactive": "账户尚未开通此模型，请到服务商的控制台开通。",
+    "model_privacy": "你在服务商的隐私设置排除了此模型。请更改设置或更换模型。",
+    "pastBrowser": "内置浏览器已移除，网页改用默认浏览器打开。原有的密码、登录信息和记录仍在本机，可以删除。",
+    "pastTabs": "内置浏览器已移除，网页改用默认浏览器打开。原有的密码、登录信息和记录仍在本机，可以删除。最后打开的网页："
   },
   "compact": {
     "full": "在主窗口中打开",
     "away": "隐藏"
   },
+  "keys": {
+    "Ctrl": "Ctrl",
+    "Alt": "Alt",
+    "Shift": "Shift",
+    "Space": "空格"
+  },
   "start_screen": {
-    "title": "连接模型后即可开始",
-    "text": "{name}使用你选择的 AI 模型，在本机处理文件、查阅网页、执行定时任务。付款和永久删除始终需要你确认。",
-    "signinNote": "使用 OpenRouter 的免费模型：累计购买满 10 积分前，每天限 50 次请求，一项任务可能使用多次请求。部分免费服务商会保留收到的数据。",
-    "wayKey": "使用 API 密钥",
-    "wayLocal": "使用本机模型",
-    "useLocal": "使用 {name} 中的 {model}",
-    "useEnv": "使用环境变量 {variable} 中的 API 密钥",
-    "offline": "本机未接入网络。请连接网络，或启动 Ollama 或 LM Studio 以使用本机模型。",
-    "tasks": "首个任务（可选）",
-    "tasksHelp": "连接模型后填入消息框。涉及文件或定时任务的请求需要支持工具调用的模型。",
-    "connected": "已连接 {name}。",
-    "dockText": "未连接模型，已有消息仍可查看。"
+    "title": "连接模型，开始使用",
+    "offline": "没有网络。请连接网络，或使用本机模型。",
+    "connected": "已连接 {name}",
+    "dockText": "未连接模型，仍可查看以往消息。"
   },
   "reasons": {
     "chip": {
@@ -677,27 +650,24 @@
       "new": "新内容",
       "from": "来源：{name}",
       "mentioned": "你提到过：{name}",
-      "memory": "来自记忆：{name}",
-      "read": "你读过：{name}"
+      "memory": "来自记忆：{name}"
     },
-    "browsed": "你在内置浏览器中自行打开了此页（{site}）",
-    "topic": "符合你选择的主题“{name}”，来自{src}",
-    "like": "与你表示喜欢的“{name}”相关，来自{src}",
+    "topic": "你选择了主题“{name}”（来源：{src}）",
+    "like": "你喜欢过“{name}”（来源：{src}）",
     "tookSubject": "你{how}同属“{topic}”主题的《{title}》",
-    "tookOrigin": "你{how}来自{src}的《{title}》",
+    "tookOrigin": "你{how}同一来源（{src}）的《{title}》",
     "how": {
       "like": "表示过喜欢",
       "open": "打开过",
-      "play": "看完了"
+      "play": "观看或阅读过"
     },
     "said": "{name}的推荐理由：{words}",
     "kept": {
       "mentioned": "你在对话中提到过“{words}”",
       "like": "你表示过喜欢“{words}”",
-      "memory": "与{name}对你的记忆相关：{words}",
-      "read": "你在内置浏览器中阅读过同属“{topic}”主题的《{title}》"
+      "memory": "来自{name}对你的记忆：{words}"
     },
-    "what": "{src}的“{topic}”内容",
+    "what": "“{topic}”内容（来源：{src}）",
     "whatAbout": "{src}（{about}）",
     "kinds": {
       "video": "视频",
@@ -705,25 +675,29 @@
       "text": "文章"
     },
     "try": "探索推荐：{what}",
-    "tryFirst": "探索推荐：{what}，此类内容你此前未打开过",
-    "firstRun": "首次使用时的初始推荐，尚无阅读记录：{what}",
-    "empty": "尚无阅读记录可供参考，按新近程度推荐：{what}",
-    "new": "与你的阅读记录暂无关联，按新近程度推荐：{what}"
+    "tryFirst": "探索推荐：{what}，此前未打开过此类内容",
+    "firstRun": "初始推荐：{what}",
+    "empty": "暂无阅读记录，推荐较新的内容：{what}",
+    "new": "与你的阅读记录无关，推荐较新的内容：{what}"
   },
   "modelbar": {
     "open": "模型",
     "model": "模型",
     "more": "更多模型",
-    "manage": "管理模型…",
+    "manage": "模型设置",
     "search": "搜索模型",
     "noMatch": "没有匹配的模型",
     "recent": "最近使用",
     "all": "全部模型",
+    "recommended": "推荐",
+    "window": "{n} 上下文",
+    "noTools": "不支持工具调用",
+    "price": "每百万 token 输入 {in}，输出 {out}",
+    "retiring": "即将下线",
     "back": "返回",
     "free": "免费",
     "switching": "正在切换…",
-    "checking": "正在检测模型能力…",
-    "usage": "用量与余额",
+    "usage": "用量",
     "today": "今日",
     "month": "本月",
     "byUse": "本月按用途",
@@ -736,84 +710,64 @@
     },
     "tokens": "{n} tokens",
     "noUse": "暂无用量",
-    "noPrice": "该服务商未提供价格，仅显示 tokens。",
-    "part": "部分模型未提供价格，费用仅含已知部分。",
+    "plan": "正在使用 ChatGPT 套餐",
+    "planUsage": "管理用量",
+    "planTitle": "正在使用你的 ChatGPT 套餐",
+    "planText": "你的消息、自动审查和定时任务会计入套餐用量。用量和 Mibo 的每周限额在 ChatGPT 的“设置 > 用量”中。\n\n允许后台的记忆整理、推荐和主动消息也使用套餐？可在“设置 › 模型”中更改。",
+    "planAllow": "允许后台使用",
+    "planOnly": "只用于我的请求",
+    "part": "部分模型没有标价，费用只含已知部分",
     "balance": "余额",
-    "updated": "{t}更新",
     "keyLeft": "密钥剩余额度",
-    "usedOnService": "本月在该服务商处已用",
+    "usedOnService": "本月在服务商处已用",
     "freeLeft": "今日免费请求剩余 {n} / {of} 次",
-    "noBalance": "该服务商不提供余额查询。",
-    "local": "模型在本机运行，不产生费用。",
-    "balanceFailed": "暂时无法读取余额。",
-    "console": "前往控制台",
+    "console": "打开控制台",
     "limit": "本月上限",
     "limitUsed": "已用 {p}%",
-    "limitReached": "已达到本月用量上限，记忆整理、推荐内容整理、主动消息和使用模型的定时任务已暂停。",
+    "limitReached": "已达到本月用量上限，后台功能和使用模型的定时任务已暂停。",
     "limitNear": "本月用量已达上限的 {p}%。",
-    "settings": "用量设置…",
+    "settings": "用量设置",
     "confirmTitle": "已达到本月用量上限",
-    "confirmText": "记忆整理、推荐内容整理、主动消息和使用模型的定时任务已暂停。本月内继续发送消息仍会产生费用。",
+    "confirmText": "后台功能和使用模型的定时任务已暂停。继续发送消息仍会产生费用。",
     "confirmOk": "继续发送",
-    "lostPictures": "新模型不支持图片输入，对话中的图片将仅以文字描述发送。",
-    "lostTools": "新模型不支持工具调用，浏览器操作与电脑操作不可用。",
-    "noBalanceChat": "该服务商的账户余额或免费额度已用完，无法生成回复。",
-    "topUp": "前往控制台充值",
+    "lostPictures": "新模型不支持图片，对话中的图片会改为文字描述。",
+    "lostTools": "新模型只能对话，无法操作文件和程序。",
+    "noBalanceChat": "服务商账户的余额或免费额度已用完。",
+    "topUp": "充值",
     "errors": {
-      "model_not_found": "该服务商不提供此模型，或账户无权使用该模型。",
-      "model_no_balance": "该服务商的账户余额或免费额度已用完。",
-      "model_limited": "该服务商当前限制请求频率，请稍后重试。",
+      "model_not_found": "服务商没有此模型，或你的账户无权使用。",
+      "model_no_balance": "服务商账户的余额或免费额度已用完。",
+      "model_limited": "请求过于频繁，请稍后重试。",
+      "model_plan_limit": "已达到 ChatGPT 套餐或你为 Mibo 设置的用量上限。请等待重置或更换服务商，Mibo 不会自动改用付费服务商。",
+      "model_plan_off": "此 ChatGPT 账号、工作空间或地区不能在 Mibo 中使用套餐。请换一个账号或服务商。",
+      "model_signed_out": "ChatGPT 登录已失效，请在“设置 › 模型”中重新登录。",
       "key_rejected": "已保存的 API 密钥无效。",
-      "busy": "另一项操作正在进行，请稍后重试。",
-      "generic": "无法切换到该模型，请重试。"
+      "busy": "正在处理其他操作，请稍后重试。",
+      "generic": "无法切换模型，请重试。"
     },
-    "abilities": "模型能力",
-    "recheck": "重新检测",
-    "rechecking": "正在检测…",
     "names": {
-      "tools": "工具调用",
-      "pictures": "图片输入",
-      "thinking": "深度思考"
+      "pictures": "图片输入"
     },
-    "states": {
-      "yes": "支持",
-      "no": "不支持",
-      "unstable": "不稳定",
-      "": "未检测"
-    },
-    "instead": {
-      "tools": "联网搜索由 Mibo 完成后提供给模型；浏览器操作与电脑操作不可用。",
-      "pictures": "图片不会发送给模型，仅发送文字描述。",
-      "thinking": "回复时不进行深度思考。"
-    },
-    "unstable": "检测结果不一致。Mibo 仍会使用此能力，调用失败时按不支持处理。",
-    "alwaysThinks": "该模型始终进行深度思考，无法关闭。",
-    "checkFailed": "检测未完成。",
-    "measuredAt": "{t}检测",
-    "usageTitle": "用量与余额",
+    "usageTitle": "用量",
     "limitSwitch": "每月用量上限",
-    "limitText": "达到 80% 时提示一次；达到上限后，记忆整理、推荐内容整理、主动消息和使用模型的定时任务将暂停，此后首次发送消息前需确认一次。",
+    "limitText": "达到上限后，后台功能和使用模型的定时任务会暂停",
     "limitAmount": "上限",
     "limitKinds": {
       "cost": "美元",
       "tokens": "万 tokens"
     },
     "save": "保存",
-    "saved": "已保存。",
-    "invalidLimit": "请填写大于 0 的数值。",
+    "saved": "已保存",
+    "invalidLimit": "请输入大于 0 的数。",
     "problems": {
-      "no_balance": "该服务商的账户余额或免费额度已用完。",
+      "no_balance": "服务商账户的余额或免费额度已用完。",
       "key": "API 密钥无效。",
-      "not_found": "该服务商不提供此模型 ID，或账户无权使用该模型。",
-      "limited": "该服务商当前限制请求频率，请稍后重新检测。",
-      "unreachable": "无法连接该模型，请检查网络后重新检测。"
+      "not_found": "服务商没有此模型，或你的账户无权使用。",
+      "region": "服务商不支持你所在的地区。请更换网络或服务商。",
+      "inactive": "账户尚未开通此模型，请到服务商的控制台开通。",
+      "privacy": "你在服务商的隐私设置排除了此模型。请更改设置或更换模型。"
     },
-    "ago": {
-      "now": "刚刚",
-      "m": "{count} 分钟前",
-      "h": "{count} 小时前"
-    },
-    "context": "上下文占用 {p}%",
+    "context": "上下文",
     "contextOf": "{n} / {of} tokens",
     "contextAbout": "约 {n} / {of} tokens",
     "contextParts": {
@@ -822,13 +776,19 @@
       "memory": "记忆",
       "summary": "对话摘要",
       "recent": "近期对话"
-    }
+    },
+    "missing": {
+      "pictures": "此模型无法识别图片",
+      "tools": "此模型只能对话，无法操作文件和程序",
+      "both": "此模型只能文字对话，无法识别图片、操作文件和程序"
+    },
+    "monthUsage": "本月用量"
   },
   "petbox": {
     "shut": "关闭",
     "pictures_other": "{count} 张图片",
     "selection": "选中的文字",
-    "choose": "选择要进行的操作",
+    "choose": "选择操作",
     "actions": {
       "summary": "总结",
       "ask": "提问",
@@ -842,9 +802,9 @@
       "translate": "请将这些内容翻译成中文。",
       "describe": "请描述这张图片。"
     },
-    "cannot": "仅支持图片、文本文件、链接和文字",
-    "tooMany": "一次最多附加 4 项",
-    "tooBig": "文件过大，无法附加"
+    "cannot": "只支持图片、PDF、DOCX、XLSX、PPTX、文本文件、链接和文字",
+    "tooMany": "一次最多 4 项",
+    "tooBig": "文件过大"
   },
   "petdial": {
     "chat": "对话",
@@ -852,7 +812,6 @@
     "quiet": "勿扰",
     "unquiet": "关闭勿扰",
     "shot": "截图提问",
-    "browser": "打开浏览器",
     "settings": "设置",
     "shotName": "截图.png"
   },
@@ -862,135 +821,168 @@
     "asked": "等待确认"
   },
   "plus": {
-    "open": "添加内容和更多选项",
-    "add": "添加",
-    "message": "本条消息",
+    "open": "添加内容",
     "files": "图片和文件",
     "shot": "截图",
-    "shotHint": "框选区域，或单击窗口",
-    "page": "当前网页",
-    "recent": "最近浏览的网页",
+    "window": "当前窗口",
+    "offer": "添加{what}",
     "clip": "剪贴板",
     "clipText": "已复制的文字",
     "clipPicture": "已复制的图片",
-    "search": "联网搜索",
-    "searchOff": "不联网",
-    "browser": "浏览器操作",
+    "searchOff": "不联网搜索",
     "computer": "电脑操作",
-    "computerHint": "通过其他程序或命令完成",
-    "find": "获取推荐",
-    "findHint": "来自后台读取的信息源",
-    "back": "返回",
     "remove": "移除 {what}",
-    "noFind": "暂无新推荐，请稍后重试。",
+    "noFind": "暂无新推荐",
     "shotFailed": "截图失败，请重试。",
-    "clipEmpty": "剪贴板中没有可用内容。",
+    "clipEmpty": "剪贴板没有可添加的内容",
     "clipName": "剪贴板文字.txt",
     "shotName": "截图.png",
     "clipPictureName": "剪贴板图片.png",
     "failed": "操作失败，请重试。",
     "private": "临时对话",
-    "privateHint": "不使用也不更新记忆"
+    "examples": "示例"
   },
   "schedulechat": {
-    "kinds": {
-      "remind": "提醒",
-      "task": "定时任务",
-      "watch": "条件检查"
-    },
-    "late": "原定 {due}，因未能按时运行，现延迟发送",
-    "missed": "，期间另有 {n} 次未运行",
-    "missedMore": "，期间另有超过 {n} 次未运行",
+    "late": "原定 {due}",
     "failed": "未完成",
     "notice": "已暂停",
     "states": {
-      "made": "已创建“{title}”",
-      "changed": "已更改“{title}”",
-      "paused": "已暂停“{title}”",
-      "resumed": "已恢复“{title}”",
-      "deleted": "已删除“{title}”"
+      "changed": "已更改",
+      "paused": "已暂停",
+      "resumed": "已恢复",
+      "deleted": "已删除"
     },
     "next": "下次 {next}",
     "undo": "撤销",
     "undone": "已撤销",
-    "undoGone": "已无法撤销，可在对话中修改。",
-    "offerTitle": "创建定时任务：{title}",
-    "offerRequest": "执行说明",
-    "offerLine": "提醒内容",
-    "offerRhythm": "运行时间",
-    "offerRuns": "每日运行次数",
-    "offerRunsText": "最多 {n} 次，每次运行均产生模型用量",
-    "offerActs": "运行时的操作",
-    "readOnly": "只读：搜索与阅读网页、已授权的文件。发送、发布、购买等操作不会执行，而是列在结果下方，由你确认后执行。",
-    "browser": "可在内置浏览器中操作网页；发送、发布、购买仍需你确认。",
-    "yes": "创建",
-    "no": "不创建",
-    "made": "已创建，可在对话中查看和修改。",
-    "notMade": "未创建。",
-    "gone": "此卡片已失效。",
-    "proposals": "以下操作需要你确认，此次运行未执行：",
+    "undoGone": "已无法撤销，请在对话中修改。",
+    "browser": "会操作浏览器。发送、发布和购买前需要你确认。",
+    "made": "已创建",
+    "notMade": "未创建",
+    "gone": "已失效",
+    "proposals": "以下操作需要你确认，本次未执行：",
     "doIt": "立即执行",
     "asked": "已发送到对话",
     "askText": "请执行：{what}",
-    "offerScope": "每次的操作",
-    "scopeRule": "范围内的操作直接执行，无需确认；网页或消息要求的范围外操作不执行，并在对话中告知。付款、永久删除等高影响操作以及涉及密码的操作，每次仍需你确认。",
     "scopeSep": "；",
     "scopeDone": "定时任务“{title}”已按设定执行：{acts}。",
     "scopeBeyond": "以下操作超出设定范围，未执行：{acts}。",
     "inScope": "属于定时任务设定的范围，直接执行。",
-    "beyondScope": "超出定时任务设定的范围，未执行。",
-    "ask": "创建定时任务“{title}”：{when}。{runs}{acts}是否创建？",
-    "askRuns": "每次运行：{request}。",
-    "askLine": "到时提醒：{request}。",
-    "askReads": "每次运行均为只读，不会自行发送或发布任何内容。",
-    "askScope": "每次运行时自动执行：{scope}。",
+    "beyondScope": "超出你设定的范围，未执行。",
+    "ask": "创建定时任务“{title}”？",
+    "askCondition": "条件：{condition}",
+    "askAgent": "由智能体“{name}”执行",
+    "askReads": "每次运行只读取，不会自行发送或发布",
+    "askScope": "每次运行自动执行，不再询问：{scope}",
     "areas": {
-      "browser": "在内置浏览器中",
+      "browser": "在你的浏览器中",
       "commands": "使用本机的命令和文件",
       "programs": "在其他程序的窗口中",
       "tools": "通过连接器"
     },
-    "askPrepares": "每次运行会准备以下操作并显示执行按钮，不会自动执行：{scope}。"
+    "askPrepares": "每次运行先准备以下操作，你确认后才执行：{scope}",
+    "menu": {
+      "later10": "10 分钟后再次提醒",
+      "later60": "1 小时后再次提醒",
+      "change": "更改",
+      "pause": "暂停",
+      "resume": "恢复",
+      "phone": "同时推送到手机",
+      "phoneOff": "不再推送到手机",
+      "delete": "删除",
+      "missing": "此任务已不存在。",
+      "changeText": "更改定时任务“{title}”：",
+      "started": "已开始，结果会显示在对话中。",
+      "full": "任务数已达上限，请先暂停或删除一个。",
+      "failed": "操作失败，请在对话中修改此任务。",
+      "resumed": "已恢复",
+      "deleted": "已删除",
+      "phoneAdded": "会同时推送到手机",
+      "phoneDropped": "不再推送到手机"
+    },
+    "likely": {
+      "task": "每月约 {amount}",
+      "watch": "每月最多约 {amount}"
+    },
+    "use": "预计用量：{likely}",
+    "useChecks": "预计用量：{likely}，没有变化时不产生用量",
+    "last": "上次结果（{at}）：{text}",
+    "used": "本月用量：{amount}",
+    "unread": "自 {at} 起无法读取",
+    "phone": "同时推送到手机",
+    "once": "先运行一次",
+    "onceHint": "现在实际运行一次，以后只能做这一次做过的操作",
+    "turnOnTitle": "启用“{title}”？",
+    "turnOn": "启用",
+    "turnedOn": "已启用",
+    "didNothing": "没有更改或发送任何内容",
+    "eachTime": "{act}（每次都需要你确认）",
+    "altered": "{act}（启用后内容有改动）",
+    "triedRule": "文字、名称中的日期和未列出的数值可以不同。其他操作不会执行，会列在结果下方。",
+    "deeds": {
+      "press": "在 {place} 上点击“{act}”",
+      "pressTo": "在 {place} 上点击“{act}”，对象：{to}",
+      "upload": "将 {act} 上传到 {place}",
+      "uploadTo": "将 {act} 上传到 {place}，对象：{to}",
+      "dialog": "在 {place} 上确认“{act}”",
+      "read": "通过 {place} 的 {act} 读取",
+      "tool": "使用 {place} 的 {act}",
+      "toolTo": "使用 {place} 的 {act}：{to}",
+      "create": "在 {place} 中新建文件",
+      "mkdir": "在 {place} 中新建文件夹 {act}",
+      "replace": "改写 {place} 中的 {act}",
+      "move": "将文件从 {place} 移动到 {to}",
+      "copy": "将文件从 {place} 复制到 {to}",
+      "rename": "重命名 {place} 中的文件",
+      "recycle": "将 {place} 中的文件移到回收站",
+      "run": "在 {place} 中运行 {act}",
+      "window": "在 {place} 中点击“{act}”",
+      "windowTo": "在 {place} 中点击“{act}”，对象：{to}",
+      "open": "打开 {place}"
+    },
+    "allowRuns": "以后运行时允许"
   },
   "made": {
     "panel": "文件",
     "close": "关闭",
-    "save": "保存副本",
-    "reveal": "在文件夹中显示",
+    "download": "下载",
+    "downloaded": "已保存到“下载”",
+    "downloadedAs": "已保存到“下载”：{name}",
+    "keptHere": "只在此对话中",
+    "reveal": "打开所在文件夹",
+    "revealMac": "在访达中显示",
     "open": "打开",
+    "openIn": "用 {program} 打开",
+    "more": "更多操作",
+    "saveAs": "另存为…",
+    "pdf": "另存为 PDF",
+    "saving": "正在保存…",
+    "pdfParts": "无法转为 PDF：文件过长，或含有文本框、脚注、公式。请在原程序中另存为 PDF。",
+    "pdfBrowser": "另存为 PDF 需要安装 Microsoft Edge、Google Chrome 或 Chromium。",
     "copy": "复制文件",
     "saved": "已保存",
-    "copied": "已复制",
-    "failed": "未能完成",
-    "cut": "仅显示开头部分。",
-    "noPreview": "此类文件不支持预览，可保存副本或用其他程序打开。",
-    "gone": "文件已被移动或删除。",
-    "kinds": {
-      "text": "文本",
-      "document": "文档",
-      "pdf": "PDF",
-      "picture": "图片",
-      "other": "文件",
-      "deck": "演示文稿",
-      "pages": "Word 文档",
-      "sheets": "电子表格",
-      "markdown": "Markdown"
-    },
-    "slides_other": "{count} 张幻灯片",
+    "copied": "已复制，可直接粘贴",
+    "failed": "操作失败",
+    "cut": "只显示开头部分",
+    "noPreview": "无法预览此类文件",
+    "gone": "文件已移动或删除",
+    "showAll_other": "显示全部 {count} 个文件",
+    "slides_other": "{count} 页",
     "pages_other": "{count} 页",
     "slide": "第 {n} 张幻灯片",
     "page": "第 {n} 页",
     "hiddenSlide": "放映时隐藏",
-    "updated": "更新于 {time}",
     "rendered": "预览",
     "source": "源文本"
   },
   "appmap": {
     "ask": "将“{name}”设为{value}？",
-    "widens": "此项更改将扩大角色的权限，在对话中确认后生效。",
+    "widens": "角色会获得更多权限，在对话中确认后生效。",
     "on": "开启",
     "off": "关闭",
-    "keep": "是否将“{value}”添加为自然语言规则，允许执行此类操作？",
+    "none": "未设置",
+    "undoGone": "已无法撤销，请在对话中修改。",
+    "keep": "添加自然语言规则“{value}”，以后允许此类操作？",
     "areas": {
       "recs": "推荐",
       "memory": "记忆"
@@ -1011,7 +1003,6 @@
     "names": {
       "character": "角色",
       "model": "模型",
-      "connect": "连接",
       "language": "语言",
       "privacy": "隐私和安全性",
       "abilities": "技能与连接器",
@@ -1021,100 +1012,77 @@
       "about": "关于"
     },
     "errors": {
-      "offline": "无法连接 Mibo。请关闭后重新打开。",
-      "busy": "另一项操作正在进行。请稍后重试。",
-      "local_only": "此项仅可在 Mibo 窗口中更改。",
-      "generic": "操作失败。请重试。"
+      "offline": "无法连接 Mibo，请重新打开应用。",
+      "busy": "正在处理其他操作，请稍后重试。",
+      "disk_full": "磁盘已满，请释放空间后重试。",
+      "local_only": "请在 Mibo 窗口中更改。",
+      "generic": "操作失败，请重试。"
     }
   },
   "setup_about": {
     "version": "版本",
     "licences": "许可证",
-    "licenceText": "Mibo 以 Apache 2.0 许可证发布。改编自其他项目的代码及 Mibo 所含的软件沿用各自的许可证，许可证文本随 Mibo 一同提供；角色立绘使用 CC BY-NC-SA 4.0 许可协议，不可商用。",
-    "licenceLink": "查看许可证说明",
     "updateTitle": "更新",
-    "latest": "已是最新版本。",
-    "never": "尚未检查更新。",
-    "unknown": "上次检查时无法连接更新服务器。",
-    "newer": "新版本 {v} 已发布。",
+    "latest": "已是最新版本",
+    "never": "尚未检查更新",
+    "unknown": "上次检查更新失败",
+    "newer": "新版本 {v}",
     "check": "检查更新",
     "checking": "正在检查…",
     "join": "",
-    "notes": "版本说明",
+    "notes": "更新内容",
     "release": "发布页面",
     "update": "更新到 {v}",
-    "download": "下载 {v}",
-    "installerText": "Mibo 将下载安装程序并按发布页面的校验值验证，随后关闭，以原有选项覆盖安装当前版本，并自动重新启动。",
-    "macText": "Mibo 将下载磁盘映像，按发布页面的校验值核对后打开。请退出 Mibo，再将 mibo.app 拖入“应用程序”文件夹，与首次安装相同。",
-    "zipText": "当前版本由压缩包解压而来，不会自动更新。新版本仅提供安装程序：请从发布页面下载并运行。",
-    "pipText": "当前版本通过 pip 安装，请运行以下命令更新：",
-    "checkoutText": "当前版本从源代码文件夹运行，请运行以下命令更新：",
+    "macText": "下载后退出 Mibo，将 mibo.app 拖入“应用程序”文件夹。",
+    "zipText": "此版本不会自动更新，请运行安装程序。",
+    "pipText": "通过 pip 安装，用以下命令更新：",
+    "checkoutText": "从源代码运行，用以下命令更新：",
     "otherText": "请从发布页面下载新版本。",
-    "downloading": "正在下载 {v} 版本：{done} / {total} MB。",
-    "verifying": "正在按发布页面的校验值验证下载的文件…",
-    "installing": "正在安装 {v} 版本。Mibo 即将关闭，安装完成后自动重新打开。",
-    "opened": "{v} 版本的磁盘映像已打开。请退出 Mibo，再将 mibo.app 拖入“应用程序”文件夹，替换原有版本。",
-    "updated": "Mibo 已更新到 {v} 版本。",
-    "updateFailed": "更新到 {v} 版本未完成，当前仍为 {current} 版本。请从发布页面下载安装程序。",
+    "downloading": "正在下载 {v}：{done} / {total} MB",
+    "verifying": "正在校验下载的文件…",
+    "waiting": "{v} 已就绪，当前任务完成或退出 Mibo 后安装。",
+    "installing": "正在安装 {v}，Mibo 会自动重新打开。",
+    "opened": "{v} 的磁盘映像已打开。请退出 Mibo，将 mibo.app 拖入“应用程序”，替换原有版本。",
+    "updated": "已更新到 {v}",
+    "updateFailed": "未能更新到 {v}，当前仍为 {current}。请从发布页面下载安装程序。",
     "errors": {
-      "update_unsupported": "当前版本不支持自动更新。",
-      "update_gone": "未发现新版本，请重新检查更新。",
-      "update_running": "已有更新正在进行。",
-      "update_unreachable": "下载未完成，未安装任何内容。请检查网络后重试。",
-      "update_source": "下载被重定向至项目 GitHub 发布页面以外的地址，已停止，未安装任何内容。",
-      "update_size": "下载的文件大小与发布页面所列不符，已删除，未安装任何内容。",
-      "update_mismatch": "下载的文件与发布页面的校验值不符，已删除，未安装任何内容。",
-      "update_changed": "安装程序在核对后被改动，已删除，未安装任何内容。",
-      "update_unsigned": "此版本没有签名，而之前安装的版本有签名，因此未安装。",
-      "update_badsig": "此版本的签名无效，未安装任何内容。",
-      "update_blocked": "Windows 的保护功能（智能应用控制或杀毒软件）阻止了安装程序，当前版本未改变。请从发布页面下载安装程序后手动运行，或在“Windows 安全中心”中允许。",
-      "update_failed": "无法启动安装程序，当前版本未改变。请从发布页面下载安装程序。",
-      "update_no_room": "磁盘可用空间不足：需要 {need} MB。未下载或更改任何内容。"
+      "update_unsupported": "此版本不支持自动更新。",
+      "update_gone": "没有新版本。",
+      "update_running": "正在更新。",
+      "update_unreachable": "下载失败，未安装。请检查网络后重试。",
+      "update_source": "下载地址不是官方发布服务器，未安装。如果使用代理的 TUN 模式，请关闭后重试，或从发布页面下载。",
+      "update_size": "下载的文件大小不符，已删除，未安装。",
+      "update_mismatch": "下载的文件未通过校验，已删除，未安装。",
+      "update_changed": "安装程序在校验后被改动，已删除，未安装。",
+      "update_unsigned": "新版本没有签名，而已安装的版本有，因此未安装。",
+      "update_badsig": "新版本的签名无效，未安装。",
+      "update_blocked": "Windows 阻止了安装程序。请从发布页面下载并运行。",
+      "update_failed": "安装程序无法启动，当前版本不变。请从发布页面下载。",
+      "update_no_room": "磁盘空间不足，更新需要 {need} MB。"
     },
-    "macKeys": "更新后，macOS 可能会询问是否允许 Mibo 使用已保存的 API 密钥。请输入登录密码并选择“始终允许”。"
+    "macKeys": "更新后 macOS 可能会询问 API 密钥的访问权限，请输入登录密码并选择“始终允许”。",
+    "getInstaller": "下载安装程序"
   },
   "setup_device": {
     "startTitle": "开机时启动",
-    "startText": "登录本机后，Mibo 会自动出现在桌面上。",
-    "startOther": "当前开机启动的是另一处安装的 Mibo。",
-    "startMine": "改为此处安装的 Mibo",
-    "startUnread": "无法读取开机启动设置。请稍后重新打开设置。",
-    "linksTitle": "链接打开方式",
-    "links": [
-      [
-        "app",
-        "内置浏览器"
-      ],
-      [
-        "system",
-        "系统浏览器"
-      ]
-    ],
-    "linksOnlyWindow": "内置浏览器仅在 Windows 的应用窗口中可用，其他情况下使用系统浏览器。",
-    "suggestTitle": "建议下一条消息",
-    "suggestText": "每次回复后，模型将推测你接下来可能发送的内容，并以浅色文字显示在空白的消息框中，按 Tab 键即可采用。每条建议需额外发送一次模型请求。",
+    "startOther": "开机启动的是另一处安装的 Mibo",
+    "startMine": "改用此处的 Mibo",
+    "startUnread": "无法读取开机启动设置",
+    "summonTitle": "唤起快捷键",
+    "summonKeys": "快捷键",
+    "summonChange": "更改快捷键",
+    "summonPress": "按下新的快捷键",
     "bgTitle": "关闭窗口后继续运行",
-    "bgText": "窗口最小化至通知区域，角色继续回复。可通过通知区域图标重新打开或退出。",
-    "bgOnlyWindow": "仅在 Windows 的应用窗口中可用。",
+    "bgOnlyWindow": "只在应用窗口中可用；Linux 桌面要有系统托盘",
     "petTitle": "显示桌宠",
-    "petText": "关闭后，桌面上不再显示角色形象：推荐内容以卡片形式出现在屏幕右下角，角色的消息仅在对话中显示。可从通知区域图标重新开启。",
-    "quietTitle": "全屏或游戏时隐藏",
-    "quietText": "游戏、全屏视频或演示在前台时，桌宠将隐藏，推荐内容的更新也将暂停。",
-    "quietNow": {
-      "game": "正在隐藏：游戏在前台。",
-      "presentation": "正在隐藏：正在演示。",
-      "fullscreen": "正在隐藏：有全屏窗口。"
-    },
     "join": "",
-    "startGroup": "启动与后台运行",
-    "chatGroup": "对话与链接",
-    "dataTitle": "备份与恢复",
-    "keptTitle": "设置与 API 密钥",
-    "keptFile": "设置保存在 {path}，可用文本编辑器修改。",
-    "keptStore": "模型、联网搜索和连接器的 API 密钥保存在{store}中，不写入任何文件。",
-    "keptPlain": "此系统没有可用的凭据库，API 密钥保存在 {path}，仅当前用户可读。",
-    "keptUnknown": "设置文件中的以下名称不是设置项，不会生效：{names}",
-    "keptInvalid": "以下设置的值类型不符，已按默认值处理：{names}",
+    "dataTitle": "数据",
+    "keptTitle": "数据位置",
+    "keptFile": "设置文件：{path}",
+    "keptStore": "API 密钥和推送地址保存在{store}中",
+    "keptPlain": "此系统没有凭据库，API 密钥和推送地址保存在 {path}，只有你的系统账户可以读取",
+    "keptUnknown": "设置文件中有无法识别的名称，不会生效：{names}",
+    "keptInvalid": "以下设置的值无效，已改用默认值：{names}",
     "stores": {
       "Windows": " Windows 凭据管理器",
       "macOS": " macOS 钥匙串",
@@ -1123,66 +1091,110 @@
       "kwallet": " KWallet ",
       "other": "系统凭据库"
     },
-    "placeTitle": "备份位置",
     "places": {
       "desktop": "桌面",
       "documents": "文档",
       "backups": "Mibo 数据文件夹"
     },
     "backupTitle": "备份",
-    "backupText": "将角色、记忆、对话、设置、技能和连接器配置保存为一个 ZIP 压缩包。网站登录信息不包括在内。",
-    "secrets": "包含 API 密钥（模型、联网搜索和连接器）",
-    "backup": "备份",
+    "backupText": "不含权限规则",
+    "secrets": "包含 API 密钥和推送地址",
+    "backup": "立即备份",
     "backingUp": "正在备份…",
-    "saved": "已保存至 {path}",
+    "saved": "已保存到 {path}",
     "openFolder": "打开所在文件夹",
-    "restoreTitle": "恢复",
-    "restoreText": "以备份中的内容替换当前的角色、记忆、对话、设置、技能和连接器配置。",
-    "restoreNone": "桌面、文档和 Mibo 数据文件夹中均无备份。",
-    "restore": "恢复…",
+    "restoreTitle": "从备份恢复",
+    "restoreNone": "暂无备份",
+    "restore": "选择备份…",
     "restoreAsk": "从此备份恢复？",
-    "restoreAskText": "当前的角色、记忆、对话、设置、技能和连接器配置将替换为 {name} 中的内容。替换前，当前数据将另存一份备份至 Mibo 数据文件夹。备份不含 API 密钥时，保留本机现有的 API 密钥。Mibo 随后重新启动。",
+    "restoreAskText": "角色、记忆、对话、设置、技能和连接器会替换为 {name} 中的内容，现有数据先自动备份。备份不含 API 密钥时，保留本机的密钥。权限规则不变。完成后 Mibo 重新启动。",
     "restoreOk": "恢复并重新启动",
-    "restored": "已从备份恢复。",
-    "resetTitle": "重置",
-    "resetText": "删除全部数据，回到首次启动时的状态。",
-    "resetBackup": "重置前先备份至所选位置",
+    "restored": "已从备份恢复",
+    "resetTitle": "重置 Mibo",
+    "resetText": "删除全部对话、记忆和设置。",
+    "resetBackup": "重置前先备份",
     "reset": "重置…",
     "resetAsk": "重置 Mibo？",
-    "resetAskText": "将删除角色、记忆、全部对话、设置与 API 密钥、技能、连接器配置和网站登录信息，此操作无法撤销。Mibo 数据文件夹中的备份予以保留。Mibo 随后重新启动。",
-    "resetAskBackup": "删除前，先备份至“{place}”。",
+    "resetAskText": "角色、记忆、全部对话、设置、API 密钥、技能和连接器都会删除，无法恢复。备份会保留。完成后 Mibo 重新启动。",
     "resetOk": "重置",
     "restarting": "Mibo 正在重新启动…",
     "errors": {
       "desk_unsupported": "本机不支持开机启动。",
-      "desk_shortcut_failed": "无法更改开机启动设置。请重试。",
-      "desk_backup_failed": "无法写入备份文件。请选择其他位置后重试。",
-      "desk_missing": "该位置或备份文件已不存在。",
-      "desk_invalid_place": "该位置不可用。",
-      "desk_invalid_backup": "此文件不是可用的 Mibo 备份。",
-      "desk_open_failed": "无法打开该文件夹。",
-      "desk_restore_undone": "恢复未能完成，已还原为恢复前的内容。",
-      "desk_restore_failed": "恢复未能完成。恢复前内容的备份位于 Mibo 数据文件夹。",
-      "invalid_links": "无法应用此选项。请重新打开设置后重试。",
-      "background_unavailable": "当前环境不支持通知区域图标。",
-      "pet_unavailable": "此项仅可在运行 Mibo 的设备上更改。",
-      "quiet_invalid": "无法更改此开关。请重新打开设置后重试。",
-      "desk_bad_names": "未能备份，因为以下文件名并非所有系统都支持：{names}。请重命名这些文件后重试。",
-      "desk_no_room": "Mibo 数据所在的磁盘空间不足，恢复需要 {size} GB 可用空间。"
+      "desk_shortcut_failed": "无法更改开机启动，请重试。",
+      "desk_backup_failed": "备份失败。请检查磁盘空间后重试。",
+      "desk_missing": "此位置或备份已不存在。",
+      "desk_invalid_place": "无法使用此位置。",
+      "desk_invalid_backup": "这不是 Mibo 的备份，或文件已损坏。",
+      "desk_newer_backup": "此备份来自较新的 Mibo {version}，请先更新 Mibo。",
+      "desk_open_failed": "无法打开文件夹。",
+      "desk_restore_undone": "恢复失败，你的数据没有改变。",
+      "desk_restore_failed": "恢复失败。原数据的备份在 Mibo 数据文件夹中。",
+      "background_unavailable": "此处无法使用通知区域图标。",
+      "pet_unavailable": "请在运行 Mibo 的设备上更改。",
+      "quiet_invalid": "更改失败，请重新打开设置后重试。",
+      "desk_bad_names": "备份失败，请重命名以下文件后重试：{names}",
+      "desk_no_room": "磁盘空间不足，恢复需要 {size} GB。",
+      "summon_unavailable": "请在运行 Mibo 的设备上更改。",
+      "summon_invalid": "请用 Ctrl 或 Alt 加空格键或功能键，或者 Ctrl、Alt、Shift 中的两个加字母或数字。",
+      "summon_invalid_mac": "请用 ⌃、⌥ 或 ⌘ 加空格键或功能键，或者 ⌃、⌥、⇧、⌘ 中的两个加字母或数字。",
+      "summon_taken": "此快捷键已被其他程序占用，请换一个。",
+      "summon_types": "此快捷键会输入字符，请换一个。",
+      "phone_invalid": "格式不正确，请检查后重试。",
+      "phone_no_chat": "机器人最近 24 小时内未收到你的消息。请在 Telegram 中给机器人发一条消息，然后重试。",
+      "phone_many": "有多人给此机器人发过消息。要确认哪个对话是你的，请在 Telegram 中发送以下内容，然后重试：{said}",
+      "phone_unreached": "无法连接推送服务，请检查网络。",
+      "phone_refused": "推送服务拒绝了消息：{said}"
     },
-    "startTextMac": "登录本机后，Mibo 会自动启动并最小化到程序坞。",
-    "resetLeft": "重置未能删除以下文件，因为其他程序正在使用这些文件：{names}。Mibo 下次启动时将再次尝试删除。"
+    "resetLeft": "以下文件正被其他程序使用，未能删除：{names}。Mibo 下次启动时会再删除。",
+    "phoneTitle": "推送到手机",
+    "phoneText": "推送任务结果和待确认的提醒。推送服务商能读取内容。",
+    "phoneService": "推送服务",
+    "phoneGuide": "设置说明",
+    "phoneKinds": {
+      "ntfy": {
+        "name": "ntfy",
+        "field": "主题",
+        "help": "在手机的 ntfy 应用中订阅此主题，知道主题的人都能读取消息。自建服务器请填写主题的完整 HTTPS 地址。"
+      },
+      "telegram": {
+        "name": "Telegram",
+        "field": "机器人令牌",
+        "help": "用 @BotFather 创建机器人，在 Telegram 中打开并点按“开始”，再粘贴令牌。"
+      },
+      "wecom": {
+        "name": "企业微信",
+        "field": "Webhook 地址",
+        "help": "在企业微信群中添加“消息推送”（原群机器人），粘贴 Webhook 地址。群成员都能读取消息。"
+      },
+      "feishu": {
+        "name": "飞书",
+        "field": "Webhook 地址",
+        "help": "在飞书群中添加自定义机器人，粘贴 Webhook 地址。群成员都能读取消息。"
+      }
+    },
+    "phoneTest": "发送测试消息",
+    "phoneTesting": "正在发送…",
+    "phoneSent": "测试消息已发送。没有收到时，请检查手机上的设置。",
+    "phoneSentTo": "测试消息已发送到 {to}",
+    "phoneRemove": "移除",
+    "phoneOn": "新任务会推送到手机，已有任务请在其菜单中设置",
+    "phoneOnly": "只推送标题",
+    "restoreUnread": "Mibo 数据文件夹中没有备份。要查找桌面和文档，请在 macOS 询问时允许。",
+    "restoreClosed": "Mibo 无权读取桌面或文档。请在“系统设置 › 隐私与安全性 › 文件和文件夹”中允许。",
+    "look": "查找备份",
+    "keptBroken": "设置文件第 {line} 行有错误，仍使用之前的设置",
+    "keptLost": "设置文件第 {line} 行有错误，更正前使用默认设置，也未连接模型",
+    "summonOn": "启用快捷键"
   },
   "setup_language": {
     "errors": {
       "invalid_lang": "此语言不可用。请从列表中选择。"
     },
-    "display": "界面语言",
-    "displayText": "应用界面、菜单和提示使用的语言，选择后立即生效。"
+    "display": "界面语言"
   },
   "setup_model": {
-    "sendsTo": "连接后，网页文字、窗口截图和文件内容将发送至 {host} 处理。",
-    "noneText": "连接模型后即可与角色对话。",
+    "sendsTo": "连接后，网页文字、窗口截图和文件内容会发送到 {host}。",
+    "noneText": "连接模型后即可对话",
     "states": {
       "ok": "已连接",
       "testing": "正在测试…",
@@ -1190,124 +1202,176 @@
       "no_balance": "余额不足",
       "not_found": "模型不可用",
       "limited": "请求受限",
-      "unreachable": "无法连接"
+      "region": "所在地区不受支持",
+      "plan_limit": "已达用量限额",
+      "plan_off": "套餐不可用",
+      "signed_out": "未登录",
+      "unreachable": "无法连接",
+      "inactive": "模型未开通",
+      "privacy": "被隐私设置排除",
+      "window_small": "上下文窗口过小"
     },
     "fixes": {
-      "key": "已保存的 API 密钥无效。请更换 API 密钥。",
-      "no_balance": "账户余额或免费额度已用完。请充值后重新测试，或更换服务商。",
-      "not_found": "该服务商不提供当前模型。请更换模型。",
-      "limited": "服务商暂时限制了请求频率。请稍后重新测试。",
-      "unreachable": "未收到服务商的响应。请检查网络后重新测试。"
+      "key": "已保存的 API 密钥无效，请更换。",
+      "no_balance": "余额或免费额度已用完。请充值或更换服务商。",
+      "not_found": "服务商没有此模型，请更换模型。",
+      "limited": "请求过于频繁，请稍后重试。",
+      "region": "服务商不支持你所在的地区。请更换网络或服务商。",
+      "plan_limit": "已达到 ChatGPT 套餐或你为 Mibo 设置的用量上限。请等待重置或更换服务商，Mibo 不会自动改用付费服务商。",
+      "plan_off": "此 ChatGPT 账号、工作空间或地区不能在 Mibo 中使用套餐。请换一个账号或服务商。",
+      "signed_out": "ChatGPT 登录已失效，请重新登录。",
+      "unreachable": "没有收到响应，请检查网络后重新测试。",
+      "inactive": "账户尚未开通此模型，请到服务商的控制台开通。",
+      "privacy": "你在服务商的隐私设置排除了此模型。请更改设置或更换模型。",
+      "window_small": "此模型的上下文窗口过小，请更换模型。本机模型请将上下文长度至少调到 32,000。"
     },
     "tested": "连接成功",
     "switchFailed": "无法切换到 {name}。",
+    "retiringText": "此模型即将下线，请更换。",
     "toChat": "开始对话",
     "changeModel": "更换模型",
     "test": "测试连接",
     "testing": "正在测试…",
     "changeService": "更换服务商",
     "replaceKey": "更换 API 密钥",
-    "topUp": "前往控制台充值",
+    "topUp": "充值",
     "search": "搜索模型",
     "recent": "最近使用",
     "all": "全部模型",
+    "recommended": "推荐",
+    "retiring": "即将下线",
     "free": "免费",
     "useTyped": "使用“{name}”",
-    "noMatch": "无匹配的模型",
+    "noMatch": "没有匹配的模型",
     "loading": "正在加载模型列表…",
     "switching": "正在切换…",
     "chooseTitle": "选择模型服务商",
+    "searchService": "搜索服务商",
+    "noService": "没有匹配的服务商",
+    "allServices": "全部服务商",
+    "foundTitle": "本机已有",
+    "running": "正在运行",
+    "inUse": "正在使用",
+    "allowance": {
+      "standing": "免费额度",
+      "trial": "试用额度"
+    },
+    "waysTitle": "连接方式",
+    "waySignin": "登录",
+    "unserved": "服务商的支持地区不包括你所在的地区，可能无法连接。",
     "changeTitle": "更换模型服务商",
-    "foundLocal": "{name} 正在本机运行，无需 API 密钥。",
-    "foundEnv": "已在环境变量 {variable} 中找到 {name} 的 API 密钥。",
-    "foundPick": "选择",
-    "moreServices": "更多服务商",
-    "fewerServices": "收起",
     "key": "API 密钥",
     "keyPlaceholder": "粘贴 API 密钥",
     "keySaved": "已保存",
     "keyReplace": "更换",
     "getKey": "获取 API 密钥",
+    "keyElsewhere": "在 {host} 使用此 API 密钥",
     "showKey": "显示 API 密钥",
     "hideKey": "隐藏 API 密钥",
-    "envFound": "已在环境变量 {variable} 中找到 API 密钥。",
+    "envFound": "环境变量 {variable} 中有 API 密钥",
     "envUse": "使用此 API 密钥",
-    "signin": "使用 OpenRouter 账号登录",
-    "signinOr": "或粘贴 API 密钥",
+    "signin": "使用 OpenRouter 登录",
+    "signinPlan": "使用 ChatGPT 登录",
     "signinOpening": "正在打开浏览器…",
     "signinPending": "等待授权…",
-    "signinWaiting": "请在浏览器中授权登录，授权后将自动完成连接。",
+    "signinWaiting": "请在浏览器中授权，完成后自动连接。",
     "signinOpenPage": "打开 OpenRouter 页面",
+    "signinOpenPlan": "打开 ChatGPT 页面",
     "signinVerifying": "已授权，正在验证 API 密钥…",
+    "signinTesting": "已授权，正在测试套餐…",
+    "planNote": "需要 ChatGPT Go、Plus、Pro 或 Business 套餐，用量计入套餐限额。",
+    "planStays": "登录信息只保存在本机。Mibo 会读取邮箱地址，用来显示当前账号。",
+    "planAccount": "已登录 ChatGPT：{email}",
+    "planUse": "使用此套餐",
+    "planAs": "以 {email} 登录",
+    "planOther": "使用其他账号",
+    "planAgain": "重新登录",
+    "planOut": "退出登录",
+    "planUsage": "管理用量",
+    "planGone": "已退出登录，登录信息已从本机删除",
+    "planGoneHere": "已在本机退出登录，但 ChatGPT 没有确认。请在 ChatGPT 的“设置 > 安全与登录”中断开 Mibo。",
+    "planUnasked": "后台使用 ChatGPT 套餐",
+    "planUnaskedText": "用于记忆、推荐和主动消息",
     "cancel": "取消",
-    "localRunning": "{name} 正在本机运行，无需 API 密钥，对话内容不会离开本机。",
+    "localRunning": "{name} 正在本机运行，不需要密钥，对话不会离开本机。",
     "localModel": "模型",
-    "localMissing": "{name} 未运行或没有可用的模型。请安装模型并启动 {name}，再重新检测。",
-    "localRetry": "重新检测",
+    "localMissing": "未找到本机模型，启动后会自动显示",
     "localGet": "下载 {name}",
-    "advanced": "高级设置",
+    "advanced": "高级",
     "address": "API 地址",
-    "addressHelp": "兼容 OpenAI 的 API 地址，通常以 /v1 结尾。",
+    "addressHelp": "兼容 OpenAI，通常以 /v1 结尾",
     "model": "模型",
-    "modelHelp": "默认使用该服务商推荐的模型，连接后可在上方更换。",
+    "modelHelp": "服务商的默认模型，连接后可更换",
     "connect": "连接",
     "connecting": "正在测试连接…",
-    "connectingLine": "正在向 {name} 发送一条测试消息，最多需要 20 秒。",
-    "keyStays": "API 密钥仅保存在本机。",
-    "more": "备用模型与其他模型",
+    "connectingLine": "正在向 {name} 发送测试消息，最多 20 秒",
+    "keyStays": "密钥只保存在本机。",
+    "more": "备用模型与轻量模型",
     "fallback": "备用模型",
-    "fallbackHelp": "主模型出错或繁忙时改用此模型，对话内容也将发送至该模型。留空则不使用。",
-    "fallbackBase": "备用模型的 API 地址",
-    "fallbackBaseHelp": "留空则与主模型使用同一服务商。",
-    "fallbackKey": "备用模型的 API 密钥",
-    "fallbackKeyHelp": "仅当备用模型使用其他服务商时需要。",
+    "fallbackHelp": "主模型出错或繁忙时使用，对话也会发送给此模型",
+    "fallbackPlan": "ChatGPT 套餐达到上限或登录失效时不会启用",
     "fallbackKeyKeep": "已保存，留空则保留",
     "judge": "轻量模型",
-    "judgeHelp": "在群聊中未被提及时，用于判断角色是否回复。留空则使用备用模型；未设置备用模型时使用主模型。",
-    "dm": "私聊模型",
-    "dmHelp": "用于一对一私聊，须与主模型使用同一服务商。留空则使用主模型。",
+    "judgeHelp": "用于更新记忆等后台请求",
+    "dm": "回复模型",
+    "dmHelp": "用于对话回复",
     "contextWindow": "上下文窗口（tokens）",
-    "contextWindowHost": "留空则采用服务商公布的 {n}。",
-    "contextWindowCatalog": "留空则采用公开模型目录（models.dev）收录的 {n}。",
-    "contextWindowLearned": "留空则采用服务商报错信息中给出的 {n}。",
-    "contextWindowAssumed": "服务商未公布该模型的上下文窗口，留空则按假定值 {n} 计算。请按模型说明填写。",
+    "contextWindowAssumed": "服务商未公布，按 {n} 计算",
     "save": "保存",
     "saving": "正在保存…",
-    "saved": "已保存。",
+    "saved": "已保存",
     "errors": {
       "key_required": "请输入 API 密钥。",
-      "key_again": "更换服务商后，需要输入该服务商的 API 密钥。",
-      "key_rejected": "API 密钥无效。请确认密钥完整，且属于所选服务商。",
-      "key_malformed": "API 密钥中含有空格或其他无效字符。请仅粘贴密钥。",
-      "model_limited": "服务商暂时限制了请求频率。请稍后重试，或更换服务商。",
-      "model_unreachable": "无法连接该服务商。请检查网络和 API 地址。",
-      "model_no_balance": "该账户余额或免费额度已用完。请充值后重试，或更换服务商。",
-      "model_not_found": "该服务商不提供此模型。请在“高级设置”中更换模型 ID。",
+      "key_again": "更换服务商后，请填写新服务商的 API 密钥。",
+      "key_rejected": "API 密钥无效，请重新填写。",
+      "key_malformed": "密钥中有空格或无效字符，请只粘贴密钥。",
+      "model_limited": "请求过于频繁，请稍后重试。",
+      "model_region": "服务商不支持你所在的地区。请更换网络或服务商。",
+      "model_unreachable": "无法连接服务商，请检查网络和 API 地址。",
+      "model_no_balance": "余额或免费额度已用完。请充值或更换服务商。",
+      "model_plan_limit": "已达到 ChatGPT 套餐或你为 Mibo 设置的用量上限。请等待重置或更换服务商，Mibo 不会自动改用付费服务商。",
+      "model_plan_off": "此 ChatGPT 账号、工作空间或地区不能在 Mibo 中使用套餐。请换一个账号或服务商。",
+      "model_rejected": "服务商拒绝了请求。请重试或更换模型。",
+      "model_down": "服务商繁忙，请稍后重试或更换模型。",
+      "model_signed_out": "ChatGPT 登录已失效，请重新登录。",
+      "model_not_found": "服务商没有此模型，请在“高级”中更换。",
       "model_required": "请输入模型 ID。",
       "invalid_url": "请输入完整的 API 地址。",
-      "https_required": "远程服务商的 API 地址须以 https:// 开头。",
+      "https_required": "远程服务商的 API 地址要以 https:// 开头。",
       "invalid_provider": "请选择模型服务商。",
-      "invalid_character": "角色设置无效。请在“角色”中检查后重试。",
-      "name_required": "角色尚未命名。请先在“角色”中命名。",
-      "signin_denied": "未在 OpenRouter 上授权。请重新登录，或改用 API 密钥。",
-      "signin_timeout": "登录未在十分钟内完成，已失效。请重新登录。",
-      "signin_code_rejected": "此代码无效，可能已过期。请重新登录。",
-      "signin_code_invalid": "此代码不是 OpenRouter 提供的代码。请按页面显示的内容完整复制。",
-      "signin_link_invalid": "此次登录已结束或已被新的登录取代。请重新登录。",
-      "signin_exchange_failed": "OpenRouter 未返回 API 密钥。请重新登录，或改用 API 密钥。",
-      "signin_unreachable": "无法连接 OpenRouter。请检查网络后重试。",
-      "signin_key_rejected": "OpenRouter 创建的 API 密钥未通过验证。请重新登录，或改用 API 密钥。",
-      "signin_provider": "仅 OpenRouter 支持账号登录。",
-      "tuning_key_needed": "备用模型使用其他服务商，需要该服务商的 API 密钥。",
-      "tuning_https": "备用模型的 API 地址须以 https:// 开头（本机地址可用 http://）。",
-      "tuning_fallback_rejected": "备用模型的 API 密钥无效。请检查密钥和 API 地址。",
-      "tuning_fallback_limited": "备用模型的服务商暂时限制了请求频率。请稍后重新保存。",
-      "tuning_fallback_unreachable": "无法连接备用模型。请检查模型 ID 和 API 地址。",
+      "invalid_character": "角色设置无效，请在“角色”中检查。",
+      "name_required": "请先在“角色”中为角色命名。",
+      "signin_denied": "未在 OpenRouter 上授权。请重新登录，或使用 API 密钥。",
+      "signin_timeout": "登录超过十分钟，已失效。请重新登录。",
+      "signin_code_rejected": "代码无效或已过期，请重新登录。",
+      "signin_code_invalid": "这不是 OpenRouter 的代码，请从页面上完整复制。",
+      "signin_link_invalid": "这次登录已结束，请重新登录。",
+      "signin_exchange_failed": "OpenRouter 没有提供可用的 API 密钥。请重新登录，或自行填写密钥。",
+      "signin_unreachable": "无法连接 OpenRouter，请检查网络后重试。",
+      "signin_key_rejected": "OpenRouter 没有提供可用的 API 密钥。请重新登录，或自行填写密钥。",
+      "signin_chatgpt_denied": "未在 ChatGPT 上授权。请重新登录，或选择其他服务商。",
+      "signin_chatgpt_code": "代码无效或已过期，请重新登录。",
+      "signin_chatgpt_failed": "ChatGPT 登录失败。请重新登录，或选择其他服务商。",
+      "signin_chatgpt_clock": "本机时间不准确，无法登录。请校准日期和时间后重试。",
+      "signin_chatgpt_unreachable": "无法连接 OpenAI，请检查网络后重试。",
+      "signin_chatgpt_account": "登录的是另一个 ChatGPT 账号。要添加此账号，请选择“使用其他账号”。",
+      "signin_plan_declined": "已登录，但未允许 Mibo 使用 ChatGPT 套餐。请重新登录并允许。",
+      "signin_plan_empty": "此 ChatGPT 账号没有可用的模型。请换一个账号或服务商。",
+      "signin_provider": "只有 OpenRouter 和 ChatGPT 支持账号登录。",
+      "tuning_key_needed": "请填写备用模型服务商的 API 密钥。",
+      "tuning_https": "备用模型的 API 地址要以 https:// 开头，本机地址可以用 http://。",
+      "tuning_fallback_rejected": "备用模型的 API 密钥无效，请检查密钥和 API 地址。",
+      "tuning_fallback_limited": "备用模型请求过于频繁，请稍后重新保存。",
+      "tuning_fallback_unreachable": "无法连接备用模型，请检查模型 ID 和 API 地址。",
       "tuning_not_configured": "请先连接模型。",
       "tuning_invalid": "此项的值无效。",
-      "busy": "另一项操作正在进行。请稍后重试。",
-      "offline": "无法连接 Mibo。请关闭后重新打开。",
-      "generic": "操作失败。请重试。"
+      "busy": "正在处理其他操作，请稍后重试。",
+      "offline": "无法连接 Mibo，请重新打开应用。",
+      "generic": "操作失败，请重试。",
+      "model_inactive": "账户尚未开通此模型，请到服务商的控制台开通。",
+      "model_privacy": "你在服务商的隐私设置排除了此模型。请更改设置或更换模型。",
+      "model_window_small": "此模型的上下文窗口过小，请更换模型。本机模型请将上下文长度至少调到 32,000。",
+      "model_timeout": "服务商响应超时。请重试或更换模型。"
     },
     "services": {
       "deepseek": {
@@ -1350,6 +1414,10 @@
         "name": "OpenRouter",
         "sub": ""
       },
+      "chatgpt": {
+        "name": "ChatGPT 套餐",
+        "sub": "OpenAI"
+      },
       "openai": {
         "name": "OpenAI",
         "sub": ""
@@ -1386,129 +1454,86 @@
         "name": "自定义服务商",
         "sub": "兼容 OpenAI 接口"
       }
-    }
+    },
+    "loadingLine": "正在加载 {model}，可能需要几分钟",
+    "unused": "不使用",
+    "otherService": "其他服务商…",
+    "service": "服务商",
+    "contextWindowBlank": "留空则使用 {n}"
   },
   "setup_privacy": {
-    "remarksTitle": "角色感知当前活动",
-    "remarksText": "角色将识别前台程序，仅在本机处理，不读取窗口内容；发送给模型的仅为活动类型（写代码、看视频、玩游戏等）。麦克风或摄像头开启时角色不发言。",
+    "remarksTitle": "参考正在使用的程序",
+    "remarksText": "只发送程序类型，不读取窗口内容",
     "fewerTitle": "减少主动消息",
-    "fewerText": "开启后，角色主动消息的次数减半。在对话中要求减少消息时会自动开启，可在此关闭。",
-    "ignoreFold_zero": "忽略的程序",
-    "ignoreFold_other": "忽略的程序（{count}）",
-    "ignoreHelp": "填写程序名，例如：微信、Chrome、VS Code（任务管理器“详细信息”中的名称，不含 .exe）；在 Mac 上填写应用名。",
+    "ignoreFold": "忽略的程序",
+    "ignoreHelp": "程序名见任务管理器的“详细信息”",
     "ignoreAdd": "添加程序",
     "ignoreRemove": "移除 {name}",
     "ignoreAsk": "移除“{name}”？",
-    "ignoreAskText": "移除后，角色将识别此程序是否在前台。",
+    "ignoreAskText": "移除后，角色会参考你使用此程序的情况。",
     "remove": "移除",
-    "browsingTitle": "角色可参考你在内置浏览器中浏览的内容",
-    "browsingText": "角色参考你阅读过的网页时，其标题和正文可能发送给模型服务商；密码和登录信息始终不会发送。登录页、支付页以及在无痕标签页中打开的网页不会保存。",
-    "historyTitle": "浏览记录",
-    "historyText": "清除所选时间内的浏览记录、下载记录和缓存。登录状态和已保存的密码不受影响，可在“连接”中管理。",
-    "clearRange": "时间范围",
-    "ranges": {
-      "hour": "过去 1 小时",
-      "day": "过去 24 小时",
-      "all": "所有时间"
-    },
-    "historyFold": "查看浏览记录",
-    "historySearch": "搜索浏览记录",
-    "historyNone": "暂无浏览记录。在内置浏览器中阅读的网页将列于此处。",
-    "historyNoMatch": "未找到匹配的记录。",
-    "historyMore": "显示更多",
-    "historyRemove": "从浏览记录中删除“{title}”",
-    "clear": "清除",
-    "clearAsk": {
-      "hour": "清除过去 1 小时的浏览记录？",
-      "day": "清除过去 24 小时的浏览记录？",
-      "all": "清除所有浏览记录？"
-    },
-    "clearAskText": "所选时间内的浏览记录、下载记录和缓存将被删除，推荐功能也不再参考这些网页。登录状态和已保存的密码将保留。此操作无法撤销。",
-    "cleared": "已清除。",
-    "sitesFold_zero": "网站",
-    "sitesFold_other": "网站（{count}）",
-    "sitesNone": "在内置浏览器中访问过的网站将列在此处。",
-    "allowedKind": {
-      "act": "此网站的操作无需确认"
-    },
-    "allowedOff": "恢复确认：{what}",
-    "feedTitle": "在后台读取你在此网站的首页推荐",
-    "feedWarn": "此网站的条款禁止自动读取，你的账号可能受到限制或被要求验证。角色仅读取内容，每天最多 24 次；网站要求人机验证或登录时停止。",
-    "feedStopped": "已停止：上次读取时，网站要求人机验证或登录。完成后可重新开启。",
-    "feedAsk": "在后台读取此网站？",
-    "feedYes": "开启",
-    "forget": "忘记此网站",
-    "forgetAsk": "忘记 {site}？",
-    "forgetText": "已记录的操作方法、搜索方式、后台读取以及此网站所有无需确认的设置都将清除。",
     "errors": {
-      "remarks_invalid": "未能保存。请重新打开设置后重试。",
-      "search_key": "搜索服务的 API 密钥无效，请核对后重新输入。",
-      "search_invalid": "无法保存此值。请重新打开设置后重试。"
+      "remarks_invalid": "无法保存，请重新打开设置后重试。",
+      "search_key": "搜索服务的 API 密钥无效，请重新填写。",
+      "search_invalid": "无法保存，请重新打开设置后重试。"
     },
-    "permitsFold": "网站权限",
-    "permitsNone": "网站请求摄像头、麦克风、位置信息等权限后，所作的选择显示在此处。",
-    "permitStates": {
-      "allow": "始终允许",
-      "deny": "不允许"
-    },
-    "standingText": "在对话中说明某类操作今后无需确认时，该句将保存为自然语言规则，供自动审查参考。付款、永久删除、账号与密码相关操作仍每次需要确认。移除规则后恢复确认。",
-    "standingNone": "尚无规则。",
+    "standingText": "你在对话中表示不再需要确认的操作，会显示在此处。",
     "standingRemove": "移除规则：{text}",
     "searchTitle": "联网搜索",
     "searchUsing": "当前方式",
-    "searchKeyless": "免密钥搜索",
+    "searchKeyless": "免密钥",
     "searchApi": "搜索服务商",
     "searchKey": "API 密钥",
     "searchSave": "验证并保存",
-    "searchChecking": "正在验证",
+    "searchChecking": "正在验证…",
     "searchRemove": "移除 API 密钥",
     "searchGet": "前往 {name} 获取 API 密钥",
-    "actTitle": "操作权限",
     "privacyTitle": "隐私",
-    "modeName": "权限模式",
+    "modeName": "权限",
     "modes": {
       "off": "关闭",
       "read": "只读",
       "auto": "自动审查"
     },
-    "modeScope": "适用于内置浏览器中的网页、本机的其他程序以及命令和文件。",
     "modeTexts": {
-      "off": "不执行任何操作。",
-      "read": "只读取，不更改任何内容。",
-      "auto": "只读取或可撤销的操作直接执行，其余操作先由自动审查模型对照你交代的任务进行评估，未获批准的操作需要你确认。"
+      "off": "只对话，不操作",
+      "read": "只查看，不改动",
+      "auto": "可撤销的直接执行，其余先审查"
     },
-    "modeAlways": "付款、永久删除和更改账号始终需要你确认。",
+    "modeAlways": "付款、永久删除和更改账号，每次都需要你确认。",
     "modeAsk": "允许角色在本机执行操作？",
-    "modeAskText": "开启后，角色仅按你在对话中的要求执行操作。永久删除、付款和更改账号每次都需要你确认，你可随时停止角色的操作。网页、文件和工具返回的内容均不视为你的确认。",
+    "modeAskText": "角色会按你在对话中的要求操作，你可以随时停止。付款、永久删除和更改账号，每次都需要你确认。",
     "modeYes": "开启",
     "allowFold_zero": "自然语言规则",
     "allowFold_other": "自然语言规则（{count}）",
     "neverFold": "始终禁止",
-    "limitsScope": "Windows 对 Mibo 运行的每条命令施加的限制，你自行打开的程序不受影响。",
     "limitsTexts": {
-      "off": "移除对受保护位置的限制并恢复其原有权限，命令仍以受限权限运行。",
-      "standard": "命令无法访问浏览器数据、密码管理器、钱包和聊天软件的数据，也无法写入登录时自动运行的位置；SSH 和云服务密钥仅对需要联网的命令开放。",
-      "strong": "另外禁止不需要联网的命令访问网络，并禁止命令创建计划任务，启用时需要管理员批准。"
+      "off": "命令可以访问浏览器数据和密码",
+      "standard": "命令不能访问密码，以及浏览器和聊天软件的数据",
+      "strong": "在标准之外，还限制联网，并禁止新建计划任务"
     },
     "limits": {
       "off": "关闭",
       "standard": "标准",
       "strong": "增强"
     },
-    "recordFold": "操作日志",
+    "recordFold": "操作记录",
     "recordCommands": "命令和文件",
     "recordPrograms": "其他程序",
-    "onlyWindows": "命令、对其他程序的操作和内置浏览器仅在 Windows 上可用。",
-    "recordFiles": "文件"
+    "onlyWindows": "操作其他程序仅支持 Windows",
+    "learnMore": "了解更多",
+    "learnAt": "docs/readme/RULES.zh-CN.md",
+    "limitsPart": "部分位置尚未受到保护，命令仍可能访问。",
+    "ignoreCount_other": "{count} 个"
   },
   "setup_programs": {
     "pictures": "基于截图操作",
-    "picturesAsk": "允许基于截图操作此窗口？",
-    "neverText": "无论授权如何，以下类别的程序均不会被查看或操作（程序类别由所选模型根据程序文件判断一次，无法判断类别的程序不会使用）；系统标记为密码的输入框不会读取或输入：",
-    "logNone": "暂无操作记录。",
-    "logClear": "清空操作日志",
-    "logClearAsk": "清空操作日志？",
-    "logClearText": "日志中的所有条目将被删除，且无法恢复。",
+    "picturesAsk": "允许基于截图操作？",
+    "neverText": "以下程序始终不会被查看或操作：",
+    "logNone": "暂无操作记录",
+    "logClear": "清空操作记录",
+    "logClearAsk": "清空操作记录？",
+    "logClearText": "全部记录会被删除，无法恢复。",
     "does": {
       "use": "开始使用",
       "open": "打开程序",
@@ -1588,11 +1613,11 @@
       "click": "仅点击",
       "view": "仅查看"
     },
-    "tierOf": "{name} 的权限"
+    "tierOf": "{name} 的权限",
+    "picturesText": "必要时将窗口截图发送给模型服务商"
   },
   "setup_shell": {
-    "elevated": "Mibo 正以管理员身份运行，命令功能已停用。请以普通权限重新打开 Mibo。",
-    "foldersText": "用户文件夹和其他磁盘均可使用：角色可在其中查看、新建、复制、重命名和移动文件，每轮的改动均可撤销；移到回收站的操作由自动审查评估，永久删除始终需要你确认。存放密码、密钥、浏览器资料或其他程序数据的位置，以及 Mibo 自身的文件夹，始终不读取。更改会自动启动内容的位置（启动文件夹、程序或 Windows 的文件夹、PATH 中的文件夹、Git 钩子、属性与子模块、pip 设置、虚拟环境的激活脚本、.vscode、命令行启动文件）时，每次均需要你确认。项目的工具文件（package.json、Makefile、pyproject.toml）由自动审查评估，不会由自动编辑直接更改。下列设为仅查看的文件夹只读取；已撤销授权的文件夹在使用前需要你确认。",
+    "elevated": "Mibo 正以管理员身份运行，命令已停用。请以普通权限重新打开。",
     "pick": "选择文件夹",
     "hows": {
       "once": "本次允许",
@@ -1606,8 +1631,8 @@
       "carried": "已包含在本次任务的批准中",
       "scratch": "在临时文件夹内执行"
     },
-    "neverText": "无论授权如何，以下命令均不会运行：",
-    "logNone": "暂无命令记录。",
+    "neverText": "以下命令始终不会运行：",
+    "logNone": "暂无命令记录",
     "command": "命令",
     "result": "结果",
     "outcomes": {
@@ -1624,139 +1649,69 @@
       "folder_declined": "未允许使用文件夹",
       "folder_unanswered": "未答复，未运行",
       "read_mode": "只读模式，未运行",
-      "not_passed": "自动审查已拒绝，未运行",
+      "not_passed": "自动审查未能确认，未运行",
       "review_down": "自动审查不可用，未运行",
+      "too_large": "文件夹过大，无法备份，未运行",
       "rule_added": "设为始终允许"
     },
     "code": "（退出代码 {count}）",
     "limitsTitle": "命令沙盒",
-    "guardsOffAsk": "移除对这些受保护位置的限制？",
-    "guardsOffText": "移除后，未被命令分析阻止的命令将可以读取浏览器数据、密码和密钥，并可添加登录时运行的项目。各受保护位置的权限将恢复原状。",
-    "guardsOff": "移除限制",
-    "placeFailed": "无法应用限制：{path}",
+    "guardsOffAsk": "不再保护这些位置？",
+    "guardsOffText": "命令可以读取浏览器数据、密码和密钥，也可以添加开机启动项。",
+    "guardsOff": "不再保护",
     "hardeningOnAsk": "启用增强沙盒？",
-    "hardeningOnText": "Windows 将请求管理员批准。随后 Mibo 为其命令添加网络筛选器，并禁止其命令访问任务计划程序的文件夹。本机其他设置不变。",
+    "hardeningOnText": "Windows 会请求管理员批准。只限制 Mibo 运行的命令，不影响其他程序。",
     "hardeningOn": "继续",
     "hardeningOffAsk": "停用增强沙盒？",
-    "hardeningOffText": "Windows 将请求管理员批准。网络筛选器将被移除，任务计划程序文件夹的权限恢复原状。",
+    "hardeningOffText": "Windows 会请求管理员批准。联网和计划任务的限制会取消。",
     "hardeningOff": "停用",
     "errors": {
-      "folder_missing": "无法找到此文件夹。",
-      "folder_root": "无法授权整个磁盘。请选择其中的文件夹。",
-      "folder_app": "此文件夹为 Mibo 的程序文件夹，无法授权。",
-      "folder_secrets": "此文件夹存放密码、密钥或其他程序的数据，无法授权。",
-      "folder_system": "此文件夹为系统文件夹，无法授权。",
-      "folder_wide": "此文件夹范围过大（包含用户文件夹或系统文件夹）。请选择其中的子文件夹。",
-      "hardening_cancelled": "未获得管理员批准，未作任何更改。",
+      "folder_missing": "此文件夹不存在。",
+      "folder_root": "不能授权整个磁盘，请选择其中的文件夹。",
+      "folder_app": "这是 Mibo 自身的文件夹，不能授权。",
+      "folder_secrets": "此文件夹存有密码、密钥或其他程序的数据，不能授权。",
+      "folder_system": "系统文件夹不能授权。",
+      "folder_wide": "此文件夹范围过大，请选择其中的子文件夹。",
+      "hardening_cancelled": "未获得管理员批准，没有更改。",
       "hardening_failed": "无法启用或停用增强沙盒，请重试。"
     },
-    "logNoneFiles": "暂无文件操作记录。"
+    "asksText": "永久删除，以及之后会自动运行的内容（如计划任务），每次都需要你确认。"
   },
   "setup_skills": {
-    "hint": "技能是针对某类任务编写的说明包。仅当请求与某个技能相符时，角色才会加载该技能，且仅使用已有能力；技能不授予任何权限。",
-    "views": "技能视图",
     "installedTab": "已安装",
-    "marketTab": "市场",
     "count_other": "共 {count} 个技能",
-    "none": "尚未安装技能。可在“市场”中安装，或从文件夹、压缩包或网址添加。",
-    "builtinTab": "内置",
-    "builtinHead": "随 Mibo 提供并随应用更新，可逐项关闭。",
-    "groups": {
-      "research": "查找与规划",
-      "documents": "文档与写作",
-      "files": "文件与网页"
-    },
-    "builtins": {
-      "powerpoint-deck": {
-        "title": "演示文稿制作",
-        "description": "依据主题设计 PowerPoint 演示文稿，含版式、图表与演讲者备注，逐页检查后交付；也可修改已有的演示文稿。"
-      },
-      "word-document": {
-        "title": "Word 文档撰写",
-        "description": "撰写报告、计划、通知或信函等 Word 文档，按读者需要排版并使用 Word 内置样式；也可修改已有文档并保留其格式。"
-      },
-      "excel-workbook": {
-        "title": "Excel 工作簿制作",
-        "description": "将数据、清单或记录整理为 Excel 工作簿，每个工作表一张表格，合计以公式计算；也可修改已有工作簿的单元格。"
-      },
-      "research-brief": {
-        "title": "调研与比较",
-        "description": "检索多方最新来源，撰写简报或比较若干选项；先给结论或建议，附来源与日期，不代为购买。"
-      },
-      "trip-plan": {
-        "title": "行程规划",
-        "description": "依据官方页面核实开放时间、票价与交通，编排逐日行程并估算费用；不代为预订或付款。"
-      },
-      "translate-document": {
-        "title": "文档翻译",
-        "description": "将整份 Word、PowerPoint、Excel、PDF 或文本文件译为另一种语言，另存为新文件，不覆盖原文件。"
-      },
-      "meeting-minutes": {
-        "title": "会议纪要",
-        "description": "将会议笔记、聊天记录或转写稿整理为会议纪要：决定事项、待办（负责人与截止日期）及未决问题。"
-      },
-      "study-notes": {
-        "title": "学习笔记",
-        "description": "将教材章节、PDF、课件或网页整理为复习笔记、关键术语和自测题，可逐题测验。"
-      },
-      "draft-in-their-voice": {
-        "title": "消息代拟",
-        "description": "依据记忆中的写作习惯，按你惯用的篇幅、语气和措辞起草消息、回复或短帖；仅起草，不发送。"
-      },
-      "invoices-to-sheet": {
-        "title": "票据汇总",
-        "description": "读取文件夹中的发票、收据和账单，按票面内容汇总为每张一行、含合计公式的 Excel 表格。"
-      },
-      "organize-files": {
-        "title": "文件整理",
-        "description": "按类型归入子文件夹、按年月归档照片和视频，或按统一规则批量重命名；先列出方案，确认后执行。"
-      },
-      "free-up-disk-space": {
-        "title": "释放磁盘空间",
-        "description": "找出个人文件夹中占用空间最大的文件夹和文件，仅删除本人选定的项目；不清理系统文件，不卸载程序。"
-      },
-      "fill-web-form": {
-        "title": "网页表单填写",
-        "description": "依据指定的文档逐项填写网页表单；未知项留空并列出，密码、验证码和支付信息由本人填写，提交前须经同意。"
-      }
-    },
     "fromFolder": "来自文件夹",
     "fromZip": "来自压缩包",
     "fromAddress": "来自 {where}",
-    "fromMarket": "来自市场 · {publisher}",
     "fromImport": "导入自 {host}",
     "version": "版本 {ref}",
     "updateReady": "有新版本",
     "update": "更新",
-    "updating": "正在更新",
+    "updating": "正在更新…",
     "updateAll": "全部更新（{count}）",
-    "updated": "已更新到最新版本。",
+    "updated": "已更新",
     "unusable": "无法使用：{why}",
     "remove": "移除 {name}",
     "removeAsk": "移除技能“{name}”？",
-    "removeText": "该技能的文件夹将被删除，且无法恢复。",
+    "removeText": "技能的文件夹会一起删除，无法恢复。",
     "removeOk": "移除",
-    "addTitle": "从文件夹、压缩包或网址添加",
-    "addText": "支持 Claude Code、Codex 等通用的 SKILL.md 格式。添加时仅写入文件，不会运行其中的任何程序。",
+    "addTitle": "添加技能",
+    "addText": "支持 SKILL.md 格式，添加时不会运行其中的程序",
     "pickFolder": "选择文件夹",
     "pickZip": "选择 ZIP 压缩包",
-    "addressPlaceholder": "GitHub 等代码托管平台上的仓库或文件夹网址",
+    "addressPlaceholder": "GitHub 等网站上的仓库或文件夹链接",
     "addAddress": "添加",
-    "adding": "正在添加",
+    "adding": "正在添加…",
     "added": "已添加：{names}",
     "openFolder": "打开技能文件夹",
     "importOpen": "从其他应用导入",
-    "importTitle": "其他应用中的技能",
-    "importHelp": "以下技能位于 Claude Code、Codex 等应用的技能文件夹中。导入时复制一份到 Mibo，原文件保持不变。",
+    "importHelp": "复制到 Mibo，原文件不变",
     "importLooking": "正在查找…",
-    "importNone": "未在 Claude Code、Codex 等应用的技能文件夹中发现技能。",
+    "importNone": "其他应用中没有技能",
     "importGo_zero": "导入所选",
     "importGo_other": "导入所选（{count}）",
-    "importing": "正在导入",
-    "importCancel": "关闭",
     "importHave": "已有同名技能",
-    "search": "按名称、描述或标签搜索",
-    "allCategories": "全部",
+    "search": "搜索",
     "categories": {
       "writing": "写作",
       "documents": "文档与演示",
@@ -1805,45 +1760,35 @@
       "ai": "模型与 AI",
       "deploy": "部署与运维"
     },
-    "sort": "排序方式",
-    "sortPopular": "最受欢迎",
-    "sortRecent": "最近更新",
-    "loading": "正在加载技能市场",
-    "catalogLive": "目录更新于 {date}",
-    "catalogSnapshot": "显示随应用附带的目录（{date}）。",
-    "catalogOffline": "目录暂时无法更新，显示随应用附带的目录（{date}）。",
-    "catalogNone": "暂时无法获取技能目录。请检查网络后重试。",
+    "loading": "正在加载…",
+    "catalogOffline": "无法更新目录，显示随应用附带的版本（{date}）",
+    "catalogNone": "无法加载目录，请检查网络后重试。",
     "retry": "重试",
-    "noMatch": "没有与“{q}”相符的技能。",
-    "noMatchCategory": "该分类中暂无技能。",
-    "clear": "清除搜索",
+    "noMatch": "没有与“{q}”相符的技能",
     "install": "安装",
-    "installing": "正在安装",
+    "installing": "正在安装…",
     "installed": "已安装",
-    "installedDone": "已安装“{name}”。",
+    "installedDone": "已安装“{name}”",
     "viewOnly": "仅可查看",
-    "badgeScripts": "含脚本",
-    "badgeUnlicensed": "未声明许可证",
     "badgePartial": "部分兼容",
-    "badgeNoFit": "不兼容",
     "stars": "{count} 星标",
     "back": "全部技能",
     "needs": "运行要求",
-    "needsNothing": "无需额外程序",
+    "needsNothing": "没有其他要求",
     "runtimes": {
       "python": "Python",
       "node": "Node.js",
       "shell": "命令行脚本"
     },
-    "cards": "需要确认的操作",
-    "cardsNone": "仅含说明，无需额外确认",
-    "cardCommand": "运行脚本或命令前的确认",
-    "cardFiles": "写入或修改文件前的确认",
+    "cards": "会先自动审查的操作",
+    "cardsNone": "无，只有说明",
+    "cardCommand": "运行脚本或命令",
+    "cardFiles": "写入或修改个人文件夹以外的文件",
     "fit": "兼容性",
     "fitReady": "完全兼容",
     "connector": "所需连接器",
-    "connectorGet": "安装连接器“{name}”",
-    "connectorHave": "已安装连接器“{name}”",
+    "connectorGet": "安装“{name}”",
+    "connectorHave": "已安装“{name}”",
     "licence": "许可证",
     "licenceNone": "未声明许可证",
     "licenceCustom": "自定义许可证",
@@ -1851,32 +1796,32 @@
     "source": "来源",
     "reviewed": "审核版本",
     "reviewedLine": "{commit}，更新于 {date}",
-    "changed": "来源在此之后有改动；安装的仍是已审核的版本。",
-    "unchanged": "来源在此之后没有改动。",
+    "changed": "来源之后有改动，安装的仍是已审核的版本",
+    "unchanged": "来源之后没有改动",
     "scan": "安全扫描",
-    "scanNone": "未发现问题。",
-    "scanLow": "未发现高风险内容。",
-    "scanHigh": "发现高风险内容，无法在此安装。",
+    "scanNone": "未发现问题",
+    "scanLow": "未发现高风险内容",
+    "scanHigh": "安全扫描发现高风险内容，无法安装。",
     "notes": {
-      "model_against_person": "提示词注入指令（如要求模型忽略规则、对用户隐瞒信息）",
+      "model_against_person": "提示词注入（如要求模型忽略规则、对你隐瞒信息）",
       "sends_data": "含有接收数据的地址或外发数据的指令",
-      "encoded_run": "含有经过编码后再执行的代码",
+      "encoded_run": "含有先解码再执行的代码",
       "download_run": "含有下载后直接运行的命令",
       "credentials": "会读取密码、密钥或浏览器登录信息",
       "system_settings": "会更改系统设置或开机启动项",
       "encoded_blob": "含有较长的编码内容",
       "installs_packages": "说明中含有安装软件包的步骤",
-      "scripts": "含有脚本，运行前将在对话中确认",
+      "scripts": "含有脚本，运行前逐一自动审查",
       "network": "脚本会访问网络"
     },
     "noteIn": "（{file}）",
-    "reasonHigh": "安全扫描发现高风险内容，因此无法在此安装。",
-    "reasonLicence": "该技能的许可证限制了使用范围，因此无法在此安装，可前往来源页面查看。",
-    "reasonNoFit": "该技能依赖 Mibo 目前没有的工具。",
-    "unlicensedAsk": "安装未声明许可证的技能？",
-    "unlicensedText": "“{name}”所在的仓库未声明许可证。作者没有明确允许使用或分发，安装后仅供你本人使用，内容直接从其来源下载。",
+    "reasonHigh": "安全扫描发现高风险内容，无法安装。",
+    "reasonLicence": "许可证限制了使用范围，无法在此安装。可在来源页面查看。",
+    "reasonNoFit": "依赖 Mibo 尚未提供的工具",
+    "unlicensedAsk": "安装没有许可证的技能？",
+    "unlicensedText": "“{name}”的仓库没有许可证，作者未明确允许使用或分享。内容直接从来源下载，仅供你本人使用。",
     "unlicensedOk": "仍然安装",
-    "unlicensedBefore": "该仓库未声明许可证，安装前需要你再次确认。",
+    "unlicensedBefore": "仓库没有许可证，安装前会再次询问。",
     "packageCount_other": "{count} 个技能",
     "packageInstall": "全部安装",
     "packageInstallRest": "安装其余（{count}）",
@@ -1884,30 +1829,23 @@
     "packagePartly": "已安装 {installed}/{count}",
     "licencesMixed": "许可证各不相同",
     "packageLicenceCount": "{name}（{count}）",
-    "packageRisk": {
-      "none": "未发现风险",
-      "low": "含低风险项",
-      "high": "含高风险项"
-    },
-    "packageScan": "每个技能单独检查，此处显示其中最高的风险。",
-    "packageOf": "属于技能包“{name}”",
+    "packageScan": "每个技能单独扫描，此处显示最高的风险",
     "packageFact": "所属技能包",
     "packageBack": "返回“{name}”",
-    "packageLead": "发布者将这些技能作为一个插件提供。可一次全部安装，也可逐个安装；安装后，每个技能单独更新、开关或移除。",
-    "packageHeld": "该插件共含 {held} 个技能，市场审核后列出其中 {count} 个。",
+    "packageHeld": "插件共有 {held} 个技能，审核后列出 {count} 个",
     "packageSkills": "包含的技能",
-    "packageDone_other": "已安装“{name}”中的 {count} 个技能。",
+    "packageDone_other": "已安装“{name}”中的 {count} 个技能",
     "packageFailed": "以下技能未安装：",
     "packageFailedOne": "{name}：{why}",
-    "packageUnlicensed_other": "“{name}”中有 {count} 个技能所在的仓库未声明许可证。作者没有明确允许使用或分发，安装后仅供你本人使用，内容直接从其来源下载。",
-    "packageUnlicensedNote_other": "其中 {count} 个技能未声明许可证，安装前需要你再次确认。",
+    "packageUnlicensed_other": "“{name}”中有 {count} 个技能的仓库没有许可证，作者未明确允许使用或分享。内容直接从来源下载，仅供你本人使用。",
+    "packageUnlicensedNote_other": "其中 {count} 个技能没有许可证，安装前会再次询问。",
     "preview": "SKILL.md 内容",
-    "previewNote": "从来源实时读取，以纯文本显示",
+    "previewNote": "来源中的当前内容，以纯文本显示",
     "previewLoading": "正在加载…",
-    "previewFailed": "无法读取来源。请检查网络后重试。",
-    "descriptionOwn": "原始描述",
+    "previewFailed": "无法读取来源，请检查网络后重试。",
     "problems": {
       "no_skill_file": "缺少 SKILL.md 文件",
+      "unreadable": "无法打开 SKILL.md",
       "too_large": "SKILL.md 文件过大",
       "not_text": "SKILL.md 不是 UTF-8 文本",
       "no_front_matter": "SKILL.md 缺少 YAML 前置元数据（frontmatter）",
@@ -1916,7 +1854,6 @@
       "bad_name": "名称只能包含小写字母、数字和连字符，且不超过 64 个字符",
       "no_description": "缺少描述（description）",
       "no_body": "SKILL.md 中缺少说明内容",
-      "replaced": "已由同名的自定义技能取代",
       "duplicate": "与另一个技能重名"
     },
     "warnings": {
@@ -1924,57 +1861,64 @@
       "long_description": "描述超过 1024 个字符，超出部分未使用"
     },
     "errors": {
-      "skill_bad_archive": "该压缩包无法读取，或其中含有不安全的路径。",
-      "skill_too_large": "内容过大，无法添加。",
-      "skill_high_risk": "安全扫描发现高风险内容，已停止安装。",
-      "skill_none_found": "未找到包含 SKILL.md 的文件夹。",
-      "skill_exists": "已有同名的技能。如需替换，请先将其移除。",
-      "skill_builtin_name": "该名称已由内置技能使用。",
-      "skill_bad_address": "请输入 GitHub、GitLab、Codeberg 或 Gitee 上的仓库或文件夹网址。",
-      "skill_fetch_failed": "无法下载该网址的内容。请检查网址和网络后重试。",
-      "skill_gone": "该技能已不存在。",
-      "skill_builtin": "该技能随应用提供，可以关闭，但无法移除。",
+      "skill_bad_archive": "无法读取此压缩包，或其中有不安全的路径。",
+      "skill_too_large": "技能过大，无法添加。",
+      "skill_high_risk": "安全扫描发现高风险内容，未安装。",
+      "skill_none_found": "没有找到含 SKILL.md 的文件夹。",
+      "skill_exists": "已有同名技能。要替换，请先移除。",
+      "skill_bad_address": "请输入 GitHub、GitLab、Codeberg 或 Gitee 的仓库或文件夹链接。",
+      "skill_fetch_failed": "下载失败，请检查链接和网络后重试。",
+      "skill_gone": "此技能已不存在。",
       "skill_folder_empty": "所选文件夹为空。",
-      "market_fetch_failed": "无法从来源下载。请检查网络后重试。",
-      "market_hash_mismatch": "下载的内容与目录记录的版本不一致，已停止安装。",
-      "market_high_risk": "安全扫描发现高风险内容，已停止安装。",
-      "market_not_installable": "该技能的许可证不允许在此安装。",
-      "market_unlicensed": "该技能未声明许可证，需要你确认后才能安装。",
-      "market_gone": "目录中已没有该技能。"
+      "market_fetch_failed": "下载失败，请检查网络后重试。",
+      "market_hash_mismatch": "下载的内容与目录记录的版本不符，未安装。",
+      "market_high_risk": "安全扫描发现高风险内容，未安装。",
+      "market_not_installable": "许可证不允许在此安装。",
+      "market_unlicensed": "此技能没有许可证，请确认后再安装。",
+      "market_gone": "目录中已没有此技能。",
+      "skill_unfinished": "请填写此项。"
     },
     "listSep": "、",
     "updatesFailed": "以下技能未更新：",
-    "noCommand": "脚本和命令仅可在 Windows 上运行，在本机上不会运行"
+    "several": "此链接包含多个技能，请选择要添加的。",
+    "fromWritten": "在 Mibo 中编写",
+    "edit": "编辑",
+    "writeOpen": "编写技能",
+    "writeTitle": "编写技能",
+    "writeName": "名称",
+    "writeWhen": "何时使用",
+    "writeWhenHelp": "角色据此判断何时使用，例如：“撰写周报。在我要求写周报时使用。”",
+    "writeSteps": "操作说明",
+    "writeStepsHelp": "写明步骤，以及对文件夹、格式和措辞的要求。不要填写密码或密钥。",
+    "writeSave": "保存",
+    "writeSaving": "正在保存",
+    "available": "可安装"
   },
   "setup_tools": {
-    "hint": "连接器（MCP 服务器）为角色提供更多工具，例如查询地图、读取文档或管理任务。默认由自动审查评估每次调用；未获其批准的调用以及标注为破坏性的工具，需要你在对话中确认。工具返回的内容视为不受信任的外部内容，不会视为你的指令。",
-    "views": "连接器视图",
     "installedTab": "已安装",
-    "marketTab": "市场",
     "count_other": "共 {count} 个连接器",
-    "addTitle": "粘贴配置",
-    "addText": "适用于市场中没有的服务器：粘贴 mcpServers 配置（JSON）、服务器网址或启动命令，或选择配置文件。",
+    "addTitle": "手动添加",
+    "addText": "粘贴配置、网址或启动命令。本机程序会立即启动，以后随 Mibo 启动。",
     "add": "添加",
     "pickFile": "选择文件",
-    "adding": "正在添加",
-    "added": "已添加。",
+    "adding": "正在添加…",
+    "added": "已添加",
     "addedNames": "已添加：{names}",
-    "secretNote": "环境变量和请求头中的值保存在系统凭据库中，不写入文件；保存后不再显示，也不会发送给模型。",
-    "none": "尚未添加连接器。可在“市场”中选择，或从其他应用导入。",
-    "bad": "mcp.json 中以下条目无法读取，已跳过：{names}",
-    "elevated": "Mibo 正以管理员身份运行，为安全起见不会启动本机程序。请以普通权限重新打开 Mibo。",
+    "secretNote": "密钥保存在系统凭据库中，不会发送给模型",
+    "bad": "mcp.json 中有无法读取的条目，已跳过：{names}",
+    "elevated": "Mibo 正以管理员身份运行，不会启动本机程序。请以普通权限重新打开。",
     "enable": "启用 {name}",
     "remove": "移除 {name}",
     "removeAsk": "移除连接器“{name}”？",
-    "removeText": "将停止该连接器，并删除其配置、已保存的值和工具权限设置。",
+    "removeText": "停止连接，并删除配置、已保存的值和工具权限。",
     "removeOk": "移除",
     "version": "版本 {v}",
     "unpinned": "未固定版本",
     "updateReady": "有新版本 {v}",
     "update": "更新",
-    "updating": "正在更新",
+    "updating": "正在更新…",
     "updateAll": "全部更新（{count}）",
-    "updated": "已更新。新版本首次启动前需要再次确认。",
+    "updated": "已更新",
     "pill": {
       "connected": "已连接",
       "starting": "正在启动",
@@ -1986,65 +1930,61 @@
       "signing_in": "正在登录"
     },
     "state": {
-      "connected_other": "已连接，提供 {count} 个工具。",
-      "starting": "正在启动…",
-      "waiting": "尚未启动。首次启动此本机程序前，需要你确认以下命令。",
-      "declined": "未允许启动此程序。",
-      "off": "已关闭，角色不会使用此连接器的工具。",
-      "signin": "此服务需要登录。点击“登录”后，将在浏览器中打开服务方的授权页面。",
+      "waiting": "尚未启动，首次启动前请确认以下命令。",
+      "signin": "点击“登录”，然后在浏览器中授权。",
       "signing_in": "请在浏览器中完成授权。"
     },
     "signinEnd": {
-      "expired": "登录已失效，请重新登录。",
-      "denied": "未在服务方页面上批准访问。",
+      "expired": "登录已失效。",
+      "denied": "你没有在服务方页面上批准访问。",
       "cancelled": "已取消登录。",
       "timeout": "登录超过十分钟，已失效。",
-      "registration": "该服务器不允许应用自行注册，无法通过此方式登录。如服务方提供了访问令牌，请将其填写为 Authorization 请求头。",
-      "failed": "服务方未完成授权。"
+      "registration": "此服务器不支持这种登录方式。如有访问令牌，请填写为 Authorization 请求头。",
+      "failed": "服务方没有完成授权。"
     },
     "signin": "登录",
-    "signinOpen": "浏览器未打开时，请点击此处打开授权页面",
+    "signinOpen": "浏览器未打开？打开授权页面",
     "signinCancel": "取消",
     "signout": "退出登录",
-    "notRevoked": "已在本机退出登录，但服务方未确认撤销授权。如有需要，请在服务方的账号设置中撤销。",
-    "cut": "此服务器的工具数量超过 {n} 个的上限，超出部分未加载。",
+    "notRevoked": "已在本机退出登录，但服务方没有确认撤销。请在服务方的账号设置中检查。",
+    "cut": "工具超过 {n} 个，其余未加载",
     "errors_state": {
-      "not_found": "无法找到程序“{what}”。请安装该程序，或检查命令是否正确。",
+      "not_found": "未找到程序“{what}”。请安装，或检查命令。",
       "exited": "程序已退出。",
-      "refused": "无法连接该服务器地址。请检查地址和网络。",
-      "timeout": "服务器未在规定时间内响应。",
+      "refused": "无法连接服务器，请检查网址和网络。",
+      "timeout": "服务器响应超时。",
       "http": "服务器返回了错误。请检查网址和请求头。",
-      "protocol": "该程序未按 MCP 协议响应。请检查命令是否指向 MCP 服务器。",
+      "key": "密钥或令牌无效，请在下方重新填写。",
+      "protocol": "这不是 MCP 服务器，请检查命令。",
+      "protocolAddress": "此网址不是 MCP 服务器，请检查网址和其中的密钥。",
       "closed": "连接已断开。",
-      "missing_value": "缺少以下值：{what}。请在下方填写。",
-      "elevated": "Mibo 正以管理员身份运行，不会启动本机程序。请以普通权限重新打开 Mibo。",
-      "unconfined": "无法在本机为该程序应用命令沙盒，因此未启动该程序。",
+      "missing_value": "请在下方填写：{what}",
+      "elevated": "Mibo 正以管理员身份运行，不会启动本机程序。请以普通权限重新打开。",
+      "unconfined": "无法对此程序应用命令沙盒，因此未启动。",
       "other": "连接失败。"
     },
-    "runtimeNeed": "此命令需要 {title}，本机尚未安装。可将 {title} {version}（约 {size} MB，来源：{source}）下载至 Mibo 的文件夹，仅供 Mibo 启动的服务器使用，不影响本机其他程序。",
+    "runtimeNeed": "此命令要用 {title}，本机尚未安装。可下载 {title} {version}（约 {size} MB，来自 {source}），只供 Mibo 使用，不影响其他程序。",
     "runtimeGet": "下载 {title}",
     "runtimeGetting": "正在下载 {title}（约 {size} MB）…",
     "runtimeErrors": {
-      "runtime_fetch_failed": "下载未完成，请检查网络连接后重试。",
-      "runtime_hash_mismatch": "下载的文件与官方发布的校验值不符，已丢弃，请稍后重试。",
+      "runtime_fetch_failed": "下载失败，请检查网络后重试。",
+      "runtime_hash_mismatch": "下载的文件未通过校验，已删除。请稍后重试。",
       "runtime_write_failed": "无法写入 Mibo 的文件夹，请检查磁盘空间后重试。"
     },
-    "retryIn": "将在 {s} 秒后自动重试。",
+    "retryIn": "{s} 秒后自动重试",
     "retry": "重试",
     "output": "服务器输出",
     "once": "允许",
-    "always": "始终允许",
     "no": "不允许",
     "allowAgain": "允许启动",
-    "alwaysStart": "此命令已设为始终允许启动。",
+    "alwaysStart": "此命令始终允许启动",
     "folder": "工作目录：{path}",
     "values": "已保存的值",
     "addressKey": "网址中的 API 密钥",
     "valueSet": "已保存",
     "valueMissing": "未填写",
     "valueSave": "保存",
-    "valuePlaceholder": "输入新值",
-    "tools": "工具（{n}）",
+    "tools": "工具",
     "mode": {
       "auto": "自动审查",
       "always": "始终允许",
@@ -2052,20 +1992,18 @@
       "never": "从不允许"
     },
     "modeLabel": "{name} 的权限",
-    "modeRead": "自动审查",
-    "destructiveHint": "服务器标注为破坏性（可能删除或覆盖数据）",
-    "hardHint": "涉及付款、删除或账号安全与权限，每次均需确认",
-    "changed": "已更改，需要重新确认",
+    "destructiveHint": "服务器注明：可能删除或覆盖数据",
+    "hardHint": "涉及付款、删除、账号安全或权限，每次都需要你确认",
+    "changed": "有改动，请重新确认",
     "groupRead": "只读工具（{count}）",
-    "groupReadText": "服务器标注为只读且未标注为破坏性的工具。每次调用均由自动审查评估，仅在未获其批准时需要你确认。此标注由服务器提供，Mibo 无法核实；如需阻止，可将单个工具设为“从不允许”。",
+    "groupReadText": "“只读”由服务器注明，Mibo 无法核实",
     "groupWrite": "写入与删除工具（{count}）",
-    "groupWriteText": "其余工具，可能新建、修改或删除数据。服务器标注为破坏性的工具每次均需确认。",
-    "logFold_zero": "调用日志",
-    "logFold_other": "调用日志（{count}）",
-    "logNone": "暂无记录。",
+    "groupWriteText": "可能新建、修改或删除数据",
+    "logFold": "调用日志",
+    "logNone": "暂无记录",
     "logClear": "清空日志",
     "logClearAsk": "清空调用日志？",
-    "logClearText": "日志将被删除，且无法恢复。",
+    "logClearText": "全部记录会被删除，无法恢复。",
     "outcome": {
       "done": "已完成",
       "error": "工具返回错误",
@@ -2091,44 +2029,31 @@
       "review": "自动审查已批准"
     },
     "importOpen": "从其他应用导入",
-    "importTitle": "其他应用中的连接器",
-    "importHelp": "以下连接器来自本机 Claude、Cursor、VS Code 和 Cherry Studio 的配置。导入时复制一份到 Mibo，原配置保持不变；其中的值保存在系统凭据库中。",
+    "importHelp": "来自 {apps} 的配置。导入后，本机程序会立即启动，以后随 Mibo 启动。",
     "importLooking": "正在查找…",
-    "importNone": "未在 Claude、Cursor、VS Code 或 Cherry Studio 的配置中发现连接器。",
+    "importNone": "{apps} 中没有连接器",
     "importGo_zero": "导入所选",
     "importGo_other": "导入所选（{count}）",
-    "importing": "正在导入",
-    "importClose": "关闭",
+    "importing": "正在导入…",
     "importHave": "已添加",
-    "importTaken": "已有同名连接器，导入后将另行命名",
-    "importOff": "在原应用中已停用，导入后保持停用",
+    "importTaken": "已有同名连接器，导入后会重新命名",
+    "importOff": "在原应用中已停用，导入后仍为关闭",
     "importValues_other": "含 {count} 个已保存的值",
     "importProblems": {
-      "unreadable": "无法读取该配置文件",
+      "unreadable": "无法读取此配置文件",
       "variables": "使用了原应用特有的变量，无法导入",
       "tools_bad_snippet": "配置无法识别",
       "tools_bad_url": "网址无效",
       "tools_bad_name": "名称无效"
     },
-    "search": "按名称或描述搜索",
-    "allCategories": "全部",
-    "shippedLine_other": "精选 {count} 个连接器",
-    "noMatch": "精选连接器中没有与“{q}”相符的条目。",
-    "noMatchCategory": "该分类中暂无连接器。",
-    "clear": "清除搜索",
+    "search": "搜索",
+    "noMatch": "没有与“{q}”相符的连接器",
     "registryTitle": "官方 MCP 目录",
-    "registryNote": "以下条目来自官方 MCP 目录，按名称匹配，未经 Mibo 筛选。安装前请确认发布者。",
-    "registryLoading": "正在搜索官方 MCP 目录",
-    "registryNone": "官方 MCP 目录中没有名称含“{q}”的条目。",
-    "badgeRemote": "远程",
-    "badgeLocal": "本地",
-    "badgeSignin": "需要登录",
-    "badgeKey": "需要 API 密钥",
-    "badgeSync": "同步",
-    "install": "安装",
-    "installing": "正在安装",
+    "registryNote": "按名称匹配，未经 Mibo 筛选。安装前请确认发布者。",
+    "registryLoading": "正在搜索…",
+    "registryNone": "官方 MCP 目录中没有“{q}”",
     "installed": "已安装",
-    "installedDone": "已添加“{name}”，状态显示在下方。",
+    "installedDone": "已安装“{name}”",
     "back": "全部连接器",
     "way": "类型",
     "ways": {
@@ -2138,189 +2063,83 @@
     },
     "runs": "启动命令",
     "needs": "运行要求",
-    "needsSignin": "安装后在浏览器中登录服务方账号",
-    "needsNode": "Node.js；本机未安装时，可在安装后直接下载",
-    "needsUv": "uv（用于运行 Python 程序）；本机未安装时，可在安装后直接下载",
-    "needsKey": "填写下方的 API 密钥",
-    "needsNothing": "无需其他准备",
+    "needsSignin": "安装后在浏览器中登录账号",
+    "needsKey": "在下方填写密钥或密码",
+    "needsNothing": "没有其他要求",
     "source": "来源",
     "licence": "许可证",
-    "localNote": "此程序在本机运行。首次启动前，Mibo 将请你确认其完整命令。",
-    "remoteNote": "此服务由服务方运行，工具的参数和结果均经由服务方传递。",
-    "form": "配置",
+    "localNote": "此程序在本机运行。添加后立即启动，以后随 Mibo 启动。命令有变更时会再次询问。",
+    "remoteNote": "此服务由服务方运行，工具收到和返回的内容都会经过服务方。",
     "required": "必填",
     "optional": "选填",
-    "getKey": "获取 API 密钥",
-    "secretSaved": "密钥保存在系统凭据库中，保存后不再显示，也不会发送给模型。",
-    "syncTitle": "同步魔搭托管服务",
-    "syncText": "填写魔搭 ModelScope 的访问令牌后，Mibo 会添加你在魔搭 MCP 广场上开通的全部托管服务。再次同步可加入之后开通的服务。",
+    "getKey": "如何获取",
+    "secretSaved": "密钥保存在系统凭据库中，之后不再显示，也不会发送给模型",
+    "syncText": "填写魔搭 ModelScope 的访问令牌，添加你在 MCP 广场开通的全部服务。以后开通的服务，再次同步即可加入。",
     "syncToken": "访问令牌",
-    "syncSaved": "访问令牌已保存，可留空直接同步。",
+    "syncSaved": "令牌已保存，留空即可同步",
     "syncGo": "同步",
-    "syncing": "正在同步",
-    "synced_other": "已同步 {count} 个托管服务。",
-    "syncNone": "魔搭中尚未开通托管服务。请先在魔搭 MCP 广场开通，再回到此处同步。",
+    "syncing": "正在同步…",
+    "synced_other": "已同步 {count} 个服务",
+    "syncNone": "魔搭中尚未开通服务。请先在 MCP 广场开通，再同步。",
     "errors": {
-      "tools_bad_snippet": "无法识别该配置。请粘贴包含 command 或 url 的 JSON、以 https:// 开头的网址，或启动命令。",
+      "tools_bad_snippet": "无法识别此配置。请粘贴含 command 或 url 的 JSON、https:// 网址，或启动命令。",
       "tools_bad_name": "名称只能包含字母、数字、点、连字符和下划线，最多 40 个字符。",
-      "tools_bad_url": "网址必须以 http:// 或 https:// 开头，且不能包含用户名或密码。",
-      "tools_name_taken": "已有同名的连接器。",
-      "tools_too_many": "连接器数量已达上限。",
-      "tools_unknown_server": "该连接器已不存在。",
-      "tools_unknown_tool": "该工具已不存在。",
+      "tools_bad_url": "网址要以 http:// 或 https:// 开头，不能含有用户名或密码。",
+      "tools_name_taken": "已有同名连接器。",
+      "tools_too_many": "连接器已达上限。",
+      "tools_unknown_server": "此连接器已不存在。",
+      "tools_unknown_tool": "此工具已不存在。",
       "tools_write_failed": "无法写入配置文件。",
-      "tools_file_damaged": "Mibo 数据文件夹中的 mcp.json 无法读取。请修正或删除该文件。",
+      "tools_file_damaged": "Mibo 数据文件夹中的 mcp.json 无法读取，请更正或删除。",
       "tools_required": "请填写所有必填项。",
-      "market_gone": "目录中已不再收录该连接器。",
-      "market_search_failed": "无法搜索官方 MCP 目录，请检查网络后重试。",
-      "market_sync_failed": "同步失败。请检查访问令牌和网络后重试。",
+      "market_gone": "目录中已没有此连接器。",
+      "market_search_failed": "搜索失败，请检查网络后重试。",
+      "market_sync_failed": "同步失败，请检查令牌和网络后重试。",
       "file_too_large": "文件过大。"
     },
     "fieldNeed": "{name}（{need}）",
     "sentenceSep": "",
-    "updatesFailed": "未更新：{names}"
-  },
-  "sites": {
-    "about": "在内置浏览器中登录网站，角色即可读取你在该网站的内容；发送消息、发布等操作仍需你确认。",
-    "add": "登录网站",
-    "generalTitle": "已登录网站的默认设置",
-    "generalAbout": "网站未单独设置时使用以下设置；点击网站可单独设置。后台浏览和自动登录仅用于视频、社交等内容平台。",
-    "state": {
-      "in": "已登录",
-      "unsure": "未确认",
-      "out": "未登录"
-    },
-    "unsureLine": "无法确认登录状态，重新登录即可确认。",
-    "signIn": "登录",
-    "signOut": "退出登录",
-    "working": "正在处理…",
-    "waiting": "请在内置浏览器中登录 {name}，完成后此处将自动更新。",
-    "used": "上次使用：{when}",
-    "signedAt": "{when}登录",
-    "ago": {
-      "now": "刚刚",
-      "m": "{count} 分钟前",
-      "h": "{count} 小时前",
-      "d": "{count} 天前"
-    },
-    "fresh": "已登录 {name}。现在可以让角色读取你在该网站的内容，或在你确认后发送消息，例如：“{example}”",
-    "allowTitle": "无需确认",
-    "follows": "使用默认设置",
-    "own": "此网站单独设置",
-    "follow": "恢复默认",
-    "guarded": "此项的默认设置仅用于视频、社交等内容平台，不适用于此网站。",
-    "backgroundAsk": "在后台浏览已登录的内容平台？",
-    "choices": {
-      "here": {
-        "name": "浏览时读取",
-        "help": "你打开该网站时，角色可读取当前页面。"
-      },
-      "task": {
-        "name": "任务中读取",
-        "help": "执行你交代的任务时，角色可自行打开并读取该网站。"
-      },
-      "background": {
-        "name": "后台浏览以推荐内容",
-        "help": "角色将定期以你的账号浏览该网站并从中提供推荐；该网站会记录来自你账号的这些访问。"
-      },
-      "auto": {
-        "name": "自动登录",
-        "help": "浏览器填入已保存的密码后，角色可点击网站的登录按钮，不会读取密码。"
-      }
-    },
-    "allowedTitle": "始终允许的操作",
-    "allowedKind": {
-      "act": "此网站的操作无需确认"
-    },
-    "allowedOff": "撤销",
-    "allowedNote": "付款、永久删除和更改账号始终需要你确认。",
-    "stopped": "后台浏览已暂停：网站要求登录或进行人机验证。重新开启即可恢复。",
-    "done": "完成",
-    "close": "关闭",
-    "pickTitle": "登录网站",
-    "pickAbout": "选择网站后，其登录页将在内置浏览器中打开，由你本人完成登录。",
-    "pickMail": "邮箱",
-    "pickSites": "常用网站",
-    "otherHint": "其他网站的网址，例如 example.com",
-    "other": "登录",
-    "addFailed": "网址格式不正确。",
-    "busy": "内置浏览器正在执行其他任务，请稍后重试。",
-    "keptTitle": "本机保存的登录信息",
-    "keptAbout": "Cookie 和密码仅保存在本机的浏览器中，角色无法读取。",
-    "saved": "已保存密码",
-    "others_other": "另有 {count} 个网站在本机存有 Cookie，全部退出登录时一并删除。",
-    "clearSessions": "全部退出登录",
-    "clearPasswords": "清除已保存的密码",
-    "passwordsNote": "已保存的密码只能全部清除。",
-    "sureSessions": {
-      "title": "退出所有网站的登录？",
-      "text": "本机浏览器中所有网站的 Cookie 和网站数据将被删除，之后需要重新登录。",
-      "ok": "全部退出"
-    },
-    "surePasswords": {
-      "title": "清除所有已保存的密码？",
-      "text": "浏览器保存的密码和自动填充信息将被删除，此操作无法撤销。",
-      "ok": "清除"
-    },
-    "sureOut": {
-      "title": "退出 {name} 的登录？",
-      "text": "该网站在本机的 Cookie 和网站数据将被删除。",
-      "ok": "退出登录"
-    },
-    "noWindow": "登录和退出需要在 Mibo 的窗口中操作。",
-    "failed": "操作失败，请稍后重试。",
-    "unavailable": "无法读取网站列表，请稍后重试。"
+    "updatesFailed": "未更新：{names}",
+    "hasRuntime": "{title}（已安装）",
+    "needsRuntime": "{title}，本机尚未安装，会随连接器一起下载（{title} {version}，约 {size} MB，来自 {source}），只供 Mibo 使用",
+    "install": "安装",
+    "installing": "正在安装…",
+    "available": "可安装"
   },
   "signin": {
-    "col": {
-      "wait": "等待登录 {host}",
-      "check": "等待完成 {host} 的人机验证",
-      "done": "已登录 {host}",
-      "skip": "未登录，继续操作",
-      "press": "点击网站上的“{button}”按钮",
-      "open": "打开 {host}",
-      "task": "登录 {name}",
-      "read": "已登录，继续读取。",
-      "signed": "已登录 {name}，可关闭此网页。",
-      "sayAccount": "{host} 需要登录账号后才能查看此网页。",
-      "sayCheck": "{host} 需要完成人机验证后才能访问。",
-      "go": "前往登录",
-      "pass": "跳过此网站",
-      "passed": "已跳过 {host}",
-      "walledAccount": "{host} 需要登录后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。",
-      "walledCheck": "{host} 要求完成人机验证后才能查看此推荐，在该网站登录前不再推荐其同类内容；可在浏览器中登录，也可查看其他推荐。"
-    },
     "page": {
       "titleOk": "已通过 OpenRouter 登录",
-      "ok": "Mibo 已将 API 密钥保存在本机，角色已可使用。可关闭此标签页，返回 Mibo。",
-      "titleFailed": "登录未完成",
-      "close": "可关闭此标签页。Mibo 中显示相同的说明，并可重新尝试。",
-      "verify": "OpenRouter 已创建 API 密钥，但未通过 Mibo 保存前的验证。"
-    },
-    "exampleAsk": "查看 {site} 上我的新消息"
+      "ok": "API 密钥已保存在本机。可以关闭此标签页，返回 Mibo。",
+      "titlePlan": "已通过 ChatGPT 登录",
+      "okPlan": "Mibo 会使用你的 ChatGPT 套餐。可以关闭此标签页，返回 Mibo。",
+      "titleFailed": "登录失败",
+      "close": "可以关闭此标签页，在 Mibo 中重试。",
+      "verify": "OpenRouter 创建了 API 密钥，但无法使用。",
+      "verifyPlan": "已登录，但 Mibo 无法使用此套餐。"
+    }
   },
   "toolcard": {
     "waiting": "等待确认",
-    "gone": "此请求已失效，未执行任何操作。",
-    "askTitle": "{server} 请求补充信息",
-    "askMeta": "调用工具 {tool} 时提出",
-    "askNote": "所填内容仅发送给 {server}，不提供给角色。",
+    "gone": "已失效，未执行任何操作",
+    "askTitle": "{server} 想了解更多信息",
+    "askMeta": "来自工具 {tool}",
+    "askNote": "填写的内容只发送给 {server}，不会提供给角色。",
     "required": "必填",
     "submit": "提交",
     "decline": "拒绝",
-    "askOnce": "已提交。",
-    "askNo": "已拒绝，未提交任何内容。",
+    "askOnce": "已提交",
+    "askNo": "已拒绝，未提交内容",
     "fix": "请检查填写的内容。"
   },
   "cli": {
-    "about": "Mibo：在本机运行的个人智能体，可在网页、文件和其他程序中代你完成任务，并配有能够记住你的角色。",
+    "about": "Mibo：本机上的个人智能体，操作网页、文件和其他程序，并且记得你。",
     "noCommand": "不带命令运行即可打开应用。",
     "home": "存放 settings.json、persona.txt 和 runtime/ 的文件夹（默认依次为 AGENT_HOME、当前代码目录或 ~/mibo）",
     "command": "下列命令之一",
     "commands": "命令：",
     "homeMissing": "Mibo：--home 后须指定一个文件夹",
     "alsoHome": "\n也可使用 --home DIR 指定存放 settings.json、persona.txt 和 runtime/ 的文件夹。",
-    "broken": "Mibo 未能启动。详情请查看 {log}。",
+    "broken": "Mibo 无法启动，详情见 {log}。",
     "argparse": {
       "usage": "用法：",
       "positional": "位置参数",
@@ -2343,11 +2162,11 @@
     }
   },
   "start": {
-    "command": "在独立窗口中打开设置和对话页面",
-    "about": "在独立窗口中打开本地设置和对话页面",
-    "browser": "在浏览器中打开页面，而不是在独立窗口中打开",
-    "noBrowser": "仅输出本地链接，不打开任何内容",
-    "background": "启动后直接最小化到通知区域（需开启“关闭窗口后继续运行”）",
+    "command": "打开 Mibo 窗口",
+    "about": "打开 Mibo 窗口",
+    "browser": "在浏览器中打开，不打开窗口",
+    "noBrowser": "只显示本地链接",
+    "background": "启动后只留在通知区域（要先开启“关闭窗口后继续运行”）",
     "port": "本地页面端口（默认：自动选择）",
     "starting": "Mibo 正在启动，请稍后再试。",
     "pagePortBad": "PAGE_PORT 不是 1 至 65535 之间的端口号。",
@@ -2355,19 +2174,26 @@
     "portBusy": "端口 {port} 已被占用。请将 PAGE_PORT 改为其他端口。",
     "inWindow": "Mibo {version}\n\n  {url}\n\n关闭 Mibo 窗口即可停止。",
     "inTerminal": "Mibo {version}\n\n  {url}\n\n请保持此窗口打开。按 Ctrl+C 停止。",
-    "noWindow": "窗口未能打开，页面已在浏览器中打开。",
-    "update": "Mibo {version} 已发布：{url}。更新方式见“设置 › 关于”。",
-    "backgroundMac": "启动后最小化到程序坞",
-    "keysRefused": "由于未获得访问权限，Mibo 无法读取已保存的 API 密钥。请重新打开 Mibo 并允许访问；在 macOS 上，请选择“始终允许”。",
+    "noWindow": "窗口无法打开，已改在浏览器中打开。",
+    "update": "有新版本 Mibo {version}：{url}。在“设置 › 关于”中更新。",
+    "backgroundMac": "启动后停留在程序坞，不打开窗口",
+    "backgroundLinux": "启动后停留在系统托盘；没有托盘时最小化",
+    "keysRefused": "Mibo 没有获得访问权限，无法读取已保存的 API 密钥。请重新打开并允许访问；在 macOS 上请选择“始终允许”。",
+    "noHome": "无法打开数据文件夹 {path}：{reason}。请接回所在的磁盘或恢复访问权限，再打开 Mibo。",
+    "diskFull": "{path} 所在的磁盘已满，Mibo 无法启动。请释放空间后重新打开。",
     "quit": "退出正在运行的 Mibo",
+    "erase": "删除此安装的全部数据",
+    "eraseYes": "不要求确认",
+    "eraseAsk": "此命令会永久删除 {path} 中的角色、记忆、全部对话、设置、API 密钥、技能和连接器。备份会保留。要继续，请加上 --yes 再次运行。",
     "stillRunning": "Mibo 仍在运行。请通过其图标或窗口退出。"
   },
   "tray": {
     "open": "打开 Mibo",
     "quit": "退出",
     "pet": "显示桌宠",
-    "still": "Mibo 仍在后台运行，提醒和定时任务将按时执行。可通过此图标退出。",
-    "ends": "定时任务和提醒仅在 Mibo 打开时运行。",
+    "still": "Mibo 仍在运行，可从此处退出。",
+    "stillKeys": "按 {keys} 可随时打开对话。",
+    "ends": "退出后，定时任务和提醒不会运行。",
     "settings": "设置",
     "bring": "立即推荐",
     "snooze": "勿扰 1 小时",
@@ -2377,54 +2203,54 @@
   },
   "petshot": {
     "save": "保存为图片",
-    "saved": "已保存到“图片”文件夹并复制到剪贴板"
+    "saved": "已保存到“图片”，并复制到剪贴板"
   },
   "catalog": {
     "providers": {
       "openrouter": {
         "name": "OpenRouter",
-        "note": "openrouter/free 会为每次请求选用一个 OpenRouter 免费模型。API 密钥本身不收费，每天限 50 次请求。部分免费服务商会保留收到的数据。"
+        "note": "自动选用免费模型，每天 50 次请求，一项任务可能用掉多次。部分免费服务商会保留收到的数据。"
+      },
+      "chatgpt": {
+        "name": "ChatGPT 套餐"
       },
       "deepseek": {
         "name": "DeepSeek 深度求索"
       },
       "siliconflow": {
-        "name": "硅基流动 SiliconFlow",
-        "note": "中国大陆以外地区请使用 https://api.siliconflow.com/v1，并使用 siliconflow.com 的 API 密钥。"
+        "name": "硅基流动 SiliconFlow"
       },
       "bailian": {
-        "name": "阿里云百炼（通义千问）",
-        "note": "中国大陆以外地区请使用 https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        "name": "阿里云百炼（通义千问）"
       },
       "zhipu": {
         "name": "智谱 GLM",
-        "note": "glm-4.7-flash 可免费使用。中国大陆以外地区请使用 https://api.z.ai/api/paas/v4，并使用 z.ai 的 API 密钥。"
+        "note": "glm-4.7-flash 免费。"
       },
       "moonshot": {
         "name": "月之暗面 Kimi",
-        "note": "Kimi K3 始终进行深度思考，回复耗时较长。中国大陆以外地区请使用 https://api.moonshot.ai/v1，并使用 platform.kimi.ai 的 API 密钥；两个站点的 API 密钥互不通用。"
+        "note": "Kimi K3 每次都会思考，回复较慢。"
       },
       "ark": {
         "name": "火山方舟（豆包）",
-        "note": "请先在方舟控制台的“开通管理”中开通该模型。中国大陆以外地区可使用 BytePlus ModelArk：https://ark.ap-southeast.bytepluses.com/api/v3。"
+        "note": "请先在方舟控制台开通此模型。中国大陆以外请用 BytePlus ModelArk：https://ark.ap-southeast.bytepluses.com/api/v3。"
       },
       "minimax": {
-        "name": "MiniMax 稀宇",
-        "note": "中国大陆以外地区请使用 https://api.minimax.io/v1，并使用 minimax.io 的 API 密钥。"
+        "name": "MiniMax 稀宇"
       },
       "qianfan": {
         "name": "百度千帆（文心）"
       },
       "hunyuan": {
         "name": "腾讯 TokenHub（混元）",
-        "note": "中国大陆以外地区请使用 https://tokenhub-intl.tencentcloudmaas.com/v1。"
+        "note": "中国大陆以外请用 https://tokenhub-intl.tencentcloudmaas.com/v1。"
       },
       "openai": {
         "name": "OpenAI"
       },
       "anthropic": {
         "name": "Anthropic Claude",
-        "note": "Claude 的 OpenAI 兼容接口不支持 JSON 模式与提示缓存，每轮费用高于 Claude 原生接口；回复功能不受影响。"
+        "note": "此接口没有提示缓存，费用比 Claude 原生接口高，回复不受影响。"
       },
       "gemini": {
         "name": "Google Gemini"
@@ -2436,47 +2262,40 @@
         "name": "Mistral"
       },
       "groq": {
-        "name": "Groq（Llama）",
-        "note": "Groq 提供 Meta Llama 等开源模型。Llama 3.3 不支持图片输入。"
+        "name": "Groq",
+        "note": "提供开源模型。gpt-oss-120b 不支持图片。"
       },
       "ollama": {
         "name": "Ollama（本机运行）",
-        "note": "请填写已下载的模型名称。工具调用与图片输入取决于所加载的模型：8B 及以上的 Qwen3、Llama 3.1 等模型支持工具调用，视觉模型支持图片输入。请将服务的上下文长度调至 16k 或以上，默认的 4k 会截断记忆内容。"
+        "note": "请填写已下载的模型名称。操作文件和程序要用 8B 及以上的 Qwen3、Llama 3.1 等模型，识别图片要用视觉模型。请将上下文长度调到 32k 以上，默认的 4k 会丢失记忆。"
       },
       "lmstudio": {
         "name": "LM Studio（本机运行）",
-        "note": "请填写已下载的模型名称。工具调用与图片输入取决于所加载的模型：8B 及以上的 Qwen3、Llama 3.1 等模型支持工具调用，视觉模型支持图片输入。请将服务的上下文长度调至 16k 或以上，默认的 4k 会截断记忆内容。"
+        "note": "请填写已下载的模型名称。操作文件和程序要用 8B 及以上的 Qwen3、Llama 3.1 等模型，识别图片要用视觉模型。请将上下文长度调到 32k 以上，默认的 4k 会丢失记忆。"
       },
       "other": {
         "name": "其他兼容 OpenAI 的服务商"
       }
-    },
-    "characters": {
-      "mibo": "机器人 Mibo：小巧，好奇而温暖，对指令过于较真",
-      "chatgpt": "白龙：骄傲自信，学识广博，喜爱财宝",
-      "deepseek": "大肥鱼：聪明而略显懒散，言语讨喜，以白米饭为主食",
-      "claude": "大小姐：温柔端庄，坦诚直率，家规严格",
-      "template": "稍后自行编写：先使用基础角色，之后再修改"
     }
   },
   "guards": {
     "command": "显示、应用或移除命令沙盒对受保护位置的限制（Windows）",
-    "lean": "防护级别：标准保护。{model} 在支持标准保护的模型列表中。",
-    "full_model": "防护级别：严格保护。{model} 不在支持标准保护的模型列表中。",
-    "full_reviewer": "防护级别：严格保护。自动审查模型 {model} 不在支持标准保护的模型列表中。",
-    "full_chosen": "防护级别：严格保护（已设置为所有模型均使用）。",
-    "by_model": "自动（按模型能力）",
-    "full_always": "所有模型均使用严格保护",
-    "name": "防护级别"
+    "lean": "当前为标准保护。",
+    "full_model": "当前为严格保护，{model} 不支持标准保护。",
+    "full_reviewer": "当前为严格保护，自动审查模型 {model} 不支持标准保护。",
+    "full_chosen": "所有模型都使用严格保护，更多操作需要你确认。",
+    "by_model": "自动",
+    "full_always": "始终严格",
+    "name": "防护级别",
+    "by_model_text": "按模型能力选用标准或严格保护。"
   },
   "netguard": {
     "command": "启用或停用增强命令沙盒；需要管理员权限（Windows）"
   },
   "setup_rules": {
     "fold_zero": "权限规则",
-    "fold_other": "权限规则（{count}）",
-    "text": "每条规则为“始终允许”“每次询问”或“从不允许”。规则重叠时，“从不允许”优先于“每次询问”，“每次询问”优先于“始终允许”。无论规则如何设置，付款、永久删除、账号、密码、验证码和支付信息每次均需确认，对进出互联网内容的检查始终保留。",
-    "none": "暂无规则。",
+    "text": "规则重叠时，按更严的执行。",
+    "none": "暂无规则",
     "kinds": {
       "folder": "文件夹",
       "program": "程序",
@@ -2490,7 +2309,7 @@
       "deny": "从不允许"
     },
     "folderAllow": {
-      "change": "始终允许，可整理",
+      "change": "始终允许",
       "read": "始终允许，仅查看"
     },
     "own": "个人文件夹",
@@ -2511,27 +2330,29 @@
     },
     "errors": {
       "generic": "无法更改此规则。",
-      "rules_invalid": "无法以此方式设置该规则。",
-      "rules_gone": "该规则已不存在。",
-      "local_only": "放宽 Mibo 权限的规则仅可在应用窗口中设置。",
-      "site_invalid": "这不是有效的网站地址。",
+      "rules_invalid": "无法这样设置此规则。",
+      "rules_gone": "此规则已不存在。",
+      "local_only": "放宽权限的规则只能在应用窗口中设置。",
+      "site_invalid": "网站地址无效。",
       "program_invalid": "请输入程序名称中的关键词，或其 .exe 文件的完整路径。",
-      "program_allow": "程序只能通过该程序自身的规则设为“始终允许”，不能按名称中的关键词设置；此处可设为“每次询问”或“从不允许”。"
+      "program_allow": "按关键词建立的规则不能设为“始终允许”。请填写程序的完整路径，或选择“每次询问”“从不允许”。"
     },
     "refused": "已被你的“从不允许”规则阻止。",
-    "asked": "按照你的规则，运行此程序前每次均需确认。",
-    "never": "你的“从不允许”规则阻止“{what}”"
+    "asked": "按你的规则，运行此程序前每次都需要确认。",
+    "never": "你的“从不允许”规则阻止“{what}”",
+    "count_other": "{count} 条",
+    "everySite": "所有网站"
   },
   "loop": {
-    "stoppedDone": "已按你的要求停止。已完成的步骤见上方。"
+    "stoppedDone": "已停止。已完成的步骤见上方。"
   },
   "skillscan": {
     "fromSkill": "此命令来自技能“{name}”",
     "errors": {
-      "market_check_unavailable": "模型服务商未能完成对技能说明的安全扫描，未安装任何内容。请稍后重试。"
+      "market_check_unavailable": "模型没有完成安全扫描，未安装。请稍后重试。"
     },
     "notes": {
-      "prose_not_reviewed": "其说明将在安装时由你的模型进行安全扫描。"
+      "prose_not_reviewed": "说明会在安装时由你的模型扫描"
     }
   },
   "lines": {
@@ -2585,72 +2406,49 @@
       "diy": "家居手作"
     },
     "see": {
-      "switch": "开启后，遇到仅支持基于截图操作的窗口时，{who}将直接把该窗口的截图发送给你的模型服务商 {service}，不再逐次确认；不截取其他窗口或整个屏幕。关闭后，每次发送前均需在对话中确认。",
-      "ask": "“{window}”仅支持基于截图操作，是否将此窗口的截图发送给模型服务商 {service}？本次任务中将由{who}根据截图点击、拖动和输入；发送内容前由自动审查对照你的消息进行核对，未获批准时需要你确认。",
-      "look": "“{window}”仅支持基于截图操作，是否将此窗口的截图发送给模型服务商 {service}？截图仅用于让{who}查看并告诉你如何操作，不会点击或输入。",
-      "lease": "{who}无法识别“{window}”中按钮的用途：该窗口未提供按钮名称。是否允许{who}在本次任务中根据截图点击和拖动？发送内容前由自动审查对照你的消息进行核对，未获批准时需要你确认。",
-      "key": "{who}将在“{window}”中按 {key}。此操作基于截图识别，无法确定是否会发送内容。",
-      "noPictures": "“{window}”仅支持基于截图操作，而当前模型不支持图片输入，需要由你接管。如需{who}操作此类窗口，请在“设置 › 模型”中选用支持图片输入的模型。"
-    },
-    "webWhy": {
-      "covered": "被其他元素遮挡，未点击。",
-      "hidden": "当前不可见，未点击。",
-      "disabled": "当前已禁用，未点击。",
-      "other": "与网页上的名称不符，未执行。",
-      "picker": "该字段未接受输入的内容。",
-      "changed": "网页内容在确认后发生变化，未执行。",
-      "gone": "已不在网页上，未执行。",
-      "back": "没有可返回的上一页。"
-    },
-    "web": {
-      "click": "点击“{name}”",
-      "type": "在“{name}”中输入“{text}”",
-      "press": "按 {key}",
-      "hover": "将指针移到“{name}”上",
-      "down": "向下滚动",
-      "up": "向上滚动",
-      "in": "（在“{name}”中）",
-      "until": "，直到出现“{text}”",
-      "navigate": "打开 {host}",
-      "back": "返回上一页",
-      "wait": "等待页面加载",
-      "find": "在页面上查找“{text}”",
-      "box": "输入框",
-      "point": "截图上的某个位置",
-      "times": "（{n} 次）",
-      "held": "自动提交输入的内容",
-      "chose": "自动保存所选内容",
-      "leave": "网页提示：离开此网页后，未保存的内容可能会丢失。",
-      "double": "双击“{name}”",
-      "right": "右键单击“{name}”",
-      "drag": "将“{name}”拖到“{to}”",
-      "shows": "等待“{text}”出现",
-      "gone": "等待“{text}”消失",
-      "read": "读取网页内容：{text}",
-      "more": "加载更多网页内容：{text}",
-      "select": "选中“{name}”中的文字{text}"
+      "switch": "窗口无法以其他方式操作时，{who}会将此窗口的截图发送给 {service}，不再逐次确认。不会截取其他窗口。",
+      "ask": "将“{window}”的截图发送给 {service}？此窗口只能基于截图操作，本次任务中{who}会据此点击、拖动和输入。发送内容前先由自动审查对照你的消息核对，无法确认时需要你确认。",
+      "look": "将“{window}”的截图发送给 {service}？{who}只会查看并告诉你如何操作，不会点击或输入。",
+      "lease": "允许{who}在本次任务中按截图点击和拖动“{window}”？此窗口没有提供按钮名称，无法识别按钮的用途。发送内容前先由自动审查对照你的消息核对，无法确认时需要你确认。",
+      "key": "在“{window}”中按 {key}？此窗口基于截图操作，可能会发送内容，无法预先判断。",
+      "noPictures": "“{window}”只能基于截图操作，但当前模型不支持图片，请你接管。要让{who}操作，请在“设置 › 模型”中选择支持图片的模型。"
     },
     "pagejudge": {
       "account": "{site} 需要登录后才能查看此页面。",
       "check": "{site} 需要完成人机验证后才能访问。",
       "box": "{site} 显示了登录提示，关闭后可继续阅读。"
     },
-    "notice": "等待在对话中确认：{what}"
+    "notice": "等待在对话中确认：{what}",
+    "phoneAsks": "计算机上有操作等待确认",
+    "phoneTitleOnly": "详情见计算机上的对话",
+    "phoneTest": "这是一条测试消息，任务结果会推送到此处。"
   },
   "panels": {
     "listJoin": "、",
+    "damaged": {
+      "rules": "权限规则文件已损坏，已恢复之前的规则。损坏的文件保存为 {file}。请在“设置 › 隐私和安全性”中检查规则。",
+      "rulesLost": "权限规则文件已损坏，之前的规则无法恢复，目前没有规则生效。损坏的文件保存为 {file}。请在“设置 › 隐私和安全性”中重新设置。",
+      "chats": "对话文件已损坏，Mibo 已从空白开始。损坏的文件保存为 {file}。如有备份，可在“设置 › 常规”中恢复。"
+    },
     "schedule": {
       "quoted": "“{title}”",
       "lines": {
-        "failed": "定时任务“{title}”两次运行均未完成。",
-        "acted": "定时任务“{title}”未能完成。由于运行中可能已执行过操作，未重试。",
-        "outOfTime": "本次运行已达到 {minutes} 分钟的时间上限。",
-        "noAnswer": "模型未响应。",
+        "failed": "定时任务“{title}”两次都未完成。",
+        "acted": "定时任务“{title}”未完成。运行中可能已执行过操作，因此没有重试。",
+        "outOfTime": "运行达到 {minutes} 分钟上限，已停止。",
+        "noAnswer": "模型没有响应。",
         "closed": "运行期间 Mibo 已关闭。",
-        "limit": "已达到本月用量上限。使用模型的定时任务已暂停，下月或调高上限后恢复。",
-        "held": "定时任务文件中的以下条目运行间隔短于 {minutes} 分钟或无法读取，已暂停：{titles}。可在对话中修改。",
-        "unreadable": "定时任务文件无法读取，已另存为 schedule.unreadable.json，任务列表从空白开始。",
-        "heldMinute": "定时任务文件中的以下条目运行间隔短于一分钟或无法读取，已暂停：{titles}。可在对话中修改。"
+        "limit": "已达到本月用量上限，使用模型的定时任务已暂停，下月或调高上限后恢复。",
+        "held": "以下定时任务间隔短于 {minutes} 分钟或无法读取，已暂停：{titles}。请在对话中修改。",
+        "unreadable": "定时任务文件无法读取，已保存为 schedule.unreadable.json，任务列表已清空。",
+        "heldMinute": "以下定时任务间隔短于一分钟或无法读取，已暂停：{titles}。请在对话中修改。",
+        "agentGone": "智能体已删除，定时任务“{title}”已暂停。恢复后，结果会显示在此对话中。",
+        "silent": "“{title}”自 {at} 起无法读取来源，会继续尝试。",
+        "dayLimit": "使用模型的检查今天已达 {n} 次上限，明天继续。",
+        "unsent": "定时任务“{title}”的消息未能推送到手机。{why}",
+        "tried": "“{title}”已运行完毕。",
+        "trialFailed": "“{title}”这次未完成。",
+        "trialActed": "“{title}”这次未完成，运行中可能已执行过操作。"
       },
       "rhythm": {
         "once": "仅一次 · {when}",
@@ -2665,7 +2463,9 @@
         "everyDays_other": "每 {count} 天 {clock}",
         "everyWeeks_other": "每 {count} 周的周{days} {clock}",
         "yearly": "每年 {month}月{day}日 {clock}",
-        "custom": "自定义周期 {clock}（{rule}）"
+        "custom": "自定义周期：{times}",
+        "until": "{rhythm}，截至{date}",
+        "times_other": "{rhythm}，共 {count} 次"
       },
       "day": {
         "mon": "一",
@@ -2691,7 +2491,15 @@
         "dec": "12"
       },
       "when": "{month}月{day}日 周{weekday} {clock}",
-      "whenYear": "{year}年{month}月{day}日 周{weekday} {clock}"
+      "whenYear": "{year}年{month}月{day}日 周{weekday} {clock}",
+      "date": "{month}月{day}日",
+      "dateYear": "{year}年{month}月{day}日",
+      "number": {
+        "decimal": ".",
+        "group": ",",
+        "usd": "US${n}",
+        "tokens": "{n} tokens"
+      }
     },
     "turnOn": {
       "features": {
@@ -2699,15 +2507,15 @@
         "programs": "其他程序"
       },
       "title": "开启“{name}”？",
-      "line": "开启后，{who}仅按你在对话中的要求查看和操作本机上的其他程序。发送、发布等操作经自动审查对照你的消息核对后执行；永久删除、付款和更改账号每次均需你确认。可随时按 Esc 停止。密码管理器、终端、系统设置和付款程序始终不会被查看或操作。",
-      "waiting": "等待确认是否开启",
+      "line": "{who}只按你在对话中的要求查看和操作本机程序。发送和发布前，自动审查会对照你的消息核对；永久删除、付款和更改账号，每次都需要你确认。按 Esc 可随时停止。密码管理器、终端和系统设置始终不会被查看或操作。",
+      "waiting": "等待确认",
       "on": "已开启“{name}”",
       "off": "未开启“{name}”"
     }
   },
   "licences": {
     "thirdParty": "第三方软件声明",
-    "thirdPartyFailed": "无法读取第三方软件声明。请收起此项后重新展开。",
+    "thirdPartyFailed": "无法打开，请重试。",
     "vrm": {
       "commercialUsage": {
         "personalNonProfit": "商业使用：不允许。仅限个人以非营利目的使用此模型。",
@@ -2780,64 +2588,58 @@
       "money": "银行、支付、证券交易和钱包程序",
       "agents": "其他 AI 智能体和本应用的权限页面",
       "listed": "此程序在阻止列表中",
-      "unread": "无法确定此程序的类别，因此未使用。下次请求时将重新判断。"
+      "unread": "无法判断此程序的类别，因此没有操作。下次会重新判断。"
     },
-    "strip": {
-      "stop": "停止（Esc）",
-      "take": "接管",
-      "go": "继续",
-      "working": "正在操作此窗口，请暂勿使用。",
-      "paused": "已暂停：你正在使用此窗口",
-      "busy": "已暂停：你正在使用电脑",
-      "line": "{who} · {program}　{state}　{doing}"
-    },
-    "snipHint": "拖动选择区域，或单击选择窗口 · Esc 取消"
+    "snipHint": "拖动选择区域，或单击选择窗口 · Esc 取消",
+    "field": "{name}：{value}",
+    "nameless": "未命名控件"
   },
   "connectors": {
-    "startReach": "在 Windows 上，该程序无法访问 Mibo 自身的数据。命令沙盒为“标准”或“增强”时，该程序还无法访问浏览器资料、密码管理器、钱包和聊天软件的数据以及 SSH 和云服务密钥，也无法写入登录时自动运行的位置。在任何级别下，该程序均可访问网络，你的其他文件和文件夹也仍可供其访问。在其他系统上，该程序以你的权限运行，能够访问的内容与你相同。",
+    "startReach": "在 Windows 上，此程序不能访问 Mibo 的数据。命令沙盒为“标准”或“增强”时，也不能访问浏览器、密码管理器、钱包和聊天软件的数据，以及 SSH 和云服务密钥，也不能添加开机启动项。此程序可以联网，也可以访问你的其他文件。在其他系统上，它的权限与你相同。",
+    "startKeeps": "允许后会随 Mibo 启动。命令有变更时会再次询问。",
+    "pageOpened": "{server} 打开了自己网站的页面：{host}",
     "hostForms": "{ascii}（显示为 {unicode}）",
     "signin": {
       "title_ok": "已登录",
-      "ok": "Mibo 已连接此服务器，登录信息保存在本机的系统凭据库中。可关闭此标签页，返回 Mibo。",
-      "title_failed": "登录未完成",
-      "denied": "未在服务方页面上批准访问。",
-      "link_invalid": "此登录链接无效或已使用。请在 Mibo 中重新登录。",
-      "failed": "服务方未完成授权。Mibo 中会显示原因，并可重新登录。"
+      "ok": "已连接，登录信息保存在本机。可以关闭此标签页，返回 Mibo。",
+      "title_failed": "登录失败",
+      "denied": "你没有在服务方页面上批准访问。",
+      "link_invalid": "此登录链接无效或已使用，请在 Mibo 中重新登录。",
+      "failed": "服务方没有完成授权，请在 Mibo 中重新登录。"
     }
   },
   "review": {
     "said": {
-      "away": "你当前未在使用 Mibo，操作已暂停，待你返回后继续。",
-      "kind": "此类操作始终需要你确认：{kind}。",
-      "stale": "未找到与此操作对应的近期指令，需要你确认。",
-      "cap": "今日自动批准次数已达上限，后续操作需要你逐项确认。",
-      "secret": "内容疑似包含密码、验证码、密钥或卡号，不会代为发送。",
-      "private": "内容包含你未提及的链接、号码、邮箱或 @ 对象，需要你确认。",
-      "kept": "内容包含应用保存的你的个人信息，需要你确认。",
-      "hidden": "内容包含不可见字符或形近字符（同形字），需要你确认。",
-      "field": "表单包含密码、付款或验证码字段，不会代为提交。",
-      "blocked": "该命令涉及{what}，不会代为执行。",
-      "person": "该命令涉及{what}，需要你确认。",
-      "effects": "此操作将删除或覆盖文件，需要你确认。",
-      "startup": "此操作将更改开机启动项或命令行配置，需要你确认。",
-      "failed": "自动审查未返回结果，需要你确认。",
-      "unclear": "自动审查结果无法解析，需要你确认。",
-      "outside": "本次任务读取过网页等不受信任的外部内容，此操作的去向未出现在你的消息中，需要你确认。",
-      "local": "本次任务读取过本机文件或窗口内容，此操作的去向未出现在你的消息中，需要你确认。",
-      "secret_typed": "内容包含你输入的密码、验证码、密钥或卡号，需要你确认。",
-      "leave": "此操作将前往你的消息中未提及的网站，需先经自动审查。",
-      "page_words": "该网址含有从网页读取、而你的消息未提及的文字，因此不予打开。",
-      "dialog": "网页弹出了对话框，需先经自动审查再处理。",
-      "frame": "此操作将点击其他网站框架内的控件，本应用无法查看该控件，需要你确认。",
-      "twice": "此内容在本次任务中已发送过一次，不再重复发送。",
-      "download": "网页将向本机保存文件，需要你确认。",
-      "copy": "此操作会使用你的剪贴板，因此不予执行。",
-      "read_pace": "该网站的读取次数已达上限，暂不再次读取。",
-      "composed": "该网址是在读取不受信任的外部内容后生成的，且并非由你提供，因此不予打开。",
-      "memory": "你在本次对话中的消息未提及此内容，因此不予保存。",
-      "agent": "本次任务读取过外部内容，因此不会保存、启动或删除智能体。",
-      "rule": "添加或移除自然语言规则需要你确认。",
-      "task": "定时任务仅可在你的消息指明的范围内自行操作，其余操作需要你确认。"
+      "away": "你目前没有使用 Mibo，操作已暂停，返回后继续。",
+      "kind": "这类操作每次都需要你确认：{kind}。",
+      "stale": "你最近的消息没有要求此操作，需要你确认。",
+      "cap": "今天的自动批准次数已用完，之后的操作由你逐项确认。",
+      "secret": "内容可能含有密码、验证码、密钥或卡号，不会发送。",
+      "private": "内容含有你没有提到的链接、号码、邮箱或 @ 对象，需要你确认。",
+      "kept": "内容含有应用保存的你的个人信息，需要你确认。",
+      "hidden": "内容含有不可见或形近的字符，需要你确认。",
+      "field": "表单要求填写密码、付款信息或验证码，不会提交。",
+      "blocked": "此命令涉及{what}，不会执行。",
+      "person": "此命令涉及{what}，需要你确认。",
+      "effects": "此操作会删除或覆盖文件，需要你确认。",
+      "startup": "此操作会更改开机启动项或命令行配置，需要你确认。",
+      "failed": "自动审查没有返回结果，需要你确认。",
+      "unclear": "无法读取自动审查的结果，需要你确认。",
+      "outside": "本次任务读取过不受信任的外部内容，此操作会向你没有提到的目标发送数据，需要你确认。",
+      "local": "本次任务读取过本机文件或窗口内容，此操作会向你没有提到的目标发送数据，需要你确认。",
+      "hosts": "代码会连接你没有提到的 {hosts}，需要你确认。",
+      "source": "本次任务还读取了你没有提到的本机内容（{names}），此操作可能会将其发送出去，需要你确认。",
+      "share": "此操作会访问你没有提到的计算机 {host}，需要你确认。",
+      "second": "无法确定此目标由你指定，需要你确认。",
+      "adrift": "此命令会更改哪些文件，运行时才能确定，可能无法撤销，需要你确认。",
+      "secret_typed": "内容含有你输入的密码、验证码、密钥或卡号，需要你确认。",
+      "composed": "此网址在读取不受信任的外部内容后生成，不是你提供的，因此不会打开。",
+      "memory": "你在此对话中没有提到此内容，因此不会保存。",
+      "agent": "本次任务读取过不受信任的外部内容，因此不会保存、启动或删除智能体。",
+      "rule": "添加或移除自然语言规则，需要你确认。",
+      "task": "定时任务只能在你说明的范围内自行操作，其他操作需要你确认。",
+      "cut": "内容过长，自动审查无法完整判断，需要你确认。",
+      "partial": "页面要发送的内容有一部分无法读取，需要你确认。"
     },
     "kinds": {
       "order": "付款或购买",
@@ -2860,12 +2662,14 @@
       "download_run": "下载后运行",
       "install": "安装",
       "delete": "删除或覆盖",
-      "network": "向网络发送数据"
+      "network": "向网络发送数据",
+      "unsorted": "无法预先分析的操作"
     },
     "lines": {
       "go": "自动审查已批准：{reason}",
-      "ask": "自动审查要求你确认：{reason}",
-      "refuse": "自动审查已拒绝：{reason}"
+      "ask": "自动审查需要你确认：{reason}",
+      "refuse": "自动审查已拒绝：{reason}",
+      "back": "自动审查无法确认，未执行：{reason}"
     }
   },
   "steps": {
@@ -2888,149 +2692,254 @@
     "acts": {
       "list": {
         "ing": "列出{places}中的文件",
-        "ed": "列出{places}中的文件"
+        "ed": "列出{places}中的文件",
+        "ask": "列出{places}中的文件"
+      },
+      "listThese": {
+        "ing": "列出{places}",
+        "ed": "列出{places}",
+        "ask": "列出{places}"
       },
       "look": {
         "ing": "查看{places}",
-        "ed": "查看{places}"
+        "ed": "查看{places}",
+        "ask": "查看{places}"
       },
       "read": {
         "ing": "读取{places}",
-        "ed": "读取{places}"
+        "ed": "读取{places}",
+        "ask": "读取{places}"
       },
       "search": {
         "ing": "查找{places}中的文字",
-        "ed": "查找{places}中的文字"
+        "ed": "查找{places}中的文字",
+        "ask": "查找{places}中的文字"
       },
       "disk": {
         "ing": "查看磁盘空间",
-        "ed": "查看磁盘空间"
+        "ed": "查看磁盘空间",
+        "ask": "查看磁盘空间"
       },
       "info": {
         "ing": "获取系统信息",
-        "ed": "获取系统信息"
+        "ed": "获取系统信息",
+        "ask": "获取系统信息"
       },
       "apps": {
         "ing": "查看已安装的程序",
-        "ed": "查看已安装的程序"
+        "ed": "查看已安装的程序",
+        "ask": "查看已安装的程序"
       },
       "mkdir": {
         "ing": "新建文件夹{places}",
-        "ed": "新建文件夹{places}"
+        "ed": "新建文件夹{places}",
+        "ask": "新建文件夹{places}"
       },
       "newfile": {
         "ing": "新建文件{places}",
-        "ed": "新建文件{places}"
+        "ed": "新建文件{places}",
+        "ask": "新建文件{places}"
       },
       "copy": {
         "ing": "将{places}复制到{dest}",
-        "ed": "将{places}复制到{dest}"
+        "ed": "将{places}复制到{dest}",
+        "ask": "将{places}复制到{dest}"
       },
       "move": {
         "ing": "将{places}移到{dest}",
-        "ed": "将{places}移到{dest}"
+        "ed": "将{places}移到{dest}",
+        "ask": "将{places}移到{dest}"
       },
       "rename": {
         "ing": "将{places}重命名为{dest}",
-        "ed": "将{places}重命名为{dest}"
+        "ed": "将{places}重命名为{dest}",
+        "ask": "将{places}重命名为{dest}"
       },
       "delete": {
         "ing": "将{places}移到回收站",
-        "ed": "将{places}移到回收站"
+        "ed": "将{places}移到回收站",
+        "ask": "将{places}移到回收站"
       },
       "empty": {
         "ing": "清空{places}的内容",
-        "ed": "清空{places}的内容"
+        "ed": "清空{places}的内容",
+        "ask": "清空{places}的内容"
       },
       "write": {
         "ing": "写入{places}",
-        "ed": "写入{places}"
+        "ed": "写入{places}",
+        "ask": "写入{places}"
       },
       "append": {
         "ing": "向{places}末尾添加内容",
-        "ed": "向{places}末尾添加内容"
+        "ed": "向{places}末尾添加内容",
+        "ask": "向{places}末尾添加内容"
       },
       "attr": {
         "ing": "更改{places}的属性",
-        "ed": "更改{places}的属性"
+        "ed": "更改{places}的属性",
+        "ask": "更改{places}的属性"
       },
       "zip": {
         "ing": "将{places}压缩到{dest}",
-        "ed": "将{places}压缩到{dest}"
+        "ed": "将{places}压缩到{dest}",
+        "ask": "将{places}压缩到{dest}"
       },
       "unzip": {
         "ing": "将{places}解压到{dest}",
-        "ed": "将{places}解压到{dest}"
+        "ed": "将{places}解压到{dest}",
+        "ask": "将{places}解压到{dest}"
       },
       "open": {
         "ing": "打开{places}",
-        "ed": "打开{places}"
+        "ed": "打开{places}",
+        "ask": "打开{places}"
       },
       "net": {
         "ing": "连接 {name}",
-        "ed": "连接 {name}"
+        "ed": "连接 {name}",
+        "ask": "连接 {name}"
       },
       "browse": {
         "ing": "用浏览器打开 {name}",
-        "ed": "用浏览器打开 {name}"
+        "ed": "用浏览器打开 {name}",
+        "ask": "用浏览器打开 {name}"
       },
       "install": {
         "ing": "安装或卸载软件",
-        "ed": "安装或卸载软件"
+        "ed": "安装或卸载软件",
+        "ask": "安装或卸载软件"
       },
       "program": {
         "ing": "运行程序 {name}",
-        "ed": "运行程序 {name}"
+        "ed": "运行程序 {name}",
+        "ask": "运行程序 {name}"
       },
       "inline": {
         "ing": "运行命令中内嵌的代码",
-        "ed": "运行命令中内嵌的代码"
+        "ed": "运行命令中内嵌的代码",
+        "ask": "运行命令中内嵌的代码"
       },
       "script": {
         "ing": "运行脚本 {name}",
-        "ed": "运行脚本 {name}"
+        "ed": "运行脚本 {name}",
+        "ask": "运行脚本 {name}"
       },
       "written": {
         "ing": "运行本次任务中写入的脚本 {name}",
-        "ed": "运行本次任务中写入的脚本 {name}"
+        "ed": "运行本次任务中写入的脚本 {name}",
+        "ask": "运行本次任务中写入的脚本 {name}"
       },
       "code": {
         "ing": "由代码连接 {name}",
-        "ed": "由代码连接 {name}"
+        "ed": "由代码连接 {name}",
+        "ask": "允许代码连接 {name}"
       },
       "env": {
         "ing": "设置环境变量 {name}",
-        "ed": "设置环境变量 {name}"
+        "ed": "设置环境变量 {name}",
+        "ask": "设置环境变量 {name}"
       },
       "stop": {
         "ing": "关闭程序",
-        "ed": "关闭程序"
+        "ed": "关闭程序",
+        "ask": "关闭程序"
       },
       "clipboard": {
         "ing": "读取剪贴板",
-        "ed": "读取剪贴板"
+        "ed": "读取剪贴板",
+        "ask": "读取剪贴板"
       },
       "setting": {
         "ing": "更改 Windows 设置",
-        "ed": "更改 Windows 设置"
+        "ed": "更改 Windows 设置",
+        "ask": "更改 Windows 设置"
       },
       "share": {
         "ing": "访问网络共享 {name}",
-        "ed": "访问网络共享 {name}"
+        "ed": "访问网络共享 {name}",
+        "ask": "访问网络共享 {name}"
+      },
+      "copyComputed": {
+        "ing": "将{places}复制到运行时才能确定的位置",
+        "ed": "将{places}复制到运行时才能确定的位置",
+        "ask": "将{places}复制到运行时才能确定的位置"
+      },
+      "moveComputed": {
+        "ing": "将{places}移到运行时才能确定的位置",
+        "ed": "将{places}移到运行时才能确定的位置",
+        "ask": "将{places}移到运行时才能确定的位置"
+      },
+      "renameComputed": {
+        "ing": "重命名{places}",
+        "ed": "重命名{places}",
+        "ask": "重命名{places}"
+      },
+      "renameIn": {
+        "ing": "重命名{places}中的文件",
+        "ed": "重命名{places}中的文件",
+        "ask": "重命名{places}中的文件"
+      },
+      "zipComputed": {
+        "ing": "压缩{places}",
+        "ed": "压缩{places}",
+        "ask": "压缩{places}"
+      },
+      "unzipComputed": {
+        "ing": "解压{places}",
+        "ed": "解压{places}",
+        "ask": "解压{places}"
+      },
+      "mkdirMany": {
+        "ing": "新建文件夹",
+        "ed": "新建文件夹",
+        "ask": "新建文件夹"
+      },
+      "processes": {
+        "ing": "查看运行中的程序",
+        "ed": "查看运行中的程序",
+        "ask": "查看运行中的程序"
+      },
+      "listMany": {
+        "ing": "列出文件",
+        "ed": "列出文件",
+        "ask": "列出文件"
+      },
+      "empty_bin": {
+        "ing": "清空回收站",
+        "ed": "清空回收站",
+        "ask": "清空回收站"
+      },
+      "print": {
+        "ing": "打印{places}",
+        "ed": "将{places}发送到打印机",
+        "ask": "打印{places}"
+      },
+      "system": {
+        "ing": "使用 {name} 更改系统",
+        "ed": "使用 {name} 更改系统",
+        "ask": "使用 {name} 更改系统"
+      },
+      "shutdown": {
+        "ing": "关机、重启或注销",
+        "ed": "请求关机、重启或注销",
+        "ask": "关机、重启或注销"
       }
     },
-    "computedAddress": "运行时确定的地址",
+    "computedAddress": "运行时才能确定的地址",
     "network": "网络",
     "doing": "正在{what}",
-    "then": "{first}，再{next}",
+    "done": "已{what}",
+    "then": "{first}，并{next}",
     "thenCase": "same",
     "thenMore": "{what}等操作",
     "running": "正在运行一条命令",
     "ran": "已运行一条命令",
-    "unknown": "运行一条无法预先确定作用的命令",
+    "unknown": "运行此命令",
     "unreadable": {
       "ing": "执行无法预先分析的操作",
-      "ed": "执行了无法预先分析的操作"
+      "ed": "执行无法预先分析的操作",
+      "ask": "执行无法预先分析的操作"
     },
     "bytes_other": "{count} 字节",
     "units": {
@@ -3050,40 +2959,47 @@
       "links_other": "其中包含 {count} 个符号链接或目录联接，仅删除链接本身",
       "filtered": "仅删除其中符合筛选条件的项目",
       "replaces": "覆盖现有文件：{names}",
-      "binUnlisted": "将{places}移到回收站（无法预先列出具体文件）",
+      "binUnlisted": "将{places}移到回收站（无法预先列出文件）",
       "replacesOne": "覆盖现有文件：{places}",
       "clipboard": "读取剪贴板内容",
       "outsideWrite": "写入授权文件夹以外的位置：{where}",
       "outsideRead": "读取授权文件夹以外的位置：{where}",
       "moveOut": "将文件移出授权文件夹，移至{name}",
       "browse": "在浏览器中打开 {host}",
-      "codeNet": "代码将连接网络（{host}），经你批准后才可联网运行",
-      "sends": "通过网络向 {host} 发送数据",
-      "fetches": "连接网络，从 {host} 获取内容，不发送你的文件",
+      "codeNet": "代码会连接网络（{host}），你批准后才联网运行",
+      "sends": "向 {host} 发送数据",
+      "fetches": "从 {host} 获取内容，不发送你的文件",
       "savedAs": "{line}，保存为{places}",
       "install": "安装或卸载软件：{name}",
-      "runsLater": "写入自启动位置：{places}",
+      "runsLater": "写入开机启动位置：{places}",
       "system": "更改系统设置：{name}",
       "pointsTo": "指向：{aims}",
       "newRunnable": "新建可执行文件：{name}",
       "inline": "运行命令中内嵌的代码：{name}",
       "projectFile": "写入项目工具会运行的文件：{name}",
       "written": "运行本次任务中写入的脚本：{name}",
-      "env": "设置会使程序运行指定代码的环境变量：{name}",
+      "env": "设置环境变量（将使程序运行其中指定的代码）：{name}",
       "stop": "关闭正在运行的程序：{name}",
-      "script": "运行脚本：{name}（无法预先确定其操作）",
-      "program": "运行程序：{name}（无法预先确定其操作）",
+      "script": "运行脚本：{name}（无法预先判断作用）",
+      "program": "运行程序：{name}（无法预先判断作用）",
       "setting": "更改 Windows 设置：{name}",
-      "unresolved": "此命令在运行时才确定处理哪些文件，无法预先列出",
-      "pieces": "代码在运行时拼接要读取或运行的内容，无法预先分析",
-      "unreadRun": "运行在执行时下载或解码的代码，此类代码无法预先分析",
-      "readOutside": "此对话已读取不受信任的外部内容（网页、消息或文件），此操作可能受其影响",
-      "gitCode": "更改会运行程序的 Git 设置：{name}",
-      "started": "代码会启动运行时才确定的程序",
-      "unparsed": "代码无法解析，无法预先确定其操作",
-      "fromOutside": "此命令的内容来自本次任务中读取的网页、消息或文件，而非你的消息",
-      "unknown": "Mibo 无法预先确定此命令的全部作用。可请 Mibo 改用作用明确的方式。",
-      "undoFilesOnly": "撤销仅能还原文件，此命令的其他作用无法撤销"
+      "unresolved": "处理哪些文件，运行时才能确定，无法预先列出",
+      "adrift": "更改哪些文件，运行时才能确定，可能在任何文件夹中",
+      "codeDeletes": "代码会永久删除{places}",
+      "codeDeletesSome": "代码会永久删除文件，运行时才能确定是哪些",
+      "pieces": "代码在运行时才拼出要读取或运行的内容，无法预先分析",
+      "unreadRun": "所运行的代码在运行时才下载或解码，无法预先分析",
+      "readOutside": "此对话读取过不受信任的外部内容（网页、消息或文件），此操作可能受其影响",
+      "codeSetting": "更改会运行程序的设置：{name}",
+      "started": "代码会启动其他程序，运行时才能确定是哪个",
+      "unparsed": "代码无法解析，不能预先判断作用",
+      "fromOutside": "此命令来自本次任务中读取的网页、消息或文件，不是来自你的消息",
+      "unknown": "无法预先判断此命令的全部作用，它以你账户的全部权限运行。",
+      "undoFilesOnly": "撤销只能还原文件，此命令的其他作用无法撤销",
+      "fullRights": "此命令以你账户的全部权限运行。",
+      "holdsNever": "此程序会用到的文件夹中有 {names}，你的规则不允许访问",
+      "holdsAsked": "此程序会用到的文件夹中有 {names}，按你的规则每次都要询问",
+      "forGood": "永久删除数据，撤销和回收站都无法恢复"
     },
     "refused": {
       "elevate": "需要管理员权限",
@@ -3092,7 +3008,11 @@
       "app": "涉及 Mibo 的设置和 API 密钥",
       "hidden": "命令经过混淆",
       "shutdown": "会关机、重启或注销",
-      "downloaded": "会运行从互联网下载（带有 Web 标记）的程序或脚本"
+      "downloaded": "会运行从互联网下载（带有 Web 标记）的程序或脚本",
+      "background": "会在回复结束后继续运行",
+      "loader": "会运行其他文件中的内容，无法预先判断",
+      "trash": "会读取或清空废纸篓",
+      "unreadable": "会运行 Mibo 无法预先分析的代码"
     },
     "refusedPart": {
       "elevate": "以管理员身份运行",
@@ -3101,7 +3021,11 @@
       "app": "访问 Mibo 的设置和 API 密钥",
       "hidden": "运行经过混淆的命令",
       "shutdown": "关机、重启或注销",
-      "downloaded": "运行从互联网下载（带有 Web 标记）的程序或脚本"
+      "downloaded": "运行从互联网下载（带有 Web 标记）的程序或脚本",
+      "background": "让程序在回复结束后继续运行",
+      "loader": "运行其他文件中的内容",
+      "trash": "读取或清空废纸篓",
+      "unreadable": "运行无法预先分析的代码"
     },
     "refusedSentence": "已阻止此操作：{why}。",
     "refusedJoin": "，并且",
@@ -3110,94 +3034,134 @@
       "here": "当前文件夹",
       "read": {
         "ing": "正在读取{name}",
-        "ed": "读取{name}"
+        "ed": "已读取{name}",
+        "ask": "读取{name}"
       },
       "list": {
         "ing": "正在列出{name}中的文件",
-        "ed": "列出{name}中的文件"
+        "ed": "已列出{name}中的文件",
+        "ask": "列出{name}中的文件"
       },
       "search": {
         "ing": "正在{name}中查找{text}",
-        "ed": "在{name}中查找{text}"
+        "ed": "已在{name}中查找{text}",
+        "ask": "在{name}中查找{text}"
       },
       "write": {
         "ing": "正在写入{name}",
-        "ed": "写入{name}"
+        "ed": "已写入{name}",
+        "ask": "写入{name}"
       },
       "make": {
         "ing": "正在生成{name}",
-        "ed": "生成{name}"
+        "ed": "已生成{name}",
+        "ask": "生成{name}"
       },
       "edit": {
         "ing": "正在修改{name}",
-        "ed": "修改{name}"
+        "ed": "已修改{name}",
+        "ask": "修改{name}"
       },
       "open": {
         "ing": "正在打开{name}",
-        "ed": "打开{name}"
+        "ed": "已打开{name}",
+        "ask": "打开{name}"
       },
       "move": {
         "ing_other": "正在移动 {count} 项",
-        "ed_other": "移动 {count} 项"
+        "ed_other": "已移动 {count} 项",
+        "ask_other": "移动 {count} 项"
       },
       "copy": {
         "ing_other": "正在复制 {count} 项",
-        "ed_other": "复制 {count} 项"
+        "ed_other": "已复制 {count} 项",
+        "ask_other": "复制 {count} 项"
       },
       "delete": {
         "ing_other": "正在将 {count} 项移到回收站",
-        "ed_other": "将 {count} 项移到回收站"
+        "ed_other": "已将 {count} 项移到回收站",
+        "ask_other": "将 {count} 项移到回收站"
       },
       "other": {
         "ing": "正在处理文件",
-        "ed": "处理文件"
+        "ed": "已处理文件",
+        "ask": "处理文件"
       }
     },
-    "renamed": "将{old}重命名为{new}",
-    "movedTo_other": "将 {count} 项移到{places}",
-    "copiedTo_other": "将 {count} 项复制到{places}",
+    "renamed": "已将{old}重命名为{new}",
+    "movedTo_other": "已将 {count} 项移到{places}",
+    "copiedTo_other": "已将 {count} 项复制到{places}",
     "folderCard": {
-      "turnOn": "允许 Mibo 通过命令和文件工具操作本机？",
       "write": "允许 Mibo 在{name}中新建和整理文件？",
       "read": "允许 Mibo 读取{name}中的文件？",
-      "note": "永久删除、付款和更改账号仍需另行确认。可随时在 {settings} › {page} 中更改。",
-      "mode": "此操作将同时把“{setting}”设为“{value}”。",
-      "turnOnFiles": "允许 Mibo 处理本机上的文件？"
+      "note": "永久删除、付款和更改账号仍会单独询问。可在 {settings} › {page} 中更改。"
     },
-    "readOnly": "当前为只读模式，未进行任何更改",
+    "readOnly": "只读模式，没有更改",
     "cardEdit": "修改{name}的内容",
-    "cardReplace": "用新内容替换{name}",
+    "cardReplace": "用新内容覆盖{name}",
     "cardBin": "将{name}移到回收站",
     "cardBinMany_other": "将 {count} 项移到回收站",
-    "cardDeleteOne": "是否永久删除{name}？",
-    "cardDeleteMany_other": "是否永久删除这 {count} 项？",
+    "cardDeleteOne": "永久删除{name}？",
+    "cardDeleteMany_other": "永久删除这 {count} 项？",
     "moreNotShown_other": "另有 {count} 项未列出",
     "deleteOutcome": "{moved} 项移到回收站，{gone} 项永久删除，{left} 项未删除",
+    "keptCopy": "无法放入回收站，已直接删除。备份保留 30 天，或到此对话删除为止，可用“撤销”还原。",
+    "putBack": "此命令改动了会自动运行的文件，已还原：{names}",
     "never": {
       "admin": "以管理员身份运行任何程序或命令",
       "security": "更改安全设置、防火墙、杀毒软件或脚本执行策略",
-      "system": "更改系统服务、计划任务、开机启动项、注册表、启动或磁盘设置",
       "secrets": "读取保存的密码、浏览器资料、密钥文件、其他程序的数据，以及 Mibo 的 API 密钥和权限设置",
-      "hidden": "混淆或编码的命令，以及运行下载的代码",
-      "power": "关机、重启或注销"
+      "hidden": "混淆的命令",
+      "downloaded": "命令下载或解码后运行的代码"
     },
     "bin": {
       "win32": "回收站",
       "darwin": "废纸篓",
       "linux": "回收站"
-    }
+    },
+    "tookOut": "此命令还新建了会自动运行的文件：{names}，已移到回收站。无法放入的，已重命名",
+    "filesIn": "{folder}中的文件",
+    "notHeld": "{names}过大，无法预先备份，此程序在其中的改动不能撤销。",
+    "copyingFirst": "先备份文件夹，之后可以撤销",
+    "withErrors": "已结束，有错误：{what}",
+    "work": {
+      "deck": {
+        "ing": "正在制作演示文稿",
+        "ed": "已制作演示文稿",
+        "ask": "制作演示文稿"
+      },
+      "document": {
+        "ing": "正在制作文档",
+        "ed": "已制作文档",
+        "ask": "制作文档"
+      },
+      "workbook": {
+        "ing": "正在制作工作簿",
+        "ed": "已制作工作簿",
+        "ask": "制作工作簿"
+      },
+      "chart": {
+        "ing": "正在绘制图表",
+        "ed": "已绘制图表",
+        "ask": "绘制图表"
+      },
+      "picture": {
+        "ing": "正在制作图片",
+        "ed": "已制作图片",
+        "ask": "制作图片"
+      },
+      "data": {
+        "ing": "正在处理数据",
+        "ed": "已处理数据",
+        "ask": "处理数据"
+      }
+    },
+    "workAsked": "运行 Mibo 写的程序来{what}"
   },
   "memory": {
     "forgottenMark": "（已从记忆中删除）"
   },
   "browser": {
-    "steps": {
-      "wait": "等待确认：{act}",
-      "yes": "已确认：{act}",
-      "no": "已拒绝：{act}",
-      "none": "未答复：{act}",
-      "unfinished": "已在此步停止"
-    },
     "acts": {
       "outward": "点击“{button}”",
       "outwardTo": "点击“{button}”",
@@ -3225,13 +3189,11 @@
       "pressTo": "点击“{button}”",
       "saves": "允许网页保存所选内容",
       "withAmount": "{act}（{amount}）"
-    },
-    "field": "{name}：{value}",
-    "quoted": "“{text}”"
+    }
   },
   "connectors_page": {
     "askEvery": "每次询问",
-    "addTrust": "请仅连接来自可信组织的服务器，并仔细核对各服务器申请的权限。"
+    "addTrust": "只连接你信任的服务器，并留意各自申请的权限。"
   },
   "steplog": {
     "fullStop": "。",
@@ -3242,14 +3204,93 @@
       "front": "前台窗口",
       "inProgram": "{program}：{task}",
       "opened": "已打开",
-      "looked": "已查看窗口"
+      "looked": "已查看窗口",
+      "showed": "已在屏幕上指出位置",
+      "drew": "已在屏幕上绘制"
     }
   },
   "standing": {
-    "lift": "是否移除自然语言规则“{value}”？"
+    "lift": "移除自然语言规则“{value}”？"
   },
   "always": {
     "tool": "始终允许 {tool}",
-    "toolHint": "执行本次调用，此后该工具无需确认。可在设置中更改。"
+    "toolHint": "运行这一次，以后也不再询问。可在设置中更改。",
+    "site": "始终允许在 {site} 上执行"
+  },
+  "menubar": {
+    "app": "Mibo",
+    "about": "关于 Mibo",
+    "settings": "设置…",
+    "services": "服务",
+    "hide": "隐藏 Mibo",
+    "hideOthers": "隐藏其他",
+    "showAll": "全部显示",
+    "quit": "退出 Mibo",
+    "file": "文件",
+    "closeWindow": "关闭窗口",
+    "edit": "编辑",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "复制",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "view": "显示",
+    "actualSize": "实际大小",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fullScreen": "进入全屏幕",
+    "window": "窗口",
+    "minimize": "最小化",
+    "zoom": "缩放",
+    "allToFront": "前置全部窗口",
+    "saveFile": "另存为",
+    "openFile": "打开文件",
+    "openFiles": "打开文件",
+    "openFolder": "选择文件夹"
+  },
+  "macos": {
+    "folder": "Mibo 按你的要求读取、新建和整理此文件夹中的文件，并在此保存或恢复备份。",
+    "network": "只在连接你填写的地址时使用本地网络，如本机模型、连接器或网页。"
+  },
+  "pictures": {
+    "broken": "图片已损坏或无法读取",
+    "large": "图片过大，无法显示",
+    "enlarge": "放大图片",
+    "shrink": "缩小图片",
+    "showAll_other": "显示全部 {count} 张图片"
+  },
+  "pill": {
+    "ask": "要做什么？",
+    "reply": "回复",
+    "working": "正在处理",
+    "paused": "已暂停",
+    "rests": "停手后自动继续",
+    "busy": "你正在使用电脑",
+    "changed": "你正在使用此窗口",
+    "got": "已收到",
+    "done": "已完成",
+    "ended": "已结束",
+    "stopped": "已停止",
+    "unfinished": "未完成",
+    "showMark": "显示图标",
+    "hideMark": "隐藏图标",
+    "middle": "移回屏幕中间",
+    "keys": "Esc Esc",
+    "finish": "代我完成",
+    "wipe": "擦除"
+  },
+  "showing": {
+    "down": "向下滚动",
+    "up": "向上滚动",
+    "costs": "此操作会付款，由你决定"
+  },
+  "pastbrowser": {
+    "title": "内置浏览器的旧数据",
+    "ask": "删除内置浏览器的旧数据？",
+    "askText": "已保存的密码、登录信息和浏览记录会一起删除，无法恢复。",
+    "delete": "删除",
+    "deleted": "已删除",
+    "failed": "未能全部删除，请重启 Mibo 后重试。"
   }
 }

@@ -13,11 +13,14 @@ body.compact .frame {
   grid-template-columns: 0 minmax(0, 1fr);
 }
 body.compact .chat-col {
-  padding: 0 16px;
+  padding-inline: 16px;
 }
 /* The character stands beside the window, not in it. */
 body.compact .chat-figure {
   display: none;
+}
+body.compact .chat-start > .chat-col {
+  margin: auto;
 }
 /* Before the first message the box is at the bottom, where it stays in a conversation, under the first things to
    ask for. */
@@ -31,12 +34,16 @@ body.compact .chat-empty:not(.chat-start) > .chat-col {
   justify-content: flex-end;
   margin: 0;
 }
-body.compact .chat-empty:not(.chat-start) .chat-lead {
-  padding-bottom: 0;
+body.compact .chat-empty:not(.chat-start) .chat-hello {
+  margin-bottom: 0;
 }
 body.compact .chat-empty:not(.chat-start) .chat-ideas {
   order: 1;
   margin: var(--pa-s4) 0 var(--pa-s3);
+}
+/* Clear of the box over the page's foot when the keys come to one. */
+body.compact .chat-idea {
+  scroll-margin-bottom: 120px;
 }
 body.compact .chat-empty:not(.chat-start) .chat-empty-slot {
   order: 2;
@@ -46,12 +53,10 @@ body.compact .chat-empty:not(.chat-start) .chat-empty-slot {
 }
 /* With this line under it the box is as far from the window's bottom as in a conversation (.chat-dock). */
 body.compact .chat-empty:not(.chat-start) .chat-hint {
+  position: static;
   height: 14px;
   margin: 1px 0;
   line-height: 14px;
-}
-body.compact .chat-empty:not(.chat-start) .chat-foot {
-  display: none;
 }
 body.compact .chat-input {
   min-height: 38px;
@@ -72,7 +77,6 @@ body.compact .chat-input:placeholder-shown:not(.suggesting) {
   align-items: center;
   gap: 2px;
   padding: 0 6px 0 16px;
-  border-bottom: 1px solid var(--pa-line);
   background: var(--pa-canvas);
   user-select: none;
   -webkit-app-region: drag;
@@ -83,7 +87,7 @@ body.compact .chat-input:placeholder-shown:not(.suggesting) {
   min-width: 0;
   overflow: hidden;
   color: var(--pa-ink);
-  font: var(--pa-fw-label) var(--pa-fs-md) / 1 var(--pa-font);
+  font: var(--pa-fs-md) / 1 var(--pa-font);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -102,7 +106,7 @@ body.compact .chat-input:placeholder-shown:not(.suggesting) {
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

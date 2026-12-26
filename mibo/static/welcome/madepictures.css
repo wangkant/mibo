@@ -1,0 +1,117 @@
+/* The pictures a reply gives (madepictures.js): in the reply the picture itself, no frame round it, its name and its
+   presses quietly under it; large in the panel beside the chat (replypanel.css). */
+.made-pics {
+  /* The most a picture takes of the view's height, so that what is said of it stays in sight [own choice]. */
+  --most-high: min(440px, 56vh);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(150px, (100% - (var(--columns) - 1) * var(--pa-s4)) / var(--columns)), 1fr));
+  gap: var(--pa-s4);
+  margin: 0 10px;
+}
+.made-pics.alone {
+  display: block;
+}
+.made-pic {
+  min-width: 0;
+  margin: 0;
+}
+.made-pic[hidden] {
+  display: none;
+}
+.made-see,
+.made-large {
+  display: grid;
+  place-items: center;
+  /* The smallest icon can still be pressed. */
+  min-width: 32px;
+  min-height: 32px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pa-r-md);
+  background-color: transparent;
+}
+.made-see {
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  cursor: pointer;
+}
+.made-see:is(:focus-visible, [aria-expanded="true"]),
+.made-large:focus-visible {
+  outline: var(--pa-focus);
+  outline-offset: 2px;
+}
+:is(.made-see, .made-large) img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Never larger than it is: in a cell a small picture stands in the middle. */
+.made-see img {
+  max-width: calc(var(--w) * 1px);
+  max-height: calc(var(--h) * 1px);
+  margin: auto;
+}
+.made-pics:not(.alone) .made-see:not(.clear) {
+  background-color: var(--pa-sunken);
+}
+.made-see.cut img {
+  object-fit: cover;
+  object-position: top left;
+}
+.alone .made-see {
+  width: min(100%, var(--w) * 1px, 560px, var(--most-high) * var(--ratio));
+}
+:is(.made-see, .made-large).clear {
+  background-color: var(--pa-white);
+}
+:is(.made-see, .made-large).clear.light {
+  background-color: var(--pa-on-white);
+}
+/* The name and the presses, no wider than the picture they are of; a small one gives them room for the words. */
+.made-pic-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}
+.alone .made-pic-foot {
+  width: max(min(100%, var(--w) * 1px, 560px, var(--most-high) * var(--ratio)), min(100%, 280px));
+}
+.made-pic-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.made-pics-all {
+  justify-self: start;
+  grid-column: 1 / -1;
+}
+
+/* ---- In the panel. */
+.made-large {
+  width: min(100%, var(--w) * 1px);
+  margin: 0 auto;
+  aspect-ratio: var(--ratio);
+  cursor: zoom-in;
+}
+.chat.panel-whole {
+  --panel-w: 100%;
+  padding-right: 0;
+}
+.chat.panel-whole > :not(.reply-panel) {
+  visibility: hidden;
+}
+/* The whole of it in sight, but for one so long that it is read by scrolling. */
+.panel-whole .made-large {
+  cursor: zoom-out;
+}
+.panel-whole .made-large:not(.long) {
+  width: min(100%, var(--w) * 1px, (100vh - 180px) * var(--ratio));
+}

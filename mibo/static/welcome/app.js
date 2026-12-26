@@ -1,10 +1,10 @@
 "use strict";
 // The app behind the pet: a sidebar as chat apps have one, the chats it opens, Settings,
 // and the window's own bar. At the top of the sidebar is the character's main chat, the one chat
-// with it, where it also brings what it found; under it, newest first, the plain chats earlier
-// versions made (kept, opened and written in as before) and the temporary chat of this run. No new plain
+// with it, where it also brings what it found; under it, newest first, the conversations held in it, the plain chats
+// earlier versions made (kept, opened and written in as before) and the temporary chat of this run. No new plain
 // chat is made: a temporary chat is the only other chat, started from the composer's "+" (plus.js). Above those chats,
-// the agents of theirs, each with a chat of its own (sideagents.js).
+// the agents of theirs, each with a chat of its own (sideagents.js), and the scheduled tasks (sidetasks.js).
 // chat.js draws the chats, setup.js Settings, faces.js the character's figure and sidechats.js the
 // list under the main chat.
 (() => {
@@ -57,8 +57,6 @@
         throw error.message === "file_gone" ? new Error("picture_gone") : error;
       },
     );
-  // A file behind the API as its bytes: a 3D model, drawn once for its face (characters.js).
-  const bytes = (path) => file(path, "arrayBuffer");
   // A text file attached to a message, the same way.
   const attachedText = (path) => file(path, "text");
 
@@ -88,20 +86,24 @@
   let chats = [];
   // The agents of theirs, each with the id of its own chat once it was opened (engine/agentchats.py).
   let agents = [];
+  // The conversations held in the main chat (engine/pagechat.py talks), and the scheduled tasks (panels/schedule.py listed).
+  let talks = [],
+    tasks = [];
   let listed = false;
   let read = 0;
   const say = (key) => paI18n.t(`app.${key}`);
 
-  const faces = window.paFaces({ picture, state: () => state, windowFigure: () => frame.figure });
+  const faces = window.paFaces({ picture, state: () => state, shown: () => frame });
   // What a reply on its way is doing, by chat ("Searching the web: …").
   const doings = new Map();
-  // What a chat is at: `run`, a badge's name (kit.js), and the line that says it; both "" at rest. A question waiting
-  // there comes first: the reply stands still until it is answered.
+  // What a chat is at: `run`, a badge's name (kit.js), the word for it at the end of its row, and the line that says its step;
+  // all "" at rest. A question waiting there comes first: the reply stands still until it is answered.
   function at(id, asking) {
     const line = doings.get(id) || "";
     // Its own view knows sooner than the list as last read that a question was answered.
-    if (line ? line === paI18n.words("activity").status.asked : asking) return { run: "asking", line: paI18n.t("petline.asked") };
-    return { run: line && "running", line };
+    if (line ? line === paI18n.words("activity").status.asked : asking)
+      return { run: "asking", word: paI18n.t("petline.asked"), line: paI18n.t("petline.asked") };
+    return { run: line && "running", word: line && paI18n.t("agents.running"), line };
   }
   const listing = {
     api,
@@ -111,16 +113,40 @@
     reload: () => loadChats(),
     rerender: () => renderSide(),
     remove: removeRow,
+    begin: (chat) => openMade(chat),
+    railMark,
   };
-  const sideChats = window.paSideChats({ ...listing, chats: () => chats });
-  const sideAgents = window.paSideAgents({ ...listing, agents: () => agents });
+  const openAt = (chat, seq, block) => openChat(chat, (view, shown) => view.reach(seq, shown, block));
+  const sideChats = window.paSideChats({ ...listing, chats: () => chats, talks: () => talks, openTalk: (seq) => openAt(MAIN, seq, "start") });
+  const sideAgents = window.paSideAgents({ ...listing, agents: () => agents, connected: () => Boolean(state?.configured) });
+  const sideTasks = window.paSideTasks({ ...listing, tasks: () => tasks, agents: () => agents, openAt,
+    writeIn: (chat, text) => openChat(chat, (view, shown) => shown.then(() => window.paScheduleChat.writeIn(view.node, text))) });
+  const updateSign = window.paUpdateSign({
+    api, reread, install: () => api("runtime/update", {}), folded: () => folded(), confirm: confirmBox, about: () => openSetup("about") });
+  const menus = [sideChats, sideAgents, updateSign];
   const agentOf = (chat) => agents.find((agent) => agent.chat && agent.chat === chat) || null;
+  const search = window.paChatSearch({
+    api,
+    nameOf: ({ chat, title }) => (chat === MAIN ? mainName() : agentOf(chat)?.name || title),
+    agentOf: (chat) => agentOf(chat),
+    open: (chat, seq) => (seq ? openAt(chat, seq) : openChat(chat)),
+  });
   const known = (id) => chats.some((chat) => chat.id === id) || Boolean(agentOf(id));
+  const begins = (id) => chats.some((chat) => chat.id === id && chat.agent && !chat.title);
 
-  // The browser's pane (browse.js): the character's name and whole figure, and what a site's icon is asked with.
+  // For a reply's row (packchat.js) and Settings › Character.
   window.paShown = {
     name: () => mainName(),
     figure: (className) => faces.node("pa-figure", className),
+    // One named character's head, and the characters after a change to them (GET /api/characters) shown on the page.
+    face: (key, className) => faces.node("pa-face", className, key),
+    worn(value) {
+      faces.refresh();
+      faces.pick({ key: value.figure, color: value.color });
+      ctx.changed().then(() => views.get(current.chat)?.worn());
+      return value;
+    },
+    settings: (part) => openSetup(part),
     links: { chat: MAIN, api, picture },
   };
 
@@ -142,13 +168,6 @@
     // The character's head in a circle, and its whole figure; sized by the caller's class.
     face: (className) => faces.node("pa-face", className),
     body: (className) => faces.node("pa-figure", className),
-    // One named figure, whatever the character is now.
-    bodyOf: (key, className) => faces.node("pa-figure", className, key),
-    faceOf: (key, className) => faces.node("pa-face", className, key),
-    setFigure: (key) => faces.pick(key),
-    // One's own figure imported again or removed (characters.js): drawn afresh where it shows.
-    refreshFigure: () => faces.refresh(),
-    bytes,
     // Another language on the start screen: the page follows at once.
     async setLang(code) {
       await paI18n.use(code);
@@ -192,17 +211,21 @@
   // ---- Pages
   // What a chat view tells the shell: what it has shown, a new title, a chat gone elsewhere.
   const hooks = {
-    // The agent whose own chat `id` is, else null: its name and instructions in the chat (chat.js).
+    // The agent whose own chat `id` is, else null: its name and instructions in the chat (chat.js); and whether it is a
+    // chat where one begins with the first message.
     agent: (id) => agentOf(id),
+    begins: (id) => begins(id),
     seen(id, seq) {
       if (id !== MAIN || seq <= read) return;
       read = seq;
       keepRead();
       renderSide();
     },
+    // The newest message of the main chat they have read, here or as the app keeps it (`kept`): in another window.
+    read: (kept) => (read = Math.max(read, kept)),
     changed(id, title) {
       const chat = chats.find((one) => one.id === id);
-      if (chat && title && !chat.title) {
+      if (chat && title && !chat.title && !chat.agent) {
         chat.title = title;
         renderSide();
       }
@@ -223,12 +246,6 @@
       }
       renderSide();
     },
-    // The main chat's last words from the character, for the card when what it does is not known.
-    said(id, text) {
-      if (id !== MAIN) return;
-      lastLine = String(text).replace(/\s+/g, " ").trim();
-      if (!now) renderSide();
-    },
   };
   // A chat that is no more: its view goes, and if it was open the main chat takes its place.
   function forget(id) {
@@ -244,6 +261,7 @@
     if (id !== MAIN && listed && !known(id)) id = MAIN;
     // Back from Settings: what was connected there shows on the sidebar.
     if (current?.page === "setup") reread();
+    const again = current?.page === "chat" && current.chat === id;
     current = { page: "chat", chat: id };
     front = id;
     $("setup-view").hidden = true;
@@ -252,7 +270,7 @@
     for (const [key, other] of views) other.node.hidden = key !== id;
     renderSide();
     closeDrawer();
-    const shown = view.show();
+    const shown = view.show(again);
     then?.(view, shown);
   }
   // A chat's view, made out of sight the first time it is needed.
@@ -276,17 +294,6 @@
     renderSide();
   }
 
-  // The browser's Ask Mibo (browse.askSelection, browse.js): the chat on screen, else the main one, with `text` in its box.
-  window.paAsk = (text) =>
-    openChat(current?.page === "chat" ? current.chat : MAIN, async (view, shown) => {
-      await shown;
-      const input = view.node.querySelector(".chat-input");
-      if (!input) return;
-      input.value = input.value ? `${input.value}\n${text}` : text;
-      input.dispatchEvent(new Event("input"));
-      input.focus();
-    });
-
   // Back from Settings, the keys to that chat's box: what was pressed is gone.
   function leaveSetup() {
     openChat(front);
@@ -301,16 +308,19 @@
       setupMounted = true;
       window.paSetup.mount($("setup-view"), ctx);
     }
+    // The row that was pressed gives its place to the sections, and the keys with it.
+    const held = document.activeElement;
     renderSide();
     closeDrawer();
     window.paSetup.show(part);
+    const sections = $("side-sections");
+    if (!sections.hidden && $("side").contains(held) && !held.checkVisibility()) sections.querySelector("[aria-current]").focus();
   }
 
   function follow(goto) {
     const [name, ...rest] = goto.split("/");
     const part = rest.join("/");
     if (name === "settings" || name === "setup") return openSetup(part || undefined);
-    if (name === "places" || name === "connect") return openSetup("connect");
     if (name === "chat" && part) return openChat(part);
     // The desktop pet asked for a recommendation where it has no room for a card (petbring.js).
     if (name === "find") return openChat(MAIN, (view, shown) => view.find(shown));
@@ -320,14 +330,12 @@
 
   // ---- The sidebar
   const mainName = () => main.name || state?.name || say("someone");
-  // What the character is doing now, as the pet reads it; its last words when that is not known.
-  let now = null,
-    lastLine = "";
+  // What the character is doing now, as the pet reads it.
+  let now = null;
 
   async function loadNow() {
     try {
-      const value = await api("home");
-      now = value?.now && typeof value.now === "object" ? value.now : null;
+      ({ now } = await api("home"));
     } catch {
       now = null;
     }
@@ -345,30 +353,48 @@
     const here = at(MAIN, main.asking);
     if (here.run) return here;
     const words = paI18n.words("app").now;
-    if (state && !state.configured) return { run: "", line: words.noModel };
-    if (!now) return { run: "", line: lastLine };
-    // Another chat's reply is not the main chat's: it is said under its own name.
-    return now.state === "answering" && [MAIN, ""].includes(now.chat) ? { run: "running", line: words.answering }
-      : { run: "", line: words.home };
+    if (state && !state.configured) return { run: "", word: words.noModel, line: words.noModel };
+    // Another chat's reply is not the main chat's: it is said in its own row.
+    return now?.state === "answering" && [MAIN, ""].includes(now.chat)
+      ? { run: "running", word: paI18n.t("agents.running"), line: words.answering } : here;
   }
 
+  // The character changed a setting of the app at their word, in any chat: what shows it reads it again, in every window.
+  let changes = 0;
+  async function settingsChanged() {
+    await ctx.changed();
+    // The figure is the window's to say, or in a browser tab its answer's: a character picked on this page before gives way.
+    await loadFrame();
+    faces.pick(null);
+    window.paSetup.again();
+    for (const view of views.values()) view.restate();
+    // Another language: the page starts again in it, once no reply is on its way.
+    if (!state || state.ui === paI18n.lang || doings.size) return;
+    sessionStorage.setItem("mibo-goto", current?.page === "setup" ? "setup" : `chat/${front}`);
+    location.reload();
+  }
   async function loadChats() {
-    const told = new Map(agents.map((agent) => [agent.chat, JSON.stringify([agent.name, agent.task])]));
+    const said = ({ name, task, look }) => JSON.stringify([name, task, look]);
+    const told = new Map(agents.map((agent) => [agent.chat, said(agent)]));
     try {
       const value = await api("chats");
       main = value.main;
       chats = value.chats;
       agents = value.agents;
+      talks = value.talks;
+      tasks = value.tasks;
+      const was = changes;
+      changes = value.settings;
+      if (listed && was !== changes) settingsChanged();
       listed = true;
     } catch {
       // The list stays as it was; the next look tries again.
       return;
     }
     for (const id of [...views.keys()]) if (id !== MAIN && !known(id)) forget(id);
-    // An agent renamed or given other instructions: its open chat says them again.
+    // An agent begun, renamed, or given other instructions or another avatar: its open chat says them again.
     for (const agent of agents)
-      if (told.has(agent.chat) && told.get(agent.chat) !== JSON.stringify([agent.name, agent.task]))
-        views.get(agent.chat)?.retell();
+      if (told.get(agent.chat) !== said(agent)) views.get(agent.chat)?.retell();
     renderSide();
   }
 
@@ -391,39 +417,38 @@
     const open = current?.page === "chat" ? current.chat : "";
     const mainButton = $("side-main");
     $("side-main-name").textContent = mainName();
-    const { run, line } = mainAt();
-    $("side-main-sub").textContent = line;
+    const { run, word, line } = mainAt();
+    $("side-main-sub").textContent = word;
+    $("side-main-sub").dataset.run = run;
     mainButton.dataset.run = run;
     badge($("side-main-badge"), run);
     mainButton.classList.toggle("active", open === MAIN);
     if (open === MAIN) mainButton.setAttribute("aria-current", "page");
     else mainButton.removeAttribute("aria-current");
     // New since last seen here, unless it is on screen right now.
-    const fresh = open === MAIN && !document.hidden ? 0 : Math.max(0, main.last - read);
-    const count = $("side-count");
-    count.hidden = !fresh;
-    count.textContent = fresh > 99 ? "99+" : String(fresh);
+    const fresh = main.last > read && (open !== MAIN || document.hidden);
+    $("side-new").hidden = !fresh;
     mainButton.setAttribute("aria-label", [mainName(), line, fresh ? say("unread") : ""].filter(Boolean).join(" · "));
     mainButton.dataset.tip = mainName();
     mainButton.dataset.tipNote = line;
-    // Settings has the sidebar for its sections, and the rail for the open row alone.
+    // Settings has the open sidebar to itself; the rail keeps its marks.
     const inSetup = current?.page === "setup";
-    $("side-chats").hidden = inSetup;
-    $("side-sections").hidden = !inSetup || folded();
-    $("side-settings").classList.toggle("active", inSetup && folded());
-    $("side-settings").setAttribute("aria-expanded", String(inSetup));
-    // A newer version is out (updates.notice): said until it is the one that runs.
-    const newer = state?.update;
-    $("side-update").hidden = !newer;
-    if (newer) $("side-update").querySelector("span").textContent = $("side-update").dataset.tip = paI18n.t("app.newVersion", { v: newer.version });
-    // Out of sight in a very small window: a chat that waits for an answer, else new messages.
-    const waits = [[MAIN, main.asking], ...chats.map((chat) => [chat.id, chat.asking]), ...agents.map((one) => [one.chat, one.asking])]
-      .some(([id, asking]) => (id !== open || covered) && at(id, asking).run === "asking");
+    const sections = inSetup && !folded();
+    for (const node of [mainButton, $("side-chats"), $("side-foot")]) node.hidden = sections;
+    $("side-sections").hidden = !sections;
+    $("side-settings").classList.toggle("active", inSetup);
+    if (inSetup) $("side-settings").setAttribute("aria-current", "page");
+    else $("side-settings").removeAttribute("aria-current");
+    const all = [[MAIN, main.asking], ...chats.map((chat) => [chat.id, chat.asking]), ...agents.map((one) => [one.chat, one.asking])];
+    updateSign.draw(state?.update);
+    // Out of sight in a very small window and behind Settings: a chat that waits for an answer, else new messages.
+    const waits = all.some(([id, asking]) => id !== open && at(id, asking).run === "asking");
     away = waits ? "asking" : fresh ? "new" : "";
     renderToggle();
-    window.paSetup.asking(waits);
+    window.paSetup.away(away);
 
     sideAgents.draw(open);
+    sideTasks.draw();
     sideChats.draw(open);
     renderTitle();
     for (const [id, view] of views) if (id !== MAIN) view.title(chats.find((chat) => chat.id === id)?.title || "");
@@ -435,8 +460,8 @@
     const bar = $("page-title");
     if (current?.page === "setup") return window.paSetup.bar(bar);
     if (bar.querySelector("input")) return;
-    const chat = current?.page === "chat" && current.chat !== MAIN ? chats.find((one) => one.id === current.chat) : null;
-    // An agent's chat is named by the agent, its mark before the name.
+    const chat = current?.page === "chat" && current.chat !== MAIN && !begins(current.chat) ? chats.find((one) => one.id === current.chat) : null;
+    // An agent's chat is named by the agent, its avatar before the name.
     const agent = current?.page === "chat" ? agentOf(current.chat) : null;
     if (!chat && !agent) return bar.replaceChildren();
     let name = bar.querySelector(".titlebar-title");
@@ -461,38 +486,39 @@
 
   // One question in the middle of the window before something that is not done lightly: true on its yes, which is red
   // where something is deleted or ended (`danger`). With `also`, a tick for a further step, unticked: its yes is
-  // { also } with the tick's state.
-  function confirmBox({ title, text = "", ok, also = "", danger = false }) {
+  // { also } with the tick's state. `no` is what the other button says in place of Cancel, `more` a link under the words.
+  function confirmBox({ title, text = "", ok, also = "", danger = false, no = "", more = null }) {
     const box = el("dialog", "confirm");
     const words = el("h2", "confirm-title", title);
     words.id = "confirm-title";
     box.setAttribute("aria-labelledby", words.id);
-    const note = el("p", "confirm-text", text);
+    const note = el("p", "confirm-text");
+    note.append(text);
     note.id = "confirm-text";
     if (text) box.setAttribute("aria-describedby", note.id);
     note.hidden = !text;
     const body = el("div", "confirm-body");
     const actions = el("div", "confirm-actions");
-    for (const [cls, label, answer] of [["confirm-btn", say("cancel"), ""], [`confirm-btn confirm-ok${danger ? " confirm-danger" : ""}`, ok, "ok"]])
+    for (const [cls, label, answer] of [["confirm-btn", no || say("cancel"), ""], [`confirm-btn confirm-ok${danger ? " confirm-danger" : ""}`, ok, "ok"]])
       actions.append(button(cls, label, () => box.close(answer)));
+    // A link among the words does not take the keys first.
+    actions.firstChild.autofocus = more?.tagName === "A";
     const tick = el("label", "confirm-also");
     const check = el("input");
     check.type = "checkbox";
     tick.append(check, also);
     tick.hidden = !also;
-    body.append(words, note, tick, actions);
+    body.append(words, note, ...(more ? [more] : []), tick, actions);
     box.append(body);
     // A click on the dimmed page around it is a no.
     box.addEventListener("click", (event) => event.target === box && box.close(""));
     return new Promise((resolve) => {
       box.addEventListener("close", () => {
         box.remove();
-        window.paOver?.();
         resolve(box.returnValue === "ok" && (also ? { also: check.checked } : true));
       });
       document.body.append(box);
       box.showModal();
-      window.paOver?.();
     });
   }
   // One question, then what a sidebar row stands for is deleted; the keys go to the row beside it.
@@ -520,29 +546,26 @@
     } catch {
       return;
     }
+    openMade(made);
+  }
+  function openMade(made) {
     chats = [made, ...chats.filter((chat) => chat.id !== made.id)];
     openChat(made.id);
     loadChats();
   }
 
   $("side-main").addEventListener("click", () => openChat(MAIN));
+  $("side-search").addEventListener("click", () => search.show());
   $("side-settings").addEventListener("click", () => (current?.page === "setup" ? leaveSetup() : openSetup()));
-  $("side-update").addEventListener("click", () => openSetup("about"));
 
   // ---- The rail: below 1000px, or folded by hand, the sidebar is a strip of marks;
   // opening it from there lays the whole sidebar over the page.
   let collapsed = false;
-  // A page in front leaves the sidebar as it is: only the person folds it.
+  // Only the person folds it.
   const railed = () => NARROW.matches || collapsed;
   const folded = () => railed() && !document.body.classList.contains("side-open");
-  // What waits in a sidebar that shows nothing but its button, the chat under a page in the app's browser with it.
+  // What waits in a sidebar that shows nothing but its button.
   let away = "";
-  let covered = false;
-  window.paCovered = (on) => {
-    if (on === covered) return;
-    covered = on;
-    renderSide();
-  };
   function renderToggle() {
     const label = say(folded() ? "sideOpen" : "sideClose");
     const sign = TINY.matches && folded() ? away : "";
@@ -551,36 +574,64 @@
       [label, sign === "asking" && paI18n.t("petline.asked"), sign === "new" && say("unread")].filter(Boolean).join(" · "));
     toggle.title = folded() ? "" : label;
     toggle.dataset.tip = label;
+    $("side-search").title = folded() ? "" : `${say("search")} (${/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl+K"})`;
     badge($("side-toggle-badge"), sign);
   }
   function renderSideState() {
     const rail = railed();
     document.body.classList.toggle("side-rail", rail);
-    // The person's own fold, which a wider window keeps (browse.js counts the sidebar a window will have).
+    // The person's own fold, which a wider window keeps.
     document.body.classList.toggle("side-folded", collapsed);
     if (!rail) document.body.classList.remove("side-open");
+    // Under the sidebar laid over it the page takes no keys either, nor its bar.
+    for (const under of document.querySelectorAll(".titlebar > :not(.window-controls), .stage")) under.inert = rail && !folded();
     $("side-toggle").setAttribute("aria-expanded", String(!folded()));
     hideTip();
     window.paSetup.place(folded());
     // A strip of marks has no room for a name being changed: it is kept as written.
     if (folded()) $("side").querySelector(".rename-input")?.blur();
     renderSide();
-    window.paOver?.();
   }
   // Whether there was one to close.
   function closeDrawer(focusBack = false) {
     if (!document.body.classList.contains("side-open")) return false;
     document.body.classList.remove("side-open");
-    sideChats.closeMenu();
-    sideAgents.closeMenu();
+    for (const one of menus) one.closeMenu();
+    const held = document.activeElement;
     renderSideState();
-    if (focusBack) $("side-toggle").focus();
+    // In a very small window what was pressed goes out of sight with the rest: the keys stay on the sidebar's button.
+    if (focusBack || ($("side").contains(held) && !held.checkVisibility())) $("side-toggle").focus();
     return true;
   }
   function openDrawer() {
     document.body.classList.add("side-open");
     renderSideState();
-    $("side-main").focus();
+    (current.page === "setup" ? $("side-sections").querySelector("[aria-current]") : $("side-main")).focus();
+  }
+  // What stands for a whole list on the rail: a press opens the sidebar there, the keys on the list's first row.
+  // `draw(label, now)`: the list's name, and what one of it is at (`at`).
+  function railMark(icon) {
+    const node = button("side-item side-place", "", () => {
+      openDrawer();
+      let first = node;
+      while (!first.matches(".side-chat-open")) first = first.querySelector(".side-chat-open") || first.nextElementSibling;
+      first.closest(".side-group").scrollIntoView({ block: "nearest" });
+      first.focus();
+    });
+    const slot = el("span", "side-slot");
+    const sign = el("span", "run-badge");
+    const name = el("span", "side-name");
+    slot.append(svg(icon), sign);
+    node.append(slot, name);
+    return {
+      node,
+      draw(label, { run, line }) {
+        node.dataset.tip = label;
+        node.dataset.tipNote = line;
+        name.textContent = [label, line].filter(Boolean).join(" · ");
+        badge(sign, run);
+      },
+    };
   }
   $("side-toggle").addEventListener("click", () => {
     if (document.body.classList.contains("side-open")) {
@@ -597,12 +648,27 @@
       renderSideState();
     }
   });
+  // F6 goes on round the parts of the window and Shift+F6 back, as in Windows' own apps: the sidebar and what is
+  // open.
+  function nextPart(back) {
+    const seen = (nodes) => [...nodes].find((node) => node.checkVisibility({ visibilityProperty: true }));
+    const stage = $(current.page === "setup" ? "setup-view" : "chat-view");
+    const parts = [
+      { node: $("side"), go: () => (seen($("side").querySelectorAll("[aria-current]")) || $("side-toggle")).focus() },
+      { node: stage, go: () => seen(stage.querySelectorAll(
+        "h1[tabindex], .chat-input, .reply-panel-close, .start-connect :is(input, button), .chat-error button"))?.focus() },
+    ].filter(({ node }) => node.checkVisibility());
+    // The bar, and keys that are nowhere, stand after what is open.
+    const at = parts.findIndex(({ node }) => node.contains(document.activeElement));
+    closeDrawer();
+    parts.at((at < 0 ? parts.length - (back ? 1 : 0) : at + (back ? -1 : 1)) % parts.length).go();
+  }
   $("side-scrim").addEventListener("click", () => closeDrawer());
   NARROW.addEventListener("change", renderSideState);
   TINY.addEventListener("change", renderToggle);
   // The name of a mark in the folded sidebar, and what it is at, beside it: one node on the page itself, which the
   // list's own scrolling cannot cut off.
-  const tip = el("div", "side-tip browse-over");
+  const tip = el("div", "side-tip");
   tip.setAttribute("aria-hidden", "true");
   tip.hidden = true;
   tip.append(el("span"), el("small"));
@@ -614,12 +680,10 @@
     tip.hidden = false;
     const row = node.getBoundingClientRect();
     tip.style.top = `${row.top + row.height / 2 - tip.offsetHeight / 2}px`;
-    window.paOver?.();
   }
   function hideTip() {
     if (tip.hidden) return;
     tip.hidden = true;
-    window.paOver?.();
   }
   const tipped = (event) => event.target.closest("[data-tip]");
   $("side").addEventListener("mouseover", (event) => showTip(tipped(event)));
@@ -631,18 +695,22 @@
     if (composing(event)) return;
     if (event.key === "Escape") {
       hideTip();
-      // A dialog takes its own; what is closed here stops nothing else (browse.js).
+      // A dialog takes its own; what is closed here stops nothing else.
       if (document.querySelector("dialog[open]")) return;
-      const list = [sideChats, sideAgents].find((one) => one.menuOpen());
+      const list = menus.find((one) => one.menuOpen());
       if (list) list.closeMenu(true);
       else if (!closeDrawer(true)) return;
       event.preventDefault();
       return;
     }
+    if (event.key === "F6" && ready && !document.querySelector("dialog[open]")) {
+      event.preventDefault();
+      return nextPart(event.shiftKey);
+    }
     // A key typed while nothing takes text goes into the open chat's box, as chat apps have it.
     const typed = event.key.trim().length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
     const field = event.target.closest?.("input, textarea, select, [contenteditable]");
-    if (typed && !field && !sideChats.menuOpen() && !sideAgents.menuOpen() && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
+    if (typed && !field && !menus.some((one) => one.menuOpen()) && ready && current?.page === "chat" && !document.body.classList.contains("side-open"))
       views.get(current.chat)?.focus();
   });
 
@@ -650,6 +718,8 @@
     for (const node of document.querySelectorAll("[data-t]")) node.textContent = say(node.dataset.t);
     $("side").setAttribute("aria-label", say("nav"));
     $("side-settings").dataset.tip = say("settings");
+    $("side-search").setAttribute("aria-label", say("search"));
+    $("side-search").dataset.tip = say("search");
     for (const [id, key] of [
       ["window-minimize", "minimize"],
       ["window-close", "close"],
@@ -683,10 +753,11 @@
         maximized: Boolean(value.maximized),
         front: Boolean(value.front),
         figure: String(value.figure || ""),
+        color: String(value.color || ""),
         goto: String(value.goto || ""),
       };
       // The window's figure moved (the pet's menu, a choice in Settings): it wins over one picked here before.
-      if (moved) faces.pick("");
+      if (moved) faces.pick(null);
     } catch {
       // In a browser tab, or before the page is let in: the window keeps its own bar.
     }
@@ -740,24 +811,25 @@
     });
   }
 
-  // Coming to the front, the window hands focus to the first control it finds: a ring nobody asked for.
-  // A button that gets focus in that moment, with no key pressed, lets it go.
+  // Coming to the front, the app's own window, the small chat's too, hands focus to the first control it finds: a ring
+  // nobody asked for. A button that gets focus in that moment lets it go, unless a key brought it: a Tab past the last
+  // control comes round through the window, and what a key closes gives the focus back.
   // The control left when the window was left keeps it. So does what the page itself gives it: a choice among several
-  // (the language just taken in Settings), and what is said of a page that did not open (browsenew.js).
+  // (the language just taken in Settings).
   let arrived = performance.now();
-  let tabbed = false;
+  let keyed = -Infinity;
   let left = null;
-  document.addEventListener("keydown", (event) => (tabbed = event.key === "Tab"), true);
-  document.addEventListener("pointerdown", () => (tabbed = false), true);
+  document.addEventListener("keydown", () => (keyed = performance.now()), true);
+  document.addEventListener("pointerdown", () => (keyed = -Infinity), true);
   document.addEventListener("visibilitychange", () => (arrived = performance.now()));
   document.addEventListener("focusin", (event) => {
-    if (!tabbed && performance.now() - arrived < 400 && event.target !== left
-        && event.target.matches(':is(button:not([role="radio"]), a):not(.browse-failed *)')) event.target.blur();
+    const own = frameKey || document.body.classList.contains("compact");
+    if (own && keyed < arrived - 400 && performance.now() - arrived < 400 && event.target !== left
+        && event.target.matches(':is(button:not([role="radio"]), a)')) event.target.blur();
   });
   window.addEventListener("blur", () => (left = document.activeElement));
   window.addEventListener("focus", () => {
     arrived = performance.now();
-    tabbed = false;
     loadFrame();
   });
   // window.py: a game or something full screen is in front (quiet), or went. Meanwhile the page

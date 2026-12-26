@@ -1,12 +1,18 @@
-/* Web addresses as rows (linkcard.js, chat.css .out): each its site's mark, the page's title, its site and a line of it,
-   and its picture. */
+/* Web addresses as rows (linkcard.js, chat.css .out): each its page's picture or its site's mark, the page's title and its
+   site. */
 .lk:hover .out-name {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+.links:has(> .lk-find) {
+  width: auto;
+}
 .lk-find {
-  margin-inline: 12px;
+  margin-inline: 10px;
+}
+.links > .lk-find:first-child {
+  margin-top: var(--pa-s2);
 }
 .lk + .find,
 .find + .lk,
@@ -22,28 +28,42 @@
 }
 /* The person's own, in a bubble as their words are. */
 .me .links {
-  --pa-line: var(--pa-line-strong);
-  width: min(100%, 420px);
+  width: fit-content;
+  max-width: min(100%, 420px);
+  min-width: 0;
   margin: var(--pa-s2) 0 0;
-  border-radius: 20px;
-  background: var(--pa-bubble);
+  border-radius: 18px;
+  background: var(--pa-pale);
 }
 .me .lk {
-  border-radius: 20px;
+  border-radius: 18px;
 }
-/* A click on an address not given in the chat: the address in full and Open / Cancel under its line (linkcard.js
-   `ask`), with the look of a site's ask (browse.css .browse-ask). */
-.browse-ask.lk-ask {
+/* A click on an address not given in the chat: under its line the address in full, and whether to open it (linkcard.js
+   `ask`). */
+.lk-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pa-s3) var(--pa-s4);
   margin: var(--pa-s2) 0 var(--pa-s3);
+  padding: 12px 14px 12px 16px;
+  border-radius: var(--pa-r-md);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+}
+.lk-ask-words {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.lk-ask-words > p {
+  margin: 0;
 }
 .lk-ask-address {
-  margin: 6px 0 4px;
-  padding: 6px 8px;
-  border-radius: var(--pa-r-md);
-  background: var(--pa-sunken);
-  color: var(--pa-ink);
-  font-family: var(--pa-font-mono);
-  font-size: var(--pa-fs-sm);
-  line-height: 1.45;
+  font: var(--pa-fs-xs) / 20px var(--pa-font-mono);
   overflow-wrap: anywhere;
+}
+.lk-ask-note {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
 }

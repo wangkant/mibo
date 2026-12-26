@@ -1,0 +1,64 @@
+{
+ "packs": {
+  "bailong": {
+   "size": 888186,
+   "files": {
+    "CHARACTER.de.md": "eb366824c494a29e7fea2c1153d2050942319ce532e16c6f451803106c70eff2",
+    "CHARACTER.es.md": "34cc20ec32bf74bbd04c64023eb2f1b5d446c433761310eff813bda4e0980f2b",
+    "CHARACTER.fr.md": "6302475985719ace4e1fd043283eb30bfc88b2a30a4e2a2fb7f424f30371e256",
+    "CHARACTER.ja.md": "e2b8e489cae621b1eaa65cf6e0fd7e21bf24a730eb09575da792427a3e25fc8e",
+    "CHARACTER.ko.md": "a15e3df9f65b676d5471de3fe50bdd61642cc4fed24851532cb05196aad24ad9",
+    "CHARACTER.md": "066cb7ba7d92b0f401c4cff13a04fc597ca97540cd414b205f22f56be4972b06",
+    "CHARACTER.pt-BR.md": "a19449085c9bcae8135121b15c22b1583c3ba5f95c018a1a7a2888e7435011ec",
+    "CHARACTER.ru.md": "94deb7e591679c1e5803dd943c12e490146e68ea3730c3277a34ba95d58ce014",
+    "CHARACTER.zh-TW.md": "9ac6bd500251eb850ecc80dcccb372bf1b010cda89b3f87a156fa0313544da79",
+    "CHARACTER.zh.md": "5bb3197e14aabafc2dce1125d8cc66ed61e85dceffc1eb6e793be706bed65787",
+    "face.webp": "c1cc992bc338c7049e277149dd31d8d389b4cafcb1791925e25f67d5f2d701fe",
+    "figure.webp": "e1e0e4b173ace61a9db2c949e9c6513ced7abdf613ddafa2248273718fc7cfbb",
+    "LICENSE.md": "e6cf8d8f8c7b59e5dd7fee51f4cbbfa412f89189884162d7bd898dff6d72dd16",
+    "pet.json": "7f0011bcd1bb96c4dbc86db68b49b99fc63542b6caf8881d906436a764b36e41",
+    "pet.webp": "2b058c505d15f50ed5a4b9c0e58fd26a25c6c3d0508f2cfdf1a845fec6bcdee9"
+   }
+  },
+  "dafeiyu": {
+   "size": 812902,
+   "files": {
+    "CHARACTER.de.md": "228d19e7c263d29fd9bfef2ad5b190c5e733b85fcda09246882ffb9594a16c8f",
+    "CHARACTER.es.md": "6dbcf338d48f1c5b8355f0c013682ac8663182ff6f31ecd2c7c15b73c86afee8",
+    "CHARACTER.fr.md": "49f617a3c0f387280c6ccd2df47563050ab04d22a8e819efc71066b44a82382c",
+    "CHARACTER.ja.md": "be9d8b5d11278d7b0303503fedfb94191fc118a21240cd6463a86f8374b0dba5",
+    "CHARACTER.ko.md": "52a86a0c3edacf703bc523ff5870408924fdb741d3958119b3b1d2d1b38e3029",
+    "CHARACTER.md": "ae80e9e05ee12a36398d2ea273d537c0d03a84db6cfd7498355959d48f51fafc",
+    "CHARACTER.pt-BR.md": "0fce3c515bccdfe31cc497ade0c9089880e5b0734b390e302a911865165e3a5a",
+    "CHARACTER.ru.md": "51c575f04115c95e5acd701df657af65b313a7469fa848b683f4613780c52436",
+    "CHARACTER.zh-TW.md": "ab5e566ee2708d0f669e4763a2232df027b90f8ae6eff520417bb8148173dc09",
+    "CHARACTER.zh.md": "702da056cb787ec204c46d538545defb06c4839d51c5010e34a0cfbcd5e2de3c",
+    "face.webp": "7143e4277875971b02750b5ea0f2d75283a6782f776d63b49a23ac577630d729",
+    "figure.webp": "625c8c7036dd0a52d400bfdc1c3b0ec973a5ea02a8ec09f7e1438dcd81a51de7",
+    "LICENSE.md": "29d32bac600f075d6a71a759efbd9dd6a19a0b3b67496d72029da67b1b9127a3",
+    "pet.json": "d042b8b07bfe11bb57f05407c64dffaca2973ce20da417684634504f21bdf9a9",
+    "pet.webp": "3852d4c0e356aaac73b67f7ca0cd4efceb1f0c29f7850018f97989ea4cf6e648"
+   }
+  },
+  "daxiaojie": {
+   "size": 839501,
+   "files": {
+    "CHARACTER.de.md": "0b18d7067528c121817f64b6e5e55e5cca4b357890f1768c96f1596a56c8e95e",
+    "CHARACTER.es.md": "a6fe7a44ca1e2ce9afb3dd698641f6b6a6cde93fd0f0ab6a707f8b41f429c96b",
+    "CHARACTER.fr.md": "26a6cbb8b0cedbede4a493a271b9012c598c88b4d24290187b4d86407bdd5a18",
+    "CHARACTER.ja.md": "09cf2693d4f19e77cd3d09837b73ddce1eab39fb2d766e5ea63bae42fa91fd2b",
+    "CHARACTER.ko.md": "48d5cabc0ab050242d56af80e2b65f9b613efcbdfa0e293a9a53d3fe065d5255",
+    "CHARACTER.md": "1f7baa94daa1fe3a28eae4fb01c0ace0fbbed9fa422420b7fabf2750be9c93c4",
+    "CHARACTER.pt-BR.md": "42162da3ad5f165deca850dc0492ffda56b2767953d69bd525e0df7c474a1946",
+    "CHARACTER.ru.md": "1c692ac14cf6da6590df9783a3b8d7bc7b08f48eee9d92b030a958b57e7ab84c",
+    "CHARACTER.zh-TW.md": "0ebd50ef66665d0c118a65c126bb67f2d7f7ea4cdef69db9d916d449238375cf",
+    "CHARACTER.zh.md": "cd61f0264d646f3c06519856bb0ab2541d7897d9facdeb532d77c92494f2b206",
+    "face.webp": "a7f7772019336b098d4ad53b019332c8f438369836a50a00ad03b08b172f007f",
+    "figure.webp": "31d20ad4a1007aec16221810defc0ea815bedd9703385ed1bc509cc2e0b388ae",
+    "LICENSE.md": "c1cac59ad0090ba5cdcce9f9362ce27a4836a35628cb2d231865b218345011cd",
+    "pet.json": "2289e3dd99d30e02abbcb5cea6511c91ca73bf085d4e49a2f3c4bda7a7020560",
+    "pet.webp": "eb8ca8d454346dc48ca5bc5626dbc0bee8fd3c8e7ed5880e4796a1eb2a8496c6"
+   }
+  }
+ }
+}

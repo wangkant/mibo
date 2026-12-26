@@ -1,17 +1,12 @@
 "use strict";
-// What rides on the next message of a chat: pictures, a video and text files picked with +, pasted or dropped on
-// the chat, and pages from the app's browser, shown in a tray above the text until sent. A file that cannot go says why in
-// one line. The composer (chatcompose.js) makes one of these per chat view.
+// What rides on the next message of a chat: pictures, a video, documents and text files picked with +, pasted or dropped
+// on the chat, shown in a tray above the text until sent. A file that cannot go says why in one line. The composer (chatcompose.js) makes one of these per chat view.
 window.paAttach = (() => {
   const { I, el, svg, iconButton } = window.paKit;
-  const { LIMITS, PICTURES, TEXT_KINDS, extOf, base64Of, sendable } = window.paKit.files;
+  const { LIMITS, PICTURES, DOCUMENT_KINDS, TEXT_KINDS, extOf, sizeOf, base64Of, sendable } = window.paKit.files;
   // What the file picker offers.
-  const ACCEPT = [...PICTURES, "video/*", ...[...TEXT_KINDS].map((kind) => `.${kind}`)].join(",");
+  const ACCEPT = [...PICTURES, "video/*", ...[...DOCUMENT_KINDS, ...TEXT_KINDS].map((kind) => `.${kind}`)].join(",");
 
-  function sizeOf(bytes) {
-    if (bytes < 1024) return `${bytes} B`;
-    return bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
-  }
   // A video's length as a chip and a sent message show it.
   function lengthOf(seconds) {
     return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -66,22 +61,14 @@ window.paAttach = (() => {
       URL.revokeObjectURL(source);
     }
   }
-  // Whether a file's bytes read as text, as app/welcome.py reads them: UTF-8, UTF-16 with its mark, or GB18030.
+  // Whether a file's bytes can be text: UTF-16 with its mark, or no zero byte. The service reads them in the encoding
+  // they are in (engine/chatmedia.py).
   function readsAsText(buffer) {
     const bytes = new Uint8Array(buffer);
-    if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return true;
-    for (const label of ["utf-8", "gb18030"]) {
-      try {
-        return !new TextDecoder(label, { fatal: true }).decode(bytes).includes("\0");
-      } catch {
-        // Not this one: the next.
-      }
-    }
-    return false;
+    return (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff) || !bytes.includes(0);
   }
   // An attachment as a message carried it to the service (chatsend.js send), as the tray held it.
-  function asTaken({ kind, name, title, url, data, seconds, frames }) {
-    if (kind === "page") return { kind, url, file: title || url, data: kind };
+  function asTaken({ kind, name, data, seconds, frames }) {
     const bytes = Uint8Array.from(atob(kind === "video" ? frames[0] : data), (c) => c.charCodeAt(0));
     const taken = { kind, file: name, size: bytes.length, url: kind === "file" ? "" : URL.createObjectURL(new Blob([bytes])), data };
     return kind === "video" ? { ...taken, seconds, frames, data: kind } : taken;
@@ -92,7 +79,7 @@ window.paAttach = (() => {
     icon.append(svg(I.file));
     const words = el("span", "att-words");
     const size = el("span", "att-size", sizeOf(item.size));
-    if (item.clipped) {
+    if (item.clipped && item.at) {
       size.textContent += ` · ${say("clipped")}`;
       size.title = say("clippedTip");
     }
@@ -120,22 +107,25 @@ window.paAttach = (() => {
         }
         const kind = PICTURES.has(file.type) ? "picture" : file.type.startsWith("video/") ? "video" : "file";
         const item = { key: ++lastKey, kind, file: file.name || "image.png", size: file.size, url: "", data: "" };
+        // A document is read by the service (engine/chatmedia.py), a text file is known here for one.
+        const paper = kind === "file" && DOCUMENT_KINDS.has(extOf(item.file));
+        const most = paper ? LIMITS.document : LIMITS.file;
         const why =
           kind === "picture"
             ? file.size > LIMITS.picked && "refusedPictureSize"
             : kind === "video"
               ? items.some((other) => other.kind === "video") && "refusedVideoMany"
-              : !TEXT_KINDS.has(extOf(item.file))
+              : !paper && !TEXT_KINDS.has(extOf(item.file))
                 ? "refusedType"
-                : file.size > LIMITS.file && "refusedFileSize";
+                : file.size > most && "refusedFileSize";
         if (why) {
-          refuse(say(why).replace("{file}", item.file));
+          refuse(say(why).replace("{file}", item.file).replace("{size}", sizeOf(most)));
           continue;
         }
         items.push(item);
         (async () => {
           if (kind === "file") {
-            if (!readsAsText(await file.arrayBuffer())) throw new Error("unreadable");
+            if (!paper && !readsAsText(await file.arrayBuffer())) throw new Error("unreadable");
             item.data = await base64Of(file);
             return;
           }
@@ -165,16 +155,8 @@ window.paAttach = (() => {
     }
     function remove(item) {
       items = items.filter((other) => other !== item);
-      if (item.url && item.kind !== "page") URL.revokeObjectURL(item.url);
+      if (item.url) URL.revokeObjectURL(item.url);
       paint();
-    }
-    // Something "+" adds that is no file: a page from the app's browser ({ kind: "page", url, title }).
-    function addItem(item) {
-      refuse("");
-      if (items.length >= LIMITS.most) return refuse(say("refusedMany"));
-      items.push({ ...item, key: ++lastKey, file: item.title || item.url, data: item.kind });
-      paint();
-      env.input.focus();
     }
     function paint() {
       env.tray.hidden = !items.length;
@@ -191,9 +173,6 @@ window.paAttach = (() => {
             chip.append(image);
           }
           if (item.seconds) chip.append(el("span", "att-length", lengthOf(item.seconds)));
-        } else if (item.kind === "page") {
-          chip.className = "att att-file att-page";
-          chip.append(...window.paPlus.pageChip(item).childNodes);
         } else chip.append(fileWords(item, say));
         chip.append(iconButton("att-x", I.x, say("remove").replace("{file}", item.file), () => {
           remove(item);
@@ -210,17 +189,19 @@ window.paAttach = (() => {
       env.refused.hidden = !text;
       env.refused.replaceChildren();
       if (text)
-        env.refused.append(svg(I.alert), el("span", "chat-refused-text", text),
+        env.refused.append(el("span", "chat-refused-text", text),
           iconButton("chat-quote-x", I.x, say("dismiss"), () => refuse("")));
     }
 
     return {
       add,
-      addItem,
       refuse,
       paint,
       get count() {
         return items.length;
+      },
+      get names() {
+        return items.map((item) => item.file);
       },
       // What was taken, put back in the empty tray as it was read (chatcompose.js restore).
       put(taken) {

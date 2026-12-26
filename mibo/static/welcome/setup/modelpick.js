@@ -1,43 +1,52 @@
 "use strict";
-// The model service chooser, in two layouts over one core. Settings › Model (setup/model.js): a service, then only
-// what it needs (a program on this computer, a sign-in, a key). The start screen (start.js): one way to a model at a
-// time. Both save through /api/config, which tests first. Its controls are Settings' own (setup.js kit).
+// The model service chooser, the same on the start screen (start.js) and in Settings › Model (setup/model.js): every service
+// the app knows in one list, by name, and in the list's place the page of the one pressed, with only what it needs (a sign-in,
+// a key, a program on this computer) and one main button. It saves through /api/config, which tests first. Its controls are
+// Settings' own (setup.js kit).
 (() => {
-  const { el, icon, fill, button, busy, hold, field, input, fold, link, errorCode } = window.paSetup.kit;
-  // Each service's mark where it has no picture of its own: two letters on a plain tile.
-  const MARKS = {
-    deepseek: "DS", bailian: "QW", zhipu: "GL", moonshot: "Ki", ark: "DB", siliconflow: "SF", minimax: "MM",
-    qianfan: "QF", hunyuan: "HY", openrouter: "OR", openai: "AI", anthropic: "Cl", gemini: "Ge", xai: "X",
-    mistral: "Mi", groq: "Gq",
-  };
+  const { el, icon, fill, button, busy, hold, field, input, fold, link, choices, goRow, group, searchField, errorCode } = window.paSetup.kit;
   // Where to get a program that runs models on this computer.
   const LOCAL_GET = { ollama: "https://ollama.com/download", lmstudio: "https://lmstudio.ai/download" };
-  // Tiles shown before "more services": in Settings, and on the start screen.
-  const TILES = 9;
-  const START_TILES = 5;
-  // Narrower than this the start screen's tiles stand in two columns, the chosen one and "more" (start.css).
-  const NARROW_PX = 480;
+  // The services signed in to in the browser, by their row: whose sign-in it is, and whose key.
+  const SIGNED = { openai: { signin: "chatgpt", key: "openai" }, openrouter: { signin: "openrouter", key: "openrouter" } };
+  // A name in Chinese characters stands in the list by its pinyin, as in an address book.
+  const PINYIN = { ark: "doubao", siliconflow: "guiji liudong", hunyuan: "tengxun hunyuan", bailian: "tongyi qianwen", qianfan: "wenxin",
+    zhipu: "zhipu" };
+  const HERE = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+  // What a model is known by beside its service's names, for the search.
+  const MODELS = { bailian: "qwen", qianfan: "ernie", zhipu: "glm", ark: "seed" };
   const SIGNIN_POLL_MS = 1500;
+  // While a model on this computer is waited for, it is looked for this often.
+  const LOCAL_LOOK_MS = 3000;
 
-  // A service by id, named for the page's language: its short name for the tiles and the top card, and a
+  let drawn = 0;
+
+  // A service by id, named for the page's language: its short name for the rows and the top card, and a
   // second line where it helps (setup_model.services in the catalog).
   function naming(catalog) {
     const services = paI18n.words("setup_model").services;
     const spec = (id) => catalog.find((p) => p.id === id);
+    const name = (id) => (services[id] ? services[id].name : spec(id) ? spec(id).name : id);
+    const sorting = (id) => (/^\p{Script=Han}/u.test(name(id)) && PINYIN[id]) || name(id);
+    const { compare } = new Intl.Collator(paI18n.locale);
     return {
       spec,
-      name: (id) => (services[id] ? services[id].name : spec(id) ? spec(id).name : id),
+      name,
       sub: (id) => services[id]?.sub || "",
+      // Every list of services is in this order: by name in the page's language, one's own address after them.
+      ids: catalog.map((p) => p.id).sort((a, b) => (a === "other") - (b === "other") || compare(sorting(a), sorting(b))),
+      // What a search finds the service by.
+      text: (id) => [id, name(id), services[id]?.sub, spec(id).name, PINYIN[id], MODELS[id]].join(" ").toLowerCase(),
+      // The service of `id` at `base`: its key page and its console, which one abroad has of its own.
+      at: (id, base) => spec(id).elsewhere.find((one) => one.baseUrl === base) || spec(id),
+      // The service's own mark (providermarks.js); a server for one's own address.
       mark(id) {
         const box = el("span", "mp-mark");
         box.setAttribute("aria-hidden", "true");
-        // The service's own mark (providermarks.js); else two letters; else a server for one's own, a chip for the rest.
-        const own = window.paProviderMarks?.[id];
-        if (own) {
-          box.classList.add("mp-mark-own");
-          box.innerHTML = own;
-        } else if (MARKS[id]) box.textContent = MARKS[id];
-        else box.append(icon(id === "other" ? "server" : "model", "setup-icon mp-mark-icon"));
+        const own = window.paProviderMarks[id];
+        // Its gradients by names of this drawing's own: those of a drawing out of sight paint nothing.
+        if (own) box.innerHTML = own.replaceAll("mk-", `mk${++drawn}-`);
+        else box.append(icon("server"));
         return box;
       },
     };
@@ -46,71 +55,94 @@
   // ---- The chooser.
   // env: {api, catalog (providers), state() {configured, provider, baseUrl, model},
   //       who() {name, character, lang}, done(state),
-  //       start (the start screen's layout: the way it opens on and its service, /api/catalog),
   //       kept (what kept() of the chooser before gave: the start screen drawn again in another language)}
   function chooser(env) {
     const t = paI18n.words("setup_model");
     const n = naming(env.catalog);
     const say = (code) => t.errors[code] || t.errors.generic;
+    // OpenAI is one row: its plan and its key are the two ways of its page.
+    const rowOf = (id) => (id === "chatgpt" ? "openai" : id);
     const root = el("div", "mp mp-chooser");
+    // The row whose page is open, "" for the list; the way taken on it; the service that way leads to.
+    let row = "";
+    let way = "key";
     let selected = "";
-    let expanded = false;
     let working = false;
     let found = null;
     let replacing = false;
-    let detecting = false;
-    // The service being tried.
+    let looking = 0;
+    // Found while the pointer was over the list.
+    let late = false;
+    // What was sent last, and the service it was sent for.
+    let sent = {};
     let trying = "";
-    const signin = { phase: "idle", error: "", url: "", timer: 0 };
+    // `provider`: whose approval page the browser was opened at.
+    const signin = { phase: "idle", url: "", timer: 0, provider: "" };
+    // The button's words, the link to the approval page, and what is said while its answer is checked.
+    const BY_SIGNIN = {
+      openrouter: { go: t.signin, page: t.signinOpenPage, checking: t.signinVerifying },
+      chatgpt: { go: t.signinPlan, page: t.signinOpenPlan, checking: t.signinTesting },
+    };
+    // The ChatGPT account signed in, and those signed in with before (GET /api/signin/plan); null until read.
+    let plan = null;
 
-    // What this computer already has, one press away.
+    // ---- The list: what this computer already has, then every service.
+    const list = el("div", "mp-list-page");
     const foundBox = el("div", "mp-found");
-    // The tiles.
-    const grid = el("div", "mp-grid");
-    grid.setAttribute("role", "radiogroup");
-    grid.setAttribute("aria-label", t.chooseTitle);
-    const moreTile = el("button", "mp-tile mp-tile-more");
-    moreTile.type = "button";
-    moreTile.addEventListener("click", () => {
-      expanded = !expanded;
-      paintGrid();
-      moreTile.focus();
-    });
-    // The arrow keys walk the services and choose, as in any group of radio buttons.
-    paKit.radios(grid, () => [...grid.querySelectorAll('[role="radio"]')], (tile) => {
-      choose(tile.dataset.id, false);
-      grid.querySelector('[aria-checked="true"]').focus();
+    const search = searchField(t.searchService);
+    const rows = el("div", "setup-options mp-services");
+    rows.setAttribute("role", "group");
+    rows.setAttribute("aria-label", t.chooseTitle);
+    const none = el("p", "mp-none", t.noService);
+    none.setAttribute("role", "status");
+    list.append(foundBox, search.box, rows, none);
+    function serviceRow(id) {
+      const made = goRow(n.name(id), () => open(id));
+      made.row.classList.add("mp-service");
+      made.row.dataset.id = id;
+      made.row.title = n.spec(id).name;
+      made.row.prepend(n.mark(id));
+      return made;
+    }
+    const listed = n.ids.filter((id) => rowOf(id) === id).map((id) => ({ id, ...serviceRow(id),
+      text: ` ${n.text(id)}${SIGNED[id] ? ` ${n.text(SIGNED[id].signin)}` : ""}` }));
+    rows.append(...listed.map((one) => one.row));
+    const shown = () => listed.filter((one) => !one.row.hidden).map((one) => one.row);
+    paKit.rove(rows, shown);
+    rows.addEventListener("pointerleave", () => late && paintFound());
+    search.field.addEventListener("input", paintList);
+    search.field.addEventListener("keydown", (event) => {
+      if (paKit.composing(event) || !["ArrowDown", "Enter"].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === "ArrowDown") shown()[0]?.focus();
+      else if (search.field.value.trim()) shown()[0]?.click();
     });
 
-    // What the chosen service needs.
-    const details = el("form", "mp-details");
-    details.noValidate = true;
+    // ---- The page of one service.
+    const page = el("form", "mp-page");
+    page.noValidate = true;
+    const back = button("setup-button-link mp-back", t.allServices, () => leave());
+    back.prepend(icon("back", "setup-icon setup-icon-sm"));
+    const top = el("div", "mp-top");
+    const markSlot = el("span");
+    const title = el("h2", "mp-title");
+    title.tabIndex = -1;
+    const by = el("p", "setup-option-text");
+    const names = el("div", "setup-option-words");
+    names.append(title, by);
+    top.append(markSlot, names);
+    const unserved = el("p", "setup-help", t.unserved);
+    const ways = choices(t.waysTitle, [["signin", t.waySignin], ["key", t.key]], (value) => take(value));
+    const note = el("p", "setup-help");
 
     // (a) A program on this computer.
-    const local = el("div", "mp-local");
     const localLine = el("p", "mp-local-line");
     const localModel = el("select", "setup-input setup-select");
     const localModelField = field(t.localModel, localModel);
-    const localActions = el("div", "mp-inline-actions");
-    const localRetry = button("setup-button-secondary setup-button-sm", t.localRetry, detect);
-    const localGet = el("span");
-    localActions.append(localRetry, localGet);
-    local.append(localLine, localModelField.wrap, localActions);
+    const localGet = el("p");
 
-    // (b) Signing in with OpenRouter.
-    const signinBox = el("div", "mp-signin");
-    const signinGo = button("mp-signin-button", t.signin, signinStart);
-    const signinCancel = button("setup-button-ghost setup-button-sm", t.cancel, signinStop);
-    const signinLine = el("p", "setup-help");
-    signinLine.setAttribute("aria-live", "polite");
-    const signinOpen = link(t.signinOpenPage, "#", true);
-    const signinError = el("p", "setup-error");
-    signinError.setAttribute("role", "alert");
-    // The free allowance and who keeps the data, read before the press.
-    const signinNote = el("p", "setup-fine");
-    const signinOr = el("div", "mp-or");
-    signinOr.append(el("span", "", t.signinOr));
-    signinBox.append(signinGo, signinNote, signinLine, signinOpen, signinCancel, signinError, signinOr);
+    // (b) The account signed in to ChatGPT, whose plan is taken without another trip to the browser.
+    const planLine = el("p", "mp-plan-line");
 
     // (c) A key.
     const keyBox = el("div", "setup-secret");
@@ -120,10 +152,10 @@
     const reveal = el("button", "setup-reveal");
     reveal.type = "button";
     const paintReveal = () => {
-      const shown = key.type === "text";
-      reveal.replaceChildren(icon(shown ? "eyeOff" : "eye"));
-      reveal.setAttribute("aria-label", shown ? t.hideKey : t.showKey);
-      reveal.title = shown ? t.hideKey : t.showKey;
+      const open_ = key.type === "text";
+      reveal.replaceChildren(icon(open_ ? "eyeOff" : "eye"));
+      reveal.setAttribute("aria-label", open_ ? t.hideKey : t.showKey);
+      reveal.title = open_ ? t.hideKey : t.showKey;
     };
     reveal.addEventListener("click", () => {
       key.type = key.type === "password" ? "text" : "password";
@@ -137,269 +169,271 @@
     keyField.head.append(getKey);
     // A key already saved for this service: never shown again, only replaced.
     const savedRow = el("div", "mp-saved");
-    savedRow.append(el("span", "mp-saved-dots", "••••••••••••"), el("span", "mp-saved-word", t.keySaved));
-    const replace = button("setup-button-link", t.keyReplace, () => {
-      replacing = true;
-      paintDetails();
-      key.focus();
-    });
-    savedRow.append(replace);
+    savedRow.append(el("span", "mp-saved-dots", "••••••••••••"), el("span", "mp-saved-word", t.keySaved),
+      button("setup-button-link", t.keyReplace, () => {
+        replacing = true;
+        paint();
+        key.focus();
+      }));
     keyField.wrap.insertBefore(savedRow, keyBox);
-    const envLine = el("div", "mp-env");
-    const envWords = el("p", "setup-help");
-    const envUse = button("setup-button-secondary setup-button-sm", t.envUse);
-    envLine.append(envWords, envUse);
-    keyField.wrap.append(envLine);
+    // A key of the provider's service in the other part of the world: what was sent, sent again to that address.
+    let refusedAt = [];
+    const elsewhere = button("setup-button-link mp-elsewhere", "", () => {
+      base.value = elsewhere.dataset.base;
+      save({ ...sent, baseUrl: base.value });
+    });
+    const noElsewhere = () => {
+      refusedAt = [];
+      elsewhere.hidden = true;
+    };
+    noElsewhere();
+    keyField.wrap.append(elsewhere);
     key.addEventListener("input", () => {
       keyField.error("");
-      paintMain();
-      start?.paint();
+      noElsewhere();
+      paint();
     });
-    // Where the key stays and where the model's service is, under the field, are in sight before it is sent.
-    key.addEventListener("focus", () => fine.scrollIntoView({ block: "nearest" }));
 
-    // The address and the model: open for a custom service, folded for the rest.
+    // The address and the model: in sight for a custom service, folded for the rest.
     const base = input();
     base.inputMode = "url";
     base.placeholder = "https://…/v1";
     const baseField = field(t.address, base, t.addressHelp);
     const modelInput = input();
-    const modelField = field(t.model, modelInput, t.modelHelp);
-    const open = el("div", "mp-open");
+    const modelField = field(t.model, modelInput);
+    const own = el("div", "mp-open");
     const adv = fold(t.advanced, true);
     adv.node.classList.add("mp-advanced");
-    const noteLine = el("p", "setup-help");
-    adv.body.append(noteLine);
+    const localNote = el("p", "setup-help");
+    adv.body.append(localNote);
+    // A program at an address of its own is connected by that address, found or not.
+    adv.node.addEventListener("toggle", () => paint());
     base.addEventListener("input", () => {
       baseField.error("");
-      paintSends();
+      paint();
     });
     modelInput.addEventListener("input", () => modelField.error(""));
 
-    const foot = el("div", "setup-foot");
-    const go = button("mp-go", t.connect);
-    go.type = "submit";
-    const progress = el("p", "setup-progress");
-    progress.setAttribute("aria-live", "polite");
     const error = el("p", "setup-error mp-error");
     error.setAttribute("role", "alert");
-    error.hidden = true;
-    const fine = el("p", "setup-fine");
-    const stays = el("span", "", t.keyStays);
-    // Where page text, window pictures and file text go: said once for each service's host (see/when.py), never
-    // asked per action. The host last told comes from /api/model/notice; a save tells the new one.
-    const sends = el("span", "mp-sends");
-    sends.hidden = true;
-    fine.append(stays, paI18n.t("setup_device.join"), sends);
-    let told = null;
-    // The start screen says it every time.
-    if (!env.start) env.api("model/notice").then((value) => {
-      told = value.host;
-      if (selected) paintSends();
-    }).catch(() => {});
+    // Where the text goes and what stays here, read before the press and heard with the button.
+    const about = el("p", "setup-help mp-about");
+    about.id = `${key.id}-about`;
+    const go = button("setup-button-primary mp-go", t.connect, () => act()?.run?.());
+    go.type = "submit";
+    go.setAttribute("aria-describedby", about.id);
+    const goMark = el("span", "mp-go-mark");
+    go.prepend(goMark);
+    const line = el("p", "setup-help mp-line");
+    line.setAttribute("role", "status");
+    const signinOpen = link(t.signinOpenPage, "#", true);
+    const signinCancel = button("setup-button-sm", t.cancel, () => signinStop());
+    const wait = el("div", "mp-wait");
+    wait.append(signinOpen, signinCancel);
+    const planLinks = el("div", "mp-plan-links");
+    page.append(back, top, unserved, ways.group, note, localLine, localModelField.wrap, localGet, planLine, own, keyField.wrap,
+      error, about, go, line, wait, planLinks, adv.node);
+    page.addEventListener("submit", (event) => event.preventDefault());
+    root.append(list, page);
 
-    details.addEventListener("submit", (event) => {
-      event.preventDefault();
-      submit();
-    });
-    const start = env.start ? startLayout() : null;
-    // The button stands beside the key, or, where there is none, at the foot.
-    const keyLine = el("div", "mp-key-line");
-    if (!start) {
-      savedRow.before(keyLine);
-      keyLine.append(savedRow, keyBox, go);
-      details.append(local, signinBox, open, keyField.wrap, foot, progress, error, fine, adv.node);
-      root.append(foundBox, grid, details);
-    }
-    // One main button: the sign-in where there is one, until a key is typed.
-    function paintMain() {
-      const byKey = selected !== "openrouter" || Boolean(key.value.trim()) || !savedRow.hidden;
-      for (const [node, main] of [[go, byKey], [signinGo, !byKey]]) {
-        node.classList.toggle("setup-button-primary", main);
-        node.classList.toggle("setup-button-secondary", !main);
+    // ---- What is shown.
+    const spec = () => n.spec(selected);
+    const inUse = (id) => env.state().configured && env.state().provider === id;
+    const localFound = (id = selected) => found?.local.find((one) => one.provider === id);
+    // A key of this service in the environment, offered until one is typed or where none is saved.
+    const envKey = () => way === "key" && savedRow.hidden && !key.value.trim() && found?.keys.find((one) => one.provider === selected);
+    const under = () => signin.provider === selected && way === "signin" && ["opening", "waiting", "verifying"].includes(signin.phase);
+
+    // What the one main button says and does as things stand; null where there is nothing to press.
+    function act() {
+      if (working) return { label: t.connecting, busy: true };
+      if (way === "signin") {
+        const words = BY_SIGNIN[selected];
+        if (under()) return signin.phase === "waiting" ? null : { label: signin.phase === "opening" ? t.signinOpening : words.checking, busy: true };
+        if (selected !== "chatgpt" || !plan?.email) return { label: words.go, marked: true, run: () => signinStart() };
+        return plan.inUse ? null : { label: t.planUse, marked: true, run: usePlan };
       }
+      if (spec().local && !localFound() && !adv.node.open) return null;
+      const given = envKey();
+      if (given) return { label: t.envUse, run: () => save({ provider: selected, apiKey: "", apiKeyFrom: given.variable, baseUrl: base.value.trim(), model: modelInput.value.trim() }) };
+      return { label: t.connect, run: submit };
     }
 
-    function paintGrid() {
-      const ids = start ? start.services : env.catalog.map((p) => p.id);
-      const most = start ? start.tiles() : TILES;
-      const shown = expanded ? ids : ids.slice(0, most);
-      // The chosen one stays in sight, in the last one's place.
-      if (selected && !shown.includes(selected)) shown.splice(most - 1, 1, selected);
-      grid.replaceChildren();
-      for (const id of shown) {
-        const tile = el("button", "mp-tile");
-        tile.type = "button";
-        tile.setAttribute("role", "radio");
-        tile.setAttribute("aria-checked", String(id === selected));
-        tile.tabIndex = id === selected ? 0 : -1;
-        tile.dataset.id = id;
-        tile.title = [n.spec(id).name, start ? "" : n.sub(id)].filter(Boolean).join(" · ");
-        const words = el("span", "mp-tile-words");
-        words.append(el("span", "mp-tile-name", n.name(id)));
-        if (n.spec(id).free) words.append(el("span", "mp-tile-sub", t.free));
-        tile.append(n.mark(id), words);
-        if (id === selected) tile.append(icon("check", "setup-icon mp-tile-tick"));
-        tile.addEventListener("click", () => choose(id));
-        grid.append(tile);
+    function paintList() {
+      const typed = search.field.value.trim().toLowerCase();
+      // One letter is how a name begins; more may stand anywhere in it.
+      const asked = /^[a-z]$/.test(typed) ? ` ${typed}` : typed;
+      for (const one of listed) {
+        const { free, local } = n.spec(one.id);
+        one.row.hidden = !one.text.includes(asked);
+        // One fact to choose by, in the same words for every service it holds for.
+        one.value(inUse(one.id) || (one.id === "openai" && inUse("chatgpt")) ? t.inUse : localFound(one.id) ? t.running
+          : local ? n.sub(one.id) : t.allowance[free] || "");
       }
-      if (ids.length > most) {
-        moreTile.replaceChildren(icon("down", `setup-icon mp-more-icon${expanded ? " mp-more-up" : ""}`),
-          el("span", "mp-tile-name", expanded ? t.fewerServices : t.moreServices));
-        if (!start && !expanded) moreTile.append(el("span", "mp-tile-sub", String(ids.length - shown.length)));
-        moreTile.setAttribute("aria-expanded", String(expanded));
-        grid.append(moreTile);
-      }
+      rows.hidden = !shown().length;
+      none.hidden = !rows.hidden;
+      foundBox.hidden = Boolean(typed) || !foundBox.children.length;
     }
-
-    function choose(id, focusKey = true) {
-      selected = id;
-      replacing = false;
-      const s = env.state();
-      const spec = n.spec(id);
-      const mine = s.configured && s.provider === id;
-      base.value = (mine && s.baseUrl) || spec.baseUrl;
-      modelInput.value = (mine && s.model) || spec.model;
-      key.value = "";
-      for (const f of [keyField, baseField, modelField, localModelField]) f.error("");
-      error.hidden = true;
-      paintGrid();
-      paintFound();
-      paintDetails();
-      if (focusKey && !keyField.wrap.hidden && !keyBox.hidden) key.focus();
-    }
-
     function paintFound() {
-      foundBox.replaceChildren();
-      const rows = [
-        ...(found?.local || []).map((row) => [row.provider, fill(t.foundLocal, { name: n.name(row.provider) })]),
-        ...(found?.keys || []).map((row) => [row.provider, fill(t.foundEnv, { name: n.name(row.provider), variable: row.variable })]),
-      ];
-      for (const [id, text] of rows) {
-        if (id === selected) continue;
-        const line = el("div", "mp-found-row");
-        line.append(n.mark(id), el("p", "mp-found-words", text),
-                    button("setup-button-secondary setup-button-sm", t.foundPick, () => choose(id)));
-        foundBox.append(line);
-      }
-      foundBox.hidden = !foundBox.children.length;
+      late = false;
+      const has = [...(found?.local || []).map((one) => [one.provider, t.running]), ...(found?.keys || []).map((one) => [one.provider, one.variable])]
+        .sort(([a], [b]) => n.ids.indexOf(a) - n.ids.indexOf(b));
+      foundBox.replaceChildren(...(has.length ? [group(t.foundTitle, ...has.map(([id, fact]) => {
+        const made = serviceRow(rowOf(id));
+        made.value(fact);
+        return made.row;
+      }))] : []));
+      paintList();
     }
 
-    function localFound() {
-      return found?.local.find((row) => row.provider === selected) || null;
-    }
-
-    function paintDetails() {
-      const s = env.state();
-      const spec = n.spec(selected);
-      const isLocal = spec.local;
+    const tell = (node, text) => {
+      if (node.textContent !== text) node.textContent = text;
+      node.hidden = !text;
+    };
+    function paint() {
+      list.hidden = Boolean(row);
+      page.hidden = !row;
+      if (!row) return paintList();
+      const { local, note: said, free, served } = spec();
       const custom = selected === "other";
-      const mine = s.configured && s.provider === selected;
-      const running = isLocal ? localFound() : null;
-      details.hidden = !selected;
+      const bySignin = way === "signin";
+      const waiting = under() && signin.phase === "waiting";
+      const running = local && localFound();
+      const mine = inUse(selected) && !replacing;
 
-      local.hidden = !isLocal;
-      if (isLocal) {
-        const name = n.name(selected);
-        localLine.textContent = fill(running ? t.localRunning : t.localMissing, { name });
-        localModel.replaceChildren(...(running?.models || []).map((m) => new Option(m, m)));
-        if (running && mine && running.models.includes(s.model)) localModel.value = s.model;
-        localModelField.wrap.hidden = !running || running.models.length < 2;
-        localRetry.hidden = Boolean(running);
-        localGet.replaceChildren(...(LOCAL_GET[selected] && !running ? [link(fill(t.localGet, { name }), LOCAL_GET[selected], true)] : []));
+      unserved.hidden = served;
+      ways.group.hidden = !SIGNED[row];
+      ways.set(way, working);
+      tell(note, bySignin && selected === "chatgpt" ? t.planNote : local ? "" : said);
+
+      tell(localLine, !local ? "" : running ? fill(t.localRunning, { name: n.name(selected) }) : t.localMissing);
+      localGet.hidden = !local || Boolean(running);
+      const names_ = running?.models || [];
+      if (names_.join() !== [...localModel.options].map((one) => one.value).join()) {
+        const kept = [localModel.value, mine && env.state().model].find((one) => names_.includes(one));
+        localModel.replaceChildren(...names_.map((one) => new Option(one, one)));
+        if (kept) localModel.value = kept;
       }
+      localModelField.wrap.hidden = !running;
 
-      signinBox.hidden = selected !== "openrouter";
-      signinNote.textContent = spec.note;
-      paintSignin();
+      const email = selected === "chatgpt" ? plan?.email : "";
+      tell(planLine, email ? fill(t.planAccount, { email }) : "");
 
-      keyField.wrap.hidden = isLocal;
-      const keepSaved = mine && !replacing;
-      savedRow.hidden = !keepSaved;
-      keyBox.hidden = keepSaved;
-      getKey.hidden = !spec.keyUrl;
-      if (spec.keyUrl) getKey.href = spec.keyUrl;
-      const env_ = found?.keys.find((row) => row.provider === selected);
-      envLine.hidden = !env_ || keepSaved;
-      if (env_) {
-        envWords.textContent = fill(t.envFound, { variable: env_.variable });
-        envUse.onclick = () => save({ provider: selected, apiKey: "", apiKeyFrom: env_.variable, baseUrl: spec.baseUrl, model: spec.model });
+      savedRow.hidden = !mine;
+      keyBox.hidden = mine;
+      keyField.wrap.hidden = local || bySignin;
+      const given = envKey();
+      keyField.help(given ? fill(t.envFound, { variable: given.variable }) : "");
+      const { keyUrl } = n.at(selected, base.value.trim());
+      getKey.hidden = !keyUrl;
+      if (keyUrl) getKey.href = keyUrl;
+
+      // A custom service needs its address and model in sight; the plan has one address, and its models are the account's.
+      if (custom) own.append(baseField.wrap, modelField.wrap);
+      else adv.body.prepend(baseField.wrap, modelField.wrap);
+      own.hidden = !custom;
+      adv.node.hidden = custom || bySignin;
+      modelField.help(custom || local ? "" : t.modelHelp);
+      tell(localNote, local ? said : "");
+
+      const host = paKit.hostOf(base.value.trim() || spec().baseUrl);
+      const here = local || HERE.test(host);
+      tell(about, [host && !here && fill(t.sendsTo, { host }), !local && (selected === "chatgpt" ? t.planStays : t.keyStays)].filter(Boolean)
+        .join(paI18n.t("setup_device.join")));
+
+      const now = act();
+      go.hidden = !now;
+      busy(go, Boolean(now?.busy), now?.label);
+      goMark.hidden = !now?.marked;
+      const status = working ? tryingLine() : waiting ? t.signinWaiting : "";
+      if (line.textContent !== status) line.textContent = status;
+      wait.hidden = !waiting;
+      if (waiting) {
+        signinOpen.href = signin.url;
+        signinOpen.firstChild.textContent = BY_SIGNIN[selected].page;
       }
+      signinOpen.hidden = !signin.url;
+      // Signed out, the button itself goes to the last account.
+      const known = email || !plan ? plan?.accounts.filter((one) => one.email && one.email !== email) : plan.accounts.filter((one, at) => at && one.email);
+      planLinks.hidden = !bySignin || selected !== "chatgpt" || under() || !plan?.accounts.length;
+      planLinks.replaceChildren(
+        ...(known || []).map((one) => button("setup-button-link", fill(t.planAs, { email: one.email }), () => signinStart(one.id))),
+        button("setup-button-link", t.planOther, () => signinStart("new")));
 
-      // A custom service needs its address and model in sight; the rest keep them folded.
-      noteLine.textContent = !start && selected === "openrouter" ? "" : spec.note;
-      noteLine.hidden = !noteLine.textContent;
-      modelField.help(custom ? "" : t.modelHelp);
-      if (custom) {
-        open.append(baseField.wrap, modelField.wrap);
-        adv.node.hidden = true;
-      } else {
-        adv.body.prepend(baseField.wrap, modelField.wrap);
-        adv.node.hidden = false;
-        // A local program not found running may live at another address.
-        if (isLocal && !running) adv.node.open = true;
-      }
-      open.hidden = !custom;
-      if (!start) (isLocal ? foot : keyLine).append(go);
-      foot.hidden = !isLocal;
-      stays.hidden = isLocal;
-      paintMain();
-      paintSends();
-      paintWorking();
-    }
-
-    // A program on this computer keeps everything here; a service at a host not yet told about is named.
-    function paintSends() {
-      const spec = n.spec(selected);
-      let host = "";
-      try {
-        host = new URL(base.value.trim() || spec.baseUrl).hostname;
-      } catch {
-        host = "";
-      }
-      sends.textContent = fill(t.sendsTo, { host });
-      sends.hidden = told === null || !host || spec.local || host === told;
-    }
-
-    function paintWorking() {
-      busy(go, working, working ? t.connecting : t.connect);
-      progress.textContent = working ? fill(t.connectingLine, { name: n.name(trying) }) : "";
       for (const one of [key, base, modelInput]) one.readOnly = working;
-      for (const one of [envUse, grid]) hold(one, working);
-      if (working) hold(signinGo, true);
-      start?.paint();
+      for (const one of [back, localModel, planLinks]) hold(one, working);
+    }
+    // While a service is tried: a program on this computer reads the model from the disk first.
+    const tryingLine = () => (HERE.test(paKit.hostOf(sent.baseUrl))
+      ? fill(t.loadingLine, { model: sent.model }) : fill(t.connectingLine, { name: n.name(trying) }));
+
+    // ---- From the list to a page and back.
+    // `id` a service: its page, on the way that fits what is there; "chatgpt" is OpenAI's sign-in.
+    function open(id, focus = true) {
+      row = rowOf(id);
+      const signed = SIGNED[row];
+      const keyed = signed && (inUse(signed.key) || found?.keys.some((one) => one.provider === signed.key));
+      markSlot.replaceChildren(n.mark(row));
+      title.textContent = n.name(row);
+      tell(by, [n.spec(row).local ? "" : n.sub(row), t.allowance[n.spec(row).free]].filter(Boolean).join(" · "));
+      goMark.replaceChildren(n.mark(row));
+      localGet.replaceChildren(...(LOCAL_GET[row] ? [link(fill(t.localGet, { name: n.name(row) }), LOCAL_GET[row], true)] : []));
+      adv.node.open = false;
+      take(signed && (id === "chatgpt" || !keyed) ? "signin" : "key");
+      if (focus) (selected === "other" ? base : keyField.wrap.hidden || keyBox.hidden ? title : key).focus();
+      look();
+    }
+    // One of the page's ways; a sign-in left waiting on the other is given up.
+    function take(next) {
+      if (signin.phase === "waiting") signinStop();
+      way = next;
+      selected = SIGNED[row]?.[way] || row;
+      replacing = false;
+      const mine = inUse(selected);
+      base.value = (mine && env.state().baseUrl) || spec().baseUrl;
+      modelInput.value = (mine && env.state().model) || spec().model;
+      key.value = "";
+      noElsewhere();
+      error.hidden = true;
+      for (const one of [keyField, baseField, modelField]) one.error("");
+      paint();
+    }
+    function leave(focus = true) {
+      if (signin.phase === "waiting") signinStop();
+      const from = listed.find((one) => one.id === row);
+      row = "";
+      if (late) paintFound();
+      paint();
+      detect();
+      if (focus) (from && !from.row.hidden ? from.row : search.field).focus();
     }
 
     function submit() {
-      const s = env.state();
-      const spec = n.spec(selected);
-      const mine = s.configured && s.provider === selected;
       const typed = key.value.trim();
-      if (!spec.local && !typed && !(mine && !replacing)) {
+      if (!spec().local && !typed && savedRow.hidden) {
         keyField.error(t.errors.key_required);
-        key.focus();
-        return;
+        return key.focus();
       }
-      const running = spec.local ? localFound() : null;
+      const running = !adv.node.open && localFound();
       save({
         provider: selected,
         apiKey: typed,
-        baseUrl: running && !adv.node.open ? running.baseUrl : base.value.trim(),
-        model: running && !adv.node.open ? localModel.value || running.models[0] : modelInput.value.trim(),
+        baseUrl: running ? running.baseUrl : base.value.trim(),
+        model: running ? localModel.value : modelInput.value.trim(),
       });
     }
 
-    async function save(payload) {
+    // `run`: what connects; the page says that it is tried, and why it failed.
+    async function attempt(provider, run) {
       if (working) return;
       working = true;
-      trying = payload.provider;
+      trying = provider;
       error.hidden = true;
-      for (const f of [keyField, baseField, modelField]) f.error("");
-      paintWorking();
+      for (const one of [keyField, baseField, modelField]) one.error("");
+      elsewhere.hidden = true;
+      paint();
       try {
-        const state = await env.api("config", { ...env.who(), ...payload });
-        // The save told the person about this service's host.
-        if (!start) told = (await env.api("model/notice")).host;
+        const state = await run();
         key.value = "";
         replacing = false;
         working = false;
@@ -407,57 +441,67 @@
       } catch (failure) {
         working = false;
         place(errorCode(failure));
-      } finally {
-        paintWorking();
-        paintSignin();
       }
+      paint();
+    }
+    function save(payload) {
+      sent = payload;
+      return attempt(payload.provider, () => env.api("config", { ...env.who(), ...payload }));
     }
 
-    // A code from the save: under its field, else one line under the button.
+    function offerElsewhere() {
+      refusedAt.push(sent.baseUrl);
+      const other = [spec(), ...spec().elsewhere].find((at) => !refusedAt.includes(at.baseUrl));
+      elsewhere.hidden = !other || !spec().elsewhere.length;
+      if (elsewhere.hidden) return;
+      elsewhere.dataset.base = other.baseUrl;
+      busy(elsewhere, false, fill(t.keyElsewhere, { host: paKit.hostOf(other.baseUrl) }));
+    }
+
+    // A code from the save: under its field, else one line over the button.
     function place(code) {
-      const text = say(code);
-      // A key found in the environment may be another service's than the one whose fields are in sight.
-      const shown = !start || (start.way() === "key" && trying === selected);
-      if (shown && ["key_required", "key_again", "key_rejected", "key_malformed"].includes(code) && !keyField.wrap.hidden) {
+      if (["key_required", "key_again", "key_rejected", "key_malformed"].includes(code) && !keyField.wrap.hidden) {
         replacing = true;
-        paintDetails();
-        keyField.error(text);
-        key.focus();
-        return;
+        paint();
+        keyField.error(say(code));
+        if (code === "key_rejected" && (sent.apiKey || sent.apiKeyFrom)) offerElsewhere();
+        return key.focus();
       }
-      if (shown && ["model_required", "model_not_found", "invalid_url", "https_required"].includes(code)) {
+      if (["model_required", "model_not_found", "invalid_url", "https_required"].includes(code) && way === "key") {
         if (selected !== "other") adv.node.open = true;
-        start?.paint();
-        const f = code.startsWith("model") ? modelField : baseField;
-        f.error(text);
-        f.control.focus();
-        return;
+        const wrong = code.startsWith("model") ? modelField : baseField;
+        wrong.error(say(code));
+        return wrong.control.focus();
       }
-      error.textContent = text;
+      tellFailure(code);
+    }
+    // A failure's sentence, with the way to the account where that mends it: the balance topped up, the plan's limit seen.
+    function tellFailure(code) {
+      const said = el("span", "", say(code));
+      const at = n.at(selected, base.value.trim()).console;
+      const words = { model_no_balance: t.topUp, model_plan_limit: t.planUsage }[code];
+      if (words && at) said.append(" ", link(words, at, true));
+      error.replaceChildren(said);
       error.hidden = false;
     }
 
     // ---- Signing in: the browser approves, the server keeps the key.
-    function paintSignin() {
-      const waiting = signin.phase === "waiting";
-      const verifying = signin.phase === "verifying";
-      const opening = signin.phase === "opening";
-      busy(signinGo, opening || waiting || verifying,
-        opening ? t.signinOpening : waiting || verifying ? t.signinPending : t.signin);
-      if (working) hold(signinGo, true);
-      signinCancel.hidden = !waiting;
-      signinLine.hidden = !(waiting || verifying);
-      signinLine.textContent = verifying ? t.signinVerifying : t.signinWaiting;
-      signinOpen.hidden = !(waiting && signin.url);
-      if (waiting && signin.url) signinOpen.href = signin.url;
-      signinError.hidden = signin.phase !== "failed";
-      signinError.textContent = signin.phase === "failed" ? say(signin.error) : "";
-      start?.paint();
+    async function readPlan() {
+      plan = await env.api("signin/plan").catch(() => plan);
+      paint();
     }
+    const usePlan = () => {
+      sent = {};
+      return attempt("chatgpt", async () => {
+        plan = await env.api("signin/plan/use", signinSaves());
+        return env.api("state");
+      }).then(readPlan);
+    };
     function signinFollow(value) {
-      signin.phase = value.state === "idle" ? (signin.phase === "opening" ? "opening" : "idle") : value.state;
-      signin.error = value.error || "";
+      const was = signin.phase;
+      signin.phase = value.state === "idle" ? (was === "opening" ? "opening" : "idle") : value.state;
       signin.url = value.url || "";
+      signin.provider = value.provider || signin.provider;
       const polling = signin.phase === "waiting" || signin.phase === "verifying";
       if (polling && !signin.timer) signin.timer = setInterval(signinPoll, SIGNIN_POLL_MS);
       if (!polling && signin.timer) {
@@ -467,35 +511,44 @@
       // The server keeps a finished attempt until the page has seen it.
       if (signin.phase === "done" || signin.phase === "failed") env.api("signin/cancel", {}).catch(() => {});
       if (signin.phase === "done") return signinDone();
-      paintSignin();
-      start?.followed();
+      // Turned from while the browser was opened.
+      if (signin.phase === "waiting" && !under()) return signinStop();
+      if (signin.phase === "failed") {
+        // One that failed in the plan's test is signed in all the same.
+        if (signin.provider === "chatgpt") readPlan();
+        if (way === "signin" && selected === signin.provider) tellFailure(value.error);
+      }
+      const held = document.activeElement;
+      paint();
+      // The focus goes to what can be pressed now, unless the person has it elsewhere.
+      if (signin.phase === was || !row || !(held === document.body || root.contains(held))) return;
+      if (signin.phase === "waiting") (signinOpen.hidden ? signinCancel : signinOpen).focus();
+      else if (signin.phase === "failed" || !held.getClientRects().length || held === document.body) go.focus();
     }
     async function signinPoll() {
       try {
         signinFollow(await env.api("signin"));
-      } catch {
-        // The next tick asks again.
+      } catch (failure) {
+        // An attempt that failed comes back as its error code (kit.js throws on one). Unreached, the next tick asks again.
+        if (!(failure instanceof TypeError)) signinFollow({ state: "failed", error: errorCode(failure) });
       }
     }
     // What the sign-in saves with its key, as things stand.
-    function signinSaves() {
+    function signinSaves(provider = signin.provider || selected) {
       const form = env.who();
-      const s = env.state();
-      // The model already chosen at OpenRouter stays; otherwise the service's own default.
-      if (s.provider === "openrouter" && s.configured && s.model) form.model = s.model;
+      // The model already chosen there stays; otherwise the service's own default.
+      if (inUse(provider) && env.state().model) form.model = env.state().model;
       return { form, pageLang: paI18n.lang };
     }
-    async function signinStart() {
-      signin.phase = "opening";
-      signin.error = "";
-      paintSignin();
+    // `account`: one signed in with before, or "new" for another; the last one without it.
+    async function signinStart(account = "") {
+      Object.assign(signin, { phase: "opening", url: "", provider: selected });
+      error.hidden = true;
+      paint();
       try {
-        signinFollow(await env.api("signin/start", { provider: "openrouter", ...signinSaves() }));
+        signinFollow(await env.api("signin/start", { provider: selected, account, ...signinSaves() }));
       } catch (failure) {
-        signin.phase = "failed";
-        signin.error = errorCode(failure);
-        paintSignin();
-        start?.followed();
+        signinFollow({ state: "failed", error: errorCode(failure) });
       }
     }
     async function signinStop() {
@@ -510,7 +563,7 @@
     }
     async function signinDone() {
       signin.phase = "idle";
-      paintSignin();
+      paint();
       try {
         env.done(await env.api("state"));
       } catch {
@@ -518,280 +571,79 @@
       }
     }
 
-    // What this computer has: a local program running, a key in the environment.
+    // What this computer has: a local program running, a key in the environment. While a model here is waited for it is
+    // looked for again, and drawn only when something changed.
     async function detect() {
-      detecting = true;
-      busy(localRetry, true);
-      start?.paint();
-      try {
-        found = await env.api("detect");
-      } catch {
-        found = found || { local: [], keys: [] };
+      clearTimeout(looking);
+      const next = await env.api("detect").catch(() => found || { local: [], keys: [] });
+      if (JSON.stringify(next) !== JSON.stringify(found)) {
+        found = next;
+        // A row about to be pressed stays under the pointer: what was found is set over the list once the pointer leaves it.
+        late = rows.matches(":hover");
+        if (!late) paintFound();
+        paint();
       }
-      detecting = false;
-      busy(localRetry, false);
-      paintFound();
-      start?.found();
-      if (selected) paintDetails();
+      look();
+    }
+    function look() {
+      clearTimeout(looking);
+      if (row && spec().local && !localFound())
+        looking = setTimeout(() => (root.checkVisibility() && !document.hidden ? detect() : look()), LOCAL_LOOK_MS);
     }
 
-    start?.open();
+    if (env.kept) {
+      found = env.kept.found;
+      search.field.value = env.kept.query;
+      paintFound();
+      if (env.kept.row) {
+        open(env.kept.row, false);
+        take(env.kept.way);
+        key.value = env.kept.key;
+        base.value = env.kept.base;
+        modelInput.value = env.kept.model;
+        adv.node.open = env.kept.advanced;
+      }
+    }
+    paint();
     detect();
+    readPlan();
     env.api("signin")
       .then((value) => {
         if (value.state !== "waiting" && value.state !== "verifying") return;
-        start?.resume();
+        open(value.provider, false);
+        take("signin");
+        signin.provider = value.provider;
         signinFollow(value);
       })
       .catch(() => {});
 
-    // ---- The start screen's layout: one way to a model, its one main button, what a press sends and where, and the
-    // other ways as links, in one column in the order they are read.
-    function startLayout() {
-      const s = paI18n.words("start_screen");
-      const { way: own, first } = env.start;
-      const keyed = env.catalog.filter((p) => !p.local).map((p) => p.id);
-      const services = [first, ...keyed.filter((id) => id !== first)];
-      let way = env.kept?.way || own;
-      // Once the person has pressed or typed something, what this computer turns out to have changes nothing.
-      let touched = Boolean(env.kept?.touched);
-      let narrow = false;
-      // The service whose key page the system's browser could not be opened for.
-      let unopened = "";
-      let phase = signin.phase;
-
-      const main = button("setup-button-primary start-main", "", () => act().run?.());
-      const wait = el("div", "start-wait");
-      wait.append(signinOpen, signinCancel);
-      const line = el("p", "start-line");
-      line.setAttribute("role", "status");
-      const about = el("p", "start-about");
-      const missing = el("div", "start-missing");
-      const links = el("div", "start-links");
-      const linkTo = (text, run) => button("setup-button-link", text, run);
-      const ways = {
-        signin: linkTo(t.signin, () => go("signin")),
-        key: linkTo(s.wayKey, () => go("key")),
-        local: linkTo(s.wayLocal, () => go("local")),
-      };
-      const advanced = linkTo(t.advanced, () => {
-        adv.node.open = !adv.node.open;
-        paint();
-        if (adv.node.open) base.focus();
-      });
-      // A key found in the environment, with where it leads right under it; never the main button, as it spends the
-      // person's credit.
-      const envRow = el("div", "start-links");
-      const envAbout = el("p", "start-env");
-      // Beside the key, whose service it is about.
-      advanced.classList.add("start-advanced");
-      keyField.head.append(advanced);
-      keyField.wrap.classList.add("start-keyed");
-      localModelField.wrap.classList.add("start-model");
-      details.append(grid, open, keyField.wrap, localModelField.wrap, missing, signinError, error, main, line, wait, adv.node,
-        about, envRow, envAbout, links);
-      // What a press sends and where stands under the button, and is heard with it.
-      about.id = `${key.id}-about`;
-      main.setAttribute("aria-describedby", about.id);
-      details.classList.add("start-way");
-      root.classList.add("start-block");
-      root.append(details);
-      for (const type of ["pointerdown", "keydown", "input"]) root.addEventListener(type, () => (touched = true), true);
-      // Enter in a field connects; with no key typed it says so, while the button leads to where a key is given.
-      details.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter" || !event.target.matches("input") || paKit.composing(event)) return;
-        event.preventDefault();
-        submit();
-      });
-      const sized = new ResizeObserver(() => {
-        const now = root.clientWidth < NARROW_PX;
-        if (now === narrow) return;
-        narrow = now;
-        root.classList.toggle("start-narrow", narrow);
-        const held = grid.contains(document.activeElement);
-        paintGrid();
-        paint();
-        if (held) grid.querySelector('[aria-checked="true"]').focus();
-      });
-      sized.observe(root);
-
-      const hostIn = (id) => paKit.hostOf(n.spec(id).baseUrl);
-      const sendsLine = (hosts) => fill(t.sendsTo, { host: paI18n.list(hosts, "disjunction") });
-      const join = (...lines) => lines.filter(Boolean).join(paI18n.t("setup_device.join"));
-      // Every model of the programs running here, each with its program.
-      const running = () => (found?.local || []).flatMap((row) => row.models.map((model) => ({ row, model })));
-      const picked = () => running()[Math.max(0, localModel.selectedIndex)];
-
-      // What the main button says and does as things stand.
-      function act() {
-        if (working) return { label: t.connecting, busy: true };
-        if (way === "signin") {
-          if (signin.phase === "opening") return { label: t.signinOpening, busy: true };
-          if (signin.phase === "verifying") return { label: t.signinVerifying, busy: true };
-          return { label: t.signin, run: signinStart };
-        }
-        if (way === "local") {
-          const one = picked();
-          if (!one) return { label: t.localRetry, busy: detecting, run: detecting ? null : detect };
-          return {
-            label: fill(s.useLocal, { model: one.model, name: n.name(one.row.provider) }),
-            run: () => save({ provider: one.row.provider, apiKey: "", baseUrl: one.row.baseUrl, model: one.model }),
-          };
-        }
-        if (key.value.trim() || !n.spec(selected).keyUrl) return { label: t.connect, run: submit };
-        return { label: t.getKey, icon: "out", run: keyPage };
-      }
-
-      function paint() {
-        const waiting = way === "signin" && signin.phase === "waiting";
-        const one = way === "local" ? picked() : null;
-        root.classList.toggle("start-way-key", way === "key");
-        for (const node of [grid, keyField.wrap]) node.hidden = way !== "key";
-        open.hidden = way !== "key" || selected !== "other";
-        getKey.hidden = unopened !== selected;
-        envLine.hidden = true;
-        signinError.hidden = way !== "signin" || signin.phase !== "failed";
-        localModelField.wrap.hidden = way !== "local" || running().length < 2;
-        missing.hidden = way !== "local" || Boolean(one);
-        adv.node.hidden = way !== "key" || selected === "other" || !adv.node.open;
-
-        const now = act();
-        const words = main.querySelector(".setup-button-label");
-        if (words.textContent !== now.label) {
-          words.textContent = now.label;
-          main.title = way === "local" && one ? now.label : "";
-        }
-        main.querySelector(".setup-icon")?.remove();
-        if (now.icon) main.append(icon(now.icon));
-        // Busy, it keeps its ink and the focus: a second press does nothing.
-        main.classList.toggle("setup-busy", Boolean(now.busy));
-        main.setAttribute("aria-disabled", String(Boolean(now.busy)));
-        main.hidden = waiting;
-        wait.hidden = !waiting;
-
-        const said = working ? fill(t.connectingLine, { name: n.name(trying) }) : waiting ? t.signinWaiting
-          : one ? fill(t.localRunning, { name: n.name(one.row.provider) }) : "";
-        if (line.textContent !== said) line.textContent = said;
-
-        about.textContent = way === "local" ? "" : way === "signin" ? join(s.signinNote, sendsLine([hostIn("openrouter")]), t.keyStays)
-          : join(t.keyStays, paKit.hostOf(base.value.trim()) && sendsLine([paKit.hostOf(base.value.trim())]));
-
-        const others = [own, own === "key" ? "signin" : "key", "local"].filter((one) => one !== way);
-        const row = others.map((one) => ways[one]);
-        if (row.length !== links.children.length || row.some((node, i) => links.children[i] !== node)) links.replaceChildren(...row);
-        advanced.hidden = selected === "other";
-        advanced.setAttribute("aria-expanded", String(adv.node.open));
-        envRow.hidden = envAbout.hidden = way === "local" || !found?.keys.length;
-      }
-
-      // Another way, its first control given the focus; a sign-in left waiting is given up.
-      function go(next) {
-        if (signin.phase === "waiting") signinStop();
-        else if (signin.phase === "failed") signin.phase = "idle";
-        error.hidden = true;
-        way = next;
-        paint();
-        (way === "key" ? grid.querySelector('[aria-checked="true"]') : localModelField.wrap.hidden ? main : localModel).focus();
-      }
-
-      async function keyPage() {
-        key.focus();
-        const asked = selected;
-        const { opened } = await env.api("signin/keypage", { provider: asked }).catch(() => ({ opened: false }));
-        unopened = opened ? "" : asked;
-        paint();
-      }
-
-      // What this computer has: a model running here comes first while nothing was touched.
-      function paintFoundHere() {
-        const rows = found?.local || [];
-        localModel.replaceChildren(...rows.map((row) => {
-          const options = row.models.map((model) => new Option(model));
-          if (rows.length < 2) return options;
-          const group = el("optgroup");
-          group.label = n.name(row.provider);
-          group.append(...options);
-          return group;
-        }).flat());
-        missing.replaceChildren(...env.catalog.filter((p) => p.local).map((p) => {
-          const name = n.name(p.id);
-          const row = el("p", "start-program", fill(t.localMissing, { name }));
-          row.append(" ", link(fill(t.localGet, { name }), LOCAL_GET[p.id], true));
-          return row;
-        }));
-        const keys = found?.keys || [];
-        envAbout.textContent = keys.length ? sendsLine([...new Set(keys.map((one) => hostIn(one.provider)))]) : "";
-        envRow.replaceChildren(...keys.map((one) => {
-          const spec = n.spec(one.provider);
-          return linkTo(fill(s.useEnv, { variable: one.variable }), () =>
-            save({ provider: one.provider, apiKey: "", apiKeyFrom: one.variable, baseUrl: spec.baseUrl, model: spec.model }));
-        }));
-      }
-      localModel.addEventListener("change", paint);
-      base.addEventListener("input", paint);
-
-      return {
-        services,
-        paint,
-        tiles: () => (narrow ? 1 : START_TILES),
-        way: () => way,
-        open() {
-          found = env.kept?.found || null;
-          expanded = Boolean(env.kept?.expanded);
-          paintFoundHere();
-          choose(env.kept?.selected || first, false);
-          if (!env.kept) return;
-          key.value = env.kept.key;
-          base.value = env.kept.base;
-          modelInput.value = env.kept.model;
-          adv.node.open = env.kept.advanced;
-          paint();
-        },
-        found() {
-          const at = localModel.selectedIndex;
-          paintFoundHere();
-          if (at > 0 && at < localModel.length) localModel.selectedIndex = at;
-          if (!touched && running().length && signin.phase === "idle" && !root.contains(document.activeElement)) way = "local";
-        },
-        // A sign-in under way when the page opened.
-        resume: () => (way = "signin"),
-        // The sign-in moved on: the focus goes to what can be pressed now. One the person turned from is given up.
-        followed() {
-          if (signin.phase === phase) return;
-          phase = signin.phase;
-          if (phase === "waiting" && way !== "signin") return signinStop();
-          const held = document.activeElement;
-          if (held !== document.body && !root.contains(held)) return;
-          if (phase === "waiting") (signinOpen.hidden ? signinCancel : signinOpen).focus();
-          else if (phase === "failed" || held === document.body || !held.getClientRects().length) main.focus();
-        },
-        kept: () => ({ way, touched, selected, found, expanded, key: key.value, base: base.value, model: modelInput.value,
-          advanced: adv.node.open }),
-        drop() {
-          clearInterval(signin.timer);
-          sized.disconnect();
-        },
-      };
-    }
-
     return {
       node: root,
-      kept: () => start.kept(),
-      drop: () => start.drop(),
+      kept: () => ({ row, way, found, query: search.field.value, key: key.value, base: base.value, model: modelInput.value, advanced: adv.node.open }),
+      drop() {
+        clearInterval(signin.timer);
+        clearTimeout(looking);
+      },
       // Who it is for was chosen anew: a sign-in waiting in the browser is told, or it would save who it was.
       tell: () => env.api("signin/change", signinSaves()).catch(() => {}),
-      // Opened on a service: the saved one, else the first for the page's language.
-      open(id, focusKey = false) {
-        const s = env.state();
-        choose(id || (s.configured ? s.provider : env.catalog[0].id), focusKey);
-        if (focusKey) {
-          replacing = true;
-          paintDetails();
-          key.focus();
-        }
+      // The list, or the page of `id`; `another` key than the saved one is asked for at once.
+      show(id = "", another = false) {
+        search.field.value = "";
+        if (!id) return leave(false);
+        open(id, false);
+        if (!another) return;
+        replacing = true;
+        paint();
+        key.focus();
       },
+      // Signed in to ChatGPT again, or as another account, from the card of what is in use.
+      signIn(account) {
+        open("chatgpt");
+        signinStart(account);
+      },
+      planChanged: readPlan,
+      focus: () => (row ? title : search.field).focus({ preventScroll: true }),
       working: () => working,
-      focus: () => grid.querySelector('[aria-checked="true"]').focus({ preventScroll: true }),
       busy: () => working || signin.phase === "waiting" || signin.phase === "verifying",
     };
   }

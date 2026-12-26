@@ -4,23 +4,24 @@
 // (chat.js) makes one of these per chat view; the box it reads is chatcompose.js's, a question the reply waits on is
 // chatask.js's, the looks while it waits are chatpoll.js's.
 window.paChatSend = (() => {
-  const { I, el, button, svg, iconButton, outRow, files: { LIMITS, charsOf } } = window.paKit;
+  const { I, el, button, svg, iconButton, mark, files: { LIMITS, charsOf } } = window.paKit;
   // Failures that the settings page can fix get a way there.
   const SETTINGS_FIXES = new Set(["key_required", "chat_failed", "model_no_balance", "model_window_small",
-    "key_rejected", "model_not_found", "model_limited", "model_context"]);
+    "key_rejected", "model_not_found", "model_limited", "model_context", "model_region", "model_rejected", "model_unreached",
+    "model_inactive", "model_privacy", "model_plan_limit", "model_plan_off", "model_signed_out"]);
   // A plain chat is named after the first message sent in it, cut to this many characters.
   const TITLE_CLIP = 40;
 
   // `env`: view (what the chat's files share of the chat as it stands, chat.js), id (the chat's), main, ctx (the
   // shell's), hooks (the shell's), parts (the chat's named nodes), thread (chatthread.js); of the chat: say(key),
-  // tell(line), visible(), atBox(), history(after), turnMs(), settingsButton(className), keepEnd(), keepPlace(by),
-  // toBottom(), showMessage(item), reveal(items), stopReveal(), showHistory(value), renderSetup(), refreshState(),
-  // lost(error); of the composer: suggestion, attached, plus, bar, typed(), grow(), syncSend(), setReply(card),
-  // restore(message); of the questions: answer(text), asked(ask), stand; and poll().
+  // tell(line), visible(), atBox(), history(after, mark, reach), turnMs(), settingsButton(className), keepEnd(),
+  // keepPlace(by), toBottom(), showMessage(item), reveal(items), stopReveal(), showHistory(value), renderSetup(),
+  // refreshState(), lost(error); of the composer: suggestion, attached, pasted, plus, bar, typed(), grow(), syncSend(),
+  // setReply(card), restore(message); of the questions: answer(text), asked(ask), stand; poll(); and changed(): what waits did.
   function create(env) {
     const { view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
       keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll } = env;
+      suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll, changed } = env;
     // Ends the wait for the reply (the stop button, or past turnMs), and the stop's own request.
     let cut = null,
       stopping = null,
@@ -34,14 +35,18 @@ window.paChatSend = (() => {
       // The last reply was stopped or failed: the rows wait for the person, and a message they send goes first.
       paused = false,
       // Send now stopped the reply: the stop does not hold the queue, and the stopped words stay out of the box.
-      jumping = false;
+      jumping = false,
+      // The message drawn last as stopped, with its nodes {mine, note} and its number `seq`; and it once its words are back
+      // in the box.
+      lastStopped = null,
+      returned = null;
 
-    // Under a message that went unanswered: a row that says why, with a way to send it again; under one the person stopped
-    // only that, quietly.
-    // `held`: an answer that was not a yes ({seq, node}), sent again where it stands.
-    function failed(mine, code, text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
+    // Under a message that went unanswered: why, and a way to send it again; under one the person stopped only that.
+    // `held`: an answer that was not a yes ({seq, node}), sent again where it stands; `why`: what came with the reason
+    // (chatthread.js reason).
+    function failed(mine, code, text, retrySeq = null, quote = null, files = [], choices = [], held = {}, why = {}) {
       const quiet = code === "stopped";
-      const again = button("pa-btn pa-btn-secondary pa-btn-sm msg-again", say("retry"), () => {
+      const again = button("pa-btn pa-btn-sm msg-again", say("retry"), () => {
         note.remove();
         if (held.seq) mine.classList.remove("unanswered", "stopped");
         else mine.remove();
@@ -50,16 +55,30 @@ window.paChatSend = (() => {
       });
       mine.classList.add("unanswered");
       mine.classList.toggle("stopped", quiet);
-      const note = el("div", quiet ? "notice quiet" : "notice out");
-      if (quiet) note.append(el("small", "msg-mark", say("stopped")), again);
-      else {
-        again.classList.add("out-act");
-        note.append(outRow(el("div", "wraps"), { tone: "err", tile: I.alert, name: say("unanswered"), about: bar.problem(code) || say(code) },
-          ...(SETTINGS_FIXES.has(code) ? [settingsButton("pa-btn pa-btn-ghost pa-btn-sm out-act")] : []), again));
-      }
+      const note = el("div", `notice line-note${quiet ? "" : " failed"}`);
+      if (quiet) note.append(el("span", "msg-mark", say("stopped")), again);
+      else note.append(thread.reason(code, why), ...bar.act(code), ...(SETTINGS_FIXES.has(code) ? [settingsButton()] : []), again);
       mine.after(note);
+      if (quiet && !held.seq) lastStopped = { mine, note, text, files, choices, pasted: held.pasted, seq: retrySeq };
       syncSend();
-      toBottom();
+    }
+    // Stopped words that stand in the box again, with their files, stand there alone.
+    function takenBack() {
+      const { mine, note, text, files } = lastStopped || {};
+      if (!note?.isConnected || note.nextElementSibling || attached.count !== files.length || parts.input.value !== text
+        || !(text || files.length)) return;
+      mine.remove();
+      note.remove();
+      returned = lastStopped;
+      renderSetup();
+    }
+    // The number of the stopped message that `message` takes the place of in the chat. One that had more than words (what
+    // was pasted, files, a choice of the "+" menu) keeps them there (workspace._take_retried): only its like does.
+    function placeOf(message) {
+      const old = returned;
+      returned = null;
+      const same = old?.text === message.text && old.files.length === message.files.length;
+      return old && (same || !(old.pasted?.length || old.files.length || old.choices.length)) ? old.seq : null;
     }
     // A message sent as the chat kept it, by its number `seq` or as their newest message with these words numbered
     // after `after`: "pending" while the service still answers it or it waits for its turn, "failed" when it kept it
@@ -71,7 +90,7 @@ window.paChatSend = (() => {
       return !item ? "missing" : item.failed ? "failed" : item.pending ? "pending" : "answered";
     }
     // The chat's end, from that message on, read again at the poll's pace until the service has settled it, for one
-    // turn's wait at most (turnMs); then the chat whole, null once the service cannot be reached.
+    // turn's wait at most (turnMs); then the end as it now stands, null once the service cannot be reached.
     async function settled(text, after, seq) {
       let until = Date.now() + turnMs();
       let value = null;
@@ -80,7 +99,7 @@ window.paChatSend = (() => {
         value = await history((seq || after) - 1, view.mark).catch(() => null);
         if (value?.waiting) until = Date.now() + turnMs();
       } while (value && keptAs(value, text, after, seq) === "pending" && Date.now() < until);
-      return value && history().catch(() => null);
+      return value && history(undefined, "", seq).catch(() => null);
     }
     // The typing row of the reply under way, with what was heard of it so far.
     function typing() {
@@ -111,9 +130,10 @@ window.paChatSend = (() => {
       if (!read || said === before) return;
       const line = said.closest(".line");
       line.classList.remove("arrived");
-      const thought = line.querySelector(":scope > .think");
+      // Alone over the words, or the first of the steps.
+      const thought = line.querySelector(":scope > .think, .act-thought");
       if (thought && opened) {
-        thought.open = true;
+        for (const fold of [thought, thought.closest(".act")]) if (fold) fold.open = true;
         keepEnd();
       }
       keepPlace(said.getBoundingClientRect().top - top);
@@ -165,14 +185,20 @@ window.paChatSend = (() => {
       label.replaceChildren();
       if (!turn) return;
       const name = turn.chat === "main" ? ctx.name || say("someone") : turn.name || paI18n.t("app.privateChat");
-      label.append(el("span", "chat-waits", say(turn.turn ? "waitsFor" : "queued", name)));
+      label.append(el("span", "chat-waits", say(turn.turn ? "waitsFor" : turn.reading ? "readingFiles" : "queued", name)));
+      const agent = hooks.agent(turn.chat);
+      if (agent) label.prepend(mark(agent));
       if (!turn.turn) return;
-      const stop = button("pa-btn pa-btn-ghost pa-btn-sm chat-waits-stop", say("stopOther", name), () => {
+      label.after(stopOf(turn, name));
+    }
+    // The press that stops a turn which is not this message's: one it waits for, or a task's run they watch (chatpoll.js).
+    function stopOf(turn, name) {
+      const stop = button("pa-btn pa-btn-sm chat-waits-stop", say("stopOther", name), () => {
         parts.input.focus();
         stop.disabled = true;
         ctx.api("chat/stop", { chat: turn.chat, turn: turn.turn }).catch(() => (stop.disabled = false));
       });
-      label.after(stop);
+      return stop;
     }
     // Once the looks find that the message's turn has come; refused as `signal` ends the wait.
     const turnComes = (signal) => new Promise((done, refuse) => {
@@ -180,7 +206,7 @@ window.paChatSend = (() => {
       signal.addEventListener("abort", () => refuse(signal.reason), { once: true });
     });
     // The messages the service has on their way here besides this page's own (sent before the page was loaded again, or in
-    // another window): in the queue, to be waited for and stopped as ones sent here. `value` is the whole chat as just
+    // another window): in the queue, to be waited for and stopped as ones sent here. `value` is the chat's end as just
     // drawn, with what the service says of them (workspace._on_way).
     function onWay({ messages, sent = [] }) {
       const known = sent.filter((one) => one.mark !== view.mark).map((one) => {
@@ -189,9 +215,9 @@ window.paChatSend = (() => {
         const node = kept && parts.messages.querySelector(`[data-seq="${kept.seq}"]`);
         // The chat numbers it anew when its turn comes.
         if (node && !seq) node.dataset.seq = "";
-        const { text, quote, answers, choices = [] } = seq ? kept : one;
+        const { text, pasted: spans, quote, answers, choices = [] } = seq ? kept : one;
         const files = kept ? kept.attachments || [] : one.attachments.map(window.paAttach.asTaken);
-        return { text, quote, files, choices, mark, node, ...(answers ? { seq } : { own: seq, retry: seq ?? retry }) };
+        return { text, pasted: spans, quote, files, choices, mark, node, ...(answers ? { seq } : { own: seq, retry: seq ?? retry }) };
       });
       view.queue = [...known, ...view.queue.filter((entry) => !entry.mark)];
       paintQueue();
@@ -210,15 +236,15 @@ window.paChatSend = (() => {
       if (!view.state?.configured || !attached.ready()) return;
       if (!typed()) return parts.input.focus();
       if (!bar.allow(submit)) return;
-      // Beside a page in the app's browser, the page it is about goes with it (browse.js).
-      const message = { text, quote: view.replying, files: attached.take(),
-        choices: [...plus.take(), ...(window.paBeside?.take() || [])] };
+      const message = { text, pasted: pasted.spans(), quote: view.replying, files: attached.take(),
+        choices: plus.take() };
+      message.retry = placeOf(message);
       parts.input.value = "";
       setReply(null);
       grow();
       // While a reply is on its way it waits in a row of the box.
       if (view.sending) queue(message);
-      else send(message.text, null, message.quote, message.files, message.choices);
+      else send(message.text, message.retry, message.quote, message.files, message.choices, { pasted: message.pasted });
     }
     function queue(message) {
       view.queue.push(message);
@@ -233,25 +259,27 @@ window.paChatSend = (() => {
     }
     // Their queued messages, a row each: the words on one line, how many attachments go with them, Send now and Remove.
     function paintQueue() {
+      changed();
       const rows = view.queue.filter((entry) => !entry.node);
       parts.queue.hidden = !rows.length;
       parts.queue.replaceChildren(...rows.map((entry) => {
         const row = el("div", "chat-queue-row");
         row.setAttribute("role", "listitem");
-        row.append(el("span", "chat-queue-mark", say("queued")),
-          el("span", "chat-queue-text", entry.text.replace(/\s+/g, " ").trim()));
+        row.append(el("span", "chat-queue-text", entry.text.replace(/\s+/g, " ").trim()));
         if (entry.files.length) {
           const files = el("span", "chat-queue-files");
           files.append(svg(I.file), el("span", "", say("queuedFiles").replace("{n}", entry.files.length)));
           row.append(files);
         }
-        row.append(button("pa-btn pa-btn-ghost pa-btn-sm chat-queue-now", say("sendNow"), () => sendNow(entry)),
+        row.append(el("span", "chat-queue-mark", say(entry.held ? "notSent" : "queued")),
+          button("pa-btn pa-btn-sm chat-queue-now", say("sendNow"), () => sendNow(entry)),
           iconButton("chat-quote-x", I.x, say("unqueue"), () => unqueue(entry)));
         return row;
       }));
     }
     // Send now: the reply on its way stops as the stop button stops it, and this message goes next, the rest behind it.
     function sendNow(entry) {
+      entry.held = false;
       view.queue = [entry, ...view.queue.filter((other) => other !== entry)];
       parts.input.focus();
       if (view.sending) {
@@ -268,11 +296,11 @@ window.paChatSend = (() => {
       // One the service has already (onWay) is not carried out.
       if (entry.mark) ctx.api("chat/stop", { chat: id, mark: entry.mark }).catch(() => null);
       if (!restore(entry))
-        for (const item of entry.files) if (item.url && item.kind !== "page") URL.revokeObjectURL(item.url);
+        for (const item of entry.files) if (item.url) URL.revokeObjectURL(item.url);
       paintQueue();
       parts.input.focus();
     }
-    // `held`: words drawn already, {node}; with `seq`, an answer that was not a yes, answered where it stands
+    // `held`: the stretches of it that were `pasted`; words drawn already, {node}; with `seq`, an answer that was not a yes, answered where it stands
     // (workspace.chat `answering`); with `mark`, a message sent before (onWay), which the chat may hold already as
     // number `own`.
     async function send(text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
@@ -303,9 +331,9 @@ window.paChatSend = (() => {
       const outcome = () => ctx.api(`chat/answer?mark=${view.mark}`, undefined, { signal: cut.signal });
       try {
         // A message sent again after a reload has only its stored attachments: the chat sends those again.
-        const attachments = files.filter((item) => item.data).map(({ kind, file, data, url, seconds, frames }) =>
-          kind === "page" ? { kind, url, title: file } : kind === "video" ? { kind, name: file, seconds, frames } : { kind, name: file, data });
-        let value = await (held.mark ? outcome() : ctx.api("chat", { text, after: view.seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices, mark: view.mark,
+        const attachments = files.filter((item) => item.data).map(({ kind, file, data, seconds, frames }) =>
+          kind === "video" ? { kind, name: file, seconds, frames } : { kind, name: file, data });
+        let value = await (held.mark ? outcome() : ctx.api("chat", { text, pasted: held.pasted, after: view.seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices, mark: view.mark,
           wait: false, ...(held.seq ? { answering: held.seq } : {}) }, { signal: cut.signal }));
         // In line behind another turn, it holds no connection: its answer is asked for once its turn has come.
         while (value.waiting) {
@@ -334,7 +362,7 @@ window.paChatSend = (() => {
         // One the service still answers, its answer lost on the way or not yet come, is read again until it is
         // settled: sent again meanwhile, it would be asked for and acted on twice.
         const seq = held.seq || held.own;
-        let kept = await history(undefined, view.mark).catch(() => null);
+        let kept = await history(undefined, view.mark, seq).catch(() => null);
         if (kept && keptAs(kept, text, after, seq) === "pending") {
           view.waiting ??= typing();
           kept = await settled(text, after, seq);
@@ -345,7 +373,7 @@ window.paChatSend = (() => {
         // stopped, and a stopped reply holds the queue.
         // One stopped part way through its words answered them: what was read of it stays.
         const read = why && as === "answered" && heard?.words && kept.chat === view.tag;
-        if (why === "stopped" && !held.seq && !jumping && !read) restore({ text, quote, files, choices });
+        if (why === "stopped" && !held.seq && !jumping && !read) restore({ text, pasted: held.pasted, quote, files, choices });
         // Kept unanswered, it shows as kept, so it can be sent again after a reload too; answered, it shows with its
         // reply and is not marked.
         if (as === "failed" || as === "answered") {
@@ -356,10 +384,13 @@ window.paChatSend = (() => {
         } else {
           settle(() => kept && reveal(kept.messages));
           failed(view.mine, as === "pending" ? "timeout" : why || (error instanceof TypeError ? "network" : error.message),
-            text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : {});
+            text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : { pasted: held.pasted });
+          toBottom();
         }
+        if (why === "stopped") takenBack();
         if (kept) onWay(kept);
-        if (error.message === "chat_failed") refreshState();
+        // The banner says whether the model can be reached.
+        if (!why) refreshState();
       } finally {
         unfollow();
         clearTimeout(view.turnLimit);
@@ -369,12 +400,12 @@ window.paChatSend = (() => {
         cut = stopping = turnCame = null;
         hooks.doing(id, "");
         view.sending = false;
-        view.waiting = view.mine = view.browsing = null;
+        view.waiting = view.mine = null;
         tell("");
         view.mark = "";
         paused = !ended && !jumping;
         jumping = false;
-        syncSend();
+        renderSetup();
         if (visible() && atBox()) parts.input.focus({ preventScroll: true });
         // The banner is of the state as last read, and the reply found the model again.
         if (ended && view.state?.modelUnreachable) refreshState();
@@ -382,21 +413,16 @@ window.paChatSend = (() => {
         poll();
         bar.refresh();
         sendQueued();
-        // The reply came and nothing goes next: the message they would likely send now (feed/suggest.py).
-        if (ended && !view.sending) suggestion.ask((signal) => {
-          // An aborted fetch leaves the model call running on the server: the stop ends it.
-          signal.addEventListener("abort", () => {
-            ctx.api("chat/suggest/stop", { chat: id }, { keepalive: true }).catch(() => {});
-          });
-          return ctx.api("chat/suggest", { chat: id }, { signal });
-        });
+        // The reply came and nothing goes next: the message they would likely send now came with it (feed/suggest.py).
+        if (ended && !view.sending) suggestion.ask((signal) => ctx.api("chat/suggest", { chat: id }, { signal }));
       }
     }
     // Once a reply has ended: words under its question that were not a yes, answered as the message they are, or a message
-    // the service has already; else, unless the reply was stopped or failed, the first queued message.
+    // the service has already; else, unless the reply was stopped or failed, the first queued message. One left from
+    // before the app closed (chatdraft.js, `held`) goes on their press alone.
     function sendQueued() {
       if (view.sending) return;
-      const next = view.queue.find((entry) => entry.node || entry.mark) || (!paused && view.queue[0]);
+      const next = view.queue.find((entry) => entry.node || entry.mark) || (!paused && view.queue.find((entry) => !entry.held));
       if (!next) return;
       view.queue = view.queue.filter((entry) => entry !== next);
       paintQueue();
@@ -409,7 +435,7 @@ window.paChatSend = (() => {
       cut.abort(why);
     }
 
-    return { failed, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits };
+    return { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf };
   }
 
   return { create };

@@ -1,0 +1,424 @@
+/* The pill at the top of the screen (pill.js, window/pill.py) and what hangs under it: one dark ground everywhere and in
+   both themes. Its window is see-through and always as large as this may get; SIZE, TOP and HIGH there are its place here. */
+:root:root {
+  color-scheme: dark;
+  /* Solid: a page cannot blur what is behind its window, and words that shine through stand between those of a question. */
+  --pill-ground: #1e2026;
+  --pill-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13), 0 1px 5px rgba(0, 0, 0, 0.14);
+  --pill-fill: rgba(255, 255, 255, 0.14);
+  --pill-fill-on: rgba(255, 255, 255, 0.26);
+  --pill-shell: #eef1f5;
+  --pill-visor: #15181d;
+  --pill-eye: #f3f7fb;
+  /* The shared sheets on this ground. */
+  --pa-ink: #ffffff;
+  --pa-muted: rgba(255, 255, 255, 0.72);
+  --pa-on-primary: var(--pill-ground);
+  --pa-pale: var(--pill-fill);
+  --pa-fill: var(--pill-fill);
+  --pa-hover: var(--pill-fill);
+  --pa-press: var(--pill-fill-on);
+  --pa-line: rgba(255, 255, 255, 0.13);
+  --pa-accent: #a9ccff;
+  --pa-error: #ff8278;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  color: var(--pa-ink);
+  font: var(--pa-fs-md) / 20px var(--pa-font);
+  user-select: none;
+}
+[hidden] {
+  display: none !important;
+}
+.pill,
+.pill-bubble,
+.pill-menu {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--pill-ground);
+  box-shadow: var(--pill-shadow);
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:is(.pill, .pill-bubble, .pill-menu) :focus-visible:not(textarea) {
+  outline: 2px solid var(--pa-ink);
+  outline-offset: -2px;
+}
+
+/* ---- The pill */
+.pill {
+  left: 50%;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  height: 36px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 18px;
+  font-size: var(--pa-fs-md);
+  transform: translateX(-50%);
+  cursor: text;
+}
+.low .pill {
+  top: auto;
+  bottom: 16px;
+}
+.line .pill {
+  min-width: 240px;
+  max-width: 420px;
+}
+.pill-words {
+  flex: 1;
+  max-width: 160px;
+  padding: 8px 11px 8px 9px;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+/* One width for as long as Stop is on it: Stop stays under a hand on its way to it. */
+:is([data-view="work"], [data-view="turn"], [data-view="ask"], [data-view="stopped"]) .pill-words {
+  width: 160px;
+}
+.pill-words:empty {
+  display: none;
+}
+[data-view="show"] .pill-key {
+  margin: 0 6px;
+}
+.pill-line {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 36px;
+  padding: 8px 9px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  white-space: pre;
+  field-sizing: content;
+  user-select: text;
+}
+.pill-line::placeholder {
+  color: var(--pa-muted);
+}
+body:not(.line) .pill-line,
+.line .pill-words {
+  display: none;
+}
+.pill-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--pill-fill);
+}
+/* Pressed over the whole end of the pill. */
+.pill-stop::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.pill-stop::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pa-ink);
+}
+.pill-key {
+  flex: none;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: var(--pill-fill);
+  font-size: var(--pa-fs-xs);
+  white-space: nowrap;
+}
+#picture {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+  padding-right: 8px;
+}
+#picture svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+:is(.pill-stop, .pill-key, .pill-choice):hover {
+  background: var(--pill-fill-on);
+}
+
+/* ---- Its face: only the eyes live */
+.pill-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--pill-shell);
+}
+.nomark .pill-mark {
+  display: none;
+}
+.nomark :is(.pill-words, .pill-line) {
+  padding-left: 11px;
+}
+.pill-mark :is(svg, .pa-face) {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.pill-mark img {
+  position: absolute;
+  max-width: none;
+}
+.pill-mark .visor {
+  fill: var(--pill-visor);
+}
+.pill-mark .eye {
+  fill: var(--pill-eye);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.pill-mark .arc {
+  display: none;
+  fill: none;
+  stroke: var(--pill-eye);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+[data-eyes="work"] .eyes {
+  transform: translate(0.6px, 1.1px);
+}
+[data-eyes="words"] .eyes {
+  transform: translate(2px, 0);
+}
+[data-eyes="half"] .eye {
+  height: 2.4px;
+  y: 12.1px;
+}
+[data-eyes="wide"] .eye {
+  width: 3.4px;
+  height: 6.4px;
+  y: 8.8px;
+  transform: translateX(-0.35px);
+}
+[data-eyes="glad"] .eye {
+  display: none;
+}
+[data-eyes="glad"] .arc {
+  display: block;
+}
+
+/* ---- Under it: an answer, or a question with its two buttons */
+.pill-bubble {
+  left: 50%;
+  top: 58px;
+  width: max-content;
+  max-width: 320px;
+  max-height: 400px;
+  padding: 6px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  scrollbar-width: thin;
+  transform: translateX(-50%);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.low .pill-bubble {
+  top: auto;
+  bottom: 58px;
+}
+.pill-bubble .say {
+  max-width: none;
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+}
+.pill-bubble.asking {
+  width: 284px;
+  padding: 13px 13px 13px 16px;
+  border-radius: 18px;
+}
+.pill-bubble strong {
+  display: block;
+  font-weight: 400;
+}
+.pill-bubble .say strong {
+  display: inline;
+  font-weight: 600;
+}
+.pill-why {
+  margin: 2px 0 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.pill-facts {
+  max-height: 104px;
+  margin-top: 8px;
+  overflow: auto;
+}
+.pill-facts :is(blockquote, ul, pre) {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--pa-r-sm);
+  background: var(--pill-fill);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  list-style: none;
+  white-space: pre-wrap;
+}
+.pill-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pill-more {
+  margin-right: auto;
+  padding: 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}
+.pill-more:hover {
+  color: var(--pa-ink);
+}
+.pill-choice {
+  height: 30px;
+  padding: 0 15px;
+  border-radius: 15px;
+  background: var(--pill-fill);
+}
+.pill-choice.yes {
+  background: var(--pa-ink);
+  color: var(--pa-on-white);
+}
+.pill-choice.yes:hover {
+  background: var(--pill-shell);
+}
+.pill-choice:disabled {
+  opacity: var(--pa-disabled);
+}
+
+/* ---- Its menu */
+.pill-menu {
+  z-index: var(--pa-z30);
+  padding: 5px;
+  border-radius: 14px;
+}
+.pill-menu button {
+  display: block;
+  width: 100%;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9px;
+  text-align: left;
+  white-space: nowrap;
+}
+.pill-menu button:hover {
+  background: var(--pill-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.pill, .pill-bubble) {
+    transition: opacity 180ms;
+  }
+  .away :is(.pill, .pill-bubble) {
+    transition: opacity 200ms, translate 200ms;
+    opacity: 0;
+    translate: 0 -6px;
+  }
+  .pill-bubble:not([hidden]),
+  .pill-menu:not([hidden]) {
+    animation: pa-fade-in 180ms var(--pa-ease);
+  }
+  .pill-mark .eyes {
+    transition: transform 160ms ease-out;
+  }
+  .pill-mark .eye {
+    animation: pill-blink 5.2s infinite;
+  }
+  [data-eyes="work"] .eyes {
+    animation: pill-read 3.6s ease-in-out infinite;
+  }
+}
+@keyframes pill-blink {
+  0%,
+  96%,
+  100% {
+    scale: 1 1;
+  }
+  98% {
+    scale: 1 0.12;
+  }
+}
+@keyframes pill-read {
+  0%,
+  25%,
+  100% {
+    transform: translate(-1px, 1.1px);
+  }
+  60%,
+  80% {
+    transform: translate(1.6px, 1.1px);
+  }
+}
+
+/* A contrast theme takes the grounds and shadows away: edges stand for them. */
+@media (forced-colors: active) {
+  html,
+  body,
+  .pill-mark {
+    forced-color-adjust: none;
+  }
+  .pill,
+  .pill-bubble,
+  .pill-menu {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    forced-color-adjust: auto;
+  }
+  .pill-stop,
+  .pill-key,
+  .pill-choice {
+    border: 1px solid ButtonText;
+  }
+  .pill-stop::before {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+}

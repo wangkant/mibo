@@ -1,119 +1,13 @@
-/* The start screen (start.js): the empty main chat (chat.css) with no model connected. The same figure over the same
-   place; in the message box's stead a block that connects a model (setup/modelpick.js, layout start), the characters
-   over it, first tasks under it, the display language at the top right. Everything pressable is a pale fill or a line
-   of text; the one button is ink and never greys. */
+/* The start screen (start.js): the empty main chat (chat.css) with no model connected; in the message box's stead what
+   connects one (setup/modelpick.js), and the display language at the top right. */
 .chat-start {
   position: relative;
-  /* Under the display language. */
-  padding-top: 40px;
 }
-/* What connects a model stands where the message box will, on the same surface. */
-.start-connect {
-  padding: 22px 22px var(--pa-s4);
-  border: 1px solid transparent;
-  border-radius: 22px;
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-composer);
-}
-
-/* ---- The characters */
-.start-faces {
-  display: flex;
-  gap: var(--pa-s2);
-  margin-top: var(--pa-s3);
-}
-.start-figures {
-  display: flex;
-  gap: var(--pa-s2);
-}
-.start-face {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-}
-.start-face .pa-face {
-  display: block;
-  width: 36px;
-  height: 36px;
-  transition: box-shadow var(--pa-t-fast);
-}
-.start-face .pa-face img:only-child {
-  inset: 0;
-}
-.start-initial {
-  color: var(--pa-char);
-  font-size: var(--pa-fs-lg);
-  line-height: 36px;
-  text-align: center;
-}
-.start-initial img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.start-face:hover .pa-face {
-  box-shadow: 0 0 0 2px var(--pa-line-strong);
-}
-.start-face[aria-checked="true"] .pa-face {
-  box-shadow: 0 0 0 2px var(--pa-canvas), 0 0 0 4px var(--pa-char);
-}
-.start-face:focus-visible {
-  outline-offset: 5px;
-}
-.start-face-tick {
-  display: none;
-  position: absolute;
-  right: -4px;
-  bottom: -4px;
-  padding: 2px;
-  border-radius: 50%;
-  background: var(--pa-char);
-  color: var(--pa-canvas);
-  stroke-width: 3.5;
-}
-.start-face .start-face-tick {
-  width: 16px;
-  height: 16px;
-}
-.start-face[aria-checked="true"] .start-face-tick {
-  display: block;
-}
-/* Being put on: a ring that turns until it is. */
-.start-face[aria-busy="true"]::before {
-  content: "";
-  position: absolute;
-  z-index: var(--pa-z1);
-  inset: 8px;
-  border: 2px solid var(--pa-char);
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: pa-spin 0.7s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .start-face[aria-busy="true"]::before {
-    animation: none;
-  }
-}
-.start-own {
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-}
-.start-own:hover {
-  background: var(--pa-n150);
-  color: var(--pa-ink);
+.chat-start .chat-hello {
+  margin-bottom: 28px;
 }
 .chat-hello .start-failed {
   margin-top: var(--pa-s2);
-  color: var(--pa-error);
-  font-size: var(--pa-fs-sm);
 }
 .start-failed:empty {
   display: none;
@@ -123,310 +17,96 @@
 .start-language {
   position: absolute;
   z-index: var(--pa-z2);
-  top: 4px;
+  top: 8px;
   right: var(--pa-s4);
   display: flex;
   align-items: center;
   height: 32px;
   border-radius: var(--pa-r-sm);
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
 }
 .start-language:hover {
   background: var(--pa-hover);
-  color: var(--pa-ink);
 }
 .start-language:focus-within:has(:focus-visible) {
   outline: var(--pa-focus);
-  outline-offset: 2px;
 }
 .start-language svg {
   position: absolute;
-  left: 8px;
-  width: 16px;
-  height: 16px;
+  left: 10px;
+  width: 14px;
+  height: 14px;
   pointer-events: none;
 }
 .start-language .start-language-down {
-  right: 8px;
+  right: 10px;
   left: auto;
-  width: 14px;
-  height: 14px;
 }
 .start-language select {
-  appearance: none;
   /* As wide as the language shown, not the longest. */
   field-sizing: content;
   height: 32px;
-  padding: 0 28px 0 32px;
+  padding: 0 30px;
   border: 0;
   outline: none;
   background: transparent;
   cursor: pointer;
 }
-.start-language option {
-  background: var(--pa-surface);
-  color: var(--pa-ink);
-}
 .start-language-code {
   display: none;
 }
 
-/* ---- The block that connects a model */
-.start-connect p {
+/* ---- What connects a model */
+.start-connect {
+  width: min(480px, 100%);
+  margin: 0 auto;
+}
+.start-connect .mp-page {
+  margin: 0 auto;
+}
+/* The figure and the search stay in sight while the services scroll, to a little over the window's edge: half of what
+   chat.css leaves over the figure is under it. Under what was found on the computer the whole page scrolls. */
+@media (min-height: 700px) {
+  .chat-start .mp-found[hidden] ~ .mp-services {
+    max-height: calc(50vh - 18px);
+    overflow-y: auto;
+  }
+}
+.start-connect > .start-offline {
   margin: 0;
-}
-.start-block {
-  gap: 0;
-}
-.start-way {
-  gap: 0;
-  padding: 0;
-  border: 0;
-}
-.start-main {
-  width: 100%;
-  height: 48px;
-  padding: 0 var(--pa-s4);
-  border-radius: var(--pa-r-md);
-  font-size: var(--pa-fs-lg);
-}
-.start-main .setup-button-label {
-  min-width: 0;
-  overflow: hidden;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-}
-.start-about,
-.start-env,
-.start-line,
-.start-program {
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-  text-wrap: pretty;
-}
-.start-block :is(.start-about, .start-line):not(:empty) {
-  margin-top: var(--pa-s2);
-}
-/* While the browser waits it is the first of the block. */
-.start-block .start-main[hidden] + .start-line:not(:empty) {
-  margin-top: 0;
-}
-.start-offline:not(:empty) {
-  margin: 0 0 var(--pa-s3);
-  color: var(--pa-text);
-}
-.start-way > .setup-error {
-  margin-bottom: var(--pa-s2);
-}
-.start-way-key:not(.start-narrow) .start-way > .setup-error {
-  margin: var(--pa-s2) 0 0;
-}
-.start-wait {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--pa-s4);
-}
-.start-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--pa-s5);
-}
-.start-links:last-child {
-  margin-top: var(--pa-s4);
-  padding-top: 10px;
-  border-top: 1px solid var(--pa-line);
-}
-.start-links .setup-button-link,
-.start-wait :is(.setup-link, .setup-button) {
-  height: 32px;
-}
-
-/* The key way: the services as tiles in one row, then the key and the button beside it. */
-.start-way-key:not(.start-narrow) .start-way {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 10px;
-}
-.start-way-key:not(.start-narrow) .start-way > * {
-  grid-column: 1 / -1;
-  order: 3;
-}
-.start-way-key:not(.start-narrow) .start-way > :is(.mp-grid, .mp-open) {
-  order: 1;
-}
-.start-way-key:not(.start-narrow) .start-way > .start-keyed {
-  grid-column: 1;
-  order: 2;
-}
-.start-way-key:not(.start-narrow) .start-way > .start-main {
-  grid-column: 2;
-  order: 2;
-  width: auto;
-  min-width: 132px;
-  height: 44px;
-  /* Beside the field, whose label stands over it: that line and the gap under it. */
-  margin-top: calc(var(--pa-s4) + 30px);
-  font-size: var(--pa-fs-md);
-}
-.start-block .mp-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-/* The mark, the name and a word under it from the top, so the names of a row stand on one line. */
-.start-block .mp-tile {
-  flex-direction: column;
-  justify-content: flex-start;
-  min-height: 80px;
-  padding: 12px 6px 8px;
-  gap: 6px;
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
   text-align: center;
 }
-.start-block .mp-tile-more .mp-tile-name {
-  flex: 0 1 auto;
-  text-align: center;
-}
-.start-block .mp-tile-more .mp-more-icon {
-  flex: none;
-  width: 20px;
-  height: 24px;
-}
-.start-block .mp-tile-tick {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 14px;
-  height: 14px;
-}
-.start-block .mp-tile-name {
-  overflow-wrap: break-word;
-  hyphens: auto;
-  white-space: normal;
-  line-height: 1.25;
-}
-.start-block .mp-tile-words {
-  flex: none;
-  max-width: 100%;
-  gap: 0;
-}
-.start-block .mp-tile-sub {
-  color: var(--pa-green600);
-  font-size: 11px;
-  line-height: 14px;
-}
-.start-block .mp-mark {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  background: none;
-}
-.start-block .mp-mark-own svg {
-  width: 20px;
-  height: 20px;
-}
-.start-block .setup-field {
-  margin-top: var(--pa-s4);
-}
-.start-keyed .setup-label-row {
-  align-items: center;
-  height: 24px;
-}
-.start-block .setup-input {
-  height: 44px;
-}
-.start-way-key.start-narrow .start-main {
-  margin-top: var(--pa-s3);
-}
-.start-narrow .mp-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.start-narrow .mp-tile {
-  flex-direction: row;
-  min-height: 48px;
-  /* The tick's room at the right. */
-  padding: 6px 20px 6px 10px;
-  text-align: left;
-}
-.start-narrow .mp-tile-words {
-  flex: 1;
-}
-.start-narrow .mp-tile-more {
-  justify-content: center;
-  padding: 6px 10px;
-}
-.start-block .mp-open {
-  gap: 0;
-}
-.start-block .mp-advanced > .setup-fold-summary {
-  display: none;
-}
-.start-block .mp-advanced > .setup-fold-body {
-  gap: 0;
-  margin: 0;
-}
-.start-block .mp-advanced .setup-fold-body > .setup-help {
-  margin-top: var(--pa-s3);
-}
-.start-block .start-advanced {
-  margin-left: auto;
-  height: 24px;
-}
-/* The local way: which model, or how to get a program that runs one. */
-.start-block .start-model {
-  margin: 0 0 var(--pa-s3);
-}
-.start-missing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s2);
+.start-connect > .start-offline:not(:empty) {
   margin-bottom: var(--pa-s3);
 }
-.start-program .setup-link {
-  white-space: nowrap;
-}
-
-/* ---- What becomes of the task that was chosen */
-.start-tasks {
-  margin: var(--pa-s3) 4px 0;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-}
-/* Its place is kept, so a press on a task moves nothing. */
-.start-tasks.none {
-  visibility: hidden;
+.start-whole {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--pa-r-md);
 }
 
 /* ---- Under messages already there: the line and the block in the composer's place. */
 .chat-off {
-  display: flex;
-  flex-direction: column;
   max-height: 66vh;
-}
-.chat-off .start-connect {
   overflow-y: auto;
 }
 .chat-off-text {
   margin: 0 0 var(--pa-s3);
-  color: var(--pa-text);
-  font-size: var(--pa-fs-md);
+  color: var(--pa-muted);
+  text-align: center;
 }
 
 @container chat (max-width: 500px) {
-  .start-connect {
-    padding: var(--pa-s4) var(--pa-s4) var(--pa-s3);
-  }
-  .start-main {
-    padding: 0 var(--pa-s3);
-    font-size: var(--pa-fs-md);
-  }
   .start-language {
     right: var(--pa-s2);
   }
   .start-language-code {
     display: block;
-    padding: 0 10px 0 32px;
+    padding: 0 10px 0 30px;
   }
   .start-language .start-language-down {
     display: none;

@@ -1,17 +1,17 @@
 "use strict";
 // Settings › Privacy & security (page key "privacy"): what the character may do on this computer, then what it may
 // read and keep.
-// - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, safety/acting.py) with pictures of
-//   windows (/api/programs {pictures}, Windows), the one table of permission rules for folders, programs, sites and
-//   connectors with the person's own sentences (/api/rules, panels/rules.py; /api/shell/pick; a program's tier at
-//   /api/programs {tier}), what is never done (the never lists), Windows' limits (/api/shell {limits}) and the
-//   record (/api/shell/log, /api/programs/log). Everything about an action is decided by the app (mibo/shell, mibo/desk,
-//   mibo/safety/acting.py), not the model; raising what it may do is taken only from the app window's own page.
+// - Permissions: the one acting mode (/api/shell {mode}: off, read only, automatic review, safety/acting.py), the one table
+//   of permission rules for folders, programs, sites and connectors with the person's own sentences (/api/rules,
+//   panels/rules.py; /api/shell/pick; a program's tier at /api/programs {tier}) and what is never done (the never lists),
+//   the record (/api/shell/log, /api/programs/log), and under Advanced what most people leave alone: the protection level
+//   (/api/guardset), Windows' limits on commands (/api/shell {limits}) and pictures of windows (/api/programs {pictures},
+//   Windows). Everything about an action is decided by the app (mibo/shell, mibo/desk, mibo/safety/acting.py), not the
+//   model; raising what it may do is taken only from the app window's own page.
 // - Privacy: whether the character notices what is in front (/api/remarks/settings), whether it says fewer lines of
-//   its own, and the programs it never looks at; what the app's own browser read (/api/browser {shared}, its history
-//   at /api/browser/history, cleared by a time range at /api/browser/clear), the site permissions decided there
-//   (/api/browser/permissions), per site its feed and what was learned of it (/api/browser/sites), and the web
-//   search service whose key the person brings (/api/search: panels/search.py).
+//   its own, and the programs it never looks at; and the web search service whose key the person brings (/api/search:
+//   panels/search.py).
+// The page says a choice in a few words; the rules in full are in docs/RULES.md and its translations, which Learn more opens.
 (() => {
   // As many programs as the server keeps.
   const IGNORE_MAX = 50;
@@ -25,7 +25,9 @@
   // The acting modes (acting.MODES) and Windows' limits (shell/panel.py LIMITS), weakest first.
   const MODES = ["off", "read", "auto"];
   const LIMITS = ["off", "standard", "strong"];
-  // Other programs' windows are worked, and commands run, on Windows only (mibo/desk, shell/tool.py).
+  // The papers of the running version, at its release's tag.
+  const PAPERS = "https://github.com/wangkant/mibo/blob/v{v}/";
+  // Other programs' windows are worked on Windows only (mibo/desk is Windows UI Automation).
   const DESK = /Windows/.test(navigator.userAgent);
 
   window.paSetup.part("privacy", (kit) => {
@@ -39,47 +41,38 @@
     const ruleWords = { errors: { ...sh.errors, ...r.errors } };
     const ctx = kit.ctx;
     const act = { view: null, desk: null, asked: 0 };
-    const remarks = { on: true, fewer: false, ignore: [], saving: false, known: false };
-    const browsing = {};
-    const history = { next: null, day: "", turn: 0 };
-    const places = {};
-    const permits = {};
+    const remarks = { on: true, fewer: false, ignore: [], here: true, saving: false, known: false };
     const rules = {};
     // The service in use (null until read), the one chosen for a new key, and whether a change is under way.
     const search = { now: null, api: "brave", posting: false };
     const node = kit.section("privacy");
-    const acting = kit.card(t.actTitle);
-    acting.classList.add("setup-options");
-    acting.append(buildGuards(), buildPictures(), buildRules(), buildNever(), buildLimits(), buildRecord());
-    const privacy = kit.card(t.privacyTitle);
-    privacy.classList.add("setup-options");
-    privacy.append(...buildRemarks(), buildFewer(), ...buildBrowsing(), buildPermits(), buildSites(), buildSearch());
-    node.append(buildMode(), acting, privacy);
+    node.append(buildMode(), kit.group("", buildRules(), buildRecord(), buildAdvanced()),
+      kit.group(t.privacyTitle, ...buildRemarks(), buildSearch()));
 
     // ============================================================ what it may do on this computer ==
 
     // ---- How much it does by itself: the one acting mode, for every place it acts in (safety/acting.py), as Claude Code's
-    // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes), each with its own sentence, and
-    // under them what no mode changes. Raising it from off says what that means first.
+    // one permission mode is chosen in one place (code.claude.com/docs/en/permission-modes), each with its own line, and
+    // under them what no mode changes, with the way to the rules in full. Raising it from off says what that means first.
     function buildMode() {
-      const box = kit.item("mode", kit.stage());
+      const box = kit.item("mode", kit.card(t.modeName));
       const options = MODES.map((value) => [value, t.modes[value]]);
-      const mode = kit.among(el("div", "setup-modes"), t.modeName, options, setMode, {
-        cls: "setup-mode",
+      const mode = kit.among(el("div", "setup-options"), t.modeName, options, setMode, {
+        cls: "setup-option setup-choice",
         draw(one, text, value) {
           const words = el("span", "setup-option-words");
           words.append(el("span", "setup-option-name", text), el("span", "setup-option-text", t.modeTexts[value]));
-          one.append(el("span", "setup-mode-ring"), words);
+          one.append(words, kit.icon("check", "setup-icon setup-choice-tick"));
         },
       });
       kit.hold(mode.group, true);
       const elevated = el("p", "setup-error", sh.elevated);
       elevated.hidden = true;
       const error = kit.errorLine();
-      const always = el("p", "setup-always");
-      always.append(kit.icon("lock"), el("span", "", t.modeAlways));
-      box.append(el("h2", "setup-card-title", t.modeName), el("p", "setup-option-text", t.modeScope),
-        ...(DESK ? [] : [el("p", "setup-option-text", t.onlyWindows)]), mode.group, elevated, error, always);
+      const always = el("p", "setup-under");
+      const more = kit.link(t.learnMore, PAPERS.replace("{v}", kit.state.version) + t.learnAt);
+      always.append(t.modeAlways, paI18n.t("setup_device.join"), more);
+      box.append(mode.group, elevated, error, always, ...(DESK ? [] : [el("p", "setup-under", t.onlyWindows)]));
       Object.assign(act, { mode, elevated, modeError: error });
       return box;
     }
@@ -96,11 +89,22 @@
       await shellChange({ mode: value }, act.modeError);
     }
 
-    // ---- Which guardrails hold (mibo/guards): the line names the set the models in use give and why; the select
-    // lets the person keep the full set for every model. Back to "by model" is taken from the app's own page only
-    // (/api/guardset).
+    // ---- What most people leave alone, folded.
+    function buildAdvanced() {
+      const fold = kit.fold(paI18n.t("setup_model.advanced"));
+      fold.node.dataset.fold = "advanced";
+      const rows = el("div", "setup-options");
+      rows.append(buildGuards(), buildLimits(), buildPictures());
+      fold.body.append(rows);
+      return fold.node;
+    }
+
+    // ---- Which guardrails hold (mibo/guards): the line names the set the models in use give; the select lets the person
+    // keep the full set for every model. Back to "by model" is taken from the app's own page only (/api/guardset).
     function buildGuards() {
-      const select = kit.select(g.name, [["model", g.by_model], ["full", g.full_always]], (choice) => loadGuards({ choice }));
+      const options = [["model", g.by_model, g.by_model_text], ["full", g.full_always, g.full_chosen]];
+      // What is never done differs between the sets, so the lists are read again.
+      const select = kit.select(g.name, options, (choice) => loadGuards({ choice }).then(loadAct));
       select.disabled = true;
       const { row, about } = kit.optionRow(g.name, "", select);
       kit.item("guards", row);
@@ -131,9 +135,10 @@
       about.hidden = false;
     }
 
-    // ---- Pictures of a window only a picture can work (other programs' windows, on Windows), shown while it may act.
+    // ---- Pictures of a window only a picture can work (other programs' windows, on Windows), shown while it may act; what
+    // is sent, and where, is said in full when it is turned on.
     function buildPictures() {
-      const pic = kit.switchRow("pictures", pr.pictures, "", (box) => setPictures(box.checked));
+      const pic = kit.switchRow("pictures", pr.pictures, pr.picturesText, (box) => setPictures(box.checked));
       pic.row.hidden = true;
       pic.box.disabled = true;
       act.pictures = pic;
@@ -165,12 +170,12 @@
       const said = el("div", "setup-allow-rules");
       kit.item("standing", said);
       const saidList = el("div");
-      said.append(el("p", "setup-option-name", r.saidTitle), el("p", "setup-help", t.standingText), saidList);
+      said.append(el("p", "setup-option-name", r.saidTitle), saidList);
       const kind = kit.select(r.addKind, ADDED.map((value) => [value, r.kinds[value]]));
       const input = kit.input();
       const decision = kit.select(r.addDecision, []);
       const error = kit.errorLine();
-      const add = kit.button("setup-button-secondary setup-button-sm", r.add, addRule);
+      const add = kit.button("setup-button-sm", r.add, addRule);
       input.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !paKit.composing(event)) addRule();
       });
@@ -180,8 +185,8 @@
       const acts = el("div", "setup-acts");
       acts.append(add);
       // In the app window: the system's own folder dialog (pywebview), and the folder picked is allowed.
-      if (ctx.told) acts.append(kit.button("setup-button-secondary setup-button-sm", sh.pick, pickFolder));
-      fold.body.append(el("p", "setup-help", r.text), el("p", "setup-help", sh.foldersText), list, addRow, acts, error, said);
+      if (ctx.told) acts.append(kit.button("setup-button-sm", sh.pick, pickFolder));
+      fold.body.append(el("p", "setup-help", r.text), list, addRow, acts, error, said, buildNever());
       Object.assign(rules, { fold, list, saidList, kind, input, decision, add, error, rows: [], kept: new Map(), said: new Map() });
       fillAdd();
       return fold.node;
@@ -213,7 +218,7 @@
     function named(row) {
       const kind = r.kinds[row.kind];
       if (row.kind === "folder") return [baseName(row.key), [kind, row.key, row.own ? r.own : ""]];
-      if (row.kind === "site") return [row.key, [kind]];
+      if (row.kind === "site") return [row.key === "*" ? r.everySite : row.key, [kind]];
       if (row.kind === "connector") {
         return [row.tool ? paI18n.t("setup_rules.tool", { server: row.key, tool: row.tool })
           : paI18n.t("setup_rules.writeTools", { server: row.key }), [kind]];
@@ -306,14 +311,11 @@
     function drawRules() {
       const said = rules.rows.filter((row) => row.kind === "said");
       const rows = rules.rows.filter((row) => row.kind !== "said");
-      // The person's own folders shown as default rows are no rules of theirs.
-      const count = rules.rows.filter((row) => row.id !== null).length;
-      rules.fold.value(counted(count));
+      const count = rules.rows.length;
+      rules.fold.value(count && paI18n.t("setup_rules.count", { count }));
       drawList(rules.list, rules.kept, rows, ruleRow, r.none);
-      drawList(rules.saidList, rules.said, said, saidRow, t.standingNone);
+      drawList(rules.saidList, rules.said, said, saidRow, t.standingText);
     }
-
-    const counted = (count) => (count ? count.toLocaleString(paI18n.locale) : "");
 
     function fillAdd() {
       const kind = rules.kind.value;
@@ -382,16 +384,16 @@
       return { node, off, say };
     }
 
-    // ---- Never: the commands never run and the programs never operated, whatever a rule says.
+    // ---- Never: the commands never run and the programs never operated, whatever a rule says; under the rules.
     function buildNever() {
-      const fold = kit.fold(t.neverFold);
+      const fold = kit.fold(t.neverFold, true);
       kit.item("never", fold.node);
       const commands = el("ul", "setup-shell-never");
-      const programs = el("div");
+      const programs = el("div", "setup-part");
       programs.hidden = true;
       const named = el("ul", "setup-shell-never");
       programs.append(el("p", "setup-help", pr.neverText), named);
-      fold.body.append(el("p", "setup-help", sh.neverText), commands, programs);
+      fold.body.append(el("p", "setup-help", sh.neverText), commands, programs, el("p", "setup-help", sh.asksText));
       Object.assign(act, { commands, programs, named });
       return fold.node;
     }
@@ -406,13 +408,14 @@
 
     // ---- Windows' limits on every command at one of three levels, after Codex's sandbox levels
     // (developers.openai.com/codex): off, standard (the guards, shell/guards.py), strong (the guards and the hardening
-    // set up through the administrator prompt, shell/netguard.py). A step down, or up to strong, says what it does first.
+    // set up through the administrator prompt, shell/netguard.py). The line says what the level in use does; a step down, or
+    // up to strong, says what it does first.
     function buildLimits() {
-      const select = kit.select(sh.limitsTitle, LIMITS.map((value) => [value, t.limits[value]]), setLimits);
+      const select = kit.select(sh.limitsTitle, LIMITS.map((value) => [value, t.limits[value], t.limitsTexts[value]]), setLimits);
       const { row, about } = kit.optionRow(sh.limitsTitle, " ", select);
       kit.item("limits", row);
       row.hidden = true;
-      const failed = el("div");
+      const failed = el("p", "setup-option-text", t.limitsPart);
       const error = kit.errorLine();
       about.after(failed, error);
       Object.assign(act, { limitsRow: row, limitsAbout: about, limits: select, limitsFailed: failed, limitsError: error });
@@ -425,9 +428,8 @@
       if (!kept) return;
       act.limits.value = kept.level;
       kit.hold(act.limits, false);
-      act.limitsAbout.replaceChildren(t.limitsScope, el("br"), el("b", "", t.limits[kept.level]), " ", t.limitsTexts[kept.level]);
-      act.limitsFailed.replaceChildren(...(kept.level === "off" ? [] : kept.failed).map((path) =>
-        el("p", "setup-option-text", paI18n.t("setup_shell.placeFailed", { path }))));
+      act.limitsAbout.textContent = t.limitsTexts[kept.level];
+      act.limitsFailed.hidden = kept.level === "off" || !kept.failed.length;
       if (kept.hardening.error) {
         act.limitsError.textContent = sh.errors.hardening_failed;
         act.limitsError.hidden = false;
@@ -452,13 +454,13 @@
       kit.item("record", fold.node);
       const commands = el("div", "setup-shell-log");
       const programs = el("div", "setup-shell-log");
-      const programsPart = el("div");
+      const programsPart = el("div", "setup-part");
       programsPart.append(el("p", "setup-option-name", t.recordPrograms), programs);
       programsPart.hidden = true;
-      const clear = kit.button("setup-button-secondary setup-button-sm", pr.logClear, clearRecord);
+      const clear = kit.button("setup-button-sm", pr.logClear, clearRecord);
       clear.hidden = true;
       const error = kit.errorLine();
-      fold.body.append(el("p", "setup-option-name", DESK ? t.recordCommands : t.recordFiles), commands, programsPart, clear, error);
+      fold.body.append(el("p", "setup-option-name", t.recordCommands), commands, programsPart, clear, error);
       fold.node.addEventListener("toggle", () => fold.node.open && loadRecord());
       Object.assign(act, { record: fold, commandLog: commands, programLog: programs, programsPart, recordClear: clear, recordError: error });
       return fold.node;
@@ -471,13 +473,13 @@
     function commandEntry(row) {
       const item = el("div", "setup-shell-entry");
       const said = (row.said && paI18n.pick(row.said)) || row.granted || row.command || "";
-      const outcome = (sh.outcomes[row.outcome] || row.outcome || "") + (row.outcome === "ran" ? paI18n.t("setup_shell.code", { count: row.code }) : "")
+      const outcome = (sh.outcomes[row.outcome] || row.outcome || "") + (row.outcome === "ran" && Number(row.code) ? paI18n.t("setup_shell.code", { count: row.code }) : "")
         + (sh.hows[row.how] ? ` · ${sh.hows[row.how]}` : "");
       item.append(el("p", "setup-option-name", said), el("p", "setup-help", `${when(row.at)} · ${outcome}`));
       if (row.command) {
         const more = kit.fold(sh.command, true);
-        more.body.append(el("pre", "setup-shell-pre", row.command));
-        if (row.out) more.body.append(el("p", "setup-help", sh.result), el("pre", "setup-shell-pre", row.out));
+        more.body.append(paKit.scrolls(el("pre", "setup-shell-pre", row.command)));
+        if (row.out) more.body.append(el("p", "setup-help", sh.result), paKit.scrolls(el("pre", "setup-shell-pre", row.out)));
         item.append(more.node);
       }
       return item;
@@ -485,11 +487,9 @@
 
     function programSaid(row) {
       if (row.do === "switch") return pr.switchLine[row.line] || row.line || "";
-      const does = pr.does[row.do] || row.do || "";
-      const target = row.target ? ` ${row.target}` : "";
-      const kind = row.kind ? ` · ${pr.kinds[row.kind] || row.kind}` : "";
-      const status = row.status ? ` · ${pr.statuses[row.status] || row.status}` : "";
-      return `${does}${target}${kind}${status}`;
+      // No language's word order holds for a label beside what it was done to, so each stands apart.
+      return [pr.does[row.do] || row.do, row.target, row.kind && (pr.kinds[row.kind] || row.kind),
+        row.status && (pr.statuses[row.status] || row.status)].filter(Boolean).join(" · ");
     }
 
     function programEntry(row) {
@@ -498,7 +498,7 @@
       item.append(el("p", "setup-option-name", programSaid(row)), el("p", "setup-help", [row.t, where].filter(Boolean).join(" · ")));
       if (row.text) {
         const more = kit.fold(pr.typed, true);
-        more.body.append(el("pre", "setup-shell-pre", row.text));
+        more.body.append(paKit.scrolls(el("pre", "setup-shell-pre", row.text)));
         item.append(more.node);
       }
       return item;
@@ -509,7 +509,7 @@
       try {
         const [commands, programs] = await Promise.all([ctx.api("shell/log?n=40"),
           act.desk ? ctx.api("programs/log?n=60") : { rows: null }]);
-        act.commandLog.replaceChildren(...(commands.rows.length ? commands.rows.map(commandEntry) : [el("p", "setup-help", DESK ? sh.logNone : sh.logNoneFiles)]));
+        act.commandLog.replaceChildren(...(commands.rows.length ? commands.rows.map(commandEntry) : [el("p", "setup-help", sh.logNone)]));
         act.programsPart.hidden = programs.rows === null;
         if (programs.rows) {
           act.programLog.replaceChildren(...(programs.rows.length ? programs.rows.map(programEntry) : [el("p", "setup-help", pr.logNone)]));
@@ -536,8 +536,6 @@
       act.elevated.hidden = !view.elevated;
       act.pictures.row.hidden = !desk || view.mode === "off";
       if (desk) {
-        act.pictures.about.textContent = paI18n.pick(desk.pictures.sentence);
-        act.pictures.about.hidden = false;
         act.pictures.box.checked = desk.pictures.on;
         act.pictures.box.disabled = false;
       }
@@ -592,14 +590,14 @@
 
     // ============================================================ privacy ==
 
-    // ---- Remarks on what is in front, and the programs it never looks at.
+    // ---- Remarks on what is in front, and the programs it never looks at: the desktop pet's, so shown where there is one.
     function buildRemarks() {
-      const { row, box: on, about } = kit.switchRow("remarks", t.remarksTitle, t.remarksText,
+      const { row, words, box: on } = kit.switchRow("remarks", t.remarksTitle, "",
         (node) => saveRemarks({ on: node.checked }));
       const error = kit.errorLine();
-      about.after(error);
+      words.append(error);
       // Shown only while the switch is on.
-      const fold = kit.fold(t.ignoreFold_zero);
+      const fold = kit.fold(t.ignoreFold);
       const list = el("div", "setup-words");
       const help = el("p", "setup-help", t.ignoreHelp);
       help.id = "setup-ignore-help";
@@ -622,14 +620,14 @@
           add.focus();
         });
       });
-      fold.body.append(help, list);
-      Object.assign(remarks, { box: on, error, fold, list, add });
-      return [row, fold.node];
+      fold.body.append(el("p", "setup-help", t.remarksText), help, list);
+      Object.assign(remarks, { row, box: on, error, fold, list, add });
+      return [row, buildFewer(), fold.node];
     }
 
     // ---- Fewer lines of its own: also what asking for fewer messages in the chat turns on, taken back here.
     function buildFewer() {
-      const { row, box: on } = kit.switchRow("fewer", t.fewerTitle, t.fewerText, (node) => saveRemarks({ fewer: node.checked }));
+      const { row, box: on } = kit.switchRow("fewer", t.fewerTitle, "", (node) => saveRemarks({ fewer: node.checked }));
       Object.assign(remarks, { fewerRow: row, fewerBox: on });
       return row;
     }
@@ -641,10 +639,11 @@
         one.disabled = !known;
         kit.hold(one, saving);
       }
-      remarks.fewerRow.hidden = !remarks.on;
+      remarks.row.hidden = !remarks.here;
+      remarks.fewerRow.hidden = !(remarks.here && remarks.on);
       remarks.fewerBox.checked = remarks.fewer;
-      fold.node.hidden = !remarks.on;
-      fold.value(counted(ignore.length));
+      fold.node.hidden = !(remarks.here && remarks.on);
+      fold.value(ignore.length && paI18n.t("setup_privacy.ignoreCount", { count: ignore.length }));
       list.replaceChildren(
         ...ignore.map((name) => {
           const chip = el("span", "setup-word");
@@ -671,7 +670,7 @@
       try {
         const value = await ctx.api("remarks/settings");
         if (remarks.saving) return;
-        Object.assign(remarks, { on: value.on, fewer: value.fewer, ignore: value.ignore, known: true });
+        Object.assign(remarks, { on: value.on, fewer: value.fewer, ignore: value.ignore, here: value.available, known: true });
         remarks.error.hidden = true;
       } catch (error) {
         kit.failed(remarks.error, error, t);
@@ -700,279 +699,11 @@
       }
     }
 
-    // ---- The app's own browser: whether the character may use what was read there, the history, and clearing it
-    // by a time range (sign-ins and saved passwords are in Settings › Connections).
-    function buildBrowsing() {
-      const { row, box: on, about } = kit.switchRow("browsing", t.browsingTitle, t.browsingText,
-        (node) => saveBrowsing(node.checked));
-      const error = kit.errorLine();
-      about.after(error);
-      on.disabled = true;
-      const range = kit.select(t.clearRange, ["hour", "day", "all"].map((key) => [key, t.ranges[key]]));
-      const clear = kit.button("setup-button-secondary setup-button-sm setup-history-clear", t.clear, clearBrowsing);
-      const tools = el("div", "setup-history-tools");
-      tools.append(range, clear);
-      const wipe = kit.optionRow(t.historyTitle, t.historyText, tools);
-      kit.item("history", wipe.row);
-      const done = el("p", "setup-option-now", t.cleared);
-      done.hidden = true;
-      wipe.about.after(done);
-      const past = buildHistory();
-      row.hidden = wipe.row.hidden = past.hidden = true;
-      Object.assign(browsing, { row, box: on, error, range, clear, wipeRow: wipe.row, past, done });
-      return [row, wipe.row, past];
-    }
-
-    // The history, folded: searched, a page opened again (a link opens in the app's browser), an
-    // entry deleted; read a page at a time from /api/browser/history once unfolded.
-    function buildHistory() {
-      const fold = kit.fold(t.historyFold);
-      fold.node.classList.add("setup-history");
-      const search = kit.input("setup-history-search");
-      search.type = "search";
-      search.maxLength = 200;
-      search.placeholder = t.historySearch;
-      search.setAttribute("aria-label", t.historySearch);
-      search.addEventListener("input", paKit.debounce(() => loadHistory(true), 250));
-      const list = el("div");
-      const more = kit.button("setup-button-secondary setup-button-sm", t.historyMore, () => loadHistory(false));
-      more.hidden = true;
-      const error = kit.errorLine();
-      const box = el("label", "mp-search");
-      box.append(kit.icon("search", "setup-icon setup-icon-sm"), search);
-      fold.body.append(box, list, more, error);
-      fold.node.addEventListener("toggle", () => fold.node.open && loadHistory(true));
-      Object.assign(history, { fold: fold.node, search, list, more, error });
-      return fold.node;
-    }
-
-    async function loadHistory(first) {
-      // Each fresh load counts up, so a page asked for before the search changed is dropped when it comes.
-      const mine = first ? ++history.turn : history.turn;
-      const query = new URLSearchParams({ q: history.search.value.trim() });
-      if (!first) query.set("before", history.next);
-      kit.busy(history.more, true);
-      try {
-        const value = await ctx.api(`browser/history?${query}`);
-        if (mine !== history.turn) return;
-        if (first) {
-          history.list.replaceChildren();
-          history.day = "";
-          if (!value.pages.length) {
-            history.list.append(el("p", "setup-help", query.get("q") ? t.historyNoMatch : t.historyNone));
-          }
-        }
-        for (const page of value.pages) history.list.append(...entry(page));
-        history.next = value.next;
-        history.more.hidden = value.next === null;
-        history.error.hidden = true;
-      } catch (error) {
-        kit.failed(history.error, error, t);
-      } finally {
-        kit.busy(history.more, false);
-      }
-    }
-
-    // One entry: its time, its title and site as a link, and its delete; a line for its day before the first of it.
-    function entry(page) {
-      const nodes = [];
-      if (page.day !== history.day) {
-        history.day = page.day;
-        const near = { today: paI18n.t("chat.today"), yesterday: paI18n.t("chat.yesterday") };
-        nodes.push(el("p", "setup-history-day", paKit.dayLabel(page.at * 1000, near)));
-      }
-      const row = el("div", "setup-history-row");
-      const time = new Date(page.at * 1000).toLocaleTimeString(paI18n.locale, { hour: "2-digit", minute: "2-digit" });
-      const link = el("a", "setup-history-link");
-      link.href = page.url;
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      link.title = page.url;
-      link.append(el("span", "setup-history-title", page.title || page.host), el("span", "setup-history-host", page.host));
-      const off = kit.iconButton("setup-word-off setup-history-off", "cross",
-        paI18n.t("setup_privacy.historyRemove", { title: page.title || page.host }), () => removeEntry(page, row, off));
-      row.append(el("span", "setup-history-time", time), link, off);
-      nodes.push(row);
-      return nodes;
-    }
-
-    async function removeEntry(page, row, off) {
-      kit.hold(off, true);
-      try {
-        await ctx.api("browser/history", { url: page.url, day: page.day });
-      } catch (error) {
-        kit.hold(off, false);
-        return kit.failed(history.error, error, t);
-      }
-      // A day left with no entry loses its line.
-      const before = row.previousElementSibling;
-      const after = row.nextElementSibling;
-      const crosses = [...history.list.querySelectorAll(".setup-history-off")];
-      const at = crosses.indexOf(off);
-      const next = crosses[at + 1] || crosses[at - 1] || history.search;
-      if (document.activeElement === off) next.focus();
-      row.remove();
-      if (before?.classList.contains("setup-history-day") && (!after || after.classList.contains("setup-history-day"))) {
-        before.remove();
-      }
-      if (!history.list.querySelector(".setup-history-row")) loadHistory(true);
-    }
-
-    async function loadBrowsing() {
-      try {
-        const value = await ctx.api("browser");
-        browsing.row.hidden = browsing.wipeRow.hidden = browsing.past.hidden = permits.fold.node.hidden = !value.builtin;
-        browsing.box.checked = value.shared;
-        browsing.box.disabled = false;
-        browsing.error.hidden = true;
-      } catch (error) {
-        kit.failed(browsing.error, error, t);
-      }
-    }
-
-    async function saveBrowsing(on) {
-      kit.hold(browsing.box, true);
-      browsing.error.hidden = true;
-      try {
-        browsing.box.checked = (await ctx.api("browser", { shared: on })).shared;
-      } catch (error) {
-        browsing.box.checked = !on;
-        kit.failed(browsing.error, error, t);
-      } finally {
-        kit.hold(browsing.box, false);
-      }
-    }
-
-    async function clearBrowsing() {
-      const range = browsing.range.value;
-      const sure = await ctx.confirm({ title: t.clearAsk[range], text: t.clearAskText, ok: t.clear, danger: true });
-      if (!sure) return;
-      kit.busy(browsing.clear, true);
-      browsing.done.hidden = true;
-      try {
-        await ctx.api("browser/clear", { range });
-        browsing.done.hidden = false;
-        if (history.fold.open) loadHistory(true);
-      } catch (error) {
-        kit.failed(browsing.error, error, t);
-      } finally {
-        kit.busy(browsing.clear, false);
-      }
-    }
-
-    // ---- The site permissions decided in the app's browser, folded: each site's kinds, allowed always or refused,
-    // each taken back with its cross (the site is asked again next time). Read once unfolded.
-    function buildPermits() {
-      const fold = kit.fold(t.permitsFold);
-      kit.item("permits", fold.node).classList.add("setup-permits");
-      const list = el("div");
-      const error = kit.errorLine();
-      fold.body.append(list, error);
-      fold.node.hidden = true;
-      fold.node.addEventListener("toggle", () => fold.node.open && changePermits());
-      Object.assign(permits, { fold, list, error });
-      return fold.node;
-    }
-
-    function renderPermits(sites) {
-      const kinds = paI18n.words("browse").prompt.kinds;
-      if (!sites.length) return permits.list.replaceChildren(el("p", "setup-help", t.permitsNone));
-      permits.list.replaceChildren(...sites.map((site) => {
-        const item = el("div", "setup-site");
-        const chips = el("div", "setup-words");
-        item.append(el("p", "setup-option-name", site.host), chips);
-        for (const { kind, state } of site.kinds) {
-          // As a list's first word: capitalized where the language has capitals.
-          const what = kinds[kind].charAt(0).toLocaleUpperCase(paI18n.locale) + kinds[kind].slice(1);
-          const chip = el("span", "setup-word setup-permit");
-          chip.append(el("span", "", `${what} · ${t.permitStates[state]}`),
-            kit.iconButton("setup-word-off setup-permit-off", "cross", paI18n.t("setup_privacy.allowedOff", { what }),
-              () => changePermits({ origin: site.origin, kind })));
-          chips.append(chip);
-        }
-        return item;
-      }));
-    }
-
-    // The list as it stands, after taking one back when `change` names it.
-    async function changePermits(change) {
-      permits.error.hidden = true;
-      try {
-        renderPermits((await ctx.api("browser/permissions", change)).sites);
-      } catch (error) {
-        kit.failed(permits.error, error, t);
-      }
-    }
-
-    // ---- Per site: what the character may do there without asking, the feed read in the background, the ways kept.
-    function buildSites() {
-      const fold = kit.fold(t.sitesFold_zero);
-      kit.item("sites", fold.node);
-      const list = el("div");
-      const error = kit.errorLine();
-      fold.body.append(list, error);
-      fold.node.hidden = true;
-      Object.assign(places, { fold, list, error });
-      return fold.node;
-    }
-
-    function renderSites(rows) {
-      places.fold.value(counted(rows.length));
-      if (!rows.length) return places.list.replaceChildren(el("p", "setup-help", t.sitesNone));
-      places.list.replaceChildren(...rows.map((row) => {
-        const item = el("div", "setup-site");
-        // Acting there without asking is a row of the permission rules above; forgetting the site takes it too.
-        item.append(el("p", "setup-option-name", row.site));
-        const id = `feed-${row.site.replace(/[^a-z0-9]/gi, "-")}`;
-        const feed = kit.switchRow(id, t.feedTitle, row.feed.stopped ? `${t.feedWarn} ${t.feedStopped}` : t.feedWarn,
-          async (node) => {
-            if (node.checked) {
-              node.checked = false;
-              const sure = await ctx.confirm({ title: t.feedAsk, text: t.feedWarn, ok: t.feedYes });
-              if (!sure) return;
-            }
-            changeSites("browser/sites", { site: row.site, feed: !row.feed.on });
-          });
-        feed.box.checked = row.feed.on;
-        item.append(feed.row);
-        const tools = el("div");
-        if (row.learned || row.allowed.length || row.feed.on) {
-          tools.append(kit.button("setup-button-secondary setup-button-sm", t.forget, async () => {
-            const sure = await ctx.confirm({ title: paI18n.t("setup_privacy.forgetAsk", { site: row.site }), text: t.forgetText, ok: t.forget, danger: true });
-            if (sure) changeSites("browser/sites", { site: row.site, forget: "all" });
-          }));
-        }
-        if (tools.childElementCount) item.append(tools);
-        return item;
-      }));
-    }
-
-    async function loadSites() {
-      try {
-        const value = await ctx.api("browser/sites");
-        places.fold.node.hidden = browsing.row.hidden;
-        places.error.hidden = true;
-        renderSites(value.sites);
-      } catch (error) {
-        kit.failed(places.error, error, t);
-      }
-    }
-
-    async function changeSites(path, change) {
-      places.error.hidden = true;
-      try {
-        await ctx.api(path, change);
-      } catch (error) {
-        kit.failed(places.error, error, t);
-      }
-      loadSites();
-    }
-
     // ---- Web search: the keyless engines, or a search API whose key the person brings; the key is never shown.
     function buildSearch() {
       const fold = kit.fold(t.searchTitle);
       kit.item("search-key", fold.node);
-      const remove = kit.button("setup-button-secondary setup-button-sm", t.searchRemove, () => changeSearch({ search: "" }));
+      const remove = kit.button("setup-button-sm", t.searchRemove, () => changeSearch({ search: "" }));
       const using = kit.optionRow(t.searchUsing, "", remove);
       const apis = kit.choices(t.searchApi, Object.keys(SEARCH_APIS).map((id) => [id, SEARCH_APIS[id].name]), (id) => {
         search.api = id;
@@ -984,7 +715,7 @@
       key.type = "password";
       const keyField = kit.field(t.searchKey, key);
       const error = kit.errorLine();
-      const save = kit.button("setup-button-primary", t.searchSave, () => {
+      const save = kit.button("", t.searchSave, () => {
         if (!key.value.trim()) {
           keyField.error(paI18n.t("setup_model.errors.key_required"));
           return key.focus();
@@ -1014,10 +745,12 @@
 
     function renderSearch() {
       const chosen = SEARCH_APIS[search.now];
-      search.using.about.hidden = search.now === null;
-      search.using.about.replaceChildren(...(chosen ? [searchMark(search.now), el("span", "", chosen.name)] : [t.searchKeyless]));
+      search.using.row.hidden = !chosen;
+      if (chosen) {
+        search.using.about.replaceChildren(searchMark(search.now), el("span", "", chosen.name));
+        search.using.about.hidden = false;
+      }
       search.fold.value(chosen ? chosen.name : search.now === null ? "" : t.searchKeyless);
-      search.remove.hidden = !chosen;
       kit.hold(search.remove, search.posting);
       search.apiRow.row.hidden = search.keyRow.hidden = Boolean(chosen);
       search.apis.set(search.api, search.posting);
@@ -1049,8 +782,6 @@
       loadRules();
       if (act.record.node.open) loadRecord();
       loadRemarks();
-      loadBrowsing().then(loadSites);
-      if (permits.fold.node.open) changePermits();
       changeSearch();
     }
 

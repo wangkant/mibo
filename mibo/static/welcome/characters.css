@@ -1,336 +1,94 @@
-/* The character picker (characters.js): the whole cast standing on the page's bright surface, each with its name and a
-   line under it, and the small form of one's own under them. Drawn with tokens.css's tokens, so it is light or dark with
-   the app. */
-.pac {
-  isolation: isolate;
-}
-.pac-cast {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  /* The strip the figures stand in. */
-  margin-top: 212px;
-  padding: 7px;
-  border: 1px solid transparent;
-  border-radius: var(--pa-r-sheet);
-  background: var(--pa-surface);
-  box-shadow: var(--pa-shadow-composer);
-}
-.pac-wrap {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
-/* The figure and the words are one button; the figure stands behind the surface's edge. */
-.pac-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 0;
-  padding: 14px 10px 16px;
-  border: 1px solid transparent;
-  border-radius: var(--pa-r-lg);
-  background: none;
-  text-align: center;
-  transition: background var(--pa-t-fast);
-}
-.pac-card:hover {
-  background: var(--pa-hover);
-}
-.pac-card[aria-expanded="true"] {
-  background: var(--pa-pale);
-}
-.pac-card[aria-pressed="true"],
-.pac-card[aria-pressed="true"]:hover {
-  background: color-mix(in srgb, var(--pa-char) 10%, var(--pa-surface));
-}
-.pac-stand {
-  position: absolute;
-  z-index: -1;
-  /* Past the card's own edge and the surface's, down to where the feet are. */
-  bottom: calc(100% + 2px);
-  left: 50%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  width: 96px;
-  height: 204px;
-  transform: translateX(-50%);
-}
-.pac-figure {
-  flex: none;
-  width: 96px;
-  transition: width var(--pa-t) var(--pa-ease);
-}
-.pac-chosen .pac-figure {
-  width: 164px;
-}
-.pac-card:hover .pac-figure {
-  filter: brightness(1.03);
-}
-.pac-plus {
-  box-sizing: border-box;
-  width: 56px;
-  height: 56px;
-  margin-bottom: var(--pa-s5);
-  padding: 18px;
-  border-radius: 50%;
-  background: var(--pa-pale);
-  fill: none;
-  stroke: var(--pa-muted);
-  stroke-width: 1.9;
-  stroke-linecap: round;
-}
-.pac-card:hover .pac-plus {
-  background: var(--pa-n150);
-}
-/* One's own without a figure: its picture, or the first letter of its name. */
-.pac-face {
-  flex: none;
-  width: 96px;
-  height: 96px;
-  margin-bottom: 14px;
-  border-radius: 50%;
-  object-fit: cover;
-  transition:
-    width var(--pa-t) var(--pa-ease),
-    height var(--pa-t) var(--pa-ease);
-}
-.pac-chosen .pac-face {
-  width: 128px;
-  height: 128px;
-}
-.pac-initial {
-  display: grid;
-  place-items: center;
-  background: var(--pa-char-soft);
-  color: var(--pa-char);
-  font: 600 34px / 1 var(--pa-font-display);
-}
-.pac-name {
-  max-width: 100%;
-  color: var(--pa-ink);
-  font-weight: 600;
-  line-height: 22px;
-  overflow-wrap: anywhere;
-}
-.pac-tick {
-  width: 15px;
-  height: 15px;
-  margin-left: 4px;
-  fill: none;
-  stroke: var(--pa-char);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vertical-align: -2px;
-}
-.pac-card:not([aria-pressed="true"]) .pac-tick {
-  display: none;
-}
-.pac-line {
-  display: -webkit-box;
-  max-width: 100%;
-  margin-top: 2px;
-  overflow: hidden;
-  color: var(--pa-muted);
-  font-size: var(--pa-fs-xs);
-  line-height: 18px;
-  text-wrap: balance;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-/* Beside the name of one's own (a button cannot sit inside a button). */
-.pac-edit {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+/* Characters: Settings › Character (setup/character.js), the one in use over a fold with the others, a row each; one added,
+   under the reply that added it, and one asked about (packchat.js). */
+.pack-face {
   width: 28px;
   height: 28px;
-  border-radius: var(--pa-r-sm);
+  margin-right: 0;
 }
-.pac-edit-icon {
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.8;
+.pack-line,
+.pack-row .pack-origin {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-/* One's own: the form in the same surface, under a hairline. */
-.pac-form-box {
-  grid-column: 1 / -1;
-}
-.pac-form {
-  display: grid;
-  gap: 18px;
-  margin-top: var(--pa-s2);
-  padding: var(--pa-s5) 14px 14px;
-  border-top: 1px solid var(--pa-line);
-}
-.pac-two {
-  display: grid;
-  grid-template-columns: 4fr 5fr;
-  gap: var(--pa-s5);
-}
-.pac-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.pac-label {
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-sm);
-  font-weight: var(--pa-fw-label);
-  line-height: 20px;
-}
-.pac-help {
+.pack-origin,
+.pack-model {
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   line-height: 18px;
-  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
-.pac-form .pac-input:not(textarea) {
-  height: 40px;
-}
-.pac-form .pac-about {
-  height: 104px;
-}
-.pac-picture-line,
-.pac-model-line {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.pac-picture-line {
-  min-height: 40px;
-}
-.pac-thumb {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-right: 2px;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--pa-pale);
+.pack-using {
   color: var(--pa-muted);
-  font: 600 14px / 1 var(--pa-font-display);
+  white-space: nowrap;
 }
-.pac-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.pac-row-model {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--pa-s6);
-}
-.pac-model-words {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.pac-model-line {
-  flex: none;
-}
-/* What a kept 3D model's file says of it: its title, then a line each, as text. */
-.pac-model {
+.pack-model {
   display: flex;
   flex-direction: column;
   margin-top: 6px;
-  overflow-wrap: anywhere;
 }
-.pac-model-title {
+.pack-model-title {
   color: var(--pa-ink);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
 }
-.pac-link {
-  color: var(--pa-accent);
+.out-tile.pa-face {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 -3px;
 }
-.pac-link:hover {
-  color: var(--pa-accent-hover);
-}
-.pac-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--pa-s2);
+.out-tile.pa-face img {
+  height: auto;
 }
 
-/* A narrow page: a list, the figure at the left of each. */
-@container setup (max-width: 560px) {
-  .pac-cast {
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: var(--pa-s6);
-    border-radius: 18px;
-  }
-  .pac-card {
-    display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
-    align-content: center;
-    column-gap: 14px;
-    min-height: 72px;
-    padding: 5px 40px 5px 5px;
-    text-align: start;
-  }
-  .pac-stand {
-    position: static;
-    z-index: auto;
-    grid-row: 1 / 3;
-    align-items: center;
-    width: 64px;
-    height: 62px;
-    transform: none;
-  }
-  .pac-stand > :is(.pac-figure, .pac-face) {
-    width: 52px;
-    margin: 0;
-  }
-  .pac-stand > .pac-face {
-    height: 52px;
-    font-size: 20px;
-  }
-  .pac-plus {
-    width: 40px;
-    height: 40px;
-    margin: 0;
-    padding: 10px;
-    background: none;
-  }
-  .pac-name {
-    align-self: end;
-  }
-  .pac-line {
-    align-self: start;
-    text-wrap: pretty;
-  }
-  .pac-tick {
-    position: absolute;
-    top: calc(50% - 9px);
-    right: 12px;
-    width: 18px;
-    height: 18px;
-  }
-  .pac-edit {
-    top: calc(50% - 14px);
-    right: 38px;
-  }
-  .pac-wrap:has(.pac-edit) > .pac-card {
-    padding-right: 70px;
-  }
-  .pac-form {
-    padding: var(--pa-s4) var(--pa-s2) var(--pa-s2);
-  }
-  .pac-two {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pac-row-model {
-    flex-direction: column;
-    gap: 6px;
-  }
-  .pac-model-line {
-    margin-left: -12px;
-  }
+/* A pack as it is shown before it is added: its figure, what it is, and its whole text. */
+.pack-asked {
+  display: grid;
+  gap: var(--pa-s3);
+}
+.pack-new-words {
+  min-width: 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.pack-new {
+  display: grid;
+  gap: var(--pa-s3);
+  margin-top: var(--pa-s3);
+  padding: var(--pa-s4);
+  border-radius: var(--pa-r-md);
+  background: var(--pa-pale);
+}
+.pack-new-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pa-s4);
+}
+.pack-new-figure {
+  flex: none;
+  width: 96px;
+}
+.pack-new-name:focus {
+  outline: none;
+}
+.pack-text {
+  max-height: 260px;
+  overflow: auto;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pack-wrong {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--pa-error);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.pack-acts {
+  display: flex;
+  gap: var(--pa-s2);
 }

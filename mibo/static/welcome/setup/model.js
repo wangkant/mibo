@@ -1,27 +1,22 @@
 "use strict";
-// Settings › Model. On the page's surface what is in use: the model, its service, how it stands, and the one next step
-// (change the model from the service's own list, or what mends a failure); the others are links under it. While a
-// service is chosen the chooser (setup/modelpick.js) has the surface, and what is in use is a line over it. Then the
-// measured abilities and the usage (modelbar.js), and a fold for the backup model and the models for other uses.
+// Settings › Model. What is in use, a row each: the model with its service and what it cannot do, changed from the service's
+// own list; how it stands, with the one next step, or what mends a failure; and the way to another service. While that is
+// chosen the chooser (setup/modelpick.js) has their place. Then the usage (modelbar.js), and a fold for the backup model and
+// the light one.
 (() => {
   const POLL_MS = 2500;
   // How long "working" stays beside the state after a test.
   const TESTED_MS = 6000;
-  // The backup model and the models for other uses, as /api/tuning names them.
-  const MORE = [
-    ["LLM_FALLBACK_MODEL", "fallback"],
-    ["LLM_FALLBACK_BASE_URL", "fallbackBase"],
-    ["LLM_FALLBACK_API_KEY", "fallbackKey"],
-    ["LLM_JUDGE_MODEL", "judge"],
-    ["LLM_DM_MODEL", "dm"],
-    ["CONTEXT_WINDOW", "contextWindow"],
-  ];
-  // The help under the context window, by where the window in use when it is blank comes from (context.window).
-  const WINDOW_HELP = { host: "contextWindowHost", catalogue: "contextWindowCatalog", error: "contextWindowLearned",
-                        assumed: "contextWindowAssumed" };
+  // The models beside the main one, as /api/tuning names them, each with its words (setup_model).
+  const BACKUP = "LLM_FALLBACK_MODEL";
+  const BACKUP_AT = "LLM_FALLBACK_BASE_URL";
+  const BACKUP_KEY = "LLM_FALLBACK_API_KEY";
+  const OTHERS = [[BACKUP, "fallback"], ["LLM_JUDGE_MODEL", "judge"], ["LLM_DM_MODEL", "dm"]];
   // A failed save or test, as a state of the top card.
   const STATE_OF = {
-    key_rejected: "key", model_no_balance: "no_balance", model_not_found: "not_found", model_limited: "limited",
+    key_rejected: "key", model_no_balance: "no_balance", model_not_found: "not_found", model_limited: "limited", model_region: "region",
+    model_inactive: "inactive", model_privacy: "privacy", model_window_small: "window_small",
+    model_plan_limit: "plan_limit", model_plan_off: "plan_off", model_signed_out: "signed_out",
   };
 
   window.paSetup.part("model", (kit) => {
@@ -39,14 +34,13 @@
       choosing: false,
       bar: null,
       list: null,
-      listOpen: false,
-      query: "",
       problem: "",
     };
     let pollTimer = 0;
     let testedTimer = 0;
     const parts = {};
-    const more = { loaded: false, saving: false };
+    // The backup model and the light one (GET /api/tuning): null until the fold is opened.
+    let tuning = null;
 
     const node = kit.section("model");
     // Said under the heading while there is no model at all.
@@ -54,48 +48,61 @@
     node.firstChild.append(lead);
 
     // ---- The model in use.
-    const now = el("div", "mp mp-now");
-    const top = el("div", "setup-now");
+    const now = el("div", "mp mp-now setup-options");
+    const use = kit.optionRow("", "");
     const markSlot = el("span", "mp-now-mark");
-    const words = el("div", "setup-now-words");
-    const modelName = el("p", "setup-now-name");
-    const line = el("p", "mp-now-line");
-    const serviceName = el("span");
-    const state = el("span", "mp-state");
+    const modelName = use.words.firstChild;
+    const serviceName = el("span", "mp-now-service");
+    const lacks = el("span", "mp-now-lacks");
+    use.about.append(serviceName, lacks);
+    use.about.hidden = false;
+    use.row.prepend(markSlot);
+    const pickButton = button("setup-button-sm mp-pick-button", t.changeModel);
+    const pick = listUnder(pickButton, t.changeModel, {
+      current: () => kit.state.model,
+      choose: (model) => model !== kit.state.model && switchTo(model),
+    });
+    use.row.append(pick.node);
+
+    // How it stands; for a failure what happened, and where it can be put right outside Mibo.
+    const stands = kit.optionRow("", "");
+    const state = stands.words.firstChild;
     state.setAttribute("role", "status");
-    line.append(serviceName, state);
-    words.append(modelName, line);
-    const actions = el("div", "mp-now-actions");
-    const pickWrap = el("div", "mp-pick");
-    const pickButton = button("mp-pick-button", t.changeModel, () => toggleList());
-    pickButton.append(icon("down", "setup-icon setup-icon-sm"));
-    pickButton.setAttribute("aria-haspopup", "listbox");
-    pickButton.setAttribute("aria-expanded", "false");
-    const listBox = el("div", "mp-list");
-    listBox.hidden = true;
-    pickWrap.append(pickButton, listBox);
-    const chatButton = button("", t.toChat, () => ctx.go("chat"));
-    const keyButton = button("", t.replaceKey, () => openChooser(true));
-    const testButton = button("", t.test, runTest);
-    const serviceButton = button("mp-change-service", t.changeService, () => {
+    const fix = el("div", "mp-fix");
+    fix.setAttribute("role", "alert");
+    const fixText = el("p", "setup-option-text mp-fix-words");
+    const fixLinks = el("p", "setup-option-text mp-fix-links");
+    fix.append(fixText, fixLinks);
+    stands.words.append(fix);
+    const chatButton = button("setup-button-sm", t.toChat, () => ctx.go("chat"));
+    const keyButton = button("setup-button-sm", t.replaceKey, () => openChooser(true));
+    const testButton = button("setup-button-sm", t.test, runTest);
+    // For the ChatGPT plan: signed in again, as another account, or its limit looked at in ChatGPT's own settings.
+    const againButton = button("setup-button-sm", t.planAgain, () => signIn(""));
+    const accountButton = button("setup-button-sm", t.planOther, () => signIn("new"));
+    const usageButton = paKit.anchor("", "setup-button setup-button-sm");
+    usageButton.append(el("span", "setup-button-label", t.planUsage), icon("out"));
+    const service = kit.goRow(t.changeService, () => {
       openChooser();
       picker.focus();
-    });
-    top.append(markSlot, words, actions);
+    }).row;
+    service.classList.add("mp-change-service");
+    now.append(use.row, stands.row, service);
 
-    // A failure: what happened, and where it can be put right outside Mibo.
-    const fix = el("div", "setup-note mp-fix");
-    fix.setAttribute("role", "alert");
-    const fixWords = el("div", "setup-note-words");
-    const fixText = el("p", "mp-fix-words");
-    const fixLinks = el("p", "mp-fix-links");
-    fixWords.append(fixText, fixLinks);
-    fix.append(fixWords);
-    const links = el("div", "setup-links");
-    now.append(top, fix, links);
+    // On the ChatGPT plan: whose it is, with the way out, to its usage and to another account, and whether work the person
+    // did not ask for may use it.
+    const outButton = button("setup-button-sm", t.planOut, signOut);
+    const planWho = kit.optionRow("", "", outButton);
+    const planUsage = kit.optionRow("", "");
+    const unasked = kit.switchRow("plan-unasked", t.planUnasked, t.planUnaskedText, saveUnasked);
+    const planBox = kit.group("", planWho.row, planUsage.row, kit.goRow(t.planOther, () => signIn("new")).row, unasked.row);
+    planBox.classList.add("mp-plan");
+    // Said after a sign-out, where the first way to a model is offered again.
+    const gone = el("p", "setup-help mp-plan-gone");
+    gone.setAttribute("role", "status");
 
     // ---- The chooser.
-    const chooseCard = kit.stage("mp-choose-card");
+    const chooseCard = el("div", "mp-choose-card");
     const chooseTitle = el("h2", "setup-card-title");
     const chooseHead = el("div", "setup-card-head");
     const picker = window.paModelPick.chooser({
@@ -108,38 +115,44 @@
       },
       done: connected,
     });
-    const cancel = button("setup-button-ghost setup-button-sm mp-choose-cancel", t.cancel, () => {
+    const cancel = button("setup-button-link mp-choose-cancel", t.cancel, () => {
       if (picker.working()) return;
       view.choosing = false;
       paint();
-      serviceButton.focus();
+      service.focus();
     });
     chooseHead.append(chooseTitle, cancel);
-    chooseCard.append(chooseHead, picker.node);
+    chooseCard.append(gone, chooseHead, picker.node);
 
-    node.append(kit.item("service", now), chooseCard);
-    // What the model can do, measured, and what it spent (modelbar.js).
+    node.append(kit.item("service", now), planBox, chooseCard);
+    // What the model spent (modelbar.js).
     const info = window.paModelBar.settings(kit, node);
-    const last = kit.card();
-    last.classList.add("setup-options");
-    last.append(kit.item("more", buildMore()));
-    node.append(last);
+    node.append(kit.group("", kit.item("more", buildMore())));
 
-    function openChooser(focusKey = false) {
+    function openChooser(another = false) {
       view.choosing = true;
       paint();
-      picker.open(kit.state.configured ? kit.state.provider : "", focusKey);
+      picker.show(another ? kit.state.provider : "", another);
+    }
+
+    function signIn(account) {
+      openChooser();
+      picker.signIn(account);
     }
 
     async function connected(fresh) {
       kit.state = fresh;
+      gone.textContent = "";
       view.done = true;
       view.choosing = false;
       view.tested = { state: "ok", at: Date.now() };
       view.list = null;
-      more.loaded = false;
+      // Another provider clears the models named for the one left.
+      tuning = null;
+      if (parts.more.open) loadMore();
       ctx.changed();
       paint();
+      loadPlan();
       await loadBar();
       info.show();
       now.scrollIntoView({ behavior: paKit.motion(), block: "nearest" });
@@ -153,7 +166,8 @@
       if (view.tested) return view.tested.state;
       const rec = view.bar?.abilities;
       for (const kind of [kit.state.modelProblem, rec?.answered ? "" : rec?.error])
-        if (["key", "no_balance", "not_found", "limited"].includes(kind)) return kind;
+        if (kind in t.fixes && kind !== "unreachable") return kind;
+      if (view.plan?.inUse && !view.plan.email) return "signed_out";
       if (kit.state.modelUnreachable) return "unreachable";
       return "ok";
     }
@@ -163,21 +177,21 @@
       const on = Boolean(s.configured);
       if (!on) view.choosing = true;
       lead.hidden = on;
-      now.hidden = !on;
-      // While another service is chosen, what is in use is a line over the surface.
-      now.classList.toggle("setup-stage", !view.choosing);
-      now.classList.toggle("mp-now-small", view.choosing);
+      now.hidden = !on || view.choosing;
       chooseCard.hidden = !view.choosing;
       chooseTitle.textContent = on ? t.changeTitle : t.chooseTitle;
       cancel.hidden = !on;
       parts.more.hidden = !on;
+      paintPlan();
       if (!on) return;
       markSlot.replaceChildren(n.mark(s.provider));
-      modelName.textContent = view.switching ? view.switching : s.model;
-      modelName.title = s.model;
+      modelName.textContent = view.switching || view.bar?.name || s.model;
+      modelName.title = view.switching || s.model;
       serviceName.textContent = n.name(s.provider);
+      const missing = window.paModelBar.lacks(view.bar?.abilities);
+      if (lacks.textContent !== missing) lacks.textContent = missing;
       const at = stateNow();
-      state.className = `mp-state mp-state-${at}`;
+      state.className = `setup-option-name mp-state mp-state-${at}`;
       // Said anew only when the state is another: a passed test says so once, and its resting word is not read out.
       const fresh = view.tested && view.tested.state === "ok" && Date.now() - view.tested.at < TESTED_MS && !view.done;
       const word = view.switching ? t.switching : fresh ? t.tested : t.states[at];
@@ -187,40 +201,77 @@
       paintFix(at);
     }
 
-    // The one next step at the right, by how the model stands; the other steps are links under it. A button is moved, not
-    // made anew, so the one that was pressed keeps the focus.
-    const FAILING = { key: keyButton, not_found: pickButton, no_balance: testButton, limited: testButton, unreachable: testButton };
-    function paintSteps(at) {
-      const held = [pickButton, chatButton, keyButton, testButton, serviceButton].find((one) => one === document.activeElement);
-      const failing = at === "testing" ? view.failed : FAILING[at];
-      const main = failing || (view.done ? chatButton : pickButton);
-      const shown = view.choosing ? [] : view.done && !failing ? [pickButton, chatButton] : [main];
-      const under = [pickButton, serviceButton, testButton].filter((one) => !shown.includes(one));
-      for (const one of [pickButton, chatButton, keyButton, testButton, serviceButton]) {
-        one.classList.toggle("setup-button-primary", one === main);
-        one.classList.toggle("setup-button-secondary", shown.includes(one) && one !== main);
-        one.classList.toggle("setup-button-link", under.includes(one));
+    function paintPlan() {
+      const plan = view.plan;
+      planBox.hidden = view.choosing || kit.state.provider !== "chatgpt" || !plan;
+      if (planBox.hidden) return;
+      planWho.row.hidden = !plan.email;
+      planWho.words.firstChild.textContent = plan.email ? fill(t.planAccount, { email: plan.email }) : "";
+      planUsage.words.firstChild.replaceChildren(link(t.planUsage, plan.usagePage, true));
+      unasked.box.checked = plan.unasked;
+    }
+    async function loadPlan() {
+      view.plan = await ctx.api("signin/plan").catch(() => view.plan);
+      if (kit.state.configured) paint();
+    }
+    async function saveUnasked(box) {
+      try {
+        view.plan = await ctx.api("signin/plan/unasked", { allowed: box.checked });
+      } catch {
+        // The switch goes back to what is kept.
       }
-      const place = (box, ones) => {
-        const nodes = ones.map((one) => (one === pickButton ? pickWrap : one));
-        if (nodes.length !== box.children.length || nodes.some((one, i) => box.children[i] !== one)) box.replaceChildren(...nodes);
-      };
-      place(actions, shown);
-      place(links, view.choosing ? [] : under);
-      actions.hidden = links.hidden = view.choosing;
-      if (held?.isConnected && document.activeElement !== held) held.focus();
+      paintPlan();
+    }
+    async function signOut() {
+      busy(outButton, true);
+      try {
+        const told = await ctx.api("signin/plan/out", {});
+        view.plan = told;
+        kit.state = await ctx.api("state");
+        view.bar = view.list = view.tested = null;
+        gone.textContent = told.ended ? t.planGone : t.planGoneHere;
+        picker.planChanged();
+        // What was left stands open, should it have been a slip.
+        picker.show("chatgpt");
+        ctx.changed();
+      } catch (failure) {
+        view.problem = say(errorCode(failure));
+      }
+      busy(outButton, false);
+      paint();
+      info.show();
+      picker.focus();
+    }
+
+    // The one next step at the end of how the model stands. A button is moved, not made anew, so the one that was pressed
+    // keeps the focus.
+    const FAILING = { key: keyButton, not_found: pickButton, plan_limit: usageButton, plan_off: accountButton, signed_out: againButton };
+    function paintSteps(at) {
+      usageButton.href = n.at(kit.state.provider, kit.state.baseUrl).console;
+      const failing = at === "ok" ? null : at === "testing" ? view.failed : FAILING[at] || testButton;
+      const main = failing || (view.done ? chatButton : null);
+      const shown = main && main !== pickButton && at !== "testing" ? main : testButton;
+      const held = stands.row.contains(document.activeElement);
+      for (const one of [pickButton, chatButton, keyButton, testButton, againButton, accountButton, usageButton])
+        one.classList.toggle("setup-button-primary", one === main);
+      if (stands.row.lastChild !== shown) {
+        if (stands.row.lastChild !== stands.words) stands.row.lastChild.remove();
+        stands.row.append(shown);
+        if (held) shown.focus();
+      }
       busy(testButton, view.testing, view.testing ? t.testing : t.test);
       kit.hold(pickButton, Boolean(view.switching) || view.testing);
       view.failed = failing;
     }
 
     function paintFix(at) {
-      fix.hidden = view.choosing || (["ok", "testing"].includes(at) && !view.problem);
+      const retiring = at === "ok" && view.bar?.retiring;
+      fix.hidden = ["ok", "testing"].includes(at) && !view.problem && !retiring;
       if (fix.hidden) return;
-      const said = view.problem || t.fixes[at];
+      const said = view.problem || (retiring ? t.retiringText : t.fixes[at]);
       if (fixText.textContent !== said) fixText.textContent = said;
-      const spec = n.spec(kit.state.provider);
-      const out = [at === "key" && spec?.keyUrl && link(t.getKey, spec.keyUrl, true),
+      const { keyUrl } = n.at(kit.state.provider, kit.state.baseUrl);
+      const out = [at === "key" && keyUrl && link(t.getKey, keyUrl, true),
         at === "no_balance" && view.bar?.console && link(t.topUp, view.bar.console, true)].filter(Boolean);
       fixLinks.replaceChildren(...out);
       fixLinks.hidden = !out.length;
@@ -234,6 +285,7 @@
         return;
       }
       paint();
+      window.paModelBar.askPlan(ctx, view.bar, loadPlan);
       if (view.bar.checking) pollTimer = setTimeout(loadBar, POLL_MS);
     }
 
@@ -248,7 +300,9 @@
         await ctx.api("look/check", {});
       } catch (failure) {
         // A failed test comes back as its error code (app.js throws on one).
-        result = STATE_OF[errorCode(failure)] || "unreachable";
+        const code = errorCode(failure);
+        result = STATE_OF[code] || "unreachable";
+        if (["model_timeout", "model_down", "model_rejected"].includes(code)) view.problem = say(code);
       }
       view.testing = false;
       view.tested = { state: result, at: Date.now() };
@@ -257,125 +311,122 @@
       if (result === "ok") testedTimer = setTimeout(paint, TESTED_MS);
     }
 
-    // ---- The service's models: searchable, the current one ticked.
-    async function toggleList(force) {
-      const opening = force ?? listBox.hidden;
-      if (!opening) return closeList();
-      view.listOpen = true;
-      view.query = "";
-      listBox.hidden = false;
-      pickButton.setAttribute("aria-expanded", "true");
-      paintList();
-      if (!view.list) {
-        try {
-          view.list = await ctx.api("modelbar/models");
-        } catch {
-          view.list = { current: kit.state.model, recent: [], models: [], free: [] };
-        }
-        if (view.listOpen) paintList();
+    // ---- The service's models, in a list under a button: searchable, the one in use ticked. `first` and `last` are rows of
+    // the caller's own around them, [words, chosen, run] each.
+    async function loadList() {
+      try {
+        view.list = await ctx.api("modelbar/models");
+      } catch {
+        view.list = { current: kit.state.model, recent: [], models: [], free: [] };
       }
-      listBox.querySelector("input")?.focus();
     }
-    function closeList() {
-      view.listOpen = false;
-      listBox.hidden = true;
-      pickButton.setAttribute("aria-expanded", "false");
-    }
-    const search = input("mp-search-input");
-    search.placeholder = t.search;
-    search.setAttribute("aria-label", t.search);
-    const searchBox = el("label", "mp-search");
-    searchBox.append(icon("search", "setup-icon setup-icon-sm"), search);
-    const rows = el("div", "mp-rows");
-    rows.setAttribute("role", "listbox");
-    rows.setAttribute("aria-label", t.changeModel);
-    listBox.append(searchBox, rows);
-    search.addEventListener("input", () => {
-      view.query = search.value;
-      paintRows();
-    });
-    search.addEventListener("keydown", (event) => {
-      if (paKit.composing(event)) return;
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        rows.querySelector(".mp-row")?.focus();
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        rows.querySelector(".mp-row")?.click();
-      }
-    });
-    listBox.addEventListener("keydown", (event) => {
-      if (paKit.composing(event)) return;
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        closeList();
-        pickButton.focus();
-        return;
-      }
-      const all = [...rows.querySelectorAll(".mp-row")];
-      const at = all.indexOf(document.activeElement);
-      if (at < 0) return;
-      const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      (next < 0 ? search : all[Math.min(next, all.length - 1)]).focus();
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (view.listOpen && !pickWrap.contains(event.target)) closeList();
-    }, true);
+    function listUnder(opener, label, { current, choose, first = () => [], last = () => [], listed = () => view.list }) {
+      const node = el("div", "mp-pick");
+      const box = el("div", "mp-list");
+      box.hidden = true;
+      opener.append(icon("down", "setup-icon setup-icon-sm"));
+      opener.setAttribute("aria-haspopup", "listbox");
+      opener.setAttribute("aria-expanded", "false");
+      const search = input("mp-search-input");
+      search.placeholder = t.search;
+      search.setAttribute("aria-label", t.search);
+      const searchBox = el("label", "mp-search");
+      searchBox.append(icon("search", "setup-icon setup-icon-sm"), search);
+      const rows = el("div", "mp-rows");
+      rows.setAttribute("role", "listbox");
+      rows.setAttribute("aria-label", label);
+      box.append(searchBox, rows);
+      node.append(opener, box);
 
-    function paintList() {
-      search.value = view.query;
-      paintRows();
-    }
-    function paintRows() {
-      rows.replaceChildren();
-      const list = view.list;
-      if (!list) {
-        rows.append(el("p", "mp-rows-note", t.loading));
-        return;
+      function show(on) {
+        box.hidden = !on;
+        opener.setAttribute("aria-expanded", String(on));
       }
-      const q = view.query.trim().toLowerCase();
-      const match = (m) => !q || m.toLowerCase().includes(q);
-      const free = new Set(list.free || []);
-      const current = kit.state.model;
-      const recent = (list.recent || []).filter((m) => m !== current && match(m));
-      const rest = (list.models || []).filter((m) => m !== current && !recent.includes(m) && match(m));
-      if (match(current)) rows.append(row(current, true, free));
-      if (recent.length) rows.append(el("p", "mp-rows-head", t.recent), ...recent.map((m) => row(m, false, free)));
-      if (rest.length) {
-        if (recent.length) rows.append(el("p", "mp-rows-head", t.all));
-        rows.append(...rest.slice(0, 300).map((m) => row(m, false, free)));
-      }
-      // A name the service does not list may still be one it runs.
-      const typed = view.query.trim();
-      const known = [current, ...(list.recent || []), ...(list.models || [])];
-      if (typed && !known.includes(typed)) {
-        const use = row(typed, false, free);
-        use.querySelector(".mp-row-name").textContent = fill(t.useTyped, { name: typed });
-        rows.append(use);
-      }
-      if (!rows.children.length) rows.append(el("p", "mp-rows-note", t.noMatch));
-    }
-    function row(model, current, free) {
-      const item = el("button", "mp-row");
-      item.type = "button";
-      item.setAttribute("role", "option");
-      item.setAttribute("aria-selected", String(current));
-      item.append(el("span", "mp-row-name", model));
-      if (free.has(model)) item.append(el("span", "mp-row-tag", t.free));
-      if (current) item.append(icon("check", "setup-icon setup-icon-sm mp-row-tick"));
-      item.addEventListener("click", () => {
-        if (!current) return switchTo(model);
-        closeList();
-        pickButton.focus();
+      const taken = (run) => () => {
+        show(false);
+        opener.focus();
+        run();
+      };
+      opener.addEventListener("click", async () => {
+        if (!box.hidden) return show(false);
+        search.value = "";
+        show(true);
+        draw();
+        search.focus();
+        if (view.list) return;
+        await loadList();
+        if (!box.hidden) draw();
       });
-      return item;
+      search.addEventListener("input", draw);
+      search.addEventListener("keydown", (event) => {
+        if (paKit.composing(event) || !["ArrowDown", "Enter"].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const row = rows.querySelector(".mp-row");
+        if (event.key === "Enter") row?.click();
+        else row?.focus();
+      });
+      box.addEventListener("keydown", (event) => {
+        if (paKit.composing(event)) return;
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          show(false);
+          return opener.focus();
+        }
+        // The arrows go along the rows, and from the first back to the search.
+        const all = [...rows.querySelectorAll(".mp-row")];
+        const at = all.indexOf(document.activeElement);
+        const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
+        if (at < 0 || next === undefined) return;
+        event.preventDefault();
+        (next < 0 ? search : all[Math.min(next, all.length - 1)]).focus();
+      });
+      document.addEventListener("pointerdown", (event) => !node.contains(event.target) && show(false), true);
+
+      function line(words, chosen, run) {
+        const item = el("button", "mp-row");
+        item.type = "button";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", String(chosen));
+        const said = el("span", "mp-row-words");
+        said.append(el("span", "mp-row-name", words));
+        item.append(said);
+        if (chosen) item.append(icon("check", "setup-icon setup-icon-sm mp-row-tick"));
+        item.addEventListener("click", taken(run));
+        return item;
+      }
+      function draw() {
+        const typed = search.value.trim();
+        const own = (all) => (typed ? [] : all.map((one) => line(...one)));
+        const now = current();
+        const list = listed();
+        if (!list) return rows.replaceChildren(...own(first()), el("p", "mp-rows-note", t.loading));
+        const shown = window.paModelBar.groups(list, typed, now);
+        const row = (model) => {
+          const item = line(shown.name(model), model === now, () => choose(model));
+          item.title = model;
+          const about = shown.about(model);
+          if (about) item.firstChild.append(el("span", "mp-row-about", about));
+          if (shown.old(model)) item.firstChild.after(el("span", "mp-row-tag mp-row-old", t.retiring));
+          else if (shown.free(model)) item.firstChild.after(el("span", "mp-row-tag", t.free));
+          return item;
+        };
+        const head = (words) => el("p", "mp-rows-head", words);
+        const named = shown.recent.length || shown.good.length;
+        rows.replaceChildren(...own(first()),
+          ...(now && now.toLowerCase().includes(typed.toLowerCase()) ? [row(now)] : []),
+          ...(shown.recent.length ? [head(t.recent), ...shown.recent.map(row)] : []),
+          ...(shown.good.length ? [head(t.recommended), ...shown.good.map(row)] : []),
+          ...(named && shown.rest.length ? [head(t.all)] : []), ...shown.rest.slice(0, 300).map(row),
+          ...own(last()));
+        // A name the service does not list may still be one it runs.
+        if (typed && ![now, ...list.recent, ...list.models].includes(typed))
+          rows.append(line(fill(t.useTyped, { name: typed }), false, () => choose(typed)));
+      }
+      return { node };
     }
 
     async function switchTo(model) {
-      closeList();
-      pickButton.focus();
       view.switching = model;
       view.problem = "";
       view.done = false;
@@ -383,13 +434,13 @@
       try {
         view.bar = await ctx.api("modelbar/model", { model });
         kit.state = { ...kit.state, model };
-        if (more.loaded) loadMore(true);
+        if (tuning) loadMore();
         view.tested = { state: "ok", at: Date.now() };
         view.list = null;
         ctx.changed();
       } catch (failure) {
         const code = errorCode(failure);
-        view.problem = fill(t.switchFailed, { name: model }) + say(code);
+        view.problem = fill(t.switchFailed, { name: model }) + (paI18n.words("modelbar").errors[code] || say(code));
       }
       view.switching = "";
       paint();
@@ -399,113 +450,160 @@
       info.show();
     }
 
-    // ---- The backup model and the models for other uses (GET/POST /api/tuning).
+    // ---- The backup model and the light one, each saved as it is chosen. What an earlier version kept here besides, a
+    // model for replies alone and a context window, stands under them for as long as it is set.
     function buildMore() {
       const box = fold(t.more);
-      const form = el("form", "mp-more-form");
-      form.noValidate = true;
-      const fields = {};
-      const pair = el("div", "mp-more-pair");
-      for (const [name, word] of MORE) {
-        const control = input();
-        if (name === "LLM_FALLBACK_API_KEY") {
-          control.type = "password";
-          control.classList.add("setup-secret-input");
-        }
-        if (name === "LLM_FALLBACK_BASE_URL") control.inputMode = "url";
-        if (name === "CONTEXT_WINDOW") control.inputMode = "numeric";
-        const one = field(t[word], control, t[`${word}Help`]);
-        control.addEventListener("input", () => {
-          one.error("");
-          note.textContent = "";
+      const choices = OTHERS.map(([name, word]) => {
+        const row = kit.optionRow(t[word], t[`${word}Help`]);
+        const opener = button("setup-button-sm");
+        const error = kit.errorLine();
+        const backup = name === BACKUP;
+        const away = () => backup && Boolean(tuning.values[BACKUP_AT]);
+        const save = (model) => keep({ [name]: model, ...(backup && { [BACKUP_AT]: "" }) }, opener, error);
+        const list = listUnder(opener, t[word], {
+          current: () => (away() ? "" : tuning.values[name]),
+          choose: save,
+          // The main model is what stands in for none.
+          listed: () => view.list && { ...view.list, current: "" },
+          first: () => [[t.unused, !tuning.values[name], () => save("")]],
+          last: () => (backup ? [[t.otherService, away(), other.open]] : []),
         });
-        fields[name] = one;
-        if (name === "LLM_FALLBACK_BASE_URL") form.append(pair);
-        (name.startsWith("LLM_FALLBACK_") && name !== "LLM_FALLBACK_MODEL" ? pair : form).append(one.wrap);
-      }
-      const footRow = el("div", "setup-foot");
-      const save = button("setup-button-primary", t.save);
-      save.type = "submit";
-      const note = el("p", "setup-foot-note");
-      note.setAttribute("aria-live", "polite");
-      footRow.append(save, note);
-      const failLine = el("p", "setup-error");
-      failLine.setAttribute("role", "alert");
-      failLine.hidden = true;
-      form.append(footRow, failLine);
-      box.body.append(form);
-      box.node.addEventListener("toggle", () => box.node.open && !more.loaded && loadMore());
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        saveMore();
+        row.words.append(error);
+        row.row.append(list.node);
+        return { name, row, paint() {
+          const model = tuning.values[name];
+          row.row.hidden = name === "LLM_DM_MODEL" && !model;
+          busy(opener, false, !model ? t.unused : away() ? `${model} · ${n.name(serviceAt(tuning.values[BACKUP_AT]))}` : model);
+          opener.setAttribute("aria-label", `${t[word]}: ${opener.textContent}`);
+        } };
       });
-      Object.assign(more, { fields, save, note, failLine });
-      parts.more = box.node;
+      kit.item("fallback", choices[0].row.row);
+      kit.item("judge", choices[1].row.row);
+      kit.item("dm", choices[2].row.row);
+      const other = buildOther();
+      const room = kit.optionRow(t.contextWindow, "");
+      kit.item("context-window", room.row);
+      const size = input("mp-window-input");
+      size.name = "CONTEXT_WINDOW";
+      size.inputMode = "numeric";
+      size.setAttribute("aria-label", t.contextWindow);
+      const roomError = kit.errorLine();
+      room.words.append(roomError);
+      room.row.append(size);
+      size.addEventListener("change", () => keep({ CONTEXT_WINDOW: size.value.trim() }, null, roomError));
+      const failed = kit.errorLine();
+      const rows = el("div", "setup-options");
+      rows.append(choices[0].row.row, other.form, ...choices.slice(1).map((one) => one.row.row), room.row);
+      box.body.append(rows, failed);
+      const shown = () => {
+        for (const one of choices) one.paint();
+        const [backup] = choices;
+        backup.row.about.textContent = kit.state.provider === "chatgpt"
+          ? [t.fallbackHelp, t.fallbackPlan].join(paI18n.t("setup_device.join")) : t.fallbackHelp;
+        // Asked only where the app would have to guess it.
+        const { tokens, from } = tuning.contextWindow;
+        const set = tuning.values.CONTEXT_WINDOW;
+        room.row.hidden = !set && from !== "assumed";
+        room.about.textContent = fill(from === "assumed" ? t.contextWindowAssumed : t.contextWindowBlank, { n: tokens.toLocaleString(paI18n.locale) });
+        room.about.hidden = false;
+        size.value = set;
+        size.placeholder = String(tokens);
+        rows.hidden = false;
+        failed.hidden = true;
+      };
+      rows.hidden = true;
+      box.node.addEventListener("toggle", () => box.node.open && !tuning && loadMore());
+      Object.assign(parts, { more: box.node, moreShown: shown, moreFailed: failed, otherForm: other.form });
       return box.node;
     }
-    // `kept`: another model is in use, and what was typed here stays.
-    async function loadMore(kept = false) {
+    // The services a backup model may be at besides the main one's.
+    const apart = () => n.ids.map(n.spec).filter((one) =>
+      one.id === "other" || !(one.local || one.id === "chatgpt" || one.id === kit.state.provider));
+    const serviceAt = (base) => apart().find((one) =>
+      [one, ...one.elsewhere].some((at) => paKit.hostOf(at.baseUrl) === paKit.hostOf(base)))?.id || "other";
+
+    async function loadMore() {
       try {
-        const value = await ctx.api("tuning");
-        for (const [name] of MORE) {
-          const one = more.fields[name].control;
-          if (name === "LLM_FALLBACK_API_KEY") one.placeholder = value.secrets[name] ? t.fallbackKeyKeep : "";
-          if (!kept) one.value = value.values[name] || "";
-        }
-        // A model left empty is another one, as its help says: that one stands in the field.
-        const at = (name) => more.fields[name].control;
-        at("LLM_JUDGE_MODEL").placeholder = value.values.LLM_FALLBACK_MODEL || kit.state.model;
-        at("LLM_DM_MODEL").placeholder = kit.state.model;
-        more.fields.LLM_FALLBACK_BASE_URL.control.placeholder = value.llmBaseUrl || "";
-        const room = value.contextWindow;
-        more.fields.CONTEXT_WINDOW.control.placeholder = String(room.tokens);
-        more.fields.CONTEXT_WINDOW.help(fill(t[WINDOW_HELP[room.from]], { n: room.tokens.toLocaleString() }));
-        more.loaded = true;
-        more.failLine.hidden = true;
+        tuning = await ctx.api("tuning");
+        parts.moreShown();
       } catch (failure) {
-        more.failLine.textContent = say(errorCode(failure));
-        more.failLine.hidden = false;
+        kit.failed(parts.moreFailed, failure, t);
       }
     }
-    async function saveMore() {
-      if (more.saving) return;
-      const values = {};
-      for (const [name] of MORE) {
-        const value = more.fields[name].control.value.trim();
-        // An empty key field keeps the saved key.
-        if (name === "LLM_FALLBACK_API_KEY" && !value) continue;
-        values[name] = value;
-      }
-      more.saving = true;
-      more.failLine.hidden = true;
-      more.note.textContent = "";
-      busy(more.save, true, t.saving);
+    // Saved and drawn as it now stands; what did not go through is said in `line`.
+    async function keep(values, opener, line) {
+      line.hidden = true;
+      const was = opener?.textContent;
+      if (opener) busy(opener, true, t.saving);
       try {
-        await ctx.api("tuning", { values });
-        await loadMore();
-        more.note.textContent = t.saved;
+        tuning = await ctx.api("tuning", { values });
+        if (BACKUP in values) parts.otherForm.hidden = true;
       } catch (failure) {
-        const code = errorCode(failure);
-        const [kind, name] = code.split(":");
-        const wrong = more.fields[{ tuning_invalid: name, tuning_key_needed: "LLM_FALLBACK_API_KEY",
-          tuning_https: "LLM_FALLBACK_BASE_URL" }[kind]];
-        if (wrong) {
-          wrong.error(say(kind));
-          wrong.control.focus();
-        } else {
-          more.failLine.textContent = say(code);
-          more.failLine.hidden = false;
-        }
+        line.textContent = say(errorCode(failure).split(":")[0]);
+        line.hidden = false;
+        return;
       } finally {
-        more.saving = false;
-        busy(more.save, false, t.save);
+        if (opener) busy(opener, false, was);
       }
+      parts.moreShown();
+    }
+
+    // A backup model at another service: the service, its key, and the model there; an address only for one's own.
+    function buildOther() {
+      const form = el("form", "mp-more-form");
+      form.noValidate = true;
+      form.hidden = true;
+      const service = el("select", "setup-input setup-select");
+      const key = input("setup-secret-input");
+      const model = input();
+      const base = input();
+      key.type = "password";
+      base.inputMode = "url";
+      const fields = { service: field(t.service, service), base: field(t.address, base, t.addressHelp), key: field(t.key, key), model: field(t.model, model) };
+      const error = kit.errorLine();
+      const save = button("setup-button-primary setup-button-sm", t.save);
+      save.type = "submit";
+      const foot = el("div", "setup-foot");
+      foot.append(save, button("setup-button-sm", t.cancel, () => (form.hidden = true)));
+      form.append(...Object.values(fields).map((one) => one.wrap), error, foot);
+      function choose() {
+        const spec = n.spec(service.value);
+        const mine = tuning.values[BACKUP_AT] && serviceAt(tuning.values[BACKUP_AT]) === spec.id;
+        base.value = mine ? tuning.values[BACKUP_AT] : spec.baseUrl;
+        model.value = mine ? tuning.values[BACKUP] : spec.model;
+        key.value = "";
+        key.placeholder = mine && tuning.secrets[BACKUP_KEY] ? t.fallbackKeyKeep : t.keyPlaceholder;
+        fields.base.wrap.hidden = spec.id !== "other";
+        error.hidden = true;
+        for (const one of Object.values(fields)) one.error("");
+      }
+      service.addEventListener("change", choose);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        for (const [one, code] of [[fields.model, "model_required"], [fields.base, "invalid_url"]])
+          if (!one.control.value.trim()) {
+            one.error(say(code));
+            return one.control.focus();
+          }
+        const typed = key.value.trim();
+        await keep({ [BACKUP]: model.value.trim(), [BACKUP_AT]: base.value.trim(), ...(typed && { [BACKUP_KEY]: typed }) }, save, error);
+      });
+      function open() {
+        service.replaceChildren(...apart().map((one) => new Option(n.name(one.id), one.id)));
+        const at = tuning.values[BACKUP_AT];
+        if (at) service.value = serviceAt(at);
+        form.hidden = false;
+        choose();
+        service.focus();
+      }
+      return { form, open };
     }
 
     // ---- Shown.
-    if (!kit.state.configured) picker.open("");
     paint();
     loadBar();
+    loadPlan();
 
     // Opened again: the model may have been connected or changed elsewhere since.
     async function show(asked) {
@@ -519,14 +617,15 @@
         if (fresh.configured !== s.configured || fresh.provider !== s.provider || fresh.model !== s.model) {
           view.list = null;
           kit.state = fresh;
-          if (more.loaded) loadMore(true);
-          if (!fresh.configured) picker.open("");
+          if (tuning) loadMore();
+          if (!fresh.configured) picker.show();
         } else kit.state = fresh;
       } catch {
         return;
       }
       paint();
       loadBar();
+      loadPlan();
       info.show();
     }
 

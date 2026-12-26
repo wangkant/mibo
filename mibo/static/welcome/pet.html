@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Mibo</title>
+    <link rel="icon" href="data:," />
     <!-- Where a 3D model's scripts find three.js (vrmview.js); its hash is in the page's CSP (app/welcome.py IMPORT_MAP). -->
     <script type="importmap">{"imports":{"three":"/assets/vendor/three/three.module.js"}}</script>
     <link rel="stylesheet" href="/assets/tokens.css" />
@@ -40,7 +41,7 @@
     <div id="pet" class="pet" data-state="home">
       <!-- What ducks, peeks, sinks and pops up: the figure and what it shows above itself. -->
       <div class="actor">
-        <!-- The chosen figure is put here: a painted one's poses (figures/<key>.pet.webp), else <key>.svg. -->
+        <!-- The chosen figure is put here: Mibo's drawing (figures/mibo.svg), or what a character pack has (petlife.js). -->
         <div id="figure" class="figure-box"></div>
         <svg class="overlay" viewBox="0 0 160 190" width="160" height="190" aria-hidden="true">
           <g class="dots">

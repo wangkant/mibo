@@ -1,159 +1,71 @@
-/* The app's design tokens: custom properties and nothing else. Every page drawn with them (the app, the pet,
-   the sign-in result, the office preview) links this sheet first. A root declaration here (a background, a
-   colour scheme) would reach the pet's transparent window too: those stay in app.css.
+/* The app's design tokens: custom properties and nothing else. Every page drawn with them (the app, the pet, the
+   sign-in result, the office preview) links this sheet first. A root declaration here (a background, a colour scheme)
+   would reach the pet's transparent window too: those stay in app.css.
 
-   Every page (chats, settings, the start screen) draws
-   with these tokens and the shared controls of controls.css, so the app reads as one:
-   a neutral white canvas, type that carries it, primary actions in ink, and one
-   accent of the interface's own (links, focus, a switch that is on, a selected
-   mark, a "new" tag) that stays the same whichever character is chosen. The
-   character's colour marks the character alone: its face, the picker's choice,
-   the window's top hairline and the pet. */
+   One look for every page: white, one pale ground, ink and one grey for words, one blue. The blue is a link, a tick,
+   progress, the focus, a switch that is on and the dot for something new; red is what failed and what cannot be undone.
+   The character's colour marks the character alone. */
 :root {
-  /* Neutrals: white and plain greys, no yellow in them. */
-  --pa-n0: #ffffff;
-  --pa-n25: #fcfcfd;
-  --pa-n50: #f6f6f7;
-  --pa-n100: #f0f0f2;
-  --pa-n150: #e8e8eb;
-  --pa-n200: #dadade;
-  --pa-n400: #a1a1a8;
-  --pa-n500: #86868d;
-  --pa-n600: #68686f;
-  --pa-n700: #47474c;
-  --pa-n800: #323236;
-  --pa-n900: #1a1a1c;
-
-  /* The character's colour; app.js names the figure on <html>. Only what is
-     the character's own takes it (--pa-char, --pa-char-soft). */
-  --char: #ad4e2b;
-  --char-hi: #f0a07a;
-  --pa-char: var(--char);
+  /* The character's colour, Mibo's unless a pack brings its own (faces.js), and the ground of its face. */
+  --char: #2f7fb8;
   --pa-char-soft: color-mix(in srgb, var(--char) 12%, var(--pa-surface));
 
-  /* The interface's accent: a deep, slightly grey blue (OKLCH hue 256), its
-     own ramp per theme. 600 is text and marks on white (5.5:1), 500 the focus
-     halo's edge (3.6:1), 700 text on 50 and 100. */
-  --pa-a50: #f2f7fe;
-  --pa-a100: #e6effd;
-  --pa-a200: #cde0f9;
-  --pa-a300: #a9c7ef;
-  --pa-a500: #5d88c2;
-  --pa-a600: #3e6aa4;
-  --pa-a700: #30578b;
+  /* Grounds: the page, what floats over it, the sidebar, and the one pale ground (a group, a field, one's own message,
+     code). */
+  --pa-canvas: #ffffff;
+  --pa-surface: #ffffff;
+  --pa-chrome: #f5f5f7;
+  --pa-pale: #f5f5f7;
+  /* A field and a thing read (code, a quotation) where they stand: controls.css sets both anew on the pale ground. */
+  --pa-field: var(--pa-pale);
+  --pa-sunken: var(--pa-pale);
+  /* See-through, so each shows on every ground: under the pointer; pressed, and the open row; the plain button. */
+  --pa-hover: rgba(0, 0, 0, 0.04);
+  --pa-press: rgba(0, 0, 0, 0.07);
+  --pa-fill: rgba(0, 0, 0, 0.06);
+  /* Between the rows of a group, under a question, in a menu. */
+  --pa-line: rgba(0, 0, 0, 0.08);
 
-  /* Danger, warning and success at the accent's lightness, none louder than it; success text keeps 4.5:1 on
-     the greys and green tints it sits on. */
-  --pa-red600: #b6322d;
-  --pa-red50: #fef3f1;
-  --pa-amber700: #905c16;
-  --pa-amber50: #fff6e7;
-  --pa-green600: #317649;
-  /* The person's turn in the page the character works in: the line round it, the same on every page in both themes
-     (3:1 on white and on dark), and the ground of the strip over it. The ring round a control asked about draws the
-     line's colour in the site's page (web/pagejs.py HOLD_JS). */
-  --pa-turn: #bd7b15;
-  --pa-turn-tint: #fdecd0;
+  /* The grey, and the red below, keep 4.5:1 on every ground here, the open row among them. */
+  --pa-ink: #1d1d1f;
+  --pa-muted: #646469;
+  /* A primary action and the send button. */
+  --pa-primary: var(--pa-ink);
+  --pa-on-primary: #ffffff;
+  --pa-accent: #1f6fd1;
+  /* A mark on the accent. */
+  --pa-on-accent: #ffffff;
+  /* Off is as dark as 3:1 on the pale ground takes; a tick box's edge is the same. */
+  --pa-switch: #1f6fd1;
+  --pa-switch-off: #8a8a90;
+  --pa-error: #bb3029;
+  /* A red button, white on it, in both themes. */
+  --pa-danger: #bb3029;
+  --pa-love: #ce435b;
+  /* The choice that is on, on its pale track. */
+  --pa-thumb: #ffffff;
   /* Windows' own close button. */
   --pa-close: #c42b1c;
   --pa-close-press: #a92a1d;
-
-  /* What the pages use. */
-  --pa-chrome: var(--pa-n50);
-  /* A row of the sidebar and of Settings' list under the pointer, and the one that is open. */
-  --pa-side-hover: var(--pa-n100);
-  --pa-side-on: #e9e9ec;
-  /* An agent's mark: a fill and the letter on it, one pair kept with each agent (engine/kepthelpers.py TONES). */
-  --pa-tint0: #dfeafb;
-  --pa-tone0: #2c5a96;
-  --pa-tint1: #dcf0e4;
-  --pa-tone1: #24653c;
-  --pa-tint2: #fbe8d2;
-  --pa-tone2: #84500f;
-  --pa-tint3: #ebe3fa;
-  --pa-tone3: #654299;
-  --pa-tint4: #fbe1e4;
-  --pa-tone4: #a03345;
-  --pa-tint5: #d9eff0;
-  --pa-tone5: #1f6268;
-  --pa-canvas: var(--pa-n25);
-  --pa-surface: var(--pa-n0);
-  /* The pale fill of a thing one step off the page: a field, a tile, a note. What lies on such a fill takes the
-     next step: controls.css sets --pa-sunken again inside it. */
-  --pa-pale: #f2f2f4;
-  /* The same on the bright surface (a box, a dialog, a panel): in dark one step lighter, so what lies on the page
-     stays quieter than the box. */
-  --pa-pale-raised: #f2f2f4;
-  --pa-sunken: var(--pa-pale);
-  --pa-field: var(--pa-pale);
-  /* A field's line and a tick box's edge, 3:1 or more on the fill and on the page. */
-  --pa-field-line: var(--pa-n500);
-  /* A field on a pale fill. */
-  --pa-field-raised: var(--pa-surface);
-  --pa-line: var(--pa-n150);
-  --pa-line-strong: var(--pa-n200);
-  --pa-ink: var(--pa-n900);
-  --pa-text: var(--pa-n800);
-  --pa-muted: var(--pa-n600);
-  /* Quiet text (times, counts) still at 4.5:1 on the canvas and the sidebar. */
-  --pa-faint: #6f6f76;
-  --pa-placeholder: var(--pa-muted);
-  --pa-hover: rgba(20, 20, 24, 0.04);
-  --pa-press: rgba(20, 20, 24, 0.07);
-  /* A primary action is ink, as the send button is. */
-  --pa-primary: var(--pa-n900);
-  --pa-primary-hover: var(--pa-n800);
-  --pa-on-primary: var(--pa-n0);
-  --pa-accent: var(--pa-a600);
-  --pa-accent-hover: var(--pa-a700);
-  --pa-accent-ink: var(--pa-a700);
-  --pa-accent-soft: var(--pa-a50);
-  --pa-accent-tint: var(--pa-a100);
-  --pa-accent-ring: color-mix(in srgb, var(--pa-a500) 12%, transparent);
-  /* A text button under the pointer and pressed: see-through, so it shows on the page and on a pale fill alike. */
-  --pa-accent-hover-fill: color-mix(in srgb, var(--pa-accent) 9%, transparent);
-  --pa-accent-press-fill: color-mix(in srgb, var(--pa-accent) 15%, transparent);
-  /* The tile that is chosen. */
-  --pa-chosen: var(--pa-accent-soft);
-  /* The ground of a thing that went well; the green keeps 4.5:1 on it over the page and over a pale fill. */
-  --pa-ok-soft: color-mix(in srgb, var(--pa-green600) 6%, transparent);
-  /* The choice that is on, lifted off its pale track. */
-  --pa-thumb: var(--pa-surface);
+  /* What stays white in both themes: a switch's knob, a mark on a picture or a swatch; and the ink on such a white. */
+  --pa-white: #ffffff;
+  --pa-on-white: #1d1d1f;
   /* How much of a control that cannot be pressed shows. */
   --pa-disabled: 0.5;
-  /* A mark on a solid accent, red or green: white in light, dark in dark. */
-  --pa-on-accent: #ffffff;
-  /* What stays white in both themes: a switch's knob, a mark on a picture or a swatch;
-     and the ink on such a white. */
-  --pa-white: #ffffff;
-  --pa-on-white: #1a1a1c;
-  --pa-error: var(--pa-red600);
-  --pa-error-soft: var(--pa-red50);
-  --pa-love: #ce435b;
-  --pa-bubble: var(--pa-accent-tint);
-  --pa-bubble-ink: var(--pa-n900);
-  --pa-send: var(--pa-n900);
-  --pa-send-ink: #ffffff;
   --pa-cover-filter: none;
-  --pa-scrim: rgba(20, 20, 24, 0.18);
+  --pa-scrim: rgba(0, 0, 0, 0.18);
   /* The page behind a dialog. */
-  --pa-backdrop: rgba(20, 20, 24, 0.28);
-  --pa-tip-bg: #1a1a1c;
-  --pa-tip-ink: #f7f7f8;
+  --pa-backdrop: rgba(0, 0, 0, 0.28);
 
-  /* Type: the families and the weight of a label are set per language below. */
+  /* Type: times, labels and hints; everything; a reply and the message box; a page's or dialog's title; the greeting.
+     Weight is Regular throughout, bold only where the model wrote it; a title takes --pa-fw-title. */
   --pa-fs-xs: 12px;
-  --pa-fs-sm: 13px;
   --pa-fs-md: 14px;
   --pa-fs-lg: 15px;
-  --pa-fs-xl: 17px;
-  --pa-fs-2xl: 20px;
-  --pa-fs-3xl: 24px;
-  --pa-fs-page: 28px;
-  --pa-fs-4xl: 32px;
-  --pa-lh-tight: 1.3;
-  --pa-lh: 1.55;
-  --pa-lh-loose: 1.7;
+  --pa-fs-xl: 18px;
+  --pa-fs-2xl: 24px;
+  --pa-lh: 1.43;
+  --pa-fw-title: 500;
 
   /* Spacing on a 4px step. */
   --pa-s1: 4px;
@@ -166,25 +78,17 @@
   --pa-s10: 40px;
   --pa-s12: 48px;
 
-  --pa-r-xs: 6px;
+  /* Corners: a row, a button, a field; a group, a menu, code, a picture; the message box, a dialog. */
   --pa-r-sm: 8px;
-  /* A row of the sidebar, a menu, a dialog. */
-  --pa-r-row: 10px;
-  --pa-r-menu: 14px;
-  --pa-r-sheet: 22px;
   --pa-r-md: 12px;
-  --pa-r-lg: 16px;
-  --pa-r-2xl: 24px;
+  --pa-r-sheet: 20px;
   --pa-r-pill: 999px;
 
-  /* Shadows in plain grey, no brown in them. */
-  --pa-shadow-raise: 0 1px 2px rgba(20, 20, 24, 0.06);
-  /* A menu or a dialog: its edge is part of the shadow. */
-  --pa-shadow-dialog: 0 0 0 1px rgba(20, 20, 24, 0.07), 0 1px 2px rgba(20, 20, 24, 0.05), 0 16px 40px -8px rgba(20, 20, 24, 0.22);
-  --pa-shadow-composer: 0 0 0 1px rgba(20, 20, 24, 0.08), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.12);
-  --pa-shadow-composer-on: 0 0 0 1px rgba(20, 20, 24, 0.16), 0 1px 2px rgba(20, 20, 24, 0.04), 0 12px 32px -8px rgba(20, 20, 24, 0.14);
-  /* A switch's knob, the same in both themes. */
-  --pa-shadow-knob: 0 1px 2px rgba(20, 20, 24, 0.2);
+  /* Only what floats has a shadow, and its edge is in it. */
+  --pa-shadow-composer: 0 0 0 1px rgba(0, 0, 0, 0.09), 0 2px 12px rgba(0, 0, 0, 0.05);
+  --pa-shadow-dialog: 0 0 0 1px rgba(0, 0, 0, 0.07), 0 12px 32px rgba(0, 0, 0, 0.14);
+  /* A switch's knob and the choice that is on, the same in both themes. */
+  --pa-shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.15);
   --pa-focus: 2px solid var(--pa-accent);
 
   --pa-t-fast: 140ms;
@@ -192,10 +96,10 @@
   --pa-t-slow: 280ms;
   --pa-ease: cubic-bezier(0.2, 0, 0, 1);
 
-  /* The frame: the bar along the top, the sidebar, its rail, and the window's corner. */
+  /* The frame: the bar along the top, the sidebar, its rail (whose marks stand where they stood), and the window's corner. */
   --pa-bar: 48px;
   --pa-side-width: 264px;
-  --pa-rail: 68px;
+  --pa-rail: 54px;
   --pa-col: 768px;
   --pa-wc: 138px;
   /* Drag-only room left of the window's buttons: the desktop pet peeks over the
@@ -209,66 +113,40 @@
   --pa-z4: 4;
   --pa-z5: 5;
   --pa-z6: 6;
-  --pa-z8: 8;
   --pa-z20: 20;
   --pa-z29: 29;
   --pa-z30: 30;
   --pa-z40: 40;
 }
-/* Type, per language. Latin draws in Segoe UI Variable; then comes the font Windows gives the language's own
-   interface (learn.microsoft.com, Typography in Windows: Microsoft YaHei UI for Simplified Chinese, JhengHei UI
-   for Traditional, Yu Gothic UI for Japanese, Malgun Gothic for Korean), since a Han character takes the shapes
-   of the font it is drawn in. Code ends on the same font before the generic monospace, which in Chinese is
-   NSimSun and drew whole blocks of code, Latin and all. */
+/* The families, per language. Latin draws in the system's own face: Segoe UI Variable, or on a Mac San Francisco, which
+   -apple-system names and neither Windows nor Linux knows (the Mac's Han fonts have Latin letters too). Then comes
+   the font Windows gives the language's own interface (learn.microsoft.com, Typography in Windows: Microsoft YaHei UI
+   for Simplified Chinese, JhengHei UI for Traditional, Yu Gothic UI for Japanese, Malgun Gothic for Korean), since a
+   Han character takes the shapes of the font it is drawn in. Code ends on the same font before the generic monospace,
+   which in Chinese is NSimSun and drew whole blocks of code, Latin and all.
+   A title names Noto Sans first, which comes with Windows and has a true Medium: YaHei has nothing between Regular and
+   Bold, and where Noto is missing draws Regular. Not for text: at 14px and 100% it is blurred. */
 :root {
   --pa-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC";
-  --pa-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", var(--pa-cjk), system-ui, sans-serif;
-  --pa-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", var(--pa-cjk), system-ui,
+  --pa-cjk-title: "Noto Sans SC";
+  --pa-font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, var(--pa-cjk), system-ui,
     sans-serif;
-  --pa-font-mono: ui-monospace, "Cascadia Mono", Consolas, var(--pa-cjk), monospace;
-  /* A label, button or chosen item set apart by weight: Semibold. */
-  --pa-fw-label: 600;
-  /* Letter-spacing is written as this times the Latin value. */
-  --pa-track: 1;
+  --pa-font-title: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system, var(--pa-cjk-title),
+    var(--pa-cjk), system-ui, sans-serif;
+  /* Only WebKit knows ui-monospace: in any other browser on a Mac code is in Menlo. */
+  --pa-font-mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, var(--pa-cjk), monospace;
 }
 :root:lang(zh-TW) {
   --pa-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC";
+  --pa-cjk-title: "Noto Sans TC";
 }
 :root:lang(ja) {
   --pa-cjk: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans";
+  --pa-cjk-title: "Noto Sans JP";
 }
 :root:lang(ko) {
   --pa-cjk: "Malgun Gothic", "Apple SD Gothic Neo";
-}
-/* CJK. A label stays Regular and stands apart by its ink and size, as Windows' own pages set theirs: YaHei UI,
-   JhengHei UI and Malgun Gothic have no face between Regular and Bold, so 600 drew Bold, and Windows holds
-   Semibold to 14px and up (the same page: "text smaller than these sizes and weights are illegible in some
-   languages"). Headings keep 600 and draw Bold. Characters are set solid, with no letter-spacing (W3C clreq
-   §6.3.1). Lines stand a little further apart: Ant Design sets Chinese 14px on 22px lines and 12px on 20px
-   (ant.design/docs/spec/font), and 1.65 [own choice] lies between the two for the 12 to 14px of these pages. */
-:root:is(:lang(zh), :lang(ja), :lang(ko)) {
-  --pa-fw-label: 400;
-  --pa-track: 0;
-  --pa-lh: 1.65;
-}
-/* Each figure's own colour, and its lighter form for a dark window; a figure one's own character was given takes
-   Mibo's, as that character had before it had one. */
-:root[data-figure="mibo"],
-:root[data-figure="custom"] {
-  --char: #2f7fb8;
-  --char-hi: #7cc8f2;
-}
-:root[data-figure="deepseek"] {
-  --char: #3c5aa6;
-  --char-hi: #8fa8e8;
-}
-:root[data-figure="chatgpt"] {
-  --char: #7a4fb0;
-  --char-hi: #c3a6ec;
-}
-:root[data-figure="claude"] {
-  --char: #b5532f;
-  --char-hi: #f0a07a;
+  --pa-cjk-title: "Noto Sans KR";
 }
 /* What the desktop pet brings lies on whatever is behind it: its edge and shadow in one, and its corners, which
    CARD_RADIUS in window/pet.py cuts the window by. */
@@ -279,70 +157,30 @@
 /* Dark: the same rooms with the lights down. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --pa-n0: #28282a;
-    --pa-n25: #202022;
-    --pa-n50: #19191b;
-    --pa-n100: #333335;
-    --pa-n150: #38383b;
-    --pa-n200: #48484b;
-    --pa-n400: #727277;
-    --pa-n500: #828287;
-    --pa-n600: #a4a4aa;
-    --pa-n700: #c0c0c6;
-    --pa-n800: #d9d9dd;
-    --pa-n900: #f1f1f3;
-    --pa-char: var(--char-hi);
-    --pa-char-soft: color-mix(in srgb, var(--char-hi) 12%, var(--pa-n0));
-    --pa-a50: #202833;
-    --pa-a100: #233041;
-    --pa-a200: #2d415b;
-    --pa-a300: #3f5c84;
-    --pa-a500: #618bc3;
-    --pa-a600: #79a4dd;
-    --pa-a700: #94baed;
-    --pa-red600: #ed8176;
-    --pa-red50: #3a2321;
-    --pa-amber700: #e7b369;
-    --pa-amber50: #332819;
-    --pa-turn-tint: #43331b;
-    --pa-green600: #72c78b;
-    --pa-faint: #8e8e94;
-    --pa-side-hover: #252527;
-    --pa-side-on: #2f2f32;
-    --pa-tint0: #253a57;
-    --pa-tone0: #a9ccff;
-    --pa-tint1: #21412d;
-    --pa-tone1: #94dcac;
-    --pa-tint2: #493419;
-    --pa-tone2: #f0c387;
-    --pa-tint3: #3b2f55;
-    --pa-tone3: #cdb7f8;
-    --pa-tint4: #4f2b31;
-    --pa-tone4: #ffb0ba;
-    --pa-tint5: #1f4044;
-    --pa-tone5: #92d9df;
-    --pa-pale: #262628;
-    --pa-pale-raised: #2f2f31;
-    --pa-field-raised: var(--pa-n150);
-    --pa-chosen: var(--pa-accent-tint);
-    --pa-thumb: var(--pa-n200);
-    --pa-hover: rgba(255, 255, 255, 0.05);
-    --pa-press: rgba(255, 255, 255, 0.08);
-    --pa-accent-ring: color-mix(in srgb, var(--pa-a500) 16%, transparent);
-    --pa-on-accent: #14161c;
+    --pa-char-soft: color-mix(in srgb, color-mix(in srgb, var(--char) 55%, #ffffff) 12%, var(--pa-surface));
+    --pa-canvas: #1c1c1e;
+    --pa-surface: #2a2a2d;
+    --pa-chrome: #161618;
+    --pa-pale: #28282b;
+    --pa-hover: rgba(255, 255, 255, 0.055);
+    --pa-press: rgba(255, 255, 255, 0.1);
+    --pa-fill: rgba(255, 255, 255, 0.09);
+    --pa-line: rgba(255, 255, 255, 0.09);
+    --pa-ink: #ececef;
+    --pa-muted: #a6a6ac;
+    --pa-on-primary: #1c1c1e;
+    --pa-accent: #6aa8f5;
+    --pa-on-accent: #1c1c1e;
+    --pa-switch: #3b82e6;
+    --pa-switch-off: #7c7c82;
+    --pa-error: #ff8278;
     --pa-love: #f37988;
-    --pa-bubble-ink: #e5e5e8;
-    --pa-send: #f1f1f3;
-    --pa-send-ink: #1a1a1c;
+    --pa-thumb: #4a4a4f;
     --pa-cover-filter: brightness(0.82) saturate(0.92);
     --pa-scrim: rgba(0, 0, 0, 0.4);
     --pa-backdrop: rgba(0, 0, 0, 0.55);
-    --pa-tip-bg: #f1f1f3;
-    --pa-tip-ink: #1a1a1c;
-    --pa-shadow-raise: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --pa-shadow-dialog: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
-    --pa-shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
-    --pa-shadow-composer-on: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+    --pa-shadow-dialog: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 16px 40px rgba(0, 0, 0, 0.55);
+    --pa-shadow-composer: 0 0 0 1px rgba(255, 255, 255, 0.1);
     --pa-float-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 2px 7px rgba(0, 0, 0, 0.5);
   }
 }

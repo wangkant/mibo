@@ -1,18 +1,15 @@
 "use strict";
-// Web addresses in a message, as cards: the page's own title, its site and icon, a line of description and its
-// picture, read once by the app (panels/links.py). A video from a site whose player the app allows becomes the
-// player card a find uses; links in a row form one stack; an address inside a sentence stays a link named by its
-// site, its card below; a page that cannot be read is still a clean card with its host. Every card opens the
-// way every link in the app opens. The app reads a page or an icon only for an address given in the chat
+// Web addresses in a message. Each stays a link where it stands, one with no words of its own named by its site. A message
+// that is one address alone is said by its card: the page's own title, its site, and its picture or its site's icon, read once by the app (panels/links.py), or a clean card with its host where the page cannot be read. A video
+// from a site whose player the app allows plays in place under the words, in the player card a find uses. Every card
+// opens the way every link in the app opens. The app reads a page or an icon only for an address given in the chat
 // (safety/given.py): one the character composed after the chat read outside material stays its host, with no icon, and a
-// click on it shows the whole address under its line, opened only on Open (`guard`), as a site's ask in the browser
-// strip is answered (browsestrip.js).
+// click on it shows the whole address under its line, opened only on Open (`guard`).
 window.paLinks = (() => {
-  const { el, anchor, hostOf, outRow } = window.paKit;
+  const { I, el, svg, anchor, hostOf, outRow } = window.paKit;
   // An address ends at white space, <>"' or any non-ASCII punctuation, separator or control (linkify-it's
   // src_ZPCc, in the vendored markdown-it); safety/given.py cuts at the same place.
   const URL_RE = /https?:\/\/(?:[^\s<>"'\u0080-\u{10FFFF}]|(?![\u0000-\u007F])[^\p{P}\p{Z}\p{Cc}])+/gu;
-  const MARK = /^\s*(?:[-*•]|\d{1,2}[.)])\s+/;
   const MOST = 6;
   // How many pages and icons are asked for at once: the browser keeps six connections to the app, and a message, a
   // stop and the chat's own looks need theirs (each page may take links.FETCH_S).
@@ -37,8 +34,8 @@ window.paLinks = (() => {
       next();
     });
   }
-  // Called once each node comes within a screen's edge of the view: a long chat is drawn whole, and only what is read
-  // of it asks. scrollMargin is the same edge inside the chat's own scroller (Chromium 120).
+  // Called once each node comes within a screen's edge of the view: only what is read of a chat asks.
+  // scrollMargin is the same edge inside the chat's own scroller (Chromium 120).
   const NEAR = "300px";
   const nears = new WeakMap();
   const watch = new IntersectionObserver((entries) => {
@@ -66,24 +63,10 @@ window.paLinks = (() => {
     }
     return found.slice(0, MOST);
   }
-  // What a line says besides its addresses, its list mark and the colon before them.
-  const besides = (line) => line.replace(MARK, "").replace(URL_RE, "").replace(/[\s\p{Pd}\p{Po}]+$/u, "").trim();
-  const hasUrl = (line) => line.search(URL_RE) >= 0;
-  // The words with what the cards say taken out: a line that is only an address, and a list that only names
-  // links (each item an address with at most a short label); "" when nothing else was said.
-  function bare(text) {
-    const lines = String(text || "").split("\n");
-    const gone = new Set();
-    for (let at = 0; at < lines.length; ) {
-      let end = at;
-      while (end < lines.length && MARK.test(lines[end])) end += 1;
-      const items = lines.slice(at, end);
-      if (items.length && items.every((line) => hasUrl(line) && besides(line).length <= 24))
-        for (let n = at; n < end; n += 1) gone.add(n);
-      at = Math.max(end, at + 1);
-    }
-    lines.forEach((line, n) => hasUrl(line) && !besides(line) && gone.add(n));
-    return lines.filter((_, n) => !gone.has(n)).join("\n").replace(/^\n+|\n+$/g, "");
+  // Whether a message is one address and nothing else but marks around it.
+  function lone(text) {
+    const [url, more] = urls(text);
+    return Boolean(url && !more && !/[^\s\p{P}]/u.test(text.replace(url, "")));
   }
 
   // What the app said of an address or a host in this chat (opts.chat names it), kept by both.
@@ -112,18 +95,18 @@ ${what}`;
     }
     return icons.get(key);
   }
-  // `asks` false: an address the app reads nothing for, its letter alone; `name`: the site's own, for the letter.
-  function mark(host, opts, known = "", asks = true, name = host) {
+  // `asks` false: an address the app reads nothing for, a globe alone.
+  function mark(host, opts, known = "", asks = true) {
     const box = el("span");
-    box.textContent = (name[0] || "·").toUpperCase();
+    box.setAttribute("aria-hidden", "true");
+    box.append(svg(I.globe));
     const show = (url) => {
       if (!url) return;
       const img = el("img");
       img.alt = "";
       img.src = url;
-      box.textContent = "";
       box.classList.add("has-img");
-      box.append(img);
+      box.replaceChildren(img);
     };
     if (known && !icons.has(keyOf(opts, host))) icons.set(keyOf(opts, host), opts.picture(known).catch(() => ""));
     if (asks) near(box, icons.has(keyOf(opts, host))).then(() => icon(host, opts)).then(show);
@@ -156,14 +139,14 @@ ${what}`;
   function ask(node, url) {
     document.querySelector(".lk-ask")?.remove();
     const t = paI18n.words("chat").linkAsk;
-    const box = el("div", "browse-ask lk-ask");
+    const box = el("div", "lk-ask");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", t.title);
-    const words = el("div", "browse-ask-words");
-    words.append(el("p", "browse-ask-title", t.title), el("p", "lk-ask-address", whole(url)), el("p", "browse-ask-meta", t.note));
-    const row = el("div", "browse-ask-buttons");
-    for (const [key, look] of [["open", "pa-btn-primary"], ["cancel", "pa-btn-secondary"]]) {
-      const button = el("button", `pa-btn ${look} pa-btn-sm`, t[key]);
+    const words = el("div", "lk-ask-words");
+    words.append(el("p", "", t.title), el("p", "lk-ask-address", whole(url)), el("p", "lk-ask-note", t.note));
+    const row = el("div", "ask-buttons");
+    for (const [key, look] of [["cancel", ""], ["open", "pa-btn-primary"]]) {
+      const button = el("button", `pa-btn ${look}`.trim(), t[key]);
       button.type = "button";
       button.dataset.act = key;
       button.addEventListener("click", () => {
@@ -178,7 +161,7 @@ ${what}`;
     if (at.matches("li, td, th")) at.append(box);
     else at.after(box);
     // Clear of the box that floats over the foot of the chat, which a focus alone leaves it under.
-    row.querySelector("button").focus({ preventScroll: true });
+    row.lastElementChild.focus({ preventScroll: true });
     box.scrollIntoView({ block: "center" });
   }
   // The link opened as every link in the app opens, past its guard.
@@ -205,48 +188,80 @@ ${what}`;
   function fillCard(card, url, value, opts) {
     const host = value.host || hostOf(url);
     const short = shortOf(url);
-    // Not read: the host as its name, the address under it when it says more.
-    const about = value.title ? [value.site || host, value.description].filter(Boolean).join(" · ") : short === host ? "" : short;
+    const site = mark(host, opts, value.icon, Boolean(value.title) || value.given !== false);
+    // Not read: the host as its name, the address beside it when it says more.
+    const row = { tile: site, name: value.title || host, about: value.title ? value.site || host : short === host ? "" : short };
     card.replaceChildren();
-    outRow(card, { tone: "web", tile: mark(host, opts, value.icon, Boolean(value.title) || value.given !== false, value.site || host),
-      name: value.title || host, about });
-    card.classList.remove("loading");
-    card.classList.toggle("unread", !value.title);
-    card.setAttribute("aria-label", value.title || host);
     if (value.picture) {
-      const picture = el("img", "out-pic pa-shimmer");
+      const picture = el("img", "pa-shimmer");
       picture.alt = "";
       picture.decoding = "async";
+      row.tile = el("span");
+      row.tile.append(picture);
       opts.picture(value.picture).then((src) => {
         picture.src = src;
         picture.classList.remove("pa-shimmer");
-      }).catch(() => picture.remove());
-      card.append(picture);
+      }).catch(() => {
+        site.classList.add("out-tile");
+        card.firstChild.replaceWith(site);
+      });
     }
+    outRow(card, row);
+    card.firstChild.classList.toggle("out-thumb", Boolean(value.picture));
+    card.classList.remove("loading");
+    card.classList.toggle("unread", !value.title);
+    card.setAttribute("aria-label", value.title || host);
   }
 
-  // The cards for `list`, in their order; `opts.findCard` draws a video as a find is drawn.
-  function cards(list, opts) {
+  function waitingCard(url, opts) {
+    const card = guard(anchor(url, "lk loading"), url, opts);
+    outRow(card, { tile: mark(hostOf(url), opts), name: "", about: hostOf(url) });
+    card.querySelector(".out-name").classList.add("lk-wait");
+    return card;
+  }
+
+  // Under a message: its card, where it is one address alone, else the videos it links to; `opts.findCard` draws a
+  // video as a find is drawn. `skip`: an address said there already.
+  function cards(text, opts, skip = "") {
+    const list = urls(text, [skip]);
     if (!list.length) return null;
-    const box = el("div", "out links");
+    const alone = lone(text);
+    const box = el("div", alone ? "out links" : "");
     for (const url of list) {
-      const card = guard(anchor(url, "lk loading"), url, opts);
-      outRow(card, { tone: "web", tile: mark(hostOf(url), opts), name: "", about: hostOf(url) });
-      card.querySelector(".out-name").classList.add("lk-wait", "pa-shimmer");
-      box.append(card);
-      near(card, previews.has(keyOf(opts, url))).then(() => preview(url, opts)).then((value) => {
+      // Nothing is seen of a link in the words until its page turns out to be a video.
+      const place = alone ? waitingCard(url, opts) : el("span");
+      box.append(place);
+      near(place, previews.has(keyOf(opts, url))).then(() => {
+        // Only a card that is read shimmers: one out of sight would for as long as the chat is open.
+        place.querySelector(".lk-wait")?.classList.add("pa-shimmer");
+        return preview(url, opts);
+      }).then((value) => {
         if (value.embed && opts.findCard) {
           const find = opts.findCard({ kind: "video", url, embed: value.embed, title: value.title || value.site || hostOf(url),
             site: value.site || hostOf(url), picture: value.picture || "", length: value.length || 0,
             excerpt: value.description || "" });
           find.classList.add("lk-find");
-          card.replaceWith(find);
-        } else fillCard(card, url, value, opts);
+          box.className = "out links";
+          place.replaceWith(find);
+        } else if (alone) fillCard(place, url, value, opts);
+        else place.remove();
         opts.grew?.();
       });
     }
     return box;
   }
 
-  return { urls, bare, inline, cards, icon, preview, guard };
+  // Rows for pages the app itself gives ([{ url, title }]), with nothing read of them and nothing asked.
+  function rows(pages, opts) {
+    const box = el("div", "out links");
+    for (const { url, title } of pages) {
+      const host = hostOf(url);
+      const row = anchor(url, "lk");
+      outRow(row, { tone: "web", tile: mark(host, opts, "", false), name: title || host, about: title ? host : "" });
+      box.append(row);
+    }
+    return box;
+  }
+
+  return { urls, lone, inline, cards, rows, icon, preview, guard };
 })();

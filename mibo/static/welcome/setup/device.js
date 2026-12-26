@@ -1,12 +1,23 @@
 "use strict";
-// Settings › General, in groups: the desk pet shown (/api/pet) and hiding in full screen and games
-// (/api/quiet/settings); start at sign-in (/api/desk/shortcuts) and closing the window keeps it running
-// (/api/runtime/background); where links open (GET/POST /api/browser {links: "app" | "system"}) and suggesting the next
-// message after each reply (/api/suggest/settings); and backing up, restoring and resetting the home (/api/desk/data,
-// backup, open, restore, reset). The version and updates are in About (about.js).
+// Settings › General: start at sign-in (/api/desk/shortcuts), closing the window keeps it running (/api/runtime/background),
+// the desk pet shown (/api/pet), the shortcut that opens the chat over any program (/api/summon) and the phone the results
+// go to (/api/phone); then backing up and restoring, what the browser of earlier versions left (pastbrowser.js), and
+// resetting the home (/api/desk/data, backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
-  // On a Mac the app starts at sign-in in the Dock (window/app.py).
   const MAC = /Macintosh/.test(navigator.userAgent);
+  // The keys held for a shortcut as a Mac writes them, with nothing between.
+  const SIGNS = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Cmd: "⌘" };
+  // Where each messaging service says how to set it up, those of mainland China first for its language.
+  const PHONES = {
+    ntfy: "https://docs.ntfy.sh/subscribe/phone/",
+    telegram: "https://core.telegram.org/bots/features#botfather",
+    wecom: "https://developer.work.weixin.qq.com/document/path/99110",
+    feishu: "https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot",
+  };
+  const PHONE_ORDER = paI18n.lang === "zh" ? ["wecom", "feishu", "ntfy", "telegram"] : Object.keys(PHONES);
+  // A topic is as good as a password (docs.ntfy.sh/publish): 60 random bits, in the letters and digits of base 32.
+  const newTopic = () => `mibo${Array.from(crypto.getRandomValues(new Uint8Array(12)),
+    (byte, i) => (i % 4 ? "" : "-") + "abcdefghijklmnopqrstuvwxyz234567"[byte % 32]).join("")}`;
 
   window.paSetup.part("device", (kit) => {
     const { el } = kit;
@@ -14,46 +25,36 @@
     const ctx = kit.ctx;
     // Shown only where the computer has it; "other" is another copy's link.
     const start = { login: "off", saving: false, known: false };
-    const links = { value: "", saving: false };
     const runtime = { info: null, background: false };
     const node = kit.section("device");
     const pet = { saving: false };
-    const quiet = { saving: false };
-    const suggest = { saving: false };
-    // The pet's own switches, with the character standing on them while it is shown on the desktop.
-    const shown = kit.stage("setup-stage-figure setup-options");
-    shown.append(ctx.body("setup-figure"), buildPet(), buildQuiet());
-    const group = (title, ...rows) => {
-      const card = kit.card(title);
-      card.classList.add("setup-options");
-      card.append(...rows);
-      return card;
-    };
-    const data = { place: "", targets: [], backups: [], working: false };
-    node.append(shown, group(t.startGroup, buildStart(), buildBackground()), group(t.chatGroup, buildLinks(), buildSuggest()),
-      buildData());
+    const summon = { saving: false, listening: false, keys: "" };
+    const phone = { now: null, service: PHONE_ORDER[0], topic: newTopic(), posting: false };
+    const data = { place: "", backups: [], unread: [], closed: [], working: false };
+    const OFF = paI18n.t("setup_privacy.modes.off");
+    node.append(kit.group("", buildStart(), buildBackground(), buildPet(), buildSummon(), buildPhone()), ...buildData());
 
     // ---- Start at sign-in.
     function buildStart() {
-      const { row, box: on, about } = kit.switchRow("start", t.startTitle, MAC ? t.startTextMac : t.startText, (node) => setStart(node.checked));
+      const { row, box: on, about } = kit.switchRow("start", t.startTitle, t.startOther, (node) => setStart(node.checked));
       row.hidden = true;
-      const other = el("div", "setup-option-other");
-      other.hidden = true;
-      const mine = kit.button("setup-button-secondary setup-button-sm", t.startMine, () => setStart(true));
-      other.append(el("span", "", t.startOther), mine);
+      // In the switch's place while another copy starts.
+      const mine = kit.button("setup-button-sm", t.startMine, () => setStart(true));
+      row.append(mine);
       const error = kit.errorLine();
-      about.after(other, error);
-      Object.assign(start, { row, other, mine, error, box: on });
+      about.after(error);
+      Object.assign(start, { row, about, mine, error, box: on });
       return row;
     }
 
     function renderStart() {
-      const { other, mine, box: on, login, saving, known } = start;
+      const { about, mine, box: on, login, saving, known } = start;
       on.checked = login === "on";
       // Not read yet, it cannot be changed.
       on.disabled = !known;
       kit.hold(on, saving);
-      other.hidden = login !== "other";
+      on.hidden = login === "other";
+      about.hidden = mine.hidden = !on.hidden;
       kit.hold(mine, saving);
     }
 
@@ -92,89 +93,191 @@
       }
     }
 
-    // ---- Where links open: in the app's own browser or the system's.
-    function buildLinks() {
-      const choice = kit.choices(t.linksTitle, t.links, setLinks);
-      const { row, words, about } = kit.optionRow(t.linksTitle, t.linksOnlyWindow, choice.group);
-      kit.item("links", row);
+    // ---- The shortcut that opens the chat in a small window over any program (window/summon.py), shown where the app can
+    // have one: its keys at the end of its row, which opens to the switch and to the keys, where a press waits for others.
+    function buildSummon() {
+      const fold = kit.fold(t.summonTitle);
+      fold.node.dataset.fold = "summon";
+      const { row, box: on } = kit.switchRow("summon", t.summonOn, "", (node) => saveSummon({ on: node.checked }));
+      const keys = kit.button("setup-button-sm", "", () => listen(!summon.listening));
+      keys.title = t.summonChange;
+      keys.addEventListener("keydown", pressed);
+      keys.addEventListener("blur", () => listen(false));
+      const chosen = kit.item("summon-keys", kit.optionRow(t.summonKeys, "", keys).row);
+      const rows = el("div", "setup-options");
+      rows.append(row, chosen);
       const error = kit.errorLine();
-      words.append(error);
-      // Shown once read.
-      row.hidden = true;
-      Object.assign(links, { row, about, choice, error });
-      return row;
+      fold.body.append(rows, error);
+      fold.node.hidden = true;
+      Object.assign(summon, { fold, box: on, chosen, button: keys, error });
+      return fold.node;
     }
 
-    async function loadLinks() {
-      if (links.saving) return;
-      try {
-        const value = await ctx.api("browser");
-        links.value = value.links;
-        links.about.hidden = value.builtin;
-        links.error.hidden = true;
-      } catch (error) {
-        kit.failed(links.error, error, t);
+    function listen(on) {
+      summon.listening = on;
+      const names = paI18n.words("keys");
+      const name = (key) => (MAC && SIGNS[key]) || (key in names ? names[key] : key);
+      const said = summon.keys.split("+").map(name).join(MAC ? "" : " + ");
+      const label = on ? t.summonPress : said;
+      kit.relabel(summon.button, label);
+      summon.button.setAttribute("aria-label", `${t.summonKeys}: ${label}`);
+      summon.fold.value(summon.box.checked ? said : OFF);
+    }
+
+    function pressed(event) {
+      if (!summon.listening || event.key === "Tab") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") return listen(false);
+      if (["Control", "Alt", "AltGraph", "Shift", "Meta"].includes(event.key)) return;
+      // The key by its number, as Windows has it: held with Alt, its name may be another character's.
+      const code = event.keyCode;
+      const key = code === 32 ? "Space" : code > 111 && code < 136 ? `F${code - 111}` : String.fromCharCode(code);
+      const held = [["Ctrl", event.ctrlKey], ["Alt", event.altKey], ["Shift", event.shiftKey], [MAC ? "Cmd" : "Win", event.metaKey]];
+      saveSummon({ keys: [...held.filter(([, down]) => down).map(([name]) => name), key].join("+") });
+    }
+
+    function renderSummon(value) {
+      summon.fold.node.hidden = !value.available;
+      summon.chosen.hidden = !value.on;
+      summon.box.checked = value.on;
+      summon.keys = value.keys || "";
+      summon.error.hidden = true;
+      if (value.why) {
+        kit.failed(summon.error, new Error(`summon_${value.why}`), t);
+        summon.fold.node.open = true;
       }
-      links.row.hidden = false;
-      links.choice.set(links.value);
+      listen(false);
     }
 
-    async function setLinks(value) {
-      if (links.saving || value === links.value) return;
-      links.saving = true;
-      links.choice.set(value, true);
-      links.error.hidden = true;
+    async function loadSummon() {
+      if (summon.saving) return;
       try {
-        links.value = (await ctx.api("browser", { links: value })).links;
-      } catch (error) {
-        kit.failed(links.error, error, t);
-      }
-      links.saving = false;
-      links.choice.set(links.value);
-    }
-
-    // ---- Suggest the next message once a reply has come (feed/suggest.py): on unless turned off here, as it costs one
-    // short model call a reply.
-    function buildSuggest() {
-      const { row, box: on, about } = kit.switchRow("suggest", t.suggestTitle, t.suggestText, (node) => setSuggest(node.checked));
-      const error = kit.errorLine();
-      about.after(error);
-      on.disabled = true;
-      Object.assign(suggest, { box: on, error });
-      return row;
-    }
-
-    async function loadSuggest() {
-      if (suggest.saving) return;
-      try {
-        const value = await ctx.api("suggest/settings");
-        if (suggest.saving) return;
-        suggest.box.checked = value.on;
-        suggest.box.disabled = false;
-        suggest.error.hidden = true;
-      } catch (error) {
-        kit.failed(suggest.error, error, t);
+        renderSummon(await ctx.api("summon"));
+      } catch {
+        summon.fold.node.hidden = true;
       }
     }
 
-    async function setSuggest(on) {
-      suggest.saving = true;
-      kit.hold(suggest.box, true);
-      suggest.error.hidden = true;
+    async function saveSummon(change) {
+      summon.saving = true;
+      kit.hold(summon.box, true);
       try {
-        suggest.box.checked = (await ctx.api("suggest/settings", { on })).on;
+        renderSummon(await ctx.api("summon", change));
       } catch (error) {
-        suggest.box.checked = !on;
-        kit.failed(suggest.error, error, t);
+        if ("on" in change) summon.box.checked = !change.on;
+        listen(false);
+        kit.failed(summon.error, error, t);
       } finally {
-        suggest.saving = false;
-        kit.hold(suggest.box, false);
+        summon.saving = false;
+        kit.hold(summon.box, false);
       }
+    }
+
+    // ---- The phone the results of scheduled tasks go to as well: set by a test message, its address never shown again.
+    function buildPhone() {
+      const fold = kit.fold(t.phoneTitle);
+      kit.item("phone", fold.node);
+      const services = kit.choices(t.phoneService, PHONE_ORDER.map((id) => [id, t.phoneKinds[id].name]), (id) => {
+        phone.service = id;
+        phone.field.error("");
+        phone.error.hidden = true;
+        blankPhone();
+        renderPhone();
+      });
+      const serviceRow = kit.optionRow(t.phoneService, "", services.group);
+      const address = kit.input();
+      const field = kit.field(t.phoneKinds[phone.service].field, address);
+      address.addEventListener("input", () => {
+        if (phone.service === "ntfy") phone.topic = address.value;
+        field.error("");
+      });
+      address.addEventListener("keydown", (event) => event.key === "Enter" && !paKit.composing(event) && save.click());
+      const save = kit.button("", t.phoneTest, async () => {
+        await changePhone({ service: phone.service, address: address.value }, save);
+        if (!phone.now?.service) return;
+        blankPhone();
+        again.focus({ preventScroll: true });
+      });
+      const form = el("div", "setup-inline");
+      form.append(field.wrap, save);
+      const again = kit.button("setup-button-sm", t.phoneTest, () => changePhone({ test: true }, again));
+      const remove = kit.button("setup-button-sm", t.phoneRemove, async () => {
+        await changePhone({ service: "" });
+        if (!phone.now?.service) services.group.querySelector("[tabindex='0']").focus({ preventScroll: true });
+      });
+      const actions = el("div", "setup-row-ends");
+      actions.append(again, remove);
+      const using = kit.optionRow("", t.phoneOn, actions);
+      const only = kit.switchRow("phone-only", t.phoneOnly, "", (node) => changePhone({ titles: node.checked }));
+      const sent = el("p", "setup-progress");
+      sent.setAttribute("role", "status");
+      const error = kit.errorLine();
+      fold.body.append(el("p", "setup-option-text", t.phoneText), serviceRow.row, form, using.row, sent, only.row, error);
+      Object.assign(phone, { fold, services, serviceRow, address, field, form, using, only, sent, error });
+      renderPhone();
+      return fold.node;
+    }
+
+    // The address as it is offered: a topic made here or typed before, or nothing.
+    function blankPhone() {
+      phone.address.value = phone.service === "ntfy" ? phone.topic : "";
+    }
+
+    function renderPhone() {
+      const { now, service, posting } = phone;
+      const kind = t.phoneKinds[now?.service || service];
+      phone.fold.value(now?.service ? kind.name : now ? OFF : "");
+      phone.serviceRow.row.hidden = phone.form.hidden = Boolean(now?.service);
+      phone.using.row.hidden = phone.only.row.hidden = !now?.service;
+      phone.using.words.firstChild.textContent = [kind.name, now?.to || (now?.service === "ntfy" && phone.kept)].filter(Boolean).join(" · ");
+      phone.only.box.checked = Boolean(now?.titles);
+      kit.hold(phone.only.box, posting);
+      phone.services.set(service, posting);
+      phone.field.label.textContent = kind.field;
+      phone.field.help([kind.help, " ", kit.link(t.phoneGuide, PHONES[service])]);
+      phone.address.type = service === "ntfy" ? "text" : "password";
+      phone.address.readOnly = posting;
+    }
+
+    async function loadPhone() {
+      if (phone.posting) return;
+      try {
+        phone.now = await ctx.api("phone");
+        phone.error.hidden = true;
+      } catch (error) {
+        kit.failed(phone.error, error, t);
+      }
+      blankPhone();
+      renderPhone();
+    }
+
+    // `pressed`: the button that sends a test, which says so meanwhile.
+    async function changePhone(change, pressed) {
+      if (phone.posting) return;
+      phone.posting = true;
+      phone.error.hidden = true;
+      phone.sent.textContent = "";
+      renderPhone();
+      if (pressed) kit.busy(pressed, true, t.phoneTesting);
+      try {
+        phone.now = await ctx.api("phone", change);
+        phone.kept = change.address || (change.service === "" ? "" : phone.kept);
+        if (pressed) {
+          const { to } = phone.now;
+          phone.sent.textContent = to ? paI18n.t("setup_device.phoneSentTo", { to }) : t.phoneSent;
+        }
+      } catch (error) {
+        kit.failed(phone.error, error, t);
+      }
+      phone.posting = false;
+      if (pressed) kit.busy(pressed, false, t.phoneTest);
+      renderPhone();
     }
 
     // ---- Keep running when the window closes.
     function buildBackground() {
-      const { row, box: on, about } = kit.switchRow("background", t.bgTitle, t.bgText, (node) => setBackground(node.checked));
+      const { row, box: on, about } = kit.switchRow("background", t.bgTitle, t.bgOnlyWindow, (node) => setBackground(node.checked));
       row.hidden = true;
       const error = kit.errorLine();
       about.after(error);
@@ -184,10 +287,11 @@
 
     function renderBackground() {
       const info = runtime.info;
+      runtime.bgRow.hidden = false;
       runtime.bgBox.checked = info.background;
       runtime.bgBox.disabled = !info.canHide && !info.background;
       kit.hold(runtime.bgBox, runtime.background);
-      runtime.bgAbout.textContent = !info.canHide && !info.background ? t.bgOnlyWindow : t.bgText;
+      runtime.bgAbout.hidden = !runtime.bgBox.disabled;
     }
 
     async function setBackground(on) {
@@ -206,10 +310,10 @@
 
     // ---- Show the desktop pet (/api/pet, window/petoff.py): shown where the app window has the pet, on its own computer.
     function buildPet() {
-      const { row, box: on, about } = kit.switchRow("pet-shown", t.petTitle, t.petText, (node) => setPet(node.checked));
+      const { row, words, box: on } = kit.switchRow("pet-shown", t.petTitle, "", (node) => setPet(node.checked));
       row.hidden = true;
       const error = kit.errorLine();
-      about.after(error);
+      words.append(error);
       Object.assign(pet, { row, box: on, error });
       return row;
     }
@@ -217,7 +321,6 @@
     function renderPet(value) {
       pet.row.hidden = !value.available;
       pet.box.checked = value.shown;
-      shown.classList.toggle("setup-figure-off", value.available && !value.shown);
     }
 
     async function loadPet() {
@@ -244,145 +347,81 @@
       }
     }
 
-    // ---- Hiding in full screen and games.
-    function buildQuiet() {
-      const { row, box: on, about } = kit.switchRow("quiet", t.quietTitle, t.quietText, (node) => setQuiet(node.checked));
-      const now = el("p", "setup-option-now");
-      now.hidden = true;
-      const error = kit.errorLine();
-      about.after(now, error);
-      on.disabled = true;
-      Object.assign(quiet, { box: on, now, error });
-      return row;
-    }
-
-    // Hidden right now is only ever seen from another device: this window in front never counts.
-    async function loadQuiet() {
-      if (quiet.saving) return;
-      try {
-        const [value, now] = await Promise.all([ctx.api("quiet/settings"), ctx.api("quiet")]);
-        if (quiet.saving) return;
-        quiet.box.checked = value.on;
-        quiet.box.disabled = false;
-        quiet.now.textContent = t.quietNow[now.why] || "";
-        quiet.now.hidden = !(value.on && now.quiet);
-        quiet.error.hidden = true;
-      } catch (error) {
-        kit.failed(quiet.error, error, t);
-      }
-    }
-
-    async function setQuiet(on) {
-      quiet.saving = true;
-      kit.hold(quiet.box, true);
-      quiet.error.hidden = true;
-      try {
-        quiet.box.checked = (await ctx.api("quiet/settings", { on })).on;
-        if (!on) quiet.now.hidden = true;
-      } catch (error) {
-        quiet.box.checked = !on;
-        kit.failed(quiet.error, error, t);
-      } finally {
-        quiet.saving = false;
-        kit.hold(quiet.box, false);
-      }
-      // Back on: whether it is hiding right now is read again.
-      if (quiet.box.checked) loadQuiet();
-    }
-
-    // ---- Backup and restore (/api/desk/data, backup, open, restore, reset): a restore or a reset starts Mibo again.
-    function tick(text) {
-      const label = el("label", "setup-tick");
-      const box = el("input");
-      box.type = "checkbox";
-      label.append(box, el("span", "", text));
-      return { label, box };
-    }
-
+    // ---- Backup, restore and reset (/api/desk/data, backup, open, restore, reset): the last two start Mibo again. What goes
+    // with a press is chosen in the question it opens.
     function buildData() {
-      const card = kit.item("data", kit.card(t.dataTitle));
-      card.classList.add("setup-options");
-      // Where the settings and the keys are kept, and names in settings.json that change nothing (desk.Desk.settings).
-      const keptRow = kit.optionRow(t.keptTitle, "");
-      // Its choices are the places this computer has, once read.
-      const placeRow = kit.optionRow(t.placeTitle, "");
-
-      const backup = kit.button("setup-button-secondary setup-button-sm", t.backup, makeBackup);
-      const backupRow = kit.optionRow(t.backupTitle, t.backupText, backup);
-      const secrets = tick(t.secrets);
-      const savedLine = el("p", "setup-option-text");
-      savedLine.hidden = true;
+      const backup = kit.button("setup-button-sm", t.backup, askBackup);
+      const backupRow = kit.optionRow(t.backupTitle, "", backup);
+      const saved = el("span");
       const open = el("button", "setup-link", t.openFolder);
       open.type = "button";
-      open.hidden = true;
-      open.addEventListener("click", () => ctx.api("desk/open", { place: data.savedTo }).catch((error) => kit.failed(data.error, error, t)));
-      backupRow.words.append(secrets.label, savedLine, open);
+      open.addEventListener("click", () => ctx.api("desk/open", { place: data.place }).catch((error) => kit.failed(data.error, error, t)));
+      backupRow.about.append(saved, " ", open);
 
-      const chosen = kit.select(t.restoreTitle, []);
-      const restore = kit.button("setup-button-secondary setup-button-sm", t.restore, askRestore);
-      const restoreRow = kit.optionRow(t.restoreTitle, t.restoreText, restore);
-      restoreRow.words.append(chosen);
+      const restore = kit.button("setup-button-sm", t.restore, askRestore);
+      const restoreRow = kit.optionRow(t.restoreTitle, "", restore);
+      const none = el("span", "setup-fold-value", t.restoreNone);
+      // On a Mac: the Desktop and Documents, which macOS asks about at a first look (panels/desk.py unread).
+      const look = kit.button("setup-button-sm", t.look, lookThere);
+      restoreRow.row.append(none, look);
 
-      const reset = kit.button("setup-button-secondary setup-button-sm", t.reset, askReset);
-      const resetRow = kit.optionRow(t.resetTitle, t.resetText, reset);
-      const first = tick(t.resetBackup);
-      first.box.checked = true;
-      resetRow.words.append(first.label);
-
-      const note = el("p", "setup-option-text setup-data-note");
+      // Where the settings and the keys are kept, folded; open where there is something to put right: names in
+      // settings.json that change nothing, or keys in a plain file (desk.Desk.settings).
+      const kept = kit.fold(t.keptTitle);
+      const note = el("p", "setup-under");
       note.setAttribute("aria-live", "polite");
       note.hidden = true;
       const error = kit.errorLine();
-      card.append(keptRow.row, placeRow.row, backupRow.row, restoreRow.row, resetRow.row, note, error);
-      Object.assign(data, { keptRow, placeRow: placeRow.row, backup, secrets: secrets.box, savedLine, open, chosen, restore,
-        restoreRow, reset, first: first.box, note, error });
-      return card;
+      const past = window.paPastBrowser.create("setup-button setup-button-sm", ctx.confirm, (press) => press.remove());
+      const pastRow = kit.optionRow(paI18n.t("pastbrowser.title"), "", past.press);
+      pastRow.words.append(past.about);
+      pastRow.row.hidden = true;
+      past.there.then((there) => (pastRow.row.hidden = !there));
+      const card = kit.item("data", kit.group(t.dataTitle, backupRow.row, restoreRow.row, pastRow.row, kept.node));
+      card.append(note, error);
+
+      const reset = kit.button("setup-button-sm", t.reset, askReset);
+      const last = kit.group("", kit.optionRow(t.resetTitle, "", reset).row);
+      last.append(el("p", "setup-under", t.resetText));
+      Object.assign(data, { kept, backup, saved, savedRow: backupRow, look, none, restore, restoreRow, reset, note, error });
+      return [card, last];
     }
 
     function renderData() {
       const d = data;
-      const keys = d.targets.map((one) => one.id).join();
-      if (d.placeKeys !== keys) {
-        d.placeChoice?.group.remove();
-        d.placeChoice = kit.choices(t.placeTitle, d.targets.map((one) => [one.id, t.places[one.id]]), (value) => {
-          d.place = value;
-          d.placeChoice.set(value, d.working);
-        });
-        d.placeRow.append(d.placeChoice.group);
-        d.placeKeys = keys;
-      }
-      d.placeChoice.set(d.place, d.working);
-      d.chosen.replaceChildren(
-        ...d.backups.map((one) => {
-          const option = el("option", "", `${one.name} · ${t.places[one.place]}`);
-          option.value = `${one.place}/${one.name}`;
-          return option;
-        }),
-      );
-      d.chosen.hidden = !d.backups.length;
-      d.restore.hidden = !d.backups.length;
-      d.restoreRow.about.textContent = d.backups.length ? t.restoreText : t.restoreNone;
+      const any = d.backups.length > 0;
+      d.restore.hidden = !any;
+      d.look.hidden = !d.unread.length;
+      d.restoreRow.about.textContent = d.closed.length ? t.restoreClosed : d.unread.length ? t.restoreUnread : "";
+      d.restoreRow.about.hidden = any || !d.restoreRow.about.textContent;
+      d.none.hidden = any || !d.restoreRow.about.hidden;
       const s = d.settings;
       if (s) {
         const lines = [paI18n.t("setup_device.keptFile", { path: s.file }),
           s.keys === "store" ? paI18n.t("setup_device.keptStore", { store: t.stores[s.store] })
             : paI18n.t("setup_device.keptPlain", { path: s.store })];
+        if (s.broken) lines.push(paI18n.t(s.broken.kept ? "setup_device.keptBroken" : "setup_device.keptLost", { line: s.broken.line }));
         if (s.unknown.length) lines.push(paI18n.t("setup_device.keptUnknown", { names: s.unknown.join(", ") }));
         if (s.invalid.length) lines.push(paI18n.t("setup_device.keptInvalid", { names: s.invalid.join(", ") }));
-        d.keptRow.about.replaceChildren(...lines.flatMap((line, i) => (i ? [el("br"), line] : [line])));
-        d.keptRow.about.hidden = false;
+        d.kept.body.replaceChildren(...lines.map((line) => el("p", "setup-help", line)));
+        d.kept.value(s.file.replace(/[\\/][^\\/]*$/, ""));
+        if (s.keys !== "store" || lines.length > 2) d.kept.node.open = true;
       }
-      for (const control of [d.backup, d.secrets, d.chosen, d.restore, d.reset, d.first]) kit.hold(control, d.working);
+      for (const control of [d.backup, d.look, d.restore, d.reset]) kit.hold(control, d.working);
+    }
+
+    function keepFound({ backups, unread, closed }) {
+      Object.assign(data, { backups, unread, closed });
     }
 
     async function loadData() {
       if (data.working) return;
       try {
         const value = await ctx.api("desk/data");
-        data.targets = value.targets;
-        data.backups = value.backups;
+        keepFound(value);
         data.settings = value.settings;
-        if (!data.targets.some((one) => one.id === data.place)) data.place = data.targets[0]?.id || "";
+        // Documents, else the home, where a computer has no such folder.
+        data.place = value.targets.some((one) => one.id === "documents") ? "documents" : "backups";
         if (value.restored) {
           const { error, slots } = value.restored;
           data.note.textContent = error ? kit.fill(t.errors[error], slots || {}) : t.restored;
@@ -398,23 +437,38 @@
       renderData();
     }
 
-    async function makeBackup() {
+    async function askBackup() {
+      const sure = await ctx.confirm({ title: t.backupTitle, text: t.backupText, also: t.secrets, ok: t.backup });
+      if (!sure) return;
       data.working = true;
       data.error.hidden = true;
       kit.busy(data.backup, true, t.backingUp);
       renderData();
       try {
-        const value = await ctx.api("desk/backup", { to: data.place, secrets: data.secrets.checked });
-        data.backups = value.backups;
-        data.savedTo = data.place;
-        data.savedLine.textContent = paI18n.t("setup_device.saved", { path: value.path });
-        data.savedLine.hidden = false;
-        data.open.hidden = false;
+        const value = await ctx.api("desk/backup", { to: data.place, secrets: sure.also });
+        keepFound(value);
+        data.saved.textContent = paI18n.t("setup_device.saved", { path: value.path.split(/[\\/]/).pop() });
+        data.saved.title = value.path;
+        data.savedRow.about.hidden = false;
       } catch (error) {
         kit.failed(data.error, error, t);
       } finally {
         data.working = false;
         kit.busy(data.backup, false, t.backup);
+        renderData();
+      }
+    }
+
+    async function lookThere() {
+      data.working = true;
+      data.error.hidden = true;
+      renderData();
+      try {
+        keepFound(await ctx.api("desk/look", {}));
+      } catch (error) {
+        kit.failed(data.error, error, t);
+      } finally {
+        data.working = false;
         renderData();
       }
     }
@@ -436,16 +490,26 @@
     }
 
     async function askRestore() {
-      const [place, name] = data.chosen.value.split("/");
-      if (!name || !(await ctx.confirm({ title: t.restoreAsk, text: paI18n.t("setup_device.restoreAskText", { name }), ok: t.restoreOk }))) return;
+      const chosen = el("select", "setup-input setup-select");
+      chosen.setAttribute("aria-label", t.restoreTitle);
+      chosen.append(...data.backups.map((one) => new Option(`${one.name} · ${t.places[one.place]}`, `${one.place}/${one.name}`)));
+      const said = document.createTextNode("");
+      const say = () => (said.data = paI18n.t("setup_device.restoreAskText", { name: chosen.value.split("/")[1] }));
+      chosen.addEventListener("change", say);
+      say();
+      if (!(await ctx.confirm({ title: t.restoreAsk, text: said, more: chosen, ok: t.restoreOk }))) return;
+      const [place, name] = chosen.value.split("/");
       restartWith("desk/restore", { place, name });
     }
 
     async function askReset() {
-      const first = data.first.checked && data.place;
-      const text = first ? `${t.resetAskText}${t.join}${paI18n.t("setup_device.resetAskBackup", { place: t.places[data.place] })}` : t.resetAskText;
-      if (!(await ctx.confirm({ title: t.resetAsk, text, ok: t.resetOk, danger: true }))) return;
-      restartWith("desk/reset", { backupTo: first ? data.place : "", secrets: data.secrets.checked });
+      const first = el("label", "confirm-also");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = true;
+      first.append(box, t.resetBackup);
+      if (!(await ctx.confirm({ title: t.resetAsk, text: t.resetAskText, more: first, ok: t.resetOk, danger: true }))) return;
+      restartWith("desk/reset", { backupTo: box.checked ? data.place : "", secrets: false });
     }
 
     async function loadRuntime() {
@@ -462,10 +526,9 @@
 
     function show() {
       loadStart();
-      loadLinks();
+      loadSummon();
       loadPet();
-      loadQuiet();
-      loadSuggest();
+      loadPhone();
       loadRuntime();
       loadData();
     }

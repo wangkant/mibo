@@ -14,8 +14,9 @@ const SHADOW = 5;
 const OFFER_MS = 20000;
 const SAID_ONE_MS = 4000;
 // What a message can carry, as the chat attaches it (kit.js files). Words this long or shorter go in the box as a
-// quote, as the chat pastes them (plus.js QUOTE_MAX); longer, as a text file.
-const DROP = { ...paKit.files.LIMITS, quote: 2000 };
+// quote, as the chat pastes them (plus.js QUOTE_MAX); longer, as a text file. A document past `document` bytes is
+// taken in the chat itself: from here it goes by way of two windows, as text [own choice: 5 MB].
+const DROP = { ...paKit.files.LIMITS, quote: 2000, document: 5 * 1024 * 1024 };
 
 window.petUx = (() => {
   const spots = new Map();
@@ -160,16 +161,17 @@ const hostOf = (url) => {
 };
 
 async function take(data) {
-  const { PICTURES, TEXT_KINDS, extOf, sendable, base64Of } = paKit.files;
+  const { PICTURES, DOCUMENT_KINDS, TEXT_KINDS, extOf, sendable, base64Of } = paKit.files;
   if (pose !== "standing" || hushed) return;
   const files = [...data.files];
   if (files.length) {
     if (files.length > DROP.most) return sayOne(UX_WORDS.tooMany);
     const given = [];
     for (const file of files) {
-      const kind = PICTURES.has(file.type) ? "picture" : TEXT_KINDS.has(extOf(file.name)) ? "file" : "";
+      const paper = DOCUMENT_KINDS.has(extOf(file.name));
+      const kind = PICTURES.has(file.type) ? "picture" : paper || TEXT_KINDS.has(extOf(file.name)) ? "file" : "";
       if (!kind) return sayOne(UX_WORDS.cannot);
-      if (file.size > (kind === "picture" ? DROP.picked : DROP.file)) return sayOne(UX_WORDS.tooBig);
+      if (file.size > (kind === "picture" ? DROP.picked : paper ? DROP.document : DROP.file)) return sayOne(UX_WORDS.tooBig);
       try {
         const blob = kind === "picture" ? await sendable(file) : file;
         given.push({ kind, name: file.name || "image.png", type: blob.type || "text/plain", data: await base64Of(blob) });

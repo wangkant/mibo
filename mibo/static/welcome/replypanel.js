@@ -2,10 +2,10 @@
 // The panel beside the chat that a card under a reply opens: a file the turn made (madefiles.js) or the pages the
 // reply drew on (activity.js), one at a time, as ChatGPT opens an answer's sources in a sidebar beside it and
 // Claude.ai a file or an artifact. A column of its own where the chat is wide and over the chat where it is narrow
-// (replypanel.css). Its header names what it shows; its close button, Esc or a second press of the card shuts it and
-// gives that card the focus again.
+// (replypanel.css). Its header, one line, names what it shows and holds what can be done with it; its close button, Esc or a second
+// press of the card shuts it and gives that card the focus again.
 window.paPanel = (() => {
-  const { I, el, iconButton, composing } = window.paKit;
+  const { I, el, iconButton, composing, toBox } = window.paKit;
   // Each chat view's panel, made the first time a card there opens one.
   const panels = new WeakMap();
   let made = 0;
@@ -18,34 +18,44 @@ window.paPanel = (() => {
     node.id = `reply-panel-${++made}`;
     node.hidden = true;
     const head = el("header", "reply-panel-head");
-    const title = el("div", "reply-panel-title");
     const name = el("h2", "reply-panel-name");
+    // How long a file is (madefiles.js), and in its place for a moment what a press did.
     const meta = el("p", "reply-panel-meta");
-    // Where a file is kept (madefiles.js); empty for what has no place.
-    const where = el("p", "reply-panel-place");
-    title.append(name, meta, where);
+    meta.setAttribute("role", "status");
     const close = iconButton("reply-panel-close", I.x, "", () => shut());
-    head.append(title, close);
+    const tools = el("div", "reply-panel-tools");
+    head.append(name, meta, tools, close);
     const body = el("div", "reply-panel-body");
-    const foot = el("footer", "reply-panel-actions");
-    node.append(head, body, foot);
+    node.append(head, body);
     root.append(node);
     // The card the panel shows for, and a count that leaves an answer for what is no longer shown unused.
     let card = null,
       shown = 0;
 
-    function shut() {
-      const was = card;
+    function away() {
+      card?.setAttribute("aria-expanded", "false");
       card = null;
       shown += 1;
       node.hidden = true;
-      root.classList.remove("panel-open");
-      was?.setAttribute("aria-expanded", "false");
-      if (was?.isConnected) was.focus({ preventScroll: true });
+      root.classList.remove("panel-open", "panel-whole");
     }
-    // The panel emptied for `opener`, named `label`: the count that stays current while it shows what `opener` opened,
-    // or 0 where `opener` had it open and the press shut it.
-    function open(opener, label) {
+    function shut() {
+      const was = card;
+      away();
+      if (was?.isConnected) was.focus({ preventScroll: true });
+      else if (was) toBox(node);
+    }
+    // Something is asked at the box, which cannot be seen where the panel lies over the conversation (replypanel.css): the
+    // panel goes, and the box takes the keys that were in it.
+    function giveWay() {
+      if (node.hidden || getComputedStyle(root.querySelector(".chat-dock")).visibility !== "hidden") return;
+      const held = node.contains(document.activeElement) || document.activeElement === document.body;
+      away();
+      if (held) toBox(node);
+    }
+    // The panel emptied for `opener`, named `label`, a `wide` one for what is drawn to scale: the count that stays current
+    // while it shows what `opener` opened, or 0 where `opener` had it open and the press shut it.
+    function open(opener, label, wide = false) {
       if (card === opener) {
         shut();
         return 0;
@@ -61,19 +71,19 @@ window.paPanel = (() => {
       name.textContent = "";
       name.removeAttribute("title");
       meta.textContent = "";
-      where.textContent = "";
-      where.removeAttribute("title");
+      meta.classList.remove("said");
       body.replaceChildren();
-      body.scrollTop = 0;
-      foot.replaceChildren();
-      foot.hidden = true;
+      body.scrollTop = node.scrollTop = 0;
+      tools.replaceChildren();
       node.hidden = false;
+      root.classList.toggle("panel-wide", wide);
       root.classList.add("panel-open");
       close.focus({ preventScroll: true });
       return ++shown;
     }
 
-    const panel = { name, meta, where, body, foot, open, shut, showing: (mine) => mine === shown };
+    const panel = { name, meta, body, tools, open, shut, giveWay,
+      focusClose: () => close.focus({ preventScroll: true }), showing: (mine) => mine === shown };
     panels.set(root, panel);
     return panel;
   }

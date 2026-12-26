@@ -1,0 +1,55 @@
+:root {
+  color-scheme: light dark;
+  --number: #667085;
+  --line: rgb(0 0 0 / 8%);
+  scrollbar-width: none;
+}
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 1px 1px 1px 0;
+  overflow: hidden;
+  background: none;
+}
+.slide-wrap {
+  position: relative;
+  margin: 0;
+  padding-left: 20px;
+}
+.slide-no {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  color: var(--number);
+  font: 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.slide {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.slide > * {
+  transform-origin: 0 0;
+}
+.hidden-slide .slide {
+  opacity: 0.45;
+}
+/* One slide alone, small, on a file's row under a reply. */
+.small,
+.small .slide-wrap {
+  padding: 0;
+}
+.small .slide-no {
+  display: none;
+}
+.small .slide {
+  border-radius: 0;
+  box-shadow: none;
+}

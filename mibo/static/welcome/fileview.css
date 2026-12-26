@@ -3,18 +3,7 @@
    grey ground), a sheet as a grid with its column letters and row numbers, Markdown rendered as the chat renders a
    reply. A slide's or page's parts are sized in cqw of its own width, so it scales with the panel. */
 
-/* ---- The panel's file header: where the file is kept, and the bar above a drawn file. */
-.reply-panel-place {
-  margin: 0;
-  overflow: hidden;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reply-panel-place:empty {
-  display: none;
-}
+/* ---- The bar above a drawn file. */
 .fv-bar {
   display: flex;
   align-items: center;
@@ -22,134 +11,63 @@
   gap: var(--pa-s2);
   margin: 0 0 var(--pa-s3);
 }
-.fv-switch {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: var(--pa-r-sm);
-}
-.fv-switch button,
-.fv-tab {
-  padding: 3px 10px;
-  border: 0;
-  border-radius: calc(var(--pa-r-sm) - 2px);
-  background: transparent;
-  color: var(--pa-muted);
-  font: inherit;
-  font-size: var(--pa-fs-xs);
-  cursor: pointer;
-}
-.fv-switch button:focus-visible,
-.fv-tab:focus-visible {
-  outline-offset: 1px;
-}
 
 /* ---- A deck. */
+/* The numbers of its slides stand in the panel's margin, so that a slide has the whole width. */
 .fv-deck {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pa-s4);
-}
-.fv-slide-wrap {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  gap: var(--pa-s2);
-  margin: 0;
-}
-.fv-slide-no {
-  padding-top: 2px;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.fv-hidden .fv-slide {
-  opacity: 0.45;
-}
-.fv-slide {
-  position: relative;
-  overflow: hidden;
-  container-type: inline-size;
-  border-radius: 4px;
-  background: #ffffff;
-  box-shadow: 0 0 0 1px var(--pa-line);
-  color: #000000;
-  line-height: 1.2;
-}
-.fv-shape,
-.fv-pic,
-.fv-table {
-  position: absolute;
-}
-.fv-ground {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-}
-.fv-pic {
   display: block;
-  object-fit: fill;
+  width: calc(100% + 21px);
+  margin-left: -20px;
+  height: 60vh;
+  border: 0;
+  color-scheme: light dark;
+}
+.out-thumb > .fv-deck {
+  width: 64px;
+  height: 36px;
+  margin: 0;
+  pointer-events: none;
 }
 .fv-blank {
   background: var(--pa-sunken);
 }
-.fv-lines,
 .fv-chart {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  pointer-events: none;
 }
 .fv-chart text {
   font-family: var(--pa-font, sans-serif);
 }
-.fv-frame {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  overflow-wrap: break-word;
-}
-.fv-anchor-ctr {
-  justify-content: center;
-}
-.fv-anchor-b {
-  justify-content: flex-end;
-}
-.fv-nowrap .fv-p {
-  white-space: pre;
-}
-.fv-vert {
-  writing-mode: vertical-rl;
-}
-.fv-p,
 .fv-wp {
   margin: 0;
   white-space: pre-wrap;
   word-break: normal;
   line-break: strict;
 }
+/* A word longer than its line, such as an address, breaks as in Word. */
+.fv-wp {
+  overflow-wrap: anywhere;
+}
 .fv-bullet {
   display: inline-block;
   text-indent: 0;
   white-space: pre;
 }
-.fv-table table {
-  width: 100%;
-  height: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
+.fv-tab-stop {
+  display: inline-block;
+  height: 0.8em;
+  text-indent: 0;
 }
-.fv-table td {
-  box-sizing: border-box;
-  overflow: hidden;
+/* A leader's dots up to the page number. */
+.fv-dots {
+  background: radial-gradient(circle, currentColor 0.7px, transparent 0.8px) 0 100% / 4px 3px repeat-x;
 }
 
 /* ---- A Word document. */
 .fv-pages {
+  box-sizing: border-box;
+  min-height: calc(100% + 2 * var(--pa-s4));
   display: flex;
   flex-direction: column;
   gap: var(--pa-s3);
@@ -165,9 +83,11 @@
   box-shadow: 0 0 0 1px var(--pa-line), 0 1px 3px rgba(20, 20, 24, 0.06);
   color: #000000;
 }
+/* A table wider than the text runs over the margin, as in Word; the page's edge cuts it. */
 .fv-page-body {
   position: absolute;
-  overflow: hidden;
+  overflow: visible;
+  overflow-y: clip;
 }
 .fv-page-head,
 .fv-page-foot {
@@ -192,12 +112,8 @@
   gap: var(--pa-s2);
 }
 .fv-tabs {
-  display: flex;
   flex-wrap: wrap;
   align-self: flex-start;
-  gap: 4px;
-  padding: 2px;
-  border-radius: var(--pa-r-sm);
 }
 .fv-grid-wrap {
   overflow: auto;
@@ -222,9 +138,8 @@
 .fv-grid th {
   position: sticky;
   z-index: var(--pa-z1);
-  background: var(--pa-chrome);
-  color: var(--pa-faint);
-  font-weight: 400;
+  background: var(--pa-pale);
+  color: var(--pa-muted);
   text-align: center;
 }
 .fv-grid thead th {
@@ -242,8 +157,24 @@
   max-width: 320px;
   overflow: hidden;
   background: var(--pa-surface);
-  color: var(--pa-text);
+  color: var(--pa-ink);
   text-overflow: ellipsis;
+}
+.fv-grid .fv-goes-on {
+  position: relative;
+  max-width: 0;
+  overflow: visible;
+}
+.fv-plain td {
+  border-color: transparent;
+}
+.fv-over {
+  position: relative;
+}
+.fv-on-sheet {
+  position: absolute;
+  background: #ffffff;
+  color: #000000;
 }
 .fv-num {
   font-variant-numeric: tabular-nums;
@@ -251,7 +182,7 @@
 
 /* ---- Markdown, as the chat renders a reply. */
 .fv-md {
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-size: var(--pa-fs-md);
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -265,7 +196,7 @@
 .fv-md h4 {
   margin: 1.2em 0 0.5em;
   color: var(--pa-ink);
-  line-height: 1.35;
+  font: var(--pa-fw-title) 1em / 1.35 var(--pa-font-title);
 }
 .fv-md h1 {
   font-size: 1.45em;
@@ -289,7 +220,7 @@
 }
 .fv-md blockquote {
   padding-left: 0.9em;
-  border-left: 3px solid var(--pa-line-strong);
+  border-left: 3px solid var(--pa-line);
   color: var(--pa-muted);
 }
 .fv-md code,
@@ -319,13 +250,17 @@
   margin: 0 0 0.8em;
   overflow-x: auto;
 }
+/* As wide as its cells want, scrolled sideways, rather than its words broken. */
 .fv-md table {
+  width: max-content;
   border-collapse: collapse;
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
 }
 /* As a reply's own table is (chat.css .say-table). */
 .fv-md th,
 .fv-md td {
+  max-width: 22em;
+  overflow-wrap: break-word;
   padding: 8px 24px 8px 0;
   border-bottom: 1px solid var(--pa-line);
   text-align: left;
@@ -334,15 +269,11 @@
   padding-right: 0;
 }
 .fv-md th {
-  border-bottom-color: var(--pa-line-strong);
-  color: var(--pa-ink);
+  color: var(--pa-muted);
+}
+.fv-md strong {
   font-weight: 600;
 }
-.fv-md-link {
-  color: var(--pa-accent-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 .fv-md-alt {
-  color: var(--pa-faint);
+  color: var(--pa-muted);
 }

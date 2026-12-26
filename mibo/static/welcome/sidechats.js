@@ -1,11 +1,19 @@
 "use strict";
-// The sidebar's other chats under Today / Previous 7 days / Earlier: the plain chats earlier versions made, kept and opened as
-// before, and the temporary chat of this run; each one's menu: rename in place, delete after one question. app.js mounts
-// it with the list it keeps and draws it with the rest of the sidebar. `at`, `folded` and `remove` are sideagents.js's.
-window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }) => {
+// What was talked about, under Today / Previous 7 days / Earlier, the newest first: the conversations held in the main chat
+// (engine/pagechat.py talks), each by the message it began with, which a press brings into view; the plain chats earlier
+// versions made, kept and opened as before; and the temporary chat of this run. A chat has a menu: rename in place, delete
+// after one question. app.js mounts it with the lists it keeps and draws it with the rest of the sidebar. `openTalk(seq)`:
+// the main chat at a message; `at`, `folded` and `remove` are sideagents.js's.
+window.paSideChats = ({ api, chats, talks, openTalk, at, folded, open, reload, rerender, remove, railMark }) => {
   const $ = (id) => document.getElementById(id);
-  const { I, el, button, svg, badge, renaming, placeBelow, rove } = window.paKit;
+  const { I, el, button } = window.paKit;
   const say = (key) => paI18n.t(`app.${key}`);
+  const { rows, menu, place, keep, more, show, closeMenu, rename: renameRow } = window.paSideRows({
+    box: $("side-menu"),
+    items: () => [$("side-rename"), $("side-delete")],
+    opening: () => ($("side-delete").querySelector("span").textContent = say("delete")),
+    rerender,
+  });
   const TITLE_MAX = 60;
   const DAY_MS = 86400000;
   const GROUPS = ["today", "week", "earlier"];
@@ -13,7 +21,7 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
   const titleOf = (chat) => chat.title || say("privateChat");
   const find = (id) => chats().find((chat) => chat.id === id);
 
-  // By when each was last written in.
+  // By when a chat was last written in, and a conversation begun.
   function groupOf(chat) {
     const at = new Date(chat.at || 0);
     if (Number.isNaN(at.getTime())) return "earlier";
@@ -22,9 +30,8 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
     if (at >= today) return "today";
     return at >= today.getTime() - 7 * DAY_MS ? "week" : "earlier";
   }
-  // Rows are kept by id, so one being renamed or with its menu open is not rebuilt under the pointer.
-  const rows = new Map();
   const groups = new Map();
+  const rail = railMark(I.talk);
   function groupNode(key) {
     if (!groups.has(key)) {
       const box = el("section", "side-group");
@@ -38,55 +45,54 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
     return groups.get(key);
   }
 
-  // The chats with a title, `current` marked as the one on screen.
+  // The chats with a title, `current` marked as the one on screen, and the conversations.
   function draw(current) {
     const list = $("side-chats");
-    const placed = new Set();
+    const all = [...chats().filter((chat) => chat.title), ...talks().map((talk) => ({ ...talk, id: `talk-${talk.seq}` }))]
+      .sort((a, b) => new Date(b.at) - new Date(a.at));
     for (const key of GROUPS) {
-      const members = chats().filter((chat) => chat.title && groupOf(chat) === key);
+      const members = all.filter((chat) => groupOf(chat) === key);
       const box = groupNode(key);
       box.querySelector(".side-group-label").textContent = say(key);
-      const ul = box.querySelector("ul");
-      members.forEach((chat, index) => {
-        const row = rows.get(chat.id) || chatRow(chat.id);
-        rows.set(chat.id, row);
-        placed.add(chat.id);
-        paintRow(row, chat, current === chat.id);
-        if (ul.children[index] !== row) ul.insertBefore(row, ul.children[index] || null);
-      });
+      place(box.querySelector("ul"), members, (id) => (id.startsWith("talk-") ? talkRow(id) : chatRow(id)),
+        (row, chat) => (chat.seq ? paintTalk(row, chat) : paintRow(row, chat, current === chat.id)));
       if (members.length && box.parentElement !== list) list.append(box);
       if (!members.length) box.remove();
     }
-    for (const [id, row] of rows)
-      if (!placed.has(id)) {
-        row.remove();
-        rows.delete(id);
-      }
-    // Today first, then the week, then earlier.
-    for (const key of GROUPS) if (groups.get(key)?.parentElement === list) list.append(groups.get(key));
+    keep(new Set(all.map((chat) => chat.id)));
+    // Today first, then the week, then earlier; one in its place is not moved, which would take the keys from it.
+    let after = null;
+    for (const box of [...GROUPS].reverse().map((key) => groups.get(key)).filter((one) => one?.parentElement === list)) {
+      if (box.nextElementSibling !== after) list.insertBefore(box, after);
+      after = box;
+    }
+    if (!all.length) return rail.node.remove();
+    if (after.previousElementSibling !== rail.node) after.before(rail.node);
+    const runs = chats().map((chat) => at(chat.id, chat.asking));
+    rail.draw(say("nav"), runs.find(({ run }) => run === "asking") || runs.find(({ run }) => run) || { run: "", line: "" });
+  }
+
+  function talkRow(id) {
+    const row = el("li", "side-chat side-talk");
+    row.dataset.id = id;
+    const opener = button("side-chat-open", "", () => openTalk(Number(id.slice("talk-".length))));
+    opener.append(el("span", "side-chat-title"));
+    row.append(opener);
+    return row;
+  }
+  function paintTalk(row, talk) {
+    row.querySelector(".side-chat-title").textContent = talk.title;
+    row.querySelector(".side-chat-open").title = folded() ? "" : talk.title;
   }
 
   function chatRow(id) {
     const row = el("li", "side-chat");
     row.dataset.id = id;
     const opener = button("side-chat-open", "", () => open(id));
-    const words = el("span", "side-words");
-    const state = el("span", "side-state");
+    const state = el("span", "side-when");
     state.setAttribute("aria-live", "polite");
-    // A chat has no mark: what it is at stands before its words.
-    const line = el("span", "side-state-line");
-    line.append(el("span", "run-badge"), state);
-    words.append(el("span", "side-chat-title"), line);
-    opener.append(words);
-    const more = button("side-chat-more", "", (event) => {
-      event.stopPropagation();
-      if (menu.id === id) closeMenu();
-      else openMenu(id, more);
-    });
-    more.setAttribute("aria-haspopup", "menu");
-    more.setAttribute("aria-expanded", "false");
-    more.append(svg(I.more));
-    row.append(opener, more);
+    opener.append(el("span", "side-chat-title"), state);
+    row.append(opener, more(id));
     return row;
   }
 
@@ -96,46 +102,12 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
     row.querySelector(".side-chat-title").textContent = title;
     // A question in it waits for the person's answer, or the reply there is at a step, as an agent's row says it
     // (sideagents.js).
-    const { run, line } = at(chat.id, chat.asking);
-    const state = row.querySelector(".side-state");
-    state.setAttribute("aria-live", run === "running" ? "off" : "polite");
-    if (state.textContent !== line) state.textContent = line;
-    badge(row.querySelector(".run-badge"), run);
-    if (run) row.dataset.run = run;
-    else delete row.dataset.run;
-    row.classList.toggle("active", on);
+    const now = at(chat.id, chat.asking);
+    show(row, now, on);
     // A temporary chat wears its mark in the list too (app.css).
     row.classList.toggle("private", Boolean(chat.private));
-    opener.title = folded() ? "" : [title, chat.private && say("privateChat"), line].filter(Boolean).join(" · ");
-    if (on) opener.setAttribute("aria-current", "page");
-    else opener.removeAttribute("aria-current");
+    opener.title = folded() ? "" : [title, chat.private && say("privateChat"), now.line].filter(Boolean).join(" · ");
     row.querySelector(".side-chat-more").setAttribute("aria-label", say("more").replace("{title}", title));
-  }
-
-  // ---- A chat's menu: rename, delete
-  const menu = { id: "", from: null };
-  function openMenu(id, from) {
-    closeMenu();
-    menu.id = id;
-    menu.from = from;
-    from.setAttribute("aria-expanded", "true");
-    from.closest(".side-chat").classList.add("menu-open");
-    $("side-delete").querySelector("span").textContent = say("delete");
-    $("side-menu").hidden = false;
-    // Under the button, so it stays over the sidebar.
-    placeBelow($("side-menu"), from);
-    window.paOver?.();
-    $("side-rename").focus();
-  }
-  function closeMenu(focusBack = false) {
-    if (!menu.id) return;
-    $("side-menu").hidden = true;
-    window.paOver?.();
-    menu.from.setAttribute("aria-expanded", "false");
-    menu.from.closest(".side-chat")?.classList.remove("menu-open");
-    if (focusBack) menu.from.focus();
-    menu.id = "";
-    menu.from = null;
   }
 
   // Delete asks once, in the middle of the window, then goes.
@@ -147,11 +119,9 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
 
   // Its name changed in place: in its row, or in the title bar (`bar`, app.js).
   function rename(id = menu.id, bar = null) {
-    closeMenu();
-    const row = rows.get(id);
     const chat = find(id);
-    if (!chat || !row) return;
-    const { box, start } = renaming({
+    if (!chat || !rows.has(id)) return closeMenu();
+    renameRow(id, bar, {
       name: chat.title,
       placeholder: titleOf(chat),
       label: say("renameLabel"),
@@ -165,29 +135,11 @@ window.paSideChats = ({ api, chats, at, folded, open, reload, rerender, remove }
         await reload();
         return "";
       },
-      done() {
-        row.classList.remove("renaming");
-        rerender();
-        if (document.activeElement === document.body)
-          (bar ? bar.querySelector("button") : row.querySelector(".side-chat-open"))?.focus();
-      },
     });
-    if (bar) bar.replaceChildren(box);
-    else {
-      row.classList.add("renaming");
-      row.prepend(box);
-    }
-    start();
   }
 
   $("side-rename").addEventListener("click", () => rename());
   $("side-delete").addEventListener("click", deleteChat);
-  rove($("side-menu"), () => [$("side-rename"), $("side-delete")]);
-  document.addEventListener("click", (event) => {
-    if (menu.id && !event.target.closest("#side-menu")) closeMenu();
-  });
-  $("side-chats").addEventListener("scroll", () => closeMenu());
-  window.addEventListener("resize", () => closeMenu());
 
   return { draw, rename, closeMenu, menuOpen: () => Boolean(menu.id), titleOf };
 };

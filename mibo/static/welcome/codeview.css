@@ -1,22 +1,16 @@
 /* The code view (codeview.js): a command, what it printed, a file written or edited. A step's line (activity.css
    .run-step) opens to the code on the sunken ground with no frame, what it printed under a hairline. Colour is spent on
-   open code alone, from the app's own inks: the accent for what acts, green for text, amber for values, a quiet grey
-   for remarks; red marks a failure. [own choice] Sizes. */
+   open code alone: the accent for what acts, green for text, amber for values, grey for remarks. [own choice] Sizes. */
 :root {
-  --cv-act: var(--pa-accent-ink);
-  --cv-text: var(--pa-green600);
-  --cv-value: var(--pa-amber700);
-  /* Quiet text on the sunken ground, at WCAG AA there (4.8:1). */
-  --cv-quiet: #6a6a71;
-  --cv-added: color-mix(in srgb, var(--pa-green600) 11%, transparent);
-  --cv-removed: color-mix(in srgb, var(--pa-red600) 9%, transparent);
-  /* The two terminal colours the app's palette has no ink for, at the accent's lightness. */
+  --cv-text: #30744a;
+  --cv-value: #905c16;
   --cv-magenta: #84509c;
   --cv-cyan: #2b7480;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --cv-quiet: #9a9aa0;
+    --cv-text: #72c78b;
+    --cv-value: #e7b369;
     --cv-magenta: #c9a0de;
     --cv-cyan: #7fc4cf;
   }
@@ -32,7 +26,7 @@
 .cv-head {
   width: fit-content;
   max-width: 100%;
-  border-radius: var(--pa-r-xs);
+  border-radius: var(--pa-r-sm);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -56,8 +50,8 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -76,18 +70,14 @@
 }
 .cv-count {
   flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
   font-variant-numeric: tabular-nums;
-}
-.cv-exit {
-  flex: none;
-  color: var(--pa-error);
 }
 
 /* ---- Open: the code, then what it printed. Text starts where the head's label does. */
 .cv-body {
-  margin: 2px 0 8px 30px;
+  margin: 2px 0 8px 25px;
   overflow: hidden;
   border-radius: var(--pa-r-md);
   background: var(--pa-sunken);
@@ -96,8 +86,7 @@
   border-top: 1px solid var(--pa-line);
 }
 .cv-code,
-.cv-out,
-.cv-diff {
+.cv-out {
   margin: 0;
   font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-xs);
@@ -108,10 +97,10 @@
   max-height: 340px;
   padding: 10px 12px 10px 20px;
   overflow: auto;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   white-space: pre;
 }
-/* A command is read, not scrolled: it wraps. A file and a difference keep their lines. */
+/* A command is read, not scrolled: it wraps. A new file keeps its lines. */
 .cv-code.is-command {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -134,12 +123,9 @@
   -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
   mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
-.cv-err {
-  color: var(--pa-error);
-}
 .cv-note {
   padding: 8px 12px 8px 20px;
-  color: var(--cv-quiet);
+  color: var(--pa-muted);
   overflow-wrap: anywhere;
 }
 /* Notes that follow each other are one section. */
@@ -151,7 +137,7 @@
 .cv-copy,
 .cv-more {
   border: 0;
-  border-radius: var(--pa-r-xs);
+  border-radius: var(--pa-r-sm);
   background: transparent;
   color: var(--pa-muted);
   font: inherit;
@@ -167,7 +153,6 @@
   position: relative;
   margin: 0 6px 6px 14px;
   padding: 1px 6px;
-  color: var(--pa-accent-ink);
 }
 .cv-copy:hover {
   background: var(--pa-hover);
@@ -193,9 +178,6 @@
   position: absolute;
   inset: -1px 0;
 }
-.cv-copy.is-done {
-  color: var(--pa-green600);
-}
 
 /* ---- A box cut by its height fades where it goes on, and above once scrolled from its top, under the hairline it
    keeps. Where a browser cannot tie the fade to the scroll, the box keeps its plain edge. */
@@ -211,7 +193,7 @@
 }
 @supports (animation-timeline: scroll()) {
   .cv-code,
-  .cv-diff,
+  .chg-text,
   .cv-stream,
   .asklead h2,
   .askfacts {
@@ -221,7 +203,7 @@
       #000 calc(100% - var(--cv-below)), transparent);
   }
   .cv-code,
-  .cv-diff,
+  .chg-text,
   .asklead h2,
   .askfacts {
     animation: cv-more-below linear both;
@@ -259,7 +241,7 @@
   align-items: center;
   gap: var(--pa-s2);
   min-height: 24px;
-  margin: -6px 0 0 30px;
+  margin: -6px 0 0 25px;
 }
 .cv-last {
   min-width: 0;
@@ -286,48 +268,12 @@
   display: inline-block;
   width: 0.55em;
   height: 1.1em;
-  background: var(--pa-faint);
+  background: var(--pa-muted);
   vertical-align: text-bottom;
 }
-/* ---- An edit's difference: a gutter for the sign, added and removed lines tinted across the whole width. */
-.cv-diff {
-  max-height: 340px;
-  padding: 8px 0;
-  overflow: auto;
-  color: var(--pa-text);
-  white-space: pre;
-}
-.cv-rows {
-  display: inline-block;
-  min-width: 100%;
-}
-.cv-row {
-  display: block;
-  padding-right: 12px;
-}
-.cv-sign {
-  display: inline-block;
-  width: 20px;
-  color: var(--cv-quiet);
-  text-align: center;
-  user-select: none;
-}
-.cv-add {
-  background: var(--cv-added);
-}
-.cv-add .cv-sign {
-  color: var(--pa-green600);
-}
-.cv-del {
-  background: var(--cv-removed);
-}
-.cv-del .cv-sign {
-  color: var(--pa-error);
-}
-
 /* ---- Code in its language's colours (highlight.js's classes), here and in a reply's code block. */
 .hl :is(.hljs-keyword, .hljs-built_in, .hljs-title, .hljs-name, .hljs-selector-tag, .hljs-section, .hljs-type) {
-  color: var(--cv-act);
+  color: var(--pa-accent);
 }
 .hl :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-string, .hljs-quote) {
   color: var(--cv-text);
@@ -337,7 +283,7 @@
   color: var(--cv-value);
 }
 .hl :is(.hljs-comment, .hljs-doctag, .hljs-deletion) {
-  color: var(--cv-quiet);
+  color: var(--pa-muted);
 }
 .hl :is(.hljs-variable, .hljs-template-variable, .hljs-params, .hljs-subst, .hljs-property) {
   color: var(--pa-ink);
@@ -351,16 +297,16 @@
 
 /* ---- A program's own colours (ansi_up's classes), each in the app's ink for it. */
 .cv-out :is(.ansi-black-fg, .ansi-bright-black-fg) {
-  color: var(--cv-quiet);
+  color: var(--pa-muted);
 }
 .cv-out :is(.ansi-red-fg, .ansi-bright-red-fg) {
-  color: var(--pa-red600);
+  color: var(--pa-error);
 }
 .cv-out :is(.ansi-green-fg, .ansi-bright-green-fg) {
-  color: var(--pa-green600);
+  color: var(--cv-text);
 }
 .cv-out :is(.ansi-yellow-fg, .ansi-bright-yellow-fg) {
-  color: var(--pa-amber700);
+  color: var(--cv-value);
 }
 .cv-out :is(.ansi-blue-fg, .ansi-bright-blue-fg) {
   color: var(--pa-accent);
@@ -375,13 +321,13 @@
   color: var(--pa-ink);
 }
 .cv-out :is(.ansi-red-bg, .ansi-bright-red-bg) {
-  background: color-mix(in srgb, var(--pa-red600) 18%, transparent);
+  background: color-mix(in srgb, var(--pa-error) 18%, transparent);
 }
 .cv-out :is(.ansi-green-bg, .ansi-bright-green-bg) {
-  background: color-mix(in srgb, var(--pa-green600) 18%, transparent);
+  background: color-mix(in srgb, var(--cv-text) 18%, transparent);
 }
 .cv-out :is(.ansi-yellow-bg, .ansi-bright-yellow-bg) {
-  background: color-mix(in srgb, var(--pa-amber700) 18%, transparent);
+  background: color-mix(in srgb, var(--cv-value) 18%, transparent);
 }
 .cv-out :is(.ansi-blue-bg, .ansi-bright-blue-bg) {
   background: color-mix(in srgb, var(--pa-accent) 18%, transparent);

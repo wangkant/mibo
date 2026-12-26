@@ -1,7 +1,7 @@
 "use strict";
-// ---- its dial: while the pointer stays on it (petpointer.js showQuick), six buttons in one bar over its head,
+// ---- its dial: while the pointer stays on it (petpointer.js showQuick), five buttons in one bar over its head,
 // always in the same places, the name of the one pointed at or focused above them: Chat, Recommend one, Do not
-// disturb, Ask about a screenshot, Open the browser, Settings.
+// disturb, Ask about a screenshot, Settings.
 // Recommend one and Do not disturb are petpointer.js's; the rest are handled here, Chat and Ask about a
 // screenshot in the compact chat (window/petchat.py). The window takes the pointer over the buttons while the
 // dial is out.
@@ -13,13 +13,12 @@
     find: '<path d="M12 3.5l2 5.6 5.9.3-4.6 3.7 1.6 5.7L12 15.5l-4.9 3.3 1.6-5.7-4.6-3.7 5.9-.3z"/>',
     quiet: '<path d="M4 14.5V12a8 8 0 0 1 16 0v2.5"/><rect x="2.8" y="13" width="4.4" height="7.4" rx="1.8"/><rect x="16.8" y="13" width="4.4" height="7.4" rx="1.8"/>',
     shot: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/>',
-    browser: paKit.I.desk,
     settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   };
   // The width the figure's window has at rest, and the least left free at its sides for a name's edge.
   const CELL = 200;
   const EDGE = 2;
-  const ORDER = ["chat", "find", "quiet", "shot", "browser", "settings"];
+  const ORDER = ["chat", "find", "quiet", "shot", "settings"];
   const buttons = ORDER.map((name) => {
     const node = paKit.el("button", `quick-${name}`);
     node.type = "button";
@@ -73,7 +72,7 @@
   // The figure stepped onto something, or down: the bar goes with it.
   pet.addEventListener("lift", place);
 
-  // The four handled here; petpointer.js's listener on the dial sees none of them.
+  // The three handled here; petpointer.js's listener on the dial sees none of them.
   quick.addEventListener(
     "click",
     (event) => {
@@ -99,18 +98,6 @@
       } catch {
         // Nothing taken.
       }
-    },
-    // The app window, its browser on the last page read there, else on Bing, which picks its market from the
-    // visitor's region and language [own choice until a start-page setting exists].
-    async browser() {
-      let address = "";
-      try {
-        const response = await api("/api/compose/recent");
-        if (response.ok) address = (await response.json()).pages?.[0]?.url || "";
-      } catch {
-        // None known: the search page.
-      }
-      window.pywebview.api.browse(address || "https://www.bing.com/");
     },
     settings: () => window.pywebview.api.open_at("settings"),
   };

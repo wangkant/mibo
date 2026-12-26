@@ -1,65 +1,35 @@
 "use strict";
-// The character's figure on the app page: its face in a circle or its whole figure, as a
-// painted sheet or a drawing, or the picture of its own a character may have. app.js mounts it with what it reads
-// the figure from: the character's state and the figure the window names.
-window.paFaces = ({ picture, state, windowFigure }) => {
-  // As store.appfiles.PET_FIGURES: the four characters', and the 3D model one's own character was given (panels/vrm.py);
-  // without one, one's own is Mibo.
+// The character's figure on the app page: its face in a circle or its whole figure, as Mibo's drawing, a pack's pictures
+// (skills/characters.py) or the picture of its own a character may have. app.js mounts it with what it reads the figure
+// from: the character's state and what the window shows, {figure, color}.
+window.paFaces = ({ picture, state, shown }) => {
+  const MIBO = "mibo";
+  // The 3D model one's own character was given (panels/vrm.py); without one, one's own is Mibo.
   const OWN = "custom";
-  const FIGURES = ["mibo", "chatgpt", "deepseek", "claude", OWN];
-  // A figure's frame is 320 by 380; its head sits in this square, as parts of the frame's width.
+  // A figure's frame is 320 by 380; its head sits in this square, as parts of the frame's width: lower on Mibo's drawing,
+  // which carries an antenna above its shell, as far as the antenna's tip allows.
   const FRAME_TALL = 380 / 320;
-  const HEAD = { size: 0.62, left: 0.19, top: 0.12 };
-  // Mibo's drawing carries an antenna above its shell, so the same square shows its visor low: its square starts
-  // lower, as far as the antenna's tip allows, and the visor sits nearer the middle.
-  const HEAD_OF = { mibo: { size: 0.62, left: 0.19, top: 0.145 } };
-  // A painted figure is a sheet of four frames: in a row, two by two, or in a column.
-  const SHEETS = [4, 2, 1];
+  const HEAD_OF = { [OWN]: { size: 0.62, left: 0.19, top: 0.12 }, [MIBO]: { size: 0.62, left: 0.19, top: 0.145 } };
 
-  // The figure: as just picked on this page, else as the window says, else the character's own, else the first.
-  let picked = "";
-  function figure() {
-    if (FIGURES.includes(picked)) return picked;
-    if (FIGURES.includes(windowFigure())) return windowFigure();
-    return FIGURES.includes(state()?.avatar) ? state().avatar : FIGURES[0];
-  }
+  // The figure: as just picked on this page, else as the window says, else the character's own, else Mibo's.
+  let picked = null;
+  const figure = () => picked?.key || shown().figure || (state()?.avatar !== "own" && state()?.avatar) || MIBO;
+  const tint = () => (picked || shown()).color || "";
 
-  // A figure is a painted sheet (<key>.webp) when there is one, else its drawing (<key>.svg).
-  const sheets = new Map();
-  function sheet(key) {
-    if (!sheets.has(key))
-      sheets.set(
-        key,
-        new Promise((resolve) => {
-          const probe = new Image();
-          probe.addEventListener("load", () => {
-            // The grid whose shape is nearest the sheet's: four frames across, two by two, or one across. The still of
-            // one's own is a single frame, which has the shape of two by two.
-            const shape = Math.log(probe.naturalWidth / probe.naturalHeight / (1 / FRAME_TALL));
-            const cols = key === OWN ? 1 : SHEETS.reduce((best, n) =>
-              Math.abs(shape - Math.log(n / (4 / n))) < Math.abs(shape - Math.log(best / (4 / best))) ? n : best,
-            );
-            resolve({ src: probe.src, cols });
-          });
-          const drawing = (of = key) => resolve({ src: `/assets/figures/${of}.svg`, cols: 1 });
-          probe.addEventListener("error", () => drawing(key === OWN ? "mibo" : key));
-          // Mibo is only ever a drawing: no sheet is looked for.
-          if (key === "mibo") drawing();
-          // One's own is the still of its 3D model's head, behind the token, as a blob; without one, it is Mibo.
-          else if (key === OWN)
-            picture("/api/vrm/face.webp").then(
-              (src) => (probe.src = src),
-              () => drawing("mibo"),
-            );
-          else probe.src = `/assets/figures/${key}.webp`;
-        }),
-      );
-    return sheets.get(key);
-  }
-  // One's own figure was imported again or removed: read afresh wherever it is drawn.
-  function refresh() {
-    sheets.delete(OWN);
-    for (const box of document.querySelectorAll(`[data-figure="${OWN}"]`)) draw(box);
+  // A figure's picture, whole or, of a pack, its face: {src, face: whether it is a face already}. One that cannot be read
+  // is Mibo.
+  const drawn = new Map();
+  const drawing = { src: "/assets/figures/mibo.svg" };
+  function sheet(key, kind) {
+    if (key === MIBO) return drawing;
+    const id = `${key}/${kind}`;
+    if (!drawn.has(id)) {
+      const face = key !== OWN && kind === "face";
+      // The still of one's own model's head is a whole frame of its own.
+      const path = key === OWN ? "/api/vrm/face.webp" : `/api/characters/${encodeURIComponent(key)}/${kind}.webp`;
+      drawn.set(id, picture(path).then((src) => ({ src, face }), () => ({ ...drawing, mibo: true })));
+    }
+    return drawn.get(id);
   }
   // A character with a picture of its own (PERSONA_AVATAR "own") has it for a face; the whole figure stays.
   const owned = new Map();
@@ -70,24 +40,17 @@ window.paFaces = ({ picture, state, windowFigure }) => {
     return own && !box.classList.contains("pa-figure") ? `own:${state().ownAvatar}` : figure();
   }
   function ownSheet(key) {
-    if (!owned.has(key))
-      owned.set(
-        key,
-        picture("/api/avatar").then(
-          (src) => ({ src, cols: 1, own: true }),
-          () => sheet(figure()),
-        ),
-      );
+    if (!owned.has(key)) owned.set(key, picture("/api/avatar").then((src) => ({ src, face: true, own: true }), () => sheet(figure(), "face")));
     return owned.get(key);
   }
-  // The figure's first frame in `box`: whole, or cropped to the head in a square.
+  // The figure in `box`: whole, or its head in a square.
   async function draw(box) {
     const key = wanted(box);
     box.dataset.figure = key;
-    const { src, cols, own } = key.startsWith("own:") ? await ownSheet(key) : await sheet(key);
+    const small = box.classList.contains("pa-face");
+    const { src, face, own, mibo } = await (key.startsWith("own:") ? ownSheet(key) : sheet(key, small ? "face" : "figure"));
     if (box.dataset.figure !== key) return;
-    const head = HEAD_OF[key] || HEAD;
-    const crop = own ? null : box.classList.contains("pa-face") ? head : null;
+    const crop = small && !face ? HEAD_OF[mibo ? MIBO : key] : null;
     const width = crop ? 100 / crop.size : 100;
     let img = box.querySelector("img");
     if (!img) {
@@ -97,7 +60,7 @@ window.paFaces = ({ picture, state, windowFigure }) => {
       img.addEventListener("load", () => img.classList.add("ready"));
       box.append(img);
     }
-    img.style.width = `${cols * width}%`;
+    img.style.width = `${width}%`;
     img.style.height = own ? "100%" : "";
     img.style.objectFit = own ? "cover" : "";
     img.style.left = crop ? `${-crop.left * width}%` : "0";
@@ -116,17 +79,24 @@ window.paFaces = ({ picture, state, windowFigure }) => {
     draw(box);
     return box;
   }
-  // The figure changed: every face on the page follows, and the page takes its colour.
+  // The figure changed: every face on the page follows, and the ground behind it takes the character's tint.
   function redraw() {
-    document.documentElement.dataset.figure = figure();
+    const { style, dataset } = document.documentElement;
+    dataset.figure = figure();
+    if (tint()) style.setProperty("--char", tint());
+    else style.removeProperty("--char");
     for (const box of document.querySelectorAll(".pa-face, .pa-figure"))
       if (box.dataset.figure !== wanted(box)) draw(box);
   }
-  // One picked on this page; "" gives the window's back.
-  function pick(key) {
-    picked = key;
+  // One picked on this page, {key, color}; null gives the window's back.
+  function pick(one) {
+    picked = one;
     redraw();
   }
+  // The files of a pack that was taken away or added anew are read afresh.
+  function refresh() {
+    drawn.clear();
+  }
 
-  return { keys: FIGURES, figure, node, redraw, refresh, pick };
+  return { figure, node, redraw, refresh, pick };
 };

@@ -7,10 +7,10 @@
   border-radius: var(--pa-card-radius);
   background: var(--pa-surface);
   box-shadow: var(--pa-float-shadow);
-  color: var(--pa-text);
+  color: var(--pa-ink);
 }
 
-/* ---- the dial: six buttons in a bar over the head, the name of the one pointed at over it (petdial.js) */
+/* ---- the dial: five buttons in a bar over the head, the name of the one pointed at over it (petdial.js) */
 .quick {
   position: absolute;
   left: 6px;
@@ -35,18 +35,18 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--pa-r-sm);
   background: none;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   cursor: pointer;
   transition: background 0.12s;
 }
 .quick button:hover {
-  background: var(--pa-n100);
+  background: var(--pa-hover);
   color: var(--pa-ink);
 }
 .quick .quick-quiet.on {
-  background: var(--pa-accent-tint);
+  background: var(--pa-pale);
   color: var(--pa-accent);
 }
 .quick button:focus-visible {
@@ -68,10 +68,10 @@
   width: max-content;
   max-width: 178px;
   padding: 4px 9px;
-  border-radius: 7px;
-  background: var(--pa-tip-bg);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pa-tip-ink) 30%, transparent);
-  color: var(--pa-tip-ink);
+  border-radius: 6px;
+  background: var(--pa-ink);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pa-on-primary) 30%, transparent);
+  color: var(--pa-on-primary);
   font: var(--pa-fs-xs) / 16px var(--pa-font);
   text-align: center;
   text-wrap: balance;
@@ -121,7 +121,7 @@
   cursor: pointer;
 }
 .kept-mark:hover {
-  color: var(--pa-accent-hover);
+  color: var(--pa-accent);
 }
 .kept-mark svg {
   width: 15px;
@@ -146,7 +146,7 @@
   padding-right: 5px;
   border-radius: 18px;
   color: var(--pa-muted);
-  font: var(--pa-fs-sm) / 20px var(--pa-font);
+  font: var(--pa-fs-md) / 20px var(--pa-font);
   opacity: 0;
   pointer-events: none;
 }
@@ -229,7 +229,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--pa-n100);
+  background: var(--pa-hover);
   cursor: pointer;
 }
 .line-stop::before {
@@ -240,25 +240,21 @@
   background: var(--pa-ink);
 }
 .line-stop:hover {
-  background: var(--pa-n150);
+  background: var(--pa-fill);
 }
 .pet-line :focus-visible {
   outline: var(--pa-focus);
   outline-offset: -2px;
 }
-/* A question that waits is amber with its mark, as everywhere in the app; it is answered in the chat. */
+/* A question that waits has its mark, as everywhere in the app; it is answered in the chat. */
 .pet-line.asked {
   height: 40px;
   padding: 0;
   border-radius: 20px;
-  background: var(--pa-amber50);
 }
 .asked .line-open {
   gap: 8px;
   padding: 0 10px 0 11px;
-}
-.asked .act-live-head {
-  font-weight: var(--pa-fw-label);
 }
 .line-mark {
   display: grid;
@@ -267,7 +263,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--pa-amber700);
+  background: var(--pa-accent);
   color: var(--pa-on-accent);
 }
 .pet-line .line-mark svg {
@@ -279,7 +275,6 @@
   width: 15px;
   height: 15px;
   margin-left: -4px;
-  color: var(--pa-amber700);
 }
 .line-open:hover .line-to {
   color: var(--pa-ink);
@@ -332,13 +327,12 @@
   height: 32px;
   padding: 0 14px;
   border: 0;
-  border-radius: 10px;
-  background: var(--pa-n100);
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-hover);
   color: var(--pa-ink);
-  font-weight: var(--pa-fw-label);
 }
 .box-act:hover {
-  background: var(--pa-n150);
+  background: var(--pa-fill);
 }
 /* The usual one. */
 .box-act:first-child {
@@ -346,7 +340,7 @@
   color: var(--pa-on-primary);
 }
 .box-act:first-child:hover {
-  background: var(--pa-primary-hover);
+  background: color-mix(in srgb, var(--pa-primary) 88%, var(--pa-canvas));
 }
 
 /* ---- tucked at a side of the screen: the figure on its side in the edge (petedge.js turns it),
@@ -357,9 +351,6 @@
 .pet.held .actor {
   transition-duration: 0.2s;
 }
-.pet[data-edge] .grip {
-  display: inline;
-}
 .pet[data-edge] :is(.overlay, .dnd-badge, .quick) {
   visibility: hidden;
 }
@@ -367,7 +358,7 @@
   cursor: pointer;
 }
 
-/* ---- Show the desktop pet off (petoff.js): no figure, its finds as a card alone */
+/* ---- Show the desktop pet off (petoff.js): no figure */
 .pet[data-off] :is(.actor, .quick) {
   visibility: hidden;
 }

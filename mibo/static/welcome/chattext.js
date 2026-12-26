@@ -2,7 +2,7 @@
 // The words of a chat message drawn: the person's with their web addresses as links, the character's from their
 // Markdown. `links` is what the link cards take from the chat (linkcard.js); `say` names the chat's own words.
 window.paChatText = (() => {
-  const { el, button, hostOf } = window.paKit;
+  const { el, button, hostOf, scrolls } = window.paKit;
   // The character's words are Markdown, read by markdown-it (markdown-it.umd.min.js, vendored): CommonMark with
   // GitHub's tables and struck text. No HTML in a reply is drawn; only web addresses become links, bare ones
   // too (README.md and mail addresses stay words); a picture is a link to it and is never loaded. Lines indented
@@ -76,7 +76,7 @@ window.paChatText = (() => {
       }
     });
     head.append(el("span", "code-lang", lang), copy);
-    const pre = el("pre");
+    const pre = scrolls(el("pre"));
     const inner = el("code", "", code);
     pre.append(inner);
     // In its language's colours where the app has its grammar (codeview.js).
@@ -105,7 +105,7 @@ window.paChatText = (() => {
       pre.replaceWith(codeNode(code.className.replace(/^language-/, ""), code.textContent.replace(/\n$/, ""), say));
     }
     for (const table of node.querySelectorAll("table")) {
-      const box = el("div", "say-table");
+      const box = scrolls(el("div", "say-table"));
       table.replaceWith(box);
       box.append(table);
     }
@@ -167,14 +167,8 @@ window.paChatText = (() => {
     for (const one of were.slice(same)) one.remove();
     node.append(...now.slice(same));
   }
-  // The words with the lines their link cards say taken out; fenced code keeps every line.
-  function wordsOf(text) {
-    return String(text || "")
-      .split(/^([ \t]*```[^\n]*\n[\s\S]*?(?:\n[ \t]*```[ \t]*$|(?![\s\S])))/m)
-      .map((part, n) => (n % 2 ? part : window.paLinks.bare(part)))
-      .filter(Boolean)
-      .join("\n");
-  }
+  // All the words there are, none taken out; "" for a message that is one address alone, which its card says.
+  const wordsOf = (text) => (window.paLinks.lone(text) ? "" : String(text || ""));
 
   return { linked, sayNode, whole, write, wordsOf };
 })();

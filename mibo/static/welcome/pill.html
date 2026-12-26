@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mibo</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/assets/tokens.css" />
+    <link rel="stylesheet" href="/assets/controls.css" />
+    <link rel="stylesheet" href="/assets/chat.css" />
+    <link rel="stylesheet" href="/assets/activity.css" />
+    <link rel="stylesheet" href="/assets/codeview.css" />
+    <link rel="stylesheet" href="/assets/linkcard.css" />
+    <link rel="stylesheet" href="/assets/pill.css" />
+    <script src="/assets/i18n.js" defer></script>
+    <script src="/locale.js" defer></script>
+    <script src="/assets/kit.js" defer></script>
+    <script src="/assets/changeview.js" defer></script>
+    <script src="/assets/codeview.js" defer></script>
+    <script src="/assets/activity.js" defer></script>
+    <script src="/assets/linkcard.js" defer></script>
+    <script src="/assets/markdown-it.umd.min.js" defer></script>
+    <script src="/assets/chattext.js" defer></script>
+    <script src="/assets/pasted.js" defer></script>
+    <script src="/assets/faces.js" defer></script>
+    <script src="/assets/pill.js" defer></script>
+  </head>
+  <body>
+    <div class="pill" id="pill" role="group" aria-label="Mibo">
+      <span class="pill-mark" id="mark" aria-hidden="true"></span>
+      <button type="button" class="pill-words" id="words"></button>
+      <button type="button" class="pill-key" id="picture" hidden></button>
+      <textarea class="pill-line" id="input" rows="1" spellcheck="false"></textarea>
+      <button type="button" class="pill-key" id="go"></button>
+      <button type="button" class="pill-stop" id="stop"></button>
+    </div>
+    <div class="pill-bubble" id="bubble" hidden></div>
+    <div class="pill-menu" id="menu" role="menu" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,75 @@
+/* A changed file's text as it is now (changeview.js): read as a text, the changed places on a soft ground, what stood there
+   before under its line on request. */
+.chg {
+  min-width: 0;
+}
+.chg-text {
+  max-height: 340px;
+  padding: 10px 0;
+  overflow: auto;
+  border-radius: var(--pa-r-md);
+  background: var(--pa-sunken);
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 1.7;
+}
+.chg-text.is-code {
+  font-family: var(--pa-font-mono);
+  font-size: var(--pa-fs-xs);
+  line-height: 1.65;
+  tab-size: 4;
+}
+.chg-line {
+  padding: 0 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chg-line mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pa-accent) 16%, transparent);
+  color: var(--pa-ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Where lines went and none came: said, as nothing is left to mark. */
+.chg-out {
+  color: var(--pa-muted);
+  font-family: var(--pa-font);
+  font-size: var(--pa-fs-xs);
+}
+.chg-gap {
+  color: var(--pa-muted);
+  user-select: none;
+}
+.chg-old {
+  display: none;
+  color: var(--pa-muted);
+  text-decoration: line-through;
+}
+.with-old .chg-old {
+  display: block;
+}
+.with-old .chg-out {
+  display: none;
+}
+.chg-was {
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pa-muted);
+  font: inherit;
+  font-size: var(--pa-fs-xs);
+  cursor: pointer;
+}
+.chg-was:hover {
+  color: var(--pa-ink);
+}
+/* In a step's opened body the ground is the body's own. */
+.cv-body > .chg .chg-text {
+  border-radius: 0;
+  background: none;
+}
+.cv-body > .chg .chg-was {
+  margin: 0 0 10px 16px;
+}

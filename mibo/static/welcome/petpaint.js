@@ -1,8 +1,9 @@
+"use strict";
 // A painted figure (pet.js): its poses drawn from a packed picture, and its own ways of some actions.
 
 // ---- a painted figure: its poses cut from paintings and packed into one
-// picture by tools/figure_sheet.py, <key>.pet.webp, laid out in
-// <key>.pet.json. It is drawn on two canvases the size of its window, one
+// picture by tools/figure_sheet.py, a character pack's pet.webp, laid out in
+// its pet.json. It is drawn on two canvases the size of its window, one
 // over the other. A pose is drawn on the lower one; one that differs only a
 // little from the pose before (a turn of the head, a breath, held another
 // way) fades in on the upper one, so the two paintings never boil; a real
@@ -24,11 +25,10 @@ const LEAN_MAX = 3;
 // Where the feet are in the figure's box: the packer and Mibo's drawing both stand there.
 const FEET_Y = 180;
 
-// The shipped painted figures are the page's own.
+// A file of the character pack `key` (panels/packs.py).
+const packFile = (key, name) => api(`/api/characters/${encodeURIComponent(key)}/${name}`);
 async function paintedFigure(key) {
-  const get = (kind) => fetch(`/assets/figures/${encodeURIComponent(key)}.${kind}`);
-  const [laid, packed] = await Promise.all([get("pet.json"), get("pet.webp")]);
-  if (!laid.ok || !packed.ok) return null;
+  const [laid, packed] = await Promise.all(["pet.json", "pet.webp"].map((name) => packFile(key, name)));
   const layout = await laid.json();
   const atlas = await createImageBitmap(await packed.blob());
   const node = document.createElement("div");
@@ -67,6 +67,31 @@ async function paintedFigure(key) {
       fading: null,
     },
   };
+}
+// A figure with one picture and no poses: it moves as a whole, like a drawing.
+async function pictureFigure(key) {
+  const image = await createImageBitmap(await (await packFile(key, "figure.webp")).blob());
+  const node = document.createElement("div");
+  node.className = "still-figure";
+  const body = document.createElement("canvas");
+  [body.width, body.height] = [image.width, image.height];
+  node.append(body);
+  const pen = body.getContext("2d");
+  pen.drawImage(image, 0, 0);
+  image.close();
+  const seen = pen.getImageData(0, 0, body.width, body.height).data;
+  const scale = BOX[0] / body.width;
+  let [left, top, right, bottom] = [body.width, body.height, 0, 0];
+  for (let i = 3; i < seen.length; i += 4) {
+    if (seen[i] <= SOLID) continue;
+    const at = (i - 3) / 4;
+    const [x, y] = [at % body.width, Math.floor(at / body.width)];
+    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
+  }
+  // Its eyes are at about a third of its height, as the head is half of it (skills/packcheck.py HEAD).
+  const shape = { top, eyes: top + (bottom - top) * 0.36, bottom, soles: bottom, left, right };
+  for (const name in shape) shape[name] *= scale;
+  return { node, shape: () => shape, rig: { kind: "whole", k: 1, face: node, parts: { root: node, body } } };
 }
 // Where in its box the top of its head and its soles are drawn at rest: the packer's own top and bottom take in the
 // faint edge round the painting.

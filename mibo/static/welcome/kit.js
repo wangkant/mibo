@@ -22,6 +22,7 @@ window.paKit = (() => {
     shrink: '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
     // A file with what was written in it.
     edit: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M19.3 12.7 14 18l-.6 2.6 2.6-.6 5.3-5.3a1.4 1.4 0 0 0-2-2z"/>',
+    tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     // It waits for the person.
     bang: '<path d="M12 5v8.5M12 18.5v.01"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -32,6 +33,10 @@ window.paKit = (() => {
     alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
     talk: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
     folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7H7v7M7 3v4a1 1 0 0 0 1 1h7"/>',
+    copy: '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
     alarm: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -43,7 +48,7 @@ window.paKit = (() => {
     chevron: '<path d="m9 6 6 6-6 6"/>',
     square: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
     minimize: '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M14.5 4v16M7 9.5l2.5 2.5L7 14.5" />',
-    search: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/>',
     external: '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     private: '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
     cross: '<path d="M7 7l10 10M17 7 7 17" />',
@@ -84,6 +89,24 @@ window.paKit = (() => {
     node.innerHTML = paths;
     return node;
   }
+  // What `draw` gives, or where it fails what `plain` does: nothing that waits for the person is left out in silence. The
+  // failure goes to the app's log.
+  function orPlain(draw, plain) {
+    try {
+      return draw();
+    } catch (error) {
+      fault(error);
+      return plain();
+    }
+  }
+  // A failure in the page's scripts, once in the app's log (panels/appsettings.py).
+  const faults = new Set();
+  function fault(error) {
+    const said = `${error}\n${error?.stack || ""}`;
+    if (faults.has(said)) return;
+    faults.add(said);
+    api("page/fault", { said }).catch(() => {});
+  }
   // An icon of bare path data: one string or a list of them.
   function strokes(paths, cls) {
     const svg = document.createElementNS(SVG, "svg");
@@ -105,12 +128,12 @@ window.paKit = (() => {
     node.title = label;
     return node;
   }
-  // One row for what a reply leaves behind, whatever its kind: `node` holds a tinted tile, a name, a line about it, and
+  // One row for what a reply leaves behind, whatever its kind: `node` holds a mark, a name, a line about it, and
   // `tail` at the right. `tile`: an icon's paths, or a node of its own (a site's mark); `about`: words or a node.
-  function outRow(node, { tone = "", tile, name, about = "" }, ...tail) {
+  function outRow(node, { tile, name, about = "" }, ...tail) {
     const mark = typeof tile === "string" ? el("span") : tile;
     if (typeof tile === "string") mark.append(svg(tile));
-    mark.className = `out-tile ${tone} ${mark.className}`.replace(/ +/g, " ").trim();
+    mark.className = `out-tile ${mark.className}`.trim();
     const line = el("span", "out-about");
     if (about) line.append(about);
     const words = el("span", "out-words");
@@ -129,14 +152,17 @@ window.paKit = (() => {
     node.rel = "noopener noreferrer";
     return node;
   }
-  const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-  // An agent's mark (agents.css): its first letter, as a contact without a picture shows one, in the colour kept with it.
-  function mark(agent, node = el("span", "agent-mark")) {
+  // An agent's avatar (agentlooks.js, agents.css) beside its name; its eyes follow `run`, a name of RUNS, where it is given.
+  function mark({ look }, node = el("span", "agent-mark"), run = "") {
+    const drawn = [look.kind, look.colour, look.finish, run].join(" ");
+    if (node.dataset.look === drawn) return node;
+    node.dataset.look = drawn;
     node.setAttribute("aria-hidden", "true");
-    node.dataset.tone = agent.tone;
-    node.textContent = segments.segment(agent.name)[Symbol.iterator]().next().value?.segment.toLocaleUpperCase() || "";
+    node.replaceChildren(window.paAgentLooks.draw(look, run));
     return node;
   }
+  // An agent's instructions as they are shown: one that only searches and reads says so in their last line.
+  const instructionsOf = (agent) => [agent.task, agent.readsOnly && paI18n.t("agents.readsOnlyRule")].filter(Boolean).join("\n");
   // The badge `node` (agents.css .run-badge) saying what a chat is at: a name of RUNS, "new" for a plain dot, or "".
   function badge(node, run) {
     if (node.dataset.run === run) return;
@@ -197,12 +223,17 @@ window.paKit = (() => {
     const tall = menu.scrollHeight;
     const down = Boolean(wrap.closest(".chat-empty")) && at.bottom + tall + 20 <= view.bottom;
     menu.classList.toggle("down", down);
-    if (down || tall <= at.top - view.top - 20) return;
-    const room = view.height - 24;
-    const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
-    menu.style.maxHeight = `${room}px`;
-    menu.style.bottom = `${wrap.getBoundingClientRect().bottom - bottom}px`;
-    menu.style.left = `${at.width + 8}px`;
+    if (!down && tall > at.top - view.top - 20) {
+      const room = view.height - 24;
+      const bottom = Math.min(view.bottom - 12, view.top + 12 + Math.min(tall, room));
+      menu.style.maxHeight = `${room}px`;
+      menu.style.bottom = `${wrap.getBoundingClientRect().bottom - bottom}px`;
+      menu.style.left = `${at.width + 8}px`;
+    }
+    // Whole within a chat that ends too soon at the right.
+    const { left, right } = menu.getBoundingClientRect();
+    const past = Math.min(right - view.right + 8, left - view.left - 8);
+    if (past > 0) menu.style.left = `${left - past - wrap.getBoundingClientRect().left}px`;
   }
   // Under the button, its right edge on the button's; above it where the window ends too soon.
   function placeBelow(box, from) {
@@ -211,6 +242,15 @@ window.paKit = (() => {
     box.style.left = `${Math.max(8, at.right - box.offsetWidth)}px`;
     box.style.top = `${below ? at.bottom + 4 : at.top - 4 - box.offsetHeight}px`;
   }
+  // What scrolls has the keys too where the engine leaves out a box with nothing in it to press (WebKit): a stop of the
+  // Tab key while there is more of it than shows, as Chromium makes one by itself.
+  const scrollers = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (target.scrollWidth > target.clientWidth || target.scrollHeight > target.clientHeight) target.tabIndex = 0;
+      else target.removeAttribute("tabindex");
+    }
+  });
+  const scrolls = (node) => (scrollers.observe(node), node);
   // The arrow keys walk `items()` round, as a menu's do; Home and End go to its ends. `across`: choices side by side,
   // which the left and right keys walk too.
   function rove(box, items, across = false) {
@@ -241,12 +281,121 @@ window.paKit = (() => {
   function chooseOpen(select) {
     if (!select.showPicker) return select;
     select.addEventListener("keydown", (event) => {
+      // Drawn in the page (controls.css), an open list has its own keys, and the Escape that closes it closes nothing else.
+      if (event.target !== select) return event.key === "Escape" && event.stopPropagation();
       const typed = event.key.length === 1 && event.key !== " ";
       if (event.ctrlKey || event.altKey || event.metaKey || !(typed || CHOOSING.has(event.key))) return;
       event.preventDefault();
       select.showPicker();
     });
     return select;
+  }
+  // ---- The menus of the message box (modelbar.js).
+  // One row, every name at one edge and what is said of it at the other: `checked` one of a choice, `more` leads on, `back` returns.
+  function menuRow(label, run, { hint = "", tail = [], checked = null, more = false, back = false, cls = "" } = {}) {
+    const node = button(`side-menu-item mb-item ${cls}`.trim(), "", (event) => {
+      event.stopPropagation();
+      run();
+    });
+    node.setAttribute("role", checked === null ? "menuitem" : "menuitemradio");
+    if (checked !== null) node.setAttribute("aria-checked", String(checked));
+    const text = el("span", "mb-text");
+    text.append(el("span", "mb-label", label));
+    if (hint) text.append(el("span", "mb-hint", hint));
+    if (back) node.append(svg(I.left));
+    node.append(text, ...tail);
+    if (checked) node.append(svg(I.seen));
+    if (more) node.append(svg(I.right));
+    node.classList.toggle("on", Boolean(checked));
+    node.classList.toggle("more", more);
+    return node;
+  }
+  // A quiet button and the menu it opens over the box: `rows()` gives what the menu holds, `up()` leads Escape one view
+  // back instead of closing it, `opened()` is called as it opens, and only when `ready()`.
+  function menuButton({ cls = "", rows, up = () => false, ready = () => true, opened = () => {} }) {
+    const wrap = el("div", `mb-wrap ${cls}`.trim());
+    const name = el("span", "mb-name");
+    const opener = button("mb-pill", "", (event) => (open ? close() : show(event.detail === 0)));
+    opener.setAttribute("aria-haspopup", "menu");
+    opener.setAttribute("aria-expanded", "false");
+    opener.append(name, svg(I.down));
+    const menu = el("div", "side-menu mb-menu");
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+    wrap.append(opener, menu);
+    let open = false;
+    const items = () => [...menu.querySelectorAll(".mb-item, .mb-search-input")];
+    const labelOf = (node) => node.querySelector(".mb-label")?.textContent;
+    function place() {
+      placeAbove(menu, opener, wrap);
+    }
+    function draw() {
+      if (!open) return;
+      const held = menu.contains(document.activeElement) && document.activeElement;
+      menu.replaceChildren(...rows());
+      place();
+      // What comes after it opened leaves the keys with the row that had them.
+      if (held) (items().find((node) => labelOf(node) === labelOf(held)) || items()[0]).focus();
+    }
+    function show(fromKeys = false) {
+      if (open || !ready()) return;
+      open = true;
+      opened();
+      opener.setAttribute("aria-expanded", "true");
+      wrap.classList.add("open");
+      menu.hidden = false;
+      draw();
+      if (fromKeys) (items().find((node) => node.getAttribute("aria-checked") === "true") || items()[0]).focus();
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("keydown", escape, true);
+      addEventListener("resize", resized);
+    }
+    function close(focusBack = false) {
+      if (!open) return;
+      open = false;
+      menu.hidden = true;
+      wrap.classList.remove("open");
+      opener.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
+      removeEventListener("resize", resized);
+      if (focusBack) opener.focus();
+    }
+    const resized = () => close();
+    const outside = (event) => !wrap.contains(event.target) && close();
+    function escape(event) {
+      if (event.key !== "Escape" || composing(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!up()) close(true);
+    }
+    opener.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      if (open) items()[0].focus();
+      else show(true);
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (composing(event)) return;
+      if (event.key === "Tab") return close();
+      const list = items();
+      const at = list.indexOf(document.activeElement);
+      const typing = document.activeElement.classList.contains("mb-search-input");
+      const step = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[event.key];
+      // In the search box the other keys are its own.
+      if (typing && event.key !== "ArrowDown") return;
+      let next = step === undefined ? null : list.at(step % list.length);
+      if (!next && event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const letter = event.key.toLocaleLowerCase();
+        next = [...list.slice(at + 1), ...list.slice(0, at)].find((node) => labelOf(node)?.toLocaleLowerCase().startsWith(letter));
+      }
+      if (!next) return;
+      event.preventDefault();
+      // The page sends a letter typed outside a field to the message box (app.js).
+      event.stopPropagation();
+      next.focus();
+    });
+    return { wrap, opener, name, menu, items, isOpen: () => open, draw, place, close };
   }
   function debounce(fn, ms) {
     let timer = 0;
@@ -257,7 +406,8 @@ window.paKit = (() => {
   }
   const hostOf = (url) => {
     try {
-      return new URL(url).hostname.replace(/^www\./, "");
+      // By its origin: what a site made itself (blob:) is that site's.
+      return new URL(new URL(url).origin).hostname.replace(/^www\./, "");
     } catch {
       return "";
     }
@@ -281,6 +431,15 @@ window.paKit = (() => {
   // The page's own key as a press carries it: the window's, or the small chat's (window/petchat.py), which draws no
   // window bar.
   const pressKey = () => frame() || sessionStorage.getItem("mibo-press") || "";
+  // A site's player in a frame of its own. No press in it takes the window off the app (no allow-top-navigation), which
+  // the window itself refuses on Windows alone (window/winforms.py); what it opens is opened as any link is.
+  const playerFrame = () => {
+    const frame = el("iframe");
+    frame.sandbox = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation";
+    // The page itself sends no referrer; without one YouTube refuses to play (its error 153).
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    return frame;
+  };
   // A press from the app's own page: its token and its key.
   const pressHeaders = () => ({ "Content-Type": "application/json", "X-Mibo-Setup-Token": token(), "X-Mibo-Window": pressKey() });
 
@@ -325,11 +484,13 @@ window.paKit = (() => {
 
   // What a message can carry (app/welcome.py checks it again): at most `most` things. A picture of at most `picked`
   // bytes, sent as picked when it is within `side` pixels and `picture` bytes, else drawn smaller as WebP until it
-  // is; a text file of at most `file` bytes, by its extension. A video goes as one picture a second (the rate Gemini
+  // is; a text file of at most `file` bytes and a document of at most `document`, by its extension. A video goes as one picture a second (the rate Gemini
   // samples video at), at most `frames` (the pictures claude.ai takes in one message), each at most `frameSide` on
   // its long edge (the frame Gemini reads). Its words: at most `text` characters.
-  const LIMITS = { text: 8000, most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024, frames: 20, frameSide: 768 };
+  const LIMITS = { text: 8000, most: 4, picked: 20 * 1024 * 1024, picture: 1000000, side: 1600, file: 512 * 1024,
+    document: 20 * 1024 * 1024, frames: 20, frameSide: 768 };
   const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+  const DOCUMENT_KINDS = new Set(["docx", "xlsx", "pptx", "pdf"]);
   const TEXT_KINDS = new Set(
     ("txt text md markdown rst csv tsv json jsonl yaml yml toml ini cfg conf log xml html htm " +
       "css scss js mjs cjs ts tsx jsx vue py ipynb java kt kts scala go rs c h cc cpp hpp cs m mm " +
@@ -338,6 +499,18 @@ window.paKit = (() => {
   // The characters of a text as the service counts them: code points, not UTF-16 units.
   const charsOf = (text) => [...text].length;
   const extOf = (name) => (/\.([^.]+)$/.exec(name)?.[1] || "").toLowerCase();
+  // 1.2 MB, in the page's language.
+  const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte"];
+  function sizeOf(bytes) {
+    let n = bytes,
+      unit = 0;
+    while (n >= 1024 && unit < UNITS.length - 1) {
+      n /= 1024;
+      unit += 1;
+    }
+    return new Intl.NumberFormat(paI18n.locale, { style: "unit", unit: UNITS[unit], unitDisplay: unit ? "short" : "long",
+      maximumFractionDigits: unit ? 1 : 0 }).format(n);
+  }
   const base64Of = (blob) =>
     new Promise((done, fail) => {
       const reader = new FileReader();
@@ -364,10 +537,12 @@ window.paKit = (() => {
       bitmap.close();
     }
   }
-  const files = { LIMITS, PICTURES, TEXT_KINDS, charsOf, extOf, base64Of, sendable };
+  const files = { LIMITS, PICTURES, DOCUMENT_KINDS, TEXT_KINDS, charsOf, extOf, sizeOf, base64Of, sendable };
 
   return {
-    I, el, button, svg, strokes, iconButton, outRow, goes, anchor, mark, badge, renaming, placeAbove, placeBelow, rove, radios, chooseOpen, debounce,
+    I, el, button, svg, orPlain, fault, strokes, iconButton, outRow, goes, anchor, mark, instructionsOf, badge, renaming, placeAbove, placeBelow, scrolls, rove, radios, chooseOpen,
+    menuRow, menuButton, debounce,
+    playerFrame,
     hostOf, fill, motion, toBox,
     composing, pressHeaders, token, frame, api, file, dayLabel, files,
   };

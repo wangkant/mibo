@@ -1,3 +1,4 @@
+"use strict";
 // The pet getting about (pet.js): walking, trotting and hopping, with its window or within it.
 
 // ---- getting about. Mibo turns three-quarters toward where it goes, its eyes

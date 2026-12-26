@@ -1,5 +1,5 @@
 {
- "note": "The market's categories in the order the page shows them, each with the places inside it (empty: none). Skills and connectors share them; tools/skillmarket/places.py puts every entry in one. Names are in mibo/locales/<code>.json under setup_skills.categories and setup_skills.subs.",
+ "note": "The market's categories in the order the page shows them, each with the places inside it (empty: none). Skills and connectors share them. Names are in mibo/locales/<code>.json under setup_skills.categories and setup_skills.subs.",
  "categories": {
   "writing": ["compose", "social", "fiction"],
   "documents": ["office", "slides", "cloud"],

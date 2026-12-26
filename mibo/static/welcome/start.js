@@ -1,122 +1,34 @@
 "use strict";
 // What a chat shows while no model is connected (chat.js): where the message box will stand, a block that connects
-// one (setup/modelpick.js). The main chat with nothing said in it is the start screen: over the block the characters
-// to choose from, at the top right the display language, under it first tasks for the box. The small chat beside the
-// pet (compact.js) has no room for it and leads to the whole window.
+// one (setup/modelpick.js). The main chat with nothing said in it is the start screen, with the display language at the top
+// right. The small chat beside the pet (compact.js) has no room for it and leads to the whole window.
 window.paStart = (() => {
-  const { I, el, button, svg, radios } = window.paKit;
+  const { I, el, button, svg } = window.paKit;
   const small = location.pathname === "/compact";
 
-  // env: {ctx (the shell's), whole (the start screen, with the characters and the language), connected(),
+  // env: {ctx (the shell's), whole (the start screen, with the language), connected(),
   // redraw() (something shown here changed)}
   function create(env) {
     const { ctx } = env;
     const whole = env.whole && !small;
     const node = el("div", "start-connect");
-    const offline = el("p", "start-line start-offline");
+    const offline = el("p", "start-offline");
     offline.setAttribute("role", "status");
     const place = el("div");
     node.append(offline, place);
-    // The characters as last read (GET /api/characters), the services offered, and whether the language was changed
-    // here: a character's own name then follows it.
-    let people = null;
+    // The services offered, and whether the language was changed here.
     let catalog = null;
     let spoke = false;
     let chooser = null;
     let round = 0;
-
-    // ---- The characters, chosen at a press as one is in Settings.
-    const faces = el("div", "start-faces");
-    const group = el("div", "start-figures");
-    group.setAttribute("role", "radiogroup");
-    const add = button("start-face start-own", "", () => ctx.go("setup/character"));
-    add.append(svg(I.plus));
-    const says = el("div", "start-sr");
-    says.setAttribute("role", "status");
     const failed = el("div", "setup-error start-failed");
     failed.setAttribute("role", "alert");
-    faces.append(group, add);
-    let wanted = "";
-    let switching = false;
-    const figures = () => [...group.children];
-    radios(group, figures, (face) => {
-      face.focus();
-      choose(face.dataset.key);
-    });
 
-    // The built-in ones, then the person's own once there is one; before that a plus leads to its form.
-    function drawFaces() {
-      group.setAttribute("aria-label", paI18n.t("setup.names.character"));
-      add.title = paI18n.t("characters.own");
-      add.setAttribute("aria-label", add.title);
-      add.hidden = Boolean(people.custom);
-      const own = people.custom && { key: "custom", figure: people.custom.figure === "custom" ? "custom" : "",
-        name: people.custom.name, line: people.custom.about.replace(/\s+/g, " ") };
-      group.replaceChildren(...[...people.characters, ...(own ? [own] : [])].map((row) => {
-        const face = button("start-face", "", () => choose(row.key));
-        face.dataset.key = row.key;
-        face.setAttribute("role", "radio");
-        const name = row.key === people.chosen ? nameNow() : row.name;
-        face.title = `${name}\n${row.line}`;
-        face.setAttribute("aria-label", `${name}, ${row.line}`);
-        face.append(row.figure ? ctx.faceOf(row.figure) : ownFace(name), svg(I.seen, "i start-face-tick"));
-        return face;
-      }));
-      mark();
-    }
-    // One's own without a 3D model: its picture, else the first letter of its name.
-    function ownFace(name) {
-      const face = el("span", "pa-face start-initial", [...name][0] || "");
-      if (people.picture)
-        ctx.picture("/api/avatar").then((src) => face.replaceChildren(Object.assign(el("img", "ready"), { src, alt: "" })), () => {});
-      return face;
-    }
-    function mark() {
-      for (const face of figures()) {
-        const on = face.dataset.key === (wanted || people.chosen);
-        face.setAttribute("aria-checked", String(on));
-        face.setAttribute("aria-busy", String(on && switching));
-        face.tabIndex = on ? 0 : -1;
-      }
-      says.textContent = switching ? paI18n.t("characters.choosing") : "";
-    }
-    async function choose(key) {
-      if (!switching && key === people.chosen && people.set) return;
-      wanted = key;
-      mark();
-      if (switching) return;
-      switching = true;
-      failed.textContent = "";
-      mark();
-      try {
-        let asked;
-        do {
-          asked = wanted;
-          people = await ctx.api("character", { key: asked, lang: paI18n.lang });
-          ctx.setFigure(people.figure);
-          // One pressed meanwhile is wanted too, so it is looked for after this.
-          await ctx.changed();
-        } while (wanted !== asked);
-      } catch (error) {
-        fail(error);
-      }
-      switching = false;
-      wanted = "";
-      chooser.tell();
-      mark();
-      env.redraw();
-    }
-    // The name it goes by: its own in the language of the screens, unless the person gave it another.
-    const ownName = () => {
-      const known = catalog.characters.find((one) => one.id === people.chosen);
-      return known && (!people.name || (spoke && known.ownNames.includes(people.name))) ? known.defaultNames[paI18n.lang] : "";
-    };
-    const nameNow = () => ownName() || people.name;
-    // Who the model is connected for, as chosen here: a character still being put on, a language just picked.
+    // Who the model is connected for: the character there is, in the language it speaks, else in the one of the screens.
     const who = () => ({
       lang: (!spoke && ctx.state.lang) || paI18n.lang,
-      character: wanted || ctx.state.character,
-      ...(!wanted && ctx.state.name && !ownName() ? { name: ctx.state.name } : {}),
+      character: ctx.state.character,
+      ...(ctx.state.name ? { name: ctx.state.name } : {}),
     });
 
     function fail(error) {
@@ -162,13 +74,11 @@ window.paStart = (() => {
 
     const self = {
       node,
-      faces,
       language,
-      notes: [failed, says],
+      notes: [failed],
       whole,
       lang: "",
       ready: false,
-      name: () => (people ? nameNow() : ""),
       // "" while the services were not read.
       service: (id) => (catalog ? window.paModelPick.naming(catalog.providers).name(id) : ""),
       // Read and drawn in the page's language, or drawn again in another with what was chosen and typed kept.
@@ -177,20 +87,19 @@ window.paStart = (() => {
         self.lang = paI18n.lang;
         try {
           if (small) {
-            place.replaceChildren(button("pa-btn pa-btn-primary start-main", paI18n.t("compact.full"), () => window.paCompact.full()));
-            [catalog, people] = await Promise.all([ctx.api("catalog"), ctx.api("characters")]);
+            place.replaceChildren(button("pa-btn pa-btn-primary start-whole", paI18n.t("compact.full"), () => window.paCompact.full()));
+            catalog = await ctx.api("catalog");
             self.ready = true;
             return env.redraw();
           }
-          const [offered, chosen] = await Promise.all([ctx.api("catalog"), ctx.api(`characters?lang=${encodeURIComponent(paI18n.lang)}`)]);
+          const offered = await ctx.api("catalog");
           if (mine !== round) return;
-          [catalog, people] = [offered, chosen];
+          catalog = offered;
           const kept = chooser?.kept();
           chooser?.drop();
           chooser = window.paModelPick.chooser({
             api: ctx.api,
             catalog: catalog.providers,
-            start: catalog.start,
             kept,
             state: () => ctx.state,
             who,
@@ -198,14 +107,11 @@ window.paStart = (() => {
           });
           place.replaceChildren(chooser.node);
           online();
-          if (whole) {
-            drawFaces();
-            drawLanguage();
-          }
+          if (whole) drawLanguage();
         } catch {
           if (mine !== round) return;
           place.replaceChildren(el("p", "setup-error", paI18n.t("setup_model.errors.offline")),
-            button("pa-btn pa-btn-primary start-main", paI18n.t("chat.reload"), () => self.load()));
+            button("pa-btn pa-btn-primary start-whole", paI18n.t("chat.reload"), () => self.load()));
         }
         self.ready = true;
         env.redraw();
@@ -214,7 +120,7 @@ window.paStart = (() => {
         round += 1;
         chooser?.drop();
         for (const type of ["online", "offline"]) removeEventListener(type, online);
-        for (const part of [node, faces, language, failed, says]) part.remove();
+        for (const part of [node, language, failed]) part.remove();
       },
     };
     return self;

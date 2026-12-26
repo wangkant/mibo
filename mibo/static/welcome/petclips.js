@@ -1,3 +1,4 @@
+"use strict";
 // The pet's actions (pet.js): short clips played by `play`, and what it does on its own.
 
 // ---- the actions. Each takes the clip's handle; parts a figure lacks are

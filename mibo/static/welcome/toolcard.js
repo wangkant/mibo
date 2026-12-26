@@ -4,7 +4,7 @@
 // labelled field each, and its two buttons. What they fill in is sent with its button (POST /api/mcp/card), to the
 // server alone; words typed in the box do not answer it.
 (() => {
-  const { el, button, fill, pressHeaders, toBox } = window.paKit;
+  const { el, button, fill, pressHeaders, toBox, orPlain } = window.paKit;
 
   // One labelled input per field; returns the node, the line that says a required field was left empty, and a reader of
   // the values. Such a field is marked until it is filled, the first takes the keys, and the reader gives null.
@@ -107,7 +107,8 @@
     if (!card || stand.form) return;
     const t = paI18n.words("toolcard");
     const mine = (stand.form = { id: card.id, up: true });
-    const [fields, missing, values] = form(card, t);
+    // A form that cannot be drawn can still be declined.
+    const [fields, missing, values] = orPlain(() => form(card, t), () => [el("p", "act-ask-note", paI18n.t("ask.notWhole")), el("p")]);
     const told = el("p", "ask-form-told");
     told.setAttribute("role", "alert");
     const answer = async (value) => {
@@ -147,7 +148,7 @@
       stand.told({ yes: said.ok && value === "once", name: fill(t.askTitle, card),
         about: said.ok ? t[value === "once" ? "askOnce" : "askNo"] : t.gone });
     };
-    const buttons = [["pa-btn-primary", t.submit, "once"], ["pa-btn-ghost", t.decline, "no"]]
+    const buttons = [["", t.decline, "no"], ...(values ? [["pa-btn-primary", t.submit, "once"]] : [])]
       .map(([look, text, value]) => button(`pa-btn ${look}`, text, () => answer(value)));
     stand.put({ id: card.id, title: fill(t.askTitle, card), about: fill(t.askMeta, card),
       facts: [...(card.message ? [el("blockquote", "ask-quote", card.message)] : []), fields],

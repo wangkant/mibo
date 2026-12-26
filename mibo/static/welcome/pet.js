@@ -1,3 +1,4 @@
+"use strict";
 // The pet: the character alone on the desktop. It walks about, is dragged by
 // its figure, hops when patted, and now and then brings a card with something
 // it found, or says a line of its own in a bubble. Double-clicked, it hands
@@ -271,7 +272,8 @@ function room(on) {
 }
 async function play(name, ...args) {
   const clip = (rig?.kind === "painted" && PAINTED[name]) || CLIPS[name];
-  if (!rig || !clip || carry) return;
+  // Moving, its window would take the presses where no figure is to be seen (petoff.js).
+  if (!rig || !clip || carry || "off" in pet.dataset) return;
   room(true);
   const own = { name };
   const over = new Promise((resolve) => (own.end = resolve));

@@ -203,14 +203,18 @@ body.card-right .pet {
   opacity: 0;
 }
 
-/* ---- a 3D model (petmodel.js): one canvas the size of the box, moved as a whole. */
-.model-figure,
-.model-figure canvas {
+/* ---- a 3D model (petmodel.js) or a single picture (petpaint.js): one canvas the size of the box, moved as a whole. */
+:is(.model-figure, .still-figure),
+:is(.model-figure, .still-figure) canvas {
   position: absolute;
   inset: 0;
   display: block;
 }
-.model-figure {
+.still-figure canvas {
+  width: 100%;
+  height: 100%;
+}
+:is(.model-figure, .still-figure) {
   transform-origin: 50% 180px;
 }
 

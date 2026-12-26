@@ -1,8 +1,12 @@
-/* The shared controls, each look written once under every selector that draws it; the page sheets keep only what
-   differs. Linked right after tokens.css, so a page sheet's rule of equal specificity wins over these. */
+/* The parts every page is made of, each look written once under every selector that draws it; the page sheets keep only
+   what differs. Linked right after tokens.css, so a page sheet's rule of equal specificity wins over these. */
 :focus-visible {
   outline: var(--pa-focus);
   outline-offset: 2px;
+}
+/* A box that scrolls (kit.js scrolls) shows it inside its own edge. */
+:is(pre, .say-table, .askfacts, .fv-grid-wrap, .fv-md-table):focus-visible {
+  outline-offset: -2px;
 }
 /* Scrollbars that stay out of the way: a rounded thumb on no track, with no arrow buttons. Chromium draws its own
    bar, arrows and all, once scrollbar-width or scrollbar-color is set, so those go only to an engine without the
@@ -21,25 +25,21 @@
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 10px;
-  background: var(--pa-line-strong) padding-box;
+  background: color-mix(in srgb, var(--pa-ink) 18%, transparent) padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--pa-faint) padding-box;
+  background: var(--pa-switch-off) padding-box;
 }
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--pa-line-strong) transparent;
+    scrollbar-color: var(--pa-switch-off) transparent;
   }
 }
 /* A stroked icon, lucide-style, sized by its class. */
 svg.i,
 .pa-btn svg,
-.places-icon,
-.pac-edit-icon,
-.setup-icon,
-.skm-installed-icon,
-.skm-back-icon {
+.setup-icon {
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
@@ -49,40 +49,41 @@ svg.i {
   width: 18px;
   height: 18px;
   flex: none;
-  stroke-width: 1.75;
+  stroke-width: 1.6;
 }
 
-/* ---- Buttons. */
+/* ---- Buttons: the plain one, on every ground; at most one on a page is primary, for the act the page is for; red is
+   the yes to what cannot be undone. */
 .pa-btn,
 .setup-button,
-.places-btn,
-.confirm-btn,
-.pac-button {
+.confirm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 16px;
-  /* A contrast theme draws it as the button's edge. */
+  gap: 8px;
+  height: 32px;
+  /* 14 and 12 with the edge, which only a contrast theme draws. */
+  padding: 0 13px;
   border: 1px solid transparent;
   border-radius: var(--pa-r-sm);
+  background: var(--pa-fill) border-box;
+  color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: var(--pa-fw-label);
-  line-height: 1;
+  line-height: 20px;
   white-space: nowrap;
   text-decoration: none;
   user-select: none;
   transition:
     background var(--pa-t-fast),
-    color var(--pa-t-fast),
-    opacity var(--pa-t-fast),
-    transform var(--pa-t-fast);
+    opacity var(--pa-t-fast);
 }
-:is(.pa-btn, .setup-button, .places-btn, .confirm-btn, .pac-button):active:not(:disabled) {
-  transform: translateY(0.5px) scale(0.985);
+:is(.pa-btn, .setup-button, .confirm-btn):hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--pa-ink) 12%, transparent);
 }
-:is(.pa-btn, .setup-button, .places-btn, .confirm-btn, .pac-button):disabled {
+:is(.pa-btn, .setup-button, .confirm-btn):active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--pa-ink) 17%, transparent);
+}
+:is(.pa-btn, .setup-button, .confirm-btn):disabled {
   opacity: var(--pa-disabled);
   cursor: default;
 }
@@ -90,30 +91,39 @@ svg.i {
   width: 16px;
   height: 16px;
   flex: none;
-  stroke-width: 1.8;
+  stroke-width: 1.6;
+}
+/* In a row. */
+.pa-btn-sm,
+.setup-button-sm {
+  height: 28px;
+  padding: 0 11px;
 }
 .pa-btn-primary,
 .setup-button-primary,
-.places-btn-primary,
-.confirm-ok,
-.pac-primary {
-  background: var(--pa-primary);
+.confirm-ok {
+  background: var(--pa-primary) border-box;
   color: var(--pa-on-primary);
-  box-shadow: var(--pa-shadow-raise);
 }
-:is(.pa-btn-primary, .setup-button-primary, .places-btn-primary, .confirm-ok, .pac-primary):hover:not(:disabled) {
-  background: var(--pa-primary-hover);
+:is(.pa-btn-primary, .setup-button-primary, .confirm-ok):is(:hover, :active):not(:disabled) {
+  background: color-mix(in srgb, var(--pa-primary) 88%, var(--pa-canvas)) border-box;
+}
+.confirm-danger,
+.ask-buttons > .loses {
+  background: var(--pa-danger) border-box;
+  color: var(--pa-white);
+}
+:is(.confirm-danger, .ask-buttons > .loses):is(:hover, :active):not(:disabled) {
+  background: color-mix(in srgb, var(--pa-danger) 88%, var(--pa-on-white)) border-box;
 }
 /* At work: a button that is busy keeps its colour, and a primary one is only ever disabled while its press runs. */
-:is(.pa-btn-primary, .setup-button-primary, .places-btn-primary, .confirm-ok, .pac-primary):disabled,
+:is(.pa-btn-primary, .setup-button-primary, .confirm-ok):disabled,
 .setup-button.setup-busy,
-.places-btn[aria-busy="true"],
-.pac-button[aria-busy="true"],
 .pa-btn[aria-busy="true"]:disabled {
   opacity: 0.86;
   cursor: progress;
 }
-:is(.setup-button.setup-busy, .places-btn[aria-busy="true"], .pac-button[aria-busy="true"])::before {
+.setup-button.setup-busy::before {
   content: "";
   flex: none;
   width: 14px;
@@ -123,67 +133,30 @@ svg.i {
   border-radius: 50%;
   animation: pa-spin 0.7s linear infinite;
 }
-/* Beside the primary one: words in the accent. */
-.pa-btn-secondary,
-.setup-button-secondary,
-.places-btn-secondary,
-.pac-button:not(.pac-primary, .pac-quiet) {
-  padding: 0 12px;
-  background: transparent;
-  color: var(--pa-accent);
-}
-:is(.pa-btn-secondary, .setup-button-secondary, .places-btn-secondary, .pac-button:not(.pac-primary, .pac-quiet)):hover:not(:disabled) {
-  background: var(--pa-accent-hover-fill);
-  color: var(--pa-accent-hover);
-}
-:is(.pa-btn-secondary, .setup-button-secondary, .places-btn-secondary, .pac-button:not(.pac-primary, .pac-quiet)):active:not(:disabled) {
-  background: var(--pa-accent-press-fill);
-}
-/* What backs out (Cancel, No, Sign out): quiet words. */
-.pa-btn-ghost,
-.setup-button-ghost,
-.places-btn-quiet,
-.pac-quiet,
-.confirm-btn:not(.confirm-ok) {
-  padding: 0 12px;
-  background: transparent;
-  color: var(--pa-muted);
-}
-:is(.pa-btn-ghost, .setup-button-ghost, .places-btn-quiet, .pac-quiet, .confirm-btn:not(.confirm-ok)):hover:not(:disabled) {
-  background: var(--pa-hover);
-  color: var(--pa-ink);
-}
-:is(.pa-btn-ghost, .setup-button-ghost, .places-btn-quiet, .pac-quiet, .confirm-btn:not(.confirm-ok)):active:not(:disabled) {
-  background: var(--pa-press);
-}
-.pa-btn-sm,
-.setup-button-sm,
-.places-btn-sm {
-  height: 30px;
-  padding: 0 12px;
-  font-size: var(--pa-fs-sm);
-}
-/* A link, and a button that reads as one: underlined, so neither is told from other words by colour alone. */
+/* A quiet word to press, in ink, and a link, in the accent. */
 .pa-btn-link,
 .setup-button-link,
 .setup-link,
-.sites-follow {
+.mb-link {
   position: relative;
   height: auto;
-  padding: 2px 0;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: none;
+  font-size: var(--pa-fs-md);
+}
+:is(.setup-link, .mb-link, .say-link, .fv-md-link) {
   color: var(--pa-accent);
-  font-size: var(--pa-fs-sm);
-  font-weight: var(--pa-fw-label);
+  text-decoration: none;
+}
+:is(.pa-btn-link, .setup-button-link):is(:hover, :active):not(:disabled) {
+  background: none;
+}
+:is(.pa-btn-link, .setup-button-link, .setup-link, .mb-link, .say-link, .fv-md-link):hover:not(:disabled) {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-}
-:is(.pa-btn-link, .setup-button-link, .setup-link, .sites-follow):hover:not(:disabled) {
-  color: var(--pa-accent-hover);
-  text-decoration-thickness: 2px;
 }
 
 /* ---- Buttons of an icon alone; each keeps its size where it stands. */
@@ -194,52 +167,50 @@ svg.i {
 .chat-quote-x,
 .chat-banner-close,
 .plus-chip-x,
-.browse-btn,
-.browse-tab-x,
-.browse-context-x,
-.places-sheet-close,
 .reply-panel-close,
 .compact-button,
-.setup-word-off,
-.pac-edit {
+.setup-word-off {
   display: inline-grid;
   flex: none;
   place-items: center;
   padding: 0;
   border: 0;
+  border-radius: var(--pa-r-sm);
   background: transparent;
-  color: var(--pa-muted);
+  color: var(--pa-ink);
   transition:
     background var(--pa-t-fast),
     color var(--pa-t-fast),
     opacity var(--pa-t-fast);
 }
-:is(.side-icon, .side-chat-more, .icon-btn, .chat-attach, .chat-quote-x, .chat-banner-close, .plus-chip-x, .browse-btn,
-  .browse-tab-x, .browse-context-x, .places-sheet-close, .reply-panel-close, .compact-button, .pac-edit):hover:not(:disabled) {
+/* Beside words, and small. */
+.side-chat-more,
+.icon-btn,
+.chat-quote-x,
+.chat-banner-close,
+.plus-chip-x,
+.setup-word-off {
+  color: var(--pa-muted);
+}
+:is(.side-icon, .side-chat-more, .icon-btn, .chat-attach, .chat-quote-x, .chat-banner-close, .plus-chip-x,
+  .reply-panel-close, .compact-button, .setup-word-off):hover:not(:disabled) {
   background: var(--pa-hover);
   color: var(--pa-ink);
 }
-:is(.side-icon, .side-chat-more, .icon-btn, .chat-attach, .chat-quote-x, .chat-banner-close, .plus-chip-x, .browse-btn,
-  .browse-tab-x, .browse-context-x, .places-sheet-close, .reply-panel-close, .compact-button, .pac-edit):active:not(:disabled) {
+:is(.side-icon, .side-chat-more, .icon-btn, .chat-attach, .chat-quote-x, .chat-banner-close, .plus-chip-x,
+  .reply-panel-close, .compact-button, .setup-word-off):active:not(:disabled) {
   background: var(--pa-press);
 }
-/* This one takes something out of a list for good. */
-.setup-word-off:hover:not(:disabled) {
-  background: var(--pa-error-soft);
-  color: var(--pa-error);
-}
-:is(.browse-btn, .icon-btn, .setup-word-off, .pac-edit):disabled {
+:is(.icon-btn, .setup-word-off):disabled {
   opacity: var(--pa-disabled);
   cursor: default;
 }
 /* Drawn smaller than 24px, pressed at 24 (WCAG 2.2, 2.5.8). */
 .att-x,
-.plus-chip-x,
-.browse-tab-x,
-.browse-context-x {
+.plus-chip-x {
   position: relative;
 }
-:is(.att-x, .plus-chip-x, .browse-tab-x, .browse-context-x, .pa-btn-link, .setup-button-link, .sites-follow)::after {
+:is(.att-x, .plus-chip-x, .pa-btn-link, .setup-button-link)::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -249,41 +220,37 @@ svg.i {
   transform: translate(-50%, -50%);
 }
 
-/* ---- Fields: a pale fill and one line under it, which turns to ink while the field is typed in. */
+/* ---- Fields: the pale ground, no line. */
 .pa-input,
 .pa-select,
 .setup-input,
-.places-input,
-.pac-input,
 .rename-input {
   width: 100%;
-  height: 38px;
+  height: 36px;
   padding: 0 12px;
-  border: 0;
-  border-bottom: 1px solid var(--pa-field-line);
-  border-radius: var(--pa-r-xs) var(--pa-r-xs) 0 0;
+  /* A contrast theme draws it. */
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-sm);
   /* Not the shorthand: a select's chevron is its background image. */
   background-color: var(--pa-field);
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  transition:
-    border-color var(--pa-t-fast),
-    box-shadow var(--pa-t-fast);
 }
 textarea.pa-input,
-.setup-textarea,
-.pac-about {
+.setup-textarea {
   height: auto;
   min-height: 80px;
-  padding: 9px 12px;
-  line-height: var(--pa-lh);
+  padding: 8px 12px;
+  line-height: 20px;
   resize: vertical;
+}
+:is(.pa-select, .setup-select, .start-language select) {
+  appearance: none;
 }
 .pa-select,
 .setup-select {
-  appearance: none;
   padding-right: 34px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2386868d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238a8a90' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 12px;
@@ -293,70 +260,119 @@ textarea.pa-input,
 .setup-select-row {
   field-sizing: content;
   height: 32px;
-  /* With the chevron's side padding outside the line's edge. */
-  max-width: calc(100% + 6px);
-  margin-right: -6px;
-  padding: 0 26px 0 10px;
-  border: 0;
+  /* With the chevron's side padding outside the row's edge. */
+  max-width: calc(100% + 8px);
+  margin-right: -8px;
+  padding: 0 28px 0 10px;
+  border: 1px solid transparent;
   border-radius: var(--pa-r-sm);
   background-color: transparent;
-  background-position: right 6px center;
+  background-position: right 8px center;
   background-size: 14px;
-  color: var(--pa-ink);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-md);
   text-overflow: ellipsis;
 }
 .setup-select-row:hover {
   background-color: var(--pa-hover);
 }
-.setup-select-row option {
+:is(.pa-select, .setup-select, .start-language select) option {
   background: var(--pa-surface);
   color: var(--pa-ink);
 }
-:is(.pa-input, .setup-input, .places-input, .pac-input)::placeholder {
-  color: var(--pa-placeholder);
+/* Opened, a list is one of the app's menus where the engine lets a page draw it (Chromium 135 on, so WebView2 as it is kept
+   up to date); elsewhere it is the system's own. */
+@supports (appearance: base-select) {
+  :is(.pa-select, .setup-select, .start-language select),
+  :is(.pa-select, .setup-select, .start-language select)::picker(select) {
+    appearance: base-select;
+  }
+  /* Its value stays one line, cut before the chevron, which is the field's own background. */
+  :is(.pa-select, .setup-select, .start-language select) {
+    display: inline-flex;
+    align-items: center;
+    overflow: clip;
+    overflow-clip-margin: content-box;
+    white-space: nowrap;
+  }
+  :is(.pa-select, .setup-select, .start-language select)::picker-icon {
+    display: none;
+  }
+  :is(.pa-select, .setup-select, .start-language select)::picker(select) {
+    margin-block: 4px;
+    /* Under the field, over it only where the window ends too soon. */
+    position-try-order: normal;
+    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--pa-r-md);
+    background: var(--pa-surface);
+    box-shadow: var(--pa-shadow-dialog);
+  }
+  /* In the chat it stays within its column. */
+  .pa-select::picker(select) {
+    max-width: anchor-size(width);
+  }
+  .setup-option > .setup-select-row::picker(select) {
+    position-area: block-end span-inline-start;
+  }
+  :is(.pa-select, .setup-select, .start-language select) option {
+    min-height: 34px;
+    gap: 10px;
+    padding: 7px 12px;
+    border-radius: var(--pa-r-sm);
+    background: transparent;
+    color: var(--pa-ink);
+    font-size: var(--pa-fs-md);
+    line-height: 20px;
+    white-space: normal;
+    cursor: pointer;
+  }
+  :is(.pa-select, .setup-select, .start-language select) option:is(:hover, :focus-visible) {
+    background: var(--pa-hover);
+    color: var(--pa-ink);
+    outline-offset: -2px;
+  }
+  :is(.pa-select, .setup-select, .start-language select) option::checkmark {
+    order: 1;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    background: var(--pa-accent);
+    content: "";
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 6 9 17l-5-5' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 6 9 17l-5-5' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
 }
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input):hover:not(:disabled, :focus, [aria-invalid="true"]) {
-  border-bottom-color: var(--pa-muted);
+:is(.pa-input, .setup-input)::placeholder {
+  color: var(--pa-muted);
 }
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input, .rename-input):focus {
-  border-bottom-color: var(--pa-ink);
-  box-shadow: inset 0 -1px 0 var(--pa-ink);
+:is(.pa-input, .pa-select, .setup-input, .rename-input)[aria-invalid="true"] {
+  border-color: var(--pa-error);
 }
-/* A field shows its focus by its line; a contrast theme paints this outline instead. */
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input, .rename-input, .mb-search-input,
-  .browse-address):focus {
-  outline: 2px solid transparent;
-  outline-offset: -2px;
-}
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input, .rename-input)[aria-invalid="true"] {
-  border-bottom-color: var(--pa-error);
-}
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input, .rename-input)[aria-invalid="true"]:focus {
-  box-shadow: inset 0 -1px 0 var(--pa-error);
-}
-:is(.pa-input, .pa-select, .setup-input, .places-input, .pac-input):disabled {
+:is(.pa-input, .pa-select, .setup-input):disabled {
   opacity: var(--pa-disabled);
   cursor: not-allowed;
 }
 .setup-input:read-only:not(:disabled, select) {
   color: var(--pa-muted);
 }
-/* The search over a menu's list: its label is the field, with the icon in it, as round as the rows under it. */
+/* The search over a menu's list: its label is the field, with the icon in it. */
 .mp-search,
 .mb-search {
   border-radius: var(--pa-r-sm);
   background: var(--pa-sunken);
-  transition: background var(--pa-t-fast);
 }
 :is(.mp-search, .mb-search):focus-within {
-  background: var(--pa-n150);
+  outline: var(--pa-focus);
+}
+:is(.mp-search .setup-input, .mb-search-input):focus {
+  outline: none;
 }
 
 /* ---- A tick box. */
 .pa-check,
 .skm-check,
-.setup-tick input,
 .confirm-also input {
   appearance: none;
   position: relative;
@@ -364,23 +380,23 @@ textarea.pa-input,
   width: 18px;
   height: 18px;
   margin: 0;
-  border: 1.5px solid var(--pa-field-line);
-  border-radius: 5px;
+  border: 1.5px solid var(--pa-switch-off);
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   transition:
     background-color var(--pa-t-fast),
     border-color var(--pa-t-fast);
 }
-:is(.pa-check, .skm-check, .setup-tick input, .confirm-also input):hover:not(:disabled) {
+:is(.pa-check, .skm-check, .confirm-also input):hover:not(:disabled) {
   border-color: var(--pa-muted);
 }
-:is(.pa-check, .skm-check, .setup-tick input, .confirm-also input):checked {
+:is(.pa-check, .skm-check, .confirm-also input):checked {
   border-color: var(--pa-accent);
   background-color: var(--pa-accent);
 }
 /* A mask, so the tick takes the colour that reads on the accent in light and in dark. */
-:is(.pa-check, .skm-check, .setup-tick input, .confirm-also input):checked::after {
+:is(.pa-check, .skm-check, .confirm-also input):checked::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -390,222 +406,226 @@ textarea.pa-input,
 }
 
 /* ---- A switch: an <input type="checkbox">. */
-.pa-switch,
 .setup-switch {
   appearance: none;
   position: relative;
   flex: none;
-  width: 34px;
-  height: 20px;
+  width: 36px;
+  height: 22px;
   margin: 0;
   border-radius: var(--pa-r-pill);
-  background: var(--pa-n500);
+  background: var(--pa-switch-off);
   cursor: pointer;
   transition: background var(--pa-t);
 }
-:is(.pa-switch, .setup-switch)::after {
+.setup-switch::after {
   content: "";
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--pa-white);
   box-shadow: var(--pa-shadow-knob);
   transition: transform var(--pa-t) var(--pa-ease);
 }
-:is(.pa-switch, .setup-switch):hover:not(:disabled) {
-  /* The one ink that is dark in both themes: the white knob keeps its contrast. */
-  background: color-mix(in srgb, var(--pa-n500) 86%, var(--pa-on-white));
+.setup-switch:checked {
+  background: var(--pa-switch);
 }
-:is(.pa-switch, .setup-switch):checked {
-  background: var(--pa-accent);
-}
-:is(.pa-switch, .setup-switch):checked:hover:not(:disabled) {
-  background: var(--pa-accent-hover);
-}
-:is(.pa-switch, .setup-switch):checked::after {
+.setup-switch:checked::after {
   transform: translateX(14px);
 }
-:is(.pa-check, .skm-check, .setup-tick input, .confirm-also input, .pa-switch, .setup-switch):disabled {
+:is(.pa-check, .skm-check, .confirm-also input, .setup-switch):disabled {
   opacity: var(--pa-disabled);
   cursor: not-allowed;
 }
 
-/* ---- A few choices side by side on a pale track, the one that is on lifted. */
+/* ---- Segments: a few choices side by side on a pale track, the one that is on lifted. */
 .setup-segments,
+.setup-tabs,
 .fv-switch,
 .fv-tabs {
-  background: var(--pa-pale);
+  display: inline-flex;
+  flex: none;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-sunken);
+}
+.setup-segment,
+.setup-tab,
+.fv-switch button,
+.fv-tab {
+  height: 28px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pa-muted);
+  white-space: nowrap;
+}
+:is(.setup-segment, .setup-tab, .fv-switch button, .fv-tab):hover {
+  color: var(--pa-ink);
 }
 .setup-segment[aria-checked="true"],
+.setup-tab[aria-selected="true"],
 .fv-switch button[aria-pressed="true"],
 .fv-tab[aria-selected="true"] {
   background: var(--pa-thumb);
-  box-shadow: var(--pa-shadow-raise);
+  box-shadow: var(--pa-shadow-knob);
   color: var(--pa-ink);
 }
 
-/* ---- Rows of the sidebar and of Settings' list: the open one is a deeper fill with an accent bar at its start. A
-   badge in a row is ringed in the row's fill (--row). */
+/* ---- Rows of the sidebar and of Settings' list, all one: a mark at 18, a name after it at 46, a name alone at 18, a
+   state or a time at the end (.side-when). The open one is a deeper ground and nothing more. A badge on a mark is ringed
+   in the row's own ground (--row). */
 .who,
 .side-item,
 .side-chat-open,
-.setup-nav-item {
+.setup-nav-item,
+.setup-back {
   --row: var(--pa-chrome);
   position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  background: none;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+  text-align: start;
+  white-space: nowrap;
+  transition: background var(--pa-t-fast);
 }
 .who:hover,
 .side-item:hover,
 .side-chat:hover .side-chat-open,
 .side-chat.menu-open .side-chat-open,
-.setup-nav-item:hover {
-  --row: var(--pa-side-hover);
-  background: var(--row);
-  color: var(--pa-ink);
+.setup-nav-item:hover,
+.setup-back:hover {
+  --row: color-mix(in srgb, var(--pa-ink) 4%, var(--pa-chrome));
+  background: var(--pa-hover);
 }
 .who:active,
 .side-item:active,
-.side-chat:hover .side-chat-open:active {
-  background: linear-gradient(var(--pa-press), var(--pa-press)) var(--row);
-}
+.side-chat:hover .side-chat-open:active,
+.setup-nav-item:active,
+.setup-back:active,
 .who.active,
 .side-item.active,
 .side-chat.active .side-chat-open,
 .setup-nav-item.active {
-  --row: var(--pa-side-on);
-  background: var(--row);
-  color: var(--pa-ink);
+  --row: color-mix(in srgb, var(--pa-ink) 7%, var(--pa-chrome));
+  background: var(--pa-press);
 }
-.who.active::after,
-.side-item.active::after,
-.side-chat.active .side-chat-open::after,
-.setup-nav-item.active::after {
-  content: "";
-  position: absolute;
-  top: calc(50% - 8px);
-  left: 0;
-  width: 3px;
-  height: 16px;
-  border-radius: 2px;
+:is(.who, .side-item, .side-chat-open, .setup-nav-item, .setup-back, .side-chat-more):focus-visible {
+  outline-offset: -2px;
+}
+/* What a row says at its end. */
+.side-when {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.side-when:empty {
+  display: none;
+}
+/* New, or waiting for the person. */
+.pa-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 0 auto;
+  border-radius: 50%;
   background: var(--pa-accent);
 }
 
-/* ---- What stands on the bright surface: its pale fills. */
-.chat-composer,
-.start-connect,
-.setup-stage,
-.pac-cast,
-.reply-panel,
-.side-menu,
-.find-menu,
-.browse-menu,
-.browse-suggest,
-.mp-list,
-.mb-ctx-tip,
-.confirm,
-.places-sheet,
-.agent-form,
-.browse-return {
-  --pa-pale: var(--pa-pale-raised);
-  --pa-sunken: var(--pa-pale);
-  --pa-field: var(--pa-pale);
+/* ---- A group: rows on the pale ground with a hairline between two, its label over it (.setup-card-title) and at most
+   one line under it (.setup-under). A row has its name at the left and one thing at its end. */
+.setup-options {
+  border-radius: var(--pa-r-md);
+  background: var(--pa-pale);
+}
+.setup-option,
+.setup-fold-row > .setup-fold-summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--pa-s3);
+  min-height: 48px;
+  padding: 8px 16px;
+}
+.setup-options > :not([hidden]) ~ :is(.setup-option, .setup-fold)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  height: 1px;
+  background: var(--pa-line);
+}
+.setup-option-words {
+  flex: 1;
+  min-width: 0;
+}
+.setup-option-name {
+  display: block;
+  color: var(--pa-ink);
+  overflow-wrap: anywhere;
+}
+/* A hint under a name, and the line under a group. */
+.setup-option-text,
+.setup-help,
+.setup-under {
+  display: block;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
-/* ---- Pale fills with no edge: what is pressed whole (tiles, chips) and what is only read (notes). */
-.mp-tile,
-.chat-idea,
-.skm-card,
-.skm-chip,
-.sites-pick,
-.setup-word,
+/* ---- On the pale ground a field is as bright as the page, and what is read there takes the next step. */
+.setup-options,
+.att-text,
+.lk-ask {
+  --pa-sunken: var(--pa-fill);
+  --pa-field: var(--pa-canvas);
+}
+/* What is only read, on the pale ground. */
 .pic.gone,
 .att-text,
-.chat-private,
-.chat-summary,
-.browse-ask,
-.skm-preview,
-.skm-reason,
-.skm-view-only {
-  /* What stands on the fill takes the next step, its small words the stronger grey (4.5:1), and a field to fill in is
-     the bright thing in it. */
-  --pa-faint: var(--pa-muted);
-  --pa-sunken: var(--pa-n150);
-  --pa-field: var(--pa-field-raised);
-  --pa-field-line: var(--pa-muted);
+.lk-ask {
+  /* A contrast theme draws it. */
   border: 1px solid transparent;
   background: var(--pa-pale);
 }
 .pic.gone,
-.att-text.gone,
-.chat-private {
+.att-text.gone {
   color: var(--pa-muted);
 }
-.mp-tile,
-.chat-idea,
-.skm-card,
-.skm-chip,
-.sites-pick {
-  transition:
-    background var(--pa-t-fast),
-    color var(--pa-t-fast);
-}
-.mp-tile:hover:not(:disabled),
-.chat-idea:hover,
-.skm-chip:hover:not(:disabled),
-.sites-pick:hover:not(:disabled),
-.skm-card:not(.skm-card-loading):hover {
-  background: var(--pa-n150);
-}
-/* Chosen, under the pointer too: a soft fill, and a tick in it. */
-.mp-tile[aria-checked="true"],
-.chat-idea[aria-pressed="true"],
-.mp-tile[aria-checked="true"]:hover:not(:disabled),
-.chat-idea[aria-pressed="true"]:hover {
-  background: var(--pa-chosen);
-  color: var(--pa-accent-ink);
-}
-/* No room for a tick: told by its ink, not by a colour. */
-.skm-chip[aria-pressed="true"],
-.skm-chip[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--pa-primary);
-  color: var(--pa-on-primary);
-}
-:is(.mp-tile, .skm-chip, .sites-pick):disabled {
-  opacity: var(--pa-disabled);
-  cursor: default;
-}
-/* A chip on such a fill, and a mark on a tile. */
+/* What goes with a message, in the box. */
 .att,
-.plus-chip,
-.browse-context-chip,
-.browse-context-add,
-.skm-badge {
-  --pa-faint: var(--pa-muted);
+.plus-chip {
   border: 1px solid transparent;
-  background: var(--pa-n150);
-}
-.mp-mark,
-.skm-mark {
-  border: 1px solid transparent;
-  background: var(--pa-press);
-}
-/* Notes that say how something stands. */
-.setup-option-other,
-.skm-reason-strong {
-  border: 1px solid transparent;
-  background: var(--pa-amber50);
-  color: var(--pa-amber700);
-}
-.places-alert {
-  border: 1px solid transparent;
-  background: var(--pa-error-soft);
+  background: var(--pa-pale);
 }
 
 /* A quiet loading shimmer any page can put on a placeholder block. */
 .pa-shimmer {
-  background: linear-gradient(90deg, var(--pa-sunken) 30%, var(--pa-n50) 50%, var(--pa-sunken) 70%);
+  background: linear-gradient(90deg, var(--pa-pale) 30%, var(--pa-canvas) 50%, var(--pa-pale) 70%);
   background-size: 300% 100%;
   animation: pa-shimmer 1.6s ease-in-out infinite;
 }
@@ -628,6 +648,12 @@ textarea.pa-input,
     transform: rotate(360deg);
   }
 }
+@keyframes side-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
 @keyframes pa-fade-in {
   from {
     opacity: 0;
@@ -642,7 +668,6 @@ textarea.pa-input,
 /* Read aloud, never drawn. */
 .suggest-sr,
 .chat-sr,
-.start-sr,
 .setup-heard {
   position: absolute;
   width: 1px;
@@ -655,12 +680,9 @@ textarea.pa-input,
 /* ---- What floats over the page. Menus and dialogs: a white sheet lifted by its shadow, whose edge is in it. */
 .side-menu,
 .find-menu,
-.browse-menu,
-.browse-suggest,
 .mp-list,
 .mb-ctx-tip,
 .confirm,
-.places-sheet,
 .agent-form {
   /* A contrast theme draws it as the edge. */
   border: 1px solid transparent;
@@ -669,15 +691,12 @@ textarea.pa-input,
 }
 .side-menu,
 .find-menu,
-.browse-menu,
-.browse-suggest,
 .mp-list,
 .mb-ctx-tip {
-  padding: 6px;
-  border-radius: var(--pa-r-menu);
+  padding: 4px;
+  border-radius: var(--pa-r-md);
 }
 .confirm,
-.places-sheet,
 .agent-form {
   border-radius: var(--pa-r-sheet);
 }
@@ -687,40 +706,40 @@ textarea.pa-input,
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   overscroll-behavior: contain;
 }
 .confirm-body,
 .agent-form > form {
-  padding: var(--pa-s6);
+  padding: var(--pa-s5);
 }
 .confirm-title,
 .agent-form-title {
   margin: 0;
   color: var(--pa-ink);
-  font: 600 var(--pa-fs-2xl) / 28px var(--pa-font-display);
+  font: var(--pa-fw-title) var(--pa-fs-xl) / 26px var(--pa-font-title);
 }
 .confirm-actions,
 .agent-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 6px;
-  margin-top: var(--pa-s6);
+  gap: 8px;
+  margin-top: var(--pa-s5);
 }
 .side-menu-item,
-.find-menu button,
-.browse-menu-item {
+.find-menu button {
   width: 100%;
   min-height: 34px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 10px;
+  padding: 7px 12px;
   border: 0;
   border-radius: var(--pa-r-sm);
   background: transparent;
-  color: var(--pa-text);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
   line-height: 20px;
   text-align: left;
 }
@@ -730,23 +749,20 @@ textarea.pa-input,
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.75;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  color: var(--pa-muted);
 }
 /* The composer's menus: headings, a hint under an entry's name, a tick or a chevron at its end, thin rules between. */
-.plus-head,
 .mb-head {
-  padding: 8px 10px 4px;
+  padding: 8px 12px 4px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 16px;
+  line-height: 18px;
 }
-.plus-rule,
 .mb-rule {
   height: 1px;
-  margin: 6px 10px;
+  margin: 4px 12px;
   background: var(--pa-line);
 }
 .plus-text,
@@ -757,15 +773,14 @@ textarea.pa-input,
   flex-direction: column;
   overflow-wrap: anywhere;
 }
-.plus-hint,
 .mb-hint {
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
-  line-height: 17px;
+  line-height: 18px;
 }
 :is(.plus-item, .mb-item).on svg:last-child {
   color: var(--pa-accent);
-  stroke-width: 2.25;
+  stroke-width: 2;
 }
 :is(.plus-item, .mb-item).more svg:last-child {
   width: 14px;
@@ -775,15 +790,13 @@ textarea.pa-input,
 .side-menu-item:focus-visible,
 .find-menu button:hover,
 .find-menu button:focus-visible,
-.browse-menu-item:hover,
-.browse-menu-item:focus-visible,
 .mp-row:hover,
 .mp-row:focus-visible {
   background: var(--pa-hover);
   color: var(--pa-ink);
   outline-offset: -2px;
 }
-:is(.side-menu-item, .browse-menu-item):disabled {
+.side-menu-item:disabled {
   background: transparent;
   opacity: var(--pa-disabled);
   cursor: default;
@@ -793,70 +806,78 @@ dialog:focus-visible {
   outline: none;
 }
 .confirm::backdrop,
-.places-sheet::backdrop,
 .agent-form::backdrop {
   /* Older engines give ::backdrop none of the root's custom properties. */
-  background: var(--pa-backdrop, rgba(20, 20, 24, 0.28));
+  background: var(--pa-backdrop, rgba(0, 0, 0, 0.28));
 }
 
 /* ---- A contrast theme drops fills and shadows: what says "on" by a fill alone says it in the theme's own colours. */
 @media (forced-colors: active) {
-  :is(.pa-switch, .setup-switch) {
+  .setup-switch {
     forced-color-adjust: none;
     border: 1px solid ButtonText;
     background: ButtonFace;
   }
-  :is(.pa-switch, .setup-switch)::after {
+  .setup-switch::after {
     top: 1px;
     left: 1px;
     background: ButtonText;
   }
-  :is(.pa-switch, .setup-switch):checked,
-  :is(.pa-switch, .setup-switch):checked:hover:not(:disabled) {
+  .setup-switch:checked,
+  .setup-switch:checked:hover:not(:disabled) {
     border-color: Highlight;
     background: Highlight;
   }
-  :is(.pa-switch, .setup-switch):checked::after {
+  .setup-switch:checked::after {
     background: HighlightText;
   }
-  :is(.pa-check, .skm-check, .setup-tick input, .confirm-also input):checked {
+  :is(.pa-check, .skm-check, .confirm-also input):checked {
     forced-color-adjust: none;
     border-color: Highlight;
     background-color: Highlight;
   }
-  :is(.pa-check, .skm-check, .setup-tick input, .confirm-also input):checked::after {
+  :is(.pa-check, .skm-check, .confirm-also input):checked::after {
     background: HighlightText;
   }
-  .who.active::after,
-  .side-item.active::after,
-  .side-chat.active .side-chat-open::after,
-  .setup-nav-item.active::after {
+  :is(.who, .side-item, .setup-nav-item).active,
+  .side-chat.active .side-chat-open {
+    border: 1px solid Highlight;
+  }
+  .setup-options,
+  .mp-search {
+    border: 1px solid transparent;
+  }
+  .pa-dot,
+  .who::after,
+  .side-chat-open::after {
     forced-color-adjust: none;
     background: Highlight;
   }
   /* The full round of a sign keeps its own colours: waiting, finished, failed, more words to come. */
   .asks-mark,
   .say-coming,
-  .setup-error::before,
-  .setup-note::before,
   .run-badge:is([data-run="asking"], [data-run="finished"], [data-run="failed"]) {
     forced-color-adjust: none;
   }
   .setup-segment[aria-checked="true"],
+  .setup-tab[aria-selected="true"],
   .fv-switch button[aria-pressed="true"],
-  .fv-tab[aria-selected="true"] {
+  .fv-tab[aria-selected="true"],
+  :is(.setup-segment[aria-checked="true"], .setup-tab[aria-selected="true"], .fv-switch button[aria-pressed="true"], .fv-tab[aria-selected="true"]):hover {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
   }
-  .mp-tile[aria-checked="true"],
-  .chat-idea[aria-pressed="true"],
-  .skm-chip[aria-pressed="true"],
-  .pac-card:is([aria-pressed="true"], [aria-expanded="true"]) {
-    border-color: Highlight;
+  /* Whose words are whose, and that a reply is on its way. */
+  .bubble,
+  .chat-composer {
+    border: 1px solid CanvasText;
   }
-  /* A clear border is painted here: only the open tab's is a line. */
-  .setup-tab:not([aria-selected="true"]) {
-    border-bottom-color: Canvas;
+  .dots i {
+    background: CanvasText;
+  }
+  /* A dot alone says that something is new. */
+  #side-toggle-badge[data-run="new"] {
+    background: Highlight;
   }
 }

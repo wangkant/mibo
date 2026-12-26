@@ -4,9 +4,10 @@
 // the same files the Python side reads. /locale.js hands the page its language, its catalog and the
 // languages before the other scripts run; a missing word falls back to English, then to its key.
 window.paI18n = (() => {
-  // Every open window of the app: one that changed the language says so, and the others start again in it.
+  // Every open window of the app: one that changed the language says so, and the others start again in it, or as they say
+  // themselves (paFollows).
   const windows = new BroadcastChannel("mibo-language");
-  windows.onmessage = () => location.reload();
+  windows.onmessage = ({ data }) => (window.paFollows ? window.paFollows(data) : location.reload());
   let lang = "en";
   let strings = {};
   let english = {};

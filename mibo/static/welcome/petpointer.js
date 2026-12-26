@@ -1,3 +1,4 @@
+"use strict";
 // The pointer near the pet and over it (pet.js), its small actions, what is shown on it, and its start.
 
 // ---- the pointer. Near it (window/pet.py says where, petCursor), its eyes follow
@@ -109,13 +110,13 @@ async function handOver() {
 function petBack() {
   petAway(false);
   if (activity) return busyAgain();
-  if (pose !== "standing" || hushed || scene || carry || !timers) return;
+  if (pose !== "standing" || hushed || scene || carry || !lively()) return;
   play("wave");
 }
 let quietTimer = 0;
 function showQuiet(on, moved = true) {
   clearTimeout(quietTimer);
-  if (on) quietTimer = setTimeout(() => showQuiet(false), Math.max(0, snoozed - Date.now()));
+  if (on) quietTimer = setTimeout(() => petSnooze(false), Math.max(0, snoozed - Date.now()));
   if (on === "dnd" in pet.dataset) return;
   if (!moved || pose !== "standing" || hushed || carry) {
     if (on) pet.dataset.dnd = "";

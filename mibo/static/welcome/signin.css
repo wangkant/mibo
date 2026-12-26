@@ -20,14 +20,14 @@ body {
 .signin-result {
   max-width: 460px;
   text-align: center;
-  line-height: 1.7;
-  color: var(--pa-text);
+  font-size: var(--pa-fs-md);
+  line-height: 22px;
+  color: var(--pa-ink);
 }
 .signin-result h1 {
   margin: 14px 0 8px;
-  font-size: 20px;
-  font-weight: 600;
   color: var(--pa-ink);
+  font: var(--pa-fw-title) var(--pa-fs-xl) / 26px var(--pa-font-title);
 }
 .signin-result p {
   margin: 0 0 8px;
@@ -38,7 +38,7 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--pa-green600);
+  background: var(--pa-accent);
 }
 .signin-mark-failed {
   background: var(--pa-error);

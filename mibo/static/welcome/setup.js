@@ -5,7 +5,7 @@
 // paSetup.part(key, make) before app.js mounts the page; make(kit) returns
 // {node, show}, built the first time the section opens, show() each time.
 (() => {
-  const ORDER = ["character", "model", "connect", "language", "privacy", "abilities", "device", "about"];
+  const ORDER = ["character", "model", "language", "privacy", "abilities", "device", "about"];
   // Older names for a place in Settings, as ctx.go and older links say them.
   const ALIASES = {
     figure: "character",
@@ -13,37 +13,33 @@
     where: "language",
     computer: "device",
     more: "about",
-    places: "connect",
+    places: "privacy",
+    connect: "privacy",
     shell: "privacy",
     programs: "privacy",
     skills: "abilities",
     tools: "abilities",
   };
   const ICONS = {
-    check: "M5 12.5l4.2 4.2L19 7",
+    check: "M20 6L9 17l-5-5",
     eye: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z",
     eyeOff: "M3.5 3.5l17 17M10.6 5.6A10 10 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.9 3.7M6.4 6.9C3.9 8.6 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9.6 9.6 0 0 0 4.3-1M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2",
     out: "M14 4.5h5.5V10M19.5 4.5L11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10",
     chevron: "M9 6l6 6-6 6",
     cross: "M6.5 6.5l11 11M17.5 6.5l-11 11",
-    lock: "M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6 11h12v9H6z",
     down: "M6 9l6 6 6-6",
     back: "M15 6l-6 6 6 6",
-    search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20",
-    // The markets' marks: a connector, a star for how liked one is.
-    plug: "M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0zM12 16v4.5",
-    star: "M12 4.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z",
+    search: "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.3-4.3",
     // A model service of one's own: a server somewhere.
     server: "M5 4.5h14a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM5 13.5h14a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7.5 7.5h.01M7.5 16.5h.01",
     // The sidebar's marks, one per section.
-    character: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0",
-    model: "M8 3.5v3M16 3.5v3M8 17.5v3M16 17.5v3M3.5 8h3M3.5 16h3M17.5 8h3M17.5 16h3M7.5 6.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
-    connect: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
-    language: "M4 5.5h9M8.5 3.5v2M6 5.5c.8 3.2 3 5.7 6 7M11 5.5c-.8 3.6-3.4 6.4-6.5 7.5M12.5 20.5l4-9.5 4 9.5M14 17h5",
-    privacy: "M12 3.5l7 2.8v5.2c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.3z",
-    device: "M4.5 5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 20h6M12 16.5V20",
-    about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5.5M12 7.8h.01",
-    abilities: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM16.5 13.5v6M13.5 16.5h6",
+    character: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+    model: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7l8.7 5 8.7-5M12 22V12",
+    language: "M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6",
+    privacy: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+    abilities: "M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2M15 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z",
+    device: "M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3",
+    about: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
   };
 
   let ctx, t;
@@ -88,7 +84,9 @@
   // A failure's code, as the app's answer names it; a failed fetch has no code of its own: the app itself is gone.
   const errorCode = (error) => (error instanceof TypeError ? "offline" : error?.message || String(error));
   function say(error, words = t) {
-    const text = words.errors[errorCode(error)] || words.errors.generic;
+    const code = errorCode(error);
+    // A part's own words, else those of every part ("local_only", "disk_full").
+    const text = words.errors[code] || t.errors[code] || words.errors.generic;
     return error?.slots ? fill(text, error.slots) : text;
   }
   function button(cls, text, onClick) {
@@ -177,7 +175,7 @@
     node.spellcheck = false;
     return node;
   }
-  // A section: its name, and what it is for under it.
+  // A section: its name, and what it is for under it where the name does not say it.
   function section(key, lead) {
     const node = el("section", `setup-section setup-section-${key}`);
     node.dataset.part = key;
@@ -191,9 +189,7 @@
     node.append(head);
     return node;
   }
-  // What a page is about, on its one bright surface.
-  const stage = (cls = "") => el("div", `setup-stage ${cls}`.trim());
-  // A group of rows, with an optional heading and what can be done to the group at the end of that line.
+  // A part of a page, with an optional label over it and what can be done to it at the end of that line.
   function card(title, action) {
     const node = el("div", "setup-card");
     if (title) {
@@ -204,28 +200,54 @@
     }
     return node;
   }
+  // A group: its label, then its rows on one ground. What is said of it under the ground is appended to it.
+  function group(title, ...rows) {
+    const node = card(title);
+    const ground = el("div", "setup-options");
+    ground.append(...rows);
+    node.append(ground);
+    return node;
+  }
   // An item of the character's catalogue of Settings (mibo/engine/appmap.py, by the same key): Settings opened at
   // "setup/<section>/<key>" brings it into view.
   function item(key, node) {
     node.dataset.item = key;
     return node;
   }
-  // One line with a switch: its name, what it does, the switch at the end. Its id is its item's key.
+  // A switch alone, named by `label` or by the <label> of its row.
+  function toggle(id, label, changed) {
+    const box = el("input", "setup-switch");
+    box.type = "checkbox";
+    box.id = `setup-switch-${id}`;
+    box.setAttribute("role", "switch");
+    if (label) box.setAttribute("aria-label", label);
+    box.addEventListener("change", () => changed(box));
+    return box;
+  }
+  // One line with a switch: its name, a short line where the name does not say enough, the switch at the end. Its id is
+  // its item's key.
   function switchRow(id, name, text, changed) {
     const row = item(id, el("div", "setup-option"));
     const words = el("div", "setup-option-words");
     const label = el("label", "setup-option-name", name);
     label.htmlFor = `setup-switch-${id}`;
     const about = el("p", "setup-option-text", text);
+    about.id = `setup-about-${++fieldCount}`;
     about.hidden = !text;
     words.append(label, about);
-    const box = el("input", "setup-switch");
-    box.type = "checkbox";
-    box.id = `setup-switch-${id}`;
-    box.setAttribute("role", "switch");
-    box.addEventListener("change", () => changed(box));
+    const box = toggle(id, "", changed);
+    box.setAttribute("aria-describedby", about.id);
     row.append(words, box);
     return { row, words, box, about };
+  }
+  // One line that leads on when it is pressed: its name, its value (`value`) and a chevron.
+  function goRow(name, run) {
+    const row = el("button", "setup-option setup-go");
+    row.type = "button";
+    const value = el("span", "setup-fold-value");
+    row.append(el("span", "setup-option-words", name), value, icon("chevron", "setup-icon setup-fold-chevron"));
+    row.addEventListener("click", run);
+    return { row, value: (text) => (value.textContent = text) };
   }
   // One line with its name and words on the left and any control on the right.
   function optionRow(name, text, control) {
@@ -238,11 +260,16 @@
     if (control) row.append(control);
     return { row, words, about };
   }
-  // A list in a row, [value, text] each. `changed` saves at once, so the keys open it and only Enter chooses.
+  // A list in a row, [value, text, about] each: what a choice means stands under it in the open list, where the page draws
+  // that list (setup.css). `changed` saves at once, so the keys open it and only Enter chooses.
   function select(label, options, changed) {
     const node = el("select", "setup-select setup-select-row");
     node.setAttribute("aria-label", label);
-    node.append(...options.map(([value, text]) => new Option(text, value)));
+    node.append(...options.map(([value, text, about]) => {
+      const option = new Option(text, value);
+      if (about) option.dataset.about = about;
+      return option;
+    }));
     if (changed) paKit.chooseOpen(node).addEventListener("change", () => changed(node.value));
     return node;
   }
@@ -292,7 +319,7 @@
     line.hidden = false;
   }
   // A fold for what most people leave alone: a row of the page, its count or present value at the end (`value`), or,
-  // `small`, words in the accent inside a row.
+  // `small`, words inside a row.
   function fold(title, small = false) {
     const node = el("details", `setup-fold ${small ? "setup-fold-small" : "setup-fold-row"}`);
     const summary = el("summary", "setup-fold-summary");
@@ -320,51 +347,74 @@
     else a.textContent = text;
     return a;
   }
-  // A whole element that opens something, by a click or by Enter or Space while it has the focus.
-  function pressable(node, label, run) {
-    node.tabIndex = 0;
-    node.setAttribute("role", "button");
-    node.setAttribute("aria-label", label);
-    node.addEventListener("click", run);
-    node.addEventListener("keydown", (event) => {
-      if ((event.key === "Enter" || event.key === " ") && event.target === node) {
-        event.preventDefault();
-        run();
-      }
-    });
-    return node;
-  }
-  // One fact of a market entry's detail: its name, then its values, each a line of text or a node.
-  function fact(dl, name, ...values) {
-    const dd = el("dd");
-    for (const value of values) if (value) dd.append(typeof value === "string" ? el("p", "", value) : value);
-    dl.append(el("dt", "", name), dd);
-  }
-  // A market publisher's own picture from their GitHub account, fetched once by the app for both markets; `plain` (a
-  // letter, or the market's own mark) until then, and for an entry with no owner.
-  const pictures = new Map();
-  function publisherMark(owner, plain, size) {
-    const box = el("span", `skm-mark skm-mark-${size}`);
-    box.setAttribute("aria-hidden", "true");
-    box.append(plain);
-    if (!owner) return box;
-    if (!pictures.has(owner))
-      pictures.set(owner, ctx.picture(`/api/skills/market/mark/${encodeURIComponent(owner)}`).catch(() => ""));
-    pictures.get(owner).then((url) => {
-      if (!url) return;
-      const img = el("img");
-      img.alt = "";
-      img.src = url;
-      box.replaceChildren(img);
-    });
+  // ---- Skills and connectors (setup/skills.js, setup/tools.js): each entry is a row of a list and has a page of its own.
+  // Its mark (setup/entrymarks.js): `own` the service's, `line` an icon of what it is for.
+  function entryMark({ own, line }) {
+    const box = el("span", `skm-mark${own ? " skm-mark-own" : ""}`);
+    box.append(paKit.svg(own || line, ""));
     return box;
+  }
+  // Its row, with one thing at the end. A press anywhere else opens its page; to the keys and a screen reader its name is
+  // the button, as a row that was one itself would hide what stands at its end.
+  function entryRow({ mark, name, hint = "", failed = false, end, open }) {
+    const row = el("div", "setup-option skm-entry");
+    const words = el("div", "setup-option-words");
+    const press = el("button", "skm-open", name);
+    press.type = "button";
+    const about = el("p", `setup-option-text${failed ? " skm-failed" : ""}`, hint);
+    about.title = hint;
+    about.hidden = !hint;
+    words.append(press, about);
+    row.append(entryMark(mark), words, end);
+    row.addEventListener("click", (event) => end.contains(event.target) || open());
+    return row;
+  }
+  // What stands at the end of a row that needs the person: how it is, and that its page opens.
+  function entryValue(text) {
+    const end = el("span", "skm-end", text);
+    end.append(icon("chevron", "setup-icon setup-fold-chevron"));
+    return end;
+  }
+  // The top of its page: the way back, its mark and name, who it is from, and what can be done with it.
+  function entryTop({ back, leave, mark, name, by = [], acts = [] }) {
+    const out = el("button", "skm-back");
+    out.type = "button";
+    out.append(icon("back"), el("span", "", back));
+    out.addEventListener("click", leave);
+    const heading = el("h1", "setup-section-title", name);
+    heading.tabIndex = -1;
+    const from = el("p", "setup-option-text", by.filter(Boolean).join(" · "));
+    from.hidden = !from.textContent;
+    const names = el("div", "setup-option-words");
+    names.append(heading, from);
+    const top = el("div", "skm-top");
+    top.append(...(mark ? [entryMark(mark)] : []), names, ...acts);
+    return [out, top];
+  }
+  // One fact of an entry: its name, then its values, each a line of text or a node.
+  function fact(name, ...values) {
+    const row = el("div", "setup-option skm-fact");
+    const said = el("div", "skm-fact-said");
+    for (const value of values) if (value) said.append(typeof value === "string" ? el("p", "", value) : value);
+    row.append(el("span", "setup-option-name", name), said);
+    return row;
+  }
+  // The search at the end of the tabs' line.
+  function searchField(label) {
+    const box = el("label", "mp-search skm-search");
+    const field = input("skm-search-input");
+    field.type = "search";
+    field.placeholder = label;
+    field.setAttribute("aria-label", label);
+    box.append(icon("search", "setup-icon setup-icon-sm"), field);
+    return { box, field };
   }
 
   // What the sections are handed: the helpers, and the app's state as the shell last read it.
   const kit = {
-    el, icon, fill, words, match, errorCode, say, button, relabel, hold, onward, busy, field, input, section, stage, card, item,
-    switchRow, optionRow, select, among, choices, tabs, errorLine, failed, fold, iconButton, link, pressable, fact,
-    publisherMark,
+    el, icon, fill, words, match, errorCode, say, button, relabel, hold, onward, busy, field, input, section, card, group, item,
+    toggle, switchRow, goRow, optionRow, select, among, choices, tabs, errorLine, failed, fold, iconButton, link,
+    entryRow, entryValue, entryTop, fact, searchField,
     get ctx() {
       return ctx;
     },
@@ -404,9 +454,7 @@
     }
     back = el("button", "setup-back");
     back.type = "button";
-    const slot = el("span", "side-slot");
-    slot.append(paKit.svg(paKit.I.left), el("span", "run-badge"));
-    back.append(slot, el("span", "", paI18n.t("modelbar.back")));
+    back.append(paKit.svg(paKit.I.left), el("span", "side-name", paI18n.t("modelbar.back")), el("i", "pa-dot"));
     back.addEventListener("click", () => ctx.leave());
   }
   function place(rail) {
@@ -414,19 +462,19 @@
     if (!root) return;
     const held = [nav, back].find((one) => one.contains(document.activeElement)) && document.activeElement;
     nav.classList.toggle("setup-nav-line", folded);
-    back.classList.toggle("side-item", !folded);
     if (folded) root.prepend(nav);
     else ctx.sections.append(back, nav);
     held?.focus();
     line();
   }
-  // Another chat waits for an answer meanwhile.
-  function asking(waits) {
+  // What there is in the chats meanwhile (`sign`, app.js): one that waits for an answer, new messages, or "".
+  function away(sign) {
     if (!back) return;
-    paKit.badge(back.querySelector(".run-badge"), waits ? "asking" : "");
-    const name = [paI18n.t("modelbar.back"), waits && paI18n.t("petline.asked")].filter(Boolean).join(" · ");
+    back.lastChild.hidden = !sign;
+    const said = { asking: "petline.asked", new: "app.unread" }[sign];
+    const name = [paI18n.t("modelbar.back"), said && paI18n.t(said)].filter(Boolean).join(" · ");
     back.setAttribute("aria-label", name);
-    back.title = waits ? name : "";
+    back.title = sign ? name : "";
   }
   // In the window's bar: the way back while the sidebar is folded, else the section's name once its heading is out of
   // sight.
@@ -495,7 +543,7 @@
     } catch (error) {
       const note = el("div", "setup-note");
       note.setAttribute("role", "alert");
-      const again = button("setup-button-secondary setup-button-sm", paI18n.t("setup_skills.retry"), async () => {
+      const again = button("setup-button-sm", paI18n.t("setup_skills.retry"), async () => {
         await load();
         onward(pane.querySelector(".setup-note button") || pane.querySelector("h1"));
       });
@@ -572,12 +620,17 @@
     else open(resolve(key), Boolean(makers[key]), place);
   }
 
+  // The character changed a setting meanwhile: the section on screen reads its values again.
+  function again() {
+    if (state && root.offsetParent) built[current].show(false, "");
+  }
+
   function part(key, make) {
     makers[key] = make;
   }
 
   // Skills and connectors: one section, a tab each (setup/skills.js, setup/tools.js), each built the first time it
-  // opens, the lists it offers (`views`) at the end of the tabs' line.
+  // opens, its search at the end of the tabs' line.
   part("abilities", () => {
     const node = section("abilities");
     const top = tabs(t.names.abilities, [["skills", t.names.skills], ["tools", t.names.tools]], (key) => tab(key, false, ""));
@@ -592,9 +645,9 @@
       if (!inner[key]) {
         inner[key] = makers[key](kit);
         node.append(inner[key].node);
-        head.append(inner[key].views);
+        head.append(inner[key].search);
       }
-      for (const [one, made] of Object.entries(inner)) made.node.hidden = made.views.hidden = one !== key;
+      for (const [one, made] of Object.entries(inner)) made.node.hidden = made.search.hidden = one !== key;
       inner[key].show(asked, place);
     }
     // `place`: "skills" or "tools", then what that tab reads ("tools/market/<id>").
@@ -606,5 +659,5 @@
   });
 
   // `kit` also serves the model chooser on the start screen (setup/modelpick.js), outside Settings.
-  window.paSetup = { mount, show, part, place, asking, bar, kit };
+  window.paSetup = { mount, show, again, part, place, away, bar, kit };
 })();

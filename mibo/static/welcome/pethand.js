@@ -1,3 +1,4 @@
+"use strict";
 // The pet in a person's hand (pet.js): pats where it is pressed, and being picked up, carried and set down.
 
 // Past this many pixels a press is a drag, not a pat.

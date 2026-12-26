@@ -1,13 +1,13 @@
 "use strict";
 // The agents of theirs under the character's card (engine/agentchats.py): a row each that opens its own chat, kept like the
-// other chats; a menu on each row (rename in place, edit its instructions, delete after one question, as a chat is
-// deleted); and the row that makes one. Making one and editing its instructions go through one dialog: saving it is
-// the person's own act on the app's own page, so nothing more is asked. Claude Code's custom subagents (/agents: a
-// name and instructions of their own), ChatGPT's GPTs (Create in the sidebar, each with its own chats) and Grok's named
-// Bots (each with a job, listed by name) are what this follows. app.js mounts it with the list it keeps and draws it
-// with the rest of the sidebar. `at(id, asking)`: what a chat is at; `folded()`: whether the sidebar is its marks alone;
-// `remove(row, …)`: a row's one question before it goes.
-window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove }) => {
+// other chats; a menu on each row (another avatar, agentpick.js; rename in place, edit its instructions in a dialog, delete
+// after one question, as a chat is deleted); and the row that begins one: a press opens a chat of its own (`begin`, app.js), and the first message there
+// says what it is for. Claude Code's custom subagents (/agents: a name and instructions of their own), ChatGPT's GPTs (made
+// in a conversation, each with its own chats) and Grok's named Bots (each with a job, listed by name) are what this
+// follows. app.js mounts it with the list it keeps and draws it with the rest of the sidebar. `at(id, asking)`: what a chat
+// is at; `folded()`: whether the sidebar is its marks alone; `remove(row, …)`: a row's one question before it goes;
+// `connected()`: a model answers here; before that nothing could be begun.
+window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload, rerender, remove }) => {
   const $ = (id) => document.getElementById(id);
   const say = (key) => paI18n.t(`agents.${key}`);
   const find = (id) => agents().find((agent) => agent.id === id);
@@ -16,45 +16,42 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
   // The agents whose last assignment ended and whose chat was on screen since: at rest again.
   const seen = new Set();
   const ENDED = new Set(["finished", "failed", "stopped"]);
-  const { I, el, button, svg, mark, badge, renaming, placeBelow, rove } = window.paKit;
+  const { I, el, button, svg, mark, instructionsOf, placeBelow } = window.paKit;
 
   // ---- The section: first in the list under the character's card, before the chats by day.
   const box = el("section", "side-group side-agents");
   const label = el("h2", "side-group-label");
   label.id = "side-group-agents";
-  // What an agent is for, until there is one.
-  const about = el("p", "side-agents-about");
+  // Why none could be begun.
+  const refused = el("p", "side-agents-refused");
+  refused.setAttribute("role", "alert");
   const list = el("ul");
   list.setAttribute("aria-labelledby", label.id);
   const adding = el("li");
-  const add = button("side-item", "", () => openForm());
+  const add = button("side-item", "", async () => {
+    refused.textContent = add.dataset.tipNote = "";
+    try {
+      begin((await api("agents/new", {})).chat);
+    } catch (error) {
+      refused.textContent = add.dataset.tipNote = refusal(error.message);
+      // In a sidebar folded to its marks it stands beside the mark.
+      add.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    }
+  });
   add.id = "side-agent-new";
-  add.append(svg(I.plus), el("span"));
+  add.append(svg(I.plus), el("span", "side-name"));
   adding.append(add);
-  box.append(label, about, list);
+  box.append(label, list, refused);
 
-  // Rows are kept by id, so one with its menu open is not rebuilt under the pointer.
-  const rows = new Map();
   function draw() {
     const side = $("side-chats");
     if (side.firstChild !== box) side.prepend(box);
+    box.hidden = !connected() && !agents().length;
     label.textContent = say("title");
-    about.textContent = say("about");
-    about.hidden = agents().length > 0;
     add.querySelector("span").textContent = add.dataset.tip = say("new");
-    const placed = new Set();
-    agents().forEach((agent, index) => {
-      const row = rows.get(agent.id) || agentRow(agent.id);
-      rows.set(agent.id, row);
-      placed.add(agent.id);
-      paintRow(row, agent, Boolean(agent.chat) && current === agent.chat);
-      if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
-    });
-    for (const [id, row] of rows)
-      if (!placed.has(id)) {
-        row.remove();
-        rows.delete(id);
-      }
+    place(list, agents(), agentRow,
+      (row, agent) => paintRow(row, agent, Boolean(agent.chat) && current === agent.chat));
+    keep(new Set(agents().map((agent) => agent.id)));
     list.append(adding);
   }
 
@@ -64,20 +61,10 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
     const opener = button("side-chat-open", "", () => openAgent(id));
     const slot = el("span", "side-slot");
     slot.append(el("span", "agent-mark"), el("span", "run-badge"));
-    const words = el("span", "side-words");
-    const state = el("span", "side-state");
+    const state = el("span", "side-when");
     state.setAttribute("aria-live", "polite");
-    words.append(el("span", "side-chat-title"), state);
-    opener.append(slot, words);
-    const more = button("side-chat-more", "", (event) => {
-      event.stopPropagation();
-      if (menu.id === id) closeMenu();
-      else openMenu(id, more);
-    });
-    more.setAttribute("aria-haspopup", "menu");
-    more.setAttribute("aria-expanded", "false");
-    more.append(svg(I.more));
-    row.append(opener, more);
+    opener.append(slot, el("span", "side-chat-title"), state);
+    row.append(opener, more(id));
     return row;
   }
 
@@ -87,28 +74,19 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
     else if (on && !document.hidden) seen.add(agent.id);
     const now = at(agent.chat, agent.asking);
     if (now.run || !agent.runState || seen.has(agent.id)) return now;
-    return { run: agent.runState, line: agent.runState === "stopped" ? paI18n.t("chat.stopped") : say(agent.runState) };
+    const word = agent.runState === "stopped" ? paI18n.t("chat.stopped") : say(agent.runState);
+    return { run: agent.runState, word, line: word };
   }
 
   function paintRow(row, agent, on) {
     const opener = row.querySelector(".side-chat-open");
-    const { run, line } = runOf(agent, on);
-    mark(agent, opener.querySelector(".agent-mark"));
-    badge(opener.querySelector(".run-badge"), run);
+    const now = runOf(agent, on);
+    show(row, now, on);
+    mark(agent, opener.querySelector(".agent-mark"), now.run);
     row.querySelector(".side-chat-title").textContent = agent.name;
-    const state = row.querySelector(".side-state");
-    // A step changes too often to be read out.
-    state.setAttribute("aria-live", run === "running" ? "off" : "polite");
-    // The list polls even when nothing changed. Announce each transition only once.
-    if (state.textContent !== line) state.textContent = line;
-    if (run) row.dataset.run = run;
-    else delete row.dataset.run;
-    opener.title = folded() ? "" : line ? `${agent.name} · ${line}` : agent.name;
+    opener.title = folded() ? "" : now.line ? `${agent.name} · ${now.line}` : agent.name;
     opener.dataset.tip = agent.name;
-    opener.dataset.tipNote = line;
-    row.classList.toggle("active", on);
-    if (on) opener.setAttribute("aria-current", "page");
-    else opener.removeAttribute("aria-current");
+    opener.dataset.tipNote = now.line;
     row.querySelector(".side-chat-more").setAttribute("aria-label", paI18n.t("app.more", { title: agent.name }));
   }
 
@@ -128,11 +106,21 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
     open(agent.chat);
   }
 
-  // ---- A row's menu: rename, edit its instructions, delete
-  const menuBox = el("div", "side-menu browse-over");
+  // ---- A row's menu: its avatar, rename, edit its instructions, delete
+  const menuBox = el("div", "side-menu");
   menuBox.id = "agent-menu";
   menuBox.setAttribute("role", "menu");
   menuBox.hidden = true;
+  const pick = window.paAgentPick({
+    api,
+    placed() {
+      menuBox.classList.toggle("picking", pick.whole());
+      placeBelow(menuBox, menu.from);
+    },
+    changed: reload,
+    done: () => closeMenu(true),
+  });
+  menuBox.append(...pick.nodes);
   const items = [
     ["agent-stop", "stop", '<rect x="5" y="5" width="14" height="14" rx="2"/>', stopAssignment],
     ["agent-rename", "rename", I.pencil, () => rename()],
@@ -152,41 +140,28 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
   });
   document.body.append(menuBox);
 
-  const menu = { id: "", from: null, runId: "" };
-  const visibleItems = () => items.filter((item) => !item.hidden);
-  function openMenu(id, from) {
-    closeMenu();
-    menu.id = id;
-    menu.runId = find(id)?.runId || "";
-    menu.from = from;
-    from.setAttribute("aria-expanded", "true");
-    from.closest(".side-chat").classList.add("menu-open");
-    for (const item of items) {
-      const stop = item.dataset.key === "stop";
-      item.hidden = stop && !menu.runId;
-      item.querySelector("span").textContent = stop ? paI18n.t("chat.stop") : say(item.dataset.key);
-    }
-    menuBox.hidden = false;
-    // Under the button, so it stays over the sidebar.
-    placeBelow(menuBox, from);
-    window.paOver?.();
-    visibleItems()[0].focus();
-  }
-  function closeMenu(focusBack = false) {
-    if (!menu.id) return;
-    menuBox.hidden = true;
-    window.paOver?.();
-    menu.from.setAttribute("aria-expanded", "false");
-    menu.from.closest(".side-chat")?.classList.remove("menu-open");
-    if (focusBack) menu.from.focus();
-    menu.id = "";
-    menu.runId = "";
-    menu.from = null;
-  }
-  rove(menuBox, visibleItems);
+  // The assignment the row's menu can stop, as it stood when the menu opened.
+  let runId = "";
+  const { rows, menu, place, keep, more, show, closeMenu, rename: renameRow } = window.paSideRows({
+    box: menuBox,
+    items: () => (pick.whole() ? pick.items() : [...pick.items(), ...items.filter((item) => !item.hidden)]),
+    first: () => items.find((item) => !item.hidden),
+    across: true,
+    opening(id) {
+      menuBox.classList.remove("picking");
+      pick.open(find(id));
+      runId = find(id)?.runId || "";
+      for (const item of items) {
+        const stop = item.dataset.key === "stop";
+        item.hidden = stop && !runId;
+        item.querySelector("span").textContent = stop ? paI18n.t("chat.stop") : say(item.dataset.key);
+      }
+    },
+    rerender,
+  });
 
   async function stopAssignment() {
-    const { id, runId } = menu;
+    const { id } = menu;
     closeMenu(true);
     if (!runId) return;
     try {
@@ -206,11 +181,9 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
 
   // Its name changed in place, its mark beside the field: in its row, or in the title bar (`bar`, app.js).
   function rename(id = menu.id, bar = null) {
-    closeMenu();
     const agent = find(id);
-    const row = rows.get(id);
-    if (!agent || !row) return;
-    const { box: field, start } = renaming({
+    if (!agent || !rows.has(id)) return closeMenu();
+    renameRow(id, bar, {
       name: agent.name,
       label: say("name"),
       async save(name) {
@@ -222,23 +195,10 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
         await reload();
         return "";
       },
-      done() {
-        row.classList.remove("renaming");
-        rerender();
-        if (document.activeElement === document.body)
-          (bar ? bar.querySelector("button") : row.querySelector(".side-chat-open"))?.focus();
-      },
-    });
-    field.prepend(mark(agent));
-    if (bar) bar.replaceChildren(field);
-    else {
-      row.classList.add("renaming");
-      row.prepend(field);
-    }
-    start();
+    }, mark(agent));
   }
 
-  // ---- The dialog: a new agent (name, instructions, reading only), or the instructions of one
+  // ---- The dialog: the instructions of one
   const sheet = el("dialog", "agent-form");
   sheet.id = "agent-form";
   sheet.setAttribute("aria-labelledby", "agent-form-title");
@@ -246,110 +206,65 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
   form.noValidate = true;
   const heading = el("h2", "agent-form-title");
   heading.id = "agent-form-title";
-  // A field under its label, with its hint and what is wrong with it below, both read out with it.
-  function field(control, id, hint = null) {
-    control.id = id;
-    const wrap = el("div", "agent-field");
-    const name = el("label");
-    name.htmlFor = id;
-    const error = el("p", "agent-error");
-    error.id = `${id}-error`;
-    error.setAttribute("role", "alert");
-    if (hint) hint.id = `${id}-hint`;
-    wrap.append(name, control, error, ...(hint ? [hint] : []));
-    function wrong(text) {
-      error.textContent = text;
-      control.setAttribute("aria-invalid", String(Boolean(text)));
-      control.setAttribute("aria-describedby", [text && error.id, hint?.id].filter(Boolean).join(" "));
-    }
-    return { wrap, name, control, wrong };
-  }
-  const nameField = field(el("input", "pa-input"), "agent-name");
-  nameField.control.autocomplete = "off";
-  const taskHint = el("p", "agent-hint");
-  const taskField = field(el("textarea", "pa-input"), "agent-task", taskHint);
-  // Beside the name being typed, the mark it will have; over instructions being edited, whose they are.
   const who = el("div", "agent-who");
   const whose = el("span", "agent-mark");
   const itsName = el("strong");
-  who.append(whose, itsName, nameField.wrap);
-  function paintMark(tone) {
-    const name = nameField.control.value.trim();
-    mark({ name, tone }, whose);
-    if (!name) whose.append(svg(I.talk));
-  }
-  nameField.control.addEventListener("input", () => paintMark(whose.dataset.tone));
-  const reads = el("label", "agent-switch");
-  const readsText = el("span", "agent-switch-text");
-  readsText.append(el("span"), el("span", "agent-hint"));
-  const readsInput = el("input", "pa-switch");
-  readsInput.type = "checkbox";
-  readsInput.setAttribute("role", "switch");
-  readsInput.id = "agent-reads";
-  reads.append(readsText, readsInput);
-  // A refusal that is about no field.
+  who.append(whose, itsName);
+  // The field under its label, what is wrong with it below, read out with it.
+  const field = el("div", "agent-field");
+  const named = el("label");
+  named.htmlFor = "agent-task";
+  const task = el("textarea", "pa-input");
+  task.id = "agent-task";
   const error = el("p", "agent-error");
+  error.id = "agent-task-error";
   error.setAttribute("role", "alert");
+  task.setAttribute("aria-describedby", error.id);
+  field.append(named, task, error);
   const actions = el("div", "agent-actions");
-  const cancel = button("pa-btn pa-btn-ghost", "", () => sheet.close());
+  const cancel = button("pa-btn", "", () => sheet.close());
   const saveButton = el("button", "pa-btn pa-btn-primary");
   saveButton.type = "submit";
   actions.append(cancel, saveButton);
-  form.append(heading, who, taskField.wrap, reads, error, actions);
+  form.append(heading, who, field, actions);
   sheet.append(form);
   document.body.append(sheet);
 
-  // The agent whose instructions are open, none for a new one, and the fields as they were opened.
+  // The agent whose instructions are open, and the field as it was opened. One that only searches and reads says so in a line
+  // of its own there; without that line it does what any agent does.
   let editing = null,
-    opened = "";
-  const values = () => JSON.stringify([nameField.control.value, taskField.control.value, readsInput.checked]);
-  async function openForm(agent = null) {
+    opened = "",
+    limit = "";
+  async function openForm(agent) {
     closeMenu(true);
     editing = agent;
-    heading.textContent = say(agent ? "editTitle" : "new");
-    nameField.name.textContent = say("name");
-    nameField.control.placeholder = say("namePlaceholder");
-    taskField.name.textContent = say("instructions");
-    taskField.control.placeholder = say("instructionsPlaceholder");
-    taskHint.textContent = say("instructionsHint");
-    readsText.firstChild.textContent = say("readsOnly");
-    readsText.lastChild.textContent = say("readsOnlyNote");
+    limit = agent.readsOnly ? say("readsOnlyRule") : "";
+    heading.textContent = say("editTitle");
+    named.textContent = say("instructions");
     cancel.textContent = paI18n.t("app.cancel");
-    saveButton.textContent = say(agent ? "save" : "create");
-    who.classList.toggle("still", Boolean(agent));
-    nameField.wrap.hidden = Boolean(agent);
-    itsName.hidden = !agent;
-    itsName.textContent = agent?.name || "";
-    nameField.control.value = agent?.name || "";
-    taskField.control.value = agent?.task || "";
-    readsInput.checked = Boolean(agent?.readsOnly);
+    saveButton.textContent = say("save");
+    itsName.textContent = agent.name;
+    mark(agent, whose);
+    task.value = opened = instructionsOf(agent);
     showError("");
-    paintMark(agent?.tone ?? "");
-    opened = values();
     sheet.showModal();
-    window.paOver?.();
     try {
-      // The colour the next one takes, and the lengths the app keeps to (engine/kepthelpers.py): the fields take no
-      // more, and the app still refuses.
-      const { tone, nameMax, taskMax } = await api("agents");
-      nameField.control.maxLength = nameMax;
-      taskField.control.maxLength = taskMax;
-      if (!editing) paintMark(tone);
+      // The length the app keeps to (engine/kepthelpers.py): the field takes no more, and the app still refuses.
+      task.maxLength = (await api("agents")).taskMax + limit.length + 1;
     } catch {
-      // Unread: the app's own refusal still says when one is too long.
+      // Unread: the app's own refusal still says when they are too long.
     }
   }
 
-  // A refusal by its code (panels/agents.py ERRORS), said under the field it is about.
+  // A refusal by its code (panels/agents.py ERRORS).
   function refusal(code) {
     const words = paI18n.words("agents").errors;
     return words[code] || words.generic;
   }
   function showError(code) {
-    const about = code.startsWith("agent_name") ? nameField : code.startsWith("agent_task") ? taskField : null;
-    for (const one of [nameField, taskField]) one.wrong(one === about ? refusal(code) : "");
-    error.textContent = code && !about ? refusal(code) : "";
-    about?.control.focus();
+    error.textContent = code && refusal(code);
+    task.setAttribute("aria-invalid", String(Boolean(code)));
+    if (code) task.focus();
   }
 
   let saving = false;
@@ -357,15 +272,11 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
     event.preventDefault();
     if (saving) return;
     saving = true;
-    const agent = editing;
-    const task = { task: taskField.control.value, readsOnly: readsInput.checked };
+    const limited = Boolean(limit) && task.value.includes(limit);
     try {
-      const sent = agent ? await api("agents/edit", { id: agent.id, ...task })
-        : await api("agents", { name: nameField.control.value, ...task });
+      await api("agents/edit", { id: editing.id, task: limited ? task.value.replace(limit, "") : task.value, readsOnly: limited });
       sheet.close();
       await reload();
-      // A new one opens its chat at once, ready for its first task.
-      if (!agent) await openAgent(sent.id);
     } catch (refused) {
       showError(refused.message);
     } finally {
@@ -374,14 +285,7 @@ window.paSideAgents = ({ api, agents, at, folded, open, reload, rerender, remove
   });
   // A press on the page behind closes it while nothing is written. The form fills the dialog, so what reaches the
   // dialog itself was behind it.
-  sheet.addEventListener("click", (event) => event.target === sheet && values() === opened && sheet.close());
-  sheet.addEventListener("close", () => window.paOver?.());
-  document.addEventListener("click", (event) => {
-    if (menu.id && !event.target.closest("#agent-menu")) closeMenu();
-  });
-  $("side-chats").addEventListener("scroll", () => closeMenu());
-  window.addEventListener("resize", () => closeMenu());
-
+  sheet.addEventListener("click", (event) => event.target === sheet && task.value === opened && sheet.close());
   return {
     draw(chat) {
       current = chat;

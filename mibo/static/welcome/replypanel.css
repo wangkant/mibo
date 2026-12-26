@@ -5,11 +5,15 @@
 .chat {
   --panel-w: clamp(320px, 40%, 560px);
 }
+/* A file is drawn to scale: half the chat, while the conversation keeps the 480px below. */
+.chat.panel-wide {
+  --panel-w: clamp(320px, min(50%, 100% - 480px), 760px);
+}
 .chat.panel-open {
   padding-right: var(--panel-w);
 }
-/* The conversation lays itself out by the width it is left (the @container chat rules). */
-.chat.panel-open > .chat-scroll {
+/* The conversation and its box lay themselves out by the width they are left (the @container chat rules). */
+.chat.panel-open > :is(.chat-scroll, .chat-dock) {
   container: chat / inline-size;
 }
 .reply-panel {
@@ -23,7 +27,7 @@
   flex-direction: column;
   border-left: 1px solid var(--pa-line);
   background: var(--pa-surface);
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-size: var(--pa-fs-md);
   line-height: 1.6;
 }
@@ -31,58 +35,67 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--pa-s2);
-  padding: 12px 12px 12px 20px;
-  border-bottom: 1px solid var(--pa-line);
-}
-.reply-panel-title {
-  flex: 1;
-  min-width: 0;
+  gap: var(--pa-s3);
+  height: 48px;
+  padding: 0 8px 0 20px;
 }
 .reply-panel-name {
   margin: 0;
   overflow: hidden;
-  color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .reply-panel-meta {
+  flex: 1 1 0;
+  min-width: 40px;
   margin: 0;
-  color: var(--pa-faint);
+  overflow: hidden;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.reply-panel-meta:empty {
-  display: none;
+/* What a press did: read to its end. */
+.reply-panel-head:has(> .said) {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 48px;
+}
+.reply-panel-meta.said {
+  order: 1;
+  flex: 1 0 100%;
+  padding-bottom: 10px;
+  color: var(--pa-ink);
+  white-space: normal;
+}
+.reply-panel-head:has(> .said) > .reply-panel-name {
+  flex: 1;
+}
+.reply-panel-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-right: -10px;
+}
+.reply-panel-tools .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+:is(.reply-panel-tools, .reply-panel-close) .i {
+  width: 18px;
+  height: 18px;
 }
 .reply-panel-close {
   width: 32px;
   height: 32px;
   border-radius: var(--pa-r-sm);
 }
-.reply-panel-close .i {
-  width: 16px;
-  height: 16px;
-}
 .reply-panel-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: var(--pa-s4) 20px;
-}
-.reply-panel-actions {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pa-s1);
-  padding: 12px 20px;
-  border-top: 1px solid var(--pa-line);
-}
-/* Four of them in one row of the narrowest panel. */
-.reply-panel-actions .pa-btn-secondary {
-  padding: 0 var(--pa-s2);
 }
 
 /* A chat too narrow for both: the panel lies over the conversation [own choice: under 800px, where the panel at its
@@ -91,9 +104,23 @@
   .chat.panel-open {
     padding-right: 0;
   }
+  /* Out of the keys' and a screen reader's way too. */
+  .chat.panel-open > :not(.reply-panel) {
+    visibility: hidden;
+  }
   .reply-panel {
     left: 0;
     width: auto;
     border-left: 0;
+  }
+}
+/* A window too low for a body that scrolls between the two: the panel scrolls whole. */
+@media (max-height: 480px) {
+  .reply-panel {
+    display: block;
+    overflow-y: auto;
+  }
+  .reply-panel-body {
+    overflow: visible;
   }
 }

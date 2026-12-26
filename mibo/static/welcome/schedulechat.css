@@ -1,85 +1,112 @@
 /* Scheduled tasks in the chat (schedulechat.js): a task's message under its mark, and what waits for a press. A task made
    or changed is a row (chat.css .out). */
 
-.task-mark-wrap {
-  margin: 0 0 6px;
-}
 .task-mark {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin: 0 0 var(--pa-s1);
+  margin: 0 0 var(--pa-s2);
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-}
-.task-mark-wrap .task-mark {
-  margin: 0;
+  font-size: var(--pa-fs-md);
+  line-height: 24px;
 }
 .task-mark-icon {
   flex: none;
   width: 15px;
   height: 15px;
-  color: var(--pa-amber700);
-}
-.task-mark-off .task-mark-icon {
-  color: var(--pa-faint);
 }
 .task-mark-title {
   min-width: 0;
   overflow: hidden;
-  color: var(--pa-ink);
-  font-weight: var(--pa-fw-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.task-mark-kind {
+.task-mark-state {
   flex: none;
   white-space: nowrap;
 }
-.task-mark-kind::before {
+.task-mark-state:not(:empty)::before {
   content: "· ";
 }
-.task-mark-late {
-  margin: 2px 0 0;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
+.task-mark-state:empty {
+  margin-left: -6px;
+}
+.task-mark-state.told {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+.task-more {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.task-more .i {
+  width: 16px;
+  height: 16px;
+}
+#task-menu {
+  max-width: 320px;
 }
 .task-note-done {
   flex: none;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-xs);
 }
-/* A task kept off as an offer: its row, its facts and its two buttons on the row's words' edge. */
+/* A task kept off as an offer: its row, what its runs do on the row's words' edge, and its buttons at the end. */
 .task-offer {
-  position: relative;
-  padding-bottom: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--pa-s4);
 }
-.task-offer.answered {
-  padding-bottom: 0;
+.out:has(> .task-offer:not(.answered)) {
+  width: auto;
 }
-.task-offer.answered .task-offer-facts {
+.task-offer:not(.answered) .out-words > * {
+  flex-basis: 100%;
+}
+.task-offer:not(.answered) .out-tile {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+.task-offer:not(.answered) .out-about {
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.task-offer.answered > .task-offer-more {
   display: none;
 }
-.task-offer-facts {
+.task-offer-more {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0 12px 0 66px;
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
-}
-.task-offer-facts dt {
+  grid-column: 1;
+  gap: 4px;
+  padding: 0 10px 8px 40px;
   color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
 }
-.task-offer-facts dd {
+.task-offer-more p {
   margin: 0;
-  color: var(--pa-text);
   overflow-wrap: anywhere;
 }
-.task-offer .ask-buttons {
-  padding: 14px 12px 0 66px;
+.task-offer > .ask-buttons {
+  grid-area: 1 / 2 / span 2;
+  align-self: start;
+  padding: 4px 10px;
+}
+@container chat (max-width: 560px) {
+  .task-offer > .ask-buttons {
+    grid-area: auto / 1 / auto / -1;
+  }
+}
+.task-acts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--pa-ink);
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 .task-proposals {
   margin: var(--pa-s3) 0 0;
@@ -88,7 +115,7 @@
 .task-proposals-head {
   margin: 0;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-xs);
 }
 .task-proposal {
   display: flex;
@@ -96,17 +123,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px 12px;
-  padding: 8px 0;
-}
-.task-proposal + .task-proposal {
-  border-top: 1px solid var(--pa-line);
-}
-.task-proposal > .pa-btn {
-  margin-right: -12px;
+  min-height: 40px;
 }
 .task-proposal-text {
   flex: 1 1 200px;
   margin: 0;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   overflow-wrap: anywhere;
 }

@@ -1,7 +1,7 @@
+"use strict";
 // The card the pet brings when asked for a find: one thing the character found, on the surface the figure
-// stands on, in the pet's own window. The whole card opens the thing in the app. Beside its site is why
-// it is here, and a press on that asks for more or less of
-// it. At its foot: like, not interested (which asks what about it was not
+// stands on, in the pet's own window. The whole card opens the thing in the app. Over its title is why
+// it is here. At its foot: like, not interested (which asks what about it was not
 // wanted, and can be taken back for a few seconds), and another one at once.
 // Left alone it goes by itself, but not while the pointer is on it; its cross or a click on the pet puts it away.
 // However it goes, the feed is told how and after how long ("end"). The same surface,
@@ -13,11 +13,11 @@ const SAID_MS = 15000;
 // the no can be taken back (ms).
 const ASK_MS = 8000;
 const UNDO_MS = 5000;
+// Its own lines turned off, and where to turn them on again: longer to read (ms).
+const MUTED_MS = 9000;
 // A find that came before its sentence: the sentence is asked for this often, this many times (ms).
 const LINE_EVERY = 1000;
 const LINE_TRIES = 15;
-// How long the chip says what a press on it did (ms).
-const LEANED_MS = 1800;
 const YOUTUBE = ["www.youtube-nocookie.com", "www.youtube.com", "youtube.com", "youtube-nocookie.com"];
 // A player its site draws as a phone page in a narrow frame (findcard.js LAID): the width it is laid out at.
 const LAID = { "open.douyin.com": 768 };
@@ -27,7 +27,7 @@ const CARD_ICONS = {
   x: paKit.I.x,
   next: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
   nope: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
-  down: paKit.I.down,
+  mute: '<path d="M10.3 21a2 2 0 0 0 3.4 0M17 17H4c1.3-1.4 2-2.9 2-9l.3-1.7M8.7 3A6 6 0 0 1 18 8c0 2.7.8 4.6 1.7 6M2 2l20 20"/>',
 };
 
 // `api(path, body)` fetches from the page with its token: GET without a body.
@@ -35,8 +35,6 @@ function makeCard(api) {
   const box = document.getElementById("card");
   const lang = paI18n.lang;
   const words = paI18n.words("card");
-  // What a scheduled task is, by its kind (panels/schedule.py).
-  const KINDS_OF = paI18n.words("schedulechat").kinds;
   // The thing on the card, or the line said ({ said: remark }); `asking` while
   // the window is still making room for it.
   let item = null;
@@ -124,36 +122,8 @@ function makeCard(api) {
     return fetchPicture(path, false);
   }
 
-  // Beside the site: why this one. A press swaps the row for "more" and "less" of what it names;
-  // a press on either sets the lean (again: back to neither), says so for a moment, and the row is back.
-  function whyChip(found, head) {
-    const why = found.why;
-    const chip = button("card-why card-still", why.text, why.text, () => {
-      const row = el("div", "card-lean");
-      const choice = (to, text) => {
-        const node = button("card-chip card-still", text, text, async () => {
-          const now = why.lean === to ? null : to;
-          why.lean = now;
-          api("/api/feed/lean", { key: why.key, to: now }).catch(() => {});
-          row.replaceWith(head);
-          chip.firstChild.textContent = words.leaned[now ?? 0];
-          size();
-          await new Promise((resolve) => setTimeout(resolve, LEANED_MS));
-          chip.firstChild.textContent = why.text;
-          if (item === found && !asked) size();
-        });
-        node.setAttribute("aria-pressed", String(why.lean === to));
-        return node;
-      };
-      row.append(choice(1, words.more), choice(-1, words.less));
-      head.replaceWith(row);
-      size();
-    });
-    // "New find" names nothing to have more or less of.
-    if (why.key) chip.append(icon("down"));
-    else chip.disabled = true;
-    return chip;
-  }
+  // Why this one is here: the character's own sentence, else what the ranking went by; "" where that names nothing.
+  const reasonOf = (found) => found.line || (found.why?.key ? found.why.text : "");
 
   function draw(found) {
     const body = el("div", "card-body");
@@ -162,7 +132,8 @@ function makeCard(api) {
     about.append(cross("seen"));
     // The character's own sentence on why this one is for its person leads the card; while it is still
     // being written its room is kept, so the window is sized once.
-    if (found.line || found.more) about.append(el("p", `card-line${found.more ? " card-wait" : ""}`, found.line));
+    const reason = found.more ? found.line : reasonOf(found);
+    if (reason || found.more) about.append(el("p", `card-line${found.more ? " card-wait" : ""}`, reason));
 
     // A find with no picture is the text card (findform.js): its title and summary take the room the picture would.
     const plain = window.paFindForm.of(found) === "text";
@@ -178,7 +149,7 @@ function makeCard(api) {
       fitFoot();
       await size();
       if (item !== found) return;
-      const frame = el("iframe");
+      const frame = paKit.playerFrame();
       const src = new URL(found.player);
       src.searchParams.set("autoplay", "1");
       if (YOUTUBE.includes(src.hostname)) {
@@ -203,7 +174,6 @@ function makeCard(api) {
       frame.src = src.href;
       frame.title = found.title;
       frame.allow = "autoplay; encrypted-media; picture-in-picture";
-      frame.referrerPolicy = "strict-origin-when-cross-origin";
       // The player's own clicks open the site in the browser; on the card only the
       // play button plays, a click anywhere else opens the thing in the app.
       media.replaceChildren(frame, el("div", "card-shield"));
@@ -238,8 +208,11 @@ function makeCard(api) {
       body.classList.add("card-plain");
     }
     const head = el("div", "card-head");
-    head.append(el("span", "card-site", found.site.replace(/^www\./, "")));
-    if (found.why) head.append(whyChip(found, head));
+    const from = el("span", "card-from");
+    from.append(el("span", "card-site", found.site.replace(/^www\./, "")));
+    const out = window.paFindForm.published(found);
+    if (out) from.append(" · ", out);
+    head.append(from);
     about.append(head);
     // A video with no cover still reads as playable.
     if (plain && video) {
@@ -318,8 +291,7 @@ function makeCard(api) {
         : about !== "seen" && react(found, "skip", { said: about === "topic" ? { about, key: found.topic.key } : { about } }),
     ]);
     item = { panel: true, no: true };
-    const undo = button("card-undo card-still", words.undo, words.undo, async () => {
-      disarm();
+    undoable(words.said[about].replace("{name}", found.topic?.name), async () => {
       // The no has reached the feed before it is taken back.
       await sent;
       await api("/api/feed/undo", { id: found.id }).catch(() => {});
@@ -328,43 +300,68 @@ function makeCard(api) {
       draw(found);
       if ((await put(found, CARD_MS)) && found.more) sentence(found);
     });
-    lay("note card-undone", "", el("p", "card-words", words.said[about].replace("{name}", found.topic?.name)), undo);
-    disarm(UNDO_MS, () => close("seen"));
+  }
+
+  // What a press did, said with a button that takes it back.
+  function undoable(text, back, ms = UNDO_MS) {
+    const undo = button("card-undo card-still", words.undo, words.undo, () => {
+      disarm();
+      back();
+    });
+    lay("note card-undone", "", el("p", "card-words", text), undo);
+    disarm(ms, () => close("seen"));
     size();
   }
 
-  // A line said: the words and the cross; one a scheduled task says is told as what it is first.
+  // No more lines of its own, from the first one that was not wanted: Settings' switch, turned off here.
+  async function mute() {
+    const turned = (on) => api("/api/remarks/settings", { on }).then((response) => response.ok, () => false);
+    if (!(await turned(false))) return;
+    item = { panel: true };
+    undoable(words.muted, async () => {
+      await turned(true);
+      close("seen");
+    }, MUTED_MS);
+  }
+
+  // A line said: the words and the cross, and on one of its own (panels/remarks.py) a way to have no more of them; one a
+  // scheduled task says stands under the task's name.
   function drawSaid(remark) {
     const said = el("p", "card-words", remark.text);
     const top = el("div", "card-top");
     if (!remark.kind) {
-      top.append(said, cross("skip"));
+      top.append(said);
+      if (remark.activity) {
+        const off = button("card-close card-mute", "", words.mute, mute);
+        off.append(icon("mute"));
+        top.append(off);
+      }
+      top.append(cross("skip"));
       return lay("bubble", words.chat, top);
     }
-    top.append(paKit.svg(paKit.I.alarm, "card-alarm"), el("span", "card-kind", KINDS_OF[remark.kind]), cross("skip"));
+    top.append(paKit.svg(paKit.I.alarm, "card-alarm"), el("span", "card-kind", remark.title), cross("skip"));
     lay("bubble card-told", words.chat, top, said);
   }
 
   // The window makes room for what is on the surface, and the figure steps to its height; the side the surface
-  // opens to, "" when the pet is off the ground. With no figure to stand on it (petoff.js) it only appears.
+  // opens to, "" when the pet is off the ground or out of sight.
   async function size() {
-    const still = "off" in pet.dataset;
-    const need = still ? 0 : needOf(box);
+    const need = needOf(box);
     const fresh = box.classList.contains("measure");
     // Its top edge stays at the soles until the window has the room.
-    hold(box, need, still ? 0 : raised());
+    hold(box, need, raised());
     const [side, ground] = await window.pywebview.api.card(box.offsetWidth, box.offsetHeight, need);
     if (!side || box.hidden) return "";
     document.body.classList.toggle("card-right", side === "right");
-    const from = still ? 0 : raised() - fall + ground;
+    const from = raised() - fall + ground;
     fall = ground;
     hold(box, need, plain.matches ? need : from);
     box.classList.remove("measure");
     // Out of sight while it changed size, the window shows once the page is drawn for it (window/petmoves.py).
     await window.pywebview.api.drawn();
-    if (box.hidden || pose !== "standing" || hushed) return "";
+    if (box.hidden || pose !== "standing" || hushed || "off" in pet.dataset) return "";
     if (fresh && from === need) appear(box);
-    if (!still) stepTo(box, need, need, STEP_UP_MS);
+    stepTo(box, need, need, STEP_UP_MS);
     return side;
   }
 
@@ -384,8 +381,10 @@ function makeCard(api) {
     const side = await size();
     asking = false;
     if (!side) {
-      // The pet left the ground meanwhile.
-      clear();
+      // The pet left the ground, was hushed or was turned off meanwhile: its window is the figure's size again.
+      item = null;
+      leaving = stepDown();
+      await leaving;
       return false;
     }
     item = what;
@@ -462,7 +461,7 @@ function makeCard(api) {
     }
     found.more = false;
     const room = box.querySelector(".card-wait");
-    if (found.line) room.textContent = found.line;
+    if (reasonOf(found)) room.textContent = reasonOf(found);
     else room.remove();
     if (!box.classList.contains("playing")) await size();
   }

@@ -1,42 +1,91 @@
-/* What the panel beside the chat shows of a file a reply made or changed (madefiles.js, replypanel.css holds the panel);
-   under the reply it is a row (chat.css .out). */
+/* The files a reply gives (madefiles.js): under it a line each (chat.css .out-row) with two presses at its end, and what the
+   panel beside the chat shows of one (replypanel.css holds the panel). */
+
+/* ---- Under the reply. */
+.made-files {
+  width: auto;
+}
+.made-list {
+  width: 480px;
+  max-width: 100%;
+}
+.made-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--pa-r-md);
+  transition: background var(--pa-t-fast);
+}
+.made-row[hidden] {
+  display: none;
+}
+/* The whole row is the file's: its ground under the pointer lies under the two presses too. */
+.made-row > .made-card {
+  flex: 1;
+  min-width: 0;
+}
+.made-row > button.made-card.out-row:is(:hover, :active, [aria-expanded="true"]) {
+  background: none;
+}
+.made-row:has(> .made-card:hover) {
+  background: var(--pa-hover);
+}
+.made-row:has(> .made-card:is(:active, [aria-expanded="true"])) {
+  background: var(--pa-press);
+}
+.made-do {
+  width: 32px;
+  height: 32px;
+}
+.made-do + .made-do {
+  margin-left: 2px;
+}
+.made-row > .made-do:last-child {
+  margin-right: 10px;
+}
+.made-do .i {
+  width: 18px;
+  height: 18px;
+}
+/* What a press did, and what became of the file: read to its end. */
+.made-row .out-words:has(> .said),
+.made-gone > .out-words {
+  flex-wrap: wrap;
+}
+.made-row .out-about.said,
+.made-gone .out-about {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.made-gone .out-name {
+  color: var(--pa-muted);
+}
+.made-all {
+  margin: var(--pa-s1) 10px;
+}
+
+/* A press still at work. */
+:is(.made-do, .made-open, .made-more)[aria-disabled="true"] {
+  opacity: var(--pa-disabled);
+  cursor: progress;
+}
 
 /* ---- In the panel: the file's text, its picture, or a line saying it cannot be shown, and the presses' words. */
 .made-text {
   margin: 0;
-  color: var(--pa-text);
+  color: var(--pa-ink);
   font-family: var(--pa-font-mono);
   font-size: var(--pa-fs-xs);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.made-picture {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto;
-  border-radius: var(--pa-r-sm);
-}
 .made-note,
 .made-cut {
   margin: 0;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-md);
 }
 .made-cut {
   margin-top: var(--pa-s3);
-  color: var(--pa-faint);
-}
-.made-act {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.made-told {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-xs);
-}
-.made-told:empty {
-  display: none;
+  color: var(--pa-muted);
 }

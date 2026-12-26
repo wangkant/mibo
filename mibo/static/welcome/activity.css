@@ -1,22 +1,23 @@
 /* What the character did for a reply (activity.js): a line a step, live and afterwards, the sentence above the finished
-   reply that opens to them, and the sources and the changed files under it. */
+   reply that opens to them, and the sources and the changed files under it. A question it asked is such a line too. */
 
-/* ---- A step: done, a tick and quiet words; under way, its kind's icon in the accent and its words in ink. */
+/* ---- A step: done, a tick and quiet words; under way, its kind's icon and its words in ink. */
 .run-step {
   display: flex;
   align-items: center;
-  gap: var(--pa-s3);
-  min-height: 32px;
+  gap: 10px;
+  min-height: 30px;
   margin: 0;
   color: var(--pa-muted);
   font-size: var(--pa-fs-md);
   line-height: 20px;
 }
 .run-step > .i:first-child {
-  color: var(--pa-faint);
+  width: 15px;
+  height: 15px;
 }
-.run-step.failed > .i:first-child {
-  color: var(--pa-error);
+.run-step > .out-go {
+  margin-left: -6px;
 }
 .run-said {
   flex: 0 1 auto;
@@ -25,16 +26,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A question stands whole where nothing opens it, and once it is open. */
+.line > :is(.run-step, .cv[open] > .run-step) > .run-said {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .run-took {
   flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
   font-variant-numeric: tabular-nums;
 }
-/* The person's turn: the sidebar's own sign for a chat that waits, a mark on a full amber round. */
+/* The person's turn: the sidebar's own sign for a chat that waits. */
 .asks {
-  color: var(--pa-amber700);
-  font-weight: var(--pa-fw-label);
+  color: var(--pa-ink);
 }
 .asks-mark {
   display: grid;
@@ -43,7 +48,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--pa-amber700);
+  background: var(--pa-accent);
   color: var(--pa-on-accent);
 }
 .asks-mark .i {
@@ -61,13 +66,13 @@
   padding: 0;
 }
 .act-live-icon.i {
-  margin-top: 7px;
-  color: var(--pa-accent);
+  width: 15px;
+  height: 15px;
+  margin-top: 8px;
 }
 .act-live-head {
   --from: var(--pa-ink);
-  --light: var(--pa-faint);
-  font-weight: var(--pa-fw-label);
+  --light: var(--pa-switch-off);
 }
 .think-said.going {
   --from: var(--pa-muted);
@@ -88,8 +93,8 @@
   animation: act-shine 2.4s linear infinite;
 }
 .act-live-time {
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
   font-variant-numeric: tabular-nums;
 }
 /* The last line a command printed, until its own view stands there (codeview.js). */
@@ -127,7 +132,7 @@
 }
 .think-time {
   flex: none;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-variant-numeric: tabular-nums;
 }
 .think-time:empty {
@@ -148,100 +153,20 @@
   display: none;
 }
 
-/* ---- The turn's card for the app's browser (browsechip.js): the pane's strip, small, over the page as it stands, in
-   the waiting row while the turn runs. Under the reply it is a row (chat.css .out). */
-.browse-card.is-live {
-  display: block;
-  overflow: hidden;
-  width: min(100% - 4px, 420px);
-  margin: 14px 2px 2px;
-  padding: 0;
-  /* A contrast theme draws it as the edge. */
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background: var(--pa-accent-tint);
-  box-shadow: 0 0 0 2px var(--pa-accent);
-  color: var(--pa-text);
-  font: var(--pa-fs-sm) / 18px var(--pa-font);
-  text-align: left;
-  cursor: pointer;
-}
-.browse-card[aria-disabled="true"] {
-  cursor: default;
-}
-/* The page itself is on screen, with its strip. */
-body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
-  display: none;
-}
-.browse-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 12px 0 16px;
-}
-.browse-card-words {
-  flex: 1;
-  min-width: 0;
-}
-.browse-card-said {
-  display: block;
-  overflow: hidden;
-  color: var(--pa-ink);
-  font-size: var(--pa-fs-md);
-  font-weight: 600;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.browse-card-page {
-  display: flex;
-  gap: var(--pa-s2);
-  white-space: nowrap;
-}
-.browse-card-host {
-  flex: none;
-  max-width: 60%;
-}
-.browse-card-host,
-.browse-card-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.browse-card-host:empty {
-  display: none;
-}
-.browse-card-head .i {
-  color: var(--pa-muted);
-}
-.browse-card[aria-disabled="true"] .browse-card-head .i {
-  display: none;
-}
-.browse-card.is-live .browse-card-picture {
-  display: block;
-  width: 100%;
-  aspect-ratio: 420 / 216;
-  background: var(--pa-sunken);
-  object-fit: cover;
-  object-position: top;
-}
-
 /* ---- When done: one sentence above the reply, and the steps it opens to. */
 .act,
 .think {
-  margin: 0 0 6px;
+  margin: 0 0 var(--pa-s2);
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
+  font-size: var(--pa-fs-md);
+  line-height: 24px;
 }
 .act-head {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  width: fit-content;
   max-width: 100%;
-  margin-left: -6px;
-  padding: 2px 6px;
-  border-radius: var(--pa-r-sm);
+  border-radius: 4px;
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -250,12 +175,7 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   display: none;
 }
 .act-head:hover {
-  background: var(--pa-hover);
-  color: var(--pa-text);
-}
-.act-head:focus-visible {
-  outline: var(--pa-focus);
-  outline-offset: 1px;
+  color: var(--pa-ink);
 }
 .act-sentence {
   min-width: 0;
@@ -265,18 +185,12 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
 }
 .act-took {
   flex: none;
-  color: var(--pa-faint);
-  font-variant-numeric: tabular-nums;
-}
-.act-took::before {
-  content: "·";
-  margin-right: 6px;
+  white-space: pre;
 }
 .act-chevron.i {
-  flex: none;
   width: 14px;
   height: 14px;
-  color: var(--pa-faint);
+  margin-left: var(--pa-s1);
   transition: transform var(--pa-t-fast) var(--pa-ease);
 }
 .act[open] > .act-head .act-chevron,
@@ -284,39 +198,48 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   transform: rotate(90deg);
 }
 .act[open] {
-  margin-bottom: 14px;
+  margin-bottom: var(--pa-s3);
 }
-.act-steps {
-  margin: 4px 0 0;
+.line.typing > .cv-past {
+  margin-bottom: 0;
+}
+.act-steps,
+.cv-past > div {
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
-/* What a step has beside its line stands under the line's words. */
-.act-body {
-  min-width: 0;
-  padding: 0 0 6px 30px;
+/* What a line opens to that is words: the reasoning, a plan's steps, the chats found. */
+.act-text {
+  max-height: 240px;
+  padding: 10px 20px;
+  overflow-y: auto;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .act-status {
   flex: none;
-  color: var(--pa-faint);
-  font-size: var(--pa-fs-sm);
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
 }
-/* Continue (activity.goOn) after a card nobody answered in time: under the latest reply only. */
-.act-go-on {
-  margin: 0 0 var(--pa-s2);
-}
-/* A button of words alone that starts a line has its words on the text's edge. */
-:is(.act-go-on, .act-chg-foot) > .pa-btn:first-child {
-  margin-left: -12px;
-}
-.chat-messages > :not(:last-child) .act-go-on {
+/* Continue (activity.goOn), in the row under a reply that is not whole or whose question nobody answered in time: under
+   the latest reply only. */
+:is(.chat-messages > :not(:last-child), .line:has(~ .line)) .act-go-on {
   display: none;
+}
+/* What the step is stays whole before what it was about. */
+.run-said:has(~ .act-detail) {
+  flex-shrink: 0;
+  max-width: 60%;
 }
 .act-detail {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -333,54 +256,45 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
 .act-page:hover .act-page-title {
   color: var(--pa-ink);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 .act-page-title {
   min-width: 0;
   overflow: hidden;
-  color: var(--pa-text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .act-page-host {
   flex: none;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
 }
-/* A site's mark: a rounded square tile with a light edge, as Safari's start page draws a site. The site's icon on it,
-   its first letter on a neutral ground until the icon comes, or when it has none. [own choice] Sizes. */
+/* A site's mark: its own icon, a globe until it comes. */
 .act-fav {
-  display: inline-grid;
+  display: grid;
   flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  overflow: hidden;
-  border: 1px solid var(--pa-line);
-  border-radius: 6px;
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  width: 16px;
+  height: 16px;
 }
-/* Icons are drawn for a light tab bar: on a white tile they read in the dark too. */
-.act-fav.has-img {
-  padding: 2px;
-  background: var(--pa-white);
-}
-.act-fav img {
+.act-fav > :is(.i, img) {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-/* The raw steps, for those who want them: a second, smaller fold. */
+/* Icons are drawn for a light tab bar: on white they read in the dark too. */
+:is(.act-fav, .out-tile).has-img {
+  border-radius: 4px;
+  background: var(--pa-white);
+}
+/* The rest beside a question, and a file's changes among several: a small fold. */
 .act-more {
   margin-top: 2px;
 }
 .act-more-head {
   width: fit-content;
-  color: var(--pa-faint);
+  /* The room its turned chevron takes. */
+  padding-right: 3px;
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   cursor: pointer;
   list-style: none;
@@ -407,7 +321,7 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
 }
 .act-more-label {
   margin-top: 6px;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
 }
 .act-more-pre,
@@ -428,52 +342,74 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   font-family: var(--pa-font-mono);
 }
 
-/* ---- Under the reply: one quiet button for the pages it drew on, the first sites' round marks stacked on it, each
-   ringed in the page's ground; and in the panel beside the chat (replypanel.css) the list of them, each its site over
-   its title. [own choice] Sizes. */
+/* ---- Under the reply, one grey line: a copy of it, on hover and always under the latest; the pages it drew on, which the
+   panel beside the chat lists (replypanel.css); its changes and their undo; and on hover when it came. */
 .act-src {
-  margin-top: 10px;
-}
-.act-src-open {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--pa-s2);
-  max-width: 100%;
-  height: 28px;
-  margin-left: -6px;
-  padding: 0 8px 0 6px;
+  gap: var(--pa-s1);
+  height: 32px;
+  margin: 13px 0 0 -7px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}
+.out ~ .act-src {
+  margin-top: var(--pa-s2);
+}
+.act-src:empty {
+  display: none;
+}
+.act-src .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.act-word {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
   border: 0;
-  border-radius: var(--pa-r-pill);
+  border-radius: var(--pa-r-sm);
   background: none;
   color: var(--pa-muted);
-  font: inherit;
-  font-size: var(--pa-fs-sm);
+  font-size: var(--pa-fs-xs);
   white-space: nowrap;
-  cursor: pointer;
 }
-.act-src-open:is(:hover, [aria-expanded="true"]) {
+.act-word .i {
+  width: 16px;
+  height: 16px;
+}
+.act-word:is(:hover, [aria-expanded="true"]) {
   background: var(--pa-hover);
   color: var(--pa-ink);
 }
-.act-src-open:active {
+.act-word:active {
   background: var(--pa-press);
 }
-.act-src-marks {
-  display: inline-flex;
-  flex: none;
+.act-word:disabled {
+  opacity: var(--pa-disabled);
 }
-.act-src-marks .act-fav {
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--pa-green600) 12%, var(--pa-canvas));
-  box-shadow: 0 0 0 2px var(--pa-canvas);
-  color: var(--pa-green600);
+.act-src > .ai-time {
+  order: 1;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
 }
-.act-src-marks .act-fav.has-img {
-  background: var(--pa-white);
+:is(.msg-copy, .act-src > .ai-time) {
+  opacity: 0;
+  transition: opacity var(--pa-t-fast);
 }
-.act-src-marks .act-fav + .act-fav {
-  margin-left: -4px;
+.line:hover > .act-src > :is(.msg-copy, .ai-time),
+.act-src:focus-within > :is(.msg-copy, .ai-time),
+.act-src:has(> .act-word) > .msg-copy,
+.ai:not(:has(~ .ai)) .line:last-child .msg-copy {
+  opacity: 1;
+}
+@media (hover: none) {
+  .msg-copy {
+    opacity: 1;
+  }
 }
 .act-src-list {
   display: flex;
@@ -489,7 +425,7 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   gap: 4px;
   padding: 10px 12px;
   border-radius: var(--pa-r-sm);
-  color: var(--pa-text);
+  color: var(--pa-ink);
   text-decoration: none;
 }
 .act-src-page:hover {
@@ -504,7 +440,7 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   align-items: center;
   gap: var(--pa-s2);
   min-width: 0;
-  color: var(--pa-faint);
+  color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
   line-height: 20px;
 }
@@ -519,7 +455,6 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   overflow: hidden;
   color: var(--pa-ink);
   font-size: var(--pa-fs-md);
-  font-weight: 500;
   line-height: 1.5;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -530,7 +465,7 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   text-underline-offset: 2px;
 }
 
-/* ---- Under the reply: the files it changed, a row (chat.css .out) that opens to them, with Undo in the row of the
+/* ---- Under the reply: the files it changed, a line (chat.css .out) that opens to them, with Undo in the line under the
    latest reply that changed files and under the opened list of any. */
 .act-chg-head {
   padding: 0;
@@ -538,7 +473,10 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   background: none;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+}
+.act-chg > .out-row {
+  width: fit-content;
+  max-width: 100%;
 }
 /* A press anywhere on the row opens it. */
 .act-chg-head::after {
@@ -554,9 +492,9 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   outline: var(--pa-focus);
   outline-offset: -2px;
 }
-.act-chg.open > .out-row > .out-act,
-.line:has(~ .line > .act-chg:not([hidden])) .out-row > .out-act,
-.ai:has(~ .ai .act-chg:not([hidden])) .act-chg > .out-row > .out-act {
+.line:has(> .act-chg.open) > .act-src > .act-undo,
+.line:has(~ .line > .act-chg:not([hidden])) > .act-src > .of-latest,
+.ai:has(~ .ai .act-chg:not([hidden])) .of-latest {
   display: none;
 }
 /* One column of marks, one of names and one of folders for the whole list. */
@@ -565,8 +503,8 @@ body:has(.browse.op-live:not([hidden])) .line.typing > .browse-cards {
   grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) auto;
   column-gap: var(--pa-s3);
   margin: 0;
-  padding: 0 12px 0 66px;
-  font-size: var(--pa-fs-sm);
+  padding: 0 10px 0 40px;
+  font-size: var(--pa-fs-md);
   line-height: 20px;
   list-style: none;
 }
@@ -601,16 +539,17 @@ button.act-chg-name:hover {
 .act-chg-where {
   text-align: right;
 }
-.act-chg-lines {
-  margin-right: var(--pa-s3);
-  font-variant-numeric: tabular-nums;
-}
 .act-chg-row > .act-more {
   grid-column: 2 / -1;
   min-width: 0;
 }
+.act-chg-row > .chg {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 6px;
+}
 .act-chg-foot {
-  padding: 0 12px 8px 66px;
+  padding: 0 10px 4px 32px;
 }
 /* No room for a column of folders: each under its file. */
 @container chat (max-width: 520px) {
@@ -620,6 +559,9 @@ button.act-chg-name:hover {
   .act-chg-op {
     grid-row: 1 / span 2;
   }
+  .act-chg-row > .act-more {
+    grid-column: 1 / -1;
+  }
   .act-chg-where {
     grid-column: 2;
     text-align: left;
@@ -628,43 +570,14 @@ button.act-chg-name:hover {
 /* What could not be undone. */
 .act-chg-told {
   margin: 0;
-  padding: 0 12px 12px 66px;
+  padding: 0 10px 8px 40px;
   color: var(--pa-muted);
-  font-size: var(--pa-fs-sm);
-  line-height: 20px;
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+  white-space: pre-line;
 }
 .act-chg-told:empty {
   display: none;
-}
-/* A unified difference: whole lines, indentation kept, added and removed lines marked. */
-.act-diff {
-  --pa-faint: var(--pa-muted);
-  margin: 4px 0 0;
-  padding: 6px 0;
-  max-height: 320px;
-  overflow: auto;
-  border-radius: var(--pa-r-sm);
-  background: var(--pa-sunken);
-  color: var(--pa-muted);
-  font-family: var(--pa-font-mono);
-  font-size: var(--pa-fs-xs);
-  line-height: 1.6;
-  white-space: pre;
-}
-.act-diff > span {
-  display: block;
-  padding: 0 10px;
-}
-.act-diff-add {
-  background: var(--pa-accent-soft);
-  color: var(--pa-accent-ink);
-}
-.act-diff-del {
-  background: var(--pa-error-soft);
-  color: var(--pa-error);
-}
-.act-diff-hunk {
-  color: var(--pa-faint);
 }
 /* Beside a question (activity.js asked): why it was left to the person, and the step's own lines. */
 .act-ask-note {
@@ -673,6 +586,23 @@ button.act-chg-name:hover {
   font-size: var(--pa-fs-xs);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+/* A command the person's yes alone stands before: whole, however long it is. */
+.act-ask-command {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--pa-r-sm);
+  background: var(--pa-sunken);
+  color: var(--pa-ink);
+  font-family: var(--pa-font-mono);
+  font-size: var(--pa-fs-xs);
+  line-height: 1.65;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.act-ask-command > span {
+  unicode-bidi: isolate;
 }
 .act-ask-lines {
   margin: 6px 0 0;

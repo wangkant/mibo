@@ -4,7 +4,7 @@
 // (POST /api/feed/react), and how long a video ran when it is folded away, scrolled out of view or the page is put
 // away. The chat (chat.js) makes one of these per chat view.
 window.paFindCard = (() => {
-  const { I, el, button, svg, iconButton, anchor, hostOf, motion } = window.paKit;
+  const { I, el, button, svg, iconButton, anchor, hostOf, motion, playerFrame, rove } = window.paKit;
   const YOUTUBE = ["www.youtube-nocookie.com", "www.youtube.com", "youtube.com", "youtube-nocookie.com"];
   // A player its site draws as a phone page in a frame narrower than its own desktop one (Douyin's, under 768 px):
   // [the width it is laid out at, its height there]. Its frame is that size, drawn at the card's width.
@@ -87,19 +87,19 @@ window.paFindCard = (() => {
     hushAll();
   });
   addEventListener("pagehide", tellAll);
-  // A web page in front covers the whole chat (browse.js): its videos are out of sight though the page is not.
-  window.paPlayers = { covered: (on) => on && hushAll() };
   // A video playing on find `node` stops, and how long it ran is told.
   function stop(node) {
     node.querySelector(".player")?.remove();
     players.get(node)?.();
   }
 
-  // The open menus of the finds in `root` close.
+  // The open menus of the finds in `root` close; keys that were in one go back to its button.
   function closeMenusIn(root) {
     for (const wrap of root.querySelectorAll(".find-more-wrap.open")) {
+      const held = wrap.lastChild.contains(document.activeElement);
       wrap.classList.remove("open");
       wrap.firstChild.setAttribute("aria-expanded", "false");
+      if (held) wrap.firstChild.focus({ preventScroll: true });
     }
   }
 
@@ -118,22 +118,6 @@ window.paFindCard = (() => {
     if (card.kind === "article") return I.file;
     if (card.kind === "post") return I.post;
     return I.globe;
-  }
-  function ago(at) {
-    const then = new Date(at);
-    const seconds = (then.getTime() - Date.now()) / 1000;
-    const format = new Intl.RelativeTimeFormat(paI18n.locale, { numeric: "auto" });
-    const steps = [
-      [60, 1, "second"],
-      [3600, 60, "minute"],
-      [86400, 3600, "hour"],
-      [604800, 86400, "day"],
-    ];
-    if (Math.abs(seconds) < 45) return format.format(0, "second");
-    for (const [limit, size, unit] of steps) {
-      if (Math.abs(seconds) < limit) return format.format(Math.round(seconds / size), unit);
-    }
-    return then.toLocaleDateString(paI18n.locale, { month: "short", day: "numeric" });
   }
   // What the feed learns from: where the card is (its place in the batch it came in) and the ranking's slot.
   function reaction(card, action, more = {}) {
@@ -166,7 +150,8 @@ window.paFindCard = (() => {
       top.append(icon, el("span", "src", site));
       if (card.author && card.author !== site) top.append(el("span", "dot", "·"), el("span", "by", card.author));
       // The text card has no cover to hang the foot's age on: it sits in the meta line with the site.
-      if (plain && card.at) top.append(el("span", "dot", "·"), stamp(card));
+      const out = window.paFindForm.published(card);
+      if (plain && out) top.append(el("span", "dot", "·"), out);
       if (card.why) top.append(whyChip(card));
       const heading = el("h3");
       const link = original(card, "find-title");
@@ -176,9 +161,9 @@ window.paFindCard = (() => {
       // Why it was shown, in words: a find kept for the person carries it (panels/feedpage.py kept).
       if (card.reason) body.append(el("p", "find-reason", card.reason));
       if (card.excerpt) body.append(el("p", "find-text", card.excerpt));
-      // The cover and the site's icon already say what kind it is: the foot says only how old.
+      // The cover and the site's icon already say what kind it is: the foot says only when it was published.
       const foot = el("div", "find-foot");
-      if (card.at && !plain) foot.append(stamp(card));
+      if (out && !plain) foot.append(out);
       // A video with no cover still reads as playable: its play button takes the age's place in the foot.
       if (plain && video) {
         const play = button("find-play", "", () => playIn(node, card));
@@ -192,12 +177,6 @@ window.paFindCard = (() => {
       node.append(body);
       return node;
     }
-    function stamp(card) {
-      const time = el("time", "", ago(card.at));
-      time.dateTime = card.at;
-      time.title = new Date(card.at).toLocaleString(paI18n.locale);
-      return time;
-    }
     // The picture card's cover, with the video's play button on it. A picture that does not arrive after its
     // second ask, or will not decode, turns the card into the text card in its place (the chat keeps its end).
     function coverOf(card, node, video, site) {
@@ -210,7 +189,7 @@ window.paFindCard = (() => {
       const give = () => {
         if (node.classList.contains("is-playing")) return;
         card.bare = true;
-        node.replaceWith(findCard(card));
+        redraw(node, card);
         env.grew();
       };
       img.alt = "";
@@ -241,7 +220,7 @@ window.paFindCard = (() => {
     // and would start talking to its site as soon as it loads.
     function playIn(node, card) {
       const player = el("div", "player");
-      const frame = el("iframe");
+      const frame = playerFrame();
       const src = new URL(card.embed);
       src.searchParams.set("autoplay", "1");
       // YouTube's player says when it plays and pauses, once asked to.
@@ -255,8 +234,6 @@ window.paFindCard = (() => {
       frame.src = src.href;
       frame.title = card.title || "";
       frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-      // The page itself sends no referrer; without one YouTube refuses to play (its error 153).
-      frame.referrerPolicy = "strict-origin-when-cross-origin";
       // Each telling carries the whole time so far, so only a second more than last time is told;
       // once the player is gone (Put away, folded, the chat redrawn) it is told for the last time.
       let told = 0;
@@ -363,6 +340,8 @@ window.paFindCard = (() => {
       const wrap = el("span", className);
       const menu = el("div", "find-menu");
       menu.setAttribute("role", "menu");
+      rove(menu, () => [...menu.children]);
+      menu.addEventListener("keydown", (event) => event.key === "Tab" && closeMenus());
       return [wrap, menu];
     }
     // Why this one (recommend.Why), beside the site: a press offers more or less of what it names, the
@@ -421,7 +400,6 @@ window.paFindCard = (() => {
       card.liked = liked;
       like.setAttribute("aria-pressed", String(liked));
       like.classList.toggle("loved", liked);
-      like.setAttribute("aria-label", say(liked ? "liked" : "like"));
       like.title = say(liked ? "liked" : "like");
     }
     // The one line a card turned down folds to: what the no was, and the way to take it back.
@@ -438,13 +416,21 @@ window.paFindCard = (() => {
           return;
         }
         card.skipped = "";
-        node.replaceWith(findCard(card));
+        redraw(node, card, [undo, document.body].includes(document.activeElement));
       });
       note.append(svg(I.skip), el("span", "", say(key, card.topic?.name)), undo);
+      const held = node.contains(document.activeElement);
       node.className = "find folded";
       node.style.height = "";
       node.replaceChildren(note);
+      if (held) undo.focus({ preventScroll: true });
       return node;
+    }
+    // The card drawn anew in its place, the keys that were in the one before on its title.
+    function redraw(node, card, held = node.contains(document.activeElement)) {
+      const now = findCard(card);
+      node.replaceWith(now);
+      if (held) now.querySelector(".find-title").focus({ preventScroll: true });
     }
     // Not for me, in the way `kind` says (skip: this one; topic; hide_source; known: seen already): the
     // card folds down to one quiet line, so the chat below it does not jump.
@@ -467,7 +453,7 @@ window.paFindCard = (() => {
       } catch {
         // Not recorded: the card comes back as it was.
         card.skipped = "";
-        setTimeout(() => node.replaceWith(findCard(card)), 300);
+        setTimeout(() => redraw(node, card), 300);
       }
     }
 

@@ -1,5 +1,5 @@
 "use strict";
-// The message the person would likely send next, guessed once a reply has come (feed/suggest.py) and shown faded in the
+// The message the person would likely send next, which came with the reply (feed/suggest.py), shown faded in the
 // empty box in place of its placeholder, with a small Tab mark, as Claude Code's prompt suggestions show one. Tab or
 // Right Arrow puts it in the box, where they still send it themselves; Esc puts it away; typing what it begins with
 // keeps the rest showing, anything else hides it. It lasts until the next message. The faded words are drawn in a copy
@@ -42,7 +42,7 @@ window.paSuggest = (() => {
       document.body.append(region);
     }
     let offered = "",
-      // The guess under way: typing, sending or leaving the chat cancels it.
+      // The ask under way: typing, sending or leaving the chat lets its answer go.
       asking = null,
       composing = false,
       shown = "";
@@ -117,7 +117,7 @@ window.paSuggest = (() => {
         clear();
       }
     });
-    // Typed before the guess came: it was for the empty box.
+    // Typed before it came: it was for the empty box.
     input.addEventListener("input", cancel);
     input.addEventListener("compositionstart", () => {
       composing = true;
@@ -140,7 +140,7 @@ window.paSuggest = (() => {
       sync,
       height,
       clear,
-      // Only for an empty box; a guess that fails leaves none.
+      // Only for an empty box; an ask that fails leaves none.
       ask(load) {
         clear();
         if (input.value) return;

@@ -1,16 +1,19 @@
 "use strict";
 // Settings › About: the version, updates and the licences. Whether a new release is out and how this copy is
 // updated (GET /api/runtime, POST /api/runtime/check), the update itself on a press (POST /api/runtime/update,
-// mibo/updates.py), what became of the one the last run began, and the third-party notices (mibo/notices.py).
+// mibo/updates.py), what became of the one the last run began, and two links: the licence, and the third-party notices,
+// which open as a document of their own (POST /api/runtime/notices).
 (() => {
   // The licence notice of the version running, at its release's tag; an installed copy carries it as NOTICE.txt.
   const NOTICE = "https://github.com/wangkant/mibo/blob/v{v}/NOTICE";
   // While an update downloads, is checked or installs, the page asks how it goes this often.
   const POLL_MS = 500;
-  const BUSY = new Set(["downloading", "verifying", "installing"]);
-  // The ways of running that update from here, and the words of the others.
-  const OWN = new Set(["installer", "macos"]);
-  const HOW = { installer: "installerText", macos: "macText", zip: "zipText", pip: "pipText", checkout: "checkoutText" };
+  const BUSY = new Set(["downloading", "verifying", "waiting", "installing"]);
+  // The ways of running that update from here, with the word of that press, and what the others do instead.
+  const OWN = { installer: "app.newVersion", macos: "app.updateGet" };
+  const HOW = { installer: "", macos: "macText", zip: "zipText", pip: "pipText", checkout: "checkoutText", other: "otherText" };
+  // Refused by the system or the signature: the installer is had by hand.
+  const BY_HAND = new Set(["update_blocked", "update_failed"]);
 
   window.paSetup.part("about", (kit) => {
     const { el, fill, ctx } = kit;
@@ -18,33 +21,34 @@
     const l = kit.words("licences");
     const node = kit.section("about");
     const up = buildVersion();
-    const more = kit.card();
-    more.classList.add("setup-options");
-    const licences = kit.optionRow(t.licences, t.licenceText);
-    const notice = kit.link(t.licenceLink, "", true);
-    licences.words.append(notice);
-    more.append(kit.item("licences", licences.row), buildNotices());
-    node.append(up.stage, more);
+    // Each opens outside the app: the licence at its release, the third-party notices in the system's own text program.
+    const notice = paKit.anchor("", "setup-option setup-go");
+    notice.append(el("span", "setup-option-words", t.licences), kit.icon("out", "setup-icon setup-go-out"));
+    const thirdParty = kit.goRow(l.thirdParty, openNotices).row;
+    thirdParty.lastChild.replaceWith(kit.icon("out", "setup-icon setup-go-out"));
+    const refused = kit.errorLine();
+    const licences = kit.item("licences", kit.group("", notice, thirdParty));
+    licences.append(refused);
+    node.append(up.group, licences);
     let info = null;
     let checking = false;
     let starting = false;
     let timer = null;
 
-    // The version with its state, the one thing to do about it at the right, and under them what a press does.
+    // The version with its state and the one thing to do about it, and under them what a press does and what is new.
     function buildVersion() {
-      const box = kit.item("updates", kit.stage("setup-stage-figure"));
-      const top = el("div", "setup-now");
-      const words = el("div", "setup-now-words");
-      const version = kit.item("version", el("p", "setup-now-name"));
+      const { row, words, about: state } = kit.optionRow("", "");
+      const version = kit.item("version", words.firstChild);
       // Drawn: the figures as they grow. Heard: the state alone, once each time it changes.
-      const state = el("p", "setup-option-text");
+      state.hidden = false;
       state.setAttribute("aria-hidden", "true");
       const heard = el("p", "setup-heard");
       heard.setAttribute("role", "status");
-      words.append(version, state, heard);
-      const go = kit.button("setup-button-primary", "", update);
-      const check = kit.button("setup-button-secondary", t.check, checkNow);
-      top.append(words, check, go);
+      const go = kit.button("setup-button-primary setup-button-sm", "", update);
+      const check = kit.button("setup-button-sm", t.check, checkNow);
+      const byHand = kit.link(t.getInstaller, "", true);
+      byHand.className = "setup-button setup-button-sm setup-button-primary";
+      row.append(check, go, byHand);
       const meter = el("div", "setup-meter");
       meter.setAttribute("role", "progressbar");
       meter.setAttribute("aria-valuemin", "0");
@@ -54,35 +58,27 @@
       const command = el("code", "setup-command");
       const keys = el("p", "setup-option-text", t.macKeys);
       const error = kit.errorLine();
-      const links = el("div", "setup-links");
-      const notes = kit.link(t.notes, "", true);
-      links.append(notes);
+      words.append(heard, meter, detail, command, keys, error);
+      const notes = paKit.anchor("", "setup-option setup-go");
+      const notesName = el("span", "setup-option-words");
+      notes.append(notesName, kit.icon("out", "setup-icon setup-go-out"));
       // Until the state is read there is the version alone.
-      for (const one of [go, meter, detail, command, keys, links]) one.hidden = true;
-      box.append(ctx.body("setup-figure"), top, meter, detail, command, keys, error, links);
-      return { stage: box, top, version, state, heard, meter, detail, command, keys, notes, links, go, check, error };
+      for (const one of [go, byHand, meter, detail, command, keys, notes]) one.hidden = true;
+      const group = kit.item("updates", kit.group("", row, notes));
+      return { group, version, state, heard, meter, detail, command, keys, notes, notesName, go, byHand, check, error };
     }
 
-    // The licences of the software this copy carries, read the first time the fold opens. The text comes through
-    // the API with the page's token, which a link cannot send (GET /api/runtime/notices).
-    function buildNotices() {
-      const fold = kit.fold(l.thirdParty);
-      const text = el("pre", "setup-shell-pre");
-      text.hidden = true;
-      const error = kit.errorLine();
-      fold.body.append(text, error);
-      fold.node.addEventListener("toggle", async () => {
-        if (!fold.node.open || !text.hidden) return;
-        error.hidden = true;
-        try {
-          text.textContent = await ctx.attachedText("/api/runtime/notices");
-          text.hidden = false;
-        } catch {
-          error.textContent = l.thirdPartyFailed;
-          error.hidden = false;
-        }
-      });
-      return fold.node;
+    // In the system's own text program, as a page's link cannot send the token.
+    async function openNotices() {
+      refused.hidden = true;
+      kit.hold(thirdParty, true);
+      try {
+        await ctx.api("runtime/notices", {});
+      } catch {
+        refused.textContent = l.thirdPartyFailed;
+        refused.hidden = false;
+      }
+      kit.hold(thirdParty, false);
     }
 
     const megabytes = (bytes) => (bytes / 1048576).toFixed(1);
@@ -95,7 +91,8 @@
       const lines = [];
       if (checking) lines.push(t.checking);
       else if (busy || opened)
-        lines.push(fill(t[job.state], { v: job.version, done: megabytes(job.done), total: megabytes(job.total) }));
+        lines.push(fill(t[job.state],
+          { v: job.version, done: megabytes(job.done), total: megabytes(job.total) }));
       else {
         const was = info.updated;
         if (was) lines.push(fill(was.ok ? t.updated : t.updateFailed, { v: was.version, current: info.version }));
@@ -111,36 +108,31 @@
       up.meter.hidden = job?.state !== "downloading";
       up.meter.style.setProperty("--done", `${share}%`);
       up.meter.setAttribute("aria-valuenow", String(share));
-      // What a press does, or how this copy is updated instead.
+      // How this copy is updated where a press does not do it, or not all of it.
       const offer = Boolean(found) && !busy && !opened;
-      up.detail.textContent = offer && HOW[info.how] ? t[HOW[info.how]] : offer ? t.otherText : "";
+      up.detail.textContent = offer && HOW[info.how] ? t[HOW[info.how]] : "";
       up.detail.hidden = !up.detail.textContent;
       up.command.textContent = offer ? info.command : "";
       up.command.hidden = !up.command.textContent;
-      up.keys.hidden = info.how !== "macos";
+      up.keys.hidden = info.how !== "macos" || !(offer || opened);
       // The release page: its notes, or the installer by hand when the update did not go through.
       const failedJob = job?.state === "failed";
       const page = found?.url || (info.updated && !info.updated.ok ? info.updated.url : "");
       up.notes.href = page;
       up.notes.hidden = !page || busy;
-      up.notes.firstChild.textContent = failedJob || (info.updated && !info.updated.ok) ? t.release : t.notes;
+      up.notesName.textContent = failedJob || (info.updated && !info.updated.ok) ? t.release : t.notes;
       if (failedJob) {
         up.error.textContent = fill(t.errors[job.error] || t.errors.generic, { need: Math.ceil(job.need / 1048576) });
         up.error.hidden = false;
       }
-      up.go.hidden = !(offer && OWN.has(info.how));
-      if (found) kit.busy(up.go, starting, fill(info.how === "macos" ? t.download : t.update, { v: found.version }));
+      const byHand = offer && (info.how === "zip" || (failedJob && BY_HAND.has(job.error)));
+      up.byHand.hidden = !byHand;
+      up.byHand.href = page;
+      if (byHand) up.notes.hidden = failedJob;
+      up.go.hidden = !(offer && info.how in OWN) || byHand;
+      if (!up.go.hidden) kit.busy(up.go, starting, paI18n.t(failedJob ? "app.updateAgain" : OWN[info.how], { v: found.version }));
       kit.busy(up.check, checking, checking ? t.checking : t.check);
-      up.check.hidden = busy;
-      // Beside a newer version to be had, looking for one is a link under it.
-      const aside = !up.go.hidden;
-      const held = document.activeElement === up.check;
-      up.check.classList.toggle("setup-button-link", aside);
-      up.check.classList.toggle("setup-button-secondary", !aside);
-      if (aside && up.check.parentNode !== up.links) up.links.append(up.check);
-      else if (!aside && up.check.parentNode !== up.top) up.go.before(up.check);
-      if (held) up.check.focus();
-      up.links.hidden = up.notes.hidden && !aside;
+      up.check.hidden = busy || offer || opened;
     }
 
     function follow() {

@@ -1,3 +1,4 @@
+"use strict";
 // The pet's life at rest, where it is, whether it is hushed, what the character is doing, and which
 // figure it is (pet.js).
 
@@ -30,7 +31,10 @@ let blinkTimer = 0;
 let idleTimer = 0;
 // Nobody has touched the computer for a while (window/pet.py): it stands at rest until they are back.
 let absent = false;
-const lively = () => Boolean(timers) && rig && !absent && !["leaving", "returning"].includes(pose);
+// The microphone or the camera is on (window/pet.py): on a call, whose screen may be shared, it goes nowhere and does
+// nothing of its own; touched, it still answers.
+let onCall = false;
+const lively = () => Boolean(timers) && rig && !absent && !onCall && !["leaving", "returning"].includes(pose);
 function blinkLater() {
   clearTimeout(blinkTimer);
   if (!lively()) return;
@@ -87,6 +91,11 @@ function petAway(on = true) {
   absent = on;
   rig?.view?.rest(on);
   if (on) liveOff();
+  else liveOn();
+}
+function petCall(on) {
+  onCall = on;
+  if (on && !activity) liveOff();
   else liveOn();
 }
 
@@ -156,17 +165,17 @@ document.addEventListener("visibilitychange", settle);
 
 // ---- what the character is doing, as the service tells it.
 async function loadHome() {
-  let state = "home";
+  let state = "";
   try {
     const response = await api("/api/home");
     if (response.ok) {
       const value = await response.json();
-      state = value?.now?.state || "home";
+      state = value?.now?.state || "";
       // How many finds were kept for the person since they last looked (petbring.js shows its mark for them).
       keptWaiting = Number(value?.foryou) || 0;
     }
   } catch {
-    // The service is not answering: it stays as it is at home.
+    // The service is not answering: it stands at rest.
   }
   showKept();
   if (state === pet.dataset.state) return;
@@ -175,11 +184,20 @@ async function loadHome() {
   liveOn();
 }
 
-// ---- which figure it is: a painted one, else a drawing
+// ---- which figure it is: Mibo's drawing, or a character pack's 3D model, poses or picture
 let figure = "";
 
-async function drawing(key) {
-  const response = await fetch(`/assets/figures/${encodeURIComponent(key)}.svg`);
+// What of the pack `key` can be drawn here, the most alive first; null for one with none of it.
+async function packFigure(key) {
+  const response = await api(`/api/characters/${encodeURIComponent(key)}`);
+  if (!response.ok) throw new Error(String(response.status));
+  const { files } = await response.json();
+  return (files.includes("model.vrm") && (await modelFigure(key))) || (files.includes("pet.json") && (await paintedFigure(key))) ||
+    (files.includes("figure.webp") && (await pictureFigure(key))) || null;
+}
+
+async function drawing() {
+  const response = await fetch("/assets/figures/mibo.svg");
   if (!response.ok) throw new Error(String(response.status));
   const drawn = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
   const node = document.importNode(drawn.documentElement, true);
@@ -211,14 +229,12 @@ function petFigure() {
 async function showFigure() {
   const key = await window.pywebview.api.figure();
   if (!key || key === figure) return;
-  // A model is drawn only while the pet is to be seen (petmodel.js); asked for again when it is.
-  if (key === MODEL_FIGURE && !modelShown()) return;
+  // A pack or a model is drawn only while the pet is to be seen (petmodel.js); asked for again when it is.
+  if (key !== "mibo" && !modelShown()) return;
   figure = key;
   try {
     // Mibo is only ever a drawing, in its own colours. One's own is its model where it can be drawn, else Mibo.
-    const drawn =
-      (key === MODEL_FIGURE ? await modelFigure() : key !== "mibo" && (await paintedFigure(key))) ||
-      (await drawing(key === MODEL_FIGURE ? "mibo" : key));
+    const drawn = (key === OWN_FIGURE ? await modelFigure(key) : key !== "mibo" && (await packFigure(key))) || (await drawing());
     // Hidden, or another figure asked for, while it loaded: a model is not left drawing unseen.
     if (drawn.rig?.view && (!modelShown() || figure !== key)) {
       drawn.rig.view.close();
