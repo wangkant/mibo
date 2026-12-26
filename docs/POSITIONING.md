@@ -4,7 +4,7 @@ This page is for deciding what to build. A new feature is held against it before
 
 ## In one sentence
 
-Mibo is a personal agent that runs on your own computer. You say what you need, and it gets it done across the web, your files and your other programs.
+Mibo is a personal agent that runs on your own computer. You say what you need, and it gets it done in your files, in your browser and in your other programs, or shows you how.
 
 ## Who it is for
 
@@ -24,15 +24,16 @@ When two of these conflict, the later one gives way.
 | Part | What it is | Rule |
 | --- | --- | --- |
 | The agent | The product | Effort goes here first |
-| The character | The agent's face and voice | Its look and voice stay; nothing is added for company alone |
-| The browser | Where the agent works and you watch | Safety first; what you say in the browser is about the page in front |
+| The character | The agent's face and voice | Mibo is the one in the app, others are packs; nothing is added for company alone |
+| Your browser and programs | Where the agent works, beside you | Safety first; it stays behind what you are doing, and one press stops it |
+| Showing on the screen | How the agent teaches instead of doing | It draws and explains; you act |
 | Recommendations | An extra | Saved for you, never pushed; each comes with a reason that is about you; off on a new install |
-| The skills Marketplace | An extra | Small and good; skills that come as a package are listed as one |
+| The market of skills and connectors | An extra | Small and good; skills that come as a package are listed as one |
 
 ## The three things it does best
 
-- Completing tasks on the web for you.
-- Sorting and working on the files and documents on this device.
+- Completing tasks on the web and in other programs, or showing you how.
+- Making documents, and sorting and working on the files on this device.
 - Watching something on a schedule and telling you when it changes.
 
 The starters in the empty chat and the examples in the README come from these three; the two change together.

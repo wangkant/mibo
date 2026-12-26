@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: Documentation
     url: https://github.com/wangkant/mibo#readme
-    about: The README, with examples, installation, requirements and what each part does.
+    about: The README, with features, installation, requirements and links to the other documents.
   - name: Report a security vulnerability
     url: https://github.com/wangkant/mibo/security/advisories/new
     about: Report it privately, not in a public issue. See SECURITY.md.

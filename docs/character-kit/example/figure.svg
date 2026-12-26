@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 760" width="1280" height="1520">
+  <!-- Wick, a storm lantern: drawn for this kit by hand, under the repository's licence (Apache-2.0). -->
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f5a1f" /><stop offset=".18" stop-color="#d79a43" /><stop offset=".42" stop-color="#ffdf96" />
+      <stop offset=".62" stop-color="#e2a94f" /><stop offset="1" stop-color="#86521b" />
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#17474a" /><stop offset=".22" stop-color="#2f7d7e" /><stop offset=".45" stop-color="#5fb3ae" />
+      <stop offset=".7" stop-color="#2d7879" /><stop offset="1" stop-color="#133c40" />
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".6" r=".62">
+      <stop offset="0" stop-color="#fffdf0" /><stop offset=".38" stop-color="#ffedb0" /><stop offset=".74" stop-color="#ffc860" />
+      <stop offset="1" stop-color="#ee9a37" />
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8b3d" /><stop offset=".55" stop-color="#ffc24f" /><stop offset="1" stop-color="#fff3bf" />
+    </linearGradient>
+    <linearGradient id="scarf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e8604c" /><stop offset="1" stop-color="#b93c34" />
+    </linearGradient>
+    <clipPath id="glass"><path d="M196 236 C150 300 140 392 196 452 L444 452 C500 392 490 300 444 236 Z" /></clipPath>
+  </defs>
+
+  <!-- The carrying handle, over its head. -->
+  <path d="M176 262 C112 60 528 60 464 262" fill="none" stroke="#6d4417" stroke-width="22" stroke-linecap="round" />
+  <path d="M176 262 C112 60 528 60 464 262" fill="none" stroke="#dfa650" stroke-width="13" stroke-linecap="round" />
+  <path d="M176 206 C186 148 226 122 262 113" fill="none" stroke="#ffe7ad" stroke-width="5" stroke-linecap="round" opacity=".85" />
+
+  <!-- Legs and boots. -->
+  <g stroke="#0f3236" stroke-width="7" stroke-linejoin="round">
+    <path d="M250 604 L250 672 L286 672 L286 604 Z" fill="#2a4d52" />
+    <path d="M354 604 L354 672 L390 672 L390 604 Z" fill="#2a4d52" />
+    <path d="M286 660 L286 716 L204 716 C196 690 216 672 246 668 L248 660 Z" fill="#7b4a22" />
+    <path d="M354 660 L354 716 L436 716 C444 690 424 672 394 668 L392 660 Z" fill="#7b4a22" />
+  </g>
+  <path d="M204 706 h82 v10 h-82 z M354 706 h82 v10 h-82 z" fill="#4b2b12" />
+  <path d="M220 690 q12 -12 30 -13 M420 690 q-12 -12 -30 -13" fill="none" stroke="#b67a43" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Arms: one at its side, one up. -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M182 530 C132 552 118 590 130 620" stroke="#0f3236" stroke-width="40" />
+    <path d="M182 530 C132 552 118 590 130 620" stroke="#2f7d7e" stroke-width="27" />
+    <path d="M458 530 C516 528 546 486 548 440" stroke="#0f3236" stroke-width="40" />
+    <path d="M458 530 C516 528 546 486 548 440" stroke="#2f7d7e" stroke-width="27" />
+  </g>
+  <g fill="#e2a94f" stroke="#6d4417" stroke-width="7">
+    <circle cx="131" cy="628" r="25" /><circle cx="548" cy="424" r="25" />
+  </g>
+  <path d="M120 618 q8 -9 18 -7 M538 414 q8 -9 18 -7" fill="none" stroke="#ffe7ad" stroke-width="5" stroke-linecap="round" />
+
+  <!-- The oil font: its body. -->
+  <path d="M188 500 C150 540 156 612 214 622 L426 622 C484 612 490 540 452 500 Z" fill="url(#teal)" stroke="#0f3236" stroke-width="8" stroke-linejoin="round" />
+  <path d="M192 536 C182 562 188 590 206 600" fill="none" stroke="#9ed8d2" stroke-width="7" stroke-linecap="round" opacity=".8" />
+  <!-- The knob that turns its light up. -->
+  <circle cx="320" cy="580" r="24" fill="#e2a94f" stroke="#6d4417" stroke-width="7" />
+  <path d="M310 590 l20 -20" stroke="#6d4417" stroke-width="7" stroke-linecap="round" />
+
+  <!-- The glass: its head, lit from inside. -->
+  <path d="M196 236 C150 300 140 392 196 452 L444 452 C500 392 490 300 444 236 Z" fill="url(#glow)" stroke="#6d4417" stroke-width="9" stroke-linejoin="round" />
+  <g clip-path="url(#glass)">
+    <path d="M322 256 C324 280 350 290 348 316 C347 336 334 344 320 344 C306 344 293 336 292 316 C291 298 312 286 322 256 Z" fill="url(#flame)" />
+    <path d="M321 296 C323 308 334 314 333 326 C332 335 326 338 320 338 C314 338 308 335 307 326 C306 316 317 310 321 296 Z" fill="#fffbe6" />
+    <path d="M188 268 C166 318 166 376 190 424 L212 424 C190 372 192 314 214 262 Z" fill="#fff" opacity=".62" />
+    <path d="M452 300 C460 336 458 372 446 402" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".5" />
+  </g>
+  <!-- Its face. -->
+  <g>
+    <ellipse cx="262" cy="362" rx="19" ry="27" fill="#4a2a12" /><ellipse cx="378" cy="362" rx="19" ry="27" fill="#4a2a12" />
+    <circle cx="269" cy="351" r="7.5" fill="#fff" /><circle cx="385" cy="351" r="7.5" fill="#fff" />
+    <circle cx="257" cy="372" r="3.6" fill="#fff" opacity=".8" /><circle cx="373" cy="372" r="3.6" fill="#fff" opacity=".8" />
+    <path d="M298 392 Q320 416 342 392" fill="none" stroke="#4a2a12" stroke-width="8" stroke-linecap="round" />
+    <ellipse cx="222" cy="398" rx="20" ry="11" fill="#ef6f4a" opacity=".5" /><ellipse cx="418" cy="398" rx="20" ry="11" fill="#ef6f4a" opacity=".5" />
+    <path d="M240 318 q18 -14 38 -7 M362 311 q20 -7 38 7" fill="none" stroke="#7a4a1c" stroke-width="7" stroke-linecap="round" />
+  </g>
+
+  <!-- The cap and its chimney. -->
+  <path d="M272 138 L368 138 L380 176 L260 176 Z" fill="url(#brass)" stroke="#6d4417" stroke-width="8" stroke-linejoin="round" />
+  <path d="M258 128 h124 q12 0 12 13 t-12 13 h-124 q-12 0 -12 -13 t12 -13 z" fill="url(#brass)" stroke="#6d4417" stroke-width="8" />
+  <path d="M168 240 C178 192 238 172 320 172 C402 172 462 192 472 240 C476 254 468 258 456 258 L184 258 C172 258 164 254 168 240 Z" fill="url(#teal)" stroke="#0f3236" stroke-width="8" stroke-linejoin="round" />
+  <path d="M202 226 C220 202 262 192 300 190" fill="none" stroke="#a7e0da" stroke-width="7" stroke-linecap="round" opacity=".85" />
+  <g fill="#0f3236"><circle cx="262" cy="234" r="6" /><circle cx="301" cy="231" r="6" /><circle cx="339" cy="231" r="6" /><circle cx="378" cy="234" r="6" /></g>
+
+  <!-- The scarf. -->
+  <path d="M394 494 C436 520 446 560 432 604 L396 594 C402 560 392 532 366 512 Z" fill="url(#scarf)" stroke="#7d221f" stroke-width="7" stroke-linejoin="round" />
+  <path d="M400 578 l34 9 M397 594 l-4 16 M409 598 l-4 16 M421 601 l-4 16" stroke="#ffd2b8" stroke-width="5" stroke-linecap="round" fill="none" />
+  <path d="M172 462 C240 440 400 440 468 462 C484 478 480 502 462 512 C396 532 244 532 178 512 C160 502 156 478 172 462 Z" fill="url(#scarf)" stroke="#7d221f" stroke-width="8" stroke-linejoin="round" />
+  <path d="M196 486 C262 470 378 470 444 486" fill="none" stroke="#ffb7a0" stroke-width="6" stroke-linecap="round" opacity=".75" />
+</svg>

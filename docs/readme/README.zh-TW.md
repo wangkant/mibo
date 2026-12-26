@@ -1,65 +1,115 @@
-# Mibo
+<p align="center"><sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.ru.md">Русский</a></sub></p>
 
-**在你自己的電腦上工作的個人 AI 代理程式。告訴它你需要什麼，它就會替你完成：處理檔案、查閱網頁；在 Windows 上，還能操作網頁和其他程式。付款和永久刪除一律需要你確認。**
+<p align="center"><img src="../../mibo/static/app.png" alt="" width="80" height="80"></p>
 
-<p align="center"><picture><source media="(max-width: 640px)" srcset="hero-en-phone.webp"><img src="hero-en.webp" alt="Mibo 視窗（英文介面）：左側是對話，右側的內建瀏覽器開著商店的訂單頁面。Mibo 已填妥一台螢幕的訂單，對話中的卡片寫著「此操作將付款，無法撤銷」，並提供「付款 $279.00」和「取消」兩個按鈕。" width="100%"></picture><br><sub>Windows 版 Mibo 在付款前等待確認。圖中的商店為範例。</sub></p>
+<h1 align="center">Mibo</h1>
 
-<p align="center"><b><a href="https://github.com/wangkant/mibo/releases/latest">下載 Windows 版</a></b> · <b><a href="https://github.com/wangkant/mibo/releases/latest">下載 macOS 版</a></b> · <a href="#從原始碼執行">在 Linux 上從原始碼執行</a></p>
+<p align="center"><b>在個人電腦上執行的開放原始碼 AI 代理程式</b></p>
 
-<p align="center">免費、開放原始碼，不需要 Mibo 帳戶。AI 模型由你選擇：免費模型、用自己的 API 金鑰連接的模型，或在自己電腦上執行的模型。</p>
+<p align="center">製作文件，整理檔案，檢索網頁，按時執行工作。<br>在 Windows 上，還可在你的瀏覽器和其他程式中操作，並在螢幕上指出操作位置。</p>
 
-<p align="center"><sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a></sub></p>
+<p align="center"><a href="https://github.com/wangkant/mibo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="windows-dark.svg"><img src="windows.svg" alt="下載 Windows 版" height="46"></picture></a>&nbsp;&nbsp;<a href="https://github.com/wangkant/mibo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="mac-dark.svg"><img src="mac.svg" alt="下載 macOS 版" height="46"></picture></a></p>
 
-## 可以交給它的工作
+<p align="center"><sub>Windows 10 / 11 · macOS（Apple 晶片） · <a href="#從原始碼執行">Linux（從原始碼執行）</a> · 免費 · Apache 2.0 授權</sub></p>
 
-- **「在 shop.example 訂一台最便宜的 27 吋 4K 螢幕，要有 USB-C」**<br>
-  Mibo 會在對話旁的內建瀏覽器中，以你在該網站登入的帳戶逐頁操作。付款會等你確認；網站要求人機驗證時，Mibo 會把頁面交給你處理。（Windows）
-- **「把下載資料夾裡的檔案依類型整理好」**<br>
-  檔案會移入各個資料夾，回覆會列出每一項變更，按一下即可復原。（Windows、macOS、Linux）
-- **「每天早上 8 點為我彙整最新要聞」**<br>
-  Mibo 會建立排程任務，並顯示下次執行時間。彙整好的要聞會送到對話中，並附上連結。（Windows、macOS、Linux，[Mibo 執行期間](#系統需求)）
-- **「尋找今天的主要科技新聞，並附上來源連結」**<br>
-  Mibo 會搜尋網頁，並在回答中附上連結，不需要註冊搜尋服務的帳戶。（Windows、macOS、Linux）
+<p align="center"><picture><source media="(max-width: 640px)" srcset="hero-en-phone.webp"><img src="hero-en.webp" alt="Mibo 主視窗（英文介面）。左側為對話：使用者要求依據「文件」中的第四季銷售資料製作簡報，回覆附有完成的檔案；右側為簡報的投影片，包括封面、業績數字和每月圖表。" width="100%"></picture><br><sub>Windows 版英文介面，圖中內容為範例</sub></p>
 
-前三項需要支援工具呼叫的模型。連接模型後，Mibo 會自動檢查是否支援，結果顯示在「設定 › 模型」。
+## 主要功能
 
-<p align="center"><img src="files-en.webp" alt="英文介面，輸入「把下載資料夾裡的檔案依類型整理好」之後：11 個檔案移入文件、圖片和音樂資料夾，逐項列出，並提供「復原這次的變更」按鈕" width="410" align="top"> <img src="schedule-en.webp" alt="英文介面，輸入「每天早上 8 點為我彙整最新要聞」之後：已建立的任務、下次執行時間和「復原」，以及隔天早上附有來源連結的第一份要聞彙整" width="410" align="top"></p>
+**製作文件**<br>
+製作簡報、Word 文件、活頁簿和圖表，版面依內容設計，均可在 Office 中編輯。可在現有簡報和範本的基礎上續寫。無需安裝 Office 或 Python。
 
-## 決定權始終在你手上
+**整理檔案**<br>
+尋找、整理和編輯電腦中的檔案。每次回覆均列出所做的變更，並支援復原。
 
-- **無法挽回的操作，執行前先詢問你**<br>
-  付款、永久刪除、變更帳戶的密碼或安全性設定、授予存取權限或提供個人資料，以及具有法律約束力的提交，每次都需要你確認，先前的確認不能沿用。
-- **機密資訊由你親自輸入**<br>
-  Mibo 絕不填寫密碼、驗證碼或付款資訊。需要填寫時，它會把頁面交給你。
-- **操作執行前先經審查**<br>
-  只讀取資料或可以復原的操作會直接執行。其餘操作會先由你的主模型在另一次獨立呼叫中評估，這次呼叫絕不會看到先前讀取的網頁或檔案。審查無法使用時，操作需要你確認。
-- **不經過 Mibo 的伺服器**<br>
-  對話、檔案和登入狀態都保存在你的電腦上。你選擇的模型供應商會收到產生回覆所需的內容；使用自己電腦上的模型時，這些內容也不會離開電腦。
-- **檔案變更可以復原**<br>
-  某次回覆對檔案所做的變更，最長 30 天內按一下即可復原。之後又經修改的檔案會維持原狀；部分檔案無法還原，例如超過 20 MB 且經過編輯的檔案，這時 Mibo 會說明有幾個檔案未能還原。
+**瀏覽器與桌面程式（Windows）**<br>
+在你自己的瀏覽器中填寫表單、比較網頁、完成其他工作，直接使用現有的登入狀態；也可操作已安裝的程式。螢幕頂端的操作列顯示目前步驟，可隨時停止。已在 Edge、Chrome 和 Firefox 中測試。
 
-[查看完整規則](#隱私權與安全)
+**螢幕指引（Windows）**<br>
+在目前視窗上以線條、箭頭和簡短說明指出點選和填寫的位置。每一步由你操作，也可隨時交給 Mibo 完成。
+
+<p align="center"><img src="works-en.webp" alt="Mibo 在瀏覽器中填寫圖書館的會議室預約表單。螢幕頂端的操作列顯示目前步驟，並提供停止按鈕。" width="410"> <img src="shows-en.webp" alt="Mibo 指出續借圖書的位置：圈出「Renew all」按鈕，並附上簡短說明。螢幕頂端的操作列可將其餘步驟交給 Mibo。" width="410"></p>
+
+**網頁檢索**<br>
+搜尋網頁，閱讀網頁和文件，回答附有來源連結。無需註冊搜尋服務。
+
+**排程任務**<br>
+依設定的時間執行工作，監測網頁、價格和資料夾的變化，並將結果傳送到對話或手機。
+
+<p align="center"><img src="files-en.webp" alt="依類型整理下載資料夾：逐項列出 11 個檔案的移動，並提供復原選項" width="410"> <img src="schedule-en.webp" alt="每日要聞彙整：已建立的排程任務，以及隔天早上附有來源連結的首次結果" width="410"></p>
+
+**快速開啟**<br>
+在任何程式中按 Ctrl+Alt+Space（Windows）或 ⌃⇧Space（Mac）即可開啟。
+
+**記憶**<br>
+保存對話中的重要資訊和計畫，供後續工作使用。可隨時修改或刪除。
+
+**技能與連接器**<br>
+透過 `SKILL.md` 技能擴充功能，透過 MCP 連接器接入郵件、行事曆、筆記等服務。
+
+**代理程式與角色**<br>
+支援建立多個代理程式，分別設定指示並保留獨立的對話。可加入其他角色的擴充套件，也可用[角色設計工具包](../../docs/character-kit/README.md)（英文）自行製作。
+
+## 隱私權與安全
+
+- **本機儲存**：對話、記憶和登入資訊保存在你的電腦上，無需註冊 Mibo 帳戶。
+- **資料傳輸**：產生回覆所需的內容會傳送至你選擇的模型服務商；使用本機模型時，這些內容不會離開你的電腦。[資料與網路說明](../../.github/SECURITY.md)（英文）
+- **操作審查**：僅讀取資料或可以復原的操作直接執行，其他操作須先通過獨立審查。審查過程接收你的要求和具體操作，不接收所讀網頁和檔案的全文。
+- **操作確認**：付款、永久刪除、變更帳戶安全設定、授予存取權、提供個人資訊，以及提交具有法律約束力的內容，每次均需你確認。
+- **敏感資訊**：Mibo 不會填寫密碼、驗證碼和付款資訊，相關步驟由你完成。
+- **復原變更**：檔案變更最長可在 30 天內復原，無法還原的檔案會逐一列出。
+
+操作審查由你選擇的模型完成，結果可能有誤。在你的瀏覽器中，Mibo 可使用所有已登入的帳戶，但無法看到網頁在背景傳送的內容。請核對重要工作的執行結果。[權限與審查規則](RULES.zh-TW.md)
+
+## 模型與費用
+
+Mibo 免費提供。模型由你選擇，使用費用以各服務商的規定為準。
+
+| 連接方式 | 費用與要求 |
+|---|---|
+| **API 金鑰** | 由服務商計費，可在 Mibo 中設定每月上限。應用程式按名稱列出 16 家服務商，也可填寫其他相容 OpenAI 的位址。其中 Gemini、Groq、OpenRouter 和智譜 GLM 提供免費額度。 |
+| **帳戶登入**（OpenAI、OpenRouter） | OpenAI：需訂閱 ChatGPT Go、Plus、Pro 或 Business 方案，用量計入方案額度。OpenRouter：提供免費模型，每天限 50 次請求；一項工作可能使用多次請求，部分服務商會保留收到的資料。 |
+| **本機模型**（LM Studio、Ollama） | 免費。上下文長度須設為 32,000 或以上。 |
+
+除對話和網頁搜尋外，其他功能均需使用支援工具呼叫的模型。
 
 ## 安裝
 
-- **Windows 10 或 11（x64）**：[最新版本](https://github.com/wangkant/mibo/releases/latest)中的 `mibo-<版本>-setup.exe`<br>
-  僅為你的帳戶安裝，不需要系統管理員權限。安裝程式未經程式碼簽署：如果 SmartScreen 阻止執行，請選擇「其他資訊」，再選擇「仍要執行」。
-- **macOS（Apple 晶片）**：[最新版本](https://github.com/wangkant/mibo/releases/latest)中的 `mibo-<版本>-macos-arm64.dmg`<br>
-  將 `mibo.app` 拖入「應用程式」檔案夾。App 未經公證：第一次開啟時，請在「系統設定 › 隱私權與安全性」中選擇「強制打開」。
+1. 下載並開啟[最新版本](https://github.com/wangkant/mibo/releases/latest)。
+   - **Windows**<br>
+     安裝程式未經程式碼簽署：如果 SmartScreen 阻止執行，請選擇「其他資訊」，再選擇「仍要執行」。
+   - **macOS**<br>
+     將 `mibo.app` 拖入「應用程式」檔案夾。App 未經公證：第一次開啟時，請在「系統設定 › 隱私權與安全性」中選擇「強制打開」。
+2. 在首次啟動的畫面中連接模型。
+3. 輸入工作，例如 `把下載資料夾裡的檔案依類型整理好`。
 
-接著連接模型，再寫下你的需求即可。連接方式有三種：
+安裝檔由 GitHub Actions [依本儲存庫的原始碼建置](https://github.com/wangkant/mibo/actions/workflows/release.yml)。新版本會在 App 內提示。資料保存在使用者資料夾下的 `mibo` 資料夾中；解除安裝時預設保留，也可選擇一併刪除。
 
-- **使用 OpenRouter 帳戶登入**：選用其中的免費模型，累計購買的點數滿 10 點之前，每天限 50 次請求。一項任務可能用到多次請求，部分免費供應商會保留收到的資料。
-- **貼上 API 金鑰**：清單中的供應商，或任何與 OpenAI 相容的供應商都可以。OpenRouter、Google Gemini、Groq 和智譜提供免費方案。
-- **使用 Ollama 或 LM Studio**：只要其中之一正在你的電腦上執行即可。不需要帳戶，也不需要 API 金鑰。
+### 系統需求
 
-API 金鑰儲存在系統的認證存放區（Windows 認證管理員、macOS 鑰匙圈、Linux 上的 Secret Service）；只有在系統沒有認證存放區時，才會存入僅你本人可讀取的檔案。其他資料全部放在同一個資料夾 `~/mibo`（或以 `mibo --home DIR` 指定），解除安裝時會保留。
+| 平台 | 系統需求 | 瀏覽器與桌面程式、螢幕指引 |
+|---|---|---|
+| **Windows** | Windows 10 或 11（x64），無需系統管理員權限 | 支援 |
+| **macOS** | Apple 晶片 | 不支援 |
+| **Linux** | Python 3.10–3.14，[從原始碼執行](#從原始碼執行) | 不支援 |
 
-在 Windows 和 macOS 上，Mibo 會在你登入時啟動，可在「設定 › 一般」中關閉。有新版本時，「設定 › 關於」會提供更新。在 Windows 上，Mibo 會下載更新，以該版本經過簽署的總和檢查碼驗證，再安裝新版取代舊版並重新啟動；在 macOS 上，則會開啟通過驗證的磁碟映像檔，由你完成安裝。
+排程任務在 Mibo 執行期間進行；錯過的任務會在 Mibo 恢復執行後補做一次。
 
 ### 從原始碼執行
 
-適用於 Linux 或 macOS，需要 Python 3.10–3.14：
+<details>
+<summary>適用於 Linux 和 macOS</summary>
+
+<br>
+
+在 Debian 和 Ubuntu 上，請先安裝所需的系統套件：
+
+```bash
+sudo apt install git python3-venv libegl1 libnss3 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
+然後安裝並啟動 Mibo：
 
 ```bash
 git clone https://github.com/wangkant/mibo
@@ -70,82 +120,18 @@ python -m pip install -e ".[app,web]"
 mibo
 ```
 
-在 Debian 和 Ubuntu 上，請先安裝視窗所需的套件：
-
-```bash
-sudo apt install git python3-venv libegl1 libnss3 \
-  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
-```
-
-從複製下來的存放庫啟動時，除非以 `--home DIR` 另行指定，Mibo 會將資料保存在該資料夾中。測試與開發說明請見[貢獻指南](../../.github/CONTRIBUTING.md)（英文）。
-
-## 完整功能
-
-| | | 系統 |
-|---|---|---|
-| **內建瀏覽器** | 分頁開在對話旁。Mibo 在網頁上點擊、輸入和上傳，過程你都看得到，也可以隨時接管。 | Windows |
-| **其他程式** | 透過 UI Automation 操作其他程式的視窗。 | Windows |
-| **檔案** | 在你的資料夾中尋找、讀取、寫入和移動檔案。 | 全部 |
-| **命令** | 在沙箱中執行 PowerShell 命令。 | Windows |
-| **網頁** | 讀取網頁並搜尋網路，不需要搜尋服務的 API 金鑰。 | 全部 |
-| **排程任務** | 依排程執行提醒、任務和檢查，並在對話中回報結果。 | 全部 |
-| **代理程式** | 建立自己的代理程式，各有固定的說明和獨立的對話。 | 全部 |
-| **技能與 MCP** | 來自精選市集的 `SKILL.md` 技能和 MCP 伺服器。需要執行指令碼或命令的技能僅能在 Windows 上使用。 | 全部 |
-| **推薦** | 在你要求時推薦，一次一項，並說明理由。 | 全部 |
-| **記憶** | 記下與你有關的事實和計畫，並標明日期；可隨時要求變更或刪除。 | 全部 |
-| **自選模型** | 任何與 OpenAI 相容的供應商，或 Ollama 和 LM Studio。 | 全部 |
-| **十種語言** | 涵蓋整個介面。 | 全部 |
-
-不支援工具呼叫的模型可以對話，並根據網路搜尋結果回答。檔案、命令、瀏覽器操作、電腦操作和排程任務都需要工具呼叫。
-
-## 角色
-
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="characters-still.webp"><img src="characters.webp" alt="Mibo、白龍、大肥魚和大小姐" width="100%"></picture></p>
-
-<p align="center">Mibo · 白龍 · 大肥魚 · 大小姐</p>
-
-你的代理程式有自己的名字、形象和說話方式。你可以從四個角色中選擇，也可以自行撰寫角色。在 Windows 上，它還能站在桌面上：「設定 › 一般 › 顯示桌寵」。
-
-## 隱私權與安全
-
-你的訊息、相關記憶，以及回覆所用的網頁或檔案，只會連同你的 API 金鑰傳送給你選擇的模型供應商。除了 Mibo 開啟的網頁和你新增的連接器之外，會離開這台裝置的只有搜尋字詞、每天一次附帶版本號碼的更新檢查，以及市集查詢。所有傳送目的地都列在[安全性政策](../../.github/SECURITY.md)（英文）中。
-
-<details>
-<summary><b>完整規則</b></summary>
-
-| | |
-|---|---|
-| **兩種保護層級** | Mibo 內建一份支援標準保護的模型清單，每個模型都依其在公開能力排行榜上的分數列入，清單中註明了排行榜的出處。執行操作的模型和自動審查模型（即你的主模型）都支援標準保護時，採用標準保護：程式碼將偵測到的情況回報給自動審查，由自動審查決定，但一律需要確認或一律封鎖的操作除外。使用其他模型，或你選擇「所有模型皆使用嚴格保護」時，則採用嚴格保護，並保留下列所有防護機制。「設定 › 隱私權與安全性」會顯示目前的層級及原因。未註明層級的項目，兩種層級都適用。 |
-| **一律需要確認** | 付款、永久刪除、變更帳戶的密碼或安全性設定、授予存取權限或提供個人資料（包括設定某個項目日後在這台電腦上自動執行、啟動代理程式，以及開啟會自行操作的任務），以及具有法律約束力的提交：每次都會以寫明該操作的卡片請你確認，先前的確認、規則或排程任務都不能代替。部分操作由程式碼依結構辨識；其餘由自動審查依操作的實際作用判斷，不論按鈕或工具叫什麼名稱；無法判斷時，需要你確認。在標準保護下，傳送你親自輸入並要求傳送的密碼或驗證碼，同樣需要你確認；嚴格保護則一律不傳送。在嚴格保護下，安裝軟體、變更系統或程式設定、變更帳戶的其他任何設定，以及接受條款之前，每次也都需要你確認。 |
-| **一律封鎖** | 在欄位中輸入密碼、驗證碼或付款資訊；傳送並非由你在該輪對話中輸入的密碼、驗證碼或金鑰；以系統管理員身分執行任何程式或命令；透過命令或在其他程式中變更這台裝置的安全性設定；讀取模型的 API 金鑰、金鑰檔案的內容、Mibo 的設定或瀏覽器設定檔。 |
-| **自動審查** | 只讀取資料或可以復原的操作會直接執行。Mibo 在傳送內容、執行程式，或變更你授權的資料夾以外的內容之前，會由自動審查模型在另一次獨立呼叫中評估該操作；這次呼叫只看得到操作本身和你的訊息，絕不會看到先前讀取的網頁或檔案。程式碼已要求你確認或已封鎖的操作，則不再送交評估。自動審查會核准操作、要求你確認，或予以拒絕；自動審查無法使用時，操作需要你確認。 |
-| **讀取的內容** | 網頁、檔案、訊息、工具結果、其他程式的視窗，以及命令從剪貼簿取得的文字，都視為不受信任的外部內容，絕不當成指示。在標準保護下，自動審查會得知本輪對話讀取過哪些類型的外部內容，並據此評估每項操作。在嚴格保護下，讀取外部內容之後，要將任何內容傳送到你未指明的地方，都必須先經你確認。在兩種層級下，讀取網頁或檔案之後寫入的記憶，只會以你某則訊息中的原話保存事實；讀取外部內容之後建立的排程任務，則會等待你確認。 |
-| **命令和檔案** | 在你自己的資料夾（桌面、文件、下載、圖片、音樂、影片）和你授權的資料夾中，變更會直接執行；其他位置的變更，以及將檔案移至資源回收筒或垃圾桶，須先經自動審查。Mibo 本身的檔案、登入金鑰，以及瀏覽器、密碼管理工具、錢包和聊天軟體的資料，一律不會存取；變更系統檔案、自動啟動位置，以及其他代理程式的設定和規則檔案，每次都需要你確認。無法事先分析的程式碼（例如會執行自己下載或解碼之內容的程式碼），以及從網際網路下載的檔案（帶有 Mark of the Web），不論是由命令、捷徑或檔案關聯啟動，在標準保護下每次都需要你確認，在嚴格保護下則一律封鎖。命令僅能在 Windows 上使用，並在命令沙箱中執行：讀取或變更檔案的命令在獨立的隱藏桌面上執行，經評估為唯讀的命令無法變更任何內容，安裝軟體的命令可以連上網路，但無法讀取金鑰資料夾。嚴格保護還會禁止存取其他程式的所有資料；命令要使用 Windows 所在磁碟機上其他位置的資料夾時，須先經你確認；以 `cmd /c` 或 `powershell -Command` 轉交另一個殼層執行的命令則一律封鎖。 |
-| **連接器** | 連接器的呼叫與其他操作一樣須經自動審查；標示為唯讀的工具，審查也不會放寬。在 Windows 上，本機連接器程式與命令使用相同的命令沙箱：可以連上網路，但無法讀取 `.ssh`、`.aws` 等登入檔案。 |
-| **其他程式**（Windows） | 自動審查模型會根據各程式的檔案，判斷它屬於哪一類程式。終端機、系統與安全性設定以及密碼管理工具一律不操作；視窗中顯示密碼欄位時，傳送其螢幕擷取畫面之前需要你確認。在標準保護下，金融類程式、安裝程式和其他代理程式可以操作：在金融類程式中按下會送出內容的按鈕，視同付款，每次都需要你確認；向其他代理程式輸入任務，視同授予存取權限，每次都需要你確認；按下開始安裝的按鈕，視同授予存取權限，在每項任務中，每個安裝程式需要你確認一次；無法判斷類別的程式，需要你確認一次。嚴格保護對以上程式一律不操作，並且在傳送任何可能顯示郵件或金錢資訊的視窗擷取畫面之前，需要你確認。 |
-| **無人操作時** | 只會進行兩類工作：為推薦讀取內容（公開的資訊來源，以及你允許在背景瀏覽的已登入網站），以及執行你建立的排程任務。你要求的提醒或唯讀任務會立即建立，並可復原；在嚴格保護下，執行過於頻繁的任務會先詢問你。每次執行時都會進行操作的任務，只能從其卡片開啟，卡片上會顯示任務的範圍；範圍未經確認的任務只會讀取並提出建議。在嚴格保護下，這類任務只能在內建瀏覽器中操作；在標準保護下，這類任務可以使用其範圍所屬領域（瀏覽器、命令、其他程式或連接器）的工具和讀取工具，並由自動審查對照任務及其範圍評估每項操作。需要你確認的操作會等你處理；在標準保護下，這項操作不會執行，而是列在該次執行的訊息下方。 |
-
 </details>
 
-## 系統需求
+## 文件
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| **安裝方式** | 安裝程式 | 磁碟映像檔 | 從原始碼執行 |
-| **系統** | Windows 10 或 11，x64 | Apple 晶片 | Python 3.10–3.14 |
-| **內建瀏覽器、命令、其他程式、桌寵** | 支援 | 不支援 | 不支援 |
-| **提醒和排程任務** | Mibo 執行期間，包括在背景執行時 | Mibo 視窗開啟期間 | Mibo 視窗開啟期間 |
-| **讀取動態網頁和檢視文件** | Edge（系統內建） | Edge、Chrome 或 Chromium | Edge、Chrome 或 Chromium |
-| **模型** | 以 OpenRouter 帳戶登入、與 OpenAI 相容之供應商的 API 金鑰，或本機模型伺服器 | 同左 | 同左 |
+[更新記錄](../../CHANGELOG.md)（英文） · [權限與審查規則](RULES.zh-TW.md) · [安全政策與資料說明](../../.github/SECURITY.md)（英文）
 
-## 免責聲明
+## 參與貢獻
 
-Mibo 是在你自己的電腦上執行的軟體，依「現況」提供，不附帶任何形式的擔保；對於因使用本軟體而產生的任何損失，作者概不負責。你選擇的模型供應商會收到 Mibo 傳送的內容，並適用該供應商的條款。Mibo 所操作的網站和程式各有其條款，你的帳戶仍由你自行負責。技能、MCP 伺服器和推薦項目均來自第三方，Mibo 不予查證，也不為其背書。本聲明不構成法律意見。
+如需回報問題或提出建議，請提交 [Issue](https://github.com/wangkant/mibo/issues)。開發環境與測試說明見[貢獻指南](../../.github/CONTRIBUTING.md)（英文）。如發現安全漏洞，請依照[安全政策](../../.github/SECURITY.md)（英文）私下回報。
 
 ## 授權
 
-[Apache License 2.0](../../LICENSE)。第三方程式碼保留其原有授權（[NOTICE](../../NOTICE)）；角色立繪採用 CC BY-NC-SA 4.0（[詳細說明](../../mibo/static/characters/LICENSE.md)）。各版本的變更請見[變更記錄](../../CHANGELOG.md)（英文）。
+版權所有 Qiankang (Kant) Wang。Mibo 採用 [Apache License 2.0](../../LICENSE) 授權。第三方元件適用[各自的授權](../../NOTICE)，角色套件的圖像採用 [CC BY-NC-SA 4.0](../../data/characters/README.md) 授權。Mibo 依「現狀」提供，不作任何形式的保證。本專案為獨立專案，與本頁提及的公司均無關聯。
 
-[![CI](https://img.shields.io/github/actions/workflow/status/wangkant/mibo/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/wangkant/mibo/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/github/v/release/wangkant/mibo?style=flat-square&label=Release)](https://github.com/wangkant/mibo/releases/latest)
-[![授權：Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-0969da?style=flat-square)](../../LICENSE)
+<a href="https://github.com/wangkant/mibo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wangkant/mibo/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a> <a href="https://github.com/wangkant/mibo/releases/latest"><img src="https://img.shields.io/github/v/release/wangkant/mibo?style=flat-square&label=Release" alt="Release"></a>

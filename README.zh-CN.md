@@ -1,65 +1,115 @@
-# Mibo
+<p align="center"><sub><a href="README.md">English</a> · <b>简体中文</b> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt-BR.md">Português</a> · <a href="docs/readme/README.ru.md">Русский</a></sub></p>
 
-**在你自己的电脑上工作的个人 AI 智能体。说明需求，它便为你处理文件、查阅网页；在 Windows 上，还能操作网页和其他程序。付款和永久删除始终需要你确认。**
+<p align="center"><img src="mibo/static/app.png" alt="" width="80" height="80"></p>
 
-<p align="center"><picture><source media="(max-width: 640px)" srcset="docs/readme/hero-zh-phone.webp"><img src="docs/readme/hero-zh.webp" alt="Mibo 窗口：左侧是对话，右侧的内置浏览器打开着商店的订单页。显示器的订单已经填好，对话中的卡片写明“此操作将付款，无法撤销”，并提供“付款 ¥1,899.00”和“取消”两个按钮。" width="100%"></picture><br><sub>Windows 版 Mibo 在付款前等待确认。图中商店为示例。</sub></p>
+<h1 align="center">Mibo</h1>
 
-<p align="center"><b><a href="https://github.com/wangkant/mibo/releases/latest">下载 Windows 版</a></b> · <b><a href="https://github.com/wangkant/mibo/releases/latest">下载 macOS 版</a></b> · <a href="#从源码运行">在 Linux 上从源码运行</a></p>
+<p align="center"><b>运行在个人电脑上的开源 AI 智能体</b></p>
 
-<p align="center">免费开源，无需注册 Mibo 账号。AI 模型由你选择：免费模型、使用自有 API 密钥的模型，或在本机运行的模型。</p>
+<p align="center">制作文档，整理文件，检索网页，按时执行任务。<br>在 Windows 上，还可在你的浏览器和其他程序中操作，并在屏幕上指出操作位置。</p>
 
-<p align="center"><sub><a href="README.md">English</a> · <b>简体中文</b> · <a href="docs/readme/README.zh-TW.md">繁體中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/readme/README.ru.md">Русский</a></sub></p>
+<p align="center"><a href="https://github.com/wangkant/mibo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/windows-dark.svg"><img src="docs/readme/windows.svg" alt="下载 Windows 版" height="46"></picture></a>&nbsp;&nbsp;<a href="https://github.com/wangkant/mibo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/mac-dark.svg"><img src="docs/readme/mac.svg" alt="下载 macOS 版" height="46"></picture></a></p>
 
-## 可以交给它的任务
+<p align="center"><sub>Windows 10 / 11 · macOS（Apple 芯片） · <a href="#从源码运行">Linux（从源码运行）</a> · 免费 · Apache 2.0 许可证</sub></p>
 
-- **“在 shop.example 订购最便宜的 27 英寸 4K 显示器，要带 USB-C 接口”**<br>
-  Mibo 在对话旁的内置浏览器中，用你在该网站登录的账号逐页操作。付款须经你确认；网站要求人机验证时，页面交由你处理。（Windows）
-- **“把下载文件夹按类型整理好”**<br>
-  Mibo 将文件移入相应的文件夹，在回复中列出每一项改动，并可一键撤销。（Windows、macOS、Linux）
-- **“每天早上 8 点为我汇总最新要闻”**<br>
-  Mibo 创建定时任务，并显示下次运行时间。汇总届时发到对话中，附有来源链接。（Windows、macOS、Linux，[Mibo 运行期间](#系统要求)）
-- **“查找今天的主要科技新闻，并附上来源链接”**<br>
-  Mibo 搜索网页，作答时附上链接，无需注册搜索服务。（Windows、macOS、Linux）
+<p align="center"><picture><source media="(max-width: 640px)" srcset="docs/readme/hero-zh-phone.webp"><img src="docs/readme/hero-zh.webp" alt="Mibo 主窗口。左侧为对话：用户输入“根据文档中的第四季度销售数据，制作一份演示文稿”，回复中附有制作完成的文件；右侧为“销售回顾.pptx”的幻灯片，包括封面、业绩数字和月度图表。" width="100%"></picture><br><sub>Windows 版界面，图中内容为示例</sub></p>
 
-前三项需要支持工具调用的模型。连接模型后，Mibo 会自动检测，结果见“设置 › 模型”。
+## 主要功能
 
-<p align="center"><img src="docs/readme/files-zh.webp" alt="输入“把下载文件夹按类型整理好”之后：11 个文件移入文档、图片和音频文件夹，逐项列出，并提供“撤销这次的改动”按钮" width="410" align="top"> <img src="docs/readme/schedule-zh.webp" alt="输入“每天早上 8 点为我汇总最新要闻”之后：已创建的任务、下次运行时间和“撤销”，以及次日早上附有来源链接的首次汇总" width="410" align="top"></p>
+**制作文档**<br>
+制作演示文稿、Word 文档、工作簿和图表，版式按内容设计，均可在 Office 中编辑。可在现有演示文稿和模板的基础上续写。无需安装 Office 或 Python。
 
-## 决定权始终在你
+**整理文件**<br>
+查找、整理和编辑电脑中的文件。每次回复均列出所做的改动，并支持撤销。
 
-- **无法挽回的操作先经确认**<br>
-  付款、永久删除、更改账号的密码或安全设置、授予访问权限或提供个人信息，以及具有法律约束力的提交，每次都需要你确认，先前的确认不能沿用。
-- **机密信息由你输入**<br>
-  Mibo 从不填写密码、验证码和支付信息，需要填写时将页面交给你。
-- **操作执行前先经审查**<br>
-  仅读取或可以撤销的操作直接执行；其余操作先由你的主模型在一次独立调用中评估，该调用看不到读过的网页或文件。审查不可用时，操作需要你确认。
-- **不经过 Mibo 服务器**<br>
-  对话、文件和登录状态保存在你的电脑上。你选择的模型服务商会收到生成回复所需的内容；使用本机模型时，这些内容也不会离开电脑。
-- **文件改动可以撤销**<br>
-  一次回复对文件的改动，最长 30 天内可以一键撤销。此后又被修改的文件保持原样；部分文件无法恢复，例如超过 20 MB 且经过编辑的文件，Mibo 会说明未恢复的数量。
+**浏览器与桌面程序（Windows）**<br>
+在你自己的浏览器中填写表单、比较网页、完成其他任务，直接使用已有的登录状态；也可操作已安装的程序。屏幕顶部的操作条显示当前步骤，可随时停止。已在 Edge、Chrome 和 Firefox 中测试。
 
-[查看全部规则](#隐私与安全)
+**屏幕指引（Windows）**<br>
+在当前窗口上用线条、箭头和简短说明指出点击和填写的位置。每一步由你操作，也可随时交给 Mibo 完成。
+
+<p align="center"><img src="docs/readme/works-zh.webp" alt="Mibo 在浏览器中填写图书馆的会议室预约表。屏幕顶部的操作条显示“填写预约表”，并提供停止按钮。" width="410"> <img src="docs/readme/shows-zh.webp" alt="Mibo 指出续借图书的位置：圈出“全部续借”按钮，并注明“三本一次续借”。屏幕顶部的操作条提供“代我完成”。" width="410"></p>
+
+**网页检索**<br>
+搜索网页，阅读网页和文档，回答附有来源链接。无需注册搜索服务。
+
+**定时任务**<br>
+按设定的时间执行任务，监测网页、价格和文件夹的变化，并将结果发送到对话或手机。
+
+<p align="center"><img src="docs/readme/files-zh.webp" alt="按类型整理下载文件夹：11 个文件的移动逐项列出，并提供“撤销”选项" width="410"> <img src="docs/readme/schedule-zh.webp" alt="每日要闻汇总：已创建的定时任务，以及次日早上附有来源链接的首次结果" width="410"></p>
+
+**快捷唤起**<br>
+在任意程序中按 Ctrl+Alt+Space（Windows）或 ⌃⇧Space（Mac）即可打开。
+
+**记忆**<br>
+保存对话中的重要信息和计划，供后续任务使用。可随时修改或删除。
+
+**技能与连接器**<br>
+通过 `SKILL.md` 技能扩展功能，通过 MCP 连接器接入邮件、日历、笔记等服务。
+
+**智能体与角色**<br>
+支持创建多个智能体，分别设置指令并保留独立的对话。可添加其他角色的拓展包，也可用[角色设计工具包](docs/character-kit/README.md)（英文）自行制作。
+
+## 安全与隐私
+
+- **本地存储**：对话、记忆和登录信息保存在你的电脑上，无需注册 Mibo 账号。
+- **数据传输**：生成回复所需的内容将发送至你选择的模型服务商；使用本地模型时，这些内容不会离开你的电脑。[数据与网络说明](.github/SECURITY.md)（英文）
+- **操作审查**：仅读取数据或可以撤销的操作直接执行，其他操作须先通过独立审查。审查过程接收你的要求和具体操作，不接收所读网页和文件的全文。
+- **操作确认**：付款、永久删除、更改账号安全设置、授予访问权限、提供个人信息，以及提交具有法律约束力的内容，每次均需你确认。
+- **敏感信息**：Mibo 不会填写密码、验证码和支付信息，相关步骤由你完成。
+- **撤销改动**：文件改动最长可在 30 天内撤销，无法恢复的文件会逐一列出。
+
+操作审查由你选择的模型完成，结果可能存在错误。在你的浏览器中，Mibo 可使用所有已登录的账号，但无法看到网页在后台发送的内容。请核对重要任务的执行结果。[权限与审查规则](docs/readme/RULES.zh-CN.md)
+
+## 模型与费用
+
+Mibo 免费提供。模型由你选择，使用费用以相应服务商的规定为准。
+
+| 连接方式 | 费用与要求 |
+|---|---|
+| **API 密钥** | 由服务商计费，可在 Mibo 中设置每月上限。应用按名称列出 16 家服务商，也可填写其他兼容 OpenAI 的地址。其中 Gemini、Groq、OpenRouter 和智谱 GLM 提供免费额度。 |
+| **账号登录**（OpenAI、OpenRouter） | OpenAI：需订阅 ChatGPT Go、Plus、Pro 或 Business 套餐，用量计入套餐额度；OpenAI 未在中国大陆提供服务。OpenRouter：提供免费模型，每天限 50 次请求；一项任务可能使用多次请求，部分服务商会保留收到的数据。 |
+| **本地模型**（LM Studio、Ollama） | 免费。上下文长度须设为 32,000 或以上。 |
+
+除对话和网页搜索外，其他功能均需使用支持工具调用的模型。
 
 ## 安装
 
-- **Windows 10 或 11（x64）**：[最新版本](https://github.com/wangkant/mibo/releases/latest)中的 `mibo-<版本>-setup.exe`<br>
-  仅为当前账户安装，无需管理员权限。安装程序未经代码签名：如 SmartScreen 阻止运行，请选择“更多信息”，再选择“仍要运行”。
-- **macOS（Apple 芯片）**：[最新版本](https://github.com/wangkant/mibo/releases/latest)中的 `mibo-<版本>-macos-arm64.dmg`<br>
-  将 `mibo.app` 拖入“应用程序”。应用未经公证：首次打开时，请在“系统设置 › 隐私与安全性”中选择“仍要打开”。
+1. 下载并打开[最新版本](https://github.com/wangkant/mibo/releases/latest)。
+   - **Windows**<br>
+     安装程序未经代码签名：如 SmartScreen 阻止运行，请选择“更多信息”，再选择“仍要运行”。
+   - **macOS**<br>
+     将 `mibo.app` 拖入“应用程序”。应用未经公证：首次打开时，请在“系统设置 › 隐私与安全性”中选择“仍要打开”。
+2. 在首次启动的界面中连接模型。
+3. 输入任务，例如 `把下载文件夹按类型整理好`。
 
-随后连接模型，即可输入任务。连接方式有三种：
+安装文件由 GitHub Actions [根据本仓库的源代码构建](https://github.com/wangkant/mibo/actions/workflows/release.yml)。新版本会在应用内提示。数据保存在用户文件夹下的 `mibo` 文件夹中；卸载时默认保留，也可选择一并删除。
 
-- **粘贴 API 密钥**：可使用列表中的服务商，或任何兼容 OpenAI 接口的服务商。智谱、OpenRouter、Google Gemini 和 Groq 提供免费额度或免费模型。
-- **使用 OpenRouter 账号登录**：使用其免费模型，累计购买满 10 积分前，每天限 50 次请求，一项任务可能使用多次请求。部分免费服务商会保留收到的数据。
-- **使用 Ollama 或 LM Studio**：已在本机运行时即可使用，无需账号和 API 密钥。
+### 系统要求
 
-API 密钥保存在系统凭据库中（Windows 凭据管理器、macOS 钥匙串、Linux 上的 Secret Service）。仅当系统没有凭据库时，才保存到只有你本人可读取的文件中。其余数据集中保存在一个文件夹中：`~/mibo`（或通过 `mibo --home DIR` 指定），卸载时保留。
+| 平台 | 系统要求 | 浏览器与桌面程序、屏幕指引 |
+|---|---|---|
+| **Windows** | Windows 10 或 11（x64），无需管理员权限 | 支持 |
+| **macOS** | Apple 芯片 | 不支持 |
+| **Linux** | Python 3.10–3.14，[从源码运行](#从源码运行) | 不支持 |
 
-在 Windows 和 macOS 上，Mibo 默认在登录时启动，可在“设置 › 常规”中关闭。“设置 › 关于”会提示新版本。在 Windows 上，Mibo 会下载新版本，按发布页面经过签名的校验值进行验证，然后覆盖安装并重新启动；在 macOS 上，验证后打开磁盘映像，由你完成安装。
+定时任务在 Mibo 运行期间执行；错过的任务将在 Mibo 恢复运行后补充执行。
 
 ### 从源码运行
 
-适用于 Linux 和 macOS，需要 Python 3.10–3.14：
+<details>
+<summary>适用于 Linux 和 macOS</summary>
+
+<br>
+
+在 Debian 和 Ubuntu 上，请先安装所需的系统软件包：
+
+```bash
+sudo apt install git python3-venv libegl1 libnss3 \
+  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
+然后安装并启动 Mibo：
 
 ```bash
 git clone https://github.com/wangkant/mibo
@@ -70,82 +120,18 @@ python -m pip install -e ".[app,web]"
 mibo
 ```
 
-在 Debian 和 Ubuntu 上，请先安装窗口所需的软件包：
-
-```bash
-sudo apt install git python3-venv libegl1 libnss3 \
-  libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
-```
-
-从克隆的仓库启动时，Mibo 的数据保存在该文件夹中，除非通过 `--home DIR` 另行指定。测试与开发说明见[贡献指南](.github/CONTRIBUTING.md)（英文）。
-
-## 全部功能
-
-| | | 系统 |
-|---|---|---|
-| **内置浏览器** | 标签页在对话旁打开。Mibo 在网页上点击、输入和上传，过程全程可见，你可以随时接管。 | Windows |
-| **其他程序** | 通过 UI Automation 操作其他程序的窗口。 | Windows |
-| **文件** | 在你的文件夹中查找、读取、写入和移动文件。 | 全部 |
-| **命令** | 在沙盒中运行 PowerShell 命令。 | Windows |
-| **网页** | 读取网页并搜索，无需搜索服务的 API 密钥。 | 全部 |
-| **定时任务** | 按计划执行提醒、任务和检查，结果发到对话中。 | 全部 |
-| **智能体** | 自定义智能体，带有固定说明和各自独立的对话。 | 全部 |
-| **技能与 MCP** | `SKILL.md` 技能和 MCP 服务器，均来自精选市场。需要运行脚本或命令的技能仅适用于 Windows。 | 全部 |
-| **推荐** | 应你的要求推荐，每次一项，并注明理由。 | 全部 |
-| **记忆** | 关于你的事实和计划，均标有日期，可随时要求修改或删除。 | 全部 |
-| **模型** | 任何兼容 OpenAI 接口的服务商，或 Ollama 和 LM Studio。 | 全部 |
-| **十种语言** | 覆盖整个界面。 | 全部 |
-
-不支持工具调用的模型可以对话，并根据联网搜索结果作答；处理文件、运行命令、操作浏览器和电脑以及定时任务，都需要支持工具调用的模型。
-
-## 角色
-
-<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/characters-still.webp"><img src="docs/readme/characters.webp" alt="Mibo、白龙、大肥鱼、大小姐" width="100%"></picture></p>
-
-<p align="center">Mibo · 白龙 · 大肥鱼 · 大小姐</p>
-
-你的智能体有名字、形象和说话方式，可从四个角色中选择，也可自行编写。在 Windows 上，它还能以桌宠的形式出现在桌面上，开关位于“设置 › 常规”。
-
-## 隐私与安全
-
-你的消息、相关记忆，以及回复所用的网页或文件内容，仅连同你的 API 密钥发送至你选择的模型服务商。除打开的网页和你添加的连接器外，离开本机的只有搜索词、每天一次携带版本号的更新检查，以及市场目录查询。全部去向见[安全策略](.github/SECURITY.md)（英文）。
-
-<details>
-<summary><b>全部规则</b></summary>
-
-| | |
-|---|---|
-| **两种防护级别** | Mibo 内置一份支持标准保护的模型列表，每个模型都依据列表所引用的公开能力排行榜得分列入。执行操作的模型和自动审查模型（即你的主模型）均支持标准保护时，采用标准保护：代码将检测到的情况提交自动审查，由自动审查作出决定，始终需要批准和始终阻止的操作除外。使用其他模型，或你选择所有模型均使用严格保护时，采用严格保护，保留下列全部护栏。“设置 › 隐私和安全性”显示当前的防护级别及原因。未注明级别的条目，两种级别均适用。 |
-| **始终需要批准** | 付款、永久删除、更改账号的密码或安全设置、授予访问权限或提供个人信息（包括设置本机日后自动运行的内容、启动智能体、开启每次运行都执行操作的定时任务），以及具有法律约束力的提交：每次均以写明具体操作的卡片请求批准，先前的批准、规则和定时任务均不涵盖。能按结构识别的由代码识别；其余由自动审查依据操作的实际作用而非按钮或工具的名称作出判断，无法判断时需要你确认。在标准保护下，发送你亲自输入并要求发送的密码或验证码，同样需经批准；严格保护下一律不发送。严格保护还会在安装软件、更改系统或程序设置及其他账号设置、接受条款之前每次请求批准。 |
-| **始终阻止** | 在输入框中输入密码、验证码或支付信息；发送并非你在本轮亲自输入的密码、验证码或密钥；以管理员身份运行任何程序；通过命令或在其他程序中更改本机的安全设置；读取模型的 API 密钥、密钥文件的内容、应用设置或浏览器配置文件。 |
-| **自动审查** | 仅读取或可以撤销的操作直接执行。Mibo 在发送内容、运行程序或更改你授权的文件夹以外的内容之前，由自动审查模型另行调用一次评估该操作；这次调用只看到操作本身和你的消息，从不看到读过的网页或文件。代码已要求你确认或已阻止的操作除外。自动审查可以批准操作、要求你确认或予以拒绝；自动审查不可用时，该操作需要你确认。 |
-| **读到的内容** | 网页、文件、消息、工具结果、其他程序的窗口以及命令从剪贴板读取的文本，均视为不受信任的外部内容，从不视为指令。在标准保护下，本轮读取过哪些类型的外部内容会提交自动审查，由自动审查据此评估每项操作。在严格保护下，读取外部内容之后，向你未指明的地方发送任何内容均须先经批准。两种级别下，读过网页或文件之后写入的记忆，只按你本人某条消息中的表述保存事实；读取外部内容之后创建的定时任务，须等待你批准。 |
-| **命令和文件** | 在你的个人文件夹（桌面、文档、下载、图片、音乐、视频）和你授权的文件夹中，更改直接执行；其他位置的更改，以及将文件移入回收站或废纸篓，须先经自动审查。应用自身的文件、登录密钥，以及浏览器、密码管理器、钱包和聊天软件的数据一律不予访问；更改系统文件、自启动位置以及其他智能体的设置和规则文件，每次均需经批准。无法预先分析的代码（例如运行自身所下载或解码内容的代码），以及从互联网下载（带有 Web 标记）的文件，无论由命令、快捷方式还是文件关联启动，在标准保护下每次均需经批准，在严格保护下一律阻止。命令仅在 Windows 上运行，并在命令沙盒中执行：读取或更改文件的命令在独立的隐藏桌面上运行，判定为只读的命令无法更改任何内容，安装软件的命令可以联网，但无法读取密钥文件夹。严格保护还对其他程序的全部数据不予访问，在命令使用 Windows 所在驱动器上其他位置的文件夹之前请求批准，并阻止通过 `cmd /c` 或 `powershell -Command` 交由另一个 shell 执行的命令。 |
-| **连接器** | 调用与其他操作一样须经自动审查，带有只读标注的工具也不例外。在 Windows 上，本地连接器程序与命令运行在同一命令沙盒中：可以联网，但无法读取 `.ssh`、`.aws` 等登录凭据文件。 |
-| **其他程序**（Windows） | 每个程序属于哪一类，由自动审查模型根据其文件判断。终端、系统与安全设置以及密码管理器一律不操作；显示密码输入框的窗口，在发送其截图前需经批准。在标准保护下，金融类程序、安装程序和其他智能体可以操作：在金融类程序中会发出内容的点按，每次均按付款请求批准；向其他智能体输入任务，每次均按授予访问权限请求批准；在安装程序中开始安装的点按，按授予访问权限请求批准，每项任务中每个安装程序一次；无法判断类别的程序请求批准一次。严格保护对上述程序一律不操作，并在发送任何可能显示邮件或资金的窗口截图前请求批准。 |
-| **无人值守** | 仅限为推荐内容进行的读取（公开信息源，以及你允许后台浏览的已登录网站）和你创建的定时任务。你要求的提醒和只读任务直接创建，可以撤销；在严格保护下，运行过于频繁的任务会先请求确认。每次运行都执行操作的任务只能通过其卡片开启，卡片写明其范围；范围未经批准的任务只读取并提出建议。在严格保护下，此类任务只在内置浏览器中操作；在标准保护下，此类任务可以使用其范围所属领域（浏览器、命令、其他程序或连接器）的工具和读取类工具，每项操作均由自动审查对照任务及其范围进行评估。需要你确认的操作会等待你处理；在标准保护下，该操作不予执行，而是列在本次运行的消息下方。 |
-
 </details>
 
-## 系统要求
+## 文档
 
-| | Windows | macOS | Linux |
-|---|---|---|---|
-| **安装方式** | 安装程序 | 磁盘映像 | 从源码运行 |
-| **系统** | Windows 10 或 11，x64 | Apple 芯片 | Python 3.10–3.14 |
-| **内置浏览器、命令、其他程序、桌宠** | 支持 | 不支持 | 不支持 |
-| **提醒和定时任务** | Mibo 运行期间，包括在后台运行时 | Mibo 窗口打开期间 | Mibo 窗口打开期间 |
-| **读取动态网页和查看文档** | 系统自带的 Edge | Edge、Chrome 或 Chromium | Edge、Chrome 或 Chromium |
-| **模型** | OpenRouter 账号登录、兼容 OpenAI 接口的服务商的 API 密钥，或本地模型服务器 | 同左 | 同左 |
+[更新日志](CHANGELOG.md)（英文） · [权限与审查规则](docs/readme/RULES.zh-CN.md) · [安全策略与数据说明](.github/SECURITY.md)（英文）
 
-## 免责声明
+## 参与贡献
 
-Mibo 是在你本人的设备上运行的软件，按“原样”提供，不附带任何形式的担保；作者不对使用本软件造成的任何损失承担责任。你选择的模型服务商依其自身条款接收 Mibo 发送的内容。Mibo 所操作的网站和程序适用其各自的条款，你的账号由你本人负责。技能、MCP 服务器和推荐内容来自第三方，Mibo 不对其进行核实或背书。本节不构成法律意见。
+如需反馈问题或提出建议，请提交 [Issue](https://github.com/wangkant/mibo/issues)。开发环境与测试说明见[贡献指南](.github/CONTRIBUTING.md)（英文）。如发现安全漏洞，请按照[安全策略](.github/SECURITY.md)（英文）私下报告。
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)。第三方代码保留其原许可证（见 [NOTICE](NOTICE)）；角色立绘采用 CC BY-NC-SA 4.0（[说明](mibo/static/characters/LICENSE.md)）。版本变更见[更新日志](CHANGELOG.md)（英文）。
+版权所有 Qiankang (Kant) Wang。Mibo 采用 [Apache License 2.0](LICENSE) 许可证。第三方组件适用[各自的许可证](NOTICE)，角色拓展包的立绘采用 [CC BY-NC-SA 4.0](data/characters/README.md) 许可协议。Mibo 按“现状”提供，不作任何形式的保证。本项目为独立项目，与本页提及的公司均无关联。
 
-[![CI](https://img.shields.io/github/actions/workflow/status/wangkant/mibo/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/wangkant/mibo/actions/workflows/ci.yml)
-[![版本](https://img.shields.io/github/v/release/wangkant/mibo?style=flat-square&label=Release)](https://github.com/wangkant/mibo/releases/latest)
-[![许可证：Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-0969da?style=flat-square)](LICENSE)
+<a href="https://github.com/wangkant/mibo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wangkant/mibo/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a> <a href="https://github.com/wangkant/mibo/releases/latest"><img src="https://img.shields.io/github/v/release/wangkant/mibo?style=flat-square&label=Release" alt="Release"></a>

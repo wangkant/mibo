@@ -1,23 +1,20 @@
-# Secrets / local config
+# A clone is its own home folder (mibo/home.py): its settings, keys, character, servers, skills, files, state and
+# backups, and what a write cut short leaves of them (store/storage.py).
 settings.json
-.settings.json.lock
+settings.json.last
 settings.json.unreadable
-# Keys on a system with no credential store (secretstore.py).
+.settings.json.lock
 credentials.json
-.env
-.env.unmoved
-# The setup wizard's atomic-replace temporary. It holds the same API keys .env does,
-# and the interruption that atomicity exists for is exactly what leaves it
-# behind — where `git add -A` would stage it.
-.env.tmp
-# `doctor --fix` keeps the old file, keys included.
-.env.bak
-.env.local
-.env.*.local
-
-# Persona (user-specific)
+.env*
 persona.txt
 persona.card.json
+mcp.json
+/skills/
+/avatar.*
+/library/
+runtime/
+/backups/
+*.tmp
 
 # Python
 __pycache__/
@@ -38,39 +35,9 @@ venv/
 Thumbs.db
 *.swp
 
-# Runtime / scraped data (PII: QQ numbers, group IDs, chat snippets)
-runtime/
-platforms/
-# Backups made from the app: each zip holds .env and the platform logins.
-backups/
-eval.jsonl
-memory.json
-core_memory.json
-candidates.jsonl
-unknown_stickers.jsonl
-owner_profile.json
-stickers.json
-stickers/auto/
-stickers/manual/
-seen_msg_ids.json
-
 # Logs
 *.log
 *.log.*
-logs/
-
-# Atomic/maintenance backups of runtime JSONL ledgers
-*.jsonl.old
-
-# Benchmark run artifacts
-benchmark_runs/
-teacher_stats.json
-
-# Single-instance guard written at the deployment root
-.mibo.instance.lock
-
-# The Electron shell's own packages, installed by npm ci in mibo/electron
-mibo/electron/node_modules/
 
 # A private key never belongs in the repository.
 *.pem

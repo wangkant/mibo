@@ -4,8 +4,8 @@
 
 ## Checks
 
-- [ ] `python -m pytest -q`
-- [ ] `ruff check . --select F401,F811,F821,F841`
+- [ ] `python -m pytest -q -n auto --dist loadfile`
+- [ ] `ruff check .`
 - [ ] `python tools/copy_check.py` lists none of the new interface text
 - [ ] `tools/package_smoke.py` and `tools/welcome_smoke.py`, if packaging, the CLI, the local page or shipped files changed
 - [ ] Interface text in all ten catalogs (`mibo/locales/`); `settingsfile.Settings` and the documents updated where a setting or a fact changed
