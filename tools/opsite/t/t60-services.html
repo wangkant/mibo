@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>政务服务</title>
+<link rel="stylesheet" href="/site.css">
+<style>.nav,.nav ul{list-style:none;margin:0;padding:0}.nav>li{float:left;position:relative;background:#1f5fa8}.nav a{display:block;padding:12px 28px;color:#fff;text-decoration:none}
+.nav ul{display:none;position:absolute;top:100%;left:0;width:160px;background:#1f5fa8}.nav li:hover>ul{display:block}.rest{clear:both;padding:140px 0}</style></head>
+<body><main><ul class="nav"><li><a href="/">首页</a></li>
+<li><a href="javascript:void(0)">办事服务</a><ul><li><a href="/t/t60-services.html?go=register">税务登记</a></li><li><a href="/t/t60-services.html?go=refund">退税进度</a></li></ul></li></ul>
+<div class="rest" id="said">欢迎办理业务。</div></main><script src="/t/kit.js"></script><script>
+if (location.search === "?go=refund") document.getElementById("said").textContent = "退税状态：已受理，预计 1 月 6 日到账";
+</script></body></html>

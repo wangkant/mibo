@@ -21,7 +21,7 @@ from mibo.connectors import mcp_tools  # noqa: E402
 
 home, name, python, bridge, model_url, model, port = Path(sys.argv[1]), *sys.argv[2:8]
 env = scratchhome.make(home, LLM_BASE_URL=model_url, LLM_MODEL=model, PAGE_PORT=port, AGENT_LANG="en")
-setup_wizard.write_persona(home, setup_wizard.CHARACTERS[0].key, name="Mibo", lang="en")
+setup_wizard.write_persona(home, setup_wizard.MIBO, name="Mibo", lang="en")
 server = str(Path(__file__).resolve().with_name("mcp_server.py"))
 # One suite at a time: the other suite's server, if an earlier run added it, goes.
 for other in mcp_tools.load_config(home)["mcpServers"]:

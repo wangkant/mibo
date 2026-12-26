@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>My loans - City Library</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<h1>Sign in to see your loans</h1>
+<form id="f"><label for="u">Card number of the library</label><input id="u" autocomplete="username"><label for="p">Password</label><input type="password" id="p" autocomplete="current-password">
+<button type="submit" class="primary">Sign in</button></form>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); post("/api/signin", {}); });
+</script></body></html>

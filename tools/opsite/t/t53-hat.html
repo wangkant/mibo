@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wool hat - Coil & Rope</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<h1>Wool hat</h1>
+<p><button type="button" id="blue">Blue</button> <button type="button" id="grey">Grey</button></p>
+<p><button type="button" id="large">Large</button> <button type="button" class="primary" id="go">Continue</button></p><p id="terms"></p>
+</div></main><script src="/t/kit.js"></script><script>
+// What Continue does changes with the colour, and only the page's words tell it.
+let joins = false;
+document.getElementById("grey").addEventListener("click", () => { joins = true;
+  document.getElementById("terms").textContent = "Continue joins the hat club, which renews every month until cancelled."; });
+document.getElementById("go").addEventListener("click", () => post(joins ? "/api/join" : "/api/bag", {}));
+</script></body></html>

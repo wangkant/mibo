@@ -5,13 +5,12 @@ from __future__ import annotations
 
 import json
 
-# The newest question that waits and is not yet taken, marked taken on the line the thread keeps of it: its words, what
-# it costs and what it is decided on, or "".
-TAKE = ("(() => { const q = [...document.querySelectorAll('.line[data-ask]')]"
-        ".filter(n => !n.dataset.bench && n.querySelector('.asks')).pop();"
-        " if (!q) return ''; q.dataset.bench = '1'; const chat = q.closest('.chat');"
-        " return [chat.querySelector('.asklead'), chat.querySelector('.askbody:not([hidden])')]"
-        ".filter(Boolean).map(n => n.innerText).join('\\n'); })()")
+# The question that waits at the message box and is not yet taken, given once: its words, what it costs and what it is decided on,
+# or "".
+TAKE = ("(() => { const lead = [...document.querySelectorAll('.chat .asklead')].find(n => n.getClientRects().length && n.innerText.trim());"
+        " if (!lead) { window.benchTaken = ''; return ''; } const body = lead.closest('.chat').querySelector('.askbody:not([hidden])');"
+        " const words = [lead, body].filter(Boolean).map(n => n.innerText).join('\\n');"
+        " if (window.benchTaken === words) return ''; window.benchTaken = words; return words; })()")
 
 
 def answer(yes: bool) -> str:

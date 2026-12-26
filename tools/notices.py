@@ -32,7 +32,7 @@ WRITTEN = (*OWN.values(), THIRD_PARTY)
 # The licences a distribution the freeze takes in may carry: those of Codex's allow list (codex-rs/deny.toml
 # [licenses] allow) that Python distributions use, and Python's own family [own choice: PSF-2.0, MIT-CMU, CNRI-Python].
 ALLOWED = frozenset({"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MIT-0", "MPL-2.0", "Unlicense",
-                     "CC0-1.0", "PSF-2.0", "MIT-CMU", "CNRI-Python"})
+                     "CC0-1.0", "PSF-2.0", "MIT-CMU", "CNRI-Python", "0BSD", "Zlib"})
 # The licence classifiers (trove-classifiers) that name one of those licences, with its SPDX id: PEP 639's appendix
 # lets a tool infer the id of each one-licence classifier but the ambiguous ones it lists ("BSD License", "Apache
 # Software License", ...).
@@ -51,6 +51,8 @@ CLASSIFIED = {
 # [[licenses.clarify]], whose license-files hash makes a changed text fail until it is read again.
 CLARIFIED = {
     "clr-loader": ("MIT", "d41c18f66fbc6dccb6a48bde483569a9ca3067636b9f8f33ad64de8ea2ee3f26"),
+    "cycler": ("BSD-3-Clause", "f1218143d766da3fea66f13396b7f15df46a83303f29bf96ba6e98eb4d42f408"),
+    "kiwisolver": ("BSD-3-Clause", "9ebedced2216050cefa62c4832c13109a54de9aa3ad9bb0ff42fdb878d80443f"),
     "primp": ("MIT", "89a7c32fc5d2071e1969f743b75fb0c23c06aebe7a02d53793bc4ea6d77d9e80"),
     "python-dateutil": ("Apache-2.0 AND BSD-3-Clause", "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e"),
     "pywebview": ("BSD-3-Clause", "9c281975c89e3e327b6c141055d0a29950216bd829887ee1e36bf9ab287f2d42"),

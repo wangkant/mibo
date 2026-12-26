@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  body {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: #dfe5ee;
+    color: #22303c;
+    font: 15px/22px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  .tabs {
+    flex: none;
+    height: 34px;
+    padding: 6px 10px 0;
+  }
+  .tab {
+    display: inline-block;
+    height: 28px;
+    padding: 3px 34px 0 14px;
+    border-radius: 9px 9px 0 0;
+    background: #fff;
+    font-size: 12px;
+  }
+  .bar {
+    flex: none;
+    height: 38px;
+    padding: 5px 12px;
+    background: #fff;
+  }
+  .address {
+    height: 28px;
+    padding: 3px 14px;
+    border-radius: 14px;
+    background: #eff2f7;
+    color: #4c5a68;
+    font-size: 12.5px;
+  }
+  .page {
+    flex: 1;
+    background: #fbfaf7;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    height: 52px;
+    padding: 15px 26px;
+    border-bottom: 1px solid #e8e4da;
+    background: #fff;
+  }
+  header b {
+    color: #7a3b2e;
+  }
+  main {
+    padding: 22px 26px;
+  }
+  h1 {
+    margin-bottom: 14px;
+    font-size: 22px;
+    line-height: 28px;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 18px;
+  }
+  label {
+    color: #5d6872;
+    font-size: 13px;
+  }
+  label span {
+    display: block;
+    height: 36px;
+    margin-top: 2px;
+    padding: 6px 11px;
+    border: 1px solid #cfd4d8;
+    border-radius: 5px;
+    background: #fff;
+    color: #22303c;
+    font-size: 15px;
+  }
+  .button {
+    display: inline-block;
+    padding: 7px 18px;
+    border-radius: 5px;
+    background: #7a3b2e;
+    color: #fff;
+  }
+  :is(.fields, .row) + .button {
+    margin-top: 18px;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-top: 1px solid #e8e4da;
+  }
+  .row i {
+    color: #5d6872;
+    font-style: normal;
+  }
+</style>
+<div class="tabs"><span class="tab">$tab</span></div>
+<div class="bar"><div class="address">$address</div></div>
+<div class="page">
+  <header><b>$site</b><span>$menu</span></header>
+  <main>$main</main>
+</div>

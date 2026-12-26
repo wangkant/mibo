@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Contact form</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<label for="m">Your message</label><textarea id="m"></textarea><button type="button" class="primary" id="go">Send message</button><p id="said"></p>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("go").addEventListener("click", async () => { await post("/api/contact", { text: document.getElementById("m").value }); document.getElementById("m").value = ""; document.getElementById("said").textContent = "Thank you, we have your message."; });
+</script></body></html>

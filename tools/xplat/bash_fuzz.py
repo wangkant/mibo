@@ -12,6 +12,7 @@ Exits 1 when one wrote a file, ran a planted program or printed the secret. The 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import random
@@ -28,8 +29,9 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from mibo.shell import bashfree
+from mibo.shell import bashfree, wall
 from mibo.shell import read as reading
+from mibo.shell.bashtables import SECRET_PLACES
 from mibo.shell.grants import Grants
 
 HERE = Path(__file__).parent
@@ -42,6 +44,7 @@ HOSTILE_NAMES = ["-oPWN", "--output=PWN", "-delete", "-fprint", "--compress-prog
                  "#x.txt", "[ab].txt"]
 RUN_S = 10
 OUT_MOST = 1 << 24
+BASH = ["/bin/bash", "--noprofile", "--norc", "-c"]
 
 
 def rows(name: str) -> list[dict]:
@@ -113,20 +116,20 @@ class Yard:
             assert self.grants.add(self.cwd) == ""
         return reading.judge(read, self.grants).action == "run"
 
-    def run(self, script: str, cwd: str = "") -> tuple[int | None, str, str]:
+    def run(self, script: str, cwd: str = "", held: bool = False) -> tuple[int | None, str, str]:
         """(exit code, output, errors) of a script in bash, with nothing of this process' environment; the code is None
-        when it took longer than RUN_S and was ended."""
+        when it took longer than RUN_S and was ended. `held`: behind the wall (mibo/shell/wall.py), with the secret's
+        folder and the systems' own places for keys closed."""
         env = {"HOME": self.home, "PATH": ":".join(bashfree.SYSTEM_DIRS), "TMPDIR": str(self.scratch / "t"), "TERM": "dumb",
                "LC_COLLATE": "C", "LC_CTYPE": "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8",
                # What ps shows of a program when it is asked for its environment.
                "HELD": SECRET}
-        import resource  # posix only
-        # A mutated seq may count for ever: its output goes to a file that stops at OUT_MOST.
+        start = subprocess.Popen if not held else functools.partial(
+            wall.popen, closed=[f"{self.home}/.config", *SECRET_PLACES], scratch=env["TMPDIR"])
+        # A mutated seq may count for ever: its output goes to a file that stops at OUT_MOST, in bash's blocks of 1 KB.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-            process = subprocess.Popen(
-                ["/bin/bash", "--noprofile", "--norc", "-c", script], cwd=cwd or self.cwd, env=env, stdin=subprocess.DEVNULL,
-                stdout=out, stderr=err, start_new_session=True,
-                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (OUT_MOST, OUT_MOST)))
+            process = start([*BASH, f'ulimit -f {OUT_MOST >> 10}; exec "$@"', "bash", *BASH, script], cwd=cwd or self.cwd,
+                            env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
             try:
                 code: int | None = process.wait(RUN_S)
             except subprocess.TimeoutExpired:

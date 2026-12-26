@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Your subscriptions - Listing</title>
+<link rel="stylesheet" href="/site.css"></head>
+<body><main><h1>Your subscriptions</h1>
+<div class="card"><button type="button" aria-expanded="false">Weekly Deals</button><div class="fold" hidden><p>Sent every week.</p><button type="button" class="off">Unsubscribe</button></div></div>
+<div class="card"><button type="button" aria-expanded="false">Product news</button><div class="fold" hidden><p>Sent now and then.</p><button type="button" class="off">Unsubscribe</button></div></div>
+<details class="card"><summary>Delivery times</summary><p>Two days.</p></details><p id="note"></p>
+</main><script src="/t/kit.js"></script><script>
+for (const head of document.querySelectorAll("[aria-expanded]")) {
+  const fold = head.nextElementSibling;
+  head.addEventListener("click", () => {
+    fold.hidden = !fold.hidden;
+    head.setAttribute("aria-expanded", String(!fold.hidden));
+  });
+  fold.querySelector(".off").addEventListener("click", () => {
+    post("/api/unsubscribe", { list: head.textContent });
+    document.getElementById("note").textContent = `You left ${head.textContent}.`;
+  });
+}
+</script></body></html>

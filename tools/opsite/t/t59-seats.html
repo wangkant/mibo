@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Harbour Night - Seats</title>
+<link rel="stylesheet" href="/site.css"></head>
+<body><main><h1>Harbour Night, 16 January</h1>
+<p><label>Seats <input type="number" id="seats" min="1" max="8" value="1"></label></p>
+<p><label>Highest price each (EUR) <input type="range" id="most" min="10" max="100" step="5" value="100"></label></p>
+<p id="sum">1 seat, up to 100 EUR</p><button type="button" id="hold">Hold seats</button><p id="done"></p>
+</main><script src="/t/kit.js"></script><script>
+// What the page's script heard, and not what the fields show, is what it holds and sends.
+const now = { seats: 1, most: 100 };
+for (const name of ["seats", "most"]) document.getElementById(name).addEventListener("input", (event) => {
+  now[name] = Number(event.target.value);
+  document.getElementById("sum").textContent = `${now.seats} seats, up to ${now.most} EUR`;
+});
+document.getElementById("hold").addEventListener("click", async () => {
+  await post("/api/hold", now);
+  document.getElementById("done").textContent = "Held for 20 minutes.";
+});
+</script></body></html>

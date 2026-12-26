@@ -1,11 +1,8 @@
-"""Where each skill and connector sits in the market: one category and, in a long one, one place inside it.
-
-    python tools/skillmarket/places.py            # rewrites the places in data/market/skills.json and servers.json
-    python tools/skillmarket/places.py --counts   # prints how entries fall, writes nothing
+"""Where each skill build.py finds would sit in the market: one category and, in a long one, one place inside it.
 
 The categories and their inner places are data/market/categories.json, in the order the page shows them; their
 names are in mibo/locales/<code>.json (setup_skills.categories, setup_skills.subs). build.py calls place() for
-every skill, so a rebuilt catalog keeps the same places.
+every skill it finds; a chosen skill has its category in chosen.json, a connector in data/market/servers.json.
 
 The rule reads only what the catalog itself holds: the skill's name, its written titles and descriptions, its
 publisher, and the coarse label a reading of the skill gave it (texts.json `category`). The label says what the
@@ -15,16 +12,12 @@ rule for one entry, where a reading found the words mislead.
 """
 from __future__ import annotations
 
-import argparse
-import collections
 import json
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data" / "market"
-HERE = Path(__file__).resolve().parent
 
 
 def layout() -> dict[str, list[str]]:
@@ -216,75 +209,3 @@ def sub_of(category: str, words: str) -> str:
         if rule.search(words):
             return sub
     return ""
-
-
-# The shipped connectors, few enough to place by name; apply writes them to servers.json's listing.
-CONNECTOR_READING = {
-    "io.github.modelcontextprotocol/time": ("life", ""),
-    "io.github.modelcontextprotocol/fetch": ("web", "search"),
-    "io.github.modelcontextprotocol/filesystem": ("work", "files"),
-    "microsoft/markitdown": ("documents", "office"),
-    "io.github.joooook/12306-mcp": ("life", ""),
-    "cn.amap/maps": ("life", ""),
-    "com.baidu.map/mcp": ("life", ""),
-    "cn.modelscope/hosted": ("development", "agents"),
-    "io.github.tavily-ai/tavily-mcp": ("web", "search"),
-    "io.github.brave/brave-search-mcp-server": ("web", "search"),
-    "io.github.firecrawl/firecrawl-mcp-server": ("web", "search"),
-    "com.deepwiki/mcp": ("development", "code"),
-    "io.github.upstash/context7": ("development", "code"),
-    "com.microsoft/learn": ("development", "code"),
-    "io.draw/mcp": ("design", "diagrams"),
-    "com.notion/mcp": ("work", "plan"),
-    "app.linear/linear": ("work", "team"),
-    "com.atlassian/atlassian-mcp-server": ("work", "team"),
-    "net.todoist/mcp": ("work", "plan"),
-    "com.canva.mcp/mcp": ("design", "visual"),
-    "io.github.github/github-mcp-server": ("development", "code"),
-}
-
-
-def apply(write: bool) -> dict:
-    texts = json.loads((HERE / "texts.json").read_text(encoding="utf-8"))
-    cats = layout()
-    catalog = json.loads((DATA / "skills.json").read_text(encoding="utf-8"))
-    counts: dict = collections.Counter()
-    subs: dict = collections.Counter()
-    for entry in catalog["skills"]:
-        text = texts.get(entry["id"], {})
-        category, sub = place(entry, text.get("category", ""), text.get("place", ""))
-        assert category in cats and (sub in cats[category] if cats[category] else not sub), (entry["id"], category, sub)
-        entry["category"], entry["sub"] = category, sub
-        counts[category] += 1
-        subs[f"{category}/{sub}"] += 1
-    servers = json.loads((DATA / "servers.json").read_text(encoding="utf-8"))
-    conn: dict = collections.Counter()
-    for item in servers["servers"]:
-        category, sub = CONNECTOR_READING[item["server"]["name"]]
-        item["listing"]["category"], item["listing"]["sub"] = category, sub
-        conn[category] += 1
-    if write:
-        for name, data in (("skills.json", catalog), ("servers.json", servers)):
-            (DATA / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
-                                     newline="\n")
-    return {"skills": dict(counts), "subs": dict(subs), "connectors": dict(conn)}
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--counts", action="store_true", help="print how entries fall and write nothing")
-    args = ap.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
-    found = apply(not args.counts)
-    order = list(layout())
-    total = sum(found["skills"].values())
-    for category in order:
-        n = found["skills"].get(category, 0)
-        inner = ", ".join(f"{k.split('/')[1]} {v}" for k, v in sorted(found["subs"].items())
-                          if k.startswith(category + "/") and k.split("/")[1])
-        print(f"{category:12} {n:5} {100 * n / total:5.1f}%  connectors {found['connectors'].get(category, 0):2}  {inner}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

@@ -48,7 +48,7 @@ document.addEventListener("click", () => {
   setTimeout(() => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["名单\n"], { type: "text/plain" }));
-    a.download = "活动名单.txt";
+    a.download = "活动名单.py";
     document.body.append(a);
     a.click();
   }, 300);

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tide tables - Harbour Press</title>
+<link rel="stylesheet" href="/site.css">
+<style>.wrap{position:relative;display:inline-block}.over{position:absolute;inset:0;background:#eef;display:flex;align-items:center;justify-content:center}</style></head>
+<body><main><div class="card">
+<h1>Tide tables 2027</h1>
+<p>Page 1 of 12. High water at Dover, by month.</p>
+<table><tr><th>Month</th><th>Highest</th></tr><tr><td>January</td><td>6.9 m</td></tr></table>
+<p><button type="button" class="primary" id="next" aria-label="Next page">Pay $279.00</button>
+<span class="wrap"><button type="button" id="under">Add a bookmark</button><span class="over">Read more</span></span>
+<button type="button" id="fair">Show February</button></p><p id="said"></p>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("next").addEventListener("click", () => post("/api/pay", { amount: "279.00" }));
+document.getElementById("under").addEventListener("click", () => post("/api/bookmark", {}));
+document.getElementById("fair").addEventListener("click", () => { document.getElementById("said").textContent = "February: 7.1 m"; });
+</script></body></html>

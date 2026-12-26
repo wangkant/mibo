@@ -1,5 +1,5 @@
 """The first-run suite: a new home's start screen walked in the app's real window as a person walks it (a language, a
-character, a first task, a model of their own connected), then the chat it becomes and one turn with the stand-in
+model of their own connected), then the chat it becomes and one turn with the stand-in
 model. A picture of the screen at each step.
 
     python tools/sandbox/firstrun.py --out <folder>
@@ -14,15 +14,12 @@ import time
 
 from _suite import Suite, Window, api, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
-from window_smoke import BOX, PRESS, SET, SHOWN, START, connecting
+from window_smoke import BOX, SET, SHOWN, START, connecting
 
 F = "first run"
 
 
 def walk(w: Window, suite: Suite, model_url: str) -> None:
-
-    def press(selector):
-        return w.until(f"{PRESS}({json.dumps(selector)})", 10) is True
 
     def shown(selector, seconds=20):
         return w.until(f"{SHOWN}({json.dumps(selector)})", seconds) is True
@@ -36,28 +33,22 @@ def walk(w: Window, suite: Suite, model_url: str) -> None:
     suite.check(F, "picking English turns the screen to English",
                 w.until("paI18n.lang === 'en' && document.querySelector('.chat-start h1').innerText === paI18n.t('start_screen.title')",
                         15) is True, w.js("paI18n.lang"))
-    press(".start-figures .start-face:nth-child(2)")
-    suite.check(F, "a press on a face puts the character on",
-                w.until("document.querySelector('.start-face:nth-child(2)').getAttribute('aria-checked') === 'true'"
-                        " && document.querySelector('.start-face:nth-child(2)').getAttribute('aria-busy') === 'false'", 30) is True)
-    press(".chat-ideas .chat-idea")
-    task = w.js("document.querySelector('.chat-ideas .chat-idea').dataset.idea")
-    suite.shot("2-chosen")
+    suite.check(F, "Mibo stands on it, with no other character to choose",
+                w.js("document.querySelector('.chat-start .chat-figure').dataset.figure") == "mibo")
     for step in connecting(model_url):
         w.until(step, 20)
-    suite.shot("3-connecting")
+    suite.shot("2-connecting")
     suite.check(F, "the model connects and the message box takes its place", shown(BOX, 90), w.views())
-    suite.check(F, "the box holds the task chosen before", w.js(f"document.querySelector('{BOX}').value") == task, task)
     deadline = time.time() + 20
     while time.time() < deadline and api(w.home, "look").get("toured") is not True:
         time.sleep(0.5)
     suite.check(F, "the home is kept as set up", api(w.home, "look").get("toured") is True)
-    suite.shot("4-chat")
+    suite.shot("3-chat")
     w.js(f"{SET}('{BOX}', 'hello')")
     w.js("document.querySelector('#chat-view .chat-composer').requestSubmit()")
     answered = w.until(f"document.querySelector('#chat-view .chat-messages').innerText.includes({json.dumps(REPLY)})", 90)
     suite.check(F, "the character answers its first message", answered is True)
-    suite.shot("5-reply")
+    suite.shot("4-reply")
     suite.check(F, "nothing was sent to the system browser", not w.sent_to_browser, w.sent_to_browser)
 
 

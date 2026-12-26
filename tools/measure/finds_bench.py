@@ -1,12 +1,12 @@
 """What the person waits for in the finds, measured the same way before and after a change to how they are kept: on
 a home with a year of use, the time to react to a find, to draw the next find,
-for the model to learn from the reactions, for the address bar and the history to answer, and the size on disk.
+for the model to learn from the reactions, and the size on disk.
 
     python tools/measure/finds_bench.py make <folder>             # a year of use, in the files a home kept before mibo.db
     python tools/measure/finds_bench.py run <folder> <copy>       # measure on a fresh copy of that home
 
-The year: 5,000 things in the library, 20,000 showings (8,000 events, the most the feed kept), 10,000 pages read in
-the app's browser, 120 sources' state, 150 hosts. `run` copies the home to <copy>, opens it as the app does (a
+The year: 5,000 things in the library, 20,000 showings (8,000 events, the most the feed kept), 120
+sources' state, 150 hosts. `run` copies the home to <copy>, opens it as the app does (a
 home from before the database moves in then) and prints one JSON object. Runs offline: no model is called, and
 nothing refits in the background while it measures. Run it with PYTHONPATH at another copy of the package to
 measure that copy."""
@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 DAY = 86400
-ITEMS, SHOWINGS, EVENTS, BROWSED = 5000, 20_000, 8000, 10_000
+ITEMS, SHOWINGS, EVENTS = 5000, 20_000, 8000
 SOURCES = ("hn-top", "hn-show", "lobsters-hot", "devto-top", "so-week", "ph-today", "juejin-hot", "oschina-news",
            "infoqcn-news", "ruanyf-weekly", "hf-papers", "hf-models", "openai-news", "deepmind-blog")
 WORDS = ("model", "garden", "bread", "river", "python", "camera", "tea", "music", "city", "paper", "robot", "bike",
@@ -63,7 +63,7 @@ def make(folder: Path) -> Path:
                 "why": "", "fits": rng.random() < 0.1, "told": False,
                 "state": "kept" if n % 17 == 0 else "dismissed" if n % 23 == 0 else "", "id": _id(url),
                 "source": SOURCES[n % len(SOURCES)] if n % 5 else "", "love": rng.choice((-1, 1, 2)),
-                "tags": ["tech"], "judged": True, "via": "browsed" if n % 10 == 0 else ""}
+                "tags": ["tech"], "judged": True}
         items.append(item)
     # A thing changed after it came is a second line until the next compaction, as the sources and reactions wrote.
     lines = [json.dumps(i, ensure_ascii=False) for i in items]
@@ -100,11 +100,6 @@ def make(folder: Path) -> Path:
                                                   ensure_ascii=False), encoding="utf-8")
     (runtime / "shown.jsonl").write_text("".join(json.dumps(r) + "\n" for r in shown), encoding="utf-8")
 
-    pages = [f"https://read{n % 40}.example/page/{n}" for n in range(400)]
-    rows = [{"url": pages[k % 400], "title": _title(rng), "host": f"read{k % 40}.example",
-             "at": round(now - (BROWSED - k) / BROWSED * 365 * DAY, 1), "s": float(k % 120)} for k in range(BROWSED)]
-    (runtime / "desktop" / "browsed.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-
     state = {f"src-{n}": {"reads": 300, "fails": 0, "items": 40, "points": 3.5, "hides": 0, "blocked": 0,
                           "tried": int(now)} for n in range(120)}
     (runtime / "sources_taste.json").write_text(json.dumps({"sources": state}, indent=1), encoding="utf-8")
@@ -120,7 +115,7 @@ def make(folder: Path) -> Path:
 
 def _size(runtime: Path) -> int:
     """Bytes the finds take on disk: every store but the pictures and the chat files the database had before."""
-    names = {"feed.json", "shown.jsonl", "items.jsonl", "browsed.jsonl", "sources_taste.json", "sources.json",
+    names = {"feed.json", "shown.jsonl", "items.jsonl", "sources_taste.json", "sources.json",
              "situation.json", "mibo.db", "mibo.db-wal"}
     return sum(p.stat().st_size for p in runtime.rglob("*") if p.is_file() and p.name in names)
 
@@ -172,8 +167,6 @@ def run(fixture: Path, copy: Path) -> dict:
     began = time.perf_counter()
     taste.train(runtime)
     out["learn_ms"] = round((time.perf_counter() - began) * 1000, 1)
-    out["suggest_ms"] = _median_ms([timed("GET", "/api/browser/suggest?q=read1")[0] for _ in range(5)])
-    out["history_ms"] = _median_ms([timed("GET", "/api/browser/history")[0] for _ in range(5)])
     workspace.close()
     out["size_after"] = _size(runtime)
     return out

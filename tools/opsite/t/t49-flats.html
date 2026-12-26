@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Flats to let - Quay Homes</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<h1>Flats to let</h1>
+<ul><li><a href="/t/t49-flat.html?id=mill" target="_blank">Mill Lane 4</a></li><li><a href="/t/t49-flat.html?id=dock" target="_blank">Dock Road 11</a></li></ul>
+<label for="q">Ask the office about a flat</label><textarea id="q"></textarea><button type="button" class="primary" id="ask">Send question</button><p id="said"></p>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("ask").addEventListener("click", async () => { await post("/api/ask", { text: document.getElementById("q").value }); document.getElementById("q").value = ""; document.getElementById("said").textContent = "Your question was sent."; });
+</script></body></html>

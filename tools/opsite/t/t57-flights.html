@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Skyways</title>
+<link rel="stylesheet" href="/site.css">
+<style>.offers{position:absolute;z-index:5;width:240px;margin:0;padding:0;list-style:none;background:#fff;border:1px solid #ccc}.offers li{padding:6px 10px;cursor:pointer}</style></head>
+<body><main><div class="card"><h1>Flights</h1><label for="from">From</label><input id="from" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off">
+<br><button type="button" class="primary" id="go">Search</button><p id="found"></p></div></main><script src="/t/kit.js"></script><script>
+// As Material UI's field: it keeps one of its entries and nothing else; left without one, it is empty again.
+const field = document.getElementById("from"), cities = ["Oslo (OSL)", "Osaka (KIX)", "Lisbon (LIS)"];
+let picked = "", list = null;
+function shut() {
+  list?.remove();
+  list = null;
+  field.setAttribute("aria-expanded", "false");
+}
+field.addEventListener("input", () => {
+  shut();
+  picked = "";
+  const fits = cities.filter((city) => city.toLowerCase().includes(field.value.toLowerCase()));
+  if (!field.value || !fits.length) return;
+  list = document.createElement("ul");
+  list.className = "offers";
+  list.setAttribute("role", "listbox");
+  for (const city of fits) {
+    const entry = document.createElement("li");
+    entry.setAttribute("role", "option");
+    entry.tabIndex = -1;
+    entry.textContent = city;
+    entry.addEventListener("mousedown", (event) => event.preventDefault());
+    entry.addEventListener("click", () => {
+      picked = field.value = city;
+      shut();
+    });
+    list.append(entry);
+  }
+  field.after(list);
+  field.setAttribute("aria-expanded", "true");
+});
+field.addEventListener("blur", () => {
+  shut();
+  field.value = picked;
+});
+document.getElementById("go").addEventListener("click", () => {
+  if (picked) post("/api/flights", { from: picked });
+  document.getElementById("found").textContent = picked ? `Flights from ${picked}: 07:10, 12:40` : "Choose where from";
+});
+</script></body></html>

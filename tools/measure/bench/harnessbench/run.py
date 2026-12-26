@@ -158,7 +158,7 @@ def one(args, task: dict, model_url: str, key: str, meter: Meter, tools: Path) -
     from mibo.config import setup_wizard
     env = scratchhome.make(home, key=key, LLM_BASE_URL=model_url, LLM_MODEL=args.model, PAGE_PORT=base.PAGE_PORT,
                            AGENT_LANG="en", PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME="Mibo")
-    setup_wizard.write_persona(home, setup_wizard.CHARACTERS[0].key, name="Mibo", lang="en")
+    setup_wizard.write_persona(home, setup_wizard.MIBO, name="Mibo", lang="en")
     env["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
     theirs = (workspace, runtime, tmp, scratchhome.pc_of(home))
     rows_before, began, turns, cards = len(meter.rows), time.time(), [], []

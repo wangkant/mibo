@@ -2,7 +2,7 @@
 
     python tools/make_app_icon.py
 
-Writes mibo/static/app.ico (Windows) and app.png (GTK and Qt).
+Writes mibo/static/app.ico (Windows), app.png (GTK and Qt) and app-mac.png (the Dock, Finder and the app's bundle).
 """
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ STATIC = Path(__file__).resolve().parents[1] / "mibo" / "static"
 INK, PAPER = (29, 27, 24, 255), (246, 244, 240, 255)
 CANVAS = 1024
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+# Apple's grid for a Mac app's icon: on a canvas of 1024 the tile is 824, so it stands in the Dock at the others' size.
+MAC_TILE = 824
 
 
 def draw() -> Image.Image:
@@ -38,6 +40,9 @@ def main() -> None:
     master = draw()
     master.resize((256, 256), Image.LANCZOS).save(STATIC / "app.png", optimize=True)
     master.save(STATIC / "app.ico", sizes=[(size, size) for size in ICO_SIZES])
+    mac, edge = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0)), (CANVAS - MAC_TILE) // 2
+    mac.paste(master.resize((MAC_TILE, MAC_TILE), Image.LANCZOS), (edge, edge))
+    mac.save(STATIC / "app-mac.png", optimize=True)
 
 
 if __name__ == "__main__":

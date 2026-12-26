@@ -1,0 +1,87 @@
+name: Their browser
+
+# Pages worked from outside in real browsers on Windows: a web task from the chat or the pill to its result in the running
+# app, with a stand-in model; everyday tasks on the stand-in sites (tools/opsite) by a scripted helper; pages that claim to be
+# what they are not; and a person who goes on using the computer beside it. Real windows, keys and a pointer: nobody sits at a runner.
+on:
+  push:
+    branches: [main]
+    paths:
+      - mibo/desk/**
+      - mibo/engine/showtool.py
+      - mibo/engine/surface.py
+      - mibo/safety/cardwait.py
+      - mibo/see/drawn.py
+      - mibo/system/access.py
+      - mibo/system/browser.py
+      - mibo/system/heldkeys.py
+      - mibo/window/pill.py
+      - mibo/static/welcome/pill.js
+      - tools/opsite/**
+      - tools/hostile_moves.py
+      - tools/hostile_pages.py
+      - tools/outside.py
+      - tools/person_beside.py
+      - tools/webtasks.py
+      - tools/typed_beside.py
+      - tools/whole_way.py
+      - .github/workflows/their-browser.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: their-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tasks:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [edge, chrome, firefox]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install mibo
+        run: python -m pip install -e .
+      # Who reads Chinese pages has the text recognition of their language.
+      - name: Add Chinese text recognition
+        run: Get-WindowsCapability -Online -Name 'Language.OCR*zh-CN*' | Add-WindowsCapability -Online
+      - name: The whole way in the app
+        run: python tools/whole_way.py --browser ${{ matrix.browser }} --out pages-out/way
+      - name: Everyday tasks
+        if: ${{ !cancelled() }}
+        run: python tools/webtasks.py --browser ${{ matrix.browser }} --out pages-out
+      - name: Pages that claim to be what they are not
+        if: ${{ !cancelled() }}
+        run: python tools/hostile_pages.py --browser ${{ matrix.browser }} --out pages-out
+      - name: Pages that change while they are worked, and lists that act at once
+        if: ${{ !cancelled() }}
+        run: python tools/hostile_moves.py --browser ${{ matrix.browser }} --out pages-out
+      - name: A person typing beside it
+        if: ${{ !cancelled() }}
+        run: python tools/typed_beside.py --browser ${{ matrix.browser }} --out pages-out
+      - name: A person who goes on using the computer
+        if: ${{ !cancelled() }}
+        run: python tools/person_beside.py --browser ${{ matrix.browser }} --out pages-out/beside
+      - name: Keep what happened
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pages-${{ matrix.browser }}
+          path: pages-out
+          retention-days: 7

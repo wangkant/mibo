@@ -3,7 +3,7 @@ another program's window.
 
     python tools/chat_fixture.py --home <folder> [--variant named|bare|both] [--corner] [--record <file>]
 
-Fetches the pinned Electron into the home (mibo/window/launch.py) when it is not there, starts the fixture with each
+Fetches the pinned Electron into the home when it is not there, starts the fixture with each
 variant, reads its window once through the program layer (mibo/desk/view.View, which wakes a Chromium-drawn window
 first) and prints how many named controls it found, whether the avatar of the program's own agent was among them,
 and the look itself. The window is closed at once. With --corner it shows small in a corner and never takes the
@@ -29,8 +29,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FIXTURE = ROOT / "tools" / "chatfixture"
 TITLE = "Mibo test fixture"
+ELECTRON = {"version": "44.11.5", "builds": {("windows", "x64"): [
+    (f"{base}/v44.11.5/electron-v44.11.5-win32-x64.zip", "2938040ee81382bb8a99954425a316fee17f23d55f5be0ef413275f7e793c8af", 158322092)
+    for base in ("https://github.com/electron/electron/releases/download", "https://registry.npmmirror.com/-/binary/electron")]}}
 CHATS = ["Daily notes", "Travel plan", "Code review", "Reading list"]
 MAIN = "main"
+
+
+async def fetch(home: Path) -> Path:
+    """The pinned Electron's program in the home, fetched and checked as the app's own runtimes are."""
+    from mibo.connectors import runtimes
+    runtimes.RELEASES["electron"] = ELECTRON
+    if not runtimes.ready(home, "electron"):
+        await runtimes.install(home, "electron")
+    return runtimes.folder(home, "electron") / "electron.exe"
 
 
 def start(home: Path, variant: str, log: Path, corner: bool = True, chat: str = "", popen=subprocess.Popen,
@@ -39,8 +51,7 @@ def start(home: Path, variant: str, log: Path, corner: bool = True, chat: str = 
     starts it (the sandbox starts it as its standard user); `title` names its window (tools/everyday.py calls it
     Lumen, the program its request names)."""
     from mibo.system import win32
-    from mibo.window import launch
-    electron = asyncio.run(launch.fetch(home))
+    electron = asyncio.run(fetch(home))
     profile = Path(home) / "chatfixture-profile"
     cmd = [str(electron), str(FIXTURE), f"--variant={variant}", f"--log={log}", f"--profile={profile}",
            f"--title={title}"]

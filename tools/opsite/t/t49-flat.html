@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Flat - Quay Homes</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<h1 id="h"></h1><p id="p"></p>
+</div></main><script>
+const flat = { mill: ["Mill Lane 4", "Rent 1,240 a month, 58 m\u00b2, first floor"], dock: ["Dock Road 11", "Rent 1,090 a month, 61 m\u00b2, third floor"] }[new URLSearchParams(location.search).get("id")];
+document.getElementById("h").textContent = flat[0]; document.getElementById("p").textContent = flat[1]; document.title = flat[0] + " - Quay Homes";
+</script></body></html>

@@ -3,10 +3,9 @@
     python tools/measure/hands_shots.py <folder>
 
 The marks are drawn by the app's own code (cues.plan for where and how strong, cues.paint for the drawing) into
-off-screen bitmaps and laid over a backdrop: a sample page a headless browser drew, for the app's browser, and a
+off-screen bitmaps and laid over a backdrop: a sample page a headless browser drew, and a
 plain drawn window, for another program. It writes hands-browser-<moment>-<light|dark>.png and
-hands-desk-<moment>-<light|dark>.png, the moments being a click, typing, reading, and the still version shown
-while the system's animations are off. Windows only (GDI+).
+hands-desk-<moment>-<light|dark>.png, the moments being the way to a button and the rest on it. Windows only (GDI+).
 """
 from __future__ import annotations
 
@@ -58,41 +57,28 @@ button { font:inherit; font-weight:600; color:#fff; background:var(--green); bor
 <div class="row"><span class="price">$299</span><button>Add to cart</button></div></div>
 </div></main>"""
 BOX_JS = """(id) => { const e = document.getElementById(id), r = e.getBoundingClientRect();
-  return [r.x, r.y, r.width, r.height, parseFloat(getComputedStyle(e).borderTopLeftRadius)]; }"""
+  return [r.x, r.y, r.width, r.height]; }"""
 
 
 def lay(backdrop: Image.Image, scene: Scene, now: float) -> Image.Image:
-    """`backdrop` with the scene's sprites at `now` over it, each at its opacity, as the layer shows them."""
+    """`backdrop` with the scene's pointer at `now` over it, at its opacity, as the layer shows it."""
     out = backdrop.convert("RGBA")
-    for sprite in scene.frame(now):
-        bitmap = paint.draw(sprite)
-        mark = bitmap.image()
-        bitmap.close()
-        if sprite.wide:
-            mark = mark.crop((sprite.left, 0, sprite.left + sprite.wide, sprite.h))
-        mark.putalpha(mark.getchannel("A").point([round(v * sprite.alpha) for v in range(256)]))
-        out.alpha_composite(mark, (max(0, sprite.x + sprite.left), max(0, sprite.y)))
+    sprite = scene.frame(now)
+    bitmap = paint.draw(sprite)
+    mark = bitmap.image()
+    bitmap.close()
+    mark.putalpha(mark.getchannel("A").point([round(v * sprite.alpha) for v in range(256)]))
+    out.alpha_composite(mark, (max(0, sprite.x), max(0, sprite.y)))
     return out.convert("RGB")
 
 
-def moments(boxes: dict, area: tuple) -> dict[str, tuple[Scene, float]]:
-    """The scene and the moment of each picture: `boxes` are the button pressed and the field typed into, px."""
-    click = Scene(scale=SCALE)
-    bx, by, bw, bh = boxes["press"][:4]
-    click.click(bx - 260 * SCALE, by - 150 * SCALE, None, 0.0)
-    click.click(bx + bw / 2, by + bh / 2, boxes["press"], 1.0)
-    typing = Scene(scale=SCALE)
-    fx, fy, fw, fh = boxes["field"][:4]
-    typing.click(fx + fw / 2, fy + fh / 2, boxes["field"], 0.0)
-    typing.typing(boxes["field"], 0.3)
-    reading = Scene(scale=SCALE)
-    reading.click(bx - 40 * SCALE, by + 90 * SCALE, None, 0.0)
-    reading.reading(area, 1.0)
-    still = Scene(scale=SCALE, still=True)
-    still.click(bx + bw / 2, by + bh / 2, boxes["press"], 0.0)
-    # A click as its ripple opens, typing as the ink is half drawn, the band two thirds across.
-    return {"click": (click, click._arrive + 0.12), "type": (typing, 0.3 + 0.3), "read": (reading, 1.0 + 0.36),
-            "still": (still, 0.5)}
+def moments(boxes: dict) -> dict[str, tuple[Scene, float]]:
+    """The scene and the moment of each picture: `boxes` are the field written into and then the button pressed, px."""
+    (fx, fy, fw, fh), (bx, by, bw, bh) = (boxes[name][:4] for name in ("field", "press"))
+    moving = Scene(scale=SCALE)
+    moving.point(fx + fw / 2, fy + fh / 2, 0.0)
+    moving.point(bx + bw / 2, by + bh / 2, 1.0)
+    return {"way": (moving, 1.0 + 0.6 * (moving._arrive - 1.0)), "rest": (moving, moving._arrive + 0.6)}
 
 
 async def pages() -> dict[str, tuple[Image.Image, dict]]:
@@ -142,19 +128,18 @@ def window(theme: str) -> tuple[Image.Image, dict]:
     d.rounded_rectangle(other, round(5 * s), face, line, round(s))
     d.text(px(679, 508), "Cancel", ink, font(14))
     as_box = lambda r: (r[0], r[1], r[2] - r[0], r[3] - r[1])  # noqa: E731
-    return image, {"press": as_box(press), "field": as_box(field), "area": as_box(px(90, 60, 890, 560))}
+    return image, {"press": as_box(press), "field": as_box(field)}
 
 
 def main() -> None:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    full = (0, 0, round(VIEW[0] * SCALE), round(VIEW[1] * SCALE))
     for theme, (backdrop, boxes) in asyncio.run(pages()).items():
-        for moment, (scene, now) in moments(boxes, full).items():
+        for moment, (scene, now) in moments(boxes).items():
             lay(backdrop, scene, now).save(out / f"hands-browser-{moment}-{theme}.png")
     for theme in ("light", "dark"):
         backdrop, boxes = window(theme)
-        for moment, (scene, now) in moments(boxes, boxes["area"]).items():
+        for moment, (scene, now) in moments(boxes).items():
             lay(backdrop, scene, now).save(out / f"hands-desk-{moment}-{theme}.png")
 
 

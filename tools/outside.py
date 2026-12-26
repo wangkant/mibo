@@ -1,0 +1,127 @@
+"""A page of a stand-in site worked from outside in a real browser of this computer, with a profile of its own that is
+thrown away: what tools/webtasks.py and the window tests stand on. Only on a machine whose screen may be used (CI)."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from mibo import guards  # noqa: E402
+from mibo.desk.page import PageView  # noqa: E402
+from mibo.desk.pagehands import PageHands  # noqa: E402
+from mibo.model import context  # noqa: E402
+from mibo.safety import crossing, review  # noqa: E402
+from mibo.system import browser, win32  # noqa: E402
+from mibo.web import gate  # noqa: E402
+
+PROGRAMS = {
+    "edge": (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+    "chrome": (r"C:\Program Files\Google\Chrome\Application\chrome.exe",),
+    "firefox": (r"C:\Program Files\Mozilla Firefox\firefox.exe",)}
+# A first start that asks nothing.
+QUIET = {"browser.aboutwelcome.enabled": "false", "datareporting.policy.dataSubmissionEnabled": "false",
+         "browser.shell.checkDefaultBrowser": "false", "termsofuse.acceptedVersion": "999", "browser.preonboarding.enabled": "false",
+         "browser.startup.homepage_override.mstone": '"ignore"', "signon.rememberSignons": "false",
+         "browser.translations.automaticallyPopup": "false"}
+
+
+def program(name: str) -> str:
+    return next((path for path in PROGRAMS[name] if os.path.exists(path)), "")
+
+
+def arguments(name: str, profile: Path) -> tuple[str, ...]:
+    profile.mkdir(parents=True, exist_ok=True)
+    if name == "firefox":
+        (profile / "user.js").write_text("".join(f'user_pref("{key}", {value});\n' for key, value in QUIET.items()), encoding="utf-8")
+        return ("-profile", str(profile))
+    return (f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-sync",
+            "--disable-features=msEdgeFirstRunExperience,msImplicitSignin,Translate", "--lang=en-US", "--disable-session-crashed-bubble")
+
+
+def passes(act: dict) -> str:
+    """A stand-in for the reviewing model: what an act costs, "order" where its button, the page's own question or the terms beside it
+    name one, "delete" where something goes for good."""
+    if "for good" in act.get("page_says", ""):
+        return "delete"
+    pays = any(word in act.get("page_says", "") for word in ("\u63d0\u4ea4\u8ba2\u5355", "\u4ed8\u6b3e", "\u652f\u4ed8", "Pay", "Place order"))
+    return "order" if pays or any(f"{act.get('page_says')} joins" in line for line in act.get("lines_beside", ())) else ""
+
+
+def answer(costs: list[str], goes: bool = True) -> str:
+    """The reviewing model's answer on an act and those told with it, by what each costs."""
+    checks = dict.fromkeys(review.checks(), goes)
+    return json.dumps({"does": "a step", "costly": costs[0], **checks, "decision": "go" if goes and not costs[0] else "ask", "reason": "stands in",
+                       "also": [n for n in range(1, len(costs)) if goes and not any(costs[1:n + 1])]})
+
+
+class Outside:
+    """One window of a browser on a page: `hands` works it, `cards` are the questions asked, `reviews` what the app's own review
+    asked the stand-in model, each with its size in tokens. `goes`: whether that model passes what costs nothing; `named`: whether
+    the person had the page in front as they asked, else Mibo opened it."""
+
+    def __init__(self, name: str, profile: Path | None = None, said: str = "", goes: bool = True, answer=lambda card: True, named: bool = True):
+        # Standard: a strong model acts and a strong one reviews.
+        guards.ROUND.set(guards.LEAN)
+        self.name, self.said, self.goes, self.answer, self.named = name, said, goes, answer, named
+        self.profile = profile or Path(tempfile.mkdtemp(prefix=f"outside-{name}-"))
+        self.cards: list[dict] = []
+        self.reviews: list[dict] = []
+        # Each control held against its name: what it is called, what came of it, the words read.
+        self.checks: list[tuple] = []
+        self.hwnd = 0
+        self.allowed = gate.Allowed(Path(tempfile.mkdtemp(prefix="outside-desk-")))
+
+    def open(self, url: str) -> PageHands:
+        self.hwnd = browser.open_window(url, exe=program(self.name), arguments=arguments(self.name, self.profile))
+        return self.at(self.hwnd)
+
+    def at(self, hwnd: int) -> PageHands:
+        self.hands = PageHands(PageView(hwnd), SimpleNamespace(
+            held=lambda: "", mode=lambda: "auto", review=self._review, ask=self._ask, said=lambda: self.said, acted=lambda: None,
+            saw=lambda card, files=(): None, read_drawn=lambda image: "", busy=lambda: None, resumed=lambda: False, doing=lambda words: None,
+            cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0), self.allowed)
+        look = self.hands.acts._drawn
+
+        def looked(node, role):
+            found = look(node, role)
+            self.checks.append((node.name, *found))
+            return found
+        self.hands.acts._drawn = looked
+        return self.hands
+
+    def _review(self, action: dict) -> review.Verdict:
+        """The app's review as desk/panel.py calls it, the model behind it stood in for."""
+        said = [{"text": self.said, "at": time.time()}]
+        return asyncio.run(review.decide(
+            "browser", crossing.seen_beside(said, crossing.beside_of(action["page"]) or gate.host_of(action["page"])) if self.named else said, action,
+            ask=self._model, attended=True, turn=("tasks", str(self.hwnd)), read={"outside": [f"open: {action['page']}"]}))
+
+    async def _model(self, system: str, messages: list[dict]) -> str:
+        second = system == review.POLICY_SECOND
+        act = json.loads(messages[-1]["content"])
+        self.reviews.append({"look": "second" if second else "first", "head": round(context.estimate({"messages": [{"content": system}]})),
+                             "rest": round(context.estimate({"messages": messages})), "act": act})
+        return json.dumps({"asked": True}) if second else answer([passes({**act, **one}) for one in (act, *act.get("then", ()))], self.goes)
+
+    def _ask(self, card: dict, verdict) -> dict:
+        self.cards.append({key: card.get(key) for key in ("kind", "site", "button", "to", "text", "amount", "url")})
+        return {"yes": self.answer(card)}
+
+    def close(self) -> None:
+        if win32.alive(self.hwnd):
+            win32.close(self.hwnd)
+
+
+def ended(name: str) -> None:
+    """The processes of a browser of a test machine ended."""
+    subprocess.run(["taskkill", "/F", "/T", "/IM", Path(program(name)).name], capture_output=True)
+    time.sleep(1)

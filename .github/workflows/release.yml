@@ -48,7 +48,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir -p notes
-          python tools/release_notes.py "$GITHUB_REF_NAME" --out notes/release-notes.md
+          python tools/release_notes.py "$GITHUB_REF_NAME" --out notes/release-notes.md --news notes/news.txt
       - name: Build the sdist and the wheel
         run: |
           python -m pip install "build>=1.2,<2" "twine>=6,<8"
@@ -61,6 +61,17 @@ jobs:
           VERSION=$("$RUNNER_TEMP/wheelenv/bin/python" -c "import mibo; print(mibo.__version__)")
           python tools/package_smoke.py --mibo "$RUNNER_TEMP/wheelenv/bin/mibo" --version "$VERSION"
           python tools/welcome_smoke.py --mibo "$RUNNER_TEMP/wheelenv/bin/mibo"
+      - name: Open what the last two releases kept
+        # Each from PyPI makes a person's data through its own page; the wheel just built must show all of it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName -q '.[].tagName')
+          for tag in $tags; do
+            python -m venv "$RUNNER_TEMP/$tag"
+            "$RUNNER_TEMP/$tag/bin/python" -m pip install --quiet "mibo==${tag#v}"
+            python tools/upgrade_e2e.py --old "$RUNNER_TEMP/$tag/bin/mibo" --new "$RUNNER_TEMP/wheelenv/bin/mibo"
+          done
       - name: Upload the distributions
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -72,7 +83,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-notes
-          path: notes/release-notes.md
+          path: notes/
           if-no-files-found: error
 
   windows-installer:
@@ -112,10 +123,53 @@ jobs:
             if (-not (Test-Path (Join-Path $where $name))) { throw "the installer did not install $name" }
           }
           python -m pip install --quiet keyring python-dotenv
-          python tools/package_smoke.py --mibo "$where\mibo.exe" --version $version
+          python tools/package_smoke.py --mibo "$where\mibo.exe" --version $version --workshop
           if ($LASTEXITCODE) { throw "the installed program did not say its version" }
           python tools/welcome_smoke.py --mibo "$where\mibo.exe" --own-store
           if ($LASTEXITCODE) { throw "the installed program did not start, chat and exit" }
+      - name: A page opened, read, worked and drawn on, and a document made of it, in the installed app
+        # tools/whole_way.py on the installed program's own Python: the libraries that read a browser's window, the strokes the
+        # pen writes with and the document tools are those it carries. The copy stands where no checkout is over it.
+        shell: pwsh
+        run: |
+          Copy-Item tools (Join-Path $env:RUNNER_TEMP "way") -Recurse
+          $way = Start-Process -FilePath "$env:RUNNER_TEMP\installed\mibo.exe" -PassThru -RedirectStandardOutput way.log `
+            -RedirectStandardError way.err -ArgumentList "$env:RUNNER_TEMP\way\whole_way.py", "--browser", "edge", "--out", "way-out"
+          # Its exit code is kept once its handle was asked for. -Wait would wait for every program it started too, and Edge may stay.
+          $null = $way.Handle
+          $ended = $way.WaitForExit(600000)
+          Get-Content way.log, way.err, way-out/walk.log -Encoding utf8 -Tail 200
+          if (-not $ended) { throw "the installed app did not end within ten minutes" }
+          if ($way.ExitCode) { throw "$($way.ExitCode) checks failed in the installed app" }
+      - name: Keep the pictures of it
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: installed-way
+          path: way-out
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Open what the last two releases kept
+        # Their own installers' programs make a person's data; the installed one must show all of it. Then all three are
+        # uninstalled, so that the next step installs as on a computer with no Mibo, its link for the sign-in included.
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName -q '.[].tagName'
+          if (-not $tags) { throw "no release was listed" }
+          foreach ($tag in $tags) {
+            gh release download $tag --pattern "*-setup.exe" --dir $env:RUNNER_TEMP
+            $old = Join-Path $env:RUNNER_TEMP $tag
+            Start-Process -FilePath "$env:RUNNER_TEMP\mibo-$($tag.TrimStart('v'))-setup.exe" -Wait -ArgumentList `
+              "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$old`""
+            python tools/upgrade_e2e.py --old "$old\mibo.exe" --new "$env:RUNNER_TEMP\installed\mibo.exe"
+            if ($LASTEXITCODE) { throw "the installed program did not show what $tag kept" }
+          }
+          foreach ($copy in @($tags) + "installed") {
+            Start-Process -FilePath "$env:RUNNER_TEMP\$copy\unins000.exe" -Wait -ArgumentList `
+              "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          }
       - name: Update an older installed copy to this installer from inside the app
         # A copy of this commit whose version is 0.0.0 and whose release source is a stand-in on 127.0.0.1
         # (tools/update_e2e.py lower; nothing else differs) is built and installed. The stand-in offers this
@@ -183,12 +237,13 @@ jobs:
           fi
           bash packaging/macos/sign.sh "$RUNNER_TEMP/frozen/mibo.app"
       - name: Put it in a disk image
+        # ULMO is compressed with LZMA, which every macOS the app runs on reads.
         run: |
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
           mkdir -p "$RUNNER_TEMP/dmg" dist
           cp -R "$RUNNER_TEMP/frozen/mibo.app" "$RUNNER_TEMP/dmg/"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
-          hdiutil create -volname Mibo -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO \
+          hdiutil create -volname Mibo -srcfolder "$RUNNER_TEMP/dmg" -ov -format ULMO \
             "dist/mibo-$VERSION-macos-arm64.dmg"
       - name: Open the disk image, copy the app out as a person drags it, and start it
         # The app keeps the key it is given in this runner's own keychain.
@@ -203,7 +258,7 @@ jobs:
             test -s "$RUNNER_TEMP/Applications/mibo.app/Contents/Resources/$name"
           done
           python -m pip install --quiet keyring python-dotenv
-          python tools/package_smoke.py --mibo "$RUNNER_TEMP/Applications/mibo.app/Contents/MacOS/mibo" --version "$VERSION"
+          python tools/package_smoke.py --mibo "$RUNNER_TEMP/Applications/mibo.app/Contents/MacOS/mibo" --version "$VERSION" --workshop
           python tools/welcome_smoke.py --mibo "$RUNNER_TEMP/Applications/mibo.app/Contents/MacOS/mibo" --own-store
       - name: Upload the disk image
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -255,9 +310,11 @@ jobs:
           path: apps/
       - name: Write the installers' SHA-256 beside them
         # Installed copies (mibo/updates.py) read SHA256SUMS.txt and its signature from the release's files
-        # before an update runs, so these two stay beside the installers.
+        # before an update runs, so these two stay beside the installers. What is new stands in it as comments, so
+        # that it is signed with the rest: the copies yet to update say it with the new version.
         run: |
-          (cd apps && sha256sum *) > SHA256SUMS.txt
+          { (cd apps && sha256sum *); cat notes/news.txt; } > SHA256SUMS.txt
+          (cd apps && sha256sum --check --strict ../SHA256SUMS.txt)
           cat SHA256SUMS.txt
       - name: Take the public key the apps carry
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -269,20 +326,16 @@ jobs:
       - name: Sign SHA256SUMS.txt
         # Ed25519 over the exact bytes of SHA256SUMS.txt, with the private key in the RELEASE_SIGNING_KEY secret
         # (PEM). The apps check it with the public half they carry (mibo/updates.py SIGNING_KEY) before an update
-        # runs, so the signature is tested against that key here. Without the secret the release goes out with
-        # its checksums alone, as before.
+        # runs, so the signature is tested against that key here. An installed copy refuses a release without it, so
+        # the release stops here when the secret is missing.
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           if [ -z "$RELEASE_SIGNING_KEY" ]; then
-            echo "No RELEASE_SIGNING_KEY: the release carries its checksums without a signature"
-            exit 0
-          fi
-          public=$(grep -m1 '^SIGNING_KEY = "' source/mibo/updates.py | cut -d'"' -f2)
-          if [ -z "$public" ]; then
-            echo "::error::RELEASE_SIGNING_KEY is set, but mibo/updates.py carries no SIGNING_KEY to check it with"
+            echo "::error::No RELEASE_SIGNING_KEY: no installed copy would take this release"
             exit 1
           fi
+          public=$(grep -m1 '^SIGNING_KEY = "' source/mibo/updates.py | cut -d'"' -f2)
           umask 077
           key="$RUNNER_TEMP/signing.pem"
           trap 'rm -f "$key"' EXIT
@@ -296,9 +349,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          signature=()
-          if [ -f SHA256SUMS.txt.sig ]; then signature=(SHA256SUMS.txt.sig); fi
-          gh release create "$GITHUB_REF_NAME" apps/* SHA256SUMS.txt "${signature[@]}" \
+          gh release create "$GITHUB_REF_NAME" apps/* SHA256SUMS.txt SHA256SUMS.txt.sig \
             --verify-tag \
             --title "Mibo ${GITHUB_REF_NAME#v}" \
             --notes-file notes/release-notes.md

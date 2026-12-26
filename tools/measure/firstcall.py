@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOLS.parent))
 import everyday  # noqa: E402
 
 # The requests about a page or a program that need no earlier step of their own.
-ASKED = ("E02", "E04", "E06", "E17", "E18", "E30", "E31")
+ASKED = ("E02", "E18", "E30", "E31", "E34")
 PLAIN = "(first call written down; nothing was done)"
 
 

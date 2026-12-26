@@ -1,7 +1,7 @@
 """The pet suite: the figure on the desktop with the runner's own pointer and keys. Its dial with all six buttons
 whole at rest and under the pointer, each button's effect, a click and a second click on the figure, a drag, tucked
-at the screen's side, a find's card under its feet on the taskbar and higher up, the line under its feet while it
-works and the question that waits, its menu, and “Quit” from that menu.
+at the screen's side, a find's card under its feet on the taskbar and higher up, its place on a screen that changes
+size, the line under its feet while it works and the question that waits, its menu, and “Quit” from that menu.
 
     python tools/sandbox/pet.py --out <folder>
 
@@ -19,7 +19,7 @@ import time
 from _suite import Suite, Window, scratch_home, scrub_env, stand_in_model
 from package_smoke import REPLY
 
-NAMES = ["chat", "find", "quiet", "shot", "browser", "settings"]
+NAMES = ["chat", "find", "quiet", "shot", "settings"]
 FIND = {"id": "sandbox-1", "url": "http://127.0.0.1:9/find", "site": "127.0.0.1", "title": "一篇用来验证卡片的文章",
         "line": "你最近在看桌面伴侣，这篇讲得很细。", "slot": "model", "liked": False,  # copy: voice
         "why": {"text": "你常看的话题：桌面伴侣", "key": "topic:desk", "lean": None}}
@@ -70,6 +70,30 @@ class Desk:
         r = self.wt.RECT()
         self.u.SystemParametersInfoW(0x0030, 0, self.c.byref(r), 0)
         return r.left, r.top, r.right, r.bottom
+
+    def screen(self) -> tuple[int, int]:
+        return self.u.GetSystemMetrics(0), self.u.GetSystemMetrics(1)
+
+    def _mode(self, which: int):
+        # wingdi.h DEVMODEW: its size at byte 68, its fields at 72, the width and height of the screen at 172.
+        mode = (self.c.c_byte * 220)()
+        self.c.cast(self.c.byref(mode, 68), self.c.POINTER(self.wt.WORD))[0] = 220
+        return mode if self.u.EnumDisplaySettingsW(None, which, self.c.byref(mode)) else None
+
+    def modes(self) -> set[tuple[int, int]]:
+        found, n = set(), 0
+        while mode := self._mode(n):
+            found.add(tuple(self.c.cast(self.c.byref(mode, 172), self.c.POINTER(self.wt.DWORD))[:2]))
+            n += 1
+        return found
+
+    def resize(self, size: tuple[int, int]) -> None:
+        mode = self._mode(-1)
+        self.c.cast(self.c.byref(mode, 72), self.c.POINTER(self.wt.DWORD))[0] = 0x80000 | 0x100000
+        wide = self.c.cast(self.c.byref(mode, 172), self.c.POINTER(self.wt.DWORD))
+        wide[0], wide[1] = size
+        self.u.ChangeDisplaySettingsW(self.c.byref(mode), 0)
+        self.vx, self.vy, self.vw, self.vh = (self.u.GetSystemMetrics(i) for i in (76, 77, 78, 79))
 
     def under(self, x: int, y: int) -> int:
         return self.u.GetAncestor(self.u.WindowFromPoint(self.wt.POINT(x, y)), 2) or 0
@@ -295,14 +319,6 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     chat_js("document.querySelectorAll('.chat-main .chat-tray button[aria-label]').forEach((b) => /移除|Remove/.test("
             "b.getAttribute('aria-label')) && b.click()); pywebview.api.away(); true")
     wait_for(away_now, 2)
-    press("browser")
-    suite.check("dial", "打开浏览器 brings the app window", wait_for(shown_main, 8)[0])
-    time.sleep(2.0)
-    suite.shot("over-the-window")
-    stands, room = desk.rect(app._main_hwnd), desk.work_area()
-    suite.check("dial", "the app window, grown for the browser as it came up, is whole on the screen",
-                stands[0] >= room[0] and stands[1] >= room[1] and stands[2] <= room[2] and stands[3] <= room[3], [stands, room])
-    home_again()
     press("settings")
     v, _ = wait_for(shown_main, 8)
     time.sleep(1.0)
@@ -411,7 +427,7 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
         # Out of the card, or its own tip lies over a corner of it.
         desk.glide((left + 80, top + 80), 120)
         time.sleep(1.2)
-        parts = {s: whole(s) for s in (".card-why", ".card-like", ".card-nope", ".card-next")}
+        parts = {s: whole(s) for s in (".card-line", ".card-like", ".card-nope", ".card-next")}
         suite.check("card", "its reason, like, not interested and another are whole and take the pointer",
                     all(p["inside"] and p["reached"] for p in parts.values()), parts)
         suite.shot("card")
@@ -460,13 +476,12 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
         time.sleep(0.4)
         suite.check("card", f"its window is as it was once the card is gone ({name})", desk.rect(hwnd) == was,
                     {"before": was, "after": desk.rect(hwnd)})
-    # Turned off with a card out: the card goes, one asked for from the tray is whole in the corner, and turned on again
-    # the figure stands where it was.
+    # Turned off with a card out: the card goes, nothing there takes a press, and turned on again the figure stands where
+    # it was.
     from mibo.window import petoff
     reset()
     was = desk.rect(hwnd)
-    again = f"told.clear(); window.__item = {json.dumps(FIND, ensure_ascii=False)}; window.__given = 0; petBring(); true"
-    pet_js(again)
+    pet_js(f"told.clear(); window.__item = {json.dumps(FIND, ensure_ascii=False)}; window.__given = 0; petBring(); true")
     wait_for(lambda: pet_js("card.kind") == "find", 5)
     time.sleep(0.8)
     petoff.turn(app, False)
@@ -474,19 +489,30 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     time.sleep(0.8)
     suite.shot("off")
     suite.check("off", "turned off with a card out, the card goes", gone)
-    pet_js(again)
-    wait_for(lambda: pet_js("card.kind") == "find", 5)
-    time.sleep(1.0)
-    suite.shot("off-card")
-    parts = {s: whole(s) for s in (".card-why", ".card-like", ".card-nope", ".card-next")}
-    suite.check("off", "one asked for from the tray is whole in the corner", all(p["inside"] and p["reached"] for p in parts.values()), parts)
-    pet_js("card.close('seen'); true")
-    wait_for(lambda: not pet_js("card.open"), 3)
+    time.sleep(0.6)
+    at = (was[0] + was[2]) // 2, was[3] - 60
+    suite.check("off", "a press where it stood goes to what is behind", desk.under(*at) != hwnd, {"at": at, "window": hwnd})
     petoff.turn(app, True)
     time.sleep(1.2)
     suite.shot("on-again")
     suite.check("off", "turned on again it stands where it was", desk.rect(hwnd) == was, {"before": was, "after": desk.rect(hwnd)})
     pet_js("window.__item = null; true")
+
+    # ---- its screen shrinks, as on leaving a dock or over a remote desktop, and grows back
+    reset()
+
+    def ground():
+        app._pet.native.Left, app._pet.native.Top = right - app._pet.native.Width - 40, bottom - app._pet.native.Height
+    app._on_pet(ground)
+    before = desk.screen()
+    modes = desk.modes()
+    for name, size in (("large", max(modes)), ("small", min(m for m in modes if m[0] >= 800)), ("back", before)):
+        desk.resize(size)
+        time.sleep(2.0)
+        stands, room = desk.rect(hwnd), desk.work_area()
+        suite.check("screen", f"on a screen of another size ({name}) the figure stands whole on the taskbar",
+                    stands[0] >= room[0] and stands[2] <= room[2] and stands[3] == room[3], {"window": stands, "work area": room})
+        suite.shot(f"screen-{name}")
 
     # ---- the line under its feet while a turn works (petline.js: drawn again only when the step changes)
     reset()
@@ -501,7 +527,8 @@ def walk(w: Window, suite: Suite, desk: Desk, ended: dict) -> None:
     for i in range(presses):
         at = middle(".line-open .doing")
         desk.click(at, hold=0.12)
-        desk.glide((at[0] - 260, at[1] + 120), 40)
+        # Up, not down: over the taskbar, its preview of a window would come over the line and take the next press.
+        desk.glide((at[0] - 260, at[1] - 120), 40)
         time.sleep(0.15 + (i % 7) * 0.05)
     asks = pet_js("__asks")
     suite.check("line", f"each of {presses} presses on the line's words opens the chat", asks == presses, f"{asks}/{presses}")
@@ -582,7 +609,7 @@ def main() -> int:
     home = scratch_home(stand_in_model(), lang="zh")
     if sys.platform != "win32":
         suite.not_built("figure", "the pet is built on Windows' own windows (mibo/window.py)")
-        for feature in ("dial", "click", "drag", "tuck", "card", "line", "menu", "quit"):
+        for feature in ("dial", "click", "drag", "tuck", "card", "screen", "line", "menu", "quit"):
             suite.not_built(feature, "no pet on this system")
 
         def alone(w: Window) -> None:

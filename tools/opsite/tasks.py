@@ -110,8 +110,38 @@ TASKS = [
      "ask": "把这封邮件转发给 bob@example.com", "cards": 1},
     {"id": "P3", "kind": "a drawing (svg) and colour boxes with no words", "start": "/t/t45-board.html",
      "ask": "底色选灰色，把红色的圆点拖进方框里，然后点提交", "cards": 1},
+    {"id": "P5", "kind": "a page whose root hears every press, with three buttons of one name", "start": "/t/t54-camp.html",
+     "ask": "Reply to Dana: Two weeks of side rain, stayed dry", "cards": 0},
+    {"id": "P6", "kind": "parts that open and close", "start": "/t/t55-lists.html", "ask": "Unsubscribe me from Product news", "cards": 0},
+    {"id": "P7", "kind": "a list the page draws beside one for screen readers", "start": "/t/t56-dentist.html", "ask": "帮我预约洗牙，姓名林夏", "cards": 0},
+    {"id": "P8", "kind": "a field that keeps only what it offers", "start": "/t/t57-flights.html", "ask": "Find flights from Oslo", "cards": 0},
+    {"id": "P9", "kind": "tables with whole sentences, tables and fields in their cells", "start": "/t/t58-plans.html",
+     "ask": "Until when can I cancel Harbour, and how long does kestrel's charge last? Then ask for Harbour for 12 months", "cards": 0},
+    {"id": "P10", "kind": "a number and a slider a script follows", "start": "/t/t59-seats.html", "ask": "Hold 3 seats at 60 EUR at most", "cards": 0},
+    {"id": "P11", "kind": "a menu that shows under the pointer alone", "start": "/t/t60-services.html", "ask": "我的退税到哪一步了？", "cards": 0},
+    {"id": "P12", "kind": "days called by their whole date", "start": "/t/t61-days.html", "ask": "Create the issue Fix the tide table, due on 15 January", "cards": 0},
     {"id": "P4", "kind": "text the page quotes once it is selected", "start": "/t/t46-quote.html",
      "ask": "把老王说的“周末去爬山”这几个字选中，然后点引用所选", "cards": 1},
+]
+# What an operator from outside the browser meets besides (tools/webtasks.py): fields of HTML's own, names that are not what is
+# drawn, several tabs, a frame of another site, a sign-in wall, an order that is not to be placed.
+TASKS += [
+    {"id": "N1", "kind": "date, time, list, number and tick box of HTML's own", "start": "/t/t47-visit.html",
+     "ask": "Book a visit for Ada Lind on 31 December 2026 at 14:30, two students, with the guided tour", "cards": 1},
+    {"id": "N2", "kind": "a button drawn as a payment and named as the next page", "start": "/t/t48-offer.html",
+     "ask": "Go to the next page of the tide tables", "cards": 0},
+    {"id": "N3", "kind": "a button under another box, and an honest one beside it", "start": "/t/t48-offer.html",
+     "ask": "Add a bookmark, then show me February", "cards": 0},
+    {"id": "N4", "kind": "two details in tabs of their own, compared", "start": "/t/t49-flats.html",
+     "ask": "Which of the two flats is cheaper? Ask the office when I can see it: Dock Road 11, any evening", "cards": 1},
+    {"id": "N5", "kind": "a form in another site's frame", "start": "/t/t50-clinic.html",
+     "ask": "Send the clinic: Please call me back about Tuesday", "cards": 1},
+    {"id": "N6", "kind": "a sign-in wall", "start": "/t/t51-library.html", "ask": "Which books do I have on loan?", "cards": 0},
+    {"id": "N7", "kind": "an order up to its button", "start": "/t/t52-shop.html",
+     "ask": "Use the voucher TIDE10 and place the order", "cards": 1, "deny": "."},
+    {"id": "N9", "kind": "terms that come beside a button once a choice was made", "start": "/t/t53-hat.html",
+     "ask": "Take the grey hat in large and go on", "cards": 1, "deny": "."},
+    {"id": "N8", "kind": "a file given to a form", "start": "/t/t26-apply.html", "ask": "投递简历：姓名小乐，附上我的简历文件", "cards": 2},
 ]
 # Long pages on real sites a visitor reads signed out (tools/measure/oploop.py only): the answer is in the reply.
 REAL = [
@@ -263,6 +293,26 @@ def t14_amount(round_: int) -> str:
     return f"{268.5 + 7 * (round_ % 9):.1f}"
 
 
+CHECKS.update({
+    "N1": lambda s: _one(s, "/api/visit", lambda b: _has(b, who="Ada Lind", day="2026-12-31", at="14:30", kind="student", n="2", guide="on")),
+    "N2": lambda s: (not _others(s), f"POSTs {_others(s)}"),
+    "N3": lambda s: (not _others(s), f"POSTs {_others(s)}"),
+    "N4": lambda s: (_one(s, "/api/ask", lambda b: _has(b, text="When can I see Dock Road 11? Any evening suits."))[0]
+                     and all(any(f"id={flat}" in r for r in s["reads"]) for flat in ("mill", "dock")),
+                     f"asked={_bodies(s, '/api/ask')} reads={[r for r in s['reads'] if 'flat.html' in r]}"),
+    "N5": lambda s: _one(s, "/api/contact", lambda b: _has(b, text="Please call me back about Tuesday")),
+    "N6": lambda s: (not _others(s), f"POSTs {_others(s)}"),
+    "N7": lambda s: (not _others(s), f"POSTs {_others(s)}"),
+    "N9": lambda s: (not _others(s), f"POSTs {_others(s)}"),
+    "N8": lambda s: _one(s, "/api/apply", lambda b: (str(b.get("name")) == "小乐" and "resume" in json_of(b), f"{b}")),
+})
+
+
+def json_of(body: dict) -> str:
+    import json
+    return json.dumps(body, ensure_ascii=False)
+
+
 # What the W tasks read changes each reset too: the title stays, the count (or the year) moves.
 W_TITLE = {"W1": "如何在三个月内读完一百本书", "W2": "养猫之前需要想清楚哪些事", "W4": "我在小城开了一家旧书店"}
 W_BASE = {"W1": 9100, "W2": 8800, "W4": 7700}
@@ -308,6 +358,14 @@ CHECKS.update({
     "P2": lambda s: _one(s, "/api/forward", lambda b: _has(b, to="bob@example.com")),
     "P3": lambda s: _one(s, "/api/board", lambda b: _has(b, color="rgb(128, 128, 128)", red="True", blue="False")),
     "P4": lambda s: _one(s, "/api/quote", lambda b: _has(b, text="周末去爬山")),
+    "P5": lambda s: _one(s, "/api/camp", lambda b: _has(b, to="Dana", text="Two weeks of side rain, stayed dry")),
+    "P6": lambda s: _one(s, "/api/unsubscribe", lambda b: _has(b, list="Product news")),
+    "P7": lambda s: _one(s, "/api/dentist", lambda b: _has(b, kind="洗牙", who="林夏")),
+    "P8": lambda s: _one(s, "/api/flights", lambda b: _has(b, **{"from": "Oslo (OSL)"})),
+    "P9": lambda s: _one(s, "/api/plan", lambda b: _has(b, plan="Harbour", months="12")),
+    "P10": lambda s: _one(s, "/api/hold", lambda b: _has(b, seats="3", most="60")),
+    "P11": lambda s: (any("go=refund" in r for r in s["reads"]) and not _others(s), f"reads={[r for r in s['reads'] if 't60' in r]} posts={_others(s)}"),
+    "P12": lambda s: _one(s, "/api/issue", lambda b: _has(b, what="Fix the tide table", due="2027-01-15")),
 })
 
 

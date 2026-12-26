@@ -31,7 +31,7 @@ def words_of(message: dict) -> str:
     return content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
 
 
-def call(name: str, **args) -> dict:
+def call(name: str, /, **args) -> dict:
     return {"content": "", "tool_calls": [{"id": f"c{time.monotonic_ns()}", "type": "function",
                                             "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}]}
 
@@ -58,7 +58,7 @@ class ReplyModel(FakeModel):
         messages, tools = sent.get("messages") or [], sent.get("tools") or []
         system = next((words_of(m) for m in messages if m.get("role") == "system"), "")
         asked = "\n".join(words_of(m) for m in messages if m.get("role") == "user")
-        if system.startswith(review.POLICY):
+        if system in (review.POLICY, *review.PAGES.values()):
             return "reviewer", json.dumps({"does": "stand-in", "costly": "", **dict.fromkeys(review.CHECKS, True),
                                            "decision": "go", "reason": "stand-in"})
         if system.startswith(answered.SYSTEM):

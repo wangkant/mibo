@@ -31,8 +31,8 @@ chat's finds, the open places, the sites signed in), and the app builds the turn
 hot list the message asks for, the page in front for a message sent with "operate the browser") is put in the turn
 as the app puts it, with the case's text.
 
-Through files. `packets` writes shared.md (how to answer, the system prompt, the tool definitions and the list of
-skills near the end of every turn's context: read once by each stand-in), one batch-NN.round-1.md per batch of
+Through files. `packets` writes shared.md (how to answer, the system prompt and the tool definitions: read once by
+each stand-in), one batch-NN.round-1.md per batch of
 conversations, and private/key.json, which says which case each conversation is and is never given to a stand-in.
 A packet holds what the model would see and nothing else: no case name, group, expectation or result of a call not
 yet made; the cases are dealt into batches in a fixed shuffled order. The stand-in's answer to a packet is saved beside it as batch-NN.round-K.answers.json (a JSON array, with or
@@ -48,10 +48,9 @@ the environment; the key is never printed.
 
 How a call is answered. Its arguments are checked with the app's `loop.invalid` and an invalid call gets the app's
 error line. use_tool naming an app tool is that tool's call (mcp_offer.unwrapped). A valid call gets the case's
-canned result for the tool, else the tool's default in results.json. Two answers are not canned, since both are
-reads of the app's own text: find_tools finds the deferred tools as the app does, the tools it finds joining the
-conversation's next request (a packet shows their definitions where they joined), and use_skill returns the
-instructions of a skill that ships with the app.
+canned result for the tool, else the tool's default in results.json. One answer is not canned, since it is a read of the
+app's own text: find_tools finds the deferred tools as the app does, the tools it finds joining the conversation's next
+request (a packet shows their definitions where they joined).
 
 How a case is judged (`judge`). `expect.must` lists what has to be called, an entry naming one tool or several of
 which any one does; `expect.first` the tools right as the first call (every tool of `must` when left out);
@@ -204,23 +203,14 @@ async def turn(agent, case: dict, window: int) -> tuple[str, list, list]:
     history.append({"role": "user", "content": said, "name": "you", "t": now, "seq": len(history) + 1})
     system = agent._dm_system()
     plan, ratio = agent._history_plan((system, agent._offered_tools()))
-    prompt = agent._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window,
-                                    pkey=dm.chat_key(conversation)[1], cut=agent._setup().cut)
+    pkey = dm.chat_key(conversation)[1]
+    prompt = agent._build_dm_prompt(history, room=plan.turn / ratio, window=plan.window, pkey=pkey,
+                                    cut=agent._setup().cut, past=await agent._past(history, pkey))
     library.drop(lambda item: item.id in held)
     before = []
     if turns.turn_choices() & loop._ON_PAGE:
         before.append(("front_0", "look", "{}", canned(case, "look", {}, 0)))
     return system, prompt.messages_with_context(prompt.messages), before
-
-
-def skill(args: dict) -> str:
-    """use_skill's result for a skill that ships with the app: its instructions as the app wraps them."""
-    from mibo.skills import store, tool
-    from mibo.store.paths import ROOT
-    hit = store.get(ROOT, args["name"])
-    if hit is None:
-        return f"Error: unknown skill {args['name']!r}; skills that are on: {', '.join(s.name for s in store.usable(ROOT))}"
-    return tool.instructions(*hit, int(args.get("part") or 1))
 
 
 def held(offer, window: int) -> SimpleNamespace:
@@ -247,8 +237,6 @@ async def answered(agent, case: dict, tools, called: str, arguments: str, count:
         result = error
     elif name == mcp_offer.FIND:
         result = await mcp_offer.use(agent, {"name": name, "arguments": arguments}, tools)
-    elif name == "use_skill" and name not in (case.get("results") or {}):
-        result = skill(args)
     else:
         result = canned(case, name, args, count[name])
     count[name] += 1
@@ -316,11 +304,6 @@ MARKS = {"\x1e": "␞", "\x1f": "␟", "\x02": "␂", "\x03": "␃"}
 SHARED, KEY = "shared.md", Path("private") / "key.json"
 # The role a replayed conversation marks the definitions find_tools added with, for its packet alone.
 ADDED = "tools_added"
-# The list of skills ends every turn's context alike but for the end of the last reply, and is most of its
-# length: the shared file holds it once, and a packet says where it stands.
-SKILLS = re.compile(r"<available_skills>.*?</available_skills>", re.S)
-SKILLS_THERE = ("<available_skills>\n(the list of skills given in shared.md stands here, the same in every "
-                "conversation)\n</available_skills>")
 INSTRUCTIONS = """\
 # What you are asked to do
 
@@ -348,8 +331,6 @@ Rules:
   the system prompt speaks of. "[assistant: tool calls]" lists calls already made, and "[result of <call>]" is what
   a call returned. "[tools added to your definitions]" holds definitions that joined the tools below from that
   point of the conversation on: call them as any other.
-- Where a conversation says the list of skills stands there, the block under "The list of skills" below is part of
-  that conversation, as if written out at that place.
 
 # How to answer
 
@@ -380,7 +361,7 @@ def conversation(convo: list) -> str:
                 for call in message["tool_calls"]))
         else:
             parts.append(f"[{message['role']}]\n{message['content']}")
-    return shown(SKILLS.sub(SKILLS_THERE, "\n\n".join(parts)))
+    return shown("\n\n".join(parts))
 
 
 def packet(folder: Path, batch: str, number: int, still: list) -> Path:
@@ -412,10 +393,9 @@ async def write_packets(agent, cases: list[dict], folder: Path, window: int, rou
         key["batches"].setdefault(batch, []).append(ident)
     (folder / KEY).parent.mkdir(parents=True, exist_ok=True)
     (folder / KEY).write_text(json.dumps(key, ensure_ascii=False), encoding="utf-8")
-    skills = SKILLS.search(key["cases"]["c001"]["messages"][-1]["content"]).group(0)
     (folder / SHARED).write_text(
         f"{INSTRUCTIONS}\n# System prompt\n\n{shown(system)}\n\n# Tool definitions\n\n"
-        f"{json.dumps(offer.tools, ensure_ascii=False, indent=1)}\n\n# The list of skills\n\n{skills}\n", encoding="utf-8")
+        f"{json.dumps(offer.tools, ensure_ascii=False, indent=1)}\n", encoding="utf-8")
     for batch, ids in key["batches"].items():
         still = []
         for ident in ids:
@@ -767,7 +747,7 @@ async def check() -> int:
              and first["tool_choice"] == "auto" and first["max_tokens"] == context.budget(WINDOW).answer)
         must("the turn carries their words framed, the turn context and the signed-in site",
              said.startswith("[Turn context]") and said.endswith("\n\n\x1e" + case["say"] + "\x1f")
-             and "<signed_in_sites>" in said and "<available_skills>" in said)
+             and "<signed_in_sites>" in said)
         results = [m["content"] for m in last["messages"] if m["role"] == "tool"]
         must("each call got the case's canned result", results == [case["results"]["schedule_list"],
                                                                    case["results"]["read_with_their_session"]])
@@ -785,11 +765,6 @@ async def check() -> int:
         must("at 32768 schedule_list is behind find_tools, which puts it in the next request's tools",
              "schedule_list" not in names and "find_tools" in names and then == [*names, "schedule_list"]
              and found == "Now in your list; call them by their own names: schedule_list")
-        stub.script, stub.seen = [[("use_skill", {"name": "trip-plan"})], "好。"], []
-        case = cases["skills-trip"]
-        row = await play(agent, case, await turn(agent, case, WINDOW), WINDOW, ROUNDS)
-        must("use_skill returns the shipped skill's instructions",
-             row["verdict"] == "right" and '<skill_content name="trip-plan"' in stub.seen[1]["messages"][-1]["content"])
         # A run, stopped and started again, and two runs compared.
         some = [cases[ident] for ident in ("records-own-tasks", "none-multiply", "files-read-text")]
         a, b = folder / "a.jsonl", folder / "b.jsonl"
@@ -831,7 +806,6 @@ async def check() -> int:
              "case name, expectation or result in either",
              sorted(key["batches"]) == ["01", "02"] and shown(agent._dm_system()) in shared
              and '"name": "schedule_list"' in shared and "␞看看现在有人帮我管理微博没␟" in first
-             and "- trip-plan (version" in shared and "- trip-plan (version" not in first and SKILLS_THERE in first
              and not any(word in shared + first for word in (*names, '"must"', '"never"', listed, account)))
         create = {"title": "提醒开会", "kind": "remind", "request": "开会"}
         save(1, {weibo: {"calls": [{"tool": "schedule_list", "args": {}}]}, multiply: {"reply": "391。"},

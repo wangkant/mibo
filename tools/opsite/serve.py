@@ -1,4 +1,4 @@
-"""A small local site to try Mibo's browser operating on. Nothing leaves this computer.
+"""A small local site to try Mibo's work in a browser on. Nothing leaves this computer.
 
     python tools/opsite/serve.py 59630 requests.log
 

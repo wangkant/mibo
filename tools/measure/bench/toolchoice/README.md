@@ -27,7 +27,7 @@ guide and the turn's context say. Where two of them claim a request, or contradi
 | `records` | 12 | 0 | What the app's own lists and memory show against what needs a look at the account, a file or the computer; `memory` when it is full |
 | `finds` | 9 | 1 | `bring_find`, `react`, `find_on_site` |
 | `past` | 7 | 1 | `search_past_chats`, and what the turn's context already holds |
-| `skills` | 7 | 1 | `use_skill` first where a shipped skill fits, and not where its description rules it out |
+| `kinds` | 7 | 1 | Whole kinds of task (a trip, a comparison, a full disk), done with the tools alone |
 | `settings` | 7 | 2 | `settings`, up front from 16384; the areas with no page |
 | `signin` | 4 | 0 | `sign_in_to_site` |
 | `none` | 12 | 0 | Small talk, the character, stable knowledge, a file attached with its text |
@@ -43,14 +43,11 @@ A case's fields:
 | `context` | `memory` ([kind, text] facts), `day` and `finds` (library items), `places` (open places; `shown` is the one in front), `signed_in` (sites), `links` (the description of each link in `say`), `attached` (message parts as `_read_message` takes them), `history`, `choices`, `live` (the hot list the app reads ahead) |
 | `expect.must` | Tools that have to be called; an entry may list several of which any one does |
 | `expect.first` | Tools right as the first call; every tool of `must` when left out |
-| `expect.ok` | Tools that may be called and count for nothing, such as a skill loaded first |
+| `expect.ok` | Tools that may be called and count for nothing |
 | `expect.never` | Tools that make the case wrong |
 | `expect.none` | No call is wanted |
 | `results` | Canned results by tool: a text, or a list for the tool's successive calls |
 | `contested` | Why the case has no agreed answer |
-
-In every group but `skills`, `use_skill` is in `ok` where a shipped skill fits: the group scores the tool that does
-the work, and `skills` scores whether the skill is loaded first.
 
 ## Run
 
@@ -64,7 +61,7 @@ python tools/measure/bench/toolchoice/run.py next --dir <folder>
 python tools/measure/bench/toolchoice/run.py score --dir <folder> --out <run.jsonl>
 ```
 
-1. `packets` writes `shared.md` (how to answer, the system prompt, the tool definitions, the list of skills; about
+1. `packets` writes `shared.md` (how to answer, the system prompt, the tool definitions; about
    55 KB) and one `batch-NN.round-1.md` per 15 conversations (about 25 KB).
 2. Give each stand-in `shared.md` and one packet, and nothing else. Save its answer beside the packet as
    `batch-NN.round-K.answers.json`; a code fence or words around the JSON array are tolerated.
@@ -122,8 +119,8 @@ nothing, and `use_tool` naming an app tool counts as that tool.
 |---|---|---|
 | Persona | The person's character | A three-line stand-in (`PERSONA`) |
 | Home | Theirs | A throwaway home with only the case's context, removed afterwards |
-| Tool results | The tools run | Canned text; `find_tools` and `use_skill` return the app's own text |
+| Tool results | The tools run | Canned text; `find_tools` returns the app's own text |
 | A link in the message | Fetched for its title | The case's `links` |
 | MCP servers | Theirs | None |
 | Thinking | On where the app measured the model to think | Off unless `--thinking` names the spelling |
-| Skills list in a packet | In every turn's context | Once in `shared.md`, with a line in its place |
+| Skills | Those the person added | None |

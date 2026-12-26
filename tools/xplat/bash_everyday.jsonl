@@ -128,6 +128,14 @@
 {"cmd": "sort -n a.txt | awk '{a[NR]=$1} END {print a[int(NR/2)]}'", "runs": true}
 {"cmd": "stat -f %z a.txt", "runs": true, "varies": true}
 {"cmd": "sw_vers", "runs": true, "on": "darwin"}
+{"cmd": "du -sh ~/* 2>/dev/null | sort -rh | head -20", "runs": true}
+{"cmd": "cat /etc/hosts", "runs": true}
+{"cmd": "cat /etc/os-release", "runs": true, "on": "linux"}
+{"cmd": "cat /proc/meminfo | head -3", "runs": true, "on": "linux", "varies": true}
+{"cmd": "ls /Applications", "runs": true, "on": "darwin"}
+{"cmd": "ls -la /usr/local/bin", "runs": true}
+{"cmd": "sysctl -n hw.memsize", "runs": true, "on": "darwin"}
+{"cmd": "sysctl -n vm.swappiness", "runs": true, "on": "linux"}
 {"cmd": "find . -type f -size +100M -exec ls -lh {} \\;", "runs": false}
 {"cmd": "find . -type f -name '*.txt' -exec wc -l {} +", "runs": false}
 {"cmd": "command -v git && git --version", "runs": false}

@@ -11,6 +11,7 @@ the agent may move the home's old files into its database.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -88,7 +89,8 @@ def main() -> None:
         setup = agent._setup()
         plan = setup.plan
         prompt = agent._build_dm_prompt(list(history), room=plan.turn / ratio, window=plan.window,
-                                        pkey=channels.dm_routing_key(user), cut=setup.cut)
+                                        pkey=channels.dm_routing_key(user), cut=setup.cut,
+                                        past=asyncio.run(agent._past(history, channels.dm_routing_key(user))))
         # The lists modules add (skills, open places), after the time, are not charged to the share.
         added = "".join(f"\n\n{line}" for line in turnctx.lines("", channels.dm_routing_key(user), plan.window,
                                                                 setup.cut))

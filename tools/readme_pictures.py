@@ -1,22 +1,21 @@
 """Take the README's pictures of the app into docs/readme, in English and Chinese.
 
-    python tools/readme_pictures.py [--only hero,files,schedule] [--lang en,zh] [--out docs/readme]
+    python tools/readme_pictures.py [--only files,schedule] [--lang en,zh] [--out docs/readme]
 
-    hero-<en|zh>.webp         the chat beside the built-in browser, stopped before a payment
-    hero-<en|zh>-phone.webp   the same moment, the chat's column alone, for a screen too narrow for the window
+    hero-<en|zh>.webp         a presentation made from a workbook, its slides beside the chat
+    hero-<en|zh>-phone.webp   the same reply in a narrow window, for a phone
+    works-<en|zh>.webp        Mibo fills in a form in the person's browser, the pill at the top
+    shows-<en|zh>.webp        Mibo shows a place on a page with the pen
     files-<en|zh>.webp        a folder sorted, its changes listed with their undo
     schedule-<en|zh>.webp     a daily summary created in the chat, and its first run
 
 Every picture is the app's own page as it stands in this checkout, in a headless browser, set with round corners on a
-pale ground: nothing in it is drawn by hand and no window opens. Each runs as a test under the suite's root conftest, so
+pale ground: no window opens. In `works` and `shows` the browser and its site are a sample page (screen.html), and the pill,
+the pen's marks and the pointer over it are the app's own, drawn by what draws them on the screen. Each runs as a test under the suite's root conftest, so
 it has a home and folders of its own in the temporary folder, no key and no network. The model is the tests' scripted one
 (tests/harness/model.py), shown as my-model; what the app does with its answers (the steps, the approval, the changes,
-the task) is the app's own work. The shop and the news are invented: the shop (tools/readme_scenes/shop.html) answers as
-shop.example inside that browser alone, and the search and its pages' titles are given to the app in place of the web's.
-
-On Windows a page in the built-in browser is a native view laid over the app's page, which a headless browser does not
-have: the shop's page is taken by itself, at the size of the space the app keeps for it, and set into that space. Run it
-on Windows: only there does the app have a built-in browser and draw the bar of its own window.
+the task) is the app's own work. The news is invented: the search and its pages' titles are given to the app in place of
+the web's. Run it on Windows: only there are the window's bar, the pill and the pen drawn.
 """
 from __future__ import annotations
 
@@ -28,7 +27,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PICTURES = ("hero", "files", "schedule")
+PICTURES = ("hero", "works", "shows", "files", "schedule")
 LANGS = ("en", "zh")
 SCENES = ROOT / "tools" / "readme_scenes" / "scenes.py"
 

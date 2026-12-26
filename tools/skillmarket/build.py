@@ -1,14 +1,15 @@
-"""Builds the skill market's catalog, data/market/skills.json:
+"""Finds public skills to choose the market's from, and writes them to <folder>/skills.json:
 
     python tools/skillmarket/build.py --cache <folder>
 
-It walks the public repositories in sources.json, finds every skill (a folder holding SKILL.md), and records facts
-about it: its front matter, the licence that governs it, the files beside it, the commit it was read at and the
-last commit that touched it, its popularity where a public count exists, a category, what it needs, how well it
-fits Mibo, and what a safety scan of its files found. Skills their publisher ships as one plugin are grouped into a
-package. The catalog points at skills; no skill's text or files are written into it, only the title and one
-sentence about each skill and package, written for the catalog (texts.json beside this file). Every download is
-kept under --cache, so a second run asks the network only for what changed; --offline rebuilds from the cache alone.
+What the market offers is chosen by reading them (chosen.json, choose.py). It walks the public repositories in
+sources.json, finds every skill (a folder holding SKILL.md), and records facts about it: its front matter, the licence
+that governs it, the files beside it, the commit it was read at and the last commit that touched it, its popularity
+where a public count exists, a category, what it needs, how well it fits Mibo, and what a safety scan of its files
+found. Skills their publisher ships as one plugin are grouped into a package. The catalog points at skills; no skill's
+text or files are written into it, only the title and one sentence about each skill and package, written for the
+catalog (texts.json beside this file). Every download is kept under --cache, so a second run asks the network only for
+what changed; --offline rebuilds from the cache alone.
 
 Each repository costs one `git ls-remote`, one archive at its commit (codeload.github.com, not the rate-limited
 API), one blobless clone for folder dates (deleted after), one GitHub API call for its licence (kept by commit) and
@@ -52,7 +53,6 @@ from mibo.skills.store import (  # noqa: E402
 )
 
 HERE = Path(__file__).resolve().parent
-OUT = ROOT / "data" / "market"
 AGENT = "skill-catalog-builder (+https://github.com/wangkant/mibo)"
 # Folders that hold a project's tests or examples, never skills offered to people.
 NOT_SKILLS = re.compile(r"(^|/)(node_modules|tests?|__tests__|fixtures|snapshots|testdata|evals?|\.git)(/|$)")
@@ -890,16 +890,15 @@ def main(argv: list[str] | None = None) -> int:
     if pending:
         log("texts missing: see", cache / "pending_texts.json", "- the catalog is not written until every entry has them")
         return 2
-    OUT.mkdir(parents=True, exist_ok=True)
     # A repository is named as a source only while a skill from it is listed.
     listed = {e["source"]["repo"] for e in entries} | {d["id"] for d in config.get("directories", [])}
     sources = [s for s in sources if s["id"] in listed]
     # `packages` is a key of its own: an app that does not know it reads the skills as before.
     catalog = {"version": market.VERSION, "built_at": today, "sources": sources, "skills": entries,
                "packages": packages}
-    (OUT / "skills.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
-                                     newline="\n")
-    log("wrote", OUT / "skills.json")
+    (cache / "skills.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
+                                       newline="\n")
+    log("wrote", cache / "skills.json")
     return 0
 
 

@@ -50,8 +50,15 @@ def host(url: str) -> str:
 
 def trim_model(model: dict) -> dict:
     out = {k: model[k] for k in FIELDS if k in model}
-    images = "image" in ((model.get("modalities") or {}).get("input") or [])
-    out["images"] = images
+    takes, gives = ((model.get("modalities") or {}).get(way) or ["text"] for way in ("input", "output"))
+    out["images"] = "image" in takes
+    if "text" not in takes or "text" not in gives:
+        # Speech, pictures, video or music: listed by the service, and nothing to chat with.
+        out["chat"] = False
+    # The app marks a free model itself.
+    name = model.get("name", "").removesuffix("(free)").strip()
+    if name and name != model.get("id"):
+        out["name"] = name
     limit = model.get("limit") or {}
     out["context"] = int(limit.get("context") or 0)
     if limit.get("output"):
@@ -67,7 +74,7 @@ def trim_model(model: dict) -> dict:
 
 def trim(catalogue: dict) -> dict:
     """The providers the app's list reaches, each with its base URL and its models' kept fields."""
-    wanted = {host(p.base_url) for p in setup_wizard.PROVIDERS if p.base_url and p.needs_key}
+    wanted = {host(base) for p in setup_wizard.PROVIDERS if p.needs_key for base in p.bases if base}
     providers = {}
     for pid, provider in sorted(catalogue.items()):
         api = provider.get("api") or SDK_BASES.get(pid, "")

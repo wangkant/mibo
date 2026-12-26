@@ -2,7 +2,10 @@
 # build.ps1 runs it on Windows; the release workflow runs it on macOS too,
 # where the folder becomes mibo.app. It freezes the installed copy
 # (pip install ".[app,web]"), so mibo/_bundled is there.
+import importlib.util
+import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -10,6 +13,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 import mibo
+from mibo.text import i18n
 
 sys.path.insert(0, os.path.join(SPECPATH, "..", "..", "tools"))
 import notices  # noqa: E402
@@ -43,22 +47,72 @@ datas += copy_metadata("keyring")
 datas += collect_data_files("trafilatura") + collect_data_files("justext")
 # python-docx and python-pptx make every new document from the templates they ship (shell/office/).
 datas += collect_data_files("docx") + collect_data_files("pptx")
+# The languages the interface has, as Apple names them, and in each why Mibo asks: macOS shows it under its own question
+# (Information Property List, NSDocumentsFolderUsageDescription and the others). AppKit draws its own part, the file
+# dialogs among it, in the first of the person's languages that is here.
+APPLE = {code: {"zh": "zh-Hans", "zh-TW": "zh-Hant"}.get(code, code) for code in i18n.CODES}
+ASKS = {**dict.fromkeys((f"NS{place}UsageDescription" for place in (
+    "DesktopFolder", "DocumentsFolder", "DownloadsFolder", "RemovableVolumes", "NetworkVolumes", "FileProviderDomain")), "folder"),
+    "NSLocalNetworkUsageDescription": "network"}
 if MACOS:
     datas += [(str(noticed / name), ".") for name in notices.WRITTEN]
+    for code, apple in APPLE.items():
+        spoken = Path(workpath) / "lproj" / f"{apple}.lproj" / "InfoPlist.strings"
+        spoken.parent.mkdir(parents=True, exist_ok=True)
+        spoken.write_text("".join(f'"{key}" = {json.dumps(i18n.t(f"macos.{why}", code), ensure_ascii=False)};\n'
+                                  for key, why in ASKS.items()), encoding="utf-8")
+        datas.append((str(spoken), spoken.parent.name))
 
 # Imported by name: the commands, the panels, the chat languages;
 # uvicorn's protocols, ddgs's engines and keyring's backends the same way.
 hiddenimports = (collect_submodules("mibo") + collect_submodules("uvicorn")
                  + collect_submodules("ddgs") + collect_submodules("keyring.backends"))
+if sys.platform == "win32":
+    # comtypes writes a module for a system library the first time it is asked for (system/access.py): written here, since an
+    # installed copy has nowhere to write one.
+    import comtypes.client
+    for library in ("UIAutomationCore.dll", "oleacc.dll"):
+        comtypes.client.GetModule(library)
+    hiddenimports += collect_submodules("comtypes.gen")
+
+# A script of the model's runs on this Python (mibo/shell/workshop.py) and may import what the app itself does not: all of the
+# standard library but its tests and windows, and all of the libraries the workshop names.
+NOT_THERE = {"antigravity", "ensurepip", "idlelib", "lib2to3", "test", "this", "tkinter", "turtle", "turtledemo", "venv"}
+
+
+# What draws in a window or a browser's page, and the libraries' own building: a script there only writes files.
+NOT_DRAWN = ("matplotlib.sphinxext", "numpy.f2py", "matplotlib.backends.qt_compat", "matplotlib.backends.qt_editor", "matplotlib.backends._backend_gtk",
+             "matplotlib.backends._backend_tk", "matplotlib.backends._tkagg",
+             *(f"matplotlib.backends.backend_{name}" for name in (
+                 "gtk3", "gtk3agg", "gtk3cairo", "gtk4", "gtk4agg", "gtk4cairo", "macosx", "nbagg", "qt", "qt5", "qt5agg", "qt5cairo",
+                 "qtagg", "qtcairo", "tkagg", "tkcairo", "webagg", "webagg_core", "wx", "wxagg", "wxcairo")))
+# Of matplotlib's data its examples, a window's buttons, and the metrics of fonts it brings no outlines of.
+NOT_READ = re.compile(r"mpl-data[/\\](?:sample_data|images|fonts[/\\](?:afm|pdfcorefonts))[/\\]")
+
+
+def of_scripts(name):
+    return not {"test", "tests", "testing", "conftest"} & set(name.split(".")) and not name.startswith(NOT_DRAWN)
+
+
+for name in sorted(sys.stdlib_module_names - NOT_THERE):
+    if name.startswith("_") or importlib.util.find_spec(name) is None:
+        continue
+    hiddenimports.append(name)
+    if importlib.util.find_spec(name).submodule_search_locations:
+        hiddenimports += collect_submodules(name, filter=of_scripts, on_error="ignore")
+for name in ("docx", "pptx", "openpyxl", "xlsxwriter", "PIL", "lxml", "pypdf", "fontTools", "matplotlib", "mpl_toolkits", "numpy"):
+    hiddenimports += collect_submodules(name, filter=of_scripts, on_error="ignore")
 
 a = Analysis(
     [os.path.join(SPECPATH, "entry.py")],
     datas=datas,
     hiddenimports=hiddenimports,
     # Test and build tools a dependency may name; nothing at run time imports them.
-    excludes=["pytest", "tkinter"],
+    excludes=["pytest", "tkinter", *NOT_DRAWN],
+    hooksconfig={"matplotlib": {"backends": ["Agg", "PDF", "SVG"]}},
     noarchive=False,
 )
+a.datas = [kept for kept in a.datas if not NOT_READ.search(kept[0])]
 pyz = PYZ(a.pure)
 # Windows: the program draws at each monitor's own scale (per-monitor v2) from before Python
 # starts, as mibo/window/native.py asks too; otherwise a monitor scaled unlike the main one shows it
@@ -90,7 +144,7 @@ exe = EXE(
     exclude_binaries=True,
     name="mibo",
     console=False,
-    icon=str(static / ("app.png" if MACOS else "app.ico")),
+    icon=str(static / ("app-mac.png" if MACOS else "app.ico")),
     manifest=None if MACOS else MANIFEST,
     upx=False,
 )
@@ -100,10 +154,14 @@ if MACOS:
     app = BUNDLE(
         coll,
         name="mibo.app",
-        icon=str(static / "app.png"),
+        icon=str(static / "app-mac.png"),
         bundle_identifier="com.github.wangkant.mibo",
         info_plist={
-            "CFBundleName": "mibo",
+            "CFBundleName": "Mibo",
+            "CFBundleDisplayName": "Mibo",
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleLocalizations": list(APPLE.values()),
+            **{key: i18n.t(f"macos.{why}", "en") for key, why in ASKS.items()},
             "CFBundleShortVersionString": mibo.__version__,
             "CFBundleVersion": mibo.__version__,
             "NSHighResolutionCapable": True,

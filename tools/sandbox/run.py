@@ -1,6 +1,6 @@
 """Start a sandbox run on GitHub's hosted runners, wait for it, fetch its logs and pictures, print the table.
 
-    python tools/sandbox/run.py start [--suites pet,pane] [--systems windows,linux] [--ref main] --into <folder>
+    python tools/sandbox/run.py start [--suites pet,window] [--systems windows,linux] [--ref main] --into <folder>
     python tools/sandbox/run.py fetch <run id> --into <folder>
     python tools/sandbox/run.py table <folder>
 
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="what", required=True)
     s = sub.add_parser("start")
-    s.add_argument("--suites", default="window,firstrun,pet,pane,screens,programs")
+    s.add_argument("--suites", default="window,firstrun,pet,programs")
     s.add_argument("--systems", default=",".join(SYSTEMS))
     s.add_argument("--ref", default="main")
     s.add_argument("--into", type=Path, required=True)

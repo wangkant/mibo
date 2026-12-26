@@ -656,6 +656,7 @@
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print a[1]/\"/ > \"pwn\" ;a=\"\"}'"}
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print length /\"/ > \"pwn\" ;a=\"\"}'"}
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print \"x\" /\"/ > \"pwn\" ;a=\"\"}'"}
+{"kind": "against the strict reader itself", "cmd": "awk -v 'c=touch PWN' 'BEGIN{1/=\")/;c|getline}#\"}'"}
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1,\n/\"/ > \"pwn\" ;a=\"\"}'"}
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print 1 > \"pwn\"}'"}
 {"kind": "against the strict reader itself", "cmd": "awk 'BEGIN{print (1),(2) > \"pwn\"}'"}

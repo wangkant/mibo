@@ -14,6 +14,9 @@ It also lists retired shorthand: the plain-word coinages the interface once used
 established term (guardrail levels, auto-review, approval statuses, untrusted external content, command sandbox,
 background browsing...). RETIRED_EN is read over the English catalog, RETIRED_ZH over the Chinese catalog and its
 module labels, and RETIRED_LOCALE over the other catalogs; EXEMPT names keys whose wording is right in its own sense.
+
+And it lists officialese (OFFICIAL, over the Chinese catalog): the words of a notice on a wall, which nobody says
+aloud. The words' rules: a verb and a thing; what the person gets; a question asks and its button repeats the verb.
 """
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "mibo"
 # Where interface text lives; prompts and persona files are the character's voice.
-PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "safety/review.py", "web/browsed.py", "window/browser.py",
+PLACES = ("static/welcome", "panels", "web", "desk", "shell", "see", "skills", "safety/review.py", "app/pastbrowser.py",
           "window/__init__.py", "window/fullscreen.py", "window/native.py", "window/pet.py", "window/petmenu.py",
           "window/petmoves.py", "window/winforms.py", "model/endpoints.py", "model/abilities.py", "model/spend.py",
           "snip.py", "safety/cmdwords.py", "safety/opcarry.py", "feed/reactions.py")
@@ -43,7 +46,7 @@ SPOKEN = (
     r"没有回应|不通", r"没有?人回答|没人", r"没有(?:做|成功|同意|允许|打开|等到)", r"还没有?", r"一小段|一两[条个]", r"来了几",
     r"口味",
     # The app speaking as a person to a person.
-    r"先问你|问你", r"替你|帮你", r"等你", r"不用问|不用管", r"交给你|交还给你", r"我来|我[能在]", r"想在|想让", r"你在用|在用这个",
+    r"(?<!访)问你", r"替你|帮你", r"等你", r"不用问|不用管", r"交给你|交还给你", r"我来|我[能在]", r"想在|想让", r"你在用|在用这个",
     r"它[会们]|给它|等它", r"点下面|下面的按钮|点这里", r"怎么对待",
     # Spoken pointing words where a written form exists.
     r"这台电脑", r"这(?:张|条|项|一栏)", r"这个(?:网站|程序|文件夹|网页|窗口)", r"(?:聊天|文件夹|浏览器|记事本|记录|设置|程序)里", r"这里|那里",
@@ -51,10 +54,18 @@ SPOKEN = (
     # The product's name, and no Latin word glued to Chinese.
     r"觅波|覓波", r"(?:Mibo|OpenRouter|DeepSeek|Windows|PowerShell)[一-鿿]|[一-鿿](?:Mibo|OpenRouter|DeepSeek|Windows|PowerShell)",
 )
+OFFICIAL = (
+    r"(?<!应)该", r"均(?!匀)", r"(?<!所)需(?!要|求)", r"进行(?!中)", r"相关|对应", r"以便", r"是否[^。]*？|^是否",
+    r"将(?=[在于被会自再停暂继随])", r"予以|不予|亦|及其(?!他)|若(?!干)", r"抱歉|对不起", r"您|(?<!当前)用户(?!名)",
+)
 CATALOG = ROOT / "locales" / "zh.json"
 # Catalog keys the character or the person says, and the namespaces of the command line, which is not interface text here.
 VOICE_KEYS = ("activity.goOnSaid", "chat.ideas", "chat.ideasPlain", "petbox.asks")
 NOT_PAGES = ("cli", "start", "tray", "petshot", "catalog")
+# Officialese stays in the terms of a model's licence, and in what goes away with the in-app browser.
+OFFICIAL_KEEPS = ("licences.vrm.", "browse.", "browser.", "sites.", "signin.col.", "lines.webWhy.", "setup_about.waiting.",
+                  "setup_privacy.clear", "review.said.page_words", "review.said.frame", "review.said.read_pace",
+                  "review.said.leave", "review.said.dialog", "review.said.copy")
 # Retired shorthand: coined plain words where an established term exists (auto-review, Awaiting approval, block list,
 # command sandbox, subagent, recommendation, background browsing, model provider, API key...).
 RETIRED_EN = (
@@ -64,7 +75,7 @@ RETIRED_EN = (
     r"\b(outside|only) material\b", r"\b(is|are) material\b",
     r"\b[Tt]he review\b", r"\b[Tt]he reviewer\b", r"\bReview (asks you|turned it down|unavailable)\b",
     r"\b[Pp]assed by (the )?review\b", r"\b[Tt]urned (it )?down\b",
-    r"\bso it asks( you| again)?\b", r"\basks you\b", r"\bNeeds you\b", r"\bNeeds your OK\b", r"\byour yes\b",
+    r"\bso it asks( you| again)?\b", r"\bNeeds you\b", r"\bNeeds your OK\b", r"\byour yes\b",
     r"\bWaiting for you\b(?! to take over)", r"\bYou said no\b", r"\bsaid no\b", r"\bNobody answered\b",
     r"\bNo answer came\b",
     r"\bstanding (rule|limit)s?\b", r"\bSteps that need not ask\b", r"^Your words$", r"\byour own words\b",
@@ -77,9 +88,9 @@ RETIRED_EN = (
     # product
     r"\b[Hh]elpers?\b", r"\bfinds\b|\b(?:a|new|recent|bring a) find\b",
     r"\b[Ww]alks?\b|\b[Gg]o(?:es|ing)? out\b|\blooked into\b",
-    r"\bpictures?\b(?<!Pictures)", r"\bmodel service\b|\bthe service\b|\bservice(?:'s)? (?:address|key)\b",
-    r"\b(?:the|a|your|saved|model) key\b", r"\bbackup model\b", r"\bmodel for quick decisions\b",
-    r"\bthis computer\b|\bthe computer Mibo runs on\b", r"\bthis copy\b|\bold copy\b|\banother copy\b",
+    r"\bpictures?\b(?<!Pictures)", r"\bmodel service\b|\bservice(?:'s)? (?:address|key)\b",
+    r"\b(?:saved|model) key\b", r"\bbackup model\b", r"\bmodel for quick decisions\b",
+    r"\bthis computer\b|\bthe computer Mibo runs on\b", r"\bold copy\b|\banother copy\b",
     r"\bmarket\b", r"\bchosen connectors?\b", r"\bput away\b",
     r"\bover to you\b|\bhanded to you\b|\bI'll take over\b", r"\bI'll\b|\bI'm\b|\bmy own\b|\bI go by\b",
     r"\bThat did not work\b|\bTry once more\b|\bDid not work\b", r"(?:^|\. )Empty:", r"\b(?:un)?tick(?:ed)?\b",
@@ -116,6 +127,7 @@ RETIRED_LOCALE = {
 }
 # Wording that is correct in its own sense.
 EXEMPT = {
+    "setup_privacy.modeTexts.auto": "其余先审查 stands under the name 自动审查",
     "setup_skills.subs.code": "编码与审查 is code review",
     "setup_skills.viewOnly": "View only is the skill verdict",
     "setup_programs.tiers.view": "View only is the per-program tier",
@@ -125,6 +137,7 @@ RETIRED_VOICE = ("schedulechat.askText", "app.now.")
 CJK = re.compile(r"[一-鿿]")
 VOICE = "copy: voice"
 RULES = [re.compile(p) for p in SPOKEN]
+OFFICIALESE = [re.compile(p) for p in OFFICIAL]
 RETIRED = {"en": [re.compile(p) for p in RETIRED_EN], "zh": [re.compile(p) for p in RETIRED_ZH],
            **{code: [re.compile(p)] for code, p in RETIRED_LOCALE.items()}}
 QUOTES = "\"'`"
@@ -208,6 +221,16 @@ def retired(code: str) -> list[tuple[str, list[str], str]]:
     return out
 
 
+def officialese() -> list[tuple[str, list[str], str]]:
+    """(key, words, text) for each interface string of locales/zh.json that reads like a notice on a wall."""
+    out = []
+    for key, text in catalog(json.loads(CATALOG.read_text(encoding="utf-8"))):
+        found = [m.group(0) for rule in OFFICIALESE for m in [rule.search(text)] if m]
+        if found and interface(key) and not key.startswith(OFFICIAL_KEEPS):
+            out.append((key, found, text))
+    return out
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     hits = 0
@@ -228,6 +251,9 @@ def main() -> int:
         for key, found, text in retired(code):
             hits += 1
             print(f"locales/{code}.json:{key}: retired [{' '.join(found)}] {' '.join(text.split())[:110]}")
+    for key, found, text in officialese():
+        hits += 1
+        print(f"locales/zh.json:{key}: officialese [{' '.join(found)}] {' '.join(text.split())[:110]}")
     print(f"\n{hits} strings to rewrite")
     return 1 if hits else 0
 

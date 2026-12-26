@@ -74,7 +74,7 @@ def _world_web(bridge: str) -> None:
     async def for_chat(agent, url: str, wants_list: bool = False):
         got = await asyncio.to_thread(page, url)
         text = str(got.get("text") or "").strip()
-        return None if got.get("error") or not text or text == "404 Not Found" else (url, text, url)
+        return None if got.get("error") or not text or text == "404 Not Found" else fetch.Page(url, text, url, [])
 
     fetch.for_chat = for_chat
 

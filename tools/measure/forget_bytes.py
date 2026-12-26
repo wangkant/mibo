@@ -1,14 +1,13 @@
 """The audit's check for the runtime database (mibo/store/db.py), on this Python and the SQLite it brings: after a forget,
-after a chat is deleted, and after a find goes (a page deleted from the history of the app's browser, with the library
-item its reading made, its reactions and showings; the words of a “Not interested” forgotten), are the words absent from every
+after a chat is deleted, and after a find goes (the library item, its reactions and showings; the words of a “Not interested” forgotten), are the words absent from every
 raw byte of mibo.db, mibo.db-wal and mibo.db-shm?
 
     python tools/measure/forget_bytes.py [folder]
 
 Writes a few thousand chat-record rows and a long page chat into a fresh runtime folder (a temporary one when none
 is given), forgets the lines holding one word as the app does (the chat record's forget, the page copy's scrub),
-deletes a chat, writes a few thousand finds, visits, showings and reactions and takes one page and one no's words out
-of them with the statements web/browsed.py, store/library.py and feed/reactions.py use, and prints one JSON object: Python,
+deletes a chat, writes a few thousand finds, showings and reactions and takes one find and one no's words out
+of them with the statements store/library.py and feed/reactions.py use, and prints one JSON object: Python,
 SQLite, the system, and the files that still hold each word. Needs only the standard library and the package's
 chatlog and db modules. The floor tests tests/floors/private/test_forget_leaves_no_bytes.py and
 test_finds_forget_leaves_no_bytes.py hold the same through the page in CI on all three systems."""
@@ -76,16 +75,15 @@ def main(argv: list[str]) -> int:
                       "files": sorted(p.name for p in runtime.glob("mibo.db*")),
                       "forgotten_held_before": before, "forgotten_held_after": holding(runtime, FORGOTTEN),
                       "deleted_chat_held_after": holding(runtime, PRIVATE),
-                      "finds_held_before": finds_before, "deleted_page_held_after": holding(runtime, PAGE),
+                      "finds_held_before": finds_before, "dropped_find_held_after": holding(runtime, PAGE),
                       "forgotten_no_held_after": holding(runtime, SAID)}, indent=1))
     db.close(runtime)
     return 0
 
 
 def finds(store, now: float, runtime: Path) -> dict[str, list[str]]:
-    """Finds, visits, showings and reactions, then one page deleted from the history and one no's words forgotten,
-    each the way the app does it (browsed._drop, Library.drop, feed.forget_items, feed.forget_said); the files that
-    held each word before."""
+    """Finds, showings and reactions, then one find dropped and one no's words forgotten, each the way the app does it
+    (Library.drop, feed.forget_said); the files that held each word before."""
     gone = "pickled"
     with store.write() as conn:
         for n in range(3000):
@@ -94,17 +92,12 @@ def finds(store, now: float, runtime: Path) -> dict[str, list[str]]:
                 ident = gone
             item = {"url": url, "title": f"find {n} " + ("about " * 30), "text": (PAGE + " ") * 3 if n == 1500 else ""}
             conn.execute("INSERT INTO library VALUES (?,?,?,?,?,?)",
-                         (ident, int(now) - n, "", "browsed" if n == 1500 else "", "", json.dumps(item)))
-            conn.execute("INSERT INTO browsed (at, url, row) VALUES (?,?,?)",
-                         (now - n, url, json.dumps({"url": url, "title": item["title"], "at": now - n})))
+                         (ident, int(now) - n, "", "", "", json.dumps(item)))
             conn.execute("INSERT INTO shown (at, id, gated, row) VALUES (?,?,0,?)", (now - n, ident, '{"surface": "card"}'))
             said = {"said": {"about": "topic", "words": SAID}} if n % 211 == 0 else {}
             conn.execute("INSERT INTO feed_events (at, id, action, site, kind, extra) VALUES (?,?,?,?,?,?)",
                          (now - n, ident, "skip" if said else "seen", "shore.example", "article", json.dumps(said)))
     before = {PAGE: holding(runtime, PAGE), SAID: holding(runtime, SAID)}
-    with store.write() as conn:
-        conn.execute("DELETE FROM browsed WHERE url LIKE ?", (f"%{PAGE}%",))
-    store.scrubbed()
     with store.write() as conn:
         conn.execute("DELETE FROM library WHERE id = ?", (gone,))
     store.scrubbed()

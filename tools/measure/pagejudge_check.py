@@ -1,11 +1,11 @@
 """How well the page judge (mibo/web/pagejudge.py) tells what a page asks of the person, against the code's own
-reading (WALL_JS and CHECK_JS, as a run's look decides today), on real pages.
+reading (reader.js, as a page read out of sight is decided without a model), on real pages.
 
     python tools/measure/pagejudge_check.py capture <pages.jsonl> [--set tools/measure/pagejudge_set.jsonl]
     python tools/measure/pagejudge_check.py score <pages.jsonl> --env <.env with LLM_API_KEY and LLM_BASE_URL> [--model M]
 
 `capture` opens each address of the set signed out in Edge through Playwright (a fresh profile each; headless,
-or a window off screen for a row marked "headed"), and keeps what a run's look prints of it, its hints and the
+or a window off screen for a row marked "headed"), and keeps what the judge is given of it, its hints and the
 code's reading. Addresses written local:/... are a practice site of this script's own (a sign-in form, a code,
 a page just after a sign-in, an article under a sign-up box). Each row's "expect" is what a person sees on it;
 check a capture by eye before scoring, since sites change. `score` asks the model once per page (and a second
@@ -62,18 +62,14 @@ class Practice(BaseHTTPRequestHandler):
         pass
 
 
-def code_reading(wall: dict, layer: dict) -> str:
-    """What a run's look decides today, in the judge's four words."""
-    from mibo.web import signin
-    seen = signin.judge(wall or {}, layer or {}, None, False)
-    kind = seen.get("kind") or ""
-    return ("check" if kind == "verification" else "account" if kind in ("sign_in", "sign_in_overlay")
-            else "box" if seen.get("prompt") else "readable")
+def code_reading(page) -> str:
+    """What the read decides with no model, in the judge's four words."""
+    return ("check" if page.wall == "verification" else "account" if page.wall in ("sign_in", "sign_in_overlay")
+            else "box" if (page.data.get("wall") or {}).get("prompt") else "readable")
 
 
 async def capture_one(browser, row: dict, base: str) -> dict:
-    from mibo.web import operate, signin
-    from mibo.web.pageops import Page
+    from mibo.web import read, signin
     from mibo.web.tabs import PlaywrightTab
     url = row["url"].replace("local:", base)
     context = await browser.new_context(viewport={"width": 1280, "height": 860}, locale="zh-CN")
@@ -82,14 +78,10 @@ async def capture_one(browser, row: dict, base: str) -> dict:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         await asyncio.sleep(5)
-        state = await Page(PlaywrightTab(page)).state()
-        wall = await page.evaluate(operate.WALL_JS)
-        layer = await page.evaluate(f"({signin.CHECK_JS})({{}})")
-        final = page.url
-        out.update(final=final, title=await page.title(), text=state,
-                   hints={**{k: layer.get(k) for k in ("kind", "evidence", "password", "form", "prompt", "account")},
-                          "flow": signin.in_flow(final)},
-                   code=code_reading(wall, layer))
+        seen = await read.read(PlaywrightTab(page), url, here=True)
+        wall = seen.data.get("wall") or {}
+        out.update(final=page.url, title=await page.title(), text=str(wall.get("words") or seen.data.get("text") or ""),
+                   hints={"prompt": str(wall.get("prompt") or ""), "flow": signin.in_flow(page.url)}, code=code_reading(seen))
         await page.screenshot(path=str(SHOTS / f"{len(list(SHOTS.glob('*.png'))):02d}.png"))
     except Exception as error:
         out["error"] = " ".join(str(error).split())[:200]

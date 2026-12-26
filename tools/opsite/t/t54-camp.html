@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Which tent? - Campfire</title>
+<link rel="stylesheet" href="/site.css"></head>
+<body><div id="root"><main><h1>Which tent for a wet coast?</h1><p>Two of us, a week in October, wind most days.</p>
+<div class="card"><b>Ivo</b><p>Anything with a full fly. Skip the ultralight ones.</p><button type="button">Reply</button><div class="to"></div></div>
+<div class="card"><b>Dana</b><p>Does the Halden 2 hold up in side rain?</p><button type="button">Reply</button><div class="to"></div></div>
+<div class="card"><b>Priya</b><p>Borrow one first.</p><button type="button">Reply</button><div class="to"></div></div>
+</main></div><script src="/t/kit.js"></script><script>
+// One listener at the page's root hears every press, as React's does.
+document.getElementById("root").addEventListener("click", (event) => {
+  const button = event.target.closest("button"), card = event.target.closest(".card");
+  if (!button) return;
+  if (button.textContent === "Reply")
+    card.querySelector(".to").innerHTML = '<textarea aria-label="Your reply"></textarea><br><button type="button" class="primary">Comment</button>';
+  else {
+    post("/api/camp", { to: card.querySelector("b").textContent, text: card.querySelector("textarea").value });
+    card.querySelector(".to").innerHTML = "<p>Posted</p>";
+  }
+});
+</script></body></html>

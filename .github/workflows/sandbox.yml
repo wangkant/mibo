@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       suites:
-        description: "Suites, comma-separated: window,firstrun,pet,pane,screens,programs"
-        default: "window,firstrun,pet,pane,screens,programs"
+        description: "Suites, comma-separated: window,firstrun,pet,programs"
+        default: "window,firstrun,pet,programs"
       systems:
         description: "Systems, comma-separated: windows,linux,macos"
         default: "windows,linux,macos"
@@ -52,7 +52,7 @@ jobs:
     env:
       # Stand-in models only: a real model's key is never given to a hosted runner. The everyday suite, which
       # needs one, runs in a sandbox on a person's own computer.
-      SUITES: ${{ inputs.suites || 'window,firstrun,pet,pane,screens,programs' }}
+      SUITES: ${{ inputs.suites || 'window,firstrun,pet,programs' }}
       PYTHONIOENCODING: utf-8
     steps:
       - name: Checkout

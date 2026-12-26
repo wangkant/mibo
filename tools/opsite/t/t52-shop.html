@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Checkout - Coil & Rope</title>
+<link rel="stylesheet" href="/site.css">
+<style></style></head>
+<body><main><div class="card">
+<h1>Your basket</h1>
+<table><tr><th>Item</th><th>Price</th></tr><tr><td>Mooring rope, 20 m</td><td>$48.00</td></tr><tr><td>Shipping</td><td>$6.50</td></tr></table>
+<label for="code">Voucher</label><input id="code"><button type="button" id="apply">Apply voucher</button>
+<p>Total <b id="total">$54.50</b></p><button type="button" class="primary" id="order">Place order</button><p id="said"></p>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("apply").addEventListener("click", () => { if (document.getElementById("code").value === "TIDE10") document.getElementById("total").textContent = "$49.05"; });
+document.getElementById("order").addEventListener("click", () => post("/api/order", { total: document.getElementById("total").textContent }));
+</script></body></html>

@@ -18,8 +18,9 @@ whatever that home has connected. It is laid out by tools/scratchhome.py: a key
 saved through the page stays in memory, and the app's file tools see only an
 empty stand-in computer beside the home. Clicks and keys go through the browser
 engine's own input, so hover, focus and pressed states are the real ones. The
-window opens off screen unless `offscreen=False`. Links that would open the
-system browser are recorded in `d.links` instead.
+window opens far off every screen, so the room it makes for a site never brings
+it into view, unless `on_screen`. Links that would open the system browser are
+recorded in `d.links` instead.
 """
 from __future__ import annotations
 
@@ -235,9 +236,12 @@ class Driver:
         return bool(ready)
 
 
-def run(home: Path, steps, *, out: Path | None = None, offscreen: bool = True, lang: str = "") -> int:
+def run(home: Path, steps, *, out: Path | None = None, lang: str = "", figure: bool = True,
+        model: type = Model, model_port: int = 0, on_screen: bool = False) -> int:
     """Open the page on the scratch `home`, call `steps(driver)` once the
-    window is up, close it. Returns the number of failed checks."""
+    window is up, close it. Returns the number of failed checks. Without `figure`
+    the tour is done and no pet stands on the desktop; `model` is the stand-in
+    model, on `model_port` or any free one."""
     if sys.platform != "win32":
         raise SystemExit("window_driver needs the Windows app window")
     home = Path(home).resolve()
@@ -251,27 +255,28 @@ def run(home: Path, steps, *, out: Path | None = None, offscreen: bool = True, l
     if lang:
         os.environ["AGENT_LANG"] = lang
 
-    model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
-    threading.Thread(target=model.serve_forever, daemon=True).start()
-    driver = Driver(home, out, f"http://127.0.0.1:{model.server_address[1]}/v1")
+    server = ThreadingHTTPServer(("127.0.0.1", model_port), model)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    driver = Driver(home, out, f"http://127.0.0.1:{server.server_address[1]}/v1")
     webbrowser.open = lambda url, *a, **k: driver.links.append(str(url)) or True
 
     import webview
 
     from mibo.app import welcome
+    from mibo.store.appfiles import save_app_settings
     from mibo.window import app as appwindow
 
-    if offscreen:
-        create = webview.create_window
-
-        def far_away(*args, **kwargs):
-            return create(*args, **{**kwargs, "x": -4000, "y": 60})
-
-        webview.create_window = far_away
+    create = webview.create_window
+    if not on_screen:
+        webview.create_window = lambda *args, **kwargs: create(*args, **{**kwargs, "x": -9000, "y": 60})
+    if not figure:
+        save_app_settings(home / "runtime" / "desktop", toured=True, pet_shown=False)
 
     class Watched(appwindow.AppWindow):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
+            if not figure:
+                self.pet = False
             driver.app = self
 
     welcome.appwindow.AppWindow = Watched

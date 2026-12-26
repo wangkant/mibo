@@ -218,7 +218,7 @@ def make_home(home: Path, shared: Path, model_url: str, model: str, key: str) ->
     scratchhome.clear(home)
     env = scratchhome.make(home, key=key, LLM_BASE_URL=model_url, LLM_MODEL=model, PAGE_PORT=PAGE_PORT,
                            AGENT_LANG="zh", PERSONA_TZ_OFFSET_HOURS="-8", PERSONA_NAME="Mibo")
-    setup_wizard.write_persona(home, setup_wizard.CHARACTERS[0].key, name="Mibo", lang="zh")
+    setup_wizard.write_persona(home, setup_wizard.MIBO, name="Mibo", lang="zh")
     junction(home / "runtime" / "bin" / "node", shared / "runtime" / "bin" / "node")
     junction(home / "runtime" / "cache" / "npm", shared / "runtime" / "cache" / "npm")
     return env

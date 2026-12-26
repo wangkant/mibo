@@ -23,13 +23,12 @@ import tempfile
 import threading
 import time
 import webbrowser
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from package_smoke import _SCRUBBED_PREFIXES, REPLY, FakeModel
+from package_smoke import _SCRUBBED_PREFIXES, REPLY, FakeModel, LoopbackServer
 
 # A window that never opens must not hold a CI job until its own timeout.
 LIMIT_S = 300
@@ -40,24 +39,21 @@ SET = ("((selector, value) => { const e = document.querySelector(selector); e.va
        " e.dispatchEvent(new Event('change', {bubbles: true})); return true; })")
 # A press on what is shown; false while it is not there, for `until` to try again.
 PRESS = "(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return false; e.click(); return true; })"
-START = "#chat-view .chat-start .start-main"
+START = "#chat-view .chat-start .mp-services"
 BOX = "#chat-view .chat-empty .chat-input"
 
 
 def connecting(model_url: str, model: str = "fake-model", key: str = "fake-local-key") -> list[str]:
-    """The start screen's presses that connect a model at an address of one's own, in order: the key way, the custom
-    provider among all of them, its fields, the button. Each is an expression that is true once done."""
-    field = "#chat-view .start-block .mp-open .setup-field:nth-child({}) input"
+    """The start screen's presses that connect a model at an address of one's own, in order: the custom provider's row, its
+    fields, the button. Each is an expression that is true once done."""
+    page = "#chat-view .mp-page"
+    field = f"{page} .mp-open .setup-field:nth-child({{}}) input"
     return [
-        # Where the start screen opens on the sign-in, the key way is behind its link.
-        f"{SHOWN}('#chat-view .start-block .mp-tile-more') || ([...document.querySelectorAll('#chat-view .start-links button')]"
-        ".find(b => b.textContent === paI18n.t('start_screen.wayKey'))?.click(), false)",
-        f"{PRESS}('#chat-view .start-block .mp-tile-more')",
-        f"{PRESS}('#chat-view .start-block .mp-tile[data-id=\"other\"]')",
+        f"{PRESS}('{START} [data-id=other]')",
         f"{SHOWN}('{field.format(1)}') && {SET}('{field.format(1)}', {json.dumps(model_url)})",
         f"{SET}('{field.format(2)}', {json.dumps(model)})",
-        f"{SET}('#chat-view .start-block .setup-secret-input', {json.dumps(key)})",
-        f"{PRESS}('{START}')",
+        f"{SET}('{page} .setup-secret-input', {json.dumps(key)})",
+        f"{PRESS}('{page} .mp-go')",
     ]
 
 
@@ -76,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(scratchhome.make(home))
     os.environ["AGENT_LANG"] = "en"
 
-    model = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
+    model = LoopbackServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=model.serve_forever, daemon=True).start()
     model_url = f"http://127.0.0.1:{model.server_address[1]}/v1"
     sent_to_browser: list[str] = []
@@ -177,11 +173,15 @@ def main(argv: list[str] | None = None) -> int:
         if not (seen.get("app") and seen["app"].opened):
             give_up("a window opened")
         check("a window opened", True)
+        # The thread that opens it came to its end, the pet's page asked for its part (AppWindow._ready).
+        check("the app finished opening", seen["app"]._settled.wait(60))
         try:
             deadline = time.time() + 60
             while time.time() < deadline and not served:
                 time.sleep(0.3)
             check("the page in the window called the local API under its own policy", bool(served), served)
+            title = seen["app"]._window.run_js("document.title")
+            check("what the app tells the page runs under that policy", title == "Mibo", title)
             if sys.platform == "win32":
                 # The app starts as the pet alone, its window out of sight and its page at rest, where it runs no
                 # script: once the pet stands, the walk brings the window up as a press on the pet does.
@@ -231,6 +231,30 @@ def main(argv: list[str] | None = None) -> int:
             js("document.getElementById('side-settings').click()")
             check("Settings opens", until(f"{VISIBLE}('setup-view')", 20) is True)
             check("nothing was sent to the system browser", not sent_to_browser, sent_to_browser)
+            if sys.platform == "linux":
+                from qtpy.QtCore import Qt
+                from qtpy.QtTest import QTest
+                app, end = seen["app"], time.time() + 40
+                view, sizes = app._window.native.webview, []
+                # In front: with no window manager here, nothing else gives it the keys.
+                app.show()
+                for key in (Qt.Key.Key_Equal, Qt.Key.Key_Equal, Qt.Key.Key_Minus, Qt.Key.Key_0):
+                    was, soon = app._zoom._size, time.time() + 10
+                    app._on_ui(lambda key=key: QTest.keyClick(view.focusProxy() or view, key, Qt.KeyboardModifier.ControlModifier))
+                    while time.time() < soon and app._zoom._size == was:
+                        time.sleep(0.1)
+                    sizes.append(app._zoom._size)
+                check("Ctrl and =, - or 0 change the page's size", sizes == [1.1, 1.25, 1.1, 1.0], sizes)
+                while time.time() < end and not app.can_hide:
+                    time.sleep(0.2)
+                # What the title bar's own button does, on Qt's thread.
+                app._window.destroy()
+                while time.time() < end and not app.hidden:
+                    time.sleep(0.2)
+                # Else what comes meanwhile would count as read (chat.js).
+                check("out of sight, its page knows that it is", until("document.hidden", 10) is True)
+                check("closing leaves the app in the tray, and it opens again",
+                      app.can_hide and app.hidden and app.show() and app.attended())
         except Exception as error:
             check("the walk ran to its end", False, repr(error))
         finally:

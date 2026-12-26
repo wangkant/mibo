@@ -1,4 +1,4 @@
-"""Checks data/market/skills.json against itself and against its sources:
+"""Checks the skills build.py found, <cache>/skills.json, against themselves and their sources:
 
     python tools/skillmarket/check.py --cache <the build's cache folder> [--sample 2]
 
@@ -30,7 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
-from build import AGENT, OUT, kind_of, market  # noqa: E402
+from build import AGENT, kind_of, market  # noqa: E402
 from copy_check import RULES  # noqa: E402
 from places import layout  # noqa: E402
 
@@ -203,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sample", type=int, default=2, help="entries fetched fresh per repository; 0 skips the network")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    catalog = json.loads((OUT / "skills.json").read_text(encoding="utf-8"))
+    catalog = json.loads((args.cache / "skills.json").read_text(encoding="utf-8"))
     skills = catalog["skills"]
     print(f"{len(skills)} entries from {len({e['source']['repo'] for e in skills})} repositories")
     for key in ("fit", "category"):

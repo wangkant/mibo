@@ -3,47 +3,42 @@
 README_PICTURES (JSON): "out", the folder the pictures go to, and "cases", a list of [picture, language]."""
 from __future__ import annotations
 
-import asyncio
-import base64
 import io
 import json
+import math
 import os
-import queue
 import tempfile
-import threading
-import time
 from datetime import datetime
 from pathlib import Path
+from string import Template
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from harness.clock import Clock
-from harness.model import call, held, say, text
-from harness.page import Browser, Page, measured
-from harness.pane import Pane
+from harness.model import call, say, text
+from harness.page import OWN_WINDOW, Browser, Page, _executable, measured
 from harness.wait import until
+from openpyxl import Workbook
 from PIL import Image, ImageDraw
 
 from mibo import updates
+from mibo.cues import board, paint, place
 from mibo.engine import search
 from mibo.safety import review
 from mibo.shell import grants
-from mibo.web import installed_browser
-from mibo.web.pageops import Page as Looked
-from mibo.web.tabs import PaneTab
-from mibo.window.paneop import OperatedPane
+from mibo.window import pill
 
+HERE = Path(__file__).parent
 ASKED = json.loads(os.environ["README_PICTURES"])
 OUT = Path(ASKED["out"])
-SHOP = Path(__file__).with_name("shop.html")
-ADDRESS = "https://shop.example"
-FRAME = "readme-window"
 NAMED = "my-model"
-# CSS px. The hero's window is as narrow as it can be with the chat beside the page, so its text stays readable at the
-# 850 px GitHub shows a picture at; the other two are drawn for half that width.
-HERO, HALF = (1080, 796), (540, 1100)
-HALF_HIGH = 780
+# CSS px. The window with a file beside the chat, the same reply for a phone, and what is drawn for half the 850 px GitHub
+# shows a picture at: a chat and a browser, so that their text stays readable.
+HERO, PHONE, HALF, SCREEN = (1120, 700), (430, 640), (540, 1100), (540, 396)
+HALF_HIGH = 632
+# Where the page begins in SCREEN, below the tabs and the address (screen.html).
+PAGE_TOP = 72
 SCALE = 2
 QUALITY = 88
 # Each picture lies on a pale ground with its corners round: on a white page nothing else would show where it ends.
@@ -56,9 +51,6 @@ AFTERNOON, EVENING, MORNING = (datetime(2026, 12, 15, 15, 20), datetime(2026, 12
 
 SAID = {
     "en": {
-        "order": "Order the cheapest 27-inch 4K monitor with USB-C on shop.example",
-        "narrow": "Show only monitors with USB-C", "buy": "Open the order for the Heron 27 at $279.00",
-        "pay": "Pay for the order", "does": "Order the Heron 27 monitor", "reason": "a payment",
         "sort": "Sort my Downloads folder by type",
         "sorted": "Your Downloads folder is sorted: 5 documents, 4 pictures and 2 recordings, each in a folder "
                   "for its kind.",
@@ -73,14 +65,11 @@ SAID = {
                 "1. **Night trains return to the coast line.** Service resumes on Friday, after a year of track work. "
                 "[Daily Harbor](https://daily.example/night-trains)\n"
                 "2. **The city library opens on Sundays.** The new hours begin in January. "
-                "[Town Record](https://record.example/library)",
+                "[Town Record](https://town.example/library)",
         "pages": {"https://daily.example/night-trains": ("Daily Harbor", "Night trains return to the coast line"),
-                  "https://record.example/library": ("Town Record", "City library to open on Sundays")},
+                  "https://town.example/library": ("Town Record", "City library to open on Sundays")},
     },
     "zh": {
-        "order": "在 shop.example 订购最便宜的 27 英寸 4K 显示器，要带 USB-C 接口",
-        "narrow": "只显示带 USB-C 接口的显示器", "buy": "打开苍鹭 27 的订单，¥1,899.00",
-        "pay": "为订单付款", "does": "订购苍鹭 27 显示器", "reason": "付款",
         "sort": "把下载文件夹按类型整理好",
         "sorted": "下载文件夹已整理好：5 份文档、4 张图片和 2 段录音，已分别移入对应类型的文件夹。",
         "folders": ("文档", "图片", "音频"),
@@ -92,64 +81,77 @@ SAID = {
         "query": "最新要闻",
         "news": "早上好，今天有两条主要新闻：\n\n"
                 "1. **沿海夜班列车恢复运行。** 线路施工历时一年，周五起恢复。[海港日报](https://daily.example/night-trains)\n"
-                "2. **市图书馆周日开放。** 自一月起实行。[城市纪事](https://record.example/library)",
+                "2. **市图书馆周日开放。** 自一月起实行。[城市纪事](https://town.example/library)",
         "pages": {"https://daily.example/night-trains": ("海港日报", "沿海夜班列车恢复运行"),
-                  "https://record.example/library": ("城市纪事", "市图书馆周日起开放")},
+                  "https://town.example/library": ("城市纪事", "市图书馆周日起开放")},
     },
 }
+# What the deck of the first picture says (deck.py).
+DECKS = {
+    "en": {
+        "ask": "Make a presentation from the fourth-quarter sales in Documents",
+        "table": "Q4 sales.xlsx", "file": "Sales review.pptx", "east": "", "names": ("Online", "Stores"),
+        "rows": (("October", 412, 298), ("November", 536, 305), ("December", 648, 371)), "month": "Month",
+        "title": "Fourth-quarter sales review", "when": "October to December 2026",
+        "result": "Sales reached $2.57 million, led by online orders",
+        "figures": (("$2.57M", "total sales"), ("62%", "came from online orders"), ("+57%", "online, October to December")),
+        "online": "Online  $1.60M", "stores": "Stores  $0.97M",
+        "trend": "Online sales grew every month ($1,000)", "steps": "Suggestions for the first quarter",
+        "plan": (("truck", "January", "Extend delivery to weekends"), ("clock", "February", "Review store opening hours"),
+                 ("warehouse", "March", "Open the second warehouse")),
+        "done": "The presentation is ready. Its four slides show the quarter's results, the trend by month and suggestions for "
+                "the first quarter. The figures come from “Q4 sales.xlsx”.",
+    },
+    "zh": {
+        "ask": "根据文档中的第四季度销售数据，制作一份演示文稿",
+        "table": "第四季度销售.xlsx", "file": "销售回顾.pptx", "east": "Microsoft YaHei", "names": ("线上", "门店"),
+        "rows": (("10 月", 412, 298), ("11 月", 536, 305), ("12 月", 648, 371)), "month": "月份",
+        "title": "第四季度销售回顾", "when": "2026 年 10 月至 12 月",
+        "result": "销售额达 257 万元，线上订单占六成",
+        "figures": (("257 万", "季度销售额（元）"), ("62%", "来自线上订单"), ("+57%", "线上增长，10 月至 12 月")),
+        "online": "线上  160 万元", "stores": "门店  97 万元",
+        "trend": "线上销售逐月增长（千元）", "steps": "第一季度建议",
+        "plan": (("truck", "1 月", "配送服务延长至周末"), ("clock", "2 月", "调整门店营业时间"),
+                 ("warehouse", "3 月", "启用第二仓库")),
+        "done": "演示文稿已完成，共 4 页：季度业绩、月度趋势和第一季度建议。数据来自“第四季度销售.xlsx”。",
+    },
+}
+# The site of the two pictures of the screen (screen.html): a form Mibo fills in, and a page it shows a place on.
+SITES = {
+    "en": {
+        "site": "Riverside Library", "menu": "My account",
+        "form": "Reserve a meeting room", "send": "Reserve",
+        "fields": (("Date", "Thursday, December 17"), ("Time", "3:00 PM – 5:00 PM"), ("Name", "Lin Chen"), ("People", "6")),
+        "doing": "Filling in the form",
+        "loans": "My loans", "rows": (("Baking Bread at Home", "Due December 18"), ("A Short History of Maps", "Due December 18"),
+                                      ("Atlas of the Night Sky", "Due December 21")),
+        "renew": "Renew all", "say": "Renews all three at once",
+    },
+    "zh": {
+        "site": "河畔图书馆", "menu": "我的账户",
+        "form": "预约会议室", "send": "预约",
+        "fields": (("日期", "12 月 17 日，周四"), ("时间", "15:00 – 17:00"), ("姓名", "陈琳"), ("人数", "6")),
+        "doing": "填写预约表",
+        "loans": "我的借阅", "rows": (("家庭烘焙入门", "12 月 18 日到期"), ("地图简史", "12 月 18 日到期"), ("星空图册", "12 月 21 日到期")),
+        "renew": "全部续借", "say": "三本一次续借",
+    },
+}
+# The chat from its beginning, and no ring round what was pressed.
+CALM = """() => {
+  document.activeElement.blur();
+  for (const node of document.querySelectorAll("#chat-view *")) node.scrollTop = 0;
+}"""
 # Which of the three folders each file goes to.
 INTO = (0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2)
-
-
-class ShownPane(Pane):
-    """The tests' pane, telling the app's page of a run as the window's own pane does (paneop.OperatedPane)."""
-    operate, op_step, op_said, op_result = (OperatedPane.operate, OperatedPane.op_step, OperatedPane.op_said,
-                                            OperatedPane.op_result)
-    op_card, op_answered, op_end, asked, _tell_op = (OperatedPane.op_card, OperatedPane.op_answered,
-                                                     OperatedPane.op_end, OperatedPane.asked, OperatedPane._tell_op)
-    _op_last = _reading = None
-
-    def __init__(self, browser=None) -> None:
-        super().__init__(browser)
-        self.told: queue.Queue = queue.Queue()
-
-    def tell(self, state: dict) -> None:
-        self.told.put(json.loads(json.dumps(state)))
-
-    def ui(self, do) -> None:
-        """What the window's own thread does (its watch on the person's input) has no part here."""
-
-    _watch_input = _unwatch_input = _hush = _uncue = None
-
-    def shop(self, lang: str) -> None:
-        """The shop answered inside the pane's browser, its pages drawn at the pictures' scale."""
-        async def make() -> None:
-            self.context = await self._browser.new_context(device_scale_factor=SCALE, color_scheme="light")
-            await self.context.route(f"{ADDRESS}/**", lambda route: route.fulfill(
-                body=SHOP.read_text(encoding="utf-8").replace("{lang}", lang), content_type="text/html; charset=utf-8"))
-        self._call(make)
-
-    def sized(self, wide: float, high: float) -> None:
-        self._call(lambda: self._tab(0)["page"].set_viewport_size({"width": round(wide), "height": round(high)}))
-
-    def picture(self) -> bytes:
-        return self._call(lambda: self._tab(0)["page"].screenshot())
-
-    def refs(self) -> dict:
-        """Each named control of the page in front, by its name."""
-        page, found = Looked(PaneTab(self, self.front_of)), {}
-        # On a thread of its own: this one runs the page's own loop.
-        reader = threading.Thread(target=lambda: asyncio.run(page.state(6000)))
-        reader.start()
-        reader.join()
-        for ident, (_, name) in page.last.items():
-            found.setdefault(name, ident)
-        return found
 
 
 @pytest.fixture(scope="module")
 def chromium():
     started = Browser()
+    # As on a screen at SCALE: the frame a deck is drawn in is a process of its own, which a page's own factor does not reach.
+    started._browser.close()
+    started._browser = started._playwright.chromium.launch(executable_path=_executable(started._playwright), headless=True,
+                                                           args=[f"--force-device-scale-factor={SCALE}"])
     yield started
     started.close()
 
@@ -158,9 +160,8 @@ def chromium():
 def scene(app, model, monkeypatch, tmp_path, chromium):
     made = Scene(app, model, monkeypatch, tmp_path, chromium)
     yield made
+    made.close()
     assert made.failed == [], "the app failed at these, so a picture may lack what they give"
-    for context in made.contexts:
-        context.close()
 
 
 class Scene:
@@ -168,6 +169,11 @@ class Scene:
         self.app, self.model, self.monkeypatch, self.tmp, self.chromium = app, model, monkeypatch, tmp, chromium
         self.contexts: list = []
         self.failed: list[str] = []
+        # The app as its own window has it: the page draws that window's bar, and the pill has a key (window/pill.py).
+        app.app.state.window = SimpleNamespace(
+            frame_key="stand-in", compact_key="small", pill_key="pill", is_own_page=lambda key: key == "stand-in", pet=False,
+            can_hide=True, frameless=True, maximized=False, front=True, figure=lambda: "mibo", take_goto=lambda: "",
+            frame_seen=lambda: None, notify=lambda *told: None, pet_look=lambda: None)
         self.clock = Clock(monkeypatch, AFTERNOON.timestamp())
         # Auto-review counts only the person's recent messages, so it reads the same clock.
         monkeypatch.setattr(review, "time", updates.time)
@@ -176,10 +182,7 @@ class Scene:
         self.app.post("/api/look/toured")
         self.app.post("/api/look/lang", {"lang": lang})
         measured(self.app)
-        context = self.chromium._browser.new_context(
-            viewport={"width": size[0], "height": size[1]}, device_scale_factor=SCALE, color_scheme="light",
-            reduced_motion="reduce", service_workers="block")
-        self.contexts.append(context)
+        context = self.context(size)
         # The scripted model under a name a person could have given theirs.
         context.route("**/api/modelbar", lambda route: route.fulfill(
             json={**route.fetch().json(), "model": NAMED, "short": NAMED}))
@@ -189,6 +192,20 @@ class Scene:
         page.goto()
         page.page.locator(".chat-input:visible").wait_for()
         return page
+
+    def context(self, size: tuple[int, int]):
+        context = self.chromium._browser.new_context(
+            viewport={"width": size[0], "height": size[1]}, device_scale_factor=SCALE, color_scheme="light",
+            reduced_motion="reduce", service_workers="block")
+        self.contexts.append(context)
+        return context
+
+    def close(self) -> None:
+        """Its pages gone before what answers them is: a page left open goes on asking, and fails the next picture."""
+        while self.contexts:
+            context = self.contexts.pop()
+            context.unroute_all(behavior="ignoreErrors")
+            context.close()
 
     def now(self, page: Page, at: datetime) -> None:
         self.clock.now = at.timestamp()
@@ -211,7 +228,10 @@ def still(page: Page) -> bytes:
 
 def keep(picture: bytes, name: str, box: tuple) -> None:
     """The part of the picture in `box` (CSS px: left, top, right, bottom) on its ground, as WebP."""
-    image = Image.open(io.BytesIO(picture)).convert("RGB").crop(tuple(round(edge * SCALE) for edge in box))
+    framed(Image.open(io.BytesIO(picture)).convert("RGB").crop(tuple(round(edge * SCALE) for edge in box)), name)
+
+
+def framed(image: Image.Image, name: str) -> None:
     ground = Image.new("RGB", tuple(side + 2 * MARGIN * SCALE for side in image.size), GROUND)
     # The corners drawn four times as large and scaled down, so their edge is smooth.
     mask = Image.new("L", tuple(side * 4 for side in image.size))
@@ -228,96 +248,121 @@ def replied(page: Page) -> None:
 
 @pytest.mark.parametrize(("name", "lang"), ASKED["cases"])
 def test_picture(name, lang, scene):
-    {"hero": hero, "files": files, "schedule": schedule}[name](scene, lang, SAID[lang])
+    {"hero": hero, "works": works, "shows": shows, "files": files, "schedule": schedule}[name](scene, lang, SAID[lang])
 
 
-def hero(scene: Scene, lang: str, said: dict) -> None:
-    pane = ShownPane.start(installed_browser.find_browser())
-    try:
-        pane.shop(lang)
-        pane.open_tab(f"{ADDRESS}/monitors")
-        _hero(scene, lang, said, pane)
-    finally:
-        pane.stop()
+def theirs(scene: Scene) -> Path:
+    """The person's own folders under their own names, which the steps say; Documents of them."""
+    names = [scene.tmp / name.title() for name in grants.DIRS]
+    scene.monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(map(str, names)))
+    (scene.tmp / "Documents").mkdir()
+    return scene.tmp / "Documents"
 
 
-def _hero(scene: Scene, lang: str, said: dict, pane: ShownPane) -> None:
-    app, model = scene.app, scene.model
-    app.app.state.window = SimpleNamespace(pane=pane, show=lambda: None, attended=lambda: True, frame_key=FRAME,
-                                           is_own_page=lambda key: key == FRAME, pet_look=lambda: None,
-                                           # As on Windows, where the page draws the window's own three buttons.
-                                           frameless=True, maximized=False, figure=lambda: "mibo",
-                                           take_goto=lambda: "", frame_seen=lambda: None,
-                                           browse_place=lambda *place: True, browse_room=lambda *room: True,
-                                           browse_do=lambda *press: True)
-    page = scene.open(lang, HERO, before=f"sessionStorage.setItem('mibo-frame', {FRAME!r});")
+def hero(scene: Scene, lang: str, _said: dict) -> None:
+    """A presentation made from a workbook, its slides beside the chat; then the reply alone, for a phone."""
+    said, documents = DECKS[lang], theirs(scene)
+    book = Workbook()
+    for row in ((said["month"], *said["names"]), *said["rows"]):
+        book.active.append(row)
+    book.save(documents / said["table"])
+    code = f"SAID = {said!r}\n{(HERE / 'deck.py').read_text(encoding='utf-8')}"
+    scene.model.script(call("read_file", path=said["table"], folder=str(documents)), call("run_python", file="deck.py", code=code),
+                       call("present_files", paths=[said["file"]]), say(said["done"]))
+    page = scene.open(lang, HERO, OWN_WINDOW)
     p = page.page
+    page.type(said["ask"])
+    card = p.locator(".made-card")
+    card.first.wait_for()
+    replied(page)
+    card.first.click()
+    p.locator(".reply-panel").wait_for()
+    p.wait_for_timeout(1500)
+    page.settle()
+    p.evaluate(CALM)
+    keep(still(page), f"hero-{lang}.webp", (0, 0, *HERO))
+    p.keyboard.press("Escape")
+    p.set_viewport_size({"width": PHONE[0], "height": PHONE[1]})
+    p.wait_for_timeout(600)
+    p.evaluate(CALM)
+    keep(still(page), f"hero-{lang}-phone.webp", (0, 0, *PHONE))
 
-    def told(**state) -> None:
-        tab = pane.tabs()[0]
-        p.evaluate("(s) => paBrowse(s)", {"url": tab["url"], "title": tab["title"], "back": tab["url"] != opened,
-                                          "forward": False, "loading": False, "private": False, **state})
 
-    def until_there(there, what: str) -> None:
-        """The pane's word passed on to the page while something is waited for."""
-        end = time.monotonic() + WAIT_S
-        while not there():
-            assert time.monotonic() < end, f"{what} did not come"
-            while not pane.told.empty():
-                p.evaluate("(s) => paBrowse(s)", pane.told.get())
-            p.wait_for_timeout(100)
+def browser(scene: Scene, lang: str, title: str, main: str) -> tuple[Image.Image, dict]:
+    """A sample page in a plain browser, and the boxes of what in it has an id."""
+    said = SITES[lang]
+    page = scene.context(SCREEN).new_page()
+    page.set_content(Template((HERE / "screen.html").read_text(encoding="utf-8")).substitute(
+        tab=f"{title} - {said['site']}", address="library.example", site=said["site"], menu=said["menu"], main=f"<h1>{title}</h1>{main}"))
+    boxes = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll("[id]")].map((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [node.id, [x, y, width, height]];
+    }))""")
+    return Image.open(io.BytesIO(page.screenshot())).convert("RGB"), boxes
 
-    p.locator("#side-toggle").click()
-    opened = pane.tabs()[0]["url"]
-    told(open=True)
-    p.locator("section.browse").wait_for(state="visible")
-    # The sidebar folds in a movement; the page has its place once that has ended.
-    p.evaluate("Promise.allSettled(document.getAnimations().map((motion) => motion.finished))")
-    p.wait_for_timeout(300)
-    area = p.locator(".browse-area").bounding_box()
-    pane.sized(area["width"], area["height"])
-    listed = pane.refs()
-    buy = next(ident for name, ident in listed.items() if name.endswith((" Heron 27", " 苍鹭 27")))
-    usb = next(ident for name, ident in listed.items() if "USB-C" in name)
-    ordered, pay = threading.Event(), {"do": "click", "ref": 0, "what": said["pay"]}
-    model.script(call("look"),
-                 call("act", steps=[{"do": "click", "ref": usb, "what": said["narrow"]},
-                                    {"do": "click", "ref": buy, "what": said["buy"]}]),
-                 held(ordered, call("act", steps=[pay])))
-    model.script(*[text(json.dumps({"asks": "readable", "say": ""}))] * 8, purpose="judge")
-    model.script(text(json.dumps({
-        "does": said["does"], "costly": "order", "kind_asked": True, "target_named": True, "text_given": True,
-        "nothing_added": True, "decision": "ask", "reason": said["reason"]})), purpose="reviewer")
-    page.type(said["order"])
-    until_there(lambda: model.left() == 0, "the order page")
-    pay["ref"] = next(ident for name, ident in pane.refs().items() if "279" in name or "1,899" in name)
-    ordered.set()
-    card = p.locator(".askbody .pa-btn-primary")
-    until_there(lambda: card.count() and app.get("/api/browser/confirm").json().get("card"), "the approval")
-    told()
-    p.wait_for_timeout(300)
-    # The composer has the focus while the question waits; the picture leaves its ring out.
-    p.evaluate("document.activeElement.blur()")
-    until_there(lambda: pane.told.empty(), "the run's last word")
-    shop = base64.b64encode(pane.picture()).decode()
-    p.evaluate("""async (data) => {
-      const view = Object.assign(new Image(), { src: `data:image/png;base64,${data}` });
-      await view.decode();
-      view.style.cssText = "display: block; width: 100%; height: 100%";
-      document.querySelector(".browse-area").replaceChildren(view);
-    }""", shop)
-    taken = still(page)
-    keep(taken, f"hero-{lang}.webp", (0, 0, *HERO))
-    keep(taken, f"hero-{lang}-phone.webp", chat_of(page))
-    model.scripts["judge"].clear()
-    model.script(say("OK."))
-    p.locator(".askbody .pa-btn-ghost").click()
-    until_there(lambda: model.left() == 0, "the reply")
+
+def with_pill(scene: Scene, lang: str, image: Image.Image, **state) -> None:
+    """The app's pill put on the picture where it stands on a screen: in the middle, below the browser's own bar."""
+    scene.app.post("/api/look/lang", {"lang": lang})
+    measured(scene.app)
+    page = Page(scene.context(pill.SIZE), scene.app, True, "sessionStorage.setItem('mibo-press', 'pill');")
+    page.goto("/pill")
+    page.page.locator("#mark svg").wait_for()
+    page.page.evaluate("(now) => paPill.at(now)", {
+        "halted": "", "rests": False, "busy": False, "reply": [0, ""], "chat": "main", "mark": True, "low": False, "came": 1,
+        "lang": lang, "n": 1, **state})
+    page.page.wait_for_timeout(600)
+    drawn = Image.open(io.BytesIO(page.page.screenshot(omit_background=True, animations="disabled"))).convert("RGBA")
+    at = ((SCREEN[0] - pill.SIZE[0]) // 2 * SCALE, (PAGE_TOP + pill.GAP - pill.TOP) * SCALE)
+    drawn = drawn.crop((0, 0, drawn.width, min(drawn.height, image.height - at[1])))
+    image.paste(drawn, at, drawn)
+
+
+def put(image: Image.Image, drawn: paint.Bitmap, x: float, y: float) -> None:
+    layer = drawn.image()
+    drawn.close()
+    image.paste(layer, (round(x), round(y)), layer)
+
+
+def pointer(image: Image.Image, x: float, y: float) -> None:
+    arrow = paint.Bitmap(paint.LEANING_BOX * SCALE, paint.LEANING_BOX * SCALE)
+    paint.leaning(arrow, SCALE, 0)
+    put(image, arrow, (x - paint.LEANING_TIP) * SCALE, (y - paint.LEANING_TIP) * SCALE)
+
+
+def works(scene: Scene, lang: str, _said: dict) -> None:
+    """Mibo fills in a form in the person's browser: its pointer on the page, the pill with the step and Stop."""
+    said = SITES[lang]
+    fields = "".join(f"<label>{name}<span id='field{n}'>{value}</span></label>" for n, (name, value) in enumerate(said["fields"]))
+    image, boxes = browser(scene, lang, said["form"], f"<div class='fields'>{fields}</div><span class='button'>{said['send']}</span>")
+    with_pill(scene, lang, image, on="work", doing=said["doing"])
+    x, y, wide, high = boxes[f"field{len(said['fields']) - 1}"]
+    pointer(image, x + wide / 2, y + high / 2)
+    framed(image, f"works-{lang}.webp")
+
+
+def shows(scene: Scene, lang: str, _said: dict) -> None:
+    """Mibo shows a place: the pen's circle, its note and its pointer, as cues/ draws them over a window."""
+    said = SITES[lang]
+    rows = "".join(f"<div class='row'><span id='row{n}'>{name}</span><i>{due}</i></div>" for n, (name, due) in enumerate(said["rows"]))
+    image, boxes = browser(scene, lang, said["loans"], f"{rows}<span class='button' id='renew'>{said['renew']}</span>")
+    with_pill(scene, lang, image, on="show", drawing=False, doing=said["say"])
+    box, others = boxes.pop("renew"), list(boxes.values())
+    size = paint.measured(said["say"], SCALE)
+    spot = place.spot(box, size, others, (0, PAGE_TOP, SCREEN[0], SCREEN[1] - PAGE_TOP))
+    mark = board.Board(still=True).draw(place.strokes("circle", box, others, 1, "button"), board.Tie(), 0, start=(270, 90), rest=spot.rest)
+    ink = paint.Ink(mark.strokes, mark.color, SCALE)
+    ink.paint([(0, len(one.points)) for one in ink.strokes])
+    put(image, ink.bitmap, ink.left * SCALE, ink.top * SCALE)
+    note = paint.Bitmap(*(math.ceil((side + 2 * paint.ROOM) * SCALE) for side in size))
+    paint.note(note, said["say"], SCALE, *size, 1, 0, 0)
+    put(image, note, (spot.words[0] - paint.ROOM) * SCALE, spot.words[1] * SCALE - note.high // 2)
+    pointer(image, *spot.rest)
+    framed(image, f"shows-{lang}.webp")
 
 
 def files(scene: Scene, lang: str, said: dict) -> None:
-    # The person's own folders under their own names, which the steps say.
-    scene.monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(str(scene.tmp / name.title()) for name in grants.DIRS))
+    theirs(scene)
     downloads = scene.tmp / "Downloads"
     downloads.mkdir()
     for n, name in enumerate(said["files"]):

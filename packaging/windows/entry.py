@@ -1,5 +1,5 @@
 """The program of the installer's build: `mibo` as the command line has
-it, and the `python -m module ...` line the app starts a part of its own with
+it, and the `python -m module ...` and `python script.py ...` lines the app starts a part of its own with
 (the screen snip, panels/compose.py), since here the program is also the Python."""
 import os
 import platform
@@ -24,6 +24,12 @@ def main() -> int:
     if args[:1] == ["-m"] and len(args) > 1:
         sys.argv = args[1:]
         runpy.run_module(args[1], run_name="__main__", alter_sys=True)
+        return 0
+    if args[:1] and args[0].endswith(".py"):
+        # A script in the workshop that starts another (shell/workshop.py), as `python other.py` does.
+        sys.argv = args
+        sys.path.insert(0, os.path.dirname(os.path.abspath(args[0])))
+        runpy.run_path(args[0], run_name="__main__")
         return 0
     from mibo import cli  # noqa: PLC0415 start
 

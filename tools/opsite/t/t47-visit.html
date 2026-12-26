@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Book a visit - Harbour Museum</title>
+<link rel="stylesheet" href="/site.css">
+<style>label{display:block;margin:10px 0 2px}</style></head>
+<body><main><div class="card">
+<h1>Book a visit</h1>
+<form id="f">
+  <label for="who">Full name</label><input id="who" name="who" autocomplete="off">
+  <label for="day">Date of visit</label><input type="date" id="day" name="day">
+  <label for="at">Arrival</label><input type="time" id="at" name="at">
+  <label for="kind">Ticket</label><select id="kind" name="kind"><option value="">Choose a ticket<option value="adult">Adult<option value="student">Student<option value="family">Family</select>
+  <label for="n">Visitors</label><input type="number" id="n" name="n" min="1" max="9" value="1">
+  <label><input type="checkbox" id="guide" name="guide"> Guided tour</label>
+  <button type="submit" class="primary">Request booking</button>
+</form><p id="said"></p>
+</div></main><script src="/t/kit.js"></script><script>
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target)), said = document.getElementById("said");
+  if (!v.who || !v.day || !v.at || !v.kind) { said.textContent = "Please fill in every field"; return; }
+  if ((await post("/api/visit", v)).ok) said.textContent = `Requested for ${v.day} ${v.at}`;
+});
+</script></body></html>

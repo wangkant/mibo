@@ -107,11 +107,6 @@ def card(out: Path, item: dict, lang: str, dark: bool) -> None:
 
         page.evaluate("item => card.show(item)", item)
         shot("1-out")
-        if press("#card .card-why"):
-            shot("2-why")
-            press("#card .card-lean button:nth-of-type(1)")
-            shot("2b-leaned")
-            time.sleep(2)
         if press("#card .card-nope"):
             shot("3-nope")
             if press("#card .card-reasons button:nth-of-type(2)"):

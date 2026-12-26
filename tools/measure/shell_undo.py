@@ -9,7 +9,7 @@ calls over three turns, in a folder of the script's own (--work, on the drive wh
   3. delete_files of c.txt (a question)
 
 Then it prints: whether what was deleted is in the Recycle Bin, what the fold “Changes in this reply” lists for each turn and the
-lines of a.py's difference, and after “Undo these changes” for turn 2, then 1 (from the API) and 3 (from the page, pressed
+lines of a.py's difference, and after “Undo” for turn 2, then 1 (from the API) and 3 (from the page, pressed
 in headless Edge), whether every file is back byte for byte. A picture of the page goes to --shots.
 
   python tools/measure/shell_undo.py --home F:/scratch/home --work F:/scratch/work --ports 59460 59461 59462 --shots F:/scratch
@@ -218,7 +218,7 @@ def main() -> int:
 
 def page_undo(home: Path, shots: Path) -> dict:
     """The chat page in headless Edge: the folds under the replies, one opened with its difference (a picture), and
-    “Undo these changes” pressed on the last reply's fold."""
+    “Undo” pressed on the last reply's fold."""
     from playwright.sync_api import sync_playwright
     url = json.loads((home / "runtime" / "desktop" / "welcome.json").read_text(encoding="utf-8"))["url"]
     with sync_playwright() as play:

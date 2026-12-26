@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>New issue - Harbour</title>
+<link rel="stylesheet" href="/site.css">
+<style>.days{display:grid;grid-template-columns:repeat(7,40px);gap:2px}.days button{width:40px;height:34px;padding:0}</style></head>
+<body><main><h1>New issue</h1>
+<label for="what">Title</label><input id="what"><p>Due, January 2027</p><div class="days" id="days"></div><p id="due">No day picked</p>
+<button type="button" class="primary" id="make">Create issue</button><p id="done"></p>
+</main><script src="/t/kit.js"></script><script>
+// Each day shows its number and is called by its whole date, as the usual calendars of React pages do.
+let due = "";
+const end = (n) => (n > 3 && n < 21 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+for (let n = 1; n <= 31; n++) {
+  const day = document.createElement("button");
+  day.type = "button";
+  day.textContent = n;
+  day.setAttribute("aria-label", `${new Date(2027, 0, n).toLocaleDateString("en-US", { weekday: "long" })}, January ${n}${end(n)}, 2027`);
+  day.addEventListener("click", () => {
+    due = `2027-01-${String(n).padStart(2, "0")}`;
+    document.getElementById("due").textContent = `Due ${due}`;
+  });
+  document.getElementById("days").append(day);
+}
+document.getElementById("make").addEventListener("click", async () => {
+  await post("/api/issue", { what: document.getElementById("what").value, due });
+  document.getElementById("done").textContent = "Issue created";
+});
+</script></body></html>

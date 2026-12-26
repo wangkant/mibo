@@ -6,15 +6,15 @@
 blink.png, talk.png and look.png (the same picture with only the face
 changed) and meta.json ({"ground": "#rrggbb", "face": [x, y, w, h]}).
 
-Writes mibo/static/welcome/figures/<key>.webp for each key named
-(all of them when none is): four frames side by side, rest, blink, talk and
-look, 320x380 each and shown at 160x190. Also writes <art>/gallery.png, the
-rest frames side by side, to look at. The characters are scaled as one set,
+Writes figure.webp into the character pack data/characters/<key> of each key
+named (all of them when none is): the figure at rest, 320x380, shown at
+160x190. Also writes <art>/gallery.png, the rest frames side by side, to look
+at. The characters are scaled as one set,
 so every folder under <art> is read whichever keys are named.
 
 A key with painted poses (<art>/<key>/frames/<name>.png and frames/meta.json)
-also gets the pet's frames (pet.js): <key>.pet.webp, every pose trimmed to
-what is in it and packed into one picture, and <key>.pet.json, where each is
+also gets the pet's frames (pet.js): pet.webp, every pose trimmed to
+what is in it and packed into one picture, and pet.json, where each is
 in that picture and where it goes in the pet's window, with what the page
 needs to know of it. One picture, so the page asks for one file and decodes
 it once; trimmed, so it is mostly figure. A pose that changes only the face
@@ -41,7 +41,7 @@ from PIL import (
     ImageStat,
 )
 
-FIGURES = Path(__file__).resolve().parents[1] / "mibo" / "static" / "welcome" / "figures"
+CHARACTERS = Path(__file__).resolve().parents[1] / "data" / "characters"
 FACES = ("blink", "talk", "look")
 FRAME = (320, 380)
 # Sheet pixels. Shown at half size: feet 10 px above the frame's bottom, a
@@ -487,18 +487,20 @@ def main() -> None:
         sheets[f.key] = f.sheet(s)
         if args.keys and f.key not in args.keys:
             continue
-        sheets[f.key].save(FIGURES / f"{f.key}.webp", lossless=True, quality=100, method=6)
+        pack = CHARACTERS / f.key
+        pack.mkdir(exist_ok=True)
+        sheets[f.key].crop((0, 0, *FRAME)).save(pack / "figure.webp", lossless=True, quality=100, method=6)
         if not (f.folder / "frames" / "meta.json").is_file():
             continue
         poses = Poses(f, s)
         atlas, layout = poses.build()
         # Lossy colour and exact edges: the colour's loss does not show at this
         # size, and the file is a fraction of a lossless one.
-        atlas.save(FIGURES / f"{f.key}.pet.webp", quality=90, alpha_quality=100, method=6)
-        (FIGURES / f"{f.key}.pet.json").write_text(json.dumps(layout, separators=(",", ":")) + "\n", encoding="utf-8")
+        atlas.save(pack / "pet.webp", quality=90, alpha_quality=100, method=6)
+        (pack / "pet.json").write_text(json.dumps(layout, separators=(",", ":")) + "\n", encoding="utf-8")
         stand_in = [name for name, row in layout["frames"].items() if row.get("stand_in")]
         print(f"  poses: {' '.join(layout['frames'])}; {atlas.width}x{atlas.height}, "
-              f"{(FIGURES / f'{f.key}.pet.webp').stat().st_size // 1024} KB"
+              f"{(pack / 'pet.webp').stat().st_size // 1024} KB"
               + (f"; stand-ins: {' '.join(stand_in)}" if stand_in else ""))
         for line in poses.report:
             print("  " + line)

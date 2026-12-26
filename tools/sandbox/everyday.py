@@ -1,10 +1,9 @@
-"""The everyday suite: the requests of tools/everyday.py that need a window (typed beside a page in the built-in
-browser, or done in another program), sent through the app's real window with a real model: claude-haiku-5-5,
+"""The everyday suite: the requests of tools/everyday.py that need a window (done in another program), sent through the app's real window with a real model: claude-haiku-5-5,
 the cheapest, behind everyday.py's own meter, which refuses every call past the budget.
 
     python tools/sandbox/everyday.py --out <folder>
 
-It runs only on Windows (the bench needs the app window and its browser) and only with SANDBOX_MODEL_KEY set, which
+It runs only on Windows (the bench needs the app window) and only with SANDBOX_MODEL_KEY set, which
 happens in a sandbox on a person's own computer alone: no model key is kept on GitHub, so on a hosted runner this
 suite reports itself as not run. The cap is SANDBOX_BUDGET dollars (0.30 when unset). The key reaches everyday.py and
 the app only through their environment (tools/scratchhome.py) and is never printed. Each request's verdict is the
@@ -27,7 +26,7 @@ FEATURE = "everyday requests in windows"
 
 
 def window_requests() -> list[dict]:
-    """The requests everyday.py marks as needing more than the chat (a page, a program): those `run --chat` leaves to
+    """The requests everyday.py marks as needing more than the chat (a program): those `run --chat` leaves to
     the sandbox."""
     spec = importlib.util.spec_from_file_location("everyday_bench", TOOLS / "everyday.py")
     bench = importlib.util.module_from_spec(spec)
@@ -39,7 +38,7 @@ def main() -> int:
     suite = Suite("everyday", __doc__.split("\n\n")[0])
     key = os.environ.get("SANDBOX_MODEL_KEY", "")
     if sys.platform != "win32":
-        suite.not_built(FEATURE, "the bench needs the Windows app window and its built-in browser")
+        suite.not_built(FEATURE, "the bench needs the Windows app window")
         return suite.finish()
     if not key:
         suite.skipped(FEATURE, "not run: no model key here (this suite runs in a sandbox on the person's own computer)")

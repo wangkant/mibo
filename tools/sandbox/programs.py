@@ -12,8 +12,7 @@ shell, so its halves of the menu and double-click checks are said not to run her
 
     python tools/sandbox/programs.py --out <folder>
 
-Windows only: program control is UI Automation (README: "Program control and the built-in browser are
-Windows-only"); on Linux and macOS the suite says so.
+Windows only: program control is UI Automation (README: "Program control is Windows-only"); on Linux and macOS the suite says so.
 """
 from __future__ import annotations
 
