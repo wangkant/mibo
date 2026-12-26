@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from harness.clock import Clock
-from harness.model import call, fail, say
+from harness.model import call, fail, hang, say
 from harness.page import measured
 from harness.wait import until, until_async
 
@@ -53,6 +53,21 @@ def test_a_reminder_keeps_the_time_of_the_models_rule_whatever_part_of_their_wor
     assert made.startswith("(made: 喝水 · Once · Mon 7 Dec 11:30") and "your choice" not in made
 
 
+def test_a_task_made_in_a_reply_that_never_came_has_its_undo_under_what_that_reply_did(app, turn, monkeypatch):
+    with monkeypatch.context() as patch:
+        # The page gives the reply up while the model is at its last words.
+        patch.setattr(app.workspace, "turn_s", lambda: 5.0)
+        late = turn("Remind me to drink water in 90 minutes", call("schedule_create", **DRINK, when="in 90 minutes", rule={
+            "repeat": "once", "in": 90}), hang())
+    assert late.status >= 400
+    kept = app.get("/api/chat/history").json()["messages"][-1]
+    (row,) = kept["schedule"]
+    assert (kept["why"]["code"], row["state"]) == ("timeout", "made")
+    after = turn("What is the capital of France?", say("Paris."))
+    assert not any(entry.get("schedule") for entry in after.entries)
+    assert app.post("/api/schedule/undo", {"id": row["id"], "reply": row["reply"]}).status_code == 200 and _tasks(app) == []
+
+
 def test_words_alone_set_no_time_and_a_change_takes_a_whole_new_rule(app, turn, monkeypatch):
     Clock(monkeypatch, NOW)
     refused = app.post("/api/schedule", {"action": "create", "fields": {**DRINK, "when": "in 1 hour 30 minutes"}})
@@ -72,7 +87,7 @@ def test_words_alone_set_no_time_and_a_change_takes_a_whole_new_rule(app, turn, 
 def board(runtime, saved: list) -> Board:
     """The scheduler of a start of the app on `runtime`: its main chat holds what the last save of the chat kept
     (`saved`), and a save of the chat keeps it there; what was not saved is gone, as when the app closes."""
-    main = SimpleNamespace(conversation="main", history=list(saved))
+    main = SimpleNamespace(conversation="main", history=list(saved), masked=str)
     main.append = main.history.extend
 
     def save_chat(chat) -> None:
@@ -86,6 +101,19 @@ def board(runtime, saved: list) -> Board:
 def stored(runtime) -> dict:
     (task,) = json.loads((runtime / "desktop" / sd.FILE).read_text(encoding="utf-8"))["tasks"]
     return task
+
+
+def test_the_messages_an_earlier_version_kept_beside_every_task_go_as_the_app_starts(tmp_path, monkeypatch):
+    clock = Clock(monkeypatch, NOW)
+    task = board(tmp_path, []).make({**DRINK, "rule": HALF_PAST_ELEVEN}, "settings", clock.now)
+    assert "words" not in task["made"]
+    place = tmp_path / "desktop" / sd.FILE
+    for scope in ({}, {"scope": {"site": "weibo.com", "act": "post"}}):
+        place.write_text(json.dumps({"tasks": [{**task, **scope, "made": {"at": NOW, "by": "chat", "words": "My test came back"}}]}),
+                         encoding="utf-8")
+        board(tmp_path, [])._store()
+        # Beside one that acts by itself it stays: the review of each act reads it.
+        assert ("My test came back" in place.read_text(encoding="utf-8")) is bool(scope)
 
 
 async def test_a_reminder_the_app_closed_on_while_the_chat_was_busy_is_said_once_after_the_restart(tmp_path, monkeypatch):

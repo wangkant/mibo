@@ -15,9 +15,9 @@ pytestmark = pytest.mark.browser
 KIT = Path(mibo.__file__).parent / "static" / "welcome" / "kit.js"
 PROBE = ("<!doctype html><meta charset=utf-8><body><script src=/assets/i18n.js></script>"
          "<script src=/locale.js></script><script src=/assets/kit.js></script>")
-MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "outRow", "goes", "anchor", "mark", "badge", "renaming", "placeAbove", "placeBelow",
-           "rove", "radios", "chooseOpen", "debounce", "motion", "toBox", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing",
-           "api", "file", "files"}
+MEMBERS = {"I", "el", "button", "svg", "strokes", "iconButton", "outRow", "goes", "anchor", "mark", "instructionsOf", "badge", "renaming", "placeAbove", "placeBelow", "scrolls",
+           "rove", "radios", "chooseOpen", "menuRow", "menuButton", "debounce", "motion", "toBox", "fill", "hostOf", "dayLabel", "token", "frame", "pressHeaders", "composing",
+           "api", "file", "files", "playerFrame", "orPlain", "fault"}
 SVG_NS = "http://www.w3.org/2000/svg"
 HTML_NS = "http://www.w3.org/1999/xhtml"
 # Every icon the pages draw from the shared table, by name.
@@ -37,6 +37,7 @@ ICONS = {
     "shrink": '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
     "edit": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/>'
             '<path d="M19.3 12.7 14 18l-.6 2.6 2.6-.6 5.3-5.3a1.4 1.4 0 0 0-2-2z"/>',
+    "tune": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     "bang": '<path d="M12 5v8.5M12 18.5v.01"/>',
     "x": '<path d="M18 6 6 18M6 6l12 12"/>',
     "skip": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
@@ -46,6 +47,10 @@ ICONS = {
     "alert": '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
     "talk": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
     "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    "download": '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
+    "undo": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    "save": '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7H7v7M7 3v4a1 1 0 0 0 1 1h7"/>',
+    "copy": '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
     "alarm": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/>',
     "calendar": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     "help": '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -56,7 +61,7 @@ ICONS = {
     "chevron": '<path d="m9 6 6 6-6 6"/>',
     "square": '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />',
     "minimize": '<rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M14.5 4v16M7 9.5l2.5 2.5L7 14.5" />',
-    "search": '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/>',
     "external": '<path d="M14 4h6v6" /><path d="M10 14 20 4" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />',
     "private": '<path d="M3 3l18 18" /><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.8M6.6 6.6C4.4 8 3 10.2 2.5 12c1 2.5 4.5 7 9.5 7 1.9 0 3.6-.6 5-1.5" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />',
     "cross": '<path d="M7 7l10 10M17 7 7 17" />',
@@ -90,12 +95,12 @@ def test_a_row_holds_a_tile_a_name_a_line_and_what_it_ends_in(app, browser):
       const { el, outRow, goes } = paKit;
       const mark = Object.assign(el("span", "mine"), { textContent: "S" });
       const text = (row) => [row.className, ...[...row.children].map((n) => [n.getAttribute("class"), n.textContent])];
-      return [text(outRow(el("div", "made"), { tone: "web", tile: mark, name: "<b>Tides</b>", about: "Low at six" }, goes())),
+      return [text(outRow(el("div", "made"), { tile: mark, name: "<b>Tides</b>", about: "Low at six" }, goes())),
               text(outRow(el("button"), { tile: paKit.I.file, name: "a.txt" })),
               outRow(el("div"), { tile: "", name: "x", about: el("em", "", "said") }).querySelector(".out-about > em").textContent];
     }""")
     # Words are text; a tile of one's own keeps its class.
-    assert drawn[0] == ["made out-row", ["out-tile web mine", "S"], ["out-words", "<b>Tides</b>Low at six"], ["i out-go", ""]]
+    assert drawn[0] == ["made out-row", ["out-tile mine", "S"], ["out-words", "<b>Tides</b>Low at six"], ["i out-go", ""]]
     assert drawn[1] == ["out-row", ["out-tile", ""], ["out-words", "a.txt"]] and drawn[2] == "said"
     assert page.errors == []
 
@@ -266,7 +271,8 @@ def test_a_menu_opens_upward_until_the_room_above_runs_out(app, browser):
         clear,
         {"maxHeight": "576px", "bottom": "87px", "left": "48px"},
         {"maxHeight": "576px", "bottom": "-88px", "left": "48px"},
-        {"maxHeight": "576px", "bottom": "87px", "left": "48px"},
+        # Past the chat's right end: whole inside it.
+        {"maxHeight": "576px", "bottom": "87px", "left": "-558px"},
         clear,
         {"maxHeight": "796px", "bottom": "87px", "left": "48px"},
     ]
@@ -595,7 +601,7 @@ def test_what_a_message_can_carry(app, browser):
         base64: await Promise.all(bytes.map((b) => base64Of(new Blob([new Uint8Array(b)])))) };
     }""")
     assert got["LIMITS"] == {"text": 8000, "most": 4, "picked": 20 * 1024 * 1024, "picture": 1000000, "side": 1600,
-                             "file": 512 * 1024, "frames": 20, "frameSide": 768}
+                             "file": 512 * 1024, "document": 20 * 1024 * 1024, "frames": 20, "frameSide": 768}
     assert got["PICTURES"] == ["image/png", "image/jpeg", "image/webp", "image/gif"]
     assert got["TEXT_KINDS"] == TEXT_KINDS
     assert got["ext"] == ["txt", "", "bashrc", "gz", "", "v2/file", "", "md", "b"]

@@ -3,6 +3,7 @@ the locales' `steps` words in each of the interface's languages, with every slot
 read as before, and what the model is told stays English. The steps are made up here; nothing is read or run."""
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -47,7 +48,8 @@ def _reasons(tmp_path: Path) -> Verdict:
           ("new_runnable", "inline", "project_file", "written", "env", "stop", "script", "run")],
         _act("change", "setting", name="Dark mode"),
         *[_act("unknown", what, name="git") for what in
-          ("unresolved", "pieces", "read_outside", "git_code", "started", "unparsed", "from_outside", "other")]])
+          ("unresolved", "adrift", "pieces", "read_outside", "git_code", "tool_code", "started", "unparsed", "from_outside", "other")],
+        _act("unknown", "code_delete", paths=[a], write=True), _act("unknown", "code_delete", unresolved=True)])
 
 
 def _deletes(tmp_path: Path) -> list[Verdict]:
@@ -73,7 +75,7 @@ def _everything_said(tmp_path: Path, lang: str) -> list[str]:
     acts = [_act("read", what, paths=[a], raw=[""], dest=str(tmp_path / "Documents"), name="tool.exe",
                  host="example.com") for what in i18n.catalog("en")["steps"]["acts"]]
     command = Reading("reg add HKCU\\x /d C:\\t.exe", str(tmp_path), [], [])
-    said = [words.phrase(act, lang, form) for act in acts for form in ("ing", "ed")]
+    said = [words.phrase(act, lang, form) for act in acts for form in ("ing", "ed", "card")]
     for count in (0, 1, 2, 3):
         for form in ("ing", "ed", "card"):
             said.append(words.summary(Reading("x", str(tmp_path), acts[:count], []), lang, form))
@@ -88,15 +90,16 @@ def _everything_said(tmp_path: Path, lang: str) -> list[str]:
     for op in ("read", "list", "search", "write", "edit", "open", "move", "delete", "other"):
         for done in (False, True):
             said.append(words.file_doing(op, {"path": "a.txt", "text": "hi", "paths": [a, a], "moves": [{}]}, lang, done))
+        said.append(words.file_doing(op, {"path": "a.txt", "text": "hi", "paths": [a, a], "moves": [{}]}, lang, asked=True))
     said += [words.file_doing("write", {"path": "a.docx"}, lang), words.file_doing("list", {}, lang),
              words.file_doing("move", {"moves": [{}], "copy": True}, lang)]
     moves = [{"from": a, "to": str(tmp_path / "Documents" / "a.txt")}, {"from": a, "to": str(tmp_path / "b" / "a.txt")}]
     said += [words.move_said(moves[:1], False, lang), words.move_said(moves, True, lang),
              words.move_said([{"from": a, "to": str(tmp_path / "c.txt")}], False, lang)]
-    for folder in ("", str(tmp_path / "Documents")):
-        for write in (False, True):
-            card = words.folder_card(folder, lang, write, True)
-            said += [card["title"], *card["lines"]]
+    for write in (False, True):
+        card = words.folder_card([str(tmp_path / "Documents")], lang, write)
+        # The folder's own path reads the same in every language.
+        said += [card["title"], *card["lines"][1:]]
     return said + [words.size(n, lang) for n in (1, 5, 2048, 3 << 20, 5 << 30)]
 
 
@@ -124,31 +127,43 @@ def test_the_chinese_and_english_read_as_before(tmp_path, monkeypatch):
     read, delete, write = _act("read", "read", paths=[a]), _act("delete", "delete", paths=[b]), _act("x", "write", paths=[a])
     steps = Reading("x", str(tmp_path), [read, delete, write], [])
     assert [words.summary(Reading("x", str(tmp_path), [read, delete], []), lang, "ing") for lang in ("zh", "en")] == [
-        "正在读取“a.txt”，再将“b.txt”移到回收站", "Reading “a.txt”, then moving “b.txt” to the Recycle Bin"]
+        "正在读取“a.txt”，并将“b.txt”移到回收站", "Reading “a.txt”, then moving “b.txt” to the Recycle Bin"]
     assert [words.summary(steps, lang, "ed") for lang in ("zh", "en")] == [
-        "读取“a.txt”，再将“b.txt”移到回收站等操作", "Read “a.txt”, then moved “b.txt” to the Recycle Bin and more"]
+        "已将“b.txt”移到回收站，并写入“a.txt”等操作", "Moved “b.txt” to the Recycle Bin, then wrote “a.txt” and more"]
     assert [words.summary(Reading("x", str(tmp_path), [], []), lang, form) for lang in ("zh", "en")
-            for form in ("ing", "ed", "card")] == ["正在运行一条命令", "已运行一条命令", "运行一条无法预先确定作用的命令",
+            for form in ("ing", "ed", "card")] == ["正在运行一条命令", "已运行一条命令", "运行此命令",
                                                    "Running a command", "Ran a command",
-                                                   "Run a command whose effect cannot be determined in advance"]
+                                                   "Run this command"]
+    # In a question, as something to do; what cannot be read is said with the rights it runs with, once.
+    assert [words.summary(Reading("x", str(tmp_path), [read, delete], []), lang, "card") for lang in ("zh", "en", "fr")] == [
+        "读取“a.txt”，并将“b.txt”移到回收站", "Read “a.txt”, then move “b.txt” to the Recycle Bin",
+        "Lire «\u00a0a.txt\u00a0», puis déplacer «\u00a0b.txt\u00a0» dans la Corbeille"]
+    blind = Verdict("ask", [_act("command", "command"), _act("unknown", "other")])
+    assert [words.card_lines(Reading("x", str(tmp_path), [], []), blind, lang)[0][1] for lang in ("zh", "en")] == [
+        "无法预先判断此命令的全部作用，它以你账户的全部权限运行。",
+        "There's no telling in advance everything this command does. It runs with your account's full permissions."]
+    assert [line for _, line in words.card_lines(steps, Verdict("ask", [_act("command", "command")]), "zh")] == [
+        "此命令以你账户的全部权限运行。"]
     one = Verdict("ask", [], deletes=[{"path": a, "files": 1, "folders": 0, "bytes": 5, "names": ["a.txt"]}])
     assert [words.card_lines(steps, one, lang) for lang in ("zh", "en")] == [
         [("delete", "将“a.txt”移到回收站（5 字节）")], [("delete", "Move “a.txt” to the Recycle Bin (5 bytes)")]]
+    emptied = Verdict("refuse", [Act("secrets", "secrets", "x", paths=["/Users/kim/.Trash"])])
+    assert words.refused(emptied, "en") == "Blocked: it reads or empties the Trash."
     never = Verdict("refuse", [_act("elevate", "x"), _act("shutdown", "x")])
     assert [words.refused(never, lang) for lang in ("zh", "en")] == [
         "已阻止此操作：需要管理员权限，并且会关机、重启或注销。",
         "Blocked: it needs administrator rights; it shuts down, restarts or signs out."]
     assert [words.file_doing("delete", {"paths": [a, b, a]}, lang, done=True) for lang in ("zh", "en")] == [
-        "将 3 项移到回收站", "Moved 3 items to the Recycle Bin"]
+        "已将 3 项移到回收站", "Moved 3 items to the Recycle Bin"]
     assert [words.move_said([{"from": a, "to": b}], False, lang) for lang in ("zh", "en")] == [
-        "将“a.txt”重命名为“b.txt”", "Renamed “a.txt” to “b.txt”"]
-    assert [words.folder_card(str(tmp_path / "Documents"), lang, False, True) for lang in ("zh", "en")] == [
+        "已将“a.txt”重命名为“b.txt”", "Renamed “a.txt” to “b.txt”"]
+    documents = os.path.realpath(tmp_path / "Documents")
+    assert [words.folder_card([str(tmp_path / "Documents")], lang, False) for lang in ("zh", "en")] == [
         {"title": "允许 Mibo 读取“文档”中的文件？",
-         "lines": ["永久删除、付款和更改账号仍需另行确认。可随时在 设置 › 隐私和安全性 中更改。",
-                   "此操作将同时把“权限模式”设为“自动审查”。"]},
+         "lines": [documents, "永久删除、付款和更改账号仍会单独询问。可在 设置 › 隐私和安全性 中更改。"]},
         {"title": "Allow Mibo to read the files in “Documents”?",
-         "lines": ["Permanent deletions, payments and account changes still require separate approval. You can change "
-                   "this in Settings › Privacy & security.", "This also sets “Permission mode” to “Auto-review”."]}]
+         "lines": [documents, "Permanent deletions, payments and account changes still ask you separately. You can change this in "
+                   "Settings › Privacy & security."]}]
 
 
 def test_a_size_and_a_count_take_the_language_s_units_and_forms():
@@ -172,7 +187,7 @@ def test_settings_rows_carry_every_language_and_keep_the_chinese_and_english(tmp
     never = [words.in_each(f"never.{key}") for key in grants.NEVER]
     assert all(set(row) == set(i18n.CODES) for row in never)
     assert (never[0]["zh"], never[0]["en"], never[-1]["de"]) == (
-        "以管理员身份运行任何程序或命令", "Anything run as administrator", "Herunterfahren, Neustarten oder Abmelden")
+        "以管理员身份运行任何程序或命令", "Anything run as administrator", "Code, den ein Befehl vor der Ausführung herunterlädt oder decodiert")
     named = words.folder_names(str(tmp_path / "Documents"))
     assert (named["zh"], named["en"], named["ja"], named["ru"]) == ("文档", "Documents", "ドキュメント", "Документы")
     assert words.folder_names(str(tmp_path / "work"))["ko"] == "work"
@@ -203,5 +218,5 @@ async def test_the_model_is_told_a_step_in_english_whatever_the_character_speaks
     monkeypatch.setattr(lookups, "doing", lambda tool, what="", **progress: None)
     told = await shell_tool.use_file(SimpleNamespace(), "read_file", {"path": "a.txt", "folder": str(tmp_path)}, lookups)
     step = lookups.trace[-1]
-    assert (step["what"], step["told"]) == ("读取“a.txt”", "Read “a.txt”")
+    assert (step["what"], step["told"]) == ("已读取“a.txt”", "Read “a.txt”")
     assert "读取" not in told

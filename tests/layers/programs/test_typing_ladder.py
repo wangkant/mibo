@@ -279,7 +279,7 @@ def test_the_hands_send_a_key_into_the_field_it_names(tmp_path, monkeypatch):
     sent = []
 
     class View:
-        hwnd, seen, serial, menus, unnamed, words = 7, (), 1, {}, [], {}
+        hwnd, seen, serial, menus, unnamed, words, placed = 7, (), 1, {}, [], {}, {}
 
         def __init__(self):
             self.nodes = {46: uia.Node(role="textbox", name="Message", cls="", parent=None, top=7, patterns=("value",),

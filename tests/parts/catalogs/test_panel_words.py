@@ -18,7 +18,7 @@ from mibo.engine.compaction import cut_without_summary
 from mibo.panels import compose
 from mibo.recall import pastchats
 from mibo.text.chatlangs import CODES
-from mibo.web import browsed
+from mibo.web import apppage
 
 TZ = ZoneInfo("Asia/Shanghai")
 # Monday 7 December 2026, 10:00 in Shanghai.
@@ -62,8 +62,21 @@ def test_the_chinese_rhythms_and_times_read_as_they_always_have():
     said = [sd.describe(rule, TZ, "zh") for rule, _ in RHYTHMS]
     assert said == ["仅一次 · 12月7日 周一 20:00", "每小时", "每 3 小时", "每 45 分钟", "每天 08:00", "每个工作日 08:00",
                     "每周一、三、五 08:00", "每天 08:00", "每月最后一天 08:00", "每月 15 日 08:00", "每 3 天 08:00",
-                    "每 2 周的周一、四 08:00", "每年 3月2日 08:00", "自定义周期 08:00（FREQ=MONTHLY;BYDAY=1MO）"]
+                    "每 2 周的周一、四 08:00", "每年 3月2日 08:00",
+                    "自定义周期：2027年1月4日 周一 08:00；2027年2月1日 周一 08:00；2027年3月1日 周一 08:00 …"]
     assert sd.when_text(NEXT_YEAR, TZ, "zh") == "2027年3月2日 周二 08:05"
+
+
+def test_an_end_is_said_by_each_languages_own_pattern():
+    ends = {"repeat": "rrule", "rrule": "FREQ=DAILY;UNTIL=20261231T235959", "time": "08:00", "since": "2026-12-08"}
+    assert {code: sd.describe(ends, TZ, code) for code in CODES} == {
+        "en": "Daily 08:00, until Dec 31", "zh": "每天 08:00，截至12月31日", "zh-TW": "每天 08:00，至12月31日止",
+        "ja": "毎日 08:00、12月31日まで", "ko": "매일 08:00, 12월 31일까지", "de": "Täglich um 08:00, bis 31. Dez.",
+        "fr": "Tous les jours à 08:00, jusqu’au 31 déc.", "es": "Todos los días, 08:00, hasta el 31 dic",
+        "pt-BR": "Todos os dias às 08:00, até 31 de dez.", "ru": "Ежедневно в 08:00, по 31 дек."}
+    seven = {**ends, "rrule": "FREQ=DAILY;COUNT=7;BYHOUR=8,20"}
+    assert sd.describe(seven, TZ, "ru") == "Ежедневно в 08:00, 20:00, всего 7 раз"
+    assert sd.describe(seven, TZ, "ja") == "毎日 08:00、20:00、全 7 回"
 
 
 def test_dates_follow_each_languages_abbreviated_cldr_pattern_and_the_model_keeps_its_own():
@@ -80,7 +93,7 @@ def test_dates_follow_each_languages_abbreviated_cldr_pattern_and_the_model_keep
 
 def test_counts_take_each_languages_plural_form():
     every = [sd.describe({"repeat": "every", "minutes": n}, TZ, "ru") for n in (1, 3, 5)]
-    assert every == ["Каждую 1 минуту", "Каждые 3 минуты", "Каждые 5 минут"]
+    assert every == ["Раз в 1 минуту", "Каждые 3 минуты", "Каждые 5 минут"]
     assert sd.describe({"repeat": "every", "minutes": 1}, TZ, "en") == "Every minute"
 
 
@@ -107,9 +120,8 @@ def test_the_question_to_turn_an_ability_on_is_in_every_language_and_its_chinese
     card = turnon.card_of("programs")
     assert set(card) == {"type", "feature", *CODES}
     assert card["zh"]["title"] == "开启“其他程序”？" and card["en"]["title"] == "Turn on Other programs?"
-    assert card["zh"]["lines"] == ["开启后，Mibo仅按你在对话中的要求查看和操作本机上的其他程序。发送、发布等操作经自动审查对照你的消息"
-                                   "核对后执行；永久删除、付款和更改账号每次均需你确认。可随时按 Esc 停止。密码管理器、终端、系统设置和"
-                                   "付款程序始终不会被查看或操作。"]
+    assert card["zh"]["lines"] == ["Mibo只按你在对话中的要求查看和操作本机程序。发送和发布前，自动审查会对照你的消息核对；永久删除、付款"
+                                   "和更改账号，每次都需要你确认。按 Esc 可随时停止。密码管理器、终端和系统设置始终不会被查看或操作。"]
     assert all("Mibo" in card[code]["lines"][0] and card[code]["title"].endswith(("?", "？")) for code in CODES)
 
 
@@ -121,9 +133,9 @@ def test_the_question_to_turn_an_ability_on_is_in_every_language_and_its_chinese
 def test_turning_on_shows_its_step_in_the_interfaces_language_and_tells_the_model_in_english(
         monkeypatch, ui, status, what, told):
     monkeypatch.setenv("UI_LANG", ui)
-    monkeypatch.setattr(browsed, "_ask", lambda *args, **kwargs: {"status": status})
+    monkeypatch.setattr(apppage, "_ask", lambda *args, **kwargs: {"status": status})
     lookups = loop.ChatLookups(None, "c")
-    asyncio.run(turnon.use(SimpleNamespace(), "programs", "", lookups))
+    asyncio.run(turnon.use(SimpleNamespace(), "programs", lookups))
     (step,) = lookups.trace
     assert (step["what"], step.get("told")) == (what, told)
 

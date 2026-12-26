@@ -20,8 +20,7 @@ from mibo.engine.lookups import ChatLookups
 from mibo.feed import today
 from mibo.panels import addressgiven
 from mibo.safety import acting, crossing, given, review, standing
-from mibo.web import browsed
-from mibo.web.opheld import Holding
+from mibo.web import apppage
 
 PAGE = "https://numbers.example/list"
 LISTED = [f"https://numbers.example/article/{n:03}" for n in range(8)]
@@ -44,7 +43,7 @@ def chat(tmp_path, monkeypatch):
         return await request.json()
     addressgiven.mount(app, workspace, body)
     client = TestClient(app)
-    monkeypatch.setattr(browsed, "_ask", lambda home, method, path, timeout, json=None: client.post(
+    monkeypatch.setattr(apppage, "_ask", lambda home, method, path, timeout, json=None: client.post(
         path, json=json).json())
     monkeypatch.setattr(today, "runtime_of", lambda agent: desktop)
     read: list[dict] = []
@@ -112,7 +111,7 @@ def test_a_page_read_opens_the_very_address_that_was_judged(turn, web):
 
 def test_a_device_the_person_had_opened_lists_its_own_pages_and_no_other_page_does(chat):
     chat.says("Open my router")
-    chat.lookups.crossing.saw(crossing.OUTSIDE, "read_with_their_session: 192.168.1.1")
+    chat.lookups.crossing.saw(crossing.OUTSIDE, "read_page: 192.168.1.1")
     chat.lookups.took("http://192.168.1.1/clients http://192.168.1.1:8080/reset http://127.0.0.1/x", ["http://192.168.1.1/"])
     assert chat.opens("http://192.168.1.1/clients") == ""
     assert all(chat.opens(url) for url in ("http://192.168.1.1:8080/reset", "http://127.0.0.1/x"))
@@ -199,15 +198,3 @@ def test_what_a_chat_read_here_leaves_the_other_guardrails_as_they_were(tmp_path
     assert store.read_any("c1") and not store.steered("c1") and not store.read_any("c2")
     store.mark("c1")
     assert store.steered("c1") and given.Given(tmp_path).read_any("c1")
-
-
-@pytest.mark.parametrize("to, at, words, held", [
-    (ROUTER, "https://news.example/a", "Read it", True), (ROUTER, "https://news.example/a", "Open 192.168.1.1", False),
-    (ROUTER, "http://192.168.1.20/", "Read it", False), ("https://other.example/", "https://news.example/a", "Read it", False)])
-@pytest.mark.parametrize("press", [None, {"site": "news.example", "said": "", "matched": False, "aside": []}])
-def test_a_page_of_the_web_going_on_into_the_network_is_held_whatever_led_there(to, at, words, held, press):
-    run = SimpleNamespace(_pressing=press, sites={"news.example"}, _address=at, said=lambda: words, _watching=None,
-                          _choice=None, _follow_until=time.monotonic() + 60)
-    params = {"request": {"url": to, "method": "GET"}, "resourceType": "Document"}
-    found = Holding._hold(run, params, [], "192.168.1.1" if to == ROUTER else "other.example", True, True)
-    assert [bool(entry.get("inside")) for entry in found] == ([True] if held else [])

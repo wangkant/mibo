@@ -24,6 +24,7 @@ def opened(app, browser, part: str, **options):
     page.page.locator("#side-settings").click()
     page.page.locator(f".setup-nav-item[data-part={part}]").click()
     page.settle()
+    page.held()
     sent = []
     page.page.on("request", lambda one: one.method == "POST" and sent.append((one.url.split("/api/")[1], one.post_data_json)))
     return page, page.page, sent
@@ -31,35 +32,35 @@ def opened(app, browser, part: str, **options):
 
 def test_the_arrows_walk_the_languages_and_enter_takes_one_with_the_keys_still_on_the_list(app, browser):
     page, p, sent = opened(app, browser, "language")
-    here = p.locator(".setup-language[aria-checked=true]")
+    here = p.locator(".setup-section-language .setup-choice[aria-checked=true]")
     expect(here).to_have_attribute("data-value", "en")
     # One Tab stop for the whole group, where the choice is.
-    assert p.locator(".setup-language[tabindex='0']").count() == 1
+    assert p.locator(".setup-section-language .setup-choice[tabindex='0']").count() == 1
     here.focus()
     for key in ("ArrowDown", "ArrowRight", "End", "Home", "ArrowUp"):
         p.keyboard.press(key)
         assert p.evaluate(AT) != "en" or key == "Home", key
     expect(here).to_have_attribute("data-value", "en")
     assert sent == []
-    p.locator(".setup-language[data-value=de]").focus()
+    p.locator(".setup-section-language .setup-choice[data-value=de]").focus()
     with p.expect_navigation():
         p.keyboard.press("Enter")
     expect(p.locator(".setup-section-title:visible")).to_have_text(i18n.t("setup.names.language", "de"))
-    expect(p.locator(".setup-language[data-value=de]")).to_be_focused()
+    expect(p.locator(".setup-section-language .setup-choice[data-value=de]")).to_be_focused()
     assert sent[0] == ("look/ui", {"lang": "de"}) and page.errors == []
 
 
 def test_the_arrows_walk_the_permission_modes_and_space_takes_one(app, browser):
     app.post("/api/shell", {"mode": "auto"})
     page, p, sent = opened(app, browser, "privacy")
-    p.locator(".setup-mode[data-value=auto]").focus()
+    p.locator(".setup-section-privacy .setup-choice[data-value=auto]").focus()
     p.keyboard.press("ArrowUp")
     assert p.evaluate(AT) == "read"
     p.keyboard.press("ArrowUp")
     assert p.evaluate(AT) == "off" and sent == []
     with p.expect_response(lambda one: one.url.endswith("/api/shell") and one.request.method == "POST"):
         p.keyboard.press("Space")
-    expect(p.locator(".setup-mode[data-value=off]")).to_have_attribute("aria-checked", "true")
+    expect(p.locator(".setup-section-privacy .setup-choice[data-value=off]")).to_have_attribute("aria-checked", "true")
     assert p.evaluate(AT) == "off" and sent == [("shell", {"mode": "off"})] and page.errors == []
 
 
@@ -68,6 +69,7 @@ def test_a_key_in_a_closed_list_saves_nothing(app, browser, key):
     app.post("/api/rules", {"add": {"kind": "site", "key": "tides.example", "decision": "ask"}})
     page, p, sent = opened(app, browser, "privacy")
     p.locator("[data-item=rules] > summary").click()
+    p.locator("[data-fold=advanced] > summary").click()
     rule = p.get_by_label(i18n.t("setup_rules.decisionOf", "en", name="tides.example"))
     for one in (rule, p.locator("[data-item=guards] select")):
         was = one.input_value()
@@ -104,7 +106,8 @@ def test_a_rule_changed_or_removed_leaves_the_keys_in_the_list(app, browser):
     assert page.errors == []
 
 
-def test_a_switch_keeps_the_keys_while_it_is_saved_and_takes_the_next_press(app, browser):
+def test_a_switch_keeps_the_keys_while_it_is_saved_and_takes_the_next_press(app, app_window, browser):
+    app_window.pet, app_window.heard = True, lambda: False
     page, p, sent = opened(app, browser, "privacy")
     held = []
     p.route("**/api/remarks/settings", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
@@ -128,13 +131,13 @@ def test_a_switch_keeps_the_keys_while_it_is_saved_and_takes_the_next_press(app,
     assert [body for path, body in sent if path == "remarks/settings"] == [{"on": not was}, {"on": was}] and page.errors == []
 
 
-def test_two_choices_side_by_side_are_one_tab_stop_that_the_arrows_only_walk(app, browser):
-    page, p, sent = opened(app, browser, "device")
-    group = p.locator("[data-item=links] [role=radiogroup]")
-    chosen, other = group.locator("[aria-checked=true]"), group.locator("[aria-checked=false]")
+def test_the_choices_of_a_mode_are_one_tab_stop_that_the_arrows_only_walk(app, browser):
+    page, p, sent = opened(app, browser, "privacy")
+    group = p.locator(".setup-section-privacy [role=radiogroup]:has([data-value=auto])")
+    chosen, other = group.locator("[data-value=auto][aria-checked=true]"), group.locator("[data-value=read]")
     assert (chosen.get_attribute("tabindex"), other.get_attribute("tabindex")) == ("0", "-1")
     chosen.focus()
-    p.keyboard.press("ArrowRight")
+    p.keyboard.press("ArrowLeft")
     expect(other).to_be_focused()
     assert sent == []
     # Left without choosing, the group is entered again where its choice is.
@@ -158,10 +161,9 @@ def test_a_link_into_settings_leads_the_keys_to_what_it_opened(app, browser):
     page.in_front()
     p.locator(".mb-pill:visible").focus()
     p.keyboard.press("Enter")
-    # The usage, then Usage settings….
-    for _ in range(2):
-        p.locator(".mb-menu:visible .mb-item").last.focus()
-        p.keyboard.press("Enter")
+    # The way to Settings is the menu's last.
+    p.locator(".mb-menu:visible .mb-item").last.focus()
+    p.keyboard.press("Enter")
     expect(p.locator(".setup-section-model .setup-section-title")).to_be_focused()
     # A press in the list of sections keeps the keys there.
     p.locator(".setup-nav-item[data-part=privacy]").click()
@@ -169,8 +171,8 @@ def test_a_link_into_settings_leads_the_keys_to_what_it_opened(app, browser):
     assert page.errors == []
 
 
-def test_the_keys_that_choose_in_a_closed_list_open_those_of_the_start_screen_and_the_browser(app, browser):
-    # Both lists save at once too: such a key is taken, and Tab, Enter and Escape stay the browser's own.
+def test_the_keys_that_choose_in_a_closed_list_open_that_of_the_start_screen(app, browser):
+    # It saves at once too: such a key is taken, and Tab, Enter and Escape stay the browser's own.
     app.post("/api/look/toured")
     measured(app)
     page = browser.open(app)
@@ -185,8 +187,7 @@ def test_the_keys_that_choose_in_a_closed_list_open_those_of_the_start_screen_an
       return [["ArrowDown", "ArrowLeft", "Home", "PageUp", "z"].map((key) => press(key)),
         ["Tab", "Enter", " ", "Escape"].map((key) => press(key)), press("a", { ctrlKey: true }), opened, list.value]; }""")
     assert taken == [[True] * 5, [False] * 4, False, 5, "one"]
-    for script in ("start.js", "browse.js"):
-        assert re.search(r"paKit\.chooseOpen\(", page.page.evaluate(f"fetch('/assets/{script}').then((one) => one.text())"))
+    assert re.search(r"paKit\.chooseOpen\(", page.page.evaluate("fetch('/assets/start.js').then((one) => one.text())"))
 
 
 def test_what_the_two_checks_found_is_said_and_the_button_keeps_the_keys(app, browser, key_accepted):

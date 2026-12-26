@@ -8,6 +8,7 @@ import sys
 import pytest
 from harness.page import measured
 from harness.skips import WINDOWS_ONLY
+from playwright.sync_api import expect
 
 pytestmark = [pytest.mark.browser,
               pytest.mark.skipif(sys.platform != "win32", reason=WINDOWS_ONLY)]
@@ -31,9 +32,30 @@ def test_the_never_lists_read_the_page_language_with_english_for_a_row_without_i
     page.page.route("**/api/programs", lambda route: _patch(route, PROGRAM_ROWS))
     page.page.locator("#side-settings").click()
     page.page.locator('.setup-nav-item[data-part="privacy"]').click()
+    page.page.locator('[data-item="rules"] > summary').click()
     page.page.locator('[data-item="never"] > summary').click()
     commands = page.page.locator(".setup-shell-never").first
     commands.locator("li").first.wait_for()
     assert commands.locator("li").all_text_contents() == ["Einen Ordner löschen", "Only English"]
     assert page.page.locator(".setup-shell-never").nth(1).locator("li").all_text_contents() == ["Ein Programm schließen"]
+    assert page.errors == []
+
+
+def test_the_never_lists_are_read_again_when_the_protection_level_changes(app, browser):
+    measured(app)
+    app.post("/api/look/toured")
+    page = browser.open(app, lang="en", settle=False)
+    p, rows = page.page, [{"en": "Under automatic"}]
+    p.route("**/api/programs", lambda route: _patch(route, rows))
+    p.locator("#side-settings").click()
+    p.locator('.setup-nav-item[data-part="privacy"]').click()
+    page.settle()
+    for fold in ("rules", "never"):
+        p.locator(f'[data-item="{fold}"] > summary').click()
+    listed = p.locator(".setup-shell-never").nth(1).locator("li")
+    expect(listed).to_have_text(["Under automatic"])
+    rows[:] = [{"en": "Always strict"}]
+    p.locator('[data-fold="advanced"] > summary').click()
+    p.locator('[data-item="guards"] select').select_option("full")
+    expect(listed).to_have_text(["Always strict"])
     assert page.errors == []

@@ -1,8 +1,9 @@
 """The files a turn gave the person (present_files, shell/library.py), shown beside the chat (shell/made.py,
 /api/shell/made): only the rows the turn's list holds are reached, by the turn's name and the row's number. A file
 gone, a link, a folder, a folder that leads into the app's own, a place never touched and a turn taken back are all
-"gone". Given from the chat's scratch folder a file is copied into the library, outlives the folder and has no folder
-of the person's to show; given from a place that is never touched, a link or a place not named in full it is not
+"gone"; the list names one moved or deleted, and nothing else of it. Given from the chat's scratch folder a file is copied
+into the library, outlives the folder and is in no folder of the person's until a press takes it into their Downloads, where
+it is shown and opened from then on; given from a place that is never touched, a link or a place not named in full it is not
 given. Text comes as JSON
 lines with secrets masked, a page's markup as text; a picture by its bytes. Saving, opening and copying come only from
 the app's own page, a copy only where the person chose, and a file that runs code is never opened."""
@@ -16,6 +17,7 @@ import re
 import shutil
 import struct
 import sys
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -25,10 +27,10 @@ from harness.model import call, say
 from pypdf import PdfWriter
 
 from mibo.app import welcome
-from mibo.shell import checkpoint, files, guards, library, made, office, paths, scratch
+from mibo.shell import checkpoint, files, grants, guards, library, made, office, paths, scratch
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
-from mibo.shell.office import preview_deck
+from mibo.shell.office import preview_doc
 from mibo.window.app import AppWindow
 
 TOKEN = "test-local-capability"
@@ -147,7 +149,7 @@ def test_a_picture_is_served_by_its_bytes_and_a_documents_words_are_its_lines(cl
     _turn(workspace, "t1", (tmp_path / "dot.png", PNG), (tmp_path / "dot.txt.png", b"not a picture"),
           (tmp_path / "plan.docx", office.make(".docx", "# Plan\n\nThree steps.\n")),
           (tmp_path / "scan.pdf", blank.getvalue()), (tmp_path / "data.bin", b"\x00\x01\x02binary"))
-    assert _shown(client, "t1", 0)["kind"] == "picture" and _shown(client, "t1", 0)["picture"] is True
+    assert _shown(client, "t1", 0)["kind"] == "picture" and _shown(client, "t1", 0)["picture"] == {"w": 1, "h": 1}
     shown = client.get("/api/shell/made/picture?turn=t1&n=0", headers=HEADERS)
     assert shown.content == PNG and shown.headers["content-type"] == "image/png"
     # A name is not what a picture is told by.
@@ -188,10 +190,13 @@ def test_a_file_gone_a_folder_and_a_turn_taken_back_are_gone(client, workspace, 
     (work / "later.md").unlink()
     (work / "folder").mkdir()
     library.keep(workspace.home, "c1", "t1", str(work / "folder"), False)
-    assert [f["name"] for f in client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]] == ["kept.md"]
+    listed = client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]
+    assert [f["name"] for f in listed if not f.get("gone")] == ["kept.md"]
+    # The card of one no longer there stays, to say so; of a folder there is none.
+    assert [f for f in listed if f.get("gone")] == [{"n": 1, "name": "later.md", "gone": True}]
     for n in (1, 2):
         assert _gone(client.get(f"/api/shell/made?turn=t1&n={n}", headers=HEADERS)), n
-    # The turn's changes taken back (撤销这次的改动) take its cards with them.
+    # The turn's changes taken back (撤销) take its cards with them.
     kept = checkpoint.Checkpoints(workspace.home).turn("t1")
     kept.before([str(work / "kept.md")])
     kept.after()
@@ -221,7 +226,7 @@ def test_a_place_never_touched_is_gone_however_it_is_reached(client, workspace, 
         _link(inside, work)
     assert _gone(client.get("/api/shell/made?turn=t1&n=0", headers=HEADERS))
     assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
-    for press in ("save", "open", "copy"):
+    for press in ("save", "open", "copy", "download", "reveal"):
         assert client.post(f"/api/shell/made/{press}", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 404
 
 
@@ -237,7 +242,7 @@ def test_a_file_made_a_link_since_is_gone(client, workspace, tmp_path):
 
 def test_presses_come_only_from_the_apps_own_page(client, workspace, tmp_path, saves):
     _turn(workspace, "t1", (tmp_path / "plan.md", b"plan"))
-    for press in ("save", "open", "copy"):
+    for press in ("save", "open", "copy", "download", "reveal"):
         refused = client.post(f"/api/shell/made/{press}", headers=HEADERS, json={"turn": "t1", "n": 0})
         if press == "copy" and sys.platform != "win32":
             assert refused.status_code == 404
@@ -330,7 +335,14 @@ def test_a_document_comes_with_how_it_looks_where_it_is_and_when_it_changed_with
     for view in shown:
         assert view["folder"] == str(work) and abs(view["modified"] - os.path.getmtime(work / view["name"])) < 1
         assert "hunter22" not in str(view)
-    assert shown[0]["preview"]["count"] == 2 and shown[0]["kind"] == "document"
+    # A deck is drawn from its own bytes, masked the same way on its slides and in its charts.
+    assert shown[0]["preview"] == {} and shown[0]["kind"] == "document"
+    drawn = client.get("/api/shell/made/deck?turn=t1&n=0", headers=HEADERS)
+    with zipfile.ZipFile(io.BytesIO(drawn.content)) as package:
+        parts = [package.read(name).decode("utf-8") for name in package.namelist() if name.endswith(".xml")]
+    assert "hunter22" not in "".join(parts) and any("方案" in part for part in parts)
+    assert client.get("/api/shell/made/deck?turn=t1&n=1", headers=HEADERS).status_code == 404
+    assert client.get("/api/shell/made/deck?turn=t1&n=0").status_code == 403
     assert shown[1]["preview"]["blocks"][0]["runs"][0]["t"] == "说明"
     assert shown[3]["preview"]["sheets"][0]["rows"][0]["cells"][0]["v"] == "a"
     # Markdown is drawn by the page from its own lines; nothing is drawn for it here.
@@ -341,8 +353,8 @@ def test_a_document_that_cannot_be_drawn_is_still_shown_as_its_words(client, wor
     def broken(data):
         raise RuntimeError("cannot draw")
 
-    monkeypatch.setattr(preview_deck, "deck", broken)
-    _turn(workspace, "t1", (tmp_path / "a.pptx", office.make(".pptx", "# 甲\n- 一\n")))
+    monkeypatch.setattr(preview_doc, "document", broken)
+    _turn(workspace, "t1", (tmp_path / "a.docx", office.make(".docx", "# 甲\n\n一\n")))
     view = _shown(client, "t1", 0)
     assert view["kind"] == "document" and "shows" not in view and "preview" not in view and "甲" in view["lines"]
 
@@ -365,23 +377,76 @@ def test_a_file_from_the_chats_scratch_folder_is_kept_and_one_of_theirs_is_shown
     assert told == {"status": "done", "shown": ["notes.txt", "mine.md"], "refused": []}
     listed = client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]
     assert [(f["name"], f["path"]) for f in listed] == [
-        ("notes.txt", os.path.realpath(os.path.join(here, "notes.txt"))), ("mine.md", os.path.realpath(mine))]
+        ("notes.txt", ""), ("mine.md", os.path.realpath(mine))]
     # Given again after a change, the newer copy stands in the same card.
     with open(os.path.join(here, "notes.txt"), "wb") as f:
         f.write(b"second")
     assert _present(client, os.path.join(here, "notes.txt"))["shown"] == ["notes.txt"]
     assert len(client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json()["files"]) == 2
-    # The copy outlives the scratch folder and has no folder of the person's to show; their own file has one.
+    # The copy outlives the scratch folder and is in no folder of the person's; their own file has one.
     scratch.forget(workspace.home, "c1")
     kept = _shown(client, "t1", 0)
     assert kept["lines"] == ["second"] and kept["folder"] == ""
-    assert client.post("/api/shell/made/reveal", headers=OWN, json={"turn": "t1", "n": 0}).status_code == 403
     assert _shown(client, "t1", 1)["folder"] == str(tmp_path)
     assert client.post("/api/shell/made/reveal", headers=OWN, json={"turn": "t1", "n": 1}).json() == {"ok": True}
     # A deleted chat takes its copies with it.
     library.forget(workspace.home, "c1".__eq__)
     assert client.get("/api/shell/made/list?turn=t1", headers=HEADERS).json() == {"files": []}
     assert not (library.root(workspace.home) / "files" / "t1").exists()
+
+
+@pytest.fixture
+def downloads() -> Path:
+    """The Downloads folder standing in for the person's (conftest)."""
+    return Path(grants.known_folder(dict(grants.KNOWN)["downloads"]))
+
+
+def test_a_download_takes_the_next_free_name_and_is_not_made_twice(client, workspace, tmp_path, downloads):
+    downloads.mkdir(parents=True, exist_ok=True)
+    (downloads / "plan.md").write_bytes(b"another plan")
+    _turn(workspace, "t1", (tmp_path / "work" / "plan.md", b"plan"))
+    # Told by the name it has there: the one they know belongs to another file.
+    for _ in range(2):
+        assert client.post("/api/shell/made/download", headers=OWN, json={"turn": "t1", "n": 0}).json() == {
+            "saved": True, "name": "plan (2).md"}
+    assert {p.name: p.read_bytes() for p in downloads.iterdir()} == {"plan.md": b"another plan", "plan (2).md": b"plan"}
+    # A file in a folder of theirs stays the one the card is of.
+    assert _shown(client, "t1", 0)["folder"] == str(tmp_path / "work")
+
+
+def test_a_downloads_folder_that_is_no_longer_there_is_made_again(tmp_path, monkeypatch, downloads):
+    (tmp_path / "plan.md").write_bytes(b"plan")
+    downloads.rmdir()
+    assert made.to_downloads(str(tmp_path / "plan.md")) == str(downloads / "plan.md")
+    monkeypatch.setattr(made, "known_folder", lambda guid: "")
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path / "me"))
+    assert made.to_downloads(str(tmp_path / "plan.md")) == str(tmp_path / "me" / "Downloads" / "plan.md")
+
+
+@pytest.mark.parametrize("press", ["download", "reveal", "open"])
+def test_a_file_kept_here_is_theirs_in_downloads_from_the_first_press_that_takes_it_further(client, workspace, downloads,
+                                                                                            press):
+    with open(os.path.join(scratch.made(workspace.home, "c1"), "notes.txt"), "wb") as f:
+        f.write(b"first")
+    _present(client, "notes.txt", folder="scratch")
+    took = client.post(f"/api/shell/made/{press}", headers=OWN, json={"turn": "t1", "n": 0}).json()
+    assert took["saved"] is True and took["folder"] == str(downloads)
+    # What they change there is what the card shows, and a second press makes no second copy.
+    (downloads / "notes.txt").write_bytes(b"changed by them")
+    shown = _shown(client, "t1", 0)
+    assert shown["lines"] == ["changed by them"] and shown["folder"] == os.path.realpath(downloads)
+    for again in ("download", "reveal", "open"):
+        assert "folder" not in client.post(f"/api/shell/made/{again}", headers=OWN, json={"turn": "t1", "n": 0}).json()
+    assert [p.name for p in downloads.iterdir()] == ["notes.txt"]
+    # It is called what it is called there, where its own name was another file's.
+    (downloads / "notes.txt").rename(downloads / "notes (2).txt")
+    [record] = (library.root(workspace.home) / "turns").glob("*.json")
+    library.saved(workspace.home, record.stem, 0, str(downloads / "notes (2).txt"))
+    assert _shown(client, "t1", 0)["name"] == "notes (2).txt"
+    # Theirs deleted, the kept copy is there still.
+    (downloads / "notes (2).txt").unlink()
+    assert _shown(client, "t1", 0)["lines"] == ["first"] and _shown(client, "t1", 0)["name"] == "notes.txt"
 
 
 def test_a_link_a_folder_a_place_never_touched_and_a_bare_name_are_not_given(client, workspace, tmp_path):
@@ -419,6 +484,29 @@ def test_a_later_chat_reads_the_kept_copy_once_the_scratch_folder_is_gone(app, t
     assert "the kept deck" in later.result_of(later.calls()[0]["id"]) and later.cards == []
     # Given again, the kept copy is shown under the reply as it is.
     assert "shown under your reply: deck.txt" in later.result_of(later.calls()[1]["id"])
+
+
+def test_the_model_is_told_when_they_changed_the_copy_it_gave_them(app, turn, downloads):
+    done = turn("Make me a list", call("write_file", path="list.txt", content="milk", folder="scratch"),
+                call("present_files", paths=["list.txt"], folder="scratch"), say("Done."), cards="no")
+    kept = done.result_of(done.calls()[1]["id"]).split("(kept at ", 1)[1].split(")", 1)[0]
+    [record] = (library.root(app.home) / "turns").glob("*.json")
+    saved = Path(made.to_downloads(kept))
+    library.saved(app.home, record.stem, 0, str(saved))
+
+    def read_again(*ways: tuple) -> list[str]:
+        later = turn("Add bread to it", *[call("read_file", path=path, folder=folder) for path, folder in ways], say("Read."),
+                     cards="no")
+        return [later.result_of(one["id"]) for one in later.calls()]
+    ways = (("list.txt", "scratch"), (kept, os.path.dirname(kept)))
+    assert not any(str(saved) in out for out in read_again(*ways))
+    saved.write_text("milk and eggs", encoding="utf-8")
+    assert all("milk" in out and f"their own copy of this file after you gave it to them: {saved}" in out
+               for out in read_again(*ways))
+    # Its own file made anew since is no longer the one they have.
+    [row] = json.loads(record.read_text(encoding="utf-8"))["files"]
+    Path(row["source"]).write_text("milk, eggs and bread", encoding="utf-8")
+    assert str(saved) not in read_again(ways[0])[0]
 
 
 def test_a_kept_copy_is_found_where_the_home_is_now(workspace, tmp_path):

@@ -10,7 +10,6 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from harness.folders import granted
@@ -24,8 +23,6 @@ from mibo.engine import schedule as sd
 from mibo.panels import schedule
 from mibo.panels.schedule import Board
 from mibo.safety import acting
-from mibo.web import gate, opoutside
-from mibo.web.operate import Hands
 
 WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
 LOG = {"title": "Log", "kind": "task", "request": "Append today's row to log.txt",
@@ -68,7 +65,11 @@ def test_a_run_that_wrote_a_file_and_then_failed_is_not_run_again(app, folder, r
     assert (folder / "log.txt").is_file()
     assert [run["state"] for run in task["runs"]] == ["failed"] and not task["retry"]
     (line,) = _said(app)
-    assert "may already have performed actions" in line and "The model did not respond." in line
+    assert "may already have done something" in line and "The model didn't respond." in line
+    # Its undo stands under that line.
+    ((step,),) = [m["trace"] for m in app.workspace.main_chat.history]
+    assert app.post("/api/shell/undo", {"turn": step["what"]}, own_page=True).json()["left"] == []
+    assert not (folder / "log.txt").exists()
 
 
 def test_a_run_whose_step_was_refused_or_only_read_is_tried_once_more(app, folder, ran):
@@ -93,9 +94,56 @@ def test_a_run_the_app_closed_on_after_it_acted_is_told_and_not_run_again(app, f
     until(lambda: _said(app) == ["Done."], 30, 0.05, "the reply")
 
 
+@pytest.mark.parametrize("acts", [True, False])
+@pytest.mark.parametrize("action", ["pause", "delete"])
+def test_a_run_whose_task_they_end_meanwhile_says_what_it_did_and_holds_up_no_other(app, folder, monkeypatch, action, acts):
+    monkeypatch.setattr(loop, "UNREACHED_S", 0.0)
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": LOG}).json()["tasks"]
+    board, gate_open = app.workspace.schedule, threading.Event()
+    board.store.tasks[0]["acts"] = ["commands"]
+    step = _write(folder, "log.txt") if acts else call("list_files", path=str(folder))
+    app.model.script(step, held(gate_open, fail(500)))
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    until(lambda: len(app.model.asked()) == 2, 30, 0.05, "the second call")
+    app.post("/api/schedule", {"action": action, "id": task["id"]}, own_page=True)
+    gate_open.set()
+    until(lambda: board.work is None, 5, 0.02, "the run over")
+    lines = _said(app)
+    assert (folder / "log.txt").is_file() is acts and len(lines) == acts
+    assert all("“Log” didn't finish. It may already have done something" in line for line in lines)
+    left = app.get("/api/schedule").json()["tasks"]
+    assert [(one["active"], one["retry"], [run["state"] for run in one["runs"]]) for one in left] == [
+        (False, "", ["failed"])] * (action == "pause")
+    # The next one is taken up at once.
+    app.model.script(say("Low at six."))
+    app.post("/api/schedule", {"action": "create", "fields": {**LOG, "title": "Tide"}})
+    app.post("/api/schedule", {"action": "run", "id": app.get("/api/schedule").json()["tasks"][-1]["id"]})
+    until(lambda: _said(app)[-1:] == ["Low at six."], 10, 0.02, "the next run")
+
+
+def test_a_check_they_delete_in_its_first_run_leaves_nothing_of_it_and_holds_up_no_other(app, folder):
+    fields = {"title": "Rows", "kind": "watch", "request": "Tell me when old.txt has three lines", "condition": "old.txt has three lines",
+              "rule": {"repeat": "every", "minutes": 30}}
+    board, gate_open = app.workspace.schedule, threading.Event()
+    app.model.script(call("read_file", path="old.txt", folder=str(folder)), held(gate_open, say("Two lines.")))
+    # A check's first run comes at once.
+    (task,) = app.post("/api/schedule", {"action": "create", "fields": fields}).json()["tasks"]
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    until(lambda: len(app.model.asked()) == 2, 30, 0.05, "the second call")
+    assert app.workspace.main_chat.work is not None
+    app.post("/api/schedule", {"action": "delete", "id": task["id"]}, own_page=True)
+    gate_open.set()
+    until(lambda: board.work is None and app.workspace.main_chat.work is None, 10, 0.02, "the run over")
+    assert _said(app) == [] and app.get("/api/schedule").json()["tasks"] == []
+    app.model.script(say("Low at six."))
+    app.post("/api/schedule", {"action": "create", "fields": {**LOG, "title": "Tide"}})
+    app.post("/api/schedule", {"action": "run", "id": app.get("/api/schedule").json()["tasks"][-1]["id"]})
+    until(lambda: _said(app) == ["Low at six."], 10, 0.02, "the next run")
+
+
 def board(runtime, reply=None) -> Board:
     """A scheduler whose character answers with `reply(text)`."""
-    main = SimpleNamespace(conversation="main", history=[])
+    main = SimpleNamespace(conversation="main", history=[], masked=str)
     main.append = main.history.extend
 
     async def asked(conversation, parts, run):
@@ -124,7 +172,7 @@ async def test_the_next_start_says_once_that_a_run_which_acted_was_cut_off_by_th
         looping.cancel()
         await asyncio.gather(looping, return_exceptions=True)
     (line,) = second.ws._main.history
-    assert "may already have performed actions" in line["text"] and "Mibo was closed during the run." in line["text"]
+    assert "may already have done something" in line["text"] and "Mibo was closed during the run." in line["text"]
     (kept,) = json.loads((tmp_path / "desktop" / sd.FILE).read_text(encoding="utf-8"))["tasks"]
     assert "running" not in kept and not kept.get("retry") and [run["state"] for run in kept["runs"]] == ["failed"]
 
@@ -143,7 +191,7 @@ async def test_a_run_past_its_time_ends_says_so_and_waits_on_the_person_do_not_c
     task["retry"] = {"at": 0.0, "due": 1.0, "tries": 1}
     await made.run(task, sd.life.clock())
     (line,) = made.ws._main.history
-    assert ended and "did not finish after two tries" in line["text"] and "time limit" in line["text"]
+    assert ended and "didn't finish after two tries" in line["text"] and "limit and stopped" in line["text"]
     assert not made.ws._chat_lock.locked()
 
     # A question waited on for longer than a run may take leaves the run its time.
@@ -157,8 +205,8 @@ async def test_a_run_past_its_time_ends_says_so_and_waits_on_the_person_do_not_c
     assert made.ws._main.history[-1]["text"] == "Written."
 
 
-@pytest.mark.parametrize(("acted", "said"), [(True, "may already have performed actions"),
-                                             (False, "did not finish after two tries")])
+@pytest.mark.parametrize(("acted", "said"), [(True, "may already have done something"),
+                                             (False, "didn't finish after two tries")])
 async def test_a_second_try_that_failed_says_whether_it_may_have_acted(tmp_path, acted, said):
     async def reply(parts):
         if acted:
@@ -169,7 +217,7 @@ async def test_a_second_try_that_failed_says_whether_it_may_have_acted(tmp_path,
     task["retry"] = {"at": 0.0, "due": 1.0, "tries": 1}
     await made.run(task, sd.life.clock())
     (line,) = made.ws._main.history
-    assert said in line["text"] and "The model did not respond." in line["text"]
+    assert said in line["text"] and "The model didn't respond." in line["text"]
     assert [run["state"] for run in task["runs"]] == ["failed"] and not task.get("retry")
 
 
@@ -182,8 +230,23 @@ async def test_a_run_that_failed_in_the_app_itself_is_not_laid_on_the_model(tmp_
     task["retry"] = {"at": 0.0, "due": 1.0, "tries": 1}
     await made.run(task, sd.life.clock())
     (line,) = made.ws._main.history
-    assert "did not finish after two tries" in line["text"]
-    assert ("The model did not respond." in line["text"]) is named
+    assert "didn't finish after two tries" in line["text"]
+    assert ("The model didn't respond." in line["text"]) is named
+
+
+@pytest.mark.parametrize(("failure", "said"), [
+    ({"kind": "no_balance", "said": ""}, "Your balance or free quota at the provider has run out."),
+    ({"kind": "down", "said": "Server Overloaded"}, "The model didn't respond. The provider said: Server Overloaded"),
+])
+async def test_a_run_that_failed_twice_says_what_the_provider_said(tmp_path, failure, said):
+    async def reply(parts):
+        return [{"type": "text", "text": "The model did not reply.", "reason": "excuse", "failure": {**failure, "until": 0}}]
+    made = board(tmp_path, reply)
+    task = made.make(LOG, "settings", sd.life.clock())
+    task["retry"] = {"at": 0.0, "due": 1.0, "tries": 1}
+    await made.run(task, sd.life.clock())
+    (line,) = made.ws._main.history
+    assert line["text"].endswith(said)
 
 
 async def test_the_app_closing_on_a_run_lets_the_chat_go_only_once_its_reply_has_ended(tmp_path):
@@ -245,7 +308,7 @@ async def test_a_step_in_a_program_marks_the_run_and_a_look_or_a_scroll_does_not
     marks, done = Marks(), []
     monkeypatch.setattr(desk, "serve", lambda hands, op, payload: done.append(marks.count) or {"status": "ok"})
     one = SimpleNamespace(hands=object(), conversation="c1", turn_on=lambda conversation: True, pictured=None,
-                          workspace=SimpleNamespace(schedule=marks), worker=ThreadPoolExecutor(1))
+                          workspace=SimpleNamespace(schedule=marks), worker=ThreadPoolExecutor(1), _went=lambda: None)
     one._on = lambda fn, *args: desk.Desk._on(one, fn, *args)
     try:
         for op, payload in (("look", {}), ("act", {"action": {"do": "scroll"}}),
@@ -264,10 +327,12 @@ async def test_a_shortcut_that_opened_what_is_no_program_marks_the_run(tmp_path,
     from mibo.desk import panel as desk
 
     marks = Marks()
-    made = desk.Desk(SimpleNamespace(state=SimpleNamespace()), SimpleNamespace(
-        home=tmp_path, schedule=marks, config=lambda: {"UI_LANG": "en"}))
+    window = SimpleNamespace(pill=SimpleNamespace(chat=""))
+    made = desk.Desk(SimpleNamespace(state=SimpleNamespace(window=window)), SimpleNamespace(
+        home=tmp_path, schedule=marks, config=lambda: {"UI_LANG": "en"}, room_of=lambda conversation: None))
     made.turn_on = lambda conversation: True
     made._begin = lambda *args: dict(result)
+    made._after = lambda *args: None
     made._open_place = lambda payload: dict(result)
     try:
         if way == "use":
@@ -277,76 +342,3 @@ async def test_a_shortcut_that_opened_what_is_no_program_marks_the_run(tmp_path,
     finally:
         made.worker.shutdown()
     assert marks.count == marked
-
-
-@pytest.mark.parametrize(("yes", "marked"), [(True, 1), (False, 0)])
-async def test_a_press_that_sends_marks_the_run_only_when_it_is_let_through(tmp_path, monkeypatch, yes, marked):
-    monkeypatch.setattr(opoutside, "PRESS_TAIL_S", 0)
-    marks, pressed = [], []
-    page = SimpleNamespace(_evaluate=AsyncMock(return_value="https://example.com/post"), near={},
-                           secret_unfilled=AsyncMock(return_value=None), screenshot=AsyncMock(return_value=""),
-                           visible_text=AsyncMock(return_value=""), frame_url=lambda ident: "",
-                           alive=AsyncMock(return_value=True), last={7: ("button", "Send")},
-                           facts=AsyncMock(return_value={}))
-    hands = Hands(SimpleNamespace(cdp=AsyncMock()), ask=AsyncMock(return_value={"yes": yes}),
-                  allowed=gate.Allowed(tmp_path), attended=lambda: True, page=page, acted=lambda: marks.append(1))
-
-    async def press() -> str:
-        pressed.append(len(marks))
-        return "[ok] clicked"
-    done = await hands._outside("submit", "it submits its form (POST)", 7, "Send", {}, "https://example.com/post", "",
-                                press)
-    assert done["status"] == ("ok" if yes else "declined") and len(marks) == marked and pressed == [1] * marked
-
-
-def _page_hands(tmp_path, marks: list, yes: bool, **page) -> Hands:
-    """Hands on a stand-in page whose questions are all answered `yes`; each act joins what the tab was told by then."""
-    tab = SimpleNamespace(cdp=AsyncMock())
-    made = Hands(tab, ask=AsyncMock(return_value={"yes": yes}), allowed=gate.Allowed(tmp_path), attended=lambda: True,
-                 page=SimpleNamespace(_evaluate=AsyncMock(return_value="https://example.com/post"), near={}, last={},
-                                      screenshot=AsyncMock(return_value=""), wait=AsyncMock(return_value="[ok] waited"),
-                                      facts=AsyncMock(return_value={}), cdp=AsyncMock(), **page),
-                 acted=lambda: marks.append(tab.cdp.await_count))
-    made.sites.add("example.com")
-    return made
-
-
-@pytest.mark.parametrize("guard_set", ["full", "lean"], indirect=True)
-@pytest.mark.parametrize(("yes", "marked"), [(True, 1), (False, 0)])
-async def test_a_request_a_press_sent_marks_the_run_only_when_it_is_let_go(tmp_path, guard_set, yes, marked):
-    marks: list = []
-    hands = _page_hands(tmp_path, marks, yes)
-    press = {"watch": True, "button": "Pay", "field": "", "out": False, "text": "", "sites": {"example.com"}}
-    hands._holding = [({"requestId": "r1", "resourceType": "XHR", "request": {
-        "url": "https://example.com/api/pay", "method": "POST", "postData": "amount=20", "hasPostData": True}}, [press])]
-    await hands.act({"do": "wait"})
-    went = [c.args[0] for c in hands.tab.cdp.await_args_list]
-    assert went.count("Fetch.continueRequest") == marked and len(marks) == marked
-    # Marked before the request goes.
-    assert not marked or went.index("Fetch.continueRequest") == marks[0]
-
-
-@pytest.mark.parametrize(("yes", "marked"), [(True, 1), (False, 0)])
-async def test_a_file_given_to_a_page_marks_the_run(tmp_path, yes, marked):
-    paper, marks = tmp_path / "report.pdf", []
-    paper.write_bytes(b"%PDF-1.4 stand-in")
-    hands = _page_hands(tmp_path, marks, yes)
-    hands._seen, hands._changed = AsyncMock(return_value={}), AsyncMock(return_value="")
-    hands._file = {"backendNodeId": 9, "mode": "selectSingle"}
-    done = await hands._upload({"do": "click", "id": 9, "file": str(paper)})
-    assert done["status"] == ("ok" if yes else "declined") and len(marks) == marked
-
-
-@pytest.mark.parametrize(("kind", "yes", "marked"), [("confirm", True, 1), ("confirm", False, 0), ("beforeunload", True, 0)])
-async def test_a_step_done_again_on_a_yes_to_the_pages_own_question_marks_the_run(tmp_path, kind, yes, marked):
-    marks, again = [], []
-    hands = _page_hands(tmp_path, marks, yes)
-
-    async def act(action) -> dict:
-        again.append(len(marks))
-        return {"status": "ok", "line": "[ok] clicked"}
-    hands._act = act
-    hands._asked = {"type": kind, "words": "Delete the post?", "kind": "dialog"}
-    await hands._answered({"do": "click", "id": 7}, {"status": "ok", "line": "[ok] clicked"})
-    # Marked before the step is done again; leaving a page does nothing.
-    assert again == ([marked] if yes else []) and len(marks) == marked

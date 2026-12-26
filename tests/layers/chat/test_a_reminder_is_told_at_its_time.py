@@ -32,7 +32,7 @@ DRINK = {"title": "喝水", "kind": "remind", "request": "该喝水了",  # copy
 def board(runtime, saved: list, told: list, notify=None) -> Board:
     """The scheduler of a start of the app on `runtime`, its main chat kept in `saved`; what it shows on the pet and
     notifies goes to `told`."""
-    main = SimpleNamespace(conversation="main", history=list(saved))
+    main = SimpleNamespace(conversation="main", history=list(saved), masked=str)
     main.append = main.history.extend
 
     def save_chat(chat) -> None:
@@ -42,7 +42,7 @@ def board(runtime, saved: list, told: list, notify=None) -> Board:
                                  chat_entries=lambda items: [{"role": "assistant", "text": i["text"]} for i in items]))
     made.app = SimpleNamespace(state=SimpleNamespace(remarks=SimpleNamespace(pending=None)))
     made.said = lambda: told.append("pet")
-    made.notify = notify or (lambda words, front=False: told.append(words))
+    made.notify = notify or (lambda words, front=False, title="", chat="": told.append(words))
     return made
 
 
@@ -76,7 +76,7 @@ async def test_a_reminder_due_while_the_chat_is_held_is_notified_then_and_said_o
 async def test_a_reminder_whose_notification_fails_is_still_said_in_the_chat(tmp_path, monkeypatch):
     clock, saved, told = Clock(monkeypatch, NOW), [], []
 
-    def notify(words: str, front: bool) -> None:
+    def notify(words: str, front: bool, title: str, chat: str) -> None:
         raise OSError("no notification could be shown")
     made = board(tmp_path, saved, told, notify)
     made.make(DRINK, "settings", NOW)
@@ -211,7 +211,7 @@ async def test_two_tasks_due_together_run_one_after_the_other(tmp_path, monkeypa
 
 async def test_a_reminder_is_notified_with_the_window_in_front_too_and_a_tasks_result_is_not(tmp_path, monkeypatch):
     clock, notified = Clock(monkeypatch, NOW), []
-    made = board(tmp_path, [], [], lambda words, front=False: notified.append((words, front)))
+    made = board(tmp_path, [], [], lambda words, front, title, chat: notified.append((words, front, title)))
 
     async def reply(conversation, parts, run):
         return [{"type": "text", "text": "Nothing new."}]
@@ -223,16 +223,16 @@ async def test_a_reminder_is_notified_with_the_window_in_front_too_and_a_tasks_r
     for _ in range(2):
         await made.run(made._due(clock.now), clock.now)
         kinds.add(made.app.state.remarks.pending["kind"])
-    assert sorted(notified) == [("Nothing new.", False), (DRINK["request"], True)]
+    assert sorted(notified) == [("Nothing new.", False, DIGEST["title"]), (DRINK["request"], True, DRINK["title"])]
     assert kinds == {"remind", DIGEST["kind"]}
 
 
 def test_the_page_hands_a_reminder_to_its_window_as_one_to_show_in_front(app):
     told = []
     app.app.state.window = SimpleNamespace(notify=lambda *args: told.append(args), pet_look=lambda: None)
-    app.workspace.schedule._tell("Take the pill", front=True)
+    app.workspace.schedule._tell("Take the pill", {"title": "Pill", "kind": "remind"}, front=True)
     app.workspace.schedule._tell("Nothing new.")
-    assert told == [("Take the pill", True), ("Nothing new.", False)]
+    assert told == [("Take the pill", True, "Pill", "chat"), ("Nothing new.", False, "", "chat")]
 
 
 async def _changed_while_its_run_waits(made: Board, clock: Clock, fields: dict, change) -> tuple[dict, list]:
@@ -292,13 +292,13 @@ async def test_a_task_undone_while_its_run_waits_is_not_run_and_a_deletion_undon
 
     def undone(task: dict) -> None:
         # As a task a reply made: its Undo takes it away.
-        made.before[task["id"]] = None
+        made._changing(task["id"], None)
         made.take_back(task["id"])
     _task, asked = await _changed_while_its_run_waits(made, clock, DIGEST, undone)
     assert asked == [] and made.store.tasks == []
 
     def deleted_and_undone(task: dict) -> None:
-        made.before[task["id"]] = copy.deepcopy(task)
+        made._changing(task["id"], copy.deepcopy(task))
         made.change(task["id"], "delete", {}, clock.now)
         made.take_back(task["id"])
     clock.move(-90 * 60)
@@ -344,6 +344,14 @@ async def test_a_run_they_pressed_for_goes_ahead_when_the_task_is_moved_to_anoth
     assert asked == [task["id"]]
 
 
+def test_a_task_that_is_set_has_the_window_expect_its_notifications(app, monkeypatch):
+    """macOS asks the person whether the app may notify: while they are here, not at the reminder's time."""
+    seen = []
+    monkeypatch.setattr(app.app.state, "window", SimpleNamespace(expect_notices=lambda: seen.append("asked")), raising=False)
+    assert app.post("/api/schedule", {"action": "create", "fields": DIGEST}).status_code == 200
+    assert seen == ["asked"]
+
+
 def test_a_task_the_chat_deletes_as_its_time_comes_is_deleted_and_not_run(app):
     (task,) = app.post("/api/schedule", {"action": "create", "fields": DIGEST}).json()["tasks"]
     board, gate, answered = app.workspace.schedule, threading.Event(), []
@@ -362,6 +370,7 @@ def test_a_task_the_chat_deletes_as_its_time_comes_is_deleted_and_not_run(app):
     assert answered[0]["reply"] == "It is deleted." and app.get("/api/schedule").json()["tasks"] == []
     # The reply's two rounds and no run's; its deletion undone brings back the task, not the run.
     assert len(app.model.asked()) == 2
-    app.post("/api/schedule/undo", {"id": task["id"]})
+    row = next(m["schedule"][0] for m in answered[0]["messages"] if m.get("schedule"))
+    app.post("/api/schedule/undo", {"id": task["id"], "reply": row["reply"]})
     (back,) = board.store.tasks
     assert back["active"] and "running" not in back and back["runs"] == []

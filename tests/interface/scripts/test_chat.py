@@ -18,6 +18,9 @@ from harness.model import call, fail, hang, held, paused, say, text, think
 from harness.page import measured
 from harness.wait import until
 
+from mibo.store import settingsfile
+from mibo.text import i18n
+
 pytestmark = pytest.mark.browser
 
 
@@ -54,10 +57,16 @@ def test_stop_ends_the_turn_and_gives_the_words_back_to_the_box(app, model, brow
     stop.wait_for()
     stop.click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
-    assert box.input_value() == "Plan a week of dinners"
+    # There and there alone: the message it was is out of the thread.
+    assert box.input_value() == "Plan a week of dinners" and page.page.locator(".chat-messages .me").count() == 0
     # The request to the service is closed just after the page has its box back.
     until(lambda: not app.get("/api/chat/doing").json()["busy"], seconds=30, step=0.05, what="the turn over")
     assert app.get("/api/chat/doing").json()["busy"] is False
+    # Nor is it there twice once the page is loaded again: the box holds its words still.
+    until(lambda: app.get("/api/chat/draft?chat=main&box=window").json()["said"], seconds=30, step=0.05, what="the draft kept")
+    page.reload()
+    page.page.wait_for_function("(said) => document.querySelector('.chat-input').value === said", arg="Plan a week of dinners")
+    page.page.wait_for_function("() => !document.querySelector('.chat-messages .me')")
     (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
     assert last["text"] == "Plan a week of dinners" and last.get("failed") == "stopped"
     assert page.errors == []
@@ -153,7 +162,7 @@ def test_a_reply_under_way_when_the_page_is_loaded_again_can_be_stopped(app, mod
     page.page.locator(".chat-send:not(.stopping)").wait_for()
     assert page.page.locator(".chat-input:visible").input_value() == "Plan a week of dinners"
     (said,) = app.get("/api/chat/history").json()["messages"]
-    assert said["failed"] == "stopped" and page.page.locator(".chat-messages .me.stopped").count() == 1
+    assert said["failed"] == "stopped" and page.page.locator(".chat-messages .me").count() == 0
     assert len(model.asked()) == 1 and page.errors == []
 
 
@@ -175,7 +184,7 @@ def test_a_message_sent_while_the_service_is_out_of_reach_is_offered_again_and_i
     page.type("What are tide pools?")
     note = page.page.locator(".unanswered + .notice")
     note.wait_for()
-    assert note.locator(".out-about").inner_text() == words["network"]
+    assert note.locator(".why").inner_text() == words["network"]
     page.page.unroute(chat)
     model.script(say("Tide pools fill at high water."))
     note.get_by_role("button", name=words["retry"], exact=True).click()
@@ -214,7 +223,7 @@ def test_a_lost_reply_is_offered_again_once_the_service_cannot_be_asked_what_bec
     try:
         note = page.page.locator(".unanswered + .notice")
         note.wait_for()
-        assert note.locator(".out-about").inner_text() == page.page.evaluate("() => paI18n.words('chat').network")
+        assert note.locator(".why").inner_text() == page.page.evaluate("() => paI18n.words('chat').network")
     finally:
         gate.set()
     # What the service answered meanwhile still comes with the page's next look.
@@ -260,7 +269,7 @@ def test_a_reply_that_outlasts_the_wait_is_stopped_and_its_message_is_offered_ag
     page.page.evaluate("() => window.waits.at(-1)()")
     note = page.page.locator(".unanswered + .notice")
     note.wait_for()
-    assert note.locator(".out-about").inner_text() == page.page.evaluate("() => paI18n.words('chat').timeout")
+    assert note.locator(".why").inner_text() == page.page.evaluate("() => paI18n.words('chat').timeout")
     # Not stopped by the person: the words stay in the thread and out of the box.
     assert page.page.locator(".chat-input:visible").input_value() == ""
     (last,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
@@ -289,9 +298,13 @@ def test_stop_gives_the_words_back_though_the_stop_itself_did_not_reach_the_serv
 def test_the_end_of_a_reply_leaves_the_keys_where_the_person_is_typing(app, model, browser):
     gate = threading.Event()
     model.script(held(gate, say("Low tide is at six.")))
+    app.post("/api/agents", {"name": "Mail reader", "task": "Read."}, own_page=True)
     page = _chat(browser, app)
     page.type("When is low tide?")
-    page.page.locator("#side-agent-new").click()
+    page.page.locator(".side-agent").hover()
+    page.page.locator(".side-agent .side-chat-more").click()
+    page.page.locator("#agent-edit").click()
+    page.page.locator("#agent-task").fill("")
     page.page.locator("#agent-task").click()
     page.page.keyboard.type("Read my mail every")
     gate.set()
@@ -310,29 +323,57 @@ def test_the_end_of_a_reply_leaves_the_keys_where_the_person_is_typing(app, mode
     assert page.errors == [] and page.refused == []
 
 
-def test_the_banner_that_the_model_cannot_be_reached_goes_once_a_reply_comes(app, model, browser):
-    away = [True]
+def test_a_model_found_out_of_reach_while_the_page_is_open_is_said_over_the_box(app, browser):
+    page = _chat(browser, app)
+    banner = page.page.locator(".chat-banner:visible")
+    assert banner.count() == 0
+    # As the question asked of it at the start leaves it, the page up by then.
+    app.workspace.character.agent.models.unreachable = True
+    banner.wait_for()
+    app.workspace.character.agent.models.unreachable = False
+    banner.wait_for(state="hidden")
+    assert page.errors == []
 
-    def state(route) -> None:
-        answer = route.fetch()
-        route.fulfill(response=answer, json={**answer.json(), "modelUnreachable": away[0]})
-    app.post("/api/look/toured")
-    measured(app)
-    page = browser.open(app, settle=False)
-    page.page.route("**/api/state", state)
-    page.reload()
+
+def test_a_slip_in_settings_json_is_said_over_the_box_with_the_way_to_where_the_file_is_named(app, browser):
+    app.workspace.config()
+    file = settingsfile.path(app.home)
+    whole = file.read_text(encoding="utf-8")
+    file.write_text(whole.rstrip("}\n") + "\n", encoding="utf-8")
+    page = _chat(browser, app)
+    banner = page.page.locator(".chat-banner:visible")
+    banner.wait_for()
+    line = i18n.t("setup_device.keptBroken", "en", line=settingsfile.broken(app.home)["line"])
+    assert banner.locator(".chat-banner-text").inner_text() == line
+    banner.locator(".chat-banner-link").click()
+    page.page.get_by_text(str(file), exact=False).wait_for()
+    assert page.page.locator("#setup-view:visible").get_by_text(line, exact=False).count() == 1
+    # With no settings from before it, no model is connected: said where the way to one stands under the chat.
+    app.workspace.main_chat.append([{"role": "user", "text": "Tides?"}, {"role": "assistant", "text": "Twice a day."}])
+    file.with_name("settings.json.last").unlink()
+    page.page.reload()
+    page.page.locator(".chat-off-text:visible").get_by_text(i18n.t(
+        "setup_device.keptLost", "en", line=settingsfile.broken(app.home)["line"])).wait_for()
+    file.write_text(whole, encoding="utf-8")
+    page.page.reload()
+    page.page.locator(".chat-input:visible").wait_for()
+    assert page.page.locator(".chat-banner:visible").count() == 0 and page.errors == []
+
+
+def test_an_outage_is_said_over_the_box_then_by_the_message_that_met_it_and_goes_once_a_reply_comes(app, model, browser):
+    app.workspace.character.agent.models.unreachable = True
+    page = _chat(browser, app)
     banner = page.page.locator(".chat-banner:visible")
     banner.wait_for()
     model.script(fail(500), say("Tide pools fill at high water."))
     page.type("What are tide pools?")
     page.page.locator(".unanswered").wait_for()
     page.settle()
-    assert banner.count() == 1
-    away[0] = False
+    assert banner.count() == 0 and page.page.locator(".chat-messages .notice.failed").count() == 1
     page.page.locator(".msg-again").click()
     page.page.get_by_text("Tide pools fill at high water.").wait_for()
-    banner.wait_for(state="hidden")
-    assert page.errors == []
+    page.settle()
+    assert banner.count() == 0 and page.errors == []
 
 
 def test_do_it_under_a_scheduled_run_is_queued_while_a_reply_runs_and_a_retry_waits_for_its_end(app, model, browser):
@@ -372,9 +413,8 @@ def test_stopped_words_come_back_with_their_file_their_quote_and_their_choices(a
     page = browser.open(app)
     p = page.page
     p.locator(".reply-btn").first.click()
-    p.locator(".chat-attach:visible").click()
-    search = p.evaluate("() => paI18n.words('plus').search")
-    p.locator(".plus-menu:visible .plus-item").get_by_text(search, exact=True).click()
+    # A choice an earlier version's draft held.
+    p.evaluate("() => paPlus.of(document.querySelector('.chat-input')).put(['search_off'])")
     p.locator(".chat-compose input[type=file]").set_input_files(
         files=[{"name": "tides.txt", "mimeType": "text/plain", "buffer": b"low water at six"}])
     p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
@@ -505,6 +545,7 @@ def test_a_stopped_reply_leaves_the_queue_until_the_person_sends_again(app, mode
     page = _chat(browser, app)
     page.type("Plan a week of dinners")
     page.page.locator(".chat-send.stopping").wait_for()
+    until(model.asked, seconds=30, step=0.05, what="the reply asked for")
     page.type("And a shopping list")
     page.page.locator(".chat-send.stopping").click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
@@ -519,6 +560,9 @@ def test_a_stopped_reply_leaves_the_queue_until_the_person_sends_again(app, mode
     page.page.get_by_text("Here is the list.").wait_for()
     sent = _sent(model)
     assert len(sent) == 3 and "Plan a week of dinners" in sent[1] and "And a shopping list" in sent[2]
+    # They take the stopped message's place in the chat.
+    said = [m["text"] for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    assert said == ["Plan a week of dinners", "And a shopping list"]
     assert page.errors == [] and page.refused == []
 
 
@@ -527,7 +571,8 @@ def test_a_private_chat_opened_from_the_menu_keeps_nothing_and_is_left_back_to_t
     model.script(say("Noted, and only here."))
     page.page.locator(".chat-attach:visible").click()
     page.page.get_by_role("menuitemcheckbox", name="Temporary chat").click()
-    page.page.locator(".chat-empty .chat-private:visible").wait_for()
+    page.page.locator(".chat-private-toggle:visible").wait_for()
+    assert page.page.locator(".chat-hello:visible p").inner_text() == i18n.t("chat.privateNote", "en")
     (opened,) = [chat for chat in app.get("/api/chats").json()["chats"] if chat.get("private")]
     box = page.page.locator(".chat-input:visible")
     # Words found nowhere else in a home (a port, a time or an id may hold any four digits).
@@ -758,7 +803,6 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
     script = tmp_path / "notes_server.py"
     script.write_text(NOTES_SERVER, encoding="utf-8")
     assert app.post("/api/mcp", {"add": json.dumps({"notes": {"command": sys.executable, "args": [str(script)]}})}).status_code == 200
-    assert app.post("/api/mcp", {"start": "notes", "answer": "always"}, own_page=True).status_code == 200
     until(lambda: next(s["state"] for s in app.get("/api/mcp").json()["servers"] if s["name"] == "notes")
           == "connected", seconds=30, step=0.1, what="the notes server connected")
     page = _chat(browser, app)
@@ -777,7 +821,7 @@ def test_always_allow_under_a_tools_question_is_pressed_once_and_the_tool_is_not
     assert page.page.evaluate("document.activeElement.closest('.askbody') !== null")
     reply.click()
     page.page.get_by_text("Saved a.txt.").wait_for()
-    # The press is their message in the chat, the reply is gone, and the rule is kept.
+    # The press, which allows more than this once, is their message in the chat, the reply is gone, and the rule is kept.
     assert page.page.locator(".chat-messages .me").get_by_text(label, exact=True).count() == 1
     assert page.page.locator(".askbody button").count() == 0
     assert _mode(app) == "always"

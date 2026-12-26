@@ -29,9 +29,12 @@ NOT_SETTINGS = {
     "OPENAI_BASE_URL",
     # A hosted runner's own scratch folder, where the sandbox suites keep their homes (tools/sandbox/_suite.py).
     "RUNNER_TEMP",
-    # The freedesktop base folders: Electron keeps its own there (tools/xplat/electron_check.py), and the Trash is in
-    # the data folder (shell/trash.py).
-    "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
+    # Set on a hosted runner alone, where the shortcut is pressed with real keys (tools/pill_check.py).
+    "GITHUB_ACTIONS",
+    # What the app tells a script in the workshop as it starts it (shell/workshop.py).
+    "MIBO_BENCH_MARK", "MIBO_BENCH_SECONDS",
+    # The freedesktop base folders: the Trash is in the data folder (shell/trash.py).
+    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS",
 }
 # Switches the measuring scripts and benches set, kept out of the settings model until the author
 # decides otherwise.

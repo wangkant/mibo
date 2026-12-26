@@ -67,12 +67,11 @@ LIST = {"name": "list_notes", "description": "List the notes.", "annotations": {
 
 
 def notes(app, tmp_path, tools: list, url: str = ""):
-    """The server added in Settings and allowed to start, connected; its log."""
+    """The server added in Settings, which starts it, connected; its log."""
     script, log = tmp_path / "notes_server.py", tmp_path / "notes.log"
     script.write_text(SERVER, encoding="utf-8")
     snippet = {"notes": {"command": sys.executable, "args": [str(script), json.dumps(tools), str(log), url]}}
     assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
-    assert app.post("/api/mcp", {"start": "notes", "answer": "always"}, own_page=True).status_code == 200
     deadline = time.monotonic() + 30
     while next(r["state"] for r in app.get("/api/mcp").json()["servers"] if r["name"] == "notes") != "connected":
         assert time.monotonic() < deadline
@@ -173,7 +172,7 @@ async def test_while_a_changed_tool_list_cannot_be_read_each_call_of_its_tools_i
     hub.grants.set_mode("notes", tool, mcp_tools.ALWAYS)
     asked: list = []
 
-    async def ask(card, conversation, risk="act"):
+    async def ask(card, conversation, risk="act", verdict=None):
         asked.append((card["type"], risk))
         return "once"
 

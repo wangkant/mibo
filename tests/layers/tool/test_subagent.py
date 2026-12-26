@@ -78,7 +78,7 @@ def test_helpers_that_only_read_run_side_by_side_and_others_one_after_another(ap
     assert most[0] == at_once
     helpers = done.asked()[1:3]
     if reads_only:
-        assert all(set(_named(body)) <= {"web_search", "read_page", "pages_they_read", "search_past_chats", "look",
+        assert all(set(_named(body)) <= {"web_search", "read_page", "search_past_chats", "look",
                                          "read_file", "list_files", "search_files"} for body in helpers)
     helped = [step["what"] for step in done.trace if step["tool"] == "helper"]
     # Helpers side by side are traced as each ends; one after another, in the model's order.

@@ -11,6 +11,7 @@ import threading
 import pytest
 from harness.model import held, say
 from harness.page import measured
+from harness.wait import until
 
 pytestmark = pytest.mark.browser
 
@@ -44,6 +45,23 @@ def test_text_on_the_clipboard_goes_into_the_box_as_a_quote_from_the_plus_menu(a
     assert page.errors == []
 
 
+def test_what_can_work_now_is_in_the_open_menu_even_when_it_is_told_late(app, browser):
+    page = _chat(app, browser)
+    p = page.page
+    late = []
+    p.route(re.compile(r"/api/compose(\?.*)?$"), late.append)
+    p.locator(".chat-attach:visible").click()
+    rows = p.locator(".plus-menu:visible .plus-item")
+    rows.first.wait_for()
+    clip = rows.get_by_text(p.evaluate("() => paI18n.words('plus').clip"), exact=True)
+    assert clip.count() == 0
+    rows.first.focus()
+    was = p.evaluate("() => document.activeElement.textContent")
+    late[0].fulfill(json={"clipboard": "text"})
+    clip.wait_for()
+    assert p.evaluate("() => document.activeElement.textContent") == was and page.errors == []
+
+
 def test_a_file_sent_with_no_words_reaches_the_model_and_shows_as_their_message(app, model, browser):
     page = _chat(app, browser)
     p = page.page
@@ -62,10 +80,9 @@ def test_a_file_sent_with_no_words_reaches_the_model_and_shows_as_their_message(
 def test_a_model_chosen_that_lacks_what_the_chat_uses_says_so_under_the_box(app, model, browser):
     page = _chat(app, browser, pictures="yes")
     p = page.page
-    words = p.evaluate("() => ({ plus: paI18n.words('plus'), bar: paI18n.words('modelbar') })")
+    words = p.evaluate("() => ({ bar: paI18n.words('modelbar') })")
     # A message of theirs with a picture and a choice: this chat uses pictures and tools.
-    p.locator(".chat-attach:visible").click()
-    p.locator(".plus-menu:visible .plus-item").get_by_text(words["plus"]["search"], exact=True).click()
+    p.evaluate("() => paPlus.of(document.querySelector('.chat-input')).put(['search_off'])")
     p.locator(".chat-compose input[type=file]").set_input_files(
         files=[{"name": "shore.png", "mimeType": "image/png", "buffer": PNG}])
     p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
@@ -162,7 +179,7 @@ def test_enter_that_picks_an_input_methods_word_keeps_a_name_or_a_rule_being_typ
     # A permission rule, and a name Mibo is not to mention.
     p.locator("#side-settings").click()
     p.locator('.setup-nav-item[data-part="privacy"]').click()
-    p.locator('[data-item="guards"] select:enabled').wait_for()
+    p.locator('[data-item="guards"] select:enabled').wait_for(state="attached")
     p.locator('[data-item="rules"] summary').first.click()
     site = p.locator(".setup-shell-add:has(> select) > input")
     p.locator(".setup-shell-add:has(> select) > select").first.select_option("site")
@@ -226,19 +243,19 @@ def test_words_too_long_for_a_message_are_told_before_they_go_and_stay_in_the_bo
 
 
 SEND = """() => { const style = getComputedStyle(document.querySelector(".chat-send")), ink = document.createElement("i");
-  ink.style.background = "var(--pa-send)";
+  ink.style.background = "var(--pa-primary)";
   document.body.append(ink);
   const same = style.backgroundColor === getComputedStyle(ink).backgroundColor;
   ink.remove();
   return [same, style.opacity]; }"""
 
 
-def test_send_pressed_with_nothing_written_gives_the_box_the_keys_and_sends_nothing(app, browser):
+def test_send_is_ink_with_something_to_send_and_pressed_with_nothing_gives_the_box_the_keys_and_sends_nothing(app, browser):
     page = _chat(app, browser)
     p = page.page
     page.in_front()
     send = p.locator(".chat-send:visible")
-    assert send.is_enabled() and p.evaluate(SEND) == [True, "1"]
+    assert send.is_enabled() and p.evaluate(SEND) == [False, "1"]
     p.locator("#side-main").focus()
     assert not p.evaluate(FOCUSED)
     send.click()
@@ -246,7 +263,10 @@ def test_send_pressed_with_nothing_written_gives_the_box_the_keys_and_sends_noth
     # Spaces alone are nothing written too.
     p.locator(".chat-input:visible").fill("   ")
     send.click()
-    assert p.evaluate(FOCUSED) and p.locator(".chat-input:visible").input_value() == "   "
+    assert p.evaluate(FOCUSED) and p.locator(".chat-input:visible").input_value() == "   " and p.evaluate(SEND) == [False, "1"]
+    p.locator(".chat-input:visible").fill("Hello")
+    p.mouse.move(0, 0)
+    until(lambda: p.evaluate(SEND) == [True, "1"], 5, 0.05, "the button in ink")
     page.settle()
     assert app.get("/api/chat/history").json()["messages"] == [] and page.errors == []
 
@@ -259,7 +279,8 @@ def test_send_waits_in_its_own_ink_while_a_file_is_being_read(app, browser):
     p.locator(".chat-compose input[type=file]").set_input_files(
         files=[{"name": "tides.txt", "mimeType": "text/plain", "buffer": b"low water at six"}])
     p.locator(".chat-tray .att.pa-shimmer").wait_for()
-    assert p.locator(".chat-send:visible").is_disabled() and p.evaluate(SEND) == [True, "0.86"]
+    until(lambda: p.evaluate(SEND) == [True, "0.86"], 5, 0.05, "the button in its ink")
+    assert p.locator(".chat-send:visible").is_disabled()
     p.evaluate("() => window.read()")
     p.locator(".chat-tray .att:not(.pa-shimmer)").wait_for()
     assert p.locator(".chat-send:visible").is_enabled() and page.errors == []

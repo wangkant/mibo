@@ -174,6 +174,38 @@ def test_a_file_to_write_back_is_waited_for_and_never_taken_for_a_missing_one(tm
         storage.read_text_waiting(tmp_path / "none.json")
 
 
+def test_a_file_that_stays_held_is_waited_for_once_and_reads_as_it_was_known(tmp_path: Path, monkeypatch) -> None:
+    kept = tmp_path / "kept.json"
+    kept.write_text("mine", encoding="utf-8")
+    real, held, waits = Path.read_text, [True], []
+
+    def reading(path, *args, **kwargs):
+        if held:
+            raise PermissionError(13, "in use")
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", reading)
+    monkeypatch.setattr(storage, "_WINDOWS", True)
+    monkeypatch.setattr(storage.time, "sleep", waits.append)
+    for _ in range(3):
+        with pytest.raises(PermissionError):
+            storage.read_text_known(kept)
+    # About a second in all, however often a page or a step reads it.
+    assert sum(waits) == pytest.approx(0.95)
+    held.clear()
+    assert storage.read_text_known(kept) == "mine"
+    held.append(True)
+    waits.clear()
+    assert [storage.read_text_known(kept) for _ in range(3)] == ["mine"] * 3
+    # Free in between, it is waited for anew.
+    assert sum(waits) == pytest.approx(0.95)
+    storage.atomic_write_text(kept, "mine, changed")
+    assert storage.read_text_known(kept) == "mine, changed"
+    held.clear()
+    kept.unlink()
+    with pytest.raises(FileNotFoundError):
+        storage.read_text_known(kept)
+
+
 def test_a_replace_waits_out_a_reader_on_windows(tmp_path: Path, monkeypatch) -> None:
     """The page reads .env on every poll; Windows refuses to replace an open file."""
     target = tmp_path / ".env"

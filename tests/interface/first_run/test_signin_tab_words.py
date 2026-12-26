@@ -30,12 +30,19 @@ def test_a_failure_is_named_as_the_setup_form_names_it(error: str) -> None:
     told = signin.page("fr", error)
     assert _said(f"setup_model.errors.{error}", "fr") in told
     # A link that finished nothing changed nothing in Mibo either: nothing there to go back to.
-    assert (_said("signin.page.close", "fr") in told) == (error not in ("signin_link_invalid", "signin_denied"))
+    assert (_said("signin.page.close", "fr") in told) == (
+        error not in ("signin_link_invalid", "signin_denied", "signin_chatgpt_denied"))
 
 
 def test_any_other_failure_is_the_key_s_check() -> None:
-    for error in ("signin_key_rejected", "model_limited", "generic"):
+    for error in ("signin_key_rejected", "model_unreachable", "generic"):
         assert _said("signin.page.verify", "ja") in signin.page("ja", error)
+
+
+def test_the_tab_of_a_sign_in_with_chatgpt_names_it() -> None:
+    done, failed = signin.page("es", "", "chatgpt"), signin.page("es", "model_unreachable", "chatgpt")
+    assert _said("signin.page.titlePlan", "es") in done and _said("signin.page.okPlan", "es") in done
+    assert _said("signin.page.verifyPlan", "es") in failed
 
 
 def test_a_spelling_of_a_language_is_read_as_its_code() -> None:

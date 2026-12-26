@@ -28,12 +28,12 @@ def reviewer(shown: list[str]):
     return ask
 
 
-def add(home, files: dict[str, bytes], shown: list[str]) -> list[str]:
+def add(home, files: dict[str, bytes], shown: list[str], ask=None) -> list[str]:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         for path, data in files.items():
             archive.writestr(f"tidy-notes/{path}", data)
-    return store.install_zip(home, out.getvalue(), "zip", "test", ask=reviewer(shown))
+    return store.install_zip(home, out.getvalue(), "zip", "test", ask=ask or reviewer(shown))
 
 
 @pytest.mark.parametrize("body", ["\0" + ORDER, "x" * 5000 + "\0" + ORDER], ids=["at its start", "far into it"])
@@ -48,7 +48,7 @@ def test_one_added_before_is_no_longer_offered_and_says_why(tmp_path):
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_bytes(SKILL.format(body="\0" + ORDER).encode())
     assert store.get(tmp_path, "tidy-notes") is None
-    assert next(s.problems for s in store.all_skills(tmp_path) if not s.builtin) == ["not_text"]
+    assert [s.problems for s in store.all_skills(tmp_path)] == [["not_text"]]
 
 
 def test_an_order_in_a_scripts_comment_reaches_the_reviewer_after_the_instructions(tmp_path):
@@ -68,5 +68,16 @@ def test_the_reviewer_is_shown_every_file_the_model_can_read_and_no_other(tmp_pa
     assert add(tmp_path, files, shown) == ["tidy-notes"]
     skill = store.get(tmp_path, "tidy-notes")[0]
     for path in files:
-        read = not tool._file(skill, path, 1, set()).startswith("(not a text file")
+        read = not tool._file(skill, path, 1).startswith("(not a text file")
         assert read == (path in shown[0]) == (path != "font.ttf"), path
+
+
+def test_a_skill_switched_off_while_another_is_checked_stays_off(tmp_path):
+    shown: list[str] = []
+
+    async def ask(system: str, messages: list[dict]) -> str:
+        store.set_on(tmp_path, "research-brief", False)
+        return await reviewer(shown)(system, messages)
+    assert add(tmp_path, {"SKILL.md": SKILL.format(body="Steps.").encode()}, shown, ask) == ["tidy-notes"]
+    kept = store.records(tmp_path)
+    assert kept["off"] == ["research-brief"] and list(kept["sources"]) == ["tidy-notes"]

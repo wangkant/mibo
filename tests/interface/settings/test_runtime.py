@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import time
 import types
+from datetime import datetime
 
 from harness.app import TOKEN
+from harness.clock import Clock
 
 from mibo import updates
 from mibo.app import welcome
@@ -64,9 +66,9 @@ def test_someone_who_asks_is_told_even_with_the_daily_check_off(client, workspac
     assert client.get("/api/runtime", headers=HEADERS).json()["update"]["version"] == "99.0.0"
 
 
-def test_the_panel_shows_what_the_models_used_today_and_this_week(client, workspace) -> None:
+def test_the_panel_shows_what_the_models_used_today_and_this_week(client, workspace, monkeypatch) -> None:
     assert client.get("/api/runtime", headers=HEADERS).json()["usage"]["week"]["calls"] == 0
-    now = time.time()
+    now = Clock(monkeypatch, datetime.now().replace(hour=12).timestamp()).now
     book = usage.UsageBook(workspace.home / "runtime" / usage.USAGE_FILE)
     book.add("main", {"prompt_tokens": 900, "completion_tokens": 100, "cost": 0.01}, now, "reply")
     book.add("judge", {"prompt_tokens": 50}, now, "gate")

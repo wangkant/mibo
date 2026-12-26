@@ -56,7 +56,7 @@ def test_a_checkpoint_shows_as_one_line_before_the_turns_still_read_whole_and_op
     page = _open(browser, app)
     line = page.page.locator(".chat-compacted")
     line.wait_for()
-    assert line.count() == 1 and "Earlier messages were condensed into a summary." in line.inner_text()
+    assert line.count() == 1 and "Earlier messages were summarized" in line.inner_text()
     assert "Line 3 about the park" in line.evaluate("node => node.nextElementSibling.textContent")
     shown = page.page.locator(".chat-summary")
     assert not shown.is_visible()
@@ -75,7 +75,7 @@ def test_the_menus_gauge_is_the_last_requests_share_of_the_input_limit_with_its_
     _menu(page)
     row = page.page.locator(".mb-ctx")
     row.wait_for()
-    assert row.locator(".mb-label").inner_text() == f"Context {gauge['percent']}% full"
+    assert row.locator(".mb-value").inner_text() == f"{gauge['percent']}%"
     row.hover()
     tip = page.page.locator(".mb-ctx-tip")
     tip.wait_for()
@@ -98,7 +98,7 @@ def test_a_message_cut_when_it_came_in_is_marked_under_it(app, browser):
     box.press("Enter")
     page.page.get_by_text("I read the beginning and the end.").wait_for()
     mark = page.page.locator(".me .msg-cut")
-    assert mark.inner_text() == "This message exceeded the model's context window, so only its beginning and end were kept."
+    assert mark.inner_text() == "The message was too long, so only its start and end were kept."
     assert page.errors == [] and page.refused == []
 
 
@@ -112,6 +112,6 @@ def test_a_model_whose_window_cannot_hold_the_setup_is_named_under_the_message(a
     box.press("Enter")
     note = page.page.locator(".notice")
     note.wait_for()
-    assert "context window is too small for Mibo's system prompt" in note.inner_text()
+    assert "context window is too small" in note.inner_text()
     assert app.model.asked() == []
     assert page.errors == [] and page.refused == []

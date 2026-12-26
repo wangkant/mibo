@@ -32,16 +32,17 @@ def shelf(app, monkeypatch):
     runtime = app.home / "runtime"
     situation.set_value(runtime, "readable", ["zh"])
     library = Library(runtime)
+    out = datetime.fromtimestamp(NOON - 3600, timezone.utc).isoformat()
     good = io.BytesIO()
     Image.new("RGB", (480, 270), "teal").save(good, "JPEG")
     for n, (title, data) in enumerate((("好的封面", good.getvalue()), ("坏的封面", b"not a picture"))):
         item = library.add(Item(url=f"https://shore.example/story/{n}", site="shore.example", kind="article",
-                                title=title, description="一段说明。", seen_at=int(NOON - 60 * n)))
+                                title=title, description="一段说明。", seen_at=int(NOON - 60 * n), published=out))
         library.change(item.id, picture=library.save_picture(item.id, data))
         feed.remember(runtime, item, "seen", NOON - 60 * n, surface="card")
     for n, kind in ((2, "article"), (3, "video")):
         item = library.add(Item(url=f"https://shore.example/{kind}/{n}", site="shore.example", kind=kind,
-                                title="没有封面的" + kind, description="一段说明。", seen_at=int(NOON - 60 * n),
+                                title="没有封面的" + kind, description="一段说明。", seen_at=int(NOON - 60 * n), published=out,
                                 embed="https://www.youtube-nocookie.com/embed/00000000001" if kind == "video" else ""))
         feed.remember(runtime, item, "seen", NOON - 60 * n, surface="card")
     return app
@@ -141,13 +142,11 @@ def test_reply_on_a_find_rides_on_the_composer_until_its_cross_is_pressed(shelf,
 
 def test_a_find_the_window_is_sent_to_is_brought_into_the_chat_and_marked(shelf, browser):
     ident = next(item.id for item in Library(shelf.home / "runtime").items() if item.title == "没有封面的article")
-    page = browser.open(shelf, lang="zh")
     # The pet sent the window to this find: where to go is read as the page opens, and given once (window.py).
     sent = [f"feed/{ident}"]
-    page.page.route("**/api/window", lambda route: route.fulfill(json={
+    page = browser.open(shelf, lang="zh", first=lambda p: p.route("**/api/window", lambda route: route.fulfill(json={
         "frameless": False, "maximized": False, "front": True, "figure": "mibo", "goto": sent.pop() if sent else ""})
-        if route.request.method == "GET" else route.fallback())
-    page.reload()
+        if route.request.method == "GET" else route.fallback()))
     page.page.locator(".line.msg-flash article.find-plain", has_text="没有封面的article").wait_for()
     assert page.page.locator("article.find").count() == 1
     (kept,) = shelf.get("/api/chat/history").json()["messages"]

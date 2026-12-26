@@ -17,8 +17,8 @@ CARD_ROUTES = {
     "turnon": "/api/turnon/card",
     "settings": "/api/settings/card",
     "schedule": "/api/schedule/card",
-    "operate": "/api/browser/confirm",
     "memory": "/api/person/card",
+    "character": "/api/packs/card",
 }
 POLL_S = 0.05
 

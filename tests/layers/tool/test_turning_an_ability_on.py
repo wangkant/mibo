@@ -76,7 +76,7 @@ def test_an_unknown_ability_or_conversation_is_refused_without_asking(client, as
 def test_the_window_tools_read_the_programs_switch_when_they_are_used(monkeypatch, tmp_path):
     asked = []
 
-    async def use(agent, feature, folder, lookups):
+    async def use(agent, feature, lookups):
         asked.append(feature)
         return "Error: reading other programs is off."
 

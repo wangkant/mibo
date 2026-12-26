@@ -77,13 +77,13 @@ BEFORE_REGEX = frozenset({
 NOT_METHODS = frozenset({"if", "for", "while", "switch", "catch", "function", "return", "with"})
 
 # Today's copies, file by file and kind by kind; a row goes when its file takes the kit's own. Rows that only share
-# an idiom stay, such as fileview's drawn shapes and petpointer's hover timers.
+# an idiom stay, such as fileview's drawn shapes, petpointer's hover timers and the keys setup/device.js takes by number.
 COPIES: dict[str, dict[str, list[str]]] = {
     "app.js": {
         "net": ["<mibo-frame>", "<mibo-setup-token>"],
     },
-    "browse.js": {
-        "rove": ["<ternary>"],
+    "pill.js": {
+        "net": ["<mibo-setup-token>"],
     },
     "chattext.js": {
         "link": ["<_blank>"],
@@ -95,7 +95,7 @@ COPIES: dict[str, dict[str, list[str]]] = {
         "icon": ["<<svg>"],
     },
     "fileview.js": {
-        "icon": ["<createElementNS>", "<createElementNS>", "<createElementNS>"],
+        "icon": ["<createElementNS>"],
     },
     "modelbar.js": {
         "link": ["<_blank>", "link"],
@@ -112,15 +112,14 @@ COPIES: dict[str, dict[str, list[str]]] = {
     "petpointer.js": {
         "debounce": ["<timer handler>", "<timer handler>"],
     },
+    "setup/device.js": {
+        "composing": ["<isComposing>"],
+    },
     "setup/privacy.js": {
-        "link": ["<_blank>"],
         "text": ["fill"],
     },
     "setup.js": {
         "link": ["link"],
-    },
-    "sites.js": {
-        "text": ["<inline hostOf>"],
     },
 }
 

@@ -1,8 +1,8 @@
 """Finding things on a site the person names, whole, through the page: find_on_site goes to that site (its own
-page read in the app's browser with their session, then a web search within the site), gives the items with
+page read signed out, then a web search within the site), gives the items with
 their titles and links as the reply's sources, one of them can be the card under the reply, and when the site
-shows a sign-in or a check or gives little, the note has the model say why and offer to open the site. The app's
-browser and the web search are stand-ins here: no model and no platform is reached."""
+shows a sign-in or a check or gives little, the note has the model say why and offer to open the site. The page
+read and the web search are stand-ins here: no model and no platform is reached."""
 from __future__ import annotations
 
 import pytest
@@ -10,7 +10,7 @@ from harness.model import call, say
 
 from mibo.config import prompts
 from mibo.engine import catalog, findtool, search
-from mibo.web import browsed
+from mibo.web import fetch
 
 VIDEOS = [("https://www.douyin.com/video/7311111111111111111", "猫咪第一次见到黄瓜"),
           ("https://www.douyin.com/video/7322222222222222222", "柴犬听到下班铃声的反应"),
@@ -19,20 +19,20 @@ VIDEOS = [("https://www.douyin.com/video/7311111111111111111", "猫咪第一次�
 
 @pytest.fixture
 def platforms(monkeypatch):
-    """The app's browser answers each address from `pages` ({"error": "no_app"} for any other) and the web search
-    from `results` by query; both record what they were asked."""
+    """The site's own page answers each address from `pages`, (its rows, why there are none), and the web search from
+    `results` by query; both record what they were asked."""
     stand = type("Stand", (), {})()
     stand.pages, stand.results, stand.read, stand.searched = {}, {}, [], []
 
-    def read_signed_in(home, url):
+    async def listed(agent, url, runtime):
         stand.read.append(url)
-        return stand.pages.get(url, {"error": "no_app"})
+        return stand.pages.get(url, ([], "error"))
 
     async def search_rows(self, query, max_results=6):
         stand.searched.append(query)
         return stand.results.get(query, [])[:max_results]
 
-    monkeypatch.setattr(browsed, "read_signed_in", read_signed_in)
+    monkeypatch.setattr(fetch, "listed", listed)
     monkeypatch.setattr(search.WebSearch, "_search_rows", search_rows)
     return stand
 
@@ -48,7 +48,7 @@ def _row(url: str, title: str, snippet: str = "") -> dict:
 
 def test_a_signed_out_site_brings_its_items_from_a_search_within_it_and_one_becomes_the_card(turn, platforms):
     searched = "https://www.douyin.com/search/%E6%90%9E%E7%AC%91"
-    platforms.pages[searched] = {"error": "sign_in_overlay"}
+    platforms.pages[searched] = ([], "sign_in_overlay")
     platforms.results["site:douyin.com 搞笑"] = [
         *(_row(url, title, "抖音视频") for url, title in VIDEOS),
         _row("https://www.douyin.com/", "抖音-记录美好生活"),
@@ -71,13 +71,13 @@ def test_a_signed_out_site_brings_its_items_from_a_search_within_it_and_one_beco
     assert card["title"] == title and card["kind"] == "video" and card["embed"]
 
 
-def test_a_site_with_a_known_search_is_read_there_with_their_session(turn, platforms):
+def test_a_site_with_a_known_search_is_read_there(turn, platforms):
     searched = "https://search.bilibili.com/all?keyword=%E7%83%98%E7%84%99"
-    platforms.pages[searched] = {"url": searched, "title": "烘焙", "rows": [
+    platforms.pages[searched] = ([
         {"title": "零失败戚风蛋糕", "link": "https://www.bilibili.com/video/BV1aa411c7AA", "author": "厨房小白"},
         {"title": "法棍在家也能做", "link": "https://www.bilibili.com/video/BV1bb411c7BB"},
         {"title": "广告", "link": "https://ads.example/x"},
-        {"title": "", "link": "https://www.bilibili.com/video/BV1cc411c7CC"}]}
+        {"title": "", "link": "https://www.bilibili.com/video/BV1cc411c7CC"}], "")
     platforms.results["site:bilibili.com 烘焙"] = [_row("https://www.bilibili.com/video/BV1dd411c7DD", "可颂的千层")]
     done = turn("B站上有什么讲烘焙的", [call("find_on_site", site="B站", words="烘焙")], say("有三个。"))
     got = _result(done)
@@ -91,8 +91,8 @@ def test_a_site_with_a_known_search_is_read_there_with_their_session(turn, platf
 def test_a_top_ten_on_a_site_gets_ten_items_each_of_which_can_be_the_card(turn, platforms):
     searched = "https://search.bilibili.com/all?keyword=%E7%83%98%E7%84%99"
     links = [f"https://www.bilibili.com/video/BV1{n:02d}4y1c7AA" for n in range(30)]
-    platforms.pages[searched] = {"url": searched, "title": "烘焙", "rows": [
-        {"title": f"第{n}个面包", "link": link, "text": f"做法{n}。"} for n, link in enumerate(links)]}
+    platforms.pages[searched] = ([
+        {"title": f"第{n}个面包", "link": link, "text": f"做法{n}。"} for n, link in enumerate(links)], "")
     done = turn("给我B站上十个讲烘焙的视频", [call("find_on_site", site="B站", words="烘焙")],
                 [call("bring_find", url=links[9])], say("十个。"))
     got = _result(done)
@@ -105,23 +105,13 @@ def test_a_top_ten_on_a_site_gets_ten_items_each_of_which_can_be_the_card(turn, 
 
 def test_a_check_and_a_thin_search_bring_one_sentence_and_an_offer_to_open_the_site(turn, platforms):
     searched = "https://www.douyin.com/search/%E5%A5%BD%E7%8E%A9"
-    platforms.pages[searched] = {"error": "verification"}
+    platforms.pages[searched] = ([], "verification")
     done = turn("去抖音找点好玩的", [call("find_on_site", site="抖音", words="好玩")], say("要不要我打开抖音？"))
     got = _result(done)
     assert "(nothing found)" in got
     assert "own pages were not read: it asked for a check (a CAPTCHA), which is theirs to do" in got
     assert f"ask whether they want you to open 抖音 for them (open with name {searched} and show true" in got
     assert done.sources == []
-
-
-def test_nothing_is_read_on_a_site_they_kept_from_the_character(turn, platforms, app):
-    from mibo.web import signin
-    signin.change(app.workspace.desktop, signin.key("https://www.douyin.com/"),
-                  lambda entry: entry.update(task=False))
-    platforms.results["site:douyin.com 猫"] = [_row(url, title) for url, title in VIDEOS]
-    done = turn("抖音上的猫", [call("find_on_site", site="douyin.com", words="猫")], say("找到了。"))
-    assert platforms.read == []
-    assert VIDEOS[0][0] in _result(done)
 
 
 def test_words_that_name_no_site_are_sent_back_to_be_corrected(turn, platforms):

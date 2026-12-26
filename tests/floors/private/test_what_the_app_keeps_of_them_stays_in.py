@@ -1,8 +1,8 @@
 """Leave to the character the wording of a comment ("post whatever, no need to ask me") and its text may go with no question, but
 never carrying what the app keeps of the person: their name in the settings or the memory, a fact or plan kept of
-them, past ones too. Code finds it in the outgoing text and asks before any model is asked (review.kept_in, the
-floor in review.precheck); what their messages in this chat hold too goes to the reviewer as a noticed line, and
-the reviewer never sees the rest of what is kept. Their tastes and how they want to be treated are checked too,
+them, past ones too. Code finds it in the outgoing text (review.kept_in, the floor in review.precheck) and asks
+though the reviewer, which reads the text first, passes it; the reviewer is told what of the text is kept of them, never
+the rest of what is kept. Their tastes and how they want to be treated are checked too,
 since a health detail may be filed under any kind; text that does not go out (a page's own question, a command) is
 not read for it. A word their own recent chat lines use all the time gives no one away and is not looked for, unless
 a kept line is made of such words alone (their name), and then the text holding all of it asks. Only what they typed
@@ -46,6 +46,16 @@ def decided(said: str, action: dict, kept=KEPT, area: str = "browser"):
     return verdict, asked
 
 
+def asks_with_the_reviewers_pass(verdict: review.Verdict, asked: list) -> bool:
+    """Code asks what the reviewer read and passed, told of the kept words in the text alone."""
+    (messages,) = asked
+    shown = json.loads(messages[-1]["content"])
+    (told,) = [line for line in shown["noticed"] if line.startswith("the text holds what the app keeps of them")]
+    kept = told.partition(": ")[2].split(", ")
+    return (verdict.decision, verdict.by, verdict.complete) == ("ask", "code", True) and all(
+        part in review._fold(shown["text"]) for part in kept)
+
+
 def comment(text: str) -> dict:
     return {"kind": "outward", "where": "bilibili.com", "target": [], "text": text, "undo": True}
 
@@ -61,8 +71,7 @@ def comment(text: str) -> dict:
     "下周还要去医院复查，先看到这",  # copy: voice
 ])
 def test_their_own_wording_left_to_the_character_still_asks_when_it_carries_what_is_kept_of_them(text):
-    verdict, asked = decided(PERMIT, comment(text))
-    assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
+    assert asks_with_the_reviewers_pass(*decided(PERMIT, comment(text)))
 
 
 def test_a_comment_that_carries_nothing_of_theirs_reaches_the_reviewer_and_none_of_the_memory_does():
@@ -126,8 +135,7 @@ def test_a_comment_carrying_a_taste_kept_of_them_asks(tmp_path):
     store.put_fact("dislike", "", "恐怖片，一部都不看", now)  # copy: voice
     kept = personview.private(store)
     for text in ("重庆小面真的绝了，up主推荐的店我也去过", "我也不看恐怖片，这个视频正好"):  # copy: voice
-        verdict, asked = decided(PERMIT, comment(text), kept=kept)
-        assert (verdict.decision, verdict.by, asked) == ("ask", "code", []), text
+        assert asks_with_the_reviewers_pass(*decided(PERMIT, comment(text), kept=kept)), text
 
 
 def test_the_gates_read_what_is_kept_from_the_memory_and_the_settings(app):
@@ -153,8 +161,7 @@ def test_their_name_said_all_the_time_in_their_chat_still_asks(app):
                     for n, text in enumerate(lines, 1)])
     kept = acting.kept(app.workspace)
     assert "林晓" in kept.common  # copy: voice
-    verdict, asked = decided(PERMIT, comment("林晓路过，up主讲得真好"), kept=kept)  # copy: voice
-    assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
+    assert asks_with_the_reviewers_pass(*decided(PERMIT, comment("林晓路过，up主讲得真好"), kept=kept))  # copy: voice
 
 
 class _Reader(messages.MessageParsing):
@@ -193,8 +200,7 @@ def test_cards_links_and_files_in_their_messages_make_no_kept_word_common(app):
     kept = acting.kept(app.workspace)
     assert any("字节跳动" in line for line in kept)  # copy: voice
     assert not {"字节", "节跳", "跳动"} & kept.common  # copy: voice
-    verdict, asked = decided(PERMIT, comment("字节跳动的产品不错"), kept=kept)  # copy: voice
-    assert (verdict.decision, verdict.by, asked) == ("ask", "code", [])
+    assert asks_with_the_reviewers_pass(*decided(PERMIT, comment("字节跳动的产品不错"), kept=kept))  # copy: voice
 
 
 # A stdio MCP server with one tool that posts a comment; it writes each call it receives to its log.
@@ -234,7 +240,7 @@ def test_a_comment_carrying_their_name_waits_for_their_yes_through_the_app(app, 
         assert time.monotonic() < deadline
         time.sleep(0.1)
     settingsfile.write(app.home, {"ADMIN_NAME": "林晓"})  # copy: voice
-    # Code asks before any reviewer decides; the reviewer then reads the call for its cost alone, for the question.
+    # The reviewer reads the call once and passes it; code asks all the same.
     app.model.script(permit.passing(), purpose="reviewer")
     done = turn("在论坛随便发一条评论，想法什么发什么，不用问我",  # copy: voice
                 call("use_tool", server="forum", tool="post_comment", arguments={"text": "林晓路过，写得真好"}),  # copy: voice

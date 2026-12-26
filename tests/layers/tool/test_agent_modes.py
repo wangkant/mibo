@@ -122,6 +122,8 @@ def test_an_independent_agent_runs_after_the_caller_and_keeps_its_own_result(app
     messages = app.get("/api/chat/history?chat=" + agent["chat"]).json()["messages"]
     assert [m["text"] for m in messages] == ["Review item A.", "Independent report."]
     assert "Independent report." not in app.get("/api/chat/history").text and _launches(app) == []
+    # The model wrote the assignment: in the record memory learns from, it is no line of the person's.
+    assert app.workspace.db.read("SELECT self FROM chatlog WHERE text = 'Review item A.'") == [(1,)]
     app.model.check()
 
 

@@ -3,12 +3,14 @@ copies each had (settings.normalize_lang, setup_wizard._lang_of, config_env.pars
 zone, textproc.default_tz_offset) gave for the same inputs."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 import pytest
 import tzlocal
 
 from mibo.text import clock, langs
+from mibo.text.textproc import TextProcessing
 
 NOW = datetime(2026, 12, 4, 7, 30, tzinfo=timezone.utc).timestamp()
 
@@ -51,6 +53,32 @@ def test_a_tasks_zone_is_named_as_it_was(in_los_angeles) -> None:
     assert [(hours, clock.zone_name(hours, NOW), clock.zone(clock.zone_name(hours, NOW)).utcoffset(july).total_seconds()
              / 3600) for hours, _, _ in table] == table
     assert str(clock.zone("")) == "UTC"
+
+
+def test_the_zone_read_again_at_every_look_writes_nothing_to_the_log(monkeypatch, caplog) -> None:
+    # What the library writes each time on a Linux whose two zone files differ (tzlocal.unix).
+    monkeypatch.setattr(tzlocal, "reload_localzone",
+                        lambda: logging.getLogger("tzlocal").warning("/etc/timezone is deprecated"))
+    clock.reread_zone()
+    assert caplog.records == []
+
+
+def test_a_zone_changed_while_the_app_runs_is_the_models_clock_too(monkeypatch) -> None:
+    monkeypatch.setenv(clock.DESKTOP_ENV, "1")
+    monkeypatch.delenv("PERSONA_TZ_OFFSET_HOURS", raising=False)
+    try:
+        for zone, offset in (("Asia/Tokyo", "UTC+09:00"), ("Asia/Kathmandu", "UTC+05:45")):
+            monkeypatch.setenv("TZ", zone)
+            clock.reread_zone()
+            assert clock.zone_name(None, NOW) == zone == str(clock.env_tz())
+            assert offset in TextProcessing._current_time_str()
+        # A TZ that is no zone's name: the computer's own zone is read, and nothing is raised.
+        monkeypatch.setenv("TZ", "JST-9")
+        clock.reread_zone()
+        assert clock.zone_name(None, NOW) != "Asia/Kathmandu"
+    finally:
+        monkeypatch.undo()
+        clock.reread_zone()
 
 
 def test_a_blank_offset_defaults_as_it_did(in_los_angeles, monkeypatch) -> None:

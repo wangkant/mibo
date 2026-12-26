@@ -17,7 +17,7 @@ from PIL import Image
 if sys.platform != "win32":
     pytest.skip("the app operates other programs on Windows only", allow_module_level=True)
 
-from mibo.desk import panel
+from mibo.desk import hands, panel
 from mibo.desk.outside import Outward
 from mibo.safety import acting, review
 from mibo.see import act, frame, profile
@@ -128,6 +128,22 @@ def test_enter_the_reviewer_does_not_pass_asks_on_a_card_saying_why_and_a_passwo
     assert not any("hunter2" in str(item) for item in window.sent)
 
 
+def test_a_click_on_a_button_the_structure_names_is_read_with_the_text_typed_before_it():
+    reviewer, cards = Reviewer("ask"), []
+    seen, window = sight(reviewer, cards)
+
+    async def at(x: float, y: float) -> dict:
+        return {"known": True, "what": "Send", "ident": 1}
+
+    async def gate(do: str, hit: dict) -> tuple[str, str]:
+        return "press", "a button"
+    window.at, window.gate = at, gate
+    seen.typed = "the plan for Friday"
+    (done,) = run(seen, {"do": "click", "at": (100, 100)})
+    assert done["status"] == "declined" and window.sent == []
+    assert reviewer.seen[0]["text"] == cards[0]["text"] == "the plan for Friday"
+
+
 @pytest.fixture
 def desk(tmp_path, monkeypatch):
     """The desk's side of a task on a stand-in workspace whose chat turn is under way, with the app window there."""
@@ -152,6 +168,25 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr(win32, "title_of", lambda hwnd: one.title)
     yield one
     one.worker.shutdown()
+
+
+def test_a_task_that_could_not_begin_leaves_no_line_on_the_screen(desk, monkeypatch):
+    closed = []
+    strip = SimpleNamespace(close=lambda: closed.append(True), halted="")
+
+    def lost(name: str) -> dict:
+        if name == "Word":
+            raise OSError("the window list could not be read")
+        return {"hwnd": 7}
+
+    def use(self, hwnd: int, sight: str = "") -> dict:
+        self.strip = strip
+        return {"status": "ok"}
+    monkeypatch.setattr(desk, "_window", lost)
+    monkeypatch.setattr(hands.Hands, "use", use)
+    with pytest.raises(OSError):
+        desk._begin(ASKED, "Excel", also=("Word",))
+    assert closed == [True] and desk.hands is None
 
 
 def allow_pictures(desk, reviewer: Reviewer, program: str, title: str, monkeypatch, kind: str = "other") -> dict:

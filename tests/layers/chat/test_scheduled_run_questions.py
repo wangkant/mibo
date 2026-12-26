@@ -65,8 +65,8 @@ def test_a_question_of_another_conversation_joins_no_chat_while_no_reply_is_unde
     entry = {"role": "assistant", "text": "May I?", "ask": {"id": "q1", "state": "waiting", "detail": {}}}
     ws.question_said(ws._main.conversation, dict(entry))
     assert ws._main.history == [] and ws._asked == {}
-    # A run under way asks only in its own chat, the main one.
-    ws.schedule.running = "t1"
+    # A run under way asks only in its own chat, here the main one.
+    ws.schedule.running, ws.schedule.room = "t1", ws._main
     try:
         ws.question_said("somewhere-else", dict(entry))
         assert ws._main.history == [] and ws._asked == {}

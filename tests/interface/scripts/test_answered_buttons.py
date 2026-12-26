@@ -7,6 +7,7 @@ import pytest
 from harness.model import hang, say
 from harness.page import measured
 
+from mibo.connectors import mcp_schema
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
@@ -40,12 +41,15 @@ def _task(p, note: dict) -> None:
 @pytest.mark.parametrize("status", [200, 500])
 def test_undo_under_a_task_goes_with_its_press(chat, status):
     p = chat.page
-    p.route("**/api/schedule/undo", lambda route: route.fulfill(status=status, json={}))
-    _task(p, {"state": "made"})
+    sent = []
+    p.route("**/api/schedule/undo", lambda route: (sent.append(route.request.post_data_json), route.fulfill(status=status, json={})))
+    _task(p, {"state": "made", "reply": "r1"})
     p.locator(".task-note button").click()
     words = i18n.t("schedulechat.undone" if status == 200 else "schedulechat.undoGone", "en")
     p.locator(".task-note .out-about").get_by_text(words, exact=True).wait_for()
     assert p.locator(".task-note button").count() == 0 and p.evaluate(ON_BOX)
+    # What that reply did, and no other.
+    assert sent == [{"id": "t1", "reply": "r1"}]
 
 
 def test_a_task_s_offer_answered_leaves_no_button(chat):
@@ -63,14 +67,14 @@ def test_undo_these_changes_goes_with_its_press(chat):
     changed = {"kept": True, "undone": False, "items": [{"op": "edited", "path": "/work/notes.txt"}]}
     p.route("**/api/shell/undo", lambda route: route.fulfill(json={**changed, "undone": True}))
     p.evaluate("""(changed) => {
-        const node = window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => changed });
         const line = Object.assign(document.createElement("div"), { className: "line" });
-        line.append(node);
+        const foot = Object.assign(document.createElement("div"), { className: "act-src" });
+        line.append(window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => changed }, foot), foot);
         document.querySelector(".chat-messages").append(line);
     }""", changed)
-    head, undo = p.locator(".act-chg-head"), p.locator(".act-chg .out-row > .out-act")
+    head, undo = p.locator(".act-chg-head"), p.locator(".act-src > .act-undo")
     undo.wait_for()
-    # Opened, the row gives its button to the foot of the list; shut, it has it back.
+    # Opened, the line under the reply gives its undo to the foot of the list; shut, it has it back.
     head.click()
     assert head.get_attribute("aria-expanded") == "true" and undo.is_hidden()
     assert p.locator(".act-chg-list").is_visible() and p.locator(".act-chg-foot button").is_visible()
@@ -78,10 +82,10 @@ def test_undo_these_changes_goes_with_its_press(chat):
     assert head.get_attribute("aria-expanded") == "false" and p.locator(".act-chg-list").is_hidden()
     undo.click()
     head.get_by_text(i18n.t("activity.undone", "en")).wait_for()
-    assert p.locator(".act-chg button:not(.act-chg-head, .act-chg-name)").count() == 0 and p.evaluate(ON_BOX)
+    assert p.locator(".act-chg button:not(.act-chg-head, .act-chg-name), .act-src > .act-undo").count() == 0 and p.evaluate(ON_BOX)
 
 
-def test_undo_stands_in_the_row_of_the_latest_changes_alone(chat):
+def test_undo_stands_under_the_latest_changes_alone(chat):
     """An earlier reply's changes are taken back from its opened list, never by one stray press."""
     p = chat.page
     p.evaluate("""() => {
@@ -89,13 +93,14 @@ def test_undo_stands_in_the_row_of_the_latest_changes_alone(chat):
         for (const turn of ["t1", "t2"]) {
             const run = Object.assign(document.createElement("section"), { className: "ai" });
             const line = Object.assign(document.createElement("div"), { className: "line" });
+            const foot = Object.assign(document.createElement("div"), { className: "act-src" });
             line.append(window.paActivity.changes({ trace: [{ tool: "changes", what: turn }] },
-                { api: async () => ({ kept: true, undone: false, items }) }));
+                { api: async () => ({ kept: true, undone: false, items }) }, foot), foot);
             run.append(line);
             document.querySelector(".chat-messages").append(run);
         }
     }""")
-    rows = p.locator(".act-chg .out-row > .out-act")
+    rows = p.locator(".act-src > .act-undo")
     rows.nth(1).wait_for()
     assert [rows.nth(n).is_visible() for n in (0, 1)] == [False, True]
     p.locator(".act-chg-head").first.click()
@@ -108,7 +113,7 @@ def test_a_changed_file_is_named_in_full_and_its_folder_stands_under_it_where_th
     p.set_viewport_size({"width": width, "height": 820})
     name = "the_quarterly_report_of_the_harbour_office_" * 4 + ".py"
     p.evaluate("""(items) => document.querySelector(".chat-messages").append(
-        window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => ({ kept: true, items }) }))""",
+        window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => ({ kept: true, items }) }, document.createElement("div")))""",
                [{"op": "edited", "path": f"/work/{name}"}, {"op": "deleted", "path": "/old/a.tmp"}])
     p.locator(".act-chg-head").click()
     long = p.locator("button.act-chg-name")
@@ -125,9 +130,12 @@ def test_what_could_not_be_undone_is_said_under_the_row(chat):
     p = chat.page
     changed = {"kept": True, "undone": False, "items": [{"op": "edited", "path": "/work/notes.txt"}]}
     p.route("**/api/shell/undo", lambda route: route.fulfill(json={**changed, "undone": True, "left": ["/work/notes.txt"]}))
-    p.evaluate("""(changed) => document.querySelector(".chat-messages").append(
-        window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => changed }))""", changed)
-    p.locator(".act-chg .out-row > .out-act").click()
+    p.evaluate("""(changed) => {
+        const foot = Object.assign(document.createElement("div"), { className: "act-src" });
+        document.querySelector(".chat-messages").append(
+          window.paActivity.changes({ trace: [{ tool: "changes", what: "t1" }] }, { api: async () => changed }, foot), foot);
+    }""", changed)
+    p.locator(".act-src > .act-undo").click()
     p.locator(".act-chg-told").get_by_text(i18n.t("activity.undoLeft", "en", count=1), exact=True).wait_for()
 
 
@@ -164,10 +172,9 @@ def test_a_server_s_form_stands_at_the_box_while_the_thread_says_it_waits(asking
     assert p.locator(".asklead p").inner_text() == i18n.t("toolcard.askMeta", "en", tool="read_tides")
     assert p.locator(".line.typing .asks").inner_text().strip() == i18n.t("toolcard.waiting", "en")
     assert p.locator("#side-main-sub").inner_text() == i18n.t("activity.status.asked", "en")
-    assert p.locator(".askbody .ask-buttons button").all_inner_texts() == ["Submit", "Decline"]
-    # Words typed do not answer it: the box keeps its own words, and the figure stands beside the question.
+    assert p.locator(".askbody .ask-buttons button").all_inner_texts() == ["Decline", "Submit"]
+    # Words typed do not answer it: the box keeps its own words.
     assert p.locator(".chat-input").get_attribute("placeholder") != i18n.t("chat.confirmAsk", "en")
-    assert p.locator(".askfig").count() == 1
 
 
 def test_a_form_the_server_no_longer_waits_on_leaves_the_box(asking):
@@ -175,6 +182,31 @@ def test_a_form_the_server_no_longer_waits_on_leaves_the_box(asking):
     asking.hub = {"card": None}
     p.locator(".asking").wait_for(state="detached")
     assert p.locator(".askbody").is_hidden() and p.locator(".asklead > *").count() == 0
+
+
+def test_a_form_whose_server_begins_its_ticks_with_a_number_is_drawn_with_none(asking):
+    p = asking.page
+    fields = mcp_schema.ask_fields({"properties": {"pools": {
+        "title": "Pools", "type": "array", "items": {"enum": ["north", "south"]}, "default": 3}}})
+    asking.hub = {"card": {**FORM, "id": "f2", "typed": False, "fields": fields}}
+    ticks = p.locator(".askbody .ask-field-choice")
+    ticks.first.wait_for()
+    assert ticks.all_inner_texts() == ["North", "South"] and p.locator(".askbody .pa-check:checked").count() == 0
+    assert p.locator(".askbody .ask-buttons button").count() == 2
+
+
+def test_a_form_that_cannot_be_drawn_says_so_and_can_be_declined(asking, caplog):
+    p, sent = asking.page, []
+    p.route("**/api/mcp/card", lambda route: (sent.append(route.request.post_data_json), route.fulfill(json={"ok": True}))
+            if route.request.method == "POST" else route.fulfill(json=asking.hub))
+    asking.hub = {"card": {**FORM, "id": "f2", "typed": False, "fields": [{"name": "size", "title": "Size", "kind": "choice"}]}}
+    p.locator(".askfacts").get_by_text(i18n.t("ask.notWhole", "en"), exact=True).wait_for()
+    assert p.locator(".asklead h2").inner_text() == i18n.t("toolcard.askTitle", "en", server="tides")
+    (decline,) = p.locator(".askbody .ask-buttons button").all()
+    assert decline.inner_text() == i18n.t("toolcard.decline", "en")
+    decline.click()
+    p.locator(".chat-messages .act-status").get_by_text(i18n.t("toolcard.askNo", "en"), exact=True).wait_for()
+    assert sent == [{"id": "f2", "answer": "no"}] and "at form" in caplog.text
 
 
 def test_a_server_s_form_says_what_it_still_needs_and_gives_the_first_such_field_the_keys(asking):
@@ -213,7 +245,7 @@ def test_a_form_sent_is_held_then_goes_and_comes_back_when_the_server_wants_it_c
     form = p.locator(".askbody")
     form.locator("input.pa-input").nth(1).fill("Brest")
     form.locator(".pa-check").first.check()
-    form.locator(".pa-btn-ghost" if answered == "declined" else ".pa-btn-primary").click()
+    form.locator(".ask-buttons button").nth(0 if answered == "declined" else 1).click()
     # On its way: every control of it is held and the keys are in the message box.
     assert form.locator("input:enabled, select:enabled, button:enabled").count() == 0 and p.evaluate(ON_BOX)
     p.evaluate("(said) => window.answer(said)", {"refused": {"problem": "place: no such harbour"}, "taken": {"ok": True},
@@ -223,10 +255,9 @@ def test_a_form_sent_is_held_then_goes_and_comes_back_when_the_server_wants_it_c
         assert form.locator("button:enabled").count() == 2
         assert p.evaluate("() => document.activeElement.closest('.askbody') !== null")
     else:
-        # A row in the thread says what became of it; the same form, still listed by the service, does not come back.
+        # A line in the thread says what became of it; the same form, still listed by the service, does not come back.
         words = {"taken": "askOnce", "gone": "gone", "declined": "askNo"}[answered]
-        p.locator(".chat-messages .out-about").get_by_text(i18n.t(f"toolcard.{words}", "en"), exact=True).wait_for()
-        assert p.locator(".out-tile.done").count() == (answered == "taken")
+        p.locator(".chat-messages .act-status").get_by_text(i18n.t(f"toolcard.{words}", "en"), exact=True).wait_for()
         # The line that it waits goes with it, not a look later.
         assert p.locator(".line.typing .asks").count() == 0
         with p.expect_response(lambda one: one.url.endswith("/api/mcp/card") and one.request.method == "GET"):

@@ -27,32 +27,39 @@
   "TRIES",
   "read"
  ],
+ "mibo.app.pastbrowser": [
+  "EVERY_SITE",
+  "FOLDER",
+  "READ_THERE",
+  "REFUSED",
+  "SITES",
+  "clear",
+  "keep_refusals"
+ ],
+ "mibo.app.running": [
+  "open_page",
+  "show",
+  "webbrowser"
+ ],
+ "mibo.app.welcome": [
+  "ASSETS",
+  "CODE_PATH",
+  "CODE_S",
+  "TOKEN_HEADER",
+  "Workspace",
+  "create_app",
+  "time"
+ ],
  "mibo.appmap": [
-  "BY_ID",
-  "ITEMS",
-  "OWN",
-  "PAGES",
-  "TOOL",
-  "_found",
-  "_rule",
-  "page_of",
-  "where"
+  "ITEMS"
  ],
  "mibo.asked": [
   "question"
- ],
- "mibo.browsed": [
-  "Pace",
-  "_ask",
-  "keep_item",
-  "read_signed_in",
-  "record"
  ],
  "mibo.cardwait": [
   "ALONE",
   "Asking",
   "COSTLY",
-  "CROSS",
   "Card",
   "OWN",
   "PLAIN_ALONE",
@@ -68,17 +75,47 @@
   "risk_of",
   "tier"
  ],
- "mibo.catalog": [
-  "READS",
-  "definitions",
-  "module_of"
- ],
  "mibo.chatlangs": [
   "CODES"
  ],
  "mibo.chatlog": [
   "BACKFILLED",
   "ChatLog"
+ ],
+ "mibo.config.settings": [
+  "AgentSettings"
+ ],
+ "mibo.connectors.mcp_client": [
+  "McpError",
+  "picture",
+  "result_of"
+ ],
+ "mibo.connectors.mcp_floor": [
+  "values",
+  "whom"
+ ],
+ "mibo.connectors.mcp_hub": [
+  "Connection",
+  "Hub",
+  "Runner",
+  "_host_shown",
+  "find_program",
+  "webbrowser"
+ ],
+ "mibo.connectors.mcp_market": [
+  "_latest_path",
+  "by_id"
+ ],
+ "mibo.connectors.mcp_tools": [
+  "ALWAYS",
+  "AUTO",
+  "CONFIG_FILE",
+  "clean_tool",
+  "config_path",
+  "load_config"
+ ],
+ "mibo.connectors.runtimes": [
+  "install"
  ],
  "mibo.consolidate": [
   "PERSON_FOLD_LINES"
@@ -89,9 +126,11 @@
   "LOCAL",
   "MATERIAL",
   "OUTSIDE",
+  "PASTED",
   "Read",
   "UNTYPED",
   "UNTYPED_TOOLS",
+  "_well_known",
   "came_in",
   "code_outside",
   "downloaded",
@@ -148,9 +187,24 @@
   "UNANSWERED",
   "run"
  ],
+ "mibo.desk.page": [
+  "shell"
+ ],
+ "mibo.desk.pageacts": [
+  "Acts",
+  "FILES_S",
+  "WM_CLOSE",
+  "access",
+  "uia",
+  "user32",
+  "win32"
+ ],
  "mibo.desk.panel": [
   "Desk",
-  "LAUNCH_S"
+  "LAUNCH_S",
+  "acting",
+  "cardwait",
+  "review"
  ],
  "mibo.desk.tool": [
   "TASK_MAX",
@@ -199,6 +253,39 @@
   "chat_completions_url",
   "embedding_endpoint",
   "embeddings_url"
+ ],
+ "mibo.engine.catalog": [
+  "definitions"
+ ],
+ "mibo.engine.loop": [
+  "ChatLookups"
+ ],
+ "mibo.engine.mcp_offer": [
+  "_ask",
+  "_call",
+  "_said"
+ ],
+ "mibo.engine.places": [
+  "Place",
+  "add"
+ ],
+ "mibo.engine.schedule": [
+  "FILE"
+ ],
+ "mibo.engine.schedule_tool": [
+  "recent"
+ ],
+ "mibo.engine.surface": [
+  "WORKS_PAGES",
+  "_desk",
+  "_look_window",
+  "_most",
+  "_pictures",
+  "_use_file",
+  "file_floor",
+  "i18n",
+  "shell_tool",
+  "turnon"
  ],
  "mibo.feed.profile": [
   "like",
@@ -257,9 +344,6 @@
   "settle",
   "table"
  ],
- "mibo.host.launch": [
-  "places"
- ],
  "mibo.i18n": [
   "LOCALES",
   "catalog",
@@ -272,9 +356,6 @@
   "_resolve_public_target",
   "httpx",
   "safe_fetch_url"
- ],
- "mibo.installed_browser": [
-  "find_browser"
  ],
  "mibo.kepthelpers": [
   "NAME",
@@ -300,11 +381,16 @@
   "McpError"
  ],
  "mibo.mcp_floor": [
-  "ARGUMENTS_CHARS",
   "asks_each_time",
   "cut",
+  "encoded",
   "group_of",
-  "hard"
+  "hard",
+  "ids_given",
+  "pointed",
+  "shaped",
+  "values",
+  "written"
  ],
  "mibo.mcp_hub": [
   "BACKOFF_S",
@@ -362,6 +448,18 @@
  "mibo.messages": [
   "MessageParsing"
  ],
+ "mibo.model.spend": [
+  "FILE",
+  "STATE_EVERY_S",
+  "limit_of",
+  "paused",
+  "set_limit",
+  "time"
+ ],
+ "mibo.model.usage": [
+  "USAGE_FILE",
+  "UsageBook"
+ ],
  "mibo.modelcatalog": [
   "__file__",
   "_by_name"
@@ -378,9 +476,6 @@
  "mibo.pagechat": [
   "PageChat"
  ],
- "mibo.panels.browser": [
-  "Operating"
- ],
  "mibo.panels.desk": [
   "DB",
   "DIRS_ENV",
@@ -388,11 +483,14 @@
   "ERRORS",
   "KEYS",
   "MANIFEST",
+  "OWN",
   "PENDING",
   "RESTORED",
   "_known_folder",
   "apply_pending",
   "autostart",
+  "key_names",
+  "members",
   "open_path",
   "shutil",
   "write"
@@ -406,11 +504,11 @@
   "found"
  ],
  "mibo.panels.feed": [
-  "agree",
-  "agreed",
-  "keep_platforms",
   "of",
   "remember"
+ ],
+ "mibo.panels.links": [
+  "_as_png"
  ],
  "mibo.panels.models": [
   "MAX_BYTES",
@@ -420,20 +518,30 @@
   "listing"
  ],
  "mibo.panels.schedule": [
+  "ASK_REQUEST",
   "Board",
   "RUN_RULES",
   "TICK_S"
  ],
+ "mibo.panels.shell": [
+  "tidy"
+ ],
  "mibo.panels.signin": [
   "CALLBACK_PATH",
+  "another_user",
   "open_browser",
   "page"
  ],
  "mibo.panels.tools": [
-  "CALLBACK_PATH"
+  "CALLBACK_PATH",
+  "ERRORS",
+  "return_page"
  ],
  "mibo.panels.tuning": [
   "BY_KEY"
+ ],
+ "mibo.panels.turnon": [
+  "mount"
  ],
  "mibo.person": [
   "FILE",
@@ -464,14 +572,18 @@
   "Kept",
   "LIMITS",
   "OUTWARD",
+  "PAGES",
   "PASSES_A_DAY",
   "POLICY_FULL",
   "POLICY_LEAN",
   "REVIEWABLE",
+  "ROOM_LEAST",
+  "ROOM_MOST",
   "TALLY",
   "TIMEOUT_S",
   "Tally",
   "Verdict",
+  "_fold",
   "carries_secret",
   "coded",
   "costly_command",
@@ -481,16 +593,97 @@
   "keys",
   "lenient",
   "messages",
+  "objected",
   "parse",
   "policy",
-  "precheck"
+  "precheck",
+  "room"
  ],
  "mibo.rules": [
+  "EVERY",
   "FILE",
   "Rules"
  ],
  "mibo.runtimes": [
   "folder"
+ ],
+ "mibo.safety.acting": [
+  "DEFAULT",
+  "FILE",
+  "Modes",
+  "asked",
+  "kept",
+  "reviewer"
+ ],
+ "mibo.safety.cardwait": [
+  "Asking",
+  "Card",
+  "GRANT",
+  "PLAIN_ALONE",
+  "RULE",
+  "UNREAD",
+  "agreed",
+  "answered",
+  "asking",
+  "costly_read",
+  "over_of",
+  "reaches",
+  "reviewed_risk",
+  "turn_of"
+ ],
+ "mibo.safety.crossing": [
+  "BESIDE",
+  "LOCAL",
+  "OUTSIDE",
+  "PASTED",
+  "Read",
+  "SIGNED_IN",
+  "beside",
+  "beside_of",
+  "by_hand",
+  "computer_named",
+  "marked",
+  "place_of",
+  "read_as_them",
+  "said_in",
+  "scope_of",
+  "theirs",
+  "turn_read",
+  "unasked_reads",
+  "widening_in"
+ ],
+ "mibo.safety.given": [
+  "chat_record",
+  "digests",
+  "given"
+ ],
+ "mibo.safety.review": [
+  "NAMES_TOLD",
+  "NAME_MAX",
+  "PAGES",
+  "POLICY_FULL",
+  "POLICY_LEAN",
+  "POLICY_SECOND",
+  "Tally",
+  "Verdict",
+  "_whole_named",
+  "checks",
+  "decide",
+  "messages",
+  "policy",
+  "room",
+  "second",
+  "settled"
+ ],
+ "mibo.safety.reviewfloor": [
+  "Kept"
+ ],
+ "mibo.safety.rules": [
+  "FILE",
+  "Rules"
+ ],
+ "mibo.safety.standing": [
+  "add"
  ],
  "mibo.schedule": [
   "FILE",
@@ -507,7 +700,6 @@
   "use"
  ],
  "mibo.search": [
-  "NOT_READ",
   "WebSearch"
  ],
  "mibo.secretstore": [
@@ -525,11 +717,18 @@
   "secret",
   "secret_values"
  ],
+ "mibo.see.drawn": [
+  "COVERED",
+  "Drawn",
+  "OTHER",
+  "PART",
+  "SAME",
+  "SIGN",
+  "UNREAD"
+ ],
  "mibo.see.when": [
   "SWITCH_FILE",
-  "Switch",
-  "tell",
-  "told"
+  "Switch"
  ],
  "mibo.settings": [
   "AgentSettings"
@@ -538,34 +737,44 @@
   "FILE",
   "FROM_SETTINGS",
   "KEYS",
+  "load",
   "path",
   "values",
   "write"
  ],
  "mibo.setup_wizard": [
-  "LANGS",
-  "PORTRAITS",
+  "LATE",
   "PROVIDERS",
   "PROVIDER_KEYS",
   "Probe",
   "Provider",
   "_post",
   "mask_secret",
-  "probe_key",
-  "providers_for",
-  "urllib"
+  "probe_key"
  ],
  "mibo.shell.acts": [
   "Act",
   "tier"
+ ],
+ "mibo.shell.answers": [
+  "LOOK_S",
+  "Unanswered",
+  "at",
+  "looked"
  ],
  "mibo.shell.bashread": [
   "read"
  ],
  "mibo.shell.checkpoint": [
   "Checkpoints",
+  "DELETED_MOST",
+  "FOLDER_MOST",
   "KEEP_MAX",
-  "in_bin"
+  "Turn",
+  "_UNDER_WAY",
+  "changed_at",
+  "in_bin",
+  "online_only"
  ],
  "mibo.shell.code": [
   "READ_MOST",
@@ -615,7 +824,9 @@
   "strays"
  ],
  "mibo.shell.filejob": [
-  "_found"
+  "_found",
+  "perform",
+  "prepare"
  ],
  "mibo.shell.files": [
   "_larger",
@@ -626,6 +837,8 @@
   "call",
   "destroy",
   "listing",
+  "nothing",
+  "read_for_change",
   "recycle",
   "search"
  ],
@@ -659,26 +872,41 @@
  ],
  "mibo.shell.netguard": [
   "Engine",
-  "FILTERS",
+  "FIRST",
+  "GUARD_SID",
   "LAYERS",
   "RECORD",
+  "SUBLAYER",
+  "TASK_FOLDER_DENY",
   "_FOLDERS",
   "_powershell",
   "apply",
   "blocking",
   "descriptors",
-  "own_sid"
+  "keys",
+  "own_sid",
+  "tasks_on"
+ ],
+ "mibo.shell.older": [
+  "Older",
+  "pushes_to",
+  "unasked"
  ],
  "mibo.shell.panel": [
-  "SHOWN_CHARS",
+  "READ_S",
   "Shell",
   "_came_in",
+  "_hosts",
   "_reviewable",
   "_reviewed",
   "_script",
   "critical",
   "mark_fetched",
+  "running",
   "tier_of"
+ ],
+ "mibo.shell.paths": [
+  "_walk"
  ],
  "mibo.shell.read": [
   "Reading",
@@ -699,11 +927,18 @@
   "forget",
   "made"
  ],
+ "mibo.shell.shares": [
+  "_shared"
+ ],
  "mibo.shell.tool": [
   "use"
  ],
+ "mibo.shell.wall": [
+  "holds_work"
+ ],
  "mibo.shell.words": [
-  "card_lines"
+  "card_lines",
+  "in_each"
  ],
  "mibo.shortcut": [
   "DIRS_ENV",
@@ -715,12 +950,14 @@
   "status",
   "target"
  ],
- "mibo.signedread": [
-  "feeds_on"
- ],
  "mibo.situation": [
   "SUFFIXES",
   "site_of"
+ ],
+ "mibo.skills.characters": [
+  "carried",
+  "fetch",
+  "listed"
  ],
  "mibo.spill": [
   "folder",
@@ -728,30 +965,87 @@
  ],
  "mibo.standing": [
   "FILE",
-  "MOST",
-  "add",
   "rules"
  ],
  "mibo.storage": [
   "atomic_write_text"
  ],
+ "mibo.store.appfiles": [
+  "CODE_HEADER",
+  "json_to_change",
+  "page_info",
+  "told_damaged"
+ ],
+ "mibo.store.db": [
+  "at"
+ ],
  "mibo.store.library": [
+  "CHAT",
   "Item",
+  "Library",
   "PICTURE_MAX_BYTES"
  ],
+ "mibo.store.media": [
+  "OUTSIDE_FORMATS"
+ ],
+ "mibo.store.secretstore": [
+  "FILE",
+  "delete",
+  "get"
+ ],
+ "mibo.store.settingsfile": [
+  "FILE",
+  "OLD",
+  "path",
+  "write"
+ ],
+ "mibo.store.storage": [
+  "_known",
+  "atomic_write_text",
+  "forget_known",
+  "read_text_waiting",
+  "time"
+ ],
  "mibo.suggest": [
-  "SYSTEM",
-  "said"
+  "ACT",
+  "ASK",
+  "NAME",
+  "TALK"
  ],
  "mibo.surface": [
-  "_browser",
-  "file_floor"
+  "WORKS_PAGES",
+  "_desk",
+  "turnon",
+  "webbrowser"
+ ],
+ "mibo.system.access": [
+  "FOCUSED"
+ ],
+ "mibo.system.activity": [
+  "idle"
+ ],
+ "mibo.system.phone": [
+  "AWAY_S",
+  "KEY",
+  "keep",
+  "read",
+  "tell",
+  "told_when_away"
  ],
  "mibo.taste": [
   "fit"
  ],
+ "mibo.text.chatlangs": [
+  "CODES"
+ ],
+ "mibo.text.i18n": [
+  "catalog",
+  "step_lang",
+  "t"
+ ],
  "mibo.text.textproc": [
-  "WEB_DESC_CLOSE"
+  "WEB_DESC_CLOSE",
+  "WEB_DESC_OPEN"
  ],
  "mibo.textproc": [
   "WEB_DESC_CLOSE",
@@ -784,36 +1078,25 @@
   "__version__",
   "_held",
   "_jobs",
+  "_save",
+  "_signed",
   "_state",
   "_state_file",
   "job",
   "launch",
+  "outcome",
   "settle",
   "subprocess",
   "way"
  ],
+ "mibo.web.apppage": [
+  "_ask"
+ ],
  "mibo.web.gate": [
   "ALLOW_FILE",
   "Allowed",
-  "FRAME_WHY",
-  "chord",
-  "classify",
-  "hands_over",
-  "site_of"
- ],
- "mibo.web.inbox": [
-  "NAME"
- ],
- "mibo.web.operate": [
-  "CARD_S",
-  "Hands",
-  "picture_of"
- ],
- "mibo.web.opoutside": [
-  "costly_read"
- ],
- "mibo.web.pageact": [
-  "ACTION_S"
+  "authorizes",
+  "hands_over"
  ],
  "mibo.web.pagefacts": [
   "_seconds",
@@ -821,30 +1104,8 @@
   "host_ok",
   "small_picture"
  ],
- "mibo.web.pageops": [
-  "Page"
- ],
  "mibo.web.read": [
   "judged"
- ],
- "mibo.web.signin": [
-  "FILE",
-  "GENERAL",
-  "auto",
-  "background",
-  "became",
-  "change",
-  "chose",
-  "general",
-  "key",
-  "set_general"
- ],
- "mibo.web.sites": [
-  "_change"
- ],
- "mibo.web.tabs": [
-  "PaneTab",
-  "PlaywrightTab"
  ],
  "mibo.welcome": [
   "ASSETS",

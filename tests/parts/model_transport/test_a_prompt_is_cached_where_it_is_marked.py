@@ -207,3 +207,11 @@ def test_an_outage_of_a_service_that_took_marks_is_an_outage(model, tmp_path):
     with pytest.raises(openai.APIStatusError):
         _asked(model, caller)
     assert [_marked(body) for body in _asked(model, caller)] == [True, True, True]
+
+
+def test_the_reviewers_unchanged_head_is_marked_and_nothing_after_it():
+    payload = {"model": CLAUDE, "messages": [{"role": "system", "content": "You review."}, {"role": "user", "content": "go to the shop"},
+                                             {"role": "user", "content": "press Grey"}]}
+    sent = dialects.cached(payload, "https://openrouter.ai/api/v1", repeats=True)
+    assert [bool(_marks(message)) for message in sent["messages"]] == [True, False, False] and sent["session_id"]
+    assert dialects.cached(payload, "https://openrouter.ai/api/v1") is payload

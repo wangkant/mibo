@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from harness.folders import granted
 
-from mibo.shell import filejob, files, read
+from mibo.shell import filejob, files, paths, read
 from mibo.shell.grants import Grants, norm
 from mibo.store import situation
 from mibo.text import i18n, langs
@@ -222,3 +222,16 @@ def test_python_3_10_names_its_encoding_too_and_a_search_goes_on(app, folder, mo
 def test_this_system_reads_an_older_file_with_its_own_answers(tmp_path):
     assert files._usual()[-1] == langs.WESTERN
     assert files.decode(b"caf\xe9\n")[0].startswith("caf")
+
+
+def test_what_is_closed_between_listing_and_looking_ends_no_walk(tmp_path, monkeypatch):
+    """/dev/fd holds the app's own open files, which come and go."""
+    def closed(**_more):
+        raise OSError(errno.EBADF, "Bad file descriptor", "/dev/fd/3")
+
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "a.txt").write_text("x", encoding="utf-8")
+    listed = os.scandir
+    monkeypatch.setattr(paths.os, "scandir", lambda place: [
+        SimpleNamespace(path="/dev/fd/3", is_dir=closed), *listed(place)])
+    assert {str(tmp_path / "sub" / "a.txt"), "/dev/fd/3"} <= set(paths._walk(str(tmp_path)))

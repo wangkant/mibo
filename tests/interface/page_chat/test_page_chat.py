@@ -21,8 +21,8 @@ SHOWN = base64.b64encode(PNG).decode()
 
 @pytest.fixture(autouse=True)
 def configured(workspace):
-    """A home with a key: the page takes messages only once a model is set up."""
-    settingsfile.write(workspace.home, {"LLM_API_KEY": "key"})
+    """The page takes messages only once a model is set up."""
+    settingsfile.write(workspace.home, {"LLM_API_KEY": "key", "LLM_BASE_URL": "http://127.0.0.1:9/v1", "LLM_MODEL": "m"})
 
 
 def _replying(monkeypatch, workspace, replies, asked=None):
@@ -147,6 +147,28 @@ def test_a_long_chat_is_shown_whole_and_the_same_after_a_restart(client, workspa
     seen = client.get("/api/chat/history", headers=HEADERS).json()
     assert len(seen["messages"]) == 160 and seen["messages"][0]["text"] == "m0"
     assert _again(workspace)["messages"] == seen["messages"]
+
+
+def test_the_page_reads_a_long_chat_from_its_end_a_part_at_a_time(client, workspace):
+    chat = workspace.main_chat
+    days = [f"2026-03-{day:02}T09:00:00+01:00" for day in (2, 3)]
+    # Two of theirs with a run of three between them and after, on one day, and a run that goes on over midnight.
+    said = [("user", "a", 0), *(("assistant", f"a{n}", 0) for n in range(3)), ("user", "b", 0), *(("assistant", f"b{n}", 0) for n in range(3)),
+            *(("assistant", f"c{n}", 1) for n in range(3))]
+    chat.append([{"role": role, "text": text, "at": days[day]} for role, text, day in said])
+
+    def read(**asked) -> tuple[list, bool]:
+        answer = client.get("/api/chat/history", params=asked, headers=HEADERS).json()
+        return [m["text"] for m in answer["messages"]], answer.get("more", False)
+
+    whole = [text for _, text, _ in said]
+    assert read() == (whole, False) == read(most=50)
+    # The character's messages between two of theirs, or on one day, are never cut.
+    assert read(most=2) == (["c0", "c1", "c2"], True)
+    assert read(before=9, most=1) == (["b", "b0", "b1", "b2"], True)
+    assert read(before=5, most=2) == (["a", "a0", "a1", "a2"], False)
+    # As far back as a message asked for.
+    assert read(before=9, most=1, reach=3) == (["a", "a0", "a1", "a2", "b", "b0", "b1", "b2"], False)
 
 
 def test_the_page_asks_only_for_what_came_since_the_last_message_it_has(client, workspace, monkeypatch):

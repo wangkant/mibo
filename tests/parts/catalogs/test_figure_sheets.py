@@ -1,4 +1,4 @@
-"""The painted figures' pet sheets (<key>.pet.webp laid out in <key>.pet.json, written by tools/figure_sheet.py)
+"""The painted packs' pet sheets (pet.webp laid out in pet.json, written by tools/figure_sheet.py)
 as the pet's page reads them: every pose it plays, each piece inside the packed picture and its window, and the
 three figures drawn as one set, none standing a head shorter than the others."""
 from __future__ import annotations
@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-FIGURES = Path(__file__).resolve().parents[3] / "mibo" / "static" / "welcome" / "figures"
-PAINTED = ("chatgpt", "deepseek", "claude")
+FIGURES = Path(__file__).resolve().parents[3] / "data" / "characters"
+PAINTED = ("bailong", "dafeiyu", "daxiaojie")
 # The poses pet.js plays; blink, talk, talk2 and look are drawn over rest, the peek faces over peek.
 POSES = {
     "rest", "idle2", "blink", "talk", "talk2", "look", "look_left", "look_right",
@@ -24,13 +24,13 @@ SAME_HEIGHT = 0.10
 
 
 def layout(key: str) -> dict:
-    return json.loads((FIGURES / f"{key}.pet.json").read_text(encoding="utf-8"))
+    return json.loads((FIGURES / key / "pet.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("key", PAINTED)
 def test_a_painted_figure_has_every_pose_the_pet_plays_inside_its_picture_and_window(key):
     laid = layout(key)
-    with Image.open(FIGURES / f"{key}.pet.webp") as picture:
+    with Image.open(FIGURES / key / "pet.webp") as picture:
         wide, high = picture.size
     window = (laid["cell"][0] * laid["scale"], laid["cell"][1] * laid["scale"])
     assert set(laid["frames"]) == POSES

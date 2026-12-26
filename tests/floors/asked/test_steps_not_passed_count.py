@@ -15,8 +15,9 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from mibo import browsed, loop, review
+from mibo import loop, review
 from mibo.shell import tool
+from mibo.web import apppage
 
 
 def test_steps_the_reviewer_does_not_pass_end_the_turns_acting_and_are_not_reworded(monkeypatch):
@@ -24,7 +25,7 @@ def test_steps_the_reviewer_does_not_pass_end_the_turns_acting_and_are_not_rewor
         if path.endswith("/read"):
             return {"en": {"ing": "listing", "ed": "listed"}, "zh": {"ing": "列出", "ed": "列出"}}  # copy: voice
         return {"status": "not_passed", "reason": "not what they asked for"}
-    monkeypatch.setattr(browsed, "_ask", page)
+    monkeypatch.setattr(apppage, "_ask", page)
     lookups = loop.ChatLookups(None, "c")
     said = [asyncio.run(tool.use(SimpleNamespace(), {"command": f"Get-ChildItem folder{i}"}, lookups)) for i in range(3)]
     assert lookups.refused()

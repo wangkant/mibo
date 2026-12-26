@@ -142,7 +142,7 @@ def _entries(folders: list) -> list:
 
 def _own(engine, layer) -> list:
     """The app's own filters on a layer (other programs add and remove theirs all the time)."""
-    return sorted(str(f["key"]) for f in engine.filters(layer) if f["key"] in netguard.FILTERS.values())
+    return sorted(str(f["key"]) for f in engine.filters(layer) if f["sublayer"] == netguard.SUBLAYER)
 
 
 def test_turning_the_hardening_off_leaves_windows_as_it_was(tmp_path_factory):
@@ -156,5 +156,62 @@ def test_turning_the_hardening_off_leaves_windows_as_it_was(tmp_path_factory):
     engine = netguard.Engine()
     try:
         assert {name: _own(engine, layer) for name, layer in netguard.LAYERS.items()} == {name: [] for name in netguard.LAYERS}
+    finally:
+        engine.close()
+
+
+def test_another_account_s_limits_are_its_own_and_stay_when_this_one_turns_its_off(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("netguard-two")
+    before = json.loads(netguard._powershell(netguard._FOLDERS) or "[]")
+    # An account of another computer stands for a second one of this.
+    mine, other = netguard.own_sid(), "S-1-5-21-1004336348-1177238915-682003330-1004"
+    records = {sid: str(folder / f"{name}.json") for name, sid in (("mine", mine), ("other", other))}
+    engine = netguard.Engine()
+    try:
+        assert netguard.apply(True, records[mine], mine)["present"] and not engine.present(other)
+        assert netguard.apply(True, records[other], other)["present"] and engine.present(mine)
+        assert not netguard.apply(False, records[mine], mine)["present"]
+        assert engine.present(other), "the other account's commands stay held"
+        held = json.loads(netguard._powershell(netguard._FOLDERS) or "[]")
+        assert all(netguard.GUARD_SID in one["sddl"] for one in held), "and its scheduled tasks too"
+        netguard.apply(False, records[other], other)
+        assert not engine.others(mine)
+    finally:
+        engine.close()
+    # The denial `hardened` had made by then is gone with the last account's, and nothing else.
+    clean = [{**one, "sddl": one["sddl"].replace(netguard.TASK_FOLDER_DENY, "")} for one in before]
+    assert _entries(json.loads(netguard._powershell(netguard._FOLDERS) or "[]")) == _entries(clean)
+
+
+@pytest.mark.parametrize("filters", ["this version's", "0.5.0's"])
+def test_the_uninstaller_takes_away_the_limits_of_the_account_the_record_names(tmp_path_factory, monkeypatch, filters):
+    """(2026-12-24: it names no account, so every filter and the task folders' denial stayed in Windows.)"""
+    record = str(tmp_path_factory.mktemp("netguard-uninstalled") / netguard.RECORD)
+    before = json.loads(netguard._powershell(netguard._FOLDERS) or "[]")
+    with monkeypatch.context() as then:
+        if filters == "0.5.0's":
+            then.setattr(netguard, "keys", lambda user_sid: netguard.FIRST)
+        assert netguard.apply(True, record, netguard.own_sid())["present"]
+    assert not netguard.apply(False, record, "-")["present"]
+    assert _entries(json.loads(netguard._powershell(netguard._FOLDERS) or "[]")) == _entries(before)
+    engine = netguard.Engine()
+    try:
+        assert [_own(engine, layer) for layer in netguard.LAYERS.values()] == [[]] * len(netguard.LAYERS)
+    finally:
+        engine.close()
+
+
+def test_limits_that_cannot_be_set_up_whole_leave_nothing_in_windows(tmp_path_factory, monkeypatch):
+    record = tmp_path_factory.mktemp("netguard-half") / netguard.RECORD
+
+    def refused(record: dict) -> list[str]:
+        raise OSError("task folders Windows did not change")
+    monkeypatch.setattr(netguard, "tasks_on", refused)
+    with pytest.raises(OSError, match="did not change"):
+        netguard.apply(True, str(record), netguard.own_sid())
+    assert not record.exists(), "and Settings says off"
+    engine = netguard.Engine()
+    try:
+        assert [_own(engine, layer) for layer in netguard.LAYERS.values()] == [[]] * len(netguard.LAYERS)
     finally:
         engine.close()

@@ -1,13 +1,14 @@
-"""Settings › Character: under an imported VRM model's licence, its terms of commercial use and modification and the
-credit it asks for, as plain lines (characters.js), from the fields panels/vrm.py keeps: VRM 1.0's with the defaults
+"""Settings › Character: at a character with a 3D model, under the model's licence, its terms of commercial use and modification and the
+credit it asks for, as plain lines (setup/character.js), from the fields panels/vrm.py keeps: VRM 1.0's with the defaults
 meta.md gives a field the file leaves out, VRM 0.x's commercial use as it names it. A value the specification does
 not name shows no line."""
 from __future__ import annotations
 
 import pytest
 from harness.page import measured
-from harness.vrmfile import META_ONE, META_ZERO, doc, glb
+from harness.vrmfile import META_ONE, META_ZERO, doc, glb, kept
 
+from mibo.store.appfiles import save_app_settings
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
@@ -18,20 +19,14 @@ BARE = {"name": "Ami", "authors": ["Kei"], "licenseUrl": "https://vrm.dev/licens
 def _lines(app, browser, spec: str, meta: dict, lang: str = "en") -> list[str]:
     app.post("/api/look/toured")
     measured(app)
+    save_app_settings(app.home / "runtime" / "desktop", custom={"name": "Mira", "about": "A sleepy ginger cat."})
+    kept(app.home / "runtime" / "desktop", glb(*doc(spec, meta=meta)))
     page = browser.open(app, lang=lang)
     page.page.locator("#side-settings").click()
     page.page.locator('.setup-nav-item[data-part="character"]').click()
-    page.page.locator(".pac-own").click()
-    form = page.page.locator(".pac-form")
-    form.locator("input.pac-input").fill("Mira")
-    form.locator("textarea").fill("A sleepy ginger cat.")
-    form.locator('input[type=file][accept=".vrm"]').set_input_files(
-        {"name": "ami.vrm", "mimeType": "application/octet-stream", "buffer": glb(*doc(spec, meta=meta))})
-    form.locator(".pac-primary").click()
-    page.page.locator(".pac-edit").wait_for()
-    page.settle()
-    page.page.locator(".pac-edit").click()
-    lines = page.page.locator(".pac-form .pac-model > *").all_inner_texts()
+    page.page.locator("[data-item=characters] summary").click()
+    page.page.locator(".pack-row .pack-model > *").first.wait_for()
+    lines = page.page.locator(".pack-row .pack-model > *").all_inner_texts()
     assert page.errors == [] and page.refused == [] and page.missing_words(lang) == []
     return lines
 
@@ -62,3 +57,19 @@ def test_a_models_terms_are_shown_under_its_licence(app, browser, spec, meta, te
 def test_the_terms_are_in_the_pages_language(app, browser):
     lines = _lines(app, browser, "1.0", META_ONE, "zh")
     assert i18n.words("licences", "zh")["vrm"]["commercialUsage"]["personalNonProfit"] in lines
+
+
+def test_a_licence_at_a_web_address_is_a_link_and_a_title_is_text_alone(app, browser):
+    _lines(app, browser, "1.0", {**META_ONE, "name": "<img src=x onerror=alert(1)>Ami"})
+    page = browser.pages[-1].page
+    about = page.locator(".pack-model")
+    assert about.locator("span").first.inner_text() == "<img src=x onerror=alert(1)>Ami" and about.locator("img").count() == 0
+    link = about.locator("a")
+    assert link.get_attribute("href") == link.inner_text() == META_ONE["licenseUrl"]
+    assert link.get_attribute("target") == "_blank" and link.get_attribute("rel") == "noopener noreferrer"
+
+
+def test_a_licence_that_is_no_web_address_is_no_link(app, browser):
+    lines = _lines(app, browser, "1.0", {**META_ONE, "licenseUrl": "javascript:alert(1)"})
+    assert any(line.endswith("javascript:alert(1)") for line in lines)
+    assert browser.pages[-1].page.locator(".pack-model a").count() == 0

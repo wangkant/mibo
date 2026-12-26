@@ -165,7 +165,7 @@ def test_the_sidebar_says_it_is_answering_until_the_reply_is_there(app, model, b
                  written(gate, "The beach is picked. ", "Bring a towel."))
     page.type("Plan the weekend")
     _says(page, "The beach is picked.")
-    assert line.inner_text() == i18n.t("app.now.answering", "en")
+    assert line.inner_text() == i18n.t("agents.running", "en")
     # The slow look at what the character does falls into it: what it read is not said once the reply is there.
     with page.page.expect_response("**/api/home"):
         page.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
@@ -174,11 +174,12 @@ def test_the_sidebar_says_it_is_answering_until_the_reply_is_there(app, model, b
         with page.page.expect_response("**/api/chat/history*") as looked:
             pass
     assert looked.value.json()["doing"]["tool"] == "write"
-    assert line.inner_text() == i18n.t("app.now.answering", "en")
+    assert line.inner_text() == i18n.t("agents.running", "en")
     gate.release()
     _over(page)
     page.settle()
-    assert line.inner_text() == i18n.t("app.now.home", "en") and page.errors == []
+    # At rest the character's card is its name alone.
+    assert line.text_content() == "" and page.errors == []
 
 
 @pytest.mark.parametrize("elsewhere", [False, True], ids=["here", "elsewhere"])
@@ -300,7 +301,7 @@ def test_a_message_sent_before_the_chat_was_read_stays_with_its_reply_under_what
     page.type("When is high water?")
     p.get_by_text("High water is at noon.").wait_for()
     late = []
-    p.route("**/api/chat/history?chat=main", lambda route: late.append(route) if not late else route.continue_())
+    p.route("**/api/chat/history?chat=main&most=*", lambda route: late.append(route) if not late else route.continue_())
     p.reload()
     box = p.locator(".chat-input:visible")
     box.fill("And then?")

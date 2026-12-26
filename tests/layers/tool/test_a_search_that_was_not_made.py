@@ -13,7 +13,7 @@ import pytest
 from harness.model import call, say
 
 from mibo.engine import mcp_offer, search
-from mibo.web import browsed
+from mibo.web import fetch
 
 ENCYCLOPEDIAS = ("wikipedia.org", "grokipedia.com")
 
@@ -81,7 +81,9 @@ def test_their_own_search_service_that_answers_with_nothing_has_made_the_search(
 
 
 def test_a_site_whose_search_could_not_be_made_says_so_beside_why_its_page_was_not_read(turn, engines, monkeypatch):
-    monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: {"error": "no_app"})
+    async def unread(agent, url, runtime):
+        return [], "error"
+    monkeypatch.setattr(fetch, "listed", unread)
     got = _searched(turn, "find_on_site", site="YouTube", words="baking")
     assert "own pages were not read" in got and "the web search within the site could not be made" in got
 

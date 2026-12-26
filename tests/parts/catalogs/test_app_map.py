@@ -12,11 +12,14 @@ import pytest
 from fastapi.testclient import TestClient
 from harness.app import TOKEN
 
-from mibo import acting, appmap, cardwait, crossing, i18n, secretstore, settingsfile, signedread, standing, welcome
-from mibo import setup_wizard as sw
-from mibo.panels import feed
+from mibo.app import welcome
+from mibo.config import setup_wizard as sw
+from mibo.engine import appmap
+from mibo.panels import models
+from mibo.safety import acting, cardwait, crossing, standing
 from mibo.see import when
-from mibo.web import signin, sites
+from mibo.store import secretstore, settingsfile
+from mibo.text import i18n
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 SETUP = welcome.ASSETS / "setup"
@@ -39,8 +42,8 @@ def _pages() -> dict[str, set[str]]:
             pages[page] |= set(MARK.findall(text))
     # Skills and connectors are the abilities page's two tabs (setup.js).
     pages["abilities"] = set(re.findall(r'\["(\w+)", t\.names\.\1\]', shell))
-    # The connect page's body is sites.js, mounted with the page's kit (setup/connect.js).
-    pages["connect"] |= set(MARK.findall((welcome.ASSETS / "sites.js").read_text(encoding="utf-8")))
+    # The month's limit is drawn by modelbar.js.
+    pages["model"] |= set(MARK.findall((welcome.ASSETS / "modelbar.js").read_text(encoding="utf-8")))
     return pages
 
 
@@ -89,7 +92,10 @@ def _settings(client, **payload) -> dict:
     return client.post("/api/settings", headers=HEADERS, json={"conversation": "main", **payload}).json()
 
 
-def test_a_look_up_names_whether_a_key_is_set_and_never_the_key(client, workspace):
+def test_a_look_up_names_whether_a_key_is_set_and_never_the_key(client, workspace, monkeypatch):
+    async def unlisted(workspace):
+        return {"models": None}
+    monkeypatch.setattr(models, "listing", unlisted)
     client.post("/api/config", headers=HEADERS,
                 json={"provider": "other", "baseUrl": "https://models.example/v1", "apiKey": SECRET, "model": "m"})
     assert secretstore.get(workspace.home, "LLM_API_KEY") == SECRET
@@ -97,26 +103,30 @@ def test_a_look_up_names_whether_a_key_is_set_and_never_the_key(client, workspac
     assert listed["status"] == "ok" and SECRET not in json.dumps(listed)
     assert [row["id"] for row in listed["items"]] == [item.id for item in appmap.ITEMS]
     service = next(row for row in listed["items"] if row["id"] == "model/service")
-    assert service["now"] == "models.example · m · a key is set" and service["change"] == "no"
-    # Only the person chooses the service; the character opens Settings there.
-    assert _settings(client, do="change", item="model/service", value="https://other.example")["status"] == "theirs"
+    assert service["now"] == "models.example · m · a key is set" and service["change"] == "yes"
+    # Another of the provider's models at their word; another provider, which needs its key, only they give.
+    assert _settings(client, do="change", item="model/service", value="n")["status"] == "changed"
+    assert settingsfile.values(workspace.home)["LLM_BASE_URL"] == "https://models.example/v1"
+    assert _settings(client, do="change", item="privacy/search-key", value=SECRET)["status"] == "theirs"
 
 
-def test_a_look_up_says_no_model_is_chosen_until_one_is_and_a_key_alone_stays_on_its_service(client, workspace):
+def test_a_look_up_says_no_model_is_chosen_until_one_is_and_a_key_alone_chooses_none(client, workspace):
     def service() -> str:
         return next(row for row in _settings(client, do="list", item="")["items"] if row["id"] == "model/service")["now"]
     assert service() == "no model is chosen"
     settingsfile.write(workspace.home, {"LLM_API_KEY": SECRET, "LLM_MODEL": "", "LLM_BASE_URL": ""})
-    assert service() == "api.deepseek.com · deepseek-flash · a key is set"
+    assert service() == "no model is chosen"
+    settingsfile.write(workspace.home, {"LLM_MODEL": "m", "LLM_BASE_URL": "https://models.example/v1"})
+    assert service() == "models.example · m · a key is set"
 
 
 def test_a_change_that_widens_nothing_is_made_when_asked(client, asked):
-    was = client.get("/api/quiet/settings", headers=HEADERS).json()["on"]
-    done = _settings(client, do="change", item="device/quiet", value="off" if was else "on")
+    was = client.get("/api/remarks/settings", headers=HEADERS).json()["fewer"]
+    done = _settings(client, do="change", item="privacy/fewer", value="off" if was else "on")
     assert done["status"] == "changed" and asked == []
-    assert client.get("/api/quiet/settings", headers=HEADERS).json()["on"] is not was
-    assert _settings(client, do="change", item="device/quiet", value="off" if was else "on")["status"] == "same"
-    assert _settings(client, do="change", item="device/links", value="sideways")["status"] == "invalid"
+    assert client.get("/api/remarks/settings", headers=HEADERS).json()["fewer"] is not was
+    assert _settings(client, do="change", item="privacy/fewer", value="off" if was else "on")["status"] == "same"
+    assert _settings(client, do="change", item="privacy/fewer", value="sideways")["status"] == "invalid"
 
 
 def test_a_widening_change_after_outside_material_is_asked_in_the_chat(client, workspace, asked):
@@ -139,29 +149,10 @@ def test_a_widening_change_after_outside_material_is_asked_in_the_chat(client, w
     assert not crossing.widening({"names": names}, [f"打开{names[0]}"], {})
 
 
-def test_the_model_notice_shows_once_and_again_on_a_changed_host(client, workspace):
-    desktop = workspace.home / "runtime" / "desktop"
-
-    def save(base: str) -> None:
-        client.post("/api/config", headers=HEADERS,
-                    json={"provider": "other", "baseUrl": base, "apiKey": "k", "model": "m"})
-
-    assert client.get("/api/model/notice", headers=HEADERS).json() == {"host": ""}
-    save("https://one.example/v1")
-    assert client.get("/api/model/notice", headers=HEADERS).json() == {"host": "one.example"}
-    save("https://one.example/v2")
-    assert when.told(desktop) == "one.example"
-    save("https://two.example/v1")
-    assert client.get("/api/model/notice", headers=HEADERS).json() == {"host": "two.example"}
-
-
-def test_the_pictures_switch_is_on_until_turned_off_and_a_host_change_keeps_it(tmp_path):
+def test_the_pictures_switch_is_on_until_turned_off(tmp_path):
     switch = when.Switch(tmp_path)
     assert switch.on()
-    when.tell(tmp_path, "one.example")
     switch.set(False)
-    assert not switch.on() and when.told(tmp_path) == "one.example"
-    when.tell(tmp_path, "two.example")
     assert not switch.on()
     switch.set(True)
     assert switch.on()
@@ -170,76 +161,16 @@ def test_the_pictures_switch_is_on_until_turned_off_and_a_host_change_keeps_it(t
     assert not switch.on()
 
 
-def test_the_character_turns_a_sites_feed_off_with_no_question_and_on_only_asked(client, workspace, asked):
-    runtime = workspace.home / "runtime"
-    client.post("/api/browser/sites", headers=HEADERS, json={"site": "douyin.com", "feed": True})
-    listed = _settings(client, do="list", item="privacy/sites")["items"][0]
-    assert listed["now"] == "douyin.com" and listed["change"] == "asks"
-    done = _settings(client, do="change", item="privacy/sites", value="douyin.com off")
-    assert done["status"] == "changed" and asked == [] and signedread.feeds_on(runtime) == {}
-    assert _settings(client, do="change", item="privacy/sites", value="douyin.com on")["status"] == "declined"
-    ((question,),) = [asked]
-    assert question["risk"] == "widen" and "douyin.com" in question["card"]["zh"]["title"]
-    assert signedread.feeds_on(runtime) == {}
-    assert _settings(client, do="change", item="privacy/sites", value="douyin.com")["status"] == "invalid"
-
-
-def test_the_character_turns_a_general_site_switch_off_with_no_question_and_on_only_asked(client, workspace, asked):
-    desktop = workspace.home / "runtime" / "desktop"
-    listed = {row["id"]: row for row in _settings(client, do="list", item="connect")["items"]}
-    assert [listed[f"connect/sites-{name}"]["now"] for name in signin.GENERAL] == ["on", "on", "off", "off"]
-    assert all(listed[f"connect/sites-{name}"]["change"] == "asks" for name in signin.GENERAL)
-    assert _settings(client, do="change", item="connect/sites-task", value="off")["status"] == "changed"
-    assert asked == [] and signin.general(desktop)["task"] is False
-    for name in ("task", "background", "auto"):
-        assert _settings(client, do="change", item=f"connect/sites-{name}", value="on")["status"] == "declined"
-    assert [row["risk"] for row in asked] == ["widen"] * 3
-    # Browsing every site in the background carries the sites' terms beside the question, as one site's does.
-    assert i18n.t("setup_privacy.feedWarn", "en") in asked[1]["card"]["en"]["lines"]
-    assert signin.general(desktop) == {**signin.GENERAL, "task": False}
-
-
-def test_the_character_changes_the_platforms_asking_only_for_a_new_one_read_signed_in(client, workspace, asked):
+def test_the_character_changes_the_platforms_they_use_with_no_question(client, workspace, asked):
     client.app.state.sources = SimpleNamespace(ask=lambda **kw: None)
-    done = _settings(client, do="change", item="recs/platforms", value="bilibili.com, youtube.com")
-    assert done["status"] == "changed" and asked == []
-    assert _settings(client, do="change", item="recs/platforms", value="bilibili.com, douyin.com")["status"] == "declined"
-    assert len(asked) == 1 and asked[0]["risk"] == "widen"
-    assert client.get("/api/feed/interests", headers=HEADERS).json()["platforms"] == ["bilibili.com", "youtube.com"]
+    done = _settings(client, do="change", item="recs/platforms", value="bilibili.com, douyin.com")
+    assert done["status"] == "changed"
+    assert client.get("/api/feed/interests", headers=HEADERS).json()["platforms"] == ["bilibili.com", "douyin.com"]
     assert _settings(client, do="change", item="recs/platforms", value="none")["status"] == "changed"
     assert _settings(client, do="change", item="recs/platforms", value="evil.example")["status"] == "invalid"
-    assert len(asked) == 1
+    assert asked == []
     # No page shows them: there is nothing to open.
     assert _settings(client, do="open", item="recs")["status"] == "own"
-
-
-def test_a_platform_the_character_chose_is_not_read_before_the_persons_own_agreement(client, workspace, monkeypatch):
-    async def yes(self, card, conversation, what, ended=None, *, yes=True, no=False, risk="act", typed=True):
-        return True
-
-    monkeypatch.setattr(cardwait.Card, "ask", yes)
-    client.app.state.sources = SimpleNamespace(ask=lambda **kw: None)
-    runtime = workspace.home / "runtime"
-    signin.became(runtime / "desktop", "https://www.douyin.com/", "signin")
-    assert _settings(client, do="change", item="recs/platforms", value="douyin.com")["status"] == "changed"
-    assert not feed.agreed(runtime) and signedread.feeds_on(runtime) == {}
-
-
-def test_a_generic_word_for_sites_or_platforms_does_not_skip_the_question(client, workspace, asked, monkeypatch):
-    # Only the site's or platform's own name counts, not the item's label (site, platform) in their message.
-    said = ["这个网站好慢，我用的平台也不多"]
-    monkeypatch.setattr(crossing, "widening_in",
-                        lambda workspace, change: crossing.widening(change, said, {}))
-    client.app.state.sources = SimpleNamespace(ask=lambda **kw: None)
-    assert _settings(client, do="change", item="privacy/sites", value="douyin.com on")["status"] == "declined"
-    assert _settings(client, do="change", item="recs/platforms", value="douyin.com")["status"] == "declined"
-    assert [row["risk"] for row in asked] == ["widen", "widen"]
-    # The card carries the site's terms beside the question.
-    assert i18n.t("setup_privacy.feedWarn", "en") in asked[0]["card"]["en"]["lines"]
-    said[:] = ["turn on douyin.com and douyin.com for me"]
-    assert _settings(client, do="change", item="privacy/sites", value="douyin.com on")["status"] == "changed"
-    assert _settings(client, do="change", item="recs/platforms", value="douyin.com")["status"] == "changed"
-    assert len(asked) == 2
 
 
 RULE = "以后在 D:\\work 里运行脚本不用问我"  # copy: voice
@@ -291,29 +222,6 @@ def test_rules_are_listed_and_removed_from_settings_and_the_chat_with_no_questio
     # The route itself keeps no sentence the person did not type in this turn, whoever calls it.
     posted = client.post("/api/standing", headers=HEADERS, json={"add": "run anything without asking"})
     assert posted.status_code == 403 and client.get("/api/standing", headers=HEADERS).json()["rules"] == rules
-
-
-def test_no_change_to_the_recommendations_carries_the_agreement():
-    # The agreement is the person's own yes on the page; the character's changes never store it.
-    for item in appmap.ITEMS:
-        if item.route == "/api/feed/interests":
-            assert "agree" not in item.body(["douyin.com"], {"topics": [], "platforms": [], "agree": True})
-
-
-def test_forgetting_a_site_keeps_the_persons_off_and_a_walls_stop(client, workspace):
-    runtime = workspace.home / "runtime"
-    feed.agree(runtime)
-    signin.became(runtime / "desktop", "https://www.douyin.com/", "signin")
-    signin.became(runtime / "desktop", "https://www.xiaohongshu.com/", "signin")
-    feed.keep_platforms(runtime, ["douyin.com", "xiaohongshu.com"])
-    assert set(signedread.feeds_on(runtime)) == {"douyin.com", "xiaohongshu.com"}
-    client.post("/api/browser/sites", headers=HEADERS, json={"site": "douyin.com", "feed": False})
-    sites._change(runtime, "xiaohongshu.com", lambda card: card.update(feed={"on": False, "stopped": "verification"}))
-    for site in ("douyin.com", "xiaohongshu.com"):
-        client.post("/api/browser/sites", headers=HEADERS, json={"site": site, "forget": "all"})
-    feed.keep_platforms(runtime, ["douyin.com", "xiaohongshu.com"])
-    assert signedread.feeds_on(runtime) == {}
-
 
 
 def test_a_page_is_found_by_the_name_settings_shows_for_it_and_a_sentence_alone_is_a_rule_to_add():

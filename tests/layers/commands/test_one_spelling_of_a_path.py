@@ -99,7 +99,9 @@ def test_other_systems_keep_the_spelling_they_had(monkeypatch):
     assert spelling.one_path(path) == path
 
 
-def test_a_file_from_their_downloads_is_outside_material_in_every_spelling(mac):
+def test_a_file_from_their_downloads_is_outside_material_in_every_spelling(mac, monkeypatch):
+    # By its place alone: the disk's own mark of a download is macOS' to read.
+    monkeypatch.setattr(crossing, "_quarantined", lambda path: False)
     for profile in (str(mac), str(mac).upper(), str(mac).lower()):
         assert crossing.came_in(os.path.join(profile, "DOWNLOADS", "a.txt")), profile
 

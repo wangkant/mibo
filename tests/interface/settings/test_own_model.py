@@ -1,4 +1,4 @@
-"""Settings › Character: one's own character takes a 3D model imported from a VRM file (panels/vrm.py), read as outside
+"""The 3D model of a character, a VRM file from a pack or of one's own character (panels/vrm.py), read as outside
 material: a VRM 0.x or 1.0 that keeps to GLB, glTF 2.0 and VRM is kept written anew, its pictures decoded and at most
 2048 a side; anything outside them is refused and leaves what was there; what its meta says comes back as plain
 text. The files here are built byte by byte (harness/vrmfile.py)."""
@@ -10,14 +10,18 @@ import io
 import json
 import struct
 import tracemalloc
+from types import SimpleNamespace
 
 import pytest
+from harness import characters as made
 from harness.app import TOKEN
-from harness.vrmfile import CORNERS, META_ONE, META_ZERO, ON_PICTURE, doc, glb, picture
+from harness.vrmfile import CORNERS, META_ONE, META_ZERO, ON_PICTURE, doc, glb, kept, picture
 from PIL import Image
 
 from mibo.app import welcome
 from mibo.panels import look, vrm
+from mibo.skills import characters
+from mibo.store import storage
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 SENT = {**HEADERS, "content-type": "application/octet-stream"}
@@ -51,8 +55,14 @@ def _view(doc: dict, laid: bytes, index: int) -> bytes:
     return laid[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]
 
 
-def _send(client, data: bytes):
-    return client.post("/api/vrm", content=data, headers=SENT)
+def _send(client, data: bytes) -> SimpleNamespace:
+    """The file read and kept as a character's (vrm.read_in): what the page is then told, or the reason it is refused."""
+    try:
+        kept(client.app.state.workspace.desktop, data)
+    except ValueError as error:
+        told = {"error": str(error)}
+        return SimpleNamespace(status_code=400, text=str(error), json=lambda: told)
+    return client.get("/api/characters", headers=HEADERS)
 
 
 def _refused(client, data: bytes) -> str:
@@ -121,7 +131,8 @@ def test_removing_the_model_leaves_mibos_drawing_and_its_face_goes_with_it(clien
     shipped = welcome.ASSETS / "figures"
     assert _send(client, glb()).status_code == 200
     assert client.post("/api/vrm/face", content=picture((320, 380)), headers=SENT).status_code == 200
-    gone = client.post("/api/vrm/remove", json={}, headers=HEADERS).json()
+    vrm.remove(workspace.desktop)
+    gone = client.get("/api/characters", headers=HEADERS).json()
     assert gone["model"] == {"kept": False, "face": False, "meta": None}
     assert not vrm.folder(workspace.desktop).exists()
     for name in ("model.vrm", "meta.json", "face.webp"):
@@ -131,17 +142,16 @@ def test_removing_the_model_leaves_mibos_drawing_and_its_face_goes_with_it(clien
 
 def test_a_packed_figure_an_earlier_build_imported_is_left_on_disk_and_the_character_shows_mibo(client, workspace):
     # As a build of main from before this one kept a figure the person imported, and chose it for the pet.
-    client.post("/api/character", json={"key": "custom", "name": "Mira", "about": "A sleepy cat."}, headers=HEADERS)
-    shipped = welcome.ASSETS / "figures"
+    made.own(workspace)
+    shipped = characters.carried() / "daxiaojie"
     earlier = workspace.desktop / "figure"
     earlier.mkdir(parents=True)
-    for name, source in (("pet.webp", "claude.pet.webp"), ("pet.json", "claude.pet.json"), ("face.webp", "claude.webp")):
+    for name, source in (("pet.webp", "pet.webp"), ("pet.json", "pet.json"), ("face.webp", "face.webp")):
         (earlier / name).write_bytes((shipped / source).read_bytes())
     before = {path.name: path.read_bytes() for path in earlier.iterdir()}
     welcome.save_app_settings(workspace.desktop, pet="custom")
     listed = client.get("/api/characters", headers=HEADERS).json()
     assert listed["chosen"] == "custom" and listed["figure"] == "mibo" and listed["custom"]["figure"] == "mibo"
-    assert client.get("/api/look", headers=HEADERS).json()["figure"] == "mibo"
     assert look.pet_figure(workspace.desktop, workspace.config()) == "mibo"
     for name in before:
         assert client.get(f"/api/figure/{name}", headers=HEADERS).status_code == 404
@@ -151,10 +161,10 @@ def test_a_packed_figure_an_earlier_build_imported_is_left_on_disk_and_the_chara
 
 def test_a_write_that_fails_halfway_leaves_the_earlier_model_whole(client, workspace, monkeypatch):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Earlier"}))).status_code == 200
-    kept = vrm.folder(workspace.desktop)
-    before = {path.name: path.read_bytes() for path in kept.iterdir()}
+    there = vrm.folder(workspace.desktop)
+    before = {path.name: path.read_bytes() for path in there.iterdir()}
     written = []
-    real = type(kept).write_bytes
+    real = type(there).write_bytes
 
     def write_bytes(path, data):
         written.append(path.name)
@@ -162,30 +172,30 @@ def test_a_write_that_fails_halfway_leaves_the_earlier_model_whole(client, works
             raise OSError("disk full")
         return real(path, data)
 
-    monkeypatch.setattr(type(kept), "write_bytes", write_bytes)
+    monkeypatch.setattr(type(there), "write_bytes", write_bytes)
     with pytest.raises(OSError):
-        vrm.install(workspace.desktop, glb(*doc(meta={**META_ONE, "name": "Later"})))
+        kept(workspace.desktop, glb(*doc(meta={**META_ONE, "name": "Later"})))
     monkeypatch.undo()
-    assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
+    assert {path.name: path.read_bytes() for path in there.iterdir()} == before
     assert client.get("/api/characters", headers=HEADERS).json()["model"]["meta"]["title"] == "Earlier"
 
 
 def test_a_swap_that_fails_puts_the_earlier_model_back(client, workspace, monkeypatch):
     assert _send(client, glb()).status_code == 200
-    kept = vrm.folder(workspace.desktop)
-    before = {path.name: path.read_bytes() for path in kept.iterdir()}
-    real = vrm.os.replace
+    there = vrm.folder(workspace.desktop)
+    before = {path.name: path.read_bytes() for path in there.iterdir()}
+    real = storage.os.replace
 
     def replace(source, target):
         if str(source).endswith(".new"):
             raise OSError("in use")
         return real(source, target)
 
-    monkeypatch.setattr(vrm.os, "replace", replace)
+    monkeypatch.setattr(storage.os, "replace", replace)
     with pytest.raises(OSError):
-        vrm.install(workspace.desktop, glb(*doc("0.x")))
+        kept(workspace.desktop, glb(*doc("0.x")))
     monkeypatch.undo()
-    assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
+    assert {path.name: path.read_bytes() for path in there.iterdir()} == before
 
 
 REFUSALS = [
@@ -255,13 +265,13 @@ REFUSALS = [
 @pytest.mark.parametrize(("data", "error"), REFUSALS)
 def test_a_file_outside_glb_gltf_and_vrm_is_refused_and_leaves_the_model_there(client, workspace, data, error):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Kept"}))).status_code == 200
-    kept = vrm.folder(workspace.desktop)
-    before = {path.name: path.read_bytes() for path in kept.iterdir()}
+    there = vrm.folder(workspace.desktop)
+    before = {path.name: path.read_bytes() for path in there.iterdir()}
     assert _refused(client, data) == error
-    assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
+    assert {path.name: path.read_bytes() for path in there.iterdir()} == before
 
 
-def test_a_file_past_the_cap_is_refused_before_it_is_read_whole(client, monkeypatch):
+def test_a_file_past_the_cap_is_refused(client, monkeypatch):
     monkeypatch.setattr(vrm, "MAX_FILE", 4096)
     assert _refused(client, b"glTF" + b"\0" * 4096) == "model_too_large"
 
@@ -282,8 +292,8 @@ def _over_the_same_bytes(views: int) -> tuple[dict, bytes]:
 
 def test_many_views_over_the_same_bytes_are_refused_at_once_with_little_memory_and_leave_the_model(client, workspace):
     assert _send(client, glb(*doc(meta={**META_ONE, "name": "Kept"}))).status_code == 200
-    kept = vrm.folder(workspace.desktop)
-    before = {path.name: path.read_bytes() for path in kept.iterdir()}
+    there = vrm.folder(workspace.desktop)
+    before = {path.name: path.read_bytes() for path in there.iterdir()}
     # Laid out one after another, they would come to 200 GB.
     data = glb(*_over_the_same_bytes(50000))
     tracemalloc.start()
@@ -293,7 +303,7 @@ def test_many_views_over_the_same_bytes_are_refused_at_once_with_little_memory_a
     finally:
         tracemalloc.stop()
     assert peak < vrm.MAX_FILE, peak
-    assert {path.name: path.read_bytes() for path in kept.iterdir()} == before
+    assert {path.name: path.read_bytes() for path in there.iterdir()} == before
     assert sorted(path.name for path in workspace.desktop.iterdir() if path.name.startswith(vrm.FOLDER)) == ["model"]
 
 
@@ -309,16 +319,16 @@ def test_the_layout_stops_past_the_file_cap_whatever_got_past_the_check():
     assert peak < 2 * vrm.MAX_FILE, peak
 
 
-@pytest.mark.parametrize(("room", "kept"), [(16, True), (0, False)])
-def test_views_that_overlap_are_kept_while_their_lengths_add_up_to_no_more_than_the_binary_chunk(client, room, kept):
+@pytest.mark.parametrize(("room", "taken"), [(16, True), (0, False)])
+def test_views_that_overlap_are_kept_while_their_lengths_add_up_to_no_more_than_the_binary_chunk(client, room, taken):
     built, laid = doc()
     # One view more, over the last 8 bytes of the corners and the first 8 of where they are on the picture.
     built["bufferViews"].append({"buffer": 0, "byteOffset": len(CORNERS) - 8, "byteLength": 16})
     laid += b"\0" * (-len(laid) % 4 + room)
     built["buffers"][0]["byteLength"] = len(laid)
     answer = _send(client, glb(built, laid))
-    assert (answer.status_code == 200) is kept, answer.text
-    if not kept:
+    assert (answer.status_code == 200) is taken, answer.text
+    if not taken:
         assert answer.json()["error"] == "model_bad_file"
     else:
         written, written_laid = _read(client.get("/api/vrm/model.vrm", headers=HEADERS).content)
@@ -361,17 +371,18 @@ def test_the_model_route_serves_its_files_only_and_only_with_the_token(client, n
     assert _send(client, glb()).status_code == 200
     assert client.get(f"/api/vrm/{name}", headers=HEADERS).status_code == 404
     assert client.get("/api/vrm/model.vrm").status_code == 403
-    assert client.post("/api/vrm", content=glb(), headers={"content-type": "application/octet-stream"}).status_code == 403
 
 
 def test_a_model_kept_while_ones_own_character_is_chosen_is_the_pets_figure_until_it_is_removed(client, workspace):
-    client.post("/api/character", json={"key": "custom", "name": "Mira", "about": "A sleepy cat."}, headers=HEADERS)
-    assert client.get("/api/look", headers=HEADERS).json()["figure"] == "mibo"
-    kept = _send(client, glb()).json()
-    assert kept["figure"] == "custom" and len(kept["model"]["meta"]["id"]) == 16
-    assert client.post("/api/character", json={"key": "claude"}, headers=HEADERS).json()["figure"] == "claude"
+    made.own(workspace)
+    made.pack(workspace.home)
+    assert client.get("/api/characters", headers=HEADERS).json()["figure"] == "mibo"
+    listed = _send(client, glb()).json()
+    assert listed["figure"] == "custom" and len(listed["model"]["meta"]["id"]) == 16
+    assert client.post("/api/character", json={"key": "daxiaojie"}, headers=HEADERS).json()["figure"] == "daxiaojie"
     assert client.post("/api/character", json={"key": "custom"}, headers=HEADERS).json()["figure"] == "custom"
-    assert client.post("/api/vrm/remove", json={}, headers=HEADERS).json()["figure"] == "mibo"
+    vrm.remove(workspace.desktop)
+    assert client.get("/api/characters", headers=HEADERS).json()["figure"] == "mibo"
 
 
 def test_the_pages_import_map_is_the_one_text_the_csp_allows_by_hash_beside_the_pages_own_scripts(client):
@@ -459,6 +470,6 @@ def test_a_face_drawn_of_a_model_replaced_since_is_refused_and_a_swap_cut_short_
         raise OSError("disk full")
     monkeypatch.setattr(type(desktop), "write_bytes", write_bytes)
     with pytest.raises(OSError):
-        vrm.install(desktop, glb(*doc(meta={**META_ONE, "name": "Third"})))
+        kept(desktop, glb(*doc(meta={**META_ONE, "name": "Third"})))
     monkeypatch.undo()
     assert client.get("/api/characters", headers=HEADERS).json()["model"]["meta"]["title"] == "Second"

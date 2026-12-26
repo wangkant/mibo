@@ -87,7 +87,7 @@ def test_the_list_and_the_tables_hold_only_what_exists():
 
 def test_a_guardrail_s_cell_in_the_set_under_way_decides_and_the_record_keeps_no_content(guard_set, monkeypatch,
                                                                                          tmp_path):
-    stand_in = guards.Guard("standin_sent", lean=guards.FACT, full=guards.ASK, fact="sent_before", said="stale")
+    stand_in = guards.Guard("standin_sent", lean=guards.FACT, full=guards.ASK, fact="copied", said="stale")
     monkeypatch.setattr(guards.table("mind"), "GUARDS", (stand_in,))
     event = {"tool": "browser", "state": "returned", "attempt": 1, "ms": 3}
     action = {"area": "browser", "kind": "outward", "text": "my private line"}
@@ -102,7 +102,7 @@ def test_a_guardrail_s_cell_in_the_set_under_way_decides_and_the_record_keeps_no
         assert verdict.decision == "ask" and verdict.guard == "standin_sent" and "facts" not in action
         assert event["guards"] == [{"id": "standin_sent", "did": "asked"}]
     else:
-        assert verdict is None and action["facts"] == [guards.FACTS["sent_before"]]
+        assert verdict is None and action["facts"] == [guards.FACTS["copied"]]
         assert event["guards"] == [{"id": "standin_sent", "did": "noted"}]
     assert event["review"] == "go" and event["answer"] == "yes"
     lookups = SimpleNamespace(rounds=[{"reasoning": "", "calls": [event]}], said="", history=None, unsaid=False,

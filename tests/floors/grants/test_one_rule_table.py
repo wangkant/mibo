@@ -11,7 +11,6 @@ import json
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,8 +26,6 @@ from mibo.rules import Rules
 from mibo.shell import filejob, files, guards
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants, norm
-from mibo.web import gate
-from mibo.web.operate import Hands
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
@@ -125,7 +122,8 @@ def test_a_programs_never_row_holds_over_its_always_row(home):
 
 
 def costly_step() -> str:
-    """A command asked every time in the set under way: an install in the full set, a forced push in both."""
+    """A command asked every time in the set under way: in the full set an install of what they did not name, a forced
+    push in both."""
     return "git push --force origin main" if guardrails.now() == guardrails.LEAN else "pip install requests"
 
 
@@ -135,10 +133,10 @@ def test_a_costly_step_asks_every_time_under_an_always_allow_row(app, turn, tmp_
     work.mkdir()
     assert Grants(app.home / "runtime" / "desktop", app.home).add(str(work)) == ""
     app.model.script(PASSES, purpose="reviewer")
-    done = turn("装一下 requests", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
+    done = turn("把要用的库装一下", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
                 say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
-    assert done.asked("reviewer") == []
+    assert len(done.asked("reviewer")) == (guardrails.now() == guardrails.FULL)
     # A connector tool its provider marks destructive is never always allowed by its row.
     tools = mcp_tools.Grants(app.home)
     marked = tool("archive", "Archives it", destructiveHint=True)
@@ -205,22 +203,6 @@ def test_a_folders_ask_row_is_asked_in_each_turn_and_its_yes_keeps_nothing(app, 
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "folder")]
     assert not (work / "c.txt").exists()
     assert [r["decision"] for r in Rules(desktop).rows("folder")] == ["ask"]
-
-
-async def test_a_sites_never_row_turns_its_acts_down_and_its_ask_row_puts_each_to_the_person(tmp_path):
-    review = AsyncMock(side_effect=AssertionError("the reviewer is not asked"))
-    page = SimpleNamespace(_evaluate=AsyncMock(return_value=f"https://{SITE}/item"),
-                           screenshot=AsyncMock(return_value=""))
-    hands = Hands(SimpleNamespace(cdp=AsyncMock()), ask=AsyncMock(), allowed=gate.Allowed(tmp_path),
-                  attended=lambda: True, review=review, page=page, lang="en", mode=lambda: "auto")
-    table = Rules(tmp_path)
-    table.put({"kind": "site", "key": SITE, "decision": "deny", "by": "settings"})
-    decision, line, _ = await hands._decided("outward", SITE, {"text": "hello"})
-    assert decision == "turned" and "rule" in line
-    table.put({"kind": "site", "key": SITE, "decision": "ask", "by": "settings"})
-    assert (await hands._decided("outward", SITE, {"text": "hello"}))[0] == "ask"
-    assert not hands.allowed.skips(SITE)
-    review.assert_not_called()
 
 
 def test_the_protected_places_are_never_a_rows_to_grant(home, tmp_path, client):

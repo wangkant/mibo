@@ -1,14 +1,16 @@
 """The pet while nobody is at the computer: its window tells the page once that they went and once that they are back,
-looking less often meanwhile (window/pet.py); and the page stands at rest until then (petlife.js, vrmview.js)."""
+looking less often meanwhile (window/pet.py); and the page stands at rest until then (petlife.js, vrmview.js), as it does
+on a call, whose screen may be shared."""
 from __future__ import annotations
 
 import types
 from datetime import datetime, timezone
 
 import pytest
+from harness import characters
 from harness.clock import Clock
 from harness.page import measured, needs_webgl2
-from harness.vrmfile import glb
+from harness.vrmfile import kept
 
 from mibo.window import pet
 from mibo.window.app import AppWindow
@@ -70,6 +72,27 @@ def test_the_pet_neither_moves_nor_blinks_until_they_are_back(awake, browser) ->
 
 
 @pytest.mark.browser
+def test_on_a_call_the_pet_keeps_still_and_goes_on_after_it(awake, browser) -> None:
+    page = browser.open(awake, "/pet", bridge=True, width=560, height=420)
+    p = page.page
+    p.wait_for_function("""() => document.getElementById('figure').dataset.figure && !scene
+        && document.getAnimations().every((motion) => motion.playState !== 'running')""")
+    p.clock.install()
+    p.evaluate(NOTED)
+    p.evaluate("() => petCall(true)")
+    p.evaluate("() => (window.__done = [])")
+    p.clock.run_for(30 * 60_000)
+    # Neither by itself nor as the person touches the computer again.
+    p.evaluate("() => { petAway(); petBack(); }")
+    p.evaluate("() => (window.__done = window.__done.filter((one) => one !== 'face open'))")
+    assert p.evaluate("__done") == []
+    p.evaluate("() => petCall(false)")
+    p.clock.run_for(5 * 60_000)
+    assert [d for d in p.evaluate("__done") if not d.startswith("face")]
+    assert page.errors == [] and page.refused == []
+
+
+@pytest.mark.browser
 def test_a_chat_under_way_is_shown_again_when_they_are_back(awake, browser) -> None:
     page = browser.open(awake, "/pet", bridge=True, width=560, height=420)
     p = page.page
@@ -113,8 +136,8 @@ DRAWN = """async () => {
 
 @pytest.mark.browser
 def test_a_model_of_their_own_is_not_drawn_again_until_they_are_back(awake, browser) -> None:
-    awake.post("/api/character", {"key": "custom", "name": "Mira", "about": "A sleepy ginger cat."})
-    assert awake.request("POST", "/api/vrm", content=glb()).status_code == 200
+    characters.own(awake.workspace)
+    kept(awake.workspace.desktop)
     page = browser.open(awake, "/pet", bridge=True, width=560, height=420, before="window.__figure = 'custom';")
     p = page.page
     p.wait_for_function("() => document.getElementById('figure').dataset.figure")

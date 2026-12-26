@@ -75,6 +75,22 @@ def test_one_call_files_each_find_and_each_word_of_theirs_once(shelf, model):
     assert len(model.asked) == 1
 
 
+def test_a_few_new_finds_wait_for_a_full_call_or_three_hours_and_a_word_of_theirs_does_not(shelf, model):
+    shelf.add(PORK, site="kitchen.example")
+    assert label(shelf) == 0 and len(model.asked) == 1
+    shelf.add(HARBOUR, site="harbour.example")
+    later = NOW + 2 * labels.LABEL_GAP_S
+    label(shelf, later)
+    assert len(model.asked) == 1
+    feed.keep_topics(shelf.runtime, ["围棋"])
+    label(shelf, later)
+    assert model.asked[1] == ([HARBOUR], ["围棋"])
+    for n in range(labels.LABEL_MAX):
+        shelf.add(f"Harbour notes, part {n}", site=f"harbour{n}.example")
+    label(shelf, later + labels.LABEL_GAP_S)
+    assert len(model.asked[2][0]) == labels.LABEL_MAX
+
+
 def test_an_answer_that_is_not_the_asked_json_files_nothing_and_is_asked_again(shelf, model):
     pork = shelf.add(PORK, site="kitchen.example")
     model.answer = "Sure! Pork is food."

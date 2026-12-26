@@ -23,27 +23,27 @@ from mibo.text import i18n
 SAID = words.each(lambda lang: "step")
 
 
-async def _question(tmp_path, verdict: Verdict, card: dict | None = None) -> dict:
-    return await Shell._question(SimpleNamespace(home=tmp_path), "tool.exe", str(tmp_path),
-                                 Reading("tool.exe", str(tmp_path), [], []), verdict, card, SAID, None)
+def _question(tmp_path, verdict: Verdict, card: dict | None = None) -> dict:
+    return Shell._question(SimpleNamespace(home=tmp_path), "tool.exe", str(tmp_path),
+                           Reading("tool.exe", str(tmp_path), [], []), verdict, card, SAID, None)
 
 
 @pytest.mark.parametrize("lang", ["de", "ja", "ru", "en"])
-async def test_a_command_from_a_skill_names_the_skill_in_every_language(tmp_path, monkeypatch, lang):
+def test_a_command_from_a_skill_names_the_skill_in_every_language(tmp_path, monkeypatch, lang):
     monkeypatch.setattr(store, "skill_in", lambda command, home: "demo")
-    asked = await _question(tmp_path, Verdict("ask", [Act("program", "run", "", name="tool.exe")]))
+    asked = _question(tmp_path, Verdict("ask", [Act("program", "run", "", name="tool.exe")]))
     assert any("demo" in line for line in asked[lang]["lines"]), asked[lang]["lines"]
 
 
 @pytest.mark.parametrize("lang", ["zh", "de", "ru"])
-async def test_a_file_card_drops_the_overwrite_line_and_none_drops_it_otherwise(tmp_path, monkeypatch, lang):
+def test_a_file_card_drops_the_overwrite_line_and_none_drops_it_otherwise(tmp_path, monkeypatch, lang):
     monkeypatch.setattr(store, "skill_in", lambda command, home: "")
     verdict = Verdict("ask", [Act("overwrite", "write", "", paths=[str(tmp_path / "b.txt")])])
     replaced = [line for kind, line in words.card_lines(Reading("x", str(tmp_path), [], []), verdict, lang)
                 if kind == "overwrite"]
     assert replaced
-    bare = await _question(tmp_path, verdict)
-    carded = await _question(tmp_path, verdict, words.each(lambda code: {"lines": ["edit"]}))
+    bare = _question(tmp_path, verdict)
+    carded = _question(tmp_path, verdict, words.each(lambda code: {"lines": ["edit"]}))
     assert all(line in bare[lang]["lines"] for line in replaced)
     assert carded[lang]["lines"][0] == "edit" and not any(line in carded[lang]["lines"] for line in replaced)
 
@@ -71,7 +71,7 @@ def test_the_reviewer_writes_in_the_page_language_and_the_person_reads_its_line_
     (asked,) = done.asked("reviewer")
     assert '{"reason_language": "Simplified Chinese"}' in [m["content"] for m in asked["messages"]]
     (step,) = [s for s in done.trace if s.get("tool") == "shell"]
-    shown = i18n.t(f"review.lines.{decision}", "zh", reason=REASON)
+    shown = i18n.t(f"review.lines.{'back' if decision == 'ask' else decision}", "zh", reason=REASON)
     assert step["out"] == shown
     (made,) = done.calls()
     assert told in done.result_of(made["id"])

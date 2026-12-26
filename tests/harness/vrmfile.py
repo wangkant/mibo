@@ -10,6 +10,9 @@ import struct
 
 from PIL import Image
 
+from mibo.panels import vrm
+from mibo.store.storage import swap_in
+
 JSON_CHUNK = 0x4E4F534A
 BIN_CHUNK = 0x004E4942
 # Two triangles 0.6 wide and 1.6 tall, facing +Z, as float32 VEC3; and where each corner is on the picture.
@@ -87,3 +90,8 @@ def glb(built: dict | None = None, laid: bytes | None = None, *, text: bytes | N
         chunks = [(JSON_CHUNK, text)] + ([(BIN_CHUNK, laid + b"\0" * (-len(laid) % 4))] if laid else [])
     body = b"".join(struct.pack("<II", len(data), kind) + data for kind, data in chunks)
     return struct.pack("<4sII", b"glTF", version, 12 + len(body) if length is None else length) + body
+
+
+def kept(desktop, data: bytes = b"") -> None:
+    """The model of the person's own character as a home of before 0.6.0 holds it."""
+    swap_in(desktop, vrm.FOLDER, vrm.read_in(data or glb()))

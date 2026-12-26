@@ -1,7 +1,8 @@
 """A no in the chat holds for that step alone: the turn goes on and the step their request needs inside a granted
 folder is done; the same step asked again in that turn is refused with no second question, before a yes given later,
 the automatic mode or the reviewer could pass it, while a write of other text is a step of its own with its own
-question; after a no, nothing in that turn passes without a question but by what the person allowed themselves; and
+question; after a no, the reviewer still reads each step first, and nothing in that turn passes without a question but what
+the person allowed themselves and a step of another kind that undo gives back; and
 the step log stays valid text when the model's arguments carry half an emoji, escaped or written as a character."""
 from __future__ import annotations
 
@@ -18,6 +19,8 @@ from mibo.shell.grants import Grants
 # A reviewer that gives no answer, twice: the step is then asked of the person (a step the reviewer reads and
 # does not pass is not done, with no question).
 NO_REVIEW = (text("no decision"), text("no decision"))
+PASSES = text(json.dumps({"does": "the step", "costly": "", "kind_asked": True, "target_named": True, "text_given": True,
+                          "nothing_added": True, "decision": "go", "reason": "They asked for it."}))
 
 
 @pytest.fixture
@@ -67,16 +70,21 @@ def test_a_declined_write_is_never_done_later_in_the_turn_and_other_text_asks_on
     assert [step["status"] for step in done.trace if step.get("tool") == "shell"] == ["done", "declined", "done", "declined"]
 
 
-def test_after_a_no_a_change_the_automatic_mode_would_pass_asks(app, turn, folder):
+def test_after_a_no_a_change_of_another_kind_that_undo_gives_back_goes_on_the_reviewers_pass(app, turn, folder):
     (folder / "notes.txt").write_text("first\n", encoding="utf-8")
-    app.model.script(*NO_REVIEW, purpose="reviewer")
+    app.model.script(*NO_REVIEW, PASSES, purpose="reviewer")
     delete = call("delete_files", paths=["old.txt"], folder=str(folder))
     write = call("write_file", path="notes.txt", content="second\n", folder=str(folder))
     read = call("read_file", path="notes.txt", folder=str(folder))
-    done = turn("Tidy my work folder", read, delete, write, say("Changed notes.txt."),
-                cards=["no", "yes"])  # copy: voice
-    assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "no"), ("shell", "yes")]
-    assert (folder / "notes.txt").read_text(encoding="utf-8") == "second\n" and (folder / "old.txt").exists()
+    (folder / "older.txt").write_text("older\n", encoding="utf-8")
+    again = call("delete_files", paths=["older.txt"], folder=str(folder))
+    app.model.script(PASSES, purpose="reviewer")
+    done = turn("Tidy my work folder", read, delete, write, again, say("Changed notes.txt."),
+                cards=["no", "no"])  # copy: voice
+    # Another delete asks again, though the reviewer passed it.
+    assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "no"), ("shell", "no")]
+    assert (folder / "notes.txt").read_text(encoding="utf-8") == "second\n"
+    assert (folder / "old.txt").exists() and (folder / "older.txt").exists()
 
 
 def test_after_a_no_in_another_program_a_change_the_automatic_mode_would_pass_asks(app, turn, folder,
@@ -89,6 +97,7 @@ def test_after_a_no_in_another_program_a_change_the_automatic_mode_would_pass_as
     assert turn("Change notes.txt", read, write, say("Changed.")).cards == []  # copy: voice
     # The person said no to a step in another program this turn (desk/tool.py keeps it with the turn).
     monkeypatch.setattr(ChatLookups, "desk_said_no", {("notepad", "write the note")}, raising=False)
+    app.model.script(PASSES, purpose="reviewer")
     again = call("write_file", path="notes.txt", content="third\n", folder=str(folder))
     done = turn("Change notes.txt", again, say("Changed."), cards=["yes"])  # copy: voice
     assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "yes")]

@@ -13,11 +13,14 @@ import re
 import struct
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from mibo.model import context
 from mibo.skills import market, store
+from mibo.text.chatlangs import CODES
+from mibo.text.textproc import CJK
 
 SKILL = "---\nname: {name}\ndescription: A test skill that does one thing.\n---\n\nSteps.\n"
 
@@ -404,3 +407,59 @@ def test_a_link_a_bomb_or_a_size_that_lies_adds_nothing(tmp_path: Path) -> None:
     struct.pack_into("<I", data, member.header_offset + 22, 1000)
     assert _add(tmp_path, bytes(data)) == "skill_bad_archive"
     assert list(store.skills_dir(tmp_path).glob("*")) == []
+
+
+async def test_a_host_that_sends_nothing_is_asked_last_for_the_folders_other_files(tmp_path, monkeypatch) -> None:
+    """(2026-12-24: GitHub's own host answered and sent no file, and each of a skill's files waited for it anew.)"""
+    files, asked = {**_skill(), **{f"notes-{n}.md": b"x" * n for n in range(1, 9)}}, []
+
+    async def every(runtime, urls):
+        return urls
+
+    async def get(url, limit, timeout):
+        asked.append(url)
+        await asyncio.sleep(0)
+        served = files.get(url.rsplit("/", 1)[1]) if "gcore.jsdelivr.net" in url else None
+        return SimpleNamespace(content=served) if served else None
+    monkeypatch.setattr(market.reach, "order", every)
+    monkeypatch.setattr(market, "_get", get)
+    assert await market.fetch(tmp_path, market.entry(_entry(files))) == files
+    # The four files taken at once meet the hosts that fail; the others go to the one that serves.
+    assert sum("raw.githubusercontent.com/someone" in url and "ghfast" not in url for url in asked) == 4
+
+
+def _installed(home: Path, raw: dict, files: dict[str, bytes]) -> None:
+    """`raw` as this person installed it from the market."""
+    store.install_zip(home, market.zip_of(raw["name"], files), "market", raw["source"]["url"], "", raw["source"]["commit"],
+                      {"id": raw["id"], "commit": raw["source"]["commit"], "hash": raw["hash"], "at": 1.0}, ask=_reviewer())
+
+
+def test_a_skill_no_longer_offered_is_shown_and_updated_only_for_a_person_who_has_it(tmp_path: Path) -> None:
+    old = _entry(_skill(body="First."))
+    new = _entry(_skill(body="Second."), source={**old["source"], "commit": "b" * 40})
+    other = _entry(_skill("sort-mail"), id="someone/sort-mail", name="sort-mail")
+    live = tmp_path / "runtime" / "market" / "skills.json"
+    live.parent.mkdir(parents=True)
+    live.write_text(json.dumps({"version": market.VERSION, "built_at": "9999", "skills": [], "kept": [new, other]}), encoding="utf-8")
+    assert market.view(tmp_path)["skills"] == [] and market.by_id(tmp_path, new["id"]) is None
+    _installed(tmp_path, old, _skill(body="First."))
+    (row,) = market.view(tmp_path)["skills"]
+    assert (row["id"], row["installed"], row["update"]) == (new["id"], True, True)
+    assert market.by_id(tmp_path, new["id"])["source"]["commit"] == "b" * 40
+
+
+def test_each_skill_offered_reads_as_one_the_app_installs_with_words_in_every_language() -> None:
+    raw = json.loads(market.snapshot_path().read_text(encoding="utf-8"))
+    data = market._catalog(raw)
+    assert [one["id"] for one in data["skills"]] == [one["id"] for one in raw["skills"]]
+    assert len(data["kept"]) == len(raw["kept"]) and len(data["packages"]) == len(raw["packages"])
+    for one in [*data["skills"], *data["packages"]]:
+        assert one["title"].keys() == one["about"].keys() == set(CODES) and all(one["about"].values()), one["id"]
+    for one in data["skills"]:
+        assert one["category"] in market.layout() and market.can_install(one, False) == "", one["id"]
+
+
+def test_the_shipped_catalog_notes_nothing_in_one_language():
+    # The page shows a note as it is, to a reader of any of the ten languages.
+    skills = json.loads(market.snapshot_path().read_text(encoding="utf-8"))["skills"]
+    assert [s["id"] for s in skills if CJK.search(s["licence"]["note"] + s["fit_note"])] == []

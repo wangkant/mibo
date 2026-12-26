@@ -3,7 +3,8 @@ test gave, as dsh's llm-mock-server does. Nothing is guessed: a request no scrip
 fails the test with the request shown.
 
 A script is a list of rounds, one per request, taken first in, first out. A round is one of:
-    say(text)                     the reply's final words, in the app's reply contract
+    say(text, offers="")          the reply's final words, in the app's reply contract, with the person's next message
+                                  the model writes after them (feed/suggest.py) when it offers one
     call(name, **args)            one native tool call; a list of calls (and a think) is one round
     object_call(name, **args)     the same, its arguments sent as a JSON object, as some hosts send them
     think(text)                   reasoning_content, beside the calls or the words of that round
@@ -18,6 +19,8 @@ A script is a list of rounds, one per request, taken first in, first out. A roun
     written(gate, *pieces)        the reply's final words in these pieces, a stream of them held before each piece but the
                                  first until the test releases the threading.Semaphore `gate`
     drop()                       the connection closed with no answer
+    cut(text)                    a reply cut off at the answer's length limit
+    broken(text)                 the reply's words, a stream of them closed before anything says the answer has ended
 
 A request with `stream` true is answered as server-sent events, the chunks a chat completions service sends: the
 reasoning and the words in two pieces each, a call's arguments in two (an object whole), then the finish reason, the
@@ -25,11 +28,10 @@ usage when `stream_options` asks for it, and [DONE].
 
 Inner calls go to their own scripts by purpose, recognised from the constant each module sends first
 (review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt, the
-finds' reading and labelling: foryou._ASK, labels.LEAD, the guess of the next message: suggest.SYSTEM), or the
+finds' reading and labelling: foryou._ASK, labels.LEAD, the check of a skill: market.REVIEW), or the
 chat's checkpoint request by the constant it asks with last (context.COMPACT), never from prose. A request
 with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless the test
-scripts "probe"; the guess the page asks for after each reply is answered with no message unless the test scripts
-"suggest". Every request is recorded, with its key apart from its headers (None when none was sent).
+scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
 
 Each answer reports a deterministic prompt count (`tokens`) as usage.prompt_tokens. With a `window` set, a request
 whose count and max_tokens pass it is answered 400 with the window stated, as vLLM and OpenAI word it.
@@ -41,7 +43,10 @@ forced tool call is answered 400, and with `tools` an assistant message without 
 and the usage DeepSeek's cache counts. "deepseek-relay" is the same behind a relay that hands the reasoning back as
 `reasoning`. Any other vendor family's name (harness/vendors.py: "openai", "anthropic", "gemini", "qwen",
 "siliconflow", "openrouter", "kimi", "glm", "minimax", "doubao") keeps that family's documented rules and answer
-shape. A refused request takes no scripted round."""
+shape. A refused request takes no scripted round.
+
+A request to `/responses`, the ChatGPT plan's one endpoint, is held to the plan's rules (harness/plan.py) and answered from the
+same scripts, its events in place of the chunks; the record's `body` is the request said as a chat completion, `raw` as it came."""
 from __future__ import annotations
 
 import hashlib
@@ -53,33 +58,37 @@ import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from harness import plan
 from harness.vendors import FAMILIES
 from mibo.feed import foryou, labels, suggest
 from mibo.model import context
 from mibo.recall import consolidate
 from mibo.safety import answered, review
-from mibo.web import inbox, ingestion, pagejudge
+from mibo.skills import market
+from mibo.web import ingestion, pagejudge
 
 MODEL = "scripted"
+# What a round asks of the stream of its answer alone.
+STREAMED = ("pause", "pieces", "between", "unended")
 # What each purpose's request sends first: the router reads it, in this order.
 SYSTEM_OF = {
     "reviewer": review.POLICY,
     "answer": answered.SYSTEM,
+    "asks": answered.ASKS,
     "judge": pagejudge.SYSTEM,
     "fold": consolidate._PERSON_PROMPT,
     "tidy": consolidate._TIDY_PROMPT,
     "vision": ingestion.ContentIngestion.VISION_READ_PROMPT,
-    "inbox": inbox.DIGEST,
     "keep": foryou._ASK,
     "label": labels.LEAD,
-    "suggest": suggest.SYSTEM,
+    "skill": market.REVIEW,
 }
 PURPOSES = ("reply", "probe", "compact", *SYSTEM_OF)
 
 
-def say(text: str) -> dict:
-    """The reply's final words: plain text, with no call."""
-    return {"content": text}
+def say(text: str, offers: str = "", kind: str = suggest.TALK) -> dict:
+    """The reply's final words: plain text, with no call; `offers` the next message written after them, marked `kind`."""
+    return {"content": text + (f"\n<{suggest.NAME}:{kind}>{offers}</{suggest.NAME}>" if offers else "")}
 
 
 def text(words: str) -> dict:
@@ -90,12 +99,6 @@ def text(words: str) -> dict:
 def reading(yes: bool) -> dict:
     """The round of the call that reads a typed answer (safety/answered.py): the reply read as a yes, or not."""
     return text(json.dumps({"yes": yes}))
-
-
-def guessed(message: str, consent: bool = False) -> dict:
-    """The round of the guess of the person's next message (feed/suggest.py): `message`, marked as agreeing to an act or
-    asking for a costly one when `consent`."""
-    return text(json.dumps({"message": message, "consent": consent}, ensure_ascii=False))
 
 
 def reads(real, *yes: str):
@@ -168,6 +171,14 @@ def drop() -> dict:
     return {"drop": True}
 
 
+def cut(words: str) -> dict:
+    return {"content": words, "finish": "length"}
+
+
+def broken(words: str) -> dict:
+    return {"content": words, "unended": True}
+
+
 def _halves(text: str) -> list[str]:
     return [part for part in (text[:len(text) // 2], text[len(text) // 2:]) if part]
 
@@ -216,8 +227,8 @@ def purpose_of(body: dict) -> str:
     lead = messages[0].get("content") or ""
     if isinstance(lead, list):
         lead = next((str(p.get("text") or "") for p in lead if p.get("type") == "text"), "")
-    if lead.startswith(review.POLICY_LEAN):
-        # The reviewer's call under the lean guardrail set.
+    if lead in (review.POLICY_LEAN, *review.PAGES.values()):
+        # The reviewer's call under the lean guardrail set, or on a page's act.
         return "reviewer"
     for purpose, constant in SYSTEM_OF.items():
         # A constant the module fills in with the person's language (pagejudge.SYSTEM) is known by what comes before.
@@ -226,7 +237,8 @@ def purpose_of(body: dict) -> str:
     # The chat's checkpoint request replays the reply's prefix and asks last (context.COMPACT).
     if str(messages[-1].get("content") or "").startswith(context.COMPACT):
         return "compact"
-    if (body.get("max_tokens") or body.get("max_completion_tokens")) == 1:
+    # The plan takes no limit on an answer: its probe is known by its words (setup_wizard._probe_plan).
+    if (body.get("max_tokens") or body.get("max_completion_tokens")) == 1 or messages[-1].get("content") == "Reply with OK.":
         return "probe"
     return "reply"
 
@@ -374,8 +386,6 @@ class ScriptedModel:
             step = rounds.pop(0) if rounds else None
             if step is None and purpose == "probe":
                 step = text("ok")
-            if step is None and purpose == "suggest":
-                step = guessed("")
             if step is None:
                 self.unscripted.append(record)
                 return 500, {"error": {"message": f"unscripted {purpose} request"}}, {}
@@ -412,7 +422,7 @@ class ScriptedModel:
             choice["error"] = step["choice_error"]
         return 200, {"id": f"chatcmpl-{len(self.requests)}", "object": "chat.completion", "model": MODEL,
                      "choices": [choice], "usage": usage,
-                     **{name: step[name] for name in ("pause", "pieces", "between") if name in step}}, {}
+                     **{name: step[name] for name in STREAMED if name in step}}, {}
 
     def _handler(self):
         model = self
@@ -434,7 +444,7 @@ class ScriptedModel:
                 self.wfile.write(data)
 
             def _stream(self, answer: dict, usage: bool, pause: threading.Event | None, pieces: tuple | None,
-                        between: threading.Semaphore | None) -> None:
+                        between: threading.Semaphore | None, unended: bool | None) -> None:
                 head = {"id": answer["id"], "object": "chat.completion.chunk", "model": MODEL}
                 (choice,) = answer["choices"]
                 reasoning, rest = _deltas(choice["message"])
@@ -458,18 +468,49 @@ class ScriptedModel:
                     if pieces and 0 < n < len(pieces):
                         between.acquire(timeout=30)
                     event(choices=[{"index": 0, "delta": delta, "finish_reason": None}])
+                if unended:
+                    return
                 event(choices=[{**{k: v for k, v in choice.items() if k != "message"}, "delta": {}}])
                 if usage:
                     event(choices=[], usage=answer["usage"])
                 self.wfile.write(b"data: [DONE]\n\n")
 
+            def _respond(self, answer: dict) -> None:
+                """The same answer as the events of the Responses API, ended by its last event and no [DONE]."""
+                self.send_response(200)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                pieces = 0
+                for event, held in plan.events(answer, _halves):
+                    if answer.get("unended") and event["type"] == "response.completed":
+                        return
+                    if held == "reasoned" and answer.get("pause"):
+                        answer["pause"].wait(30)
+                    if held == "piece" and answer.get("between"):
+                        pieces += 1
+                        if pieces > 1:
+                            answer["between"].acquire(timeout=30)
+                    self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.flush()
+
             def do_GET(self) -> None:
+                # What only Ollama and LM Studio answer (abilities._served_window).
+                if self.path in ("/api/ps", "/api/v1/models"):
+                    self._send(404, {})
+                    return
                 with model._lock:
                     model.requests.append({"path": self.path, "purpose": "models"})
-                self._send(200, {"object": "list", "data": [{"id": MODEL, "object": "model"}]})
+                # As a list of chat models, and as the plan's.
+                self._send(200, {"object": "list", "data": [{"id": MODEL, "object": "model"}], "models": plan.MODELS})
 
             def do_POST(self) -> None:
-                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                size = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(size)
+                if len(raw) < size:
+                    # The asker went before its request was all here, as one a later message stops does: nothing was asked.
+                    self.close_connection = True
+                    return
                 body = json.loads(raw or b"{}")
                 headers = {k.lower(): v for k, v in self.headers.items() if k.lower() != "authorization"}
                 sent = self.headers.get("Authorization")
@@ -483,6 +524,14 @@ class ScriptedModel:
                     self._send(200, {"object": "list", "model": MODEL, "data": [
                         {"object": "embedding", "index": n, "embedding": _vector(str(v))} for n, v in enumerate(inputs)]})
                     return
+                on_plan = self.path.endswith("/responses")
+                if on_plan:
+                    record["raw"], broken = body, plan.refusal(body)
+                    if broken:
+                        record["purpose"] = "refused"
+                        self._send(400, broken)
+                        return
+                    body = record["body"] = plan.as_chat(body)
                 status, answer, headers = model._answer(body, record)
                 if answer == "hang":
                     # Held until the test ends or the asker closes the connection, which the record notes.
@@ -495,8 +544,10 @@ class ScriptedModel:
                 elif answer is None:
                     # Nothing is sent, and the connection closes rather than waiting for another request.
                     self.close_connection = True
+                elif on_plan and status == 200 and answer.get("choices"):
+                    self._respond(answer)
                 else:
-                    told = {name: answer.pop(name, None) for name in ("pause", "pieces", "between")} if isinstance(
+                    told = {name: answer.pop(name, None) for name in STREAMED} if isinstance(
                         answer, dict) else {}
                     if status == 200 and body.get("stream") and isinstance(answer, dict) and answer.get("choices"):
                         self._stream(answer, bool((body.get("stream_options") or {}).get("include_usage")), **told)

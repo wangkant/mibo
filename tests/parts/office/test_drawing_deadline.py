@@ -11,6 +11,7 @@ import time
 
 import pytest
 
+from mibo.shell import office
 from mibo.shell.office import look
 from mibo.web import installed_browser
 
@@ -28,7 +29,7 @@ class Tab:
         pass
 
     async def evaluate(self, script):
-        return True if "fonts" in script else [[16, 16, 380, 214]]
+        return {"count": 1} if "drawn" in script else [[16, 16, 380, 214]]
 
     async def screenshot(self, **how) -> bytes:
         return b"\xff\xd8 a slide"
@@ -74,8 +75,8 @@ def browser(monkeypatch, tmp_path):
             seen["stopped"] += 1
 
     monkeypatch.setattr(installed_browser, "Browser", Browser)
-    monkeypatch.setattr(look, "preview", lambda path: ("deck", {"slides": [{}]}))
-    monkeypatch.setattr(look, "page", lambda kind, view: "<html></html>")
+    (tmp_path / "plan.pptx").write_bytes(office.make(".pptx", "# A slide"))
+    monkeypatch.setattr(look, "page", lambda *of: "<html></html>")
     monkeypatch.setattr(look, "DRAW_S", 0.2)
     monkeypatch.setattr(look, "_drawing", set())
     monkeypatch.setattr(look, "_cut", {})

@@ -31,10 +31,10 @@ def test_a_rule_said_about_this_keeps_the_question_it_followed_and_the_reviewer_
         (work / name).write_text("-", encoding="utf-8")
     # The Recycle Bin is a stand-in that deletes in place.
     monkeypatch.setattr(file_tools, "recycle", lambda paths: [os.remove(path) for path in paths] or True)
-    # The folder is not theirs to change yet: the app asks in the chat first.
-    app.model.script(_verdict("go"), purpose="reviewer")
-    asked = turn("把 work 里的 a.tmp 删了", call("use_computer", command="Remove-Item a.tmp", folder=str(work)),  # copy: voice
-                 say("删掉了。"), cards="yes")  # copy: voice
+    # Doubted and called again, the step is asked about in the chat.
+    app.model.script(_verdict("ask"), _verdict("ask"), purpose="reviewer")
+    delete = call("use_computer", command="Remove-Item a.tmp", folder=str(work))
+    asked = turn("把 work 里的 a.tmp 删了", delete, delete, say("删掉了。"), cards="yes")  # copy: voice
     (question,) = [entry["text"] for entry in asked.questions]
     said = "以后这种不用问我"  # copy: voice
     kept = turn(said, call("settings", do="change", item="privacy/standing", value=f"add {said}"), say("好。"))

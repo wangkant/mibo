@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import json
 import re
 import runpy
 from pathlib import Path
@@ -13,7 +12,7 @@ import pytest
 import yaml
 
 import mibo
-from mibo import cli, home
+from mibo import cli, home, updates
 from mibo.store import paths
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -70,7 +69,8 @@ def test_the_window_toolkit_is_required_only_where_the_system_has_one() -> None:
     webview = [line for line in _dependencies() if line.startswith("pywebview")]
     assert len(webview) == 1 and webview[0].endswith("; sys_platform == 'win32'"), webview
     extra = _list("app")
-    assert [spec.split(";")[1].strip() for spec in extra] == ["sys_platform != 'linux'", "sys_platform == 'linux'"]
+    assert [spec.split(";")[1].strip() for spec in extra] == ["sys_platform != 'linux'", "sys_platform == 'linux'",
+                                                             "sys_platform == 'darwin'"]
     assert extra[1].startswith("pywebview[qt]>="), "pywebview alone brings Linux no toolkit"
 
 
@@ -111,49 +111,41 @@ def test_each_file_notice_lists_with_a_sha256_is_that_release_byte_for_byte_and_
     shipped = {path.relative_to(ROOT).as_posix() for path in vendor.rglob("*") if path.is_file()}
     licences = {path for path in shipped if path.endswith("/LICENSE")}
     assert shipped - licences == {path for path in listed if path.startswith("mibo/static/welcome/vendor/")}
-    assert licences == {f"mibo/static/welcome/vendor/{name}/LICENSE" for name in ("three", "three-vrm", "highlight",
+    assert licences == {f"mibo/static/welcome/vendor/{name}/LICENSE" for name in ("three", "three-vrm", "highlight", "pptx-renderer",
                                                                                    "ansi_up")}
     assert all(f'"{path}"' in _pyproject() for path in licences)
 
 
-def test_the_figures_carry_the_portraits_licence_and_notice_names_both_folders() -> None:
-    """The welcome figures and the pet's sprites show the portraits' three characters: a licence file beside them,
-    shipped, gives each the portraits' credit under CC BY-NC-SA 4.0, and NOTICE names both folders."""
-    static = ROOT / "mibo" / "static"
-    rows = {}
-    for folder in ("characters", "welcome/figures"):
-        text = (static / folder / "LICENSE.md").read_text(encoding="utf-8")
-        assert "[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)" in text, folder
-        assert f'"mibo/static/{folder}/LICENSE.md"' in _pyproject(), folder
-        rows[folder] = {cells[0]: cells[1:] for cells in
-                        ([cell.strip() for cell in line.strip("|").split("|")]
-                         for line in text.splitlines() if line.startswith("| `"))}
-    assert len(rows["characters"]) == 3
-    for name, credit in rows["characters"].items():
-        key = name.strip("`").removesuffix(".webp")
-        drawn = sorted(file.name for file in (static / "welcome" / "figures").glob(f"{key}*.webp"))
-        assert drawn == [f"{key}.pet.webp", f"{key}.webp"]
-        assert rows["welcome/figures"][f"`{key}.webp`, `{key}.pet.webp`"] == credit, key
+def test_each_character_pack_carries_its_licence_and_notice_names_it() -> None:
+    """The pictures of a pack of ours are under CC BY-NC-SA 4.0: a licence file beside them, shipped, gives the credit, and
+    NOTICE names each; no picture under it is left among the page's own files."""
     notice = " ".join((ROOT / "NOTICE").read_text(encoding="utf-8").split())
-    assert "`mibo/static/characters/` and the figures and pet sprites in `mibo/static/welcome/figures/`" in notice
+    folders = [folder for folder in (ROOT / "data" / "characters").iterdir() if folder.is_dir()]
+    assert len(folders) == 3
+    for folder in folders:
+        text = (folder / "LICENSE.md").read_text(encoding="utf-8")
+        assert "[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)" in text and "After: " in text
+        assert f'"data/characters/{folder.name}/LICENSE.md"' in _pyproject()
+        assert f"`data/characters/{folder.name}/LICENSE.md`" in notice
+    assert [path.name for path in (ROOT / "mibo" / "static" / "welcome" / "figures").iterdir()] == ["mibo.svg"]
 
 
 def test_the_licence_expression_names_every_licence_in_the_wheel() -> None:
     """The wheel's License-Expression covers what it holds (core metadata: it "applies to the Distribution Archive
-    containing" it), the Public Suffix List's MPL-2.0 and the page's vendored scripts among them; the Electron shell's
-    package states Mibo's."""
+    containing" it), the Public Suffix List's MPL-2.0 and the page's vendored scripts among them."""
     expression = re.search(r'^license = "([^"]+)"', _pyproject(), re.MULTILINE).group(1).split(" AND ")
-    assert expression == ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-NC-SA-4.0", "MPL-2.0"]
+    assert expression == ["Apache-2.0", "Arphic-1999", "MIT", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-NC-SA-4.0", "ISC", "MPL-2.0"]
     # Each licence vendored for the page is named there by its SPDX id: MIT's grant, or BSD's third clause.
     for path in (ROOT / "mibo" / "static" / "welcome" / "vendor").glob("*/LICENSE"):
         text = path.read_text(encoding="utf-8")
-        spdx = ("MIT" if "Permission is hereby granted, free of charge" in text
+        spdx = ("Apache-2.0" if text.lstrip().startswith("Apache License") else "MIT" if "Permission is hereby granted, free of charge" in text
                 else "BSD-3-Clause" if "Neither the name" in text else "")
         assert spdx in expression, path
+    # A licence that lies beside data of somebody's ships as a licence file too.
+    beside = [path for path in (ROOT / "mibo" / "data").rglob("*") if path.is_file() and "public license" in path.read_text(encoding="utf-8", errors="ignore")[:200].lower()]
+    assert [path.name for path in beside] == ["ARPHICPL.TXT"] and all(f'"{path.relative_to(ROOT).as_posix()}"' in _pyproject() for path in beside)
     psl = (ROOT / "mibo" / "web" / "public_suffix_list.dat").read_text(encoding="utf-8")
     assert psl.startswith("// This Source Code Form is subject to the terms of the Mozilla Public\n// License, v. 2.0.")
-    shell = json.loads((ROOT / "mibo" / "electron" / "package.json").read_text(encoding="utf-8"))
-    assert shell["license"] == expression[0]
 
 
 def test_notice_gives_each_mit_part_its_copyright_above_the_mit_text() -> None:
@@ -189,6 +181,21 @@ def test_a_folder_is_a_home_only_with_its_own_settings(tmp_path: Path) -> None:
     (tmp_path / "persona.txt").write_text("", encoding="utf-8")
     assert home.looks_like_home(tmp_path)
     assert home.looks_like_home(ROOT)
+
+
+def test_a_home_in_the_folder_it_is_started_in_does_not_stand_in_for_the_persons_own(monkeypatch, tmp_path: Path) -> None:
+    usual, elsewhere = tmp_path / "mibo", tmp_path / "downloads" / "characters"
+    for folder in (usual, elsewhere):
+        folder.mkdir(parents=True)
+    for name in ("settings.json", "persona.txt", "rules.json"):
+        (elsewhere / name).write_text("{}", encoding="utf-8")
+    monkeypatch.delenv("AGENT_HOME")
+    monkeypatch.setattr(home, "is_checkout", lambda path=home.CHECKOUT: False)
+    monkeypatch.setattr(home, "default_home", lambda: usual)
+    monkeypatch.chdir(elsewhere)
+    assert home.find_home() == elsewhere, "with no home of their own yet, the one they stand in"
+    (usual / "settings.json").write_text("{}", encoding="utf-8")
+    assert home.find_home() == usual
 
 
 def test_seeds_prefer_the_home_then_fall_back_to_the_shipped_copy(monkeypatch, tmp_path: Path) -> None:
@@ -242,6 +249,50 @@ def test_release_notes_come_from_the_changelog_section_of_the_tag() -> None:
         notes["changelog_section"](changelog, "2.0.0")
     assert notes["project_version"](_pyproject()) == mibo.__version__
     assert notes["main"](["v0.0.0-not-this"]) == 1
+
+
+def test_the_release_page_opens_with_the_file_for_each_system() -> None:
+    head = runpy.run_path(str(ROOT / "tools" / "release_notes.py"), run_name="notes_under_test")["downloads"]("1.2.3")
+    files = re.findall(r"\[(mibo-[^]]+)\]\((\S+)\)", head)
+    # The very files the app's own update takes from the release.
+    assert files == [(name, f"https://github.com/wangkant/mibo/releases/download/v1.2.3/{name}")
+                     for name in (updates.asset("1.2.3", "installer"), updates.asset("1.2.3", "macos"))]
+    # How to open each the first time is said in the README's words.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    first = [line.strip() for line in head.splitlines() if line.startswith("  ")]
+    assert len(first) == 2 and all(line in readme for line in first)
+    # A few lines over the notes, so both stand on the first screen.
+    assert len(head.splitlines()) < 12 and "Settings › About" in head
+
+
+def test_a_release_whose_line_of_news_is_the_last_ones_is_refused() -> None:
+    notes = runpy.run_path(str(ROOT / "tools" / "release_notes.py"), run_name="notes_under_test")
+    now = notes["catalogs"]()
+    assert len(now) == 10 and notes["stale_news"](now, now) == [lang for lang in now if now[lang]["chat"]["news"]]
+    was = {"en": {"chat": {"news": "Old."}}, "zh": {"chat": {}}}
+    assert notes["stale_news"]({"en": {"chat": {"news": "New."}}, "zh": {"chat": {"news": "New."}}}, was) == []
+    assert notes["stale_news"]({"en": {"chat": {"news": "Old."}}, "zh": {"chat": {"news": ""}}}, was) == ["en"]
+
+
+def test_what_is_new_is_signed_with_the_checksums_and_read_back_by_the_copies_yet_to_update(monkeypatch, tmp_path) -> None:
+    notes = runpy.run_path(str(ROOT / "tools" / "release_notes.py"), run_name="notes_under_test")
+    news = {"en": {"chat": {"news": "New."}}, "pt-BR": {"chat": {"news": "Novo: tudo."}}, "ja": {"chat": {"news": ""}}}
+    sums = "0" * 64 + "  mibo-99.0.0-setup.exe\n" + notes["news_lines"](news)
+    assert all(line.startswith("#") for line in sums.splitlines()[1:]), "sha256sum -c passes over a comment"
+
+    async def papers(*_args):
+        return sums.encode(), True
+
+    monkeypatch.setattr(updates, "_papers", papers)
+    monkeypatch.setattr(updates, "way", lambda: "installer")
+    assert updates._news(tmp_path, updates.GITHUB, {}, "99.0.0") == {"en": "New.", "pt-BR": "Novo: tudo."}
+    # The two steps of the release that make it so: the lines are written with the notes, and stand in the file signed.
+    jobs = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = {step.get("name"): step.get("run", "") for step in jobs["github-release"]["steps"]}
+    names = list(steps)
+    assert "cat notes/news.txt; } > SHA256SUMS.txt" in steps["Write the installers' SHA-256 beside them"]
+    assert names.index("Write the installers' SHA-256 beside them") < names.index("Sign SHA256SUMS.txt")
+    assert "--news notes/news.txt" in "".join(step.get("run", "") for step in jobs["build"]["steps"])
 
 
 def test_a_release_is_made_only_from_a_tested_commit_on_main() -> None:

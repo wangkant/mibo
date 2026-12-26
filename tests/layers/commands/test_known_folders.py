@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 
-from mibo.shell import grants
+from mibo.shell import grants, tool
 
 
 def test_one_switch_puts_every_known_folder_in_a_stand_in(monkeypatch, tmp_path):
@@ -17,6 +17,15 @@ def test_one_switch_puts_every_known_folder_in_a_stand_in(monkeypatch, tmp_path)
     assert {row["key"]: row["path"] for row in grants.known_folders()} == {k: str(v) for k, v in places.items()}
     monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(str(places[key]) for key in ("desktop", "documents")))
     assert [row["key"] for row in grants.known_folders()] == ["documents", "desktop"]
+
+
+def test_a_folder_in_a_known_one_is_named_by_that_ones_name_first(monkeypatch, tmp_path):
+    """(2026-12-24: "documents/site" was refused, and the model told to ask them which folder they meant.)"""
+    (tmp_path / "Documents" / "site" / "src").mkdir(parents=True)
+    monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(str(tmp_path / key.title()) for key in ("desktop", "documents")))
+    for said in ("documents/site", "Documents/site/", "documents\\site", "文档/site"):  # copy: voice
+        assert tool._canon({"folder": said})["folder"].rstrip("\\/") == str(tmp_path / "Documents" / "site"), said
+    assert tool._canon({"folder": "documents/none"}) == {"folder": "documents/none"}
 
 
 def test_linux_reads_each_user_dir_as_xdg_user_dirs_does(monkeypatch, tmp_path):

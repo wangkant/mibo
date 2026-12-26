@@ -7,10 +7,11 @@ import asyncio
 
 import httpx
 
-from mibo.feed.sources import base, culture, weights, world
+from mibo.feed.sources import base, culture, regional, weights, world
 from mibo.feed.sources.base import Source
 from mibo.store import situation
 from mibo.web import feeds, fetch
+from mibo.web.sites import TOKEN
 
 
 def _source(key: str, region: str = "", default: str = "zh") -> Source:
@@ -58,6 +59,22 @@ def test_the_sources_client_sends_the_persons_languages_with_its_browser_user_ag
     asyncio.run(ask())
     assert seen[0]["accept-language"] == "de"
     assert seen[0]["user-agent"] == fetch.HEADERS["User-Agent"]
+
+
+def test_wikipedia_is_asked_under_the_app_s_own_name_in_the_language_of_the_source():
+    asked: list[tuple[str, str, str]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append((request.url.host, request.headers["user-agent"], request.headers["accept-language"]))
+        return httpx.Response(200, json={"mostread": {"articles": []}})
+
+    async def ask() -> None:
+        async with base.client(httpx.MockTransport(answer), headers={"Accept-Language": "en"}) as http:
+            await world._wiki_day(http, "zh")
+            await regional._wiki_mostread("ja")(http)
+
+    asyncio.run(ask())
+    assert asked == [("zh.wikipedia.org", TOKEN, "en"), ("ja.wikipedia.org", TOKEN, "ja")]
 
 
 def _wiki_client(accept: str) -> httpx.AsyncClient:

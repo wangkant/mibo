@@ -140,7 +140,7 @@ def test_an_answer_with_no_words_is_asked_again_without_tools_and_the_turn_ends_
 @pytest.fixture
 def hurried(model, monkeypatch):
     """The app with one second for a model answer and the least tool time two rounds need, where schedule_edit
-    stands in for a command that runs past the turn's whole time."""
+    stands in for a command that runs past the turn's whole time, and a search of past chats never ends either."""
     quiet_start(monkeypatch)
     monkeypatch.setattr(lookups, "WITHIN_S", 6.0)
     real = schedule_tool.use
@@ -150,19 +150,30 @@ def hurried(model, monkeypatch):
             await asyncio.Event().wait()
         return await real(agent, called, lookups)
 
+    async def search(agent, args, lookups):
+        await asyncio.Event().wait()
+
     monkeypatch.setattr(schedule_tool, "use", use)
+    monkeypatch.setattr(pastchats, "use", search)
     served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="0", LLM_TIMEOUT_S="1").open()
     yield served
     served.close()
 
 
 def test_out_of_time_with_nothing_done_the_failure_line_is_said_and_the_words_wait(hurried):
-    late = run_turn(hurried, "pause my morning task", call("schedule_edit", id="t1", action="pause"))
+    late = run_turn(hurried, "what did we say of the park", call(pastchats.NAME, query="park"))
     assert (late.status, late.reply) == (502, "")
     # The chat is free again, and the words come with the next turn.
     done = run_turn(hurried, "hello?", say("Sorry, that took too long."))
-    assert "pause my morning task\nhello?" in _context(done.asked()[0])
+    assert "what did we say of the park\nhello?" in _context(done.asked()[0])
     assert done.reply == "Sorry, that took too long."
+
+
+def test_out_of_time_in_its_first_act_the_reply_says_that_it_may_have_been_done(hurried):
+    done = run_turn(hurried, "pause my morning task", call("schedule_edit", id="t1", action="pause"),
+                    say("The pause may have been made; I can check."))
+    assert (done.status, done.reply) == (200, "The pause may have been made; I can check.")
+    assert loop.OUTCOME_UNKNOWN in json.dumps(done.asked()[-1]["messages"], ensure_ascii=False)
 
 
 def test_out_of_time_after_calls_were_made_the_reply_says_what_was_done(hurried):

@@ -13,9 +13,8 @@ from mibo import consoles
 
 ROOT = Path(consoles.__file__).parents[1]
 
-MODULES = ("mibo.engine.mcp_offer", "mibo.engine.places", "mibo.skills.tool", "mibo.web.inbox")
-ORDER = ["mibo.engine.mcp_offer.turn_lines", "mibo.engine.places.turn_lines", "mibo.skills.tool.turn_lines",
-         "mibo.web.inbox.turn_lines"]
+MODULES = ("mibo.engine.mcp_offer", "mibo.engine.places", "mibo.skills.tool")
+ORDER = ["mibo.engine.mcp_offer.turn_lines", "mibo.engine.places.turn_lines", "mibo.skills.tool.turn_lines"]
 # A fresh interpreter: `first` imported before anything else, then the engine started.
 SCRIPT = """
 import importlib, sys

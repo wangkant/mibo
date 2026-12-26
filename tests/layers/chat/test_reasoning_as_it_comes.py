@@ -78,6 +78,12 @@ def test_a_service_that_refuses_a_stream_is_asked_whole_from_then_on(turn, think
     assert (first.reply, second.reply) == ("Hello.", "Hello again.")
 
 
+def test_reasoning_a_model_does_not_open_is_not_its_reply(turn):
+    done = turn("is 391 prime", say("Wait, 17 times 23.\nSo no.\n</think>\n\nNo, it is 17 times 23."))
+    assert done.reply == "No, it is 17 times 23."
+    assert done.entries[-1]["thinking"]["text"] == "Wait, 17 times 23.\nSo no."
+
+
 def test_a_helpers_reasoning_is_not_shown_as_the_replys(turn, thinks):
     done = turn("look into it",
                 [think("A helper can look."), call("subagent", task="Find the number.", name="finder")],
@@ -99,6 +105,9 @@ def test_a_chat_that_is_not_there_has_no_stream(app):
     ({"content": "<thi"}, ("", "", False)),
     ({"content": "<think>so"}, ("so", "", False)),
     ({"content": "<think>so</think>391"}, ("so", "391", True)),
+    # The model's own template opens the block: taken for words until the tag that closes it comes.
+    ({"content": "So it is.\n</think>\n\n391"}, ("So it is.", "391", True)),
+    ({"content": "So it is.\n</think>"}, ("So it is.", "", True)),
     ({"content": [{"type": "thinking", "thinking": [{"type": "text", "text": "so"}]}]}, ("so", "", False)),
     ({"content": "391"}, ("", "391", True)),
 ])

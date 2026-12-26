@@ -17,7 +17,6 @@ from harness.app import KEY, App, quiet_start
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo.engine import loop
 from mibo.model import abilities, context, dialects, drafting, llm, modelcatalog
 from mibo.model.endpoints import chat_completions_url
 from mibo.model.llm import purpose
@@ -87,8 +86,9 @@ def _exchange(caller, convo: list, *, reply: bool = True, choice: str = "auto") 
 def test_a_call_the_app_made_before_the_model_first_answered_carries_the_placeholder(model, tmp_path):
     model.dialect = "deepseek"
     _record(tmp_path / "runtime", chat_completions_url(model.url), **THINKS)
-    convo: list = []
-    loop._app_call(convo, "front_0", "get_time", "{}", "12:00")
+    convo = [{"role": "assistant", "content": None, "tool_calls": [
+                 {"id": "front_0", "type": "function", "function": {"name": "get_time", "arguments": "{}"}}]},
+             {"role": "tool", "tool_call_id": "front_0", "content": "12:00"}]
     model.script(say("It is noon."))
     message = _exchange(_caller(model, tmp_path), [*convo, {"role": "user", "content": "What time is it?"}])
     assert message["content"] == "It is noon."

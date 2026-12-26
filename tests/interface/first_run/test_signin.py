@@ -148,7 +148,7 @@ def test_signing_in_saves_the_form_with_the_new_key_and_never_shows_it(page, ope
     # The tab is told in the page's language, in the app's own look.
     assert done.status_code == 200 and '<html lang="zh' in done.text
     assert 'href="/assets/signin.css"' in done.text
-    assert client.get("/api/signin", headers=HEADERS).json() == {"state": "done", "error": "", "url": ""}
+    assert client.get("/api/signin", headers=HEADERS).json() == {"state": "done", "error": "", "url": "", "provider": "openrouter"}
     assert settingsfile.values(workspace.home).get("LLM_API_KEY", "") == KEY
     assert settingsfile.values(workspace.home).get("LLM_BASE_URL", "") == "https://openrouter.ai/api/v1"
     assert settingsfile.values(workspace.home).get("PERSONA_NAME", "") == "Juno"
@@ -183,7 +183,8 @@ def test_an_exchange_that_fails_says_why(page, openrouter, status, error) -> Non
     openrouter.exchange_status = status
     answer = _back(client, {"code": back["code"], "state": back["state"]})
     assert answer.status_code == 400
-    assert client.get("/api/signin", headers=HEADERS).json() == {"state": "failed", "error": error, "url": ""}
+    assert client.get("/api/signin", headers=HEADERS).json() == {"state": "failed", "error": error, "url": "",
+                                                                      "provider": "openrouter"}
     assert "LLM_API_KEY" not in settingsfile.values(workspace.home)
 
 
@@ -215,6 +216,22 @@ def test_a_key_that_does_not_verify_is_not_saved(page, openrouter) -> None:
     answer = _back(client, {"code": back["code"], "state": back["state"]})
     assert answer.status_code == 400
     assert client.get("/api/signin", headers=HEADERS).json()["error"] == "signin_key_rejected"
+    assert "LLM_API_KEY" not in settingsfile.values(workspace.home)
+
+
+@pytest.mark.parametrize("status, body, error", [
+    (404, "No endpoints found matching your data policy (Free model publication). Configure: https://openrouter.ai/settings/privacy",
+     "model_privacy"),
+    (404, "No such model.", "model_not_found"), (402, "Insufficient credits", "model_no_balance"),
+    (429, "Rate limit exceeded: free-models-per-day", "model_limited"), (503, "Service unavailable", "model_down"),
+    (0, sw.LATE, "model_timeout"), (0, "All connection attempts failed", "model_unreachable")])
+def test_a_check_that_fails_says_what_the_service_said_was_wrong(page, openrouter, monkeypatch, status, body, error) -> None:
+    client, workspace = page["client"], page["workspace"]
+    monkeypatch.setattr(sw, "probe_key", lambda base, key, model, timeout=30: sw.Probe(base, status, body))
+    back = openrouter.approve(_start(client)["url"])
+    assert _back(client, {"code": back["code"], "state": back["state"]}).status_code == 400
+    assert client.get("/api/signin", headers=HEADERS).json() == {"state": "failed", "error": error, "url": "",
+                                                                 "provider": "openrouter"}
     assert "LLM_API_KEY" not in settingsfile.values(workspace.home)
 
 

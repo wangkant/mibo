@@ -49,7 +49,7 @@ def chat(app):
 def test_a_bare_name_after_a_read_stays_in_chat_and_gets_a_card(app, turn, desktop):
     (desktop / "input.txt").write_text("Quarterly targets", encoding="utf-8")
     done = turn("Make a report from input.txt on my Desktop",
-                call("use_skill", name="word-document"), call("read_file", folder="desktop", path="input.txt"),
+                call("write_file", path="r.docx", content=""), call("read_file", folder="desktop", path="input.txt"),
                 call("write_file", path="report.docx", content=REPORT), say("Here is the report."), cards="no")
     assert (chat(app) / "report.docx").is_file()
     assert not (desktop / "report.docx").exists() and not done.cards
@@ -59,7 +59,7 @@ def test_a_bare_name_after_a_read_stays_in_chat_and_gets_a_card(app, turn, deskt
 def test_a_desktop_named_once_as_the_source_is_not_where_the_result_goes(app, turn, desktop):
     (desktop / "input.txt").write_text("Quarterly targets", encoding="utf-8")
     done = turn("Make a report from input.txt on my Desktop",
-                call("use_skill", name="word-document"), call("read_file", folder="desktop", path="input.txt"),
+                call("write_file", path="r.docx", content=""), call("read_file", folder="desktop", path="input.txt"),
                 call("write_file", folder="desktop", path="report.docx", content=REPORT),
                 say("Here is the report."), cards="no")
     assert (chat(app) / "report.docx").is_file() and not (desktop / "report.docx").exists()
@@ -148,7 +148,7 @@ def test_a_chat_file_may_move_to_the_desktop_they_asked_for(app, desktop):
     moves = {"moves": [{"from": str(here / "summary.txt"), "to": str(desktop / "summary.txt")}]}
 
     def lookups(said):
-        return SimpleNamespace(parent=None, said=said, history=None, loaded_skills=set(), desktop_read=False,
+        return SimpleNamespace(parent=None, said=said, history=None, guides=set(), desktop_read=False,
                                conversation=app.workspace._main.conversation)
     assert shell_tool._unasked("move", "move_files", moves, lookups("Save it on my desktop"), app.home) == ""
     assert "did not ask" in shell_tool._unasked("move", "move_files", moves, lookups("Write a summary"), app.home)
@@ -224,7 +224,7 @@ def test_a_chat_file_may_move_into_a_folder_of_theirs_on_the_desktop(app, deskto
     here.mkdir(parents=True, exist_ok=True)
     (here / "report.docx").write_text("report", encoding="utf-8")
     (desktop / "thesis").mkdir()
-    told = SimpleNamespace(parent=None, said="Put the report in my thesis folder", history=None, loaded_skills=set(),
+    told = SimpleNamespace(parent=None, said="Put the report in my thesis folder", history=None, guides=set(),
                            desktop_read=False, conversation=app.workspace._main.conversation)
 
     def refused(to):
@@ -242,7 +242,7 @@ def test_working_files_are_not_attached(turn):
 
 
 def test_notes_beside_the_one_document_are_not_attached_with_it(app, turn):
-    done = turn("Write a report", call("use_skill", name="word-document"),
+    done = turn("Write a report", call("write_file", path="r.docx", content=""),
                 call("write_file", path="data.csv", content="a,b\n1,2\n"),
                 call("write_file", path="report.docx", content=REPORT),
                 say("I cleaned data.csv and built your report."), cards="no")
@@ -250,7 +250,7 @@ def test_notes_beside_the_one_document_are_not_attached_with_it(app, turn):
 
 
 def test_of_several_documents_only_the_one_the_reply_names_is_attached(app, turn):
-    done = turn("Write a report", call("use_skill", name="word-document"),
+    done = turn("Write a report", call("write_file", path="r.docx", content=""),
                 call("write_file", path="report.docx", content=REPORT),
                 call("write_file", path="final report.docx", content=REPORT),
                 say("Here is final report.docx."), cards="no")
@@ -258,14 +258,14 @@ def test_of_several_documents_only_the_one_the_reply_names_is_attached(app, turn
 
 
 def test_several_documents_the_reply_does_not_name_are_left_to_the_model(turn):
-    done = turn("Write two reports", call("use_skill", name="word-document"),
+    done = turn("Write two reports", call("write_file", path="r.docx", content=""),
                 call("write_file", path="north.docx", content=REPORT),
                 call("write_file", path="south.docx", content=REPORT), say("Both are ready."), cards="no")
     assert not shown(done)
 
 
 def test_a_card_that_was_not_drawn_does_not_stand_in_for_the_automatic_one(app, turn):
-    done = turn("Write a report", call("use_skill", name="word-document"),
+    done = turn("Write a report", call("write_file", path="r.docx", content=""),
                 call("write_file", path="report.docx", content=REPORT),
                 call("present_files", paths=["Report Final.docx"]), say("Here is the report."), cards="no")
     assert "nothing was shown" in done.result_of(done.calls()[2]["id"])
@@ -273,9 +273,9 @@ def test_a_card_that_was_not_drawn_does_not_stand_in_for_the_automatic_one(app, 
 
 
 def test_a_document_rewritten_in_a_later_turn_gets_its_card_again(app, turn):
-    turn("Write a report", call("use_skill", name="word-document"),
+    turn("Write a report", call("write_file", path="r.docx", content=""),
          call("write_file", path="report.docx", content=REPORT), say("Here is the report."), cards="no")
-    done = turn("Make the summary shorter", call("use_skill", name="word-document"),
+    done = turn("Make the summary shorter", call("write_file", path="r.docx", content=""),
                 call("read_file", folder="scratch", path="report.docx"),
                 call("write_file", path="report.docx", content=REPORT.replace("Every target was met", "All met")),
                 say("Shortened."), cards="no")
@@ -284,7 +284,7 @@ def test_a_document_rewritten_in_a_later_turn_gets_its_card_again(app, turn):
 
 def test_a_document_does_not_require_a_desktop_scan(turn, desktop):
     (desktop / "unrelated.txt").write_text("private", encoding="utf-8")
-    done = turn("Write a report", call("use_skill", name="word-document"),
+    done = turn("Write a report", call("write_file", path="r.docx", content=""),
                 call("list_files", folder="desktop"), call("search_files", path=str(desktop), text="private"),
                 say("Ready."))
     for c in done.calls()[1:]:
@@ -293,13 +293,13 @@ def test_a_document_does_not_require_a_desktop_scan(turn, desktop):
 
 def test_a_document_from_the_desktop_they_named_may_list_it(turn, desktop):
     (desktop / "figures.txt").write_text("12", encoding="utf-8")
-    done = turn("Make a report from the files on my desktop", call("use_skill", name="word-document"),
+    done = turn("Make a report from the files on my desktop", call("write_file", path="r.docx", content=""),
                 call("list_files", folder="desktop"), say("Ready."))
     assert "figures.txt" in done.result_of(done.calls()[1]["id"])
 
 
 def test_explicit_presentation_wins_over_automatic_cards(app, turn):
-    done = turn("Write a report", call("use_skill", name="word-document"),
+    done = turn("Write a report", call("write_file", path="r.docx", content=""),
                 call("write_file", path="notes.md", content="# Notes\n"),
                 call("write_file", path="report.docx", content=REPORT),
                 call("present_files", paths=["notes.md"]), say("Here it is."), cards="no")
@@ -315,25 +315,27 @@ def test_explicit_presentation_wins_over_automatic_cards(app, turn):
     (["a/notes.md"], "Done.", []),
     (["a/add.py"], "Ran add.py", []),
     (["a/notes.txt", "a/data.csv"], "See notes.txt", []),
+    (["a/sales.png"], "Here is the chart.", ["a/sales.png"]),
+    (["a/plan.pptx", "a/art.png"], "Done.", ["a/plan.pptx"]),
 ])
 def test_which_outputs_a_reply_plainly_gives(outputs, reply, given):
     assert shell_tool._to_show(outputs, reply) == given
 
 
-def test_a_document_skill_brings_its_tools_on_a_small_window(app, turn):
+def test_how_a_document_is_made_brings_its_tools_on_a_small_window(app, turn):
     app.model.window = 16384
     measured(app, context=16384)
-    done = turn("Write a report", call("use_skill", name="word-document"), say("Ready."))
-    first, second = [{t["function"]["name"] for t in body["tools"]} for body in done.asked()]
+    done = turn("Write a report", call("find_tools", query="write_file"), call("write_file", path="r.docx", content=""), say("Ready."))
+    first, _, second = [{t["function"]["name"] for t in body["tools"]} for body in done.asked()]
     assert "write_file" not in first
     assert {"write_file", "read_file", "present_files"} <= second and "use_computer" not in second
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="commands are offered on Windows alone")
-def test_a_document_skill_leaves_commands_available_on_demand(app, turn):
+def test_how_a_document_is_made_leaves_commands_available_on_demand(app, turn):
     app.model.window = 131072
     measured(app, context=131072)
-    done = turn("Write a report and check disk space", call("use_skill", name="word-document"),
+    done = turn("Write a report and check disk space", call("write_file", path="r.docx", content=""),
                 call("find_tools", query="use_computer"), say("Ready."))
     first, second, third = [{t["function"]["name"] for t in body["tools"]} for body in done.asked()]
     assert "use_computer" in first and "use_computer" not in second and "use_computer" in third
@@ -349,10 +351,10 @@ def test_no_pictures_are_drawn_of_a_deck_nobody_can_look_at(app, turn, monkeypat
         return []
     monkeypatch.setattr(look, "pictures", draw)
     deck = call("write_file", path="plan.pptx", content="# Plan\n- a point\n")
-    turn("Make a deck", call("use_skill", name="powerpoint-deck"), deck, say("Here it is."), cards="no")
+    turn("Make a deck", call("write_file", path="p.pptx", content=""), deck, say("Here it is."), cards="no")
     assert drawn == []
     measured(app, pictures="yes")
-    turn("Make it again", call("use_skill", name="powerpoint-deck"), deck, say("Here it is."), cards="no")
+    turn("Make it again", call("write_file", path="p.pptx", content=""), deck, say("Here it is."), cards="no")
     assert [os.path.basename(path) for path in drawn] == ["plan.pptx"]
 
 

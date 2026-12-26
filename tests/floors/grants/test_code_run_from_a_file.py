@@ -159,7 +159,7 @@ def test_a_script_is_read_in_the_encoding_its_powershell_runs_it_in(project, mon
             assert not any(a.kind == "delete" for a in read_.acts), command
     script.write_bytes(DASHED.encode("utf-8"))
     read_, _ = judged(WINDOWS_POWERSHELL[0], folder, grants)
-    assert "done â€“; Remove-Item" in _script(read_, str(folder))
+    assert "done â€“; Remove-Item" in _script(read_, str(folder), 6000)
     # With a byte order mark, every PowerShell reads it as UTF-8.
     script.write_bytes(codecs.BOM_UTF8 + QUOTED.encode("utf-8"))
     for command in WINDOWS_POWERSHELL + PWSH:

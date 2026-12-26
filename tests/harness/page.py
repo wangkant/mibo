@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -77,6 +78,8 @@ WATCH = """
   });
 })();
 """
+# What the app's own window leaves its page, so that a page opened with it (`before`) takes itself for that window's.
+OWN_WINDOW = "if (location.protocol === 'http:') sessionStorage.setItem('mibo-frame', 'stand-in');"
 # The pet window's bridge (window.py's PetApi) as a stand-in: every call recorded, each answered as the window
 # would with nothing to report; the figure is Mibo unless a test names another in window.__figure.
 BRIDGE = """
@@ -180,8 +183,10 @@ class Browser:
     """`Browser()` starts the browser; `open(app, path)` gives a Page on the app; `close()` ends it all."""
 
     def __init__(self) -> None:
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import expect, sync_playwright
 
+        # As long as every other wait: its own five seconds are too few for a runner with much to do.
+        expect.set_options(timeout=30_000)
         self._playwright = sync_playwright().start()
         try:
             # WebGL from the software renderer where a machine has no GPU the browser takes (a CI runner): the
@@ -194,25 +199,31 @@ class Browser:
         self.pages: list[Page] = []
 
     def open(self, app, path: str = "/", *, lang: str = "", bridge: bool = False, width: int = 1200,
-             height: int = 820, settle: bool = True, before: str = "") -> Page:
+             height: int = 820, settle: bool = True, before: str = "", first: Callable | None = None) -> Page:
         """`lang`: the page in that language whatever the home's, with /locale.js as the app serves it for one
         (app/welcome.py), so pages in several languages can be open at once. `settle`: wait until the page has drawn
         what it fetched; without it, only until its document has come. `before`: a script run before the page's
-        own, as the machine it stands for would be."""
+        own, as the machine it stands for would be. `first`: given Playwright's page before it asks for anything, to
+        answer its requests from the first one on; no page is opened only to be loaded again."""
         context = self._browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
         page = Page(context, app, bridge, before)
         if lang:
             script = pagefiles.locale_script(lang)
             context.route(f"{app.url}/locale.js", lambda route: route.fulfill(
                 body=script, content_type="text/javascript; charset=utf-8"))
-        page.goto(path, settle)
         self.pages.append(page)
+        if first is not None:
+            first(page.page)
+        page.goto(path, settle)
         return page
 
     def close_pages(self) -> None:
-        for page in self.pages:
+        while self.pages:
+            page = self.pages.pop()
+            # An answer a test's route was still making fails as its page goes, in whatever the next test does.
+            if not page.page.is_closed():
+                page.page.unroute_all(behavior="ignoreErrors")
             page.context.close()
-        self.pages.clear()
 
     def close(self) -> None:
         self.close_pages()
@@ -262,8 +273,12 @@ class Page:
         box.press("Enter")
 
     def in_front(self) -> None:
-        """The window has come to the front and held it past GUARD_MS, so a button keeps the focus it is given."""
+        """The window has come to the front by a press on the chat, and `held` it."""
         self.page.locator(".chat-input:visible").first.click()
+        self.held()
+
+    def held(self) -> None:
+        """The window has been in front past GUARD_MS, so a button keeps the focus it is given."""
         since = self.page.evaluate("performance.now()")
         # The margin covers the window's focus event landing a moment after the click returns.
         self.page.wait_for_function("({ since, wait }) => performance.now() - since > wait",

@@ -1,10 +1,11 @@
 """What is deleted on macOS and Linux goes to the Trash and undo brings it back (shell/trash.py). The freedesktop.org
-rules are plain file work, read here on every system in a home of the test's own; macOS's own call is stood in for,
-and made for real on macOS alone."""
+rules are plain file work, read here on every system in a home of the test's own; the calls of macOS and Windows are made
+for real on each alone, and macOS's is stood in for elsewhere."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -270,7 +271,7 @@ def spoken(monkeypatch):
 
 @pytest.mark.parametrize(("system", "names"), [
     ("win32", {"en": "Recycle Bin", "zh": "回收站"}), ("darwin", {"en": "Trash", "zh": "废纸篓", "ja": "ゴミ箱"}),
-    ("linux", {"en": "Trash", "zh": "回收站", "es": "Papelera"})])
+    ("darwin", {"pt-BR": "Lixo"}), ("linux", {"en": "Trash", "zh": "回收站", "es": "Papelera", "pt-BR": "Lixeira"})])
 def test_the_interface_calls_it_what_the_system_does(spoken, system, names):
     spoken(system)
     for lang, name in names.items():
@@ -280,6 +281,14 @@ def test_the_interface_calls_it_what_the_system_does(spoken, system, names):
         for lang in i18n.CODES:
             windows = i18n.read_catalog(lang)["steps"]["bin"]
             assert windows["win32"] == windows[system]
+
+
+def test_the_macs_trash_takes_its_own_article_in_portuguese(spoken):
+    """Windows' Lixeira is feminine, the Mac's Lixo masculine."""
+    spoken("darwin")
+    words = json.dumps(i18n.read_catalog("pt-BR"), ensure_ascii=False)
+    assert i18n.t("activity.changeOp.deleted", "pt-BR") == "Movido para o Lixo"
+    assert re.findall(r"\b(?:a|A|à|da|na|para a) Lixo\b|\w*ixeira", words) == []
 
 
 def test_the_page_gets_the_same_words(spoken, client):
@@ -304,6 +313,30 @@ def test_macos_moves_a_file_and_a_folder_to_its_trash_and_undo_moves_them_back(t
     assert all(".Trash" in place.parts for place in places)
     assert kept.undo() == {"done": 2, "left": []}
     assert (work / "a b.txt").read_text(encoding="utf-8") == "keep me\n" and (work / "old" / "in.txt").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Recycle Bin is Windows'")
+@pytest.mark.parametrize("listed", ["now", "by 0.5.0, which did not say where in the bin"])
+def test_windows_bin_gives_back_what_was_deleted_and_not_what_was_made_there_since(tmp_path, work, listed):
+    place, points = work / "a b.txt", checkpoint.Checkpoints(tmp_path / "home")
+    try:
+        kept = points.turn("t1")
+        kept.before([])
+        assert files.recycle([str(place)])
+        kept.after(recycled=[str(place)])
+        kept.before([str(place)])
+        place.write_text("made since\n", encoding="utf-8")
+        kept.after()
+        assert kept.state["items"][0]["place"]
+        if listed != "now":
+            del kept.state["items"][0]["place"]
+            kept.save()
+        assert points.turn("t1").undo() == {"done": 2, "left": []}
+        assert place.read_text(encoding="utf-8") == "keep me\n"
+    finally:
+        for info, _ in checkpoint._bin_entries(str(place)):
+            info.with_name("$R" + info.name[2:]).unlink()
+            info.unlink()
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux's own file system")

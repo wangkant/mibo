@@ -127,10 +127,14 @@ def test_backup_model_key_is_kept_with_its_address_and_never_returned(client, co
     assert configured.probes[-1] == ("https://api.deepseek.com", "sk-main-key-0123456789", "deepseek-other")
 
 
-@pytest.mark.parametrize("status, code", [(401, "tuning_fallback_rejected"), (429, "tuning_fallback_limited"),
-                                          (500, "tuning_fallback_unreachable")])
-def test_a_backup_model_that_does_not_answer_is_not_saved(client, configured, monkeypatch, status, code):
-    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("u", status, "echo " + SECRET))
+@pytest.mark.parametrize("status, said, code", [
+    (401, "", "tuning_fallback_rejected"), (429, "", "tuning_fallback_limited"), (404, "", "tuning_fallback_unreachable"),
+    (405, "", "tuning_fallback_unreachable"), (500, "", "model_down"),
+    # What is not the key's, the ID's or the address's is told as the setup form tells it.
+    (403, "unsupported_country_region_territory", "model_region"), (403, "your account balance is insufficient", "model_no_balance"),
+    (404, "ModelNotOpen", "model_inactive")])
+def test_a_backup_model_that_does_not_answer_is_not_saved(client, configured, monkeypatch, status, said, code):
+    monkeypatch.setattr(sw, "probe_key", lambda *a, **kw: sw.Probe("u", status, f"{said} echo {SECRET}"))
     response = post(client, {"values": {"LLM_FALLBACK_MODEL": "cheap"}})
     assert response.json()["error"] == code and SECRET not in response.text
     assert configured.config().get("LLM_FALLBACK_MODEL", "") == ""

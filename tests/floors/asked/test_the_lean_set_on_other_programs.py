@@ -29,7 +29,7 @@ def node(role: str, name: str, patterns: tuple, secret: bool = False) -> uia.Nod
 
 class Window:
     """A stand-in for desk/view.View on one window (7): a button and a one-line field, and what was done."""
-    hwnd, seen, serial, menus, unnamed, words = 7, (), 1, {}, [], {}
+    hwnd, seen, serial, menus, unnamed, words, placed = 7, (), 1, {}, [], {}, {}
 
     def __init__(self, button: str):
         self.nodes = {1: node("button", button, ("invoke",)), 2: node("textbox", "Nachricht", ("value",))}

@@ -18,13 +18,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mibo import db, dm, mcp_hub, mcp_tools, rules, runtimes, schedule, spill, standing, updates, welcome
-from mibo.host import launch
+from mibo.app import pastbrowser
 from mibo.panels import desk
 from mibo.shell import grants as shell_grants
 from mibo.shell import guards, netguard
 from mibo.shell.checkpoint import Checkpoints
 from mibo.storage import atomic_write_text
-from mibo.web import gate, signin
+from mibo.web import gate
 
 TOKEN = "test-local-capability"
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
@@ -139,17 +139,16 @@ def _a_home(path: Path) -> Path:
 
 
 def _on_this_computer(home: Path) -> list[Path]:
-    """Each yes given on this computer that skips a question later, the browsers' profiles and what is about the
+    """Each yes given on this computer that skips a question later, the profile of the browser that is gone and what is about the
     computer itself, where its owner keeps it."""
     desktop = mcp_tools.desktop_dir(home)
-    shell = launch.places(home)
-    # The pane's own folder (window._make_pane) and its WebView2 profile in it (webview2.make_view).
-    pane = desktop / "browser"
+    # What the browser of versions before 0.6.0 kept, until the person deletes it (app/pastbrowser.py).
+    pane = desktop / pastbrowser.FOLDER
     # desk.json is mibo.desk.grants.DESK_FILE, named here: that module loads Windows' own libraries as it is imported.
     return [desktop / rules.FILE, desktop / mcp_tools.GRANTS_FILE, desktop / gate.ALLOW_FILE,
-            desktop / shell_grants.SETTINGS_FILE, desktop / "desk.json", desktop / standing.FILE, desktop / signin.FILE,
+            desktop / shell_grants.SETTINGS_FILE, desktop / "desk.json", desktop / standing.FILE, desktop / pastbrowser.SITES,
             home.joinpath(*guards.RECORD), desktop / netguard.RECORD, pane / "webview" / "Default" / "Cookies",
-            pane / "kept.json", shell["data"] / "Cookies", shell["held"] / "report.pdf",
+            pane / "kept.json",
             Checkpoints(home).root / "turn" / "turn.json", updates._state_file(home),
             runtimes.folder(home, "node") / "node.exe", spill.folder(home) / "result.txt",
             desktop / dm.CHAT_DOING_FILE]

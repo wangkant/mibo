@@ -56,7 +56,7 @@ def test_settings_table_lists_a_limit_with_its_decision(tmp_path, monkeypatch, k
     Profile(tmp_path / "profile", monkeypatch)
     workspace = welcome.Workspace(tmp_path / "app")
     app = welcome.create_app(workspace.home, TOKEN, workspace=workspace)
-    app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own", pane=None)
+    app.state.window = SimpleNamespace(frame_key="own", is_own_page=lambda key: key == "own")
     try:
         standing.add(workspace, "以后发帖之前一定先问我", "c1", restricts=True)  # copy: voice
         answer = TestClient(app, base_url="http://127.0.0.1").get(

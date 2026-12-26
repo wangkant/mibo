@@ -200,13 +200,13 @@ def test_steps_not_run_for_an_unreachable_reviewer_do_not_end_the_turns_acting(m
 
     from mibo.engine import loop
     from mibo.shell import tool
-    from mibo.web import browsed
+    from mibo.web import apppage
 
     def page(home, method, path, timeout, json=None):
         if path.endswith("/read"):
             return {"en": {"ing": "listing", "ed": "listed"}, "zh": {"ing": "列出", "ed": "列出"}}  # copy: voice
         return {"status": "review_down"}
-    monkeypatch.setattr(browsed, "_ask", page)
+    monkeypatch.setattr(apppage, "_ask", page)
     lookups = loop.ChatLookups(None, "c")
     said = [asyncio.run(tool.use(SimpleNamespace(), {"command": f"Get-ChildItem folder{i}"}, lookups)) for i in range(3)]
     assert not lookups.refused() and not getattr(lookups, "shell_held", "")

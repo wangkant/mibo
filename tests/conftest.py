@@ -6,17 +6,24 @@ import asyncio
 import functools
 import inspect
 import ipaddress
+import itertools
 import json
 import os
 import socket
+import socketserver
+import sys
 import webbrowser
 from asyncio import proactor_events
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from harness import drawn, split
+from uvicorn import server as uvicorn_server
 
 from mibo import guards as _guards
+from mibo.feed import reactions as _reactions
+from mibo.model import abilities as _abilities
 from mibo.model import modelcatalog as _modelcatalog
 from mibo.model import transport as _transport
 from mibo.model.answer import exact_object
@@ -40,19 +47,51 @@ pytest_plugins = ("harness.moved", "harness.fixtures")
 # This system's name, read before any test stands in another.
 SYSTEM = os.name
 LOOPBACK_NAMES = {"localhost"}
+# The files of the part of the suite this run is (--part), or None for all.
+PART = pytest.StashKey[set | None]()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--part", default="1/1", metavar="N/M",
+                     help="only the test files of part N of M (harness/split.py), for M machines side by side")
+    parser.addoption("--model-route", choices=("own", "plan"), default="own", help="how the scripted model is reached")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    number, _, count = config.getoption("--part").partition("/")
+    config.stash[PART] = None if count == "1" else split.parts(int(count))[int(number) - 1]
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    part = config.stash[PART]
+    return True if part is not None and collection_path.match("test_*.py") and collection_path not in part else None
 
 
 class NetworkBlocked(RuntimeError):
     """A test reached for an address past this computer."""
 
 
+@pytest.fixture(scope="session")
+def _rooms(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """A new folder for each that asks, numbered here: tmp_path_factory.mktemp reads through every folder made before to
+    find its number, and on Windows that took longer than many of the tests."""
+    base = tmp_path_factory.mktemp("rooms")
+
+    def rooms() -> Iterator[Path]:
+        for number in itertools.count():
+            room = base / str(number)
+            room.mkdir()
+            yield room
+    return rooms()
+
+
 @pytest.fixture(autouse=True)
-def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
+def _one_home_at_a_time(_rooms: Iterator[Path]):
     """Each test gets a home of its own in the temporary folder: AGENT_HOME, paths.ROOT and the
     runtime folder point there, so nothing reaches the checkout's runtime/. A page a test starts takes
     its home's settings into the environment (engine/character.py); environment and roots are put back."""
     environment, from_file, root = dict(os.environ), set(_settingsfile.FROM_SETTINGS), _paths.ROOT
-    own = tmp_path_factory.mktemp("home")
+    own = next(_rooms)
     os.environ["AGENT_HOME"] = str(own)
     os.environ.pop("AGENT_RUNTIME_DIR", None)
     _paths.use_home(own)
@@ -62,10 +101,14 @@ def _one_home_at_a_time(tmp_path_factory: pytest.TempPathFactory):
         _db.close(Path(opened).parent)
     # And a page a test started is let go with it. What it left with the process would keep it for the rest of the
     # run, its connections and their threads too: what hears of the window in front, and the model clients kept for
-    # its event loop (they hold the loop they are kept under).
+    # its event loop (they hold the loop they are kept under). And a find's card would lend its chip to the next test's
+    # find of the same address.
     _quiet._listeners.clear()
     _quiet._front_listeners.clear()
     _transport._clients.clear()
+    _abilities.windows.clear()
+    _abilities._silent.clear()
+    _reactions.on_card.clear()
     for key in set(os.environ) - set(environment):
         del os.environ[key]
     os.environ.update(environment)
@@ -88,6 +131,14 @@ def _small_model_catalogue(monkeypatch):
 def _the_catalogs_own_words(monkeypatch):
     """A page a test starts names the Recycle Bin as this system does (i18n.speak_here), in that test alone."""
     monkeypatch.setattr(_i18n, "_system", "win32")
+
+
+@pytest.fixture(autouse=True)
+def _only_what_the_page_was_drawn_with(monkeypatch):
+    """Nothing is asked of the person or kept in a chat that the page was never drawn with (harness/drawn.py)."""
+    new = drawn.watched(monkeypatch)
+    yield
+    assert new == [], "\n".join(new)
 
 
 # The floors that run under both guardrail sets (guards.py): their folders, and the manifest's lists of those floors.
@@ -116,8 +167,20 @@ def _sets_of(node: str) -> tuple[str, ...]:
     return _guards.SETS
 
 
+# What calls tools, reads a stream or stops one runs by the ChatGPT plan as well (harness/plan.py).
+BY_PLAN = frozenset(f"tests/{name}.py" for name in (
+    "interface/page_chat/test_failed_model_calls", "interface/page_chat/test_page_chat",
+    "layers/chat/test_a_first_run_they_watch", "layers/chat/test_a_reply_is_heard_as_it_is_written", "layers/chat/test_checks",
+    "layers/chat/test_live_step_kept", "layers/mcp/test_mcp_server_calls",
+    "layers/tool/test_calls_checked", "layers/tool/test_calls_with_no_answer", "layers/tool/test_forgiving_calls",
+    "layers/tool/test_found_tools", "layers/tool/test_read_pictures",
+    "layers/memory/test_memory_updated"))
+
+
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
-    """A floor runs under each guardrail set it holds in (`guard_set`)."""
+    """A floor runs under each guardrail set it holds in (`guard_set`), a file of BY_PLAN by both routes to a model."""
+    if metafunc.definition.nodeid.split("::")[0] in BY_PLAN and "model_route" in metafunc.fixturenames:
+        metafunc.parametrize("model_route", ("own", "plan"), indirect=True)
     sets = _sets_of(metafunc.definition.nodeid.split("[")[0])
     if sets != (_guards.FULL,):
         metafunc.parametrize("guard_set", sets, indirect=True)
@@ -132,7 +195,17 @@ def guard_set(request, monkeypatch) -> str:
     if which == _guards.LEAN:
         monkeypatch.setattr(_guards, "now", lambda workspace=None: _guards.LEAN)
         monkeypatch.setattr(_review, "review", _in_the_lean_shape(_review.review))
+        monkeypatch.setattr(_review, "second", _agrees)
     return which
+
+
+async def _agrees(*_args) -> bool:
+    """The floors' stand-in reviewers answer the first reading alone: the second look (review.second) agrees with its go,
+    but in the floors about it, which put the real one back."""
+    return True
+
+
+_agrees.real = _review.second
 
 
 def _in_the_lean_shape(review):
@@ -151,6 +224,7 @@ def _in_the_lean_shape(review):
     async def reviewed(request, action, *, ask, **more):
         async def answered(system, messages):
             return lean(await ask(system, messages))
+        answered.room = getattr(ask, "room", _review.ROOM_LEAST)
         return await review(request, action, ask=answered, **more)
     return reviewed
 
@@ -158,8 +232,12 @@ def _in_the_lean_shape(review):
 @pytest.fixture(autouse=True)
 def _questions_asked_stay_in_their_test(monkeypatch) -> None:
     """What a turn asked is kept by (chat, turn token) until its record takes it (cardwait.exchange): a test run
-    under both guardrail sets reuses its tokens, so each run starts with none."""
+    under both guardrail sets reuses its tokens, so each run starts with none. Nor do the reviewer's passes and refusals of
+    a day add up over a whole run of tests, which would reach its cap (review.Tally)."""
     monkeypatch.setattr(_cardwait, "_TOLD", {})
+    for name, none in vars(_review.Tally()).items():
+        if name != "lock":
+            monkeypatch.setattr(_review.TALLY, name, none)
 
 
 def _is_ip(host: str) -> bool:
@@ -246,6 +324,16 @@ def _no_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_browser_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test opens a window of this person's browser, which open does for a page on Windows (system/browser.py): one that
+    gets that far fails."""
+    if sys.platform == "win32":
+        def refuse(command) -> None:
+            raise AssertionError(f"a test started {command[0]}")
+        monkeypatch.setattr("mibo.system.browser._start", refuse)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_guards(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test places an entry on a real folder or key of this computer (shell/guards.py): only the test's own home is
     guarded; the guards' tests lay out stand-ins of their own."""
@@ -253,12 +341,12 @@ def _no_real_guards(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _own_folders_of_the_test(tmp_path_factory, monkeypatch: pytest.MonkeyPatch) -> None:
+def _own_folders_of_the_test(_rooms: Iterator[Path], monkeypatch: pytest.MonkeyPatch) -> None:
     """The person's own folders (shell/grants.KNOWN) are empty ones of the test's, never this computer's, as
     tools/scratchhome.py stands them in: Windows resolves a known folder once a process, from USERPROFILE as it is
     then, so a test that had moved USERPROFILE left its own Documents to every later test of its worker. A test lays
     out a profile of its own with harness/folders.py."""
-    root = tmp_path_factory.mktemp("own")
+    root = next(_rooms)
     for name in _shell_grants.DIRS:
         (root / name).mkdir()
     monkeypatch.setenv(_shell_grants.DIRS_ENV, os.pathsep.join(str(root / name) for name in _shell_grants.DIRS))
@@ -270,13 +358,15 @@ def _nothing_opened_on_the_desk(monkeypatch: pytest.MonkeyPatch) -> None:
     there. On Windows a test stands in for os.startfile itself."""
     monkeypatch.setattr(webbrowser, "open", lambda *args, **named: False)
     monkeypatch.setattr(_shown, "_run", lambda *command: False)
+    # What opens a file differs from one computer to the next.
+    monkeypatch.setattr(_shown, "program_for", lambda path: "")
 
 
 @pytest.fixture(autouse=True)
 def _no_pictures_of_documents(monkeypatch: pytest.MonkeyPatch) -> None:
     """No test starts the installed browser to draw a deck or a document it made (shell/office/look.py); the browser
     tests of those pictures put the drawing back."""
-    async def none(home, path) -> list:
+    async def none(home, path, only=None) -> list:
         return []
     monkeypatch.setattr(_look, "pictures", none)
 
@@ -287,6 +377,28 @@ def _scratch_in_the_runs_folder(tmp_path_factory):
     not in this computer's."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(_scratch, "BASE", tmp_path_factory.mktemp("scratch"))
+        yield
+
+
+class _SoonerAsyncio:
+    """asyncio as uvicorn's server uses it, each of its waits a tenth as long."""
+
+    def __getattr__(self, name: str):
+        return getattr(asyncio, name)
+
+    @staticmethod
+    async def sleep(seconds: float) -> None:
+        await asyncio.sleep(seconds / 10)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _servers_without_waits() -> Iterator[None]:
+    """The page's server looks for its end every tenth of a second and gives its connections another tenth, which over the
+    suite's two thousand apps is minutes. The stand-in services send what they write at once: Linux holds a small write
+    back 40 ms until the one before it is received."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(uvicorn_server, "asyncio", _SoonerAsyncio())
+        patch.setattr(socketserver.StreamRequestHandler, "disable_nagle_algorithm", True)
         yield
 
 

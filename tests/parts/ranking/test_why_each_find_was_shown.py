@@ -118,7 +118,7 @@ def test_a_reason_kept_with_a_showing_is_said_whatever_has_changed_since(tmp_pat
     assert told({**took, "on": "subj:food"}) == "You opened \u201cHarbour notes\u201d, also on " + subjects.name("food", "en")
     assert told({**took, "on": "subj:a-subject-since-removed"}).endswith("also on a-subject-since-removed")
     # A topic of their own that they have taken off since: by the word the showing kept.
-    assert told({"k": "topic", "name": "tide tables"}) == "On tide tables, a topic you picked; from harbour.example"
+    assert told({"k": "topic", "name": "tide tables"}) == "You picked tide tables; from harbour.example"
     # The chip of a card whose ranking named a like they have taken back since.
     chip = why.of({**shaped, "reason_term": "like:lamps"}, item)["why"]
     assert chip["text"] and "{" not in chip["text"]

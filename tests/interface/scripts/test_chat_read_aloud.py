@@ -69,10 +69,10 @@ def test_a_step_under_way_is_told_once_in_words_and_its_clock_never(chat, app, m
     was = clock.inner_text()
     p.wait_for_function("(was) => document.querySelector('.line.typing .act-live-time')?.textContent !== was", arg=was)
     p.wait_for_function("() => window.heard.some(([, words]) => words === 'Converting the videos')")
-    told = p.evaluate("() => window.heard")
-    # Their own message as the log has it, that it is typing, and the step: no clock, no printed line, nothing twice.
-    assert [words for _, words in told if "Convert the videos" not in words] == [
-        p.evaluate("() => paI18n.t('chat.typing', { name: document.querySelector('.ai-name').textContent })"), "Converting the videos"]
+    told = [words for _, words in p.evaluate("() => window.heard")]
+    typing = p.evaluate("() => paI18n.t('chat.typing', { name: document.querySelector('.ai-name').textContent })")
+    # After the day and their own message, that it is typing, and the step: no clock, no printed line, nothing twice.
+    assert told[told.index(typing):] == [typing, "Converting the videos"]
     p.locator(".chat-send.stopping").click()
     p.locator(".chat-send:not(.stopping)").wait_for()
     assert p.locator(".chat > [role=status]").text_content() == ""
@@ -82,11 +82,8 @@ def test_a_history_is_not_read_out_as_it_is_drawn_and_what_comes_after_is(app, m
     app.post("/api/look/toured")
     measured(app)
     app.workspace.main_chat.append([{"role": role, "text": f"Line {n}"} for n in range(6) for role in ("user", "assistant")])
-    # Settled first: a reload sent as the first page commits can find no active page in Chromium.
-    page = browser.open(app)
+    page = browser.open(app, before=f"""addEventListener("DOMContentLoaded", () => {{ ({HEAR})(); }});""")
     p = page.page
-    p.add_init_script(f"""addEventListener("DOMContentLoaded", () => {{ ({HEAR})(); }});""")
-    page.reload()
     p.get_by_text("Line 5").last.wait_for()
     log = p.locator(".chat-messages")
     p.wait_for_function("() => !document.querySelector('.chat-messages').hasAttribute('aria-live')")
@@ -141,9 +138,12 @@ def test_the_end_of_a_reply_leaves_the_keys_in_a_menu_or_on_a_row_of_the_chat(ch
         assert p.evaluate(HELD) == was != "chat-input"
         p.keyboard.press("Escape")
     # With nothing else in use the box has them for the next message.
-    model.script(say("Reply 2."))
+    gate = threading.Event()
+    model.script(held(gate, say("Reply 2.")))
     chat.type("And high tide?")
+    p.locator(".line.typing").wait_for()
     p.evaluate("() => document.activeElement.blur()")
+    gate.set()
     p.get_by_text("Reply 2.").wait_for()
     p.wait_for_function("() => document.activeElement.matches('.chat-input')")
 
@@ -154,9 +154,8 @@ def test_a_passing_word_under_the_box_is_told_and_stays_long_enough_to_read(chat
     timers = """() => { const real = window.setTimeout; window.waits = [];
       window.setTimeout = (run, ms, ...rest) => (window.waits.push(ms), real(run, ms, ...rest)); }"""
     p.evaluate(timers)
-    p.locator(".chat-attach:visible").click()
     words = p.evaluate("() => paI18n.words('plus')")
-    p.locator(".plus-menu:visible .plus-item").get_by_text(words["find"], exact=True).click()
+    p.evaluate("() => paPlus.of(document.querySelector('.chat-input')).find()")
     hint = p.locator(".chat-hint.flash:visible")
     hint.wait_for()
     assert hint.inner_text() == words["noFind"] and hint.get_attribute("role") == "status"

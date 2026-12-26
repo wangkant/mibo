@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 
 import pytest
 
 from mibo.shell import grants as shell_grants
-from mibo.shell import posixplaces
+from mibo.shell import posixplaces, scratch
 from mibo.shell.grants import DIRS_ENV, Grants, key_name, norm, parts_of
 
 HOME = "/Users/lin"
@@ -59,8 +60,11 @@ def test_the_systems_own_trees_are_the_systems_and_its_key_places_are_secrets():
     # A service account whose profile is inside one of those trees still has a profile.
     assert not posixplaces.system("/var/lib/svc/notes/a.txt", "/var/lib/svc", [])
     for path in ("/etc/shadow", "/etc/sudoers.d/90-x", "/etc/ssh/ssh_host_rsa_key", "/Library/Keychains/System.keychain",
-                 "/private/etc/master.passwd", "/proc/1234/environ", "/ETC/SHADOW"):
+                 "/private/etc/master.passwd", "/proc/1234/environ", "/ETC/SHADOW", "/var/lib/sss/db/cache_x.ldb",
+                 "/var/lib/sss/keytabs/x", "/var/lib/sss/secrets/secrets.ldb"):
         assert posixplaces.secret(path), path
+    # Where ls and whoami find the names of a company's accounts.
+    assert not posixplaces.secret("/var/lib/sss/mc/passwd")
     assert not posixplaces.secret("/etc/hosts") and not posixplaces.secret(HOME + "/a.txt")
 
 
@@ -85,6 +89,25 @@ def test_a_profiles_library_is_other_programs_data_wherever_it_is_and_the_cloud_
     assert library("/home/lin/Music/Library/a.mp3") == -1
 
 
+def test_what_other_programs_keep_secret_is_told_from_the_rest_of_what_they_keep():
+    def kept(path: str) -> bool:
+        parts = _parts(path)
+        return posixplaces.programs_secret(parts[posixplaces.library(parts, _parts(HOME)):])
+
+    support = HOME + "/Library/Application Support"
+    for path in (HOME + "/Library/Keychains/x", HOME + "/Library/Group Containers/x/y", support + "/Signal/config.json",
+                 support + "/Google/Chrome/Default/Sessions/x", support + "/Microsoft/Teams/x",
+                 "/home/lin/snap/slack/current/x", "/home/lin/snap/tool/12/.config/x"):
+        assert kept(path), path
+    for path in (HOME + "/Library/Caches/x", support + "/Microsoft/x", support + "/Signals/x", "/home/lin/snap/tool/12/x",
+                 HOME + "/Library"):
+        assert not kept(path), path
+    # The folders above them, which the wall goes through to close them.
+    for path, leads in ((HOME + "/Library", True), (support + "/Microsoft", True), (support + "/Signal", False),
+                        (HOME + "/Library/Caches", False), (HOME + "/Documents", False)):
+        assert posixplaces.leads_to_secrets(_parts(path), _parts(HOME)) is leads, path
+
+
 def test_the_places_that_run_what_is_written_there_by_themselves():
     def runs(path: str) -> str:
         return posixplaces.runs_later(_parts(path))
@@ -101,6 +124,20 @@ def test_the_places_that_run_what_is_written_there_by_themselves():
         assert runs(path) == "", path
 
 
+@posix
+def test_what_starts_with_the_desktop_is_read_as_any_other_file_and_changed_as_what_runs_later(tmp_path, monkeypatch):
+    """(2026-12-24: the list of what starts by itself was refused as other programs' private data, and so was taking an entry out.)"""
+    home = tmp_path / "home"
+    (home / ".config" / "autostart").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    blocked = Grants(tmp_path / "desk", tmp_path / "app").places.blocked
+    entry = norm(str(home / ".config" / "autostart" / "tool.desktop"))
+    assert blocked(entry, False) == blocked(os.path.dirname(entry), False) == blocked(entry, True, receives=False) == ""
+    assert blocked(entry, True) == "system"
+    for name in (".config/other/a", ".config/autostart/id_rsa", ".config"):
+        assert blocked(norm(str(home / name)), False) == "secrets", name
+
+
 def test_a_keychain_a_browsers_cookie_file_and_a_ticket_cache_are_key_files_by_name_on_any_system():
     """The name lists are one for every system (grants.SECRET_NAMES, SECRET_STARTS, SECRET_SUFFIXES): what is never
     read is also never named in a command's output."""
@@ -112,6 +149,17 @@ def test_a_keychain_a_browsers_cookie_file_and_a_ticket_cache_are_key_files_by_n
     listed = ["a.txt", "login.keychain-db", "cookies.sqlite", "Cookies.binarycookies", "krb5cc_1000", "notes.keychain-dbx"]
     assert hide_secret_names("\n".join(listed)).splitlines() == ["a.txt", HIDDEN, HIDDEN, HIDDEN, HIDDEN,
                                                                  "notes.keychain-dbx"]
+
+
+def test_a_long_line_with_no_key_file_in_it_is_passed_over_at_once():
+    from mibo.shell.output import HIDDEN, hide_secret_names
+
+    lines = ["a," * 2000, "QUJD+/x" * 570, "a/" * 2000, "12.5,abc," * 440]
+    began = time.monotonic()
+    assert [hide_secret_names(line) for line in lines * 25] == lines * 25
+    # Looked at character by character these take over ten seconds.
+    assert time.monotonic() - began < 3
+    assert hide_secret_names("a," * 1500 + " /home/me/ID_RSA").endswith(HIDDEN)
 
 
 def test_off_windows_a_long_s_does_not_hide_a_key_file(monkeypatch):
@@ -213,3 +261,21 @@ def test_off_windows_library_is_other_programs_data_and_the_systems_trees_are_as
     # (/opt and /usr/share: real folders on both systems, and not where the tests' Python is.)
     assert blocked(norm("/opt/mibo-test/a.txt"), False) == "" and blocked(norm("/opt/mibo-test/a.txt"), True) == "system"
     assert here.grantable(norm("/usr/share")) == "system" and here.grantable(norm(profile)) == "wide"
+
+
+@posix
+def test_the_scratch_folders_are_one_accounts_alone_where_accounts_share_the_temporary_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(scratch, "BASE", tmp_path / "base")
+    scratch.BASE.mkdir(mode=0o755)
+    here = scratch.made(tmp_path / "home", "main")
+    assert os.path.isdir(here) and scratch.BASE.stat().st_mode & 0o777 == 0o700
+    # Another account's folder there, or a link of its, is neither worked in nor pruned.
+    mine, theirs = os.getuid(), tmp_path / "Documents"
+    (theirs / "old").mkdir(parents=True)
+    monkeypatch.setattr(os, "getuid", lambda: mine + 1)
+    assert scratch.made(tmp_path / "home", "main") == "" and scratch.prune(time.time() + 30 * 86400) == []
+    monkeypatch.setattr(os, "getuid", lambda: mine)
+    monkeypatch.setattr(scratch, "BASE", tmp_path / "link")
+    scratch.BASE.symlink_to(tmp_path, target_is_directory=True)
+    assert scratch.made(tmp_path / "home", "main") == "" and scratch.prune(time.time() + 30 * 86400) == []
+    assert (theirs / "old").is_dir()

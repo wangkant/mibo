@@ -26,7 +26,9 @@ def _names(tools: list) -> list[str]:
 
 @pytest.fixture
 def no_servers(monkeypatch):
+    """No MCP server, and one skill the person added."""
     monkeypatch.setattr(mcp_offer, "offer_source", None)
+    store.write(paths.ROOT, "Tide notes", "Notes on the tides. Use when they ask about the tides.", "Read the table.")
 
 
 @pytest.mark.parametrize("window", [16384, 32768])
@@ -55,17 +57,20 @@ def test_modules_go_up_front_in_catalog_order_while_they_fit_a_tenth_of_the_wind
 
 
 def test_a_module_too_large_to_fit_does_not_hold_back_a_later_one_that_fits(no_servers):
-    # At 16k open, look and act do not fit beside the ways to the web and search_past_chats; settings, after them,
-    # does.
-    offer = catalog.offered(context.budget(16384))
-    assert {"open", "look", "act"} <= set(_names(offer.deferred)) and "settings" in _names(offer.tools)
+    if sys.platform == "win32":
+        # At 16k open, look and act do not fit beside the ways to the web and search_past_chats; settings, after them, does.
+        offer = catalog.offered(context.budget(16384))
+        assert {"open", "look", "act"} <= set(_names(offer.deferred)) and "settings" in _names(offer.tools)
+        return
+    # At 32k the tools of files and commands do not fit beside the modules before them; subagent, after them, does.
+    offer = catalog.offered(context.budget(32768))
+    assert {"read_file", "use_computer"} <= set(_names(offer.deferred)) and "subagent" in _names(offer.tools)
 
 
-# Up front on c43ecf5c, with the built-in skills and no MCP server, where a module too large to fit held back every
+# Up front on c43ecf5c, with skills on and no MCP server, where a module too large to fit held back every
 # later one; the loader was not counted in the tenth there either.
-_WEB = ["web_search", "read_page", "read_with_their_session", "find_on_site", "pages_they_read", "sign_in_to_site",
-        "search_past_chats"]
-_MIDDLE = [*_WEB, "open", "look", "act", "settings", "memory"]
+_WEB = ["web_search", "read_page", "find_on_site", "search_past_chats"]
+_MIDDLE = [*_WEB, "open", "look", "settings", "memory"]
 _LARGE = [*_MIDDLE, "bring_find", "react", "use_computer", "read_file", "list_files", "search_files", "write_file",
           "edit_file", "move_files", "delete_files", "update_plan", "use_program", "use_skill", "schedule_create",
           "schedule_list", "schedule_edit"]
@@ -84,56 +89,47 @@ def test_every_tool_up_front_on_the_base_branch_is_up_front_and_the_modules_stay
 
 @pytest.mark.parametrize("window", [1024, 16384, context.ASSUMED, 65536, 131072])
 def test_find_tools_and_use_tool_come_on_top_of_the_tenth_within_a_bound(no_servers, window):
-    # Measured from about 370 estimated tokens (only the always deferred behind them) to about 1,005 (every module
+    # Measured from about 425 estimated tokens (only the always deferred behind them) to about 1,026 (every module
     # behind them).
     offer = catalog.offered(context.budget(window))
     loader = [t for t in offer.tools if mcp_offer.owns(t["function"]["name"])]
-    assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 1010
+    assert _names(loader) == [mcp_offer.FIND, mcp_offer.USE] and _size(loader) <= 1040
 
 
-def test_use_skill_is_counted_in_the_share_of_a_16k_window(no_servers, tmp_path, monkeypatch):
+def test_use_skill_is_counted_in_the_share_of_a_16k_window(no_servers):
     # Counted in the share, as it must be: sent besides, the system prompt and tools no longer fit a 16k window at
     # all (tests/layers/chat/test_answer_room.py). With skills on or none, what goes up front fits the share.
     offer = catalog.offered(context.budget(16384))
     up = [t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]
     assert "use_skill" in _names(offer.tools) and _size(up) <= catalog.SHARE * 16384
-    monkeypatch.setattr(store, "BUILTIN", tmp_path)
+    store.set_on(paths.ROOT, "tide-notes", False)
     offer = catalog.offered(context.budget(16384))
     assert _size([t for t in offer.tools if not mcp_offer.owns(t["function"]["name"])]) <= catalog.SHARE * 16384
 
 
-def test_at_the_assumed_window_the_web_places_settings_and_memory_go_up_front_and_finds_behind_the_loader(no_servers):
+def test_at_the_assumed_window_the_web_places_settings_memory_and_finds_go_up_front_and_files_behind_the_loader(no_servers):
     # The tool guide's ways to the web and to places (prompts.OWNER_TOOL_GUIDE), settings (a standing rule is kept
-    # only by a call in that reply) and memory are sent with the first request of the window assumed when none is
-    # stated; bring_find and react, which do not fit beside them there, are named in find_tools, and go up front
-    # once the window has room for all.
+    # only by a call in that reply), memory and the finds are sent with the first request of the window assumed when none is
+    # stated; the tools of files, which do not fit beside them there, are named in find_tools.
     offer = catalog.offered(context.budget(context.ASSUMED))
     names = _names(offer.tools)
-    for name in ("web_search", "read_page", "read_with_their_session", "find_on_site", "open", "look", "act",
-                 "settings", "memory", "use_skill"):
+    for name in ("web_search", "read_page", "find_on_site", "open", "look", "settings", "memory", "bring_find", "react",
+                 "use_skill"):
         assert name in names
-    assert {"bring_find", "react"} <= set(_names(offer.deferred))
+    assert {"read_file", "write_file"} <= set(_names(offer.deferred))
     find = next(t for t in offer.tools if t["function"]["name"] == mcp_offer.FIND)
-    assert "- bring_find:" in find["function"]["description"]
-    assert {"bring_find", "react"} <= set(_names(catalog.offered(context.budget(40_000)).tools))
+    assert "- read_file:" in find["function"]["description"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the tools named and their sizes are Windows' own: use_program is offered only there")
-@pytest.mark.parametrize("window", [16384, 32768])
-def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window,
-                                                                                        tmp_path, monkeypatch):
+@pytest.mark.parametrize(("window", "fits"), [(16384, False), (32768, True)])
+def test_use_skill_goes_up_front_while_a_skill_is_on_and_when_none_is_only_where_it_fits(no_servers, window, fits):
     # The turn's list of skills tells the model to call use_skill, so it is sent wherever the list is. With none on
-    # it is an ordinary module, sent only where it fits: at 16k the room after settings takes it or use_program,
-    # never both; at 32k it does not fit after use_program.
+    # it is an ordinary module, sent only where it fits.
     assert store.usable(paths.ROOT) and "use_skill" in _names(catalog.offered(context.budget(window)).tools)
-    monkeypatch.setattr(store, "BUILTIN", tmp_path)
+    store.set_on(paths.ROOT, "tide-notes", False)
     offer = catalog.offered(context.budget(window))
-    up, behind = _names(offer.tools), _names(offer.deferred)
-    assert ("use_skill" in up) != ("use_skill" in behind)
-    if window == 16384:
-        assert ("use_skill" in up) != ("use_program" in up)
-    else:
-        assert "use_skill" in behind
+    assert ("use_skill" in _names(offer.tools)) is fits and ("use_skill" in _names(offer.deferred)) is not fits
 
 
 def test_every_deferred_tool_is_named_in_find_tools_and_callable_with_its_own_schema(no_servers):

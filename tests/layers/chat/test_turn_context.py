@@ -31,6 +31,7 @@ from mibo.engine.prompt import _CHECKPOINT_OPEN, _LAST_SAID_HEAD, _TURN_CONTEXT_
 from mibo.feed import today
 from mibo.model import context, turnctx
 from mibo.recall import memtool, pastchats, person, personview
+from mibo.skills import store
 from mibo.store import paths
 from mibo.store.library import Item, Library
 from mibo.text.channels import chat_key
@@ -81,6 +82,7 @@ def _looked_up(n: int) -> list[dict]:
 @pytest.mark.parametrize("window", [16384, 65536, 1048576])
 def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app, turn, window, monkeypatch):
     _setup(app, window)
+    store.write(app.home, "Tide notes", "Notes on the tides. Use when they ask about the tides.", "Read the table.")
     # The room each turn's context was given and what the set-up had given up, as the turn itself counted them.
     built, build = [], type(agent_of(app))._build_dm_prompt
     monkeypatch.setattr(type(agent_of(app)), "_build_dm_prompt",
@@ -246,16 +248,18 @@ def test_a_search_with_no_words_lists_everything_kept_by_kind_with_its_day(app, 
     app.model.script(*[text(json.dumps({"facts": [{"op": "add", "kind": kind, "text": fact, "quote": fact,
                                                    "from": ["L1"]}]}, ensure_ascii=False)) for kind, fact in kept],
                      purpose="fold")
+    # The day they were kept on, and the next where midnight comes between.
+    days = [time.strftime("%Y-%m-%d")]
     for _kind, fact in kept:
         assert app.post("/api/person/add", {"text": fact}).status_code == 200
+    days.append(time.strftime("%Y-%m-%d"))
     _setup(app, 65536)
     done = turn("你都记得我哪些事？", call(pastchats.NAME, query=""), say("记得不少呢。"))
     found = done.result_of(done.calls()[0]["id"])
-    day = time.strftime("%Y-%m-%d")
     assert found.startswith("Everything kept about them, by kind")
     assert [re.sub(r"\[f[0-9a-f]{10}\] ", "", line).split(" (")[0] for line in found.splitlines()[1:]] == [
         '- "对花生过敏"', '- "喜欢吃重庆小面"', '- "养了一只叫年糕的橘猫"']
-    assert all(f"kept {day}, still true)" in line for line in found.splitlines()[1:])
+    assert all(any(f"kept {day}, still true)" in line for day in days) for line in found.splitlines()[1:])
     assert "memory" not in done.entries[-1]
 
 
@@ -322,7 +326,7 @@ def test_the_memory_tool_goes_up_front_with_settings_at_the_window_assumed_when_
     assert names.index(memtool.NAME) == names.index("settings") + 1
 
 
-@pytest.mark.parametrize("window, behind", [(context.ASSUMED, True), (65536, False)])
+@pytest.mark.parametrize("window, behind", [(16384, True), (context.ASSUMED, False)])
 def test_the_guide_says_the_way_to_bring_find_only_where_the_window_leaves_it_behind_the_tool_search(app, turn,
                                                                                                     window, behind):
     _setup(app, window)

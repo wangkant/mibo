@@ -223,7 +223,7 @@ def test_a_document_takes_its_design_with_headings_readable_on_the_white_page() 
     assert 'w:type="page"' in document.paragraphs[3]._p.xml
     # The cover carries no page number: its page has a footer of its own, empty, and the preview draws it so.
     assert document.sections[0].different_first_page_header_footer
-    assert preview_doc.document(office.make(".docx", REPORT))["first"] == {}
+    assert preview_doc.document(office.make(".docx", REPORT))["sections"][0]["first"] == {}
     assert document.paragraphs[4].style.name == "Heading 1"
     assert "primary" not in "\n".join(p.text for p in document.paragraphs)
 

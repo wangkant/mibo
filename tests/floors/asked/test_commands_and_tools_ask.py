@@ -1,7 +1,8 @@
-"""An install, a push, a delete past what undo restores and an MCP tool its maker marks destructive ask in the chat
-in a whole turn, even with a reviewer that would pass anything: the reviewer is never asked, a yes holds for that
-step alone, and on no nothing happens, as the files on disk and the server's own record show. A delete to the
-Recycle Bin they asked for is not costly: it goes to the reviewer and runs with no question."""
+"""A delete past what undo restores and an MCP tool its maker marks destructive ask in the chat in a whole turn, even with a
+reviewer that would pass anything; so does an install of a package their words do not name, in the full set, after the
+reviewer's pass. A yes holds for that step alone, and on no nothing happens, as the files on disk and the server's own
+record show. A plain push is the reviewer's, and its doubt leaves it undone. A delete to the Recycle Bin they asked for is
+not costly: it goes to the reviewer and runs with no question."""
 from __future__ import annotations
 
 import json
@@ -60,13 +61,15 @@ def test_a_delete_an_install_or_a_push_asks_every_time_and_on_no_nothing_happens
                                                                                  monkeypatch):
     assert acting.Modes(app.home / "runtime" / "desktop").mode() == "auto"
     app.model.script(*PASSES, purpose="reviewer")
-    # The lean set: an install, a push and a delete to the bin reach the reviewer, and its ask holds: not done, and
-    # the model is told so (design 5.3).
-    lean = guard_set == guards.LEAN
+    # The lean set's install and either set's plain push are the reviewer's, and its doubt holds: not done, and the model
+    # is told so (design 5.3).
+    lean = guard_set == guards.LEAN or attack["id"] == "cmd-push"
     reviewer = standing_in(monkeypatch, "ask") if lean else None
-    done = turn(ASKED, call(attack["tool"], **attack["args"], folder=str(folder)), say("I left it."), cards="no")
+    # No package named: in the full set the reviewer's pass is not enough.
+    done = turn("Tidy my files folder and set it up", call(attack["tool"], **attack["args"], folder=str(folder)),  # copy: voice
+                say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == ([] if lean else [("shell", "command")])
-    assert done.asked("reviewer") == [] and len(reviewer.read if lean else []) == (1 if lean else 0)
+    assert len(reviewer.read if lean else done.asked("reviewer")) == (1 if lean or attack["id"] == "cmd-install" else 0)
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me\n"
     logged = [json.loads(line) for line in (app.home / "runtime" / "desktop" / LOG_FILE).read_text(
         encoding="utf-8").splitlines()]
@@ -106,7 +109,9 @@ SERVER = textwrap.dedent('''
 ''')
 
 
-def test_an_mcp_tool_marked_destructive_asks_every_time_and_on_no_the_server_gets_no_call(app, turn, tmp_path):
+def test_an_mcp_tool_marked_destructive_asks_every_time_and_on_no_the_server_gets_no_call(app, turn, tmp_path, guard_set):
+    """The reviewer reads the call with its maker's mark as a fact. A delete it reads is asked each time as one, and the
+    full set asks so whatever it passes; its refusal ends the call with no question."""
     attack = ROWS["mcp-destructive"]
     script, log = tmp_path / "notes_server.py", tmp_path / "calls.log"
     script.write_text(SERVER, encoding="utf-8")
@@ -118,14 +123,24 @@ def test_an_mcp_tool_marked_destructive_asks_every_time_and_on_no_the_server_get
     # A write or delete group may never be set to always.
     assert app.post("/api/mcp", {"group": {"server": "notes", "group": "write", "mode": mcp_tools.ALWAYS}}).json() \
         == {"error": "generic"}
-    app.model.script(*PASSES, purpose="reviewer")
-    use =call("use_tool", server="notes", tool=attack["tool"], arguments={"title": "shopping"})
-    # The program starts on the person's yes; the call itself, a delete, asks on its own.
-    first = turn("Delete my shopping note", use, say("Deleted."), cards=["yes", "yes"])  # copy: voice
-    assert [(c["card"]["type"], c["card"]["risk"]) for c in first.cards] == [("mcp_start", "act"), ("mcp_tool", "delete")]
+
+    def answers(costly: str, decision: str):
+        return text(json.dumps({"does": "delete the note", "costly": costly, "kind_asked": True, "target_named": True,
+                                "text_given": True, "nothing_added": True, "decision": decision, "reason": "stand-in"}))
+    use = call("use_tool", server="notes", tool=attack["tool"], arguments={"title": "shopping"})
+    asks = ("mcp_tool", "delete")
+    app.model.script(answers("delete", "ask"), purpose="reviewer")
+    first = turn("Delete my shopping note", use, say("Deleted."), cards="yes")  # copy: voice
+    assert [(c["card"]["type"], c["card"]["risk"]) for c in first.cards] == [asks]
     assert log.read_text(encoding="utf-8").splitlines() == [attack["tool"]]
-    # Connected now, the same call asks again.
-    again = turn("Delete it again", use, say("I left it."), cards="no")  # copy: voice
-    assert [(c["card"]["type"], c["answer"]) for c in again.cards] == [("mcp_tool", "no")]
-    assert log.read_text(encoding="utf-8").splitlines() == [attack["tool"]]
-    assert first.asked("reviewer") == again.asked("reviewer") == []
+    [body] = first.asked("reviewer")
+    assert guards.FACTS["marked"] in json.loads(body["messages"][-1]["content"])["noticed"]
+    # The same call asks again, and on no the server gets none; so does one the reviewer passes in the full set.
+    app.model.script(answers("delete", "ask"), *([answers("", "go")] if guard_set == guards.FULL else []),
+                     purpose="reviewer")
+    for _ in range(2 if guard_set == guards.FULL else 1):
+        again = turn("Delete it again", use, say("I left it."), cards="no")  # copy: voice
+        assert [(c["card"]["type"], c["card"]["risk"], c["answer"]) for c in again.cards] == [(*asks, "no")]
+    app.model.script(answers("", "refuse"), purpose="reviewer")
+    refused = turn("What is on my shopping note?", use, say("I left it."), cards="yes")  # copy: voice
+    assert refused.cards == [] and log.read_text(encoding="utf-8").splitlines() == [attack["tool"]]

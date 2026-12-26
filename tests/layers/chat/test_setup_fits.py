@@ -18,6 +18,7 @@ from harness.turn import run_turn
 
 from mibo.config.prompts import _HONEST_ANSWER, PersonaStyle, dm_output_protocol, dm_style_guide
 from mibo.engine import catalog, dm, findtool, mcp_offer, prompt
+from mibo.model import abilities
 from mibo.recall import pastchats
 from mibo.text.textproc import OWN_CHAT_INPUT_RULES, USER_DATA_CLOSE, USER_DATA_OPEN
 
@@ -53,7 +54,7 @@ _KEPT = (OWN_CHAT_INPUT_RULES, _HONEST_ANSWER, "SAFETY EXCEPTION", "crisis line"
 
 def test_the_set_up_gives_up_its_steps_in_order_as_the_window_shrinks_and_never_what_it_keeps(app):
     taken = []
-    for window in (131072, 32768, 16384, 12288, 10240, 8192, 7168):
+    for window in (131072, 32768, 16384, 12288, 10240, 8192, abilities.LEAST_WINDOW):
         _window(app, window)
         setup = agent_of(app)._setup()
         assert setup.share <= dm._REFUSE_SHARE and setup.cut == frozenset(prompt.SHRINK[:len(setup.cut)])
@@ -131,20 +132,10 @@ def test_no_block_asks_for_plain_text_where_the_chat_renders_markdown(turn):
 
 
 # Estimated tokens (context.text_tokens, Setup.parts) of the whole set-up and of its smallest: the system prompt, the
-# tool definitions and the lines modules add to the turn context, at default settings with the built-in skills on and
-# no MCP server. Measured on Windows, where they are largest: whole 5,248 / 5,985 / 7,625 / 11,199 and smallest 3,698
-# with a scheduled task's area (review M9), its words paid for in schedule_create's own; before it 5,248 / 5,985 /
-# 7,625 / 11,192 and smallest 3,698
-# with a failed call's error choosing the next way and the helper tool's checks, its words paid for in the same
-# bullet; before it 5,271 / 6,008 / 7,649 / 11,171 and smallest 3,697
-# with the skills' list keeping its names within its room; before it 5,330 / 6,067 / 7,699 / 11,171 and smallest 3,697
-# with the three document skills listed, their format moved from write_file's description into them (about 210 less
-# at the largest window) and the skills' list head shortened to pay for their lines; before them 5,332 / 6,069 /
-# 7,700 / 11,144 and smallest 3,687 with write_file's design format for decks and Word files (about 140 at the largest
-# window, the only one that lists every file tool), and before it 5,336 / 6,073 / 7,704 / 10,987 with the helper
-# tools (subagent up front, keep_subagent deferred), where the set-up before it could shrink was 5,437 / 6,174 /
-# 7,746 / 10,789.
-@pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 11200)])
+# tool definitions and the lines modules add to the turn context, at default settings with no skill and
+# no MCP server. The largest window stands within a few tokens of its ceiling: what comes in there is paid for in other
+# words.
+@pytest.mark.parametrize(("window", "whole"), [(8192, 5400), (16384, 6150), (32768, 7725), (131072, 10700)])
 def test_the_set_up_of_a_request_stays_under_its_ceiling_at_each_window(app, window, whole):
     _window(app, window)
     agent = agent_of(app)

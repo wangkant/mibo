@@ -1,5 +1,5 @@
-"""The finds in the runtime database (store/db.py): the library, the feed's reactions and topics, the showings, the pages
-read in the app's browser, the sources' state and the situation. A home that kept them in files moves in once,
+"""The finds in the runtime database (store/db.py): the library, the feed's reactions and topics, the showings, the
+sources' state and the situation. A home that kept them in files moves in once,
 the page's threads react at once without losing a reaction, and a backup carries every one of them."""
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from mibo.feed import taste
 from mibo.feed.sources import catalog, weights
 from mibo.store import db, situation
 from mibo.store.library import KEPT, Item, Library, item_id
-from mibo.web import browsed
 
 NOW = 1_800_000_000.0
 
@@ -45,8 +44,6 @@ def _home_with_finds_in_files(runtime: Path) -> None:
                    [NOW + 1, ids[0], "like", "shore.example", "article", {"s": "card"}]],
         "topics": ["tides"]}), encoding="utf-8")
     _lines(runtime / "shown.jsonl", [{"at": NOW, "id": ids[0], "gated": False, "surface": "card", "rank": 0}])
-    _lines(runtime / "desktop" / "browsed.jsonl",
-           [{"url": a, "title": "A", "at": NOW, "s": 40}, {"url": "file:///c/secret", "title": "local", "at": NOW}])
     (runtime / "sources_taste.json").write_text(json.dumps(
         {"sources": {"hn": {"reads": 3, "fails": 1, "points": 1.5}}}), encoding="utf-8")
     (runtime / "sources.json").write_text(json.dumps(
@@ -67,7 +64,6 @@ def test_a_home_with_finds_in_files_moves_them_in_once_and_the_files_go(tmp_path
     assert feed.events(runtime)[0][5] == {} and feed.load_topics(runtime) == ["tides"]
     (shown,) = db.at(runtime).read("SELECT row FROM shown WHERE id = ?", (library.items()[1].id,))
     assert json.loads(shown[0])["surface"] == "card"
-    assert [r["url"] for r in browsed.history(runtime / "desktop")["pages"]] == ["https://shore.example/a"]
     assert weights.row(runtime, "hn") == {**weights._blank(), "reads": 3, "fails": 1, "points": 1.5}
     assert catalog.load_choice(runtime) == {"own": [{"key": "own:1", "url": "https://mine.example/feed.xml",
                                                      "name": "mine"}],
@@ -136,7 +132,6 @@ def test_a_backup_carries_every_find_and_a_restore_puts_back_only_those(tmp_path
         feed.remember(runtime, item, "seen", time.time())
         feed.keep_topics(runtime, [title])
         feed.keep_platforms(runtime, [{"before": "bilibili.com", "after": "youtube.com"}[title]])
-        browsed.record(runtime / "desktop", {"url": item.url, "title": title, "s": 5})
         weights.read(runtime, {title: True})
         catalog.change_choice(runtime, lambda c: c["own"].append({"key": title, "url": item.url}))
         situation.set_value(runtime, "region", {"before": "NZ", "after": "IS"}[title])
@@ -147,7 +142,7 @@ def test_a_backup_carries_every_find_and_a_restore_puts_back_only_those(tmp_path
 
     seed("before")
     kept = held()
-    assert all(kept[t] for t in ("library", "feed_events", "feed_topics", "feed_platforms", "shown", "browsed",
+    assert all(kept[t] for t in ("library", "feed_events", "feed_topics", "feed_platforms", "shown",
                                  "source_state", "own_feeds", "situation", "hosts")), "every kind of find is there to carry"
     assert db.snapshot(runtime, archive)
     seed("after")

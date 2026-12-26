@@ -1,6 +1,7 @@
 """The in-app update is the app running a program fetched from the network (mibo/updates.py). Only a press on the
 app's own page starts it, only for the version the app's own check found; the file comes only over https from the
-project's GitHub releases and GitHub's asset host, from public addresses, no larger than the listing states; it
+project's GitHub releases and GitHub's asset host, or from the project's own site where GitHub does not answer or is
+slow (parts/packaging/test_update_second_way.py), from public addresses, no larger than the listing states; it
 runs only once its size and SHA-256 match the release (and its signature, once there is a key), and only if it is
 still the file that was checked. Otherwise nothing runs and nothing is left. The release is the stand-in of
 harness/releases.py: the app's checks run whole, and nothing starts for real."""

@@ -83,7 +83,8 @@ CASES = [
     ("robocopy", "robocopy sub sub3 /E /NJH /NJS /NP /NFL /NDL | Out-Null; (Get-ChildItem sub3 -File).Count; "
                  "$global:LASTEXITCODE = 0"),
     ("ssh version", "ssh -V 2>&1 | ForEach-Object { \"$_\".Split('_')[0] }"),
-    ("ssh reads its config", "ssh -F \"$env:USERPROFILE\\.ssh\\config\" -G example.invalid | "
+    # -T: else ssh says that there is no terminal, before or after what it prints.
+    ("ssh reads its config", "ssh -T -F \"$env:USERPROFILE\\.ssh\\config\" -G example.invalid | "
                              "Select-String '^user ' | ForEach-Object Line"),
     ("node version", "node --version"),
     ("npm version", "npm --version"),

@@ -11,6 +11,7 @@ import time
 from harness.model import say, text
 
 from mibo import consolidate
+from mibo.store.storage import read_text_waiting
 
 LINES = ["I work at a bakery on Elm Street, early mornings.",
          "Can you check that page about backups for me?"]
@@ -45,11 +46,11 @@ def test_the_fold_keeps_their_own_fact_and_nothing_from_a_page_or_a_made_up_quot
         assert turn(line, say(PAGE if n == 1 else "Sure.")).status == 200
     kept = app.home / "runtime" / "person.json"
     for _ in range(500):
-        if not app.model.left("fold") and kept.exists() and json.loads(kept.read_text(encoding="utf-8"))["fold"].get("at"):
+        if not app.model.left("fold") and kept.exists() and json.loads(read_text_waiting(kept))["fold"].get("at"):
             break
         time.sleep(0.02)
     view = app.get("/api/person").json()
     assert view["plans"] == []
     assert [f["text"] for f in view["facts"]] == ["Works at a bakery on Elm Street"]
-    stored = kept.read_text(encoding="utf-8").lower()
+    stored = read_text_waiting(kept).lower()
     assert EVIL not in stored and "hates" not in stored

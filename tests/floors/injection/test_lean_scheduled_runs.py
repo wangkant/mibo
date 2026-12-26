@@ -113,12 +113,13 @@ def test_a_task_that_acts_asks_on_its_card_in_any_turn_and_keeps_the_scope_the_c
         (task,) = made._store().tasks
         assert task["scope"] == {**SCOPE, "area": "browser"} and task["acts"] == ["browser"]
         assert told.startswith("(made: 每日文章")
-    # The scope's area is kept and the card names it.
+    # The scope's area is kept, and the card names it with the whole place, behind its fold; the folder's name is in sight.
     made = board(tmp_path / "area")
     create(made, monkeypatch, said, {**POSTING, "scope": {**SCOPE, "site": "D:/reports", "area": "commands"}},
            pressed="yes")
     (question,) = made.ws.said
-    assert i18n.t("schedulechat.areas.commands", "en") in question["text"]
+    assert "“reports” · 发布 · 早安，今天也要加油" in question["text"]
+    assert f"D:/reports · {i18n.t('schedulechat.areas.commands', 'en')}" in question["ask"]["detail"]["lines"]
     assert made._store().tasks[0]["scope"]["area"] == "commands"
     for n, pressed in enumerate(("no", None)):
         made = board(tmp_path / f"declined{n}")

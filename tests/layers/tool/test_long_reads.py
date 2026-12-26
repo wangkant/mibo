@@ -3,7 +3,9 @@ turns): the result the model has just asked for always arrives with a part it ca
 first, and no request passes the window."""
 from __future__ import annotations
 
+import errno
 import re
+from pathlib import Path
 
 import pytest
 from harness.model import call, say, tokens
@@ -108,3 +110,23 @@ def test_a_result_cut_when_it_comes_in_is_read_back_from_the_file_its_cut_names(
     assert again.cards == []
     # The line itself, not wide characters anywhere in the result: its header names folders, which may be Chinese.
     assert lines[middle - 1] in again.result_of(again.calls()[0]["id"])
+
+
+def test_a_long_result_the_disk_has_no_room_for_is_read_by_its_two_ends_and_the_turn_goes_on(app, turn, tmp_path, monkeypatch):
+    app.model.window = 16384
+    measured(app, context=16384)
+    big = tmp_path / "big.txt"
+    big.write_text("\n".join(f"{n:06d} " + _han(n, 50) for n in range(2000)), encoding="utf-8")
+    write = Path.write_text
+
+    def full(self, text, *args, **kwargs):
+        if self.parent.name != "spill":
+            return write(self, text, *args, **kwargs)
+        write(self, text[:100], *args, **kwargs)
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(Path, "write_text", full)
+    done = turn("读一下这个文件", call("read_file", path=str(big)), say("我读了开头和结尾。"))
+    (seen,) = _first_seen(done)
+    # Nothing is told of a file that does not hold it, and none is left behind.
+    assert done.reply == "我读了开头和结尾。" and _LEFT_OUT.search(seen) and not _KEPT_IN.search(seen)
+    assert list((app.home / "runtime" / "spill").iterdir()) == []

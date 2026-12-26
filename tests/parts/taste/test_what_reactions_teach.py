@@ -3,13 +3,15 @@ less, a no said in words and a hidden source firmly less, a glance little, and a
 sign-in nothing; what was taught is kept on disk."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from harness.clock import Clock
 from harness.finds import Shelf
 
-from mibo.feed import reactions as feed
 from mibo.feed import taste
 from mibo.feed.sources import weights
+from mibo.store import storage
 
 NOW = 1_800_000_000
 # The model's feature for what a thing is about, as the page's leans name it too.
@@ -51,9 +53,26 @@ def test_likes_teach_more_of_a_subject_and_skips_less(person):
     assert SPORTS in [row["key"] for row in taught["passes"]]
 
 
+def test_a_fit_read_while_the_next_one_replaces_it_is_waited_for(person, monkeypatch):
+    shelf = person("one")
+    for item in recipes(shelf):
+        shelf.react(item, "like")
+    taught = shelf.learn()["m"]
+    kept, real, held = shelf.runtime / taste.MODEL_FILE, Path.read_text, [PermissionError(13, "in use")]
+
+    def reading(path, *args, **given):
+        if path == kept and held:
+            raise held.pop()
+        return real(path, *args, **given)
+    monkeypatch.setattr(Path, "read_text", reading)
+    monkeypatch.setattr(storage, "_WINDOWS", True)
+    monkeypatch.setattr(taste, "_models", {})
+    assert taste.load(shelf.runtime)["m"] == taught and not held
+
+
 def test_a_glance_teaches_little_and_a_long_stay_much(person):
     """Opened where the stay is not seen, stayed for a while, read through: each a firmer yes than the one
-    before it. Opened in the app's browser and left within seconds: a faint no, fainter than a skip."""
+    before it. Played in the app and left within seconds: a faint no, fainter than a skip."""
     learned = {}
     for stay in ("glance", "skip", "unseen", "while", "through"):
         shelf = person(stay)
@@ -61,7 +80,7 @@ def test_a_glance_teaches_little_and_a_long_stay_much(person):
             shelf.react(item, "seen")
             shelf.react(item, "skip" if stay == "skip" else "open")
             if stay in ("glance", "while", "through"):
-                shelf.react(item, "read", play_s={"glance": 3, "while": 40, "through": 300}[stay])
+                shelf.react(item, "play", play_s={"glance": 3, "while": 40, "through": 300}[stay])
         learned[stay] = weight(shelf)
     assert learned["skip"] < learned["glance"] < 0, learned
     assert 0 < learned["unseen"] < learned["while"] < learned["through"], learned
@@ -83,24 +102,21 @@ def test_each_kind_of_no_counts_more_firmly(person):
     assert 0 > learned["left"] > learned["skip"] > learned["said"], learned
 
 
-def test_a_find_that_opened_to_a_sign_in_teaches_nothing(person):
-    """Neither the taste model nor what is learned of the source that brought it: the same as a find that was
-    shown and not opened."""
+def test_a_find_that_was_shown_and_not_opened_teaches_less_than_one_played(person):
+    """The taste model, and what is learned of the source that brought it."""
     learned, source = {}, {}
-    for ending in ("shown", "read", "walled"):
+    for ending in ("shown", "played"):
         shelf = person(ending)
         item = recipes(shelf, 1, source="kitchen-wire")[0]
         shelf.react(item, "seen", surface="chat")
         if ending != "shown":
             shelf.react(item, "open", surface="chat")
-            shelf.react(item, "read", surface="browser", play_s=300)
-        if ending == "walled":
-            assert feed.walled(shelf.runtime, item)
+            shelf.react(item, "play", play_s=300)
         learned[ending] = shelf.learn()
         source[ending] = weights.load(shelf.runtime)["kitchen-wire"]["points"]
-    assert learned["read"]["rows"] == 1 and learned["read"]["m"][FOOD] > 0
-    assert learned["walled"]["rows"] == learned["shown"]["rows"] == 0 and FOOD not in learned["walled"]["m"]
-    assert source["walled"] == source["shown"] < source["read"], source
+    assert learned["played"]["rows"] == 1 and learned["played"]["m"][FOOD] > 0
+    assert learned["shown"]["rows"] == 0 and FOOD not in learned["shown"]["m"]
+    assert source["shown"] < source["played"], source
 
 
 def test_what_was_taught_is_kept(person):

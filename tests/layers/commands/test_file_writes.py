@@ -183,6 +183,17 @@ def test_a_refused_character_names_the_encoding_the_write_would_use(tmp_path):
         _job("edit", script, old_string="hi", new_string="é\ud800")
 
 
+def test_new_lines_end_as_every_line_of_the_file_does(tmp_path):
+    """(2026-12-24: a line put in after words found within one line ended with a bare line feed in a file of Windows'.)"""
+    notes = tmp_path / "notes.txt"
+    notes.write_bytes(b"one\r\ntwo\r\n")
+    assert _job("edit", notes, old_string="one", new_string="one\nand a half")["bytes"] == b"one\r\nand a half\r\ntwo\r\n"
+    notes.write_bytes(b"one\r\ntwo\n")
+    assert _job("edit", notes, old_string="two", new_string="2\n3")["bytes"] == b"one\r\n2\n3\n"
+    notes.write_bytes(b"one\ntwo\n")
+    assert _job("edit", notes, old_string="two", new_string="2\n3")["bytes"] == b"one\n2\n3\n"
+
+
 def test_a_utf16_big_endian_file_is_changed_in_its_own_byte_order(tmp_path):
     memo = tmp_path / "memo.txt"
     memo.write_bytes(codecs.BOM_UTF16_BE + "会議、明日\r\n".encode("utf-16-be"))

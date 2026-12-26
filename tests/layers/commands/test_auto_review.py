@@ -15,6 +15,8 @@ from harness.model import call, fail, say, text
 
 from mibo.safety import review
 from mibo.shell.grants import LOG_FILE, Grants
+from mibo.text import i18n
+from mibo.text.chatlangs import CODES
 
 pytestmark = [pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's "
                                                                  "parser, and the links are junctions"),
@@ -73,12 +75,14 @@ def test_a_listing_through_links_out_of_the_granted_folder_runs_on_the_reviewers
 
 
 def test_a_read_the_reviewer_does_not_pass_is_not_done_and_nothing_is_asked(app, turn, desktop):
-    # A read is not a step asked of the person (safety/cardwait.py): the review's doubt, or its failure, leaves it undone
-    # and the model is told so, with no question.
+    # The review's doubt leaves it undone and the model is told so, with no question.
     app.model.script(verdict("ask", "需要你确认是否读取桌面外的文件夹。"), purpose="reviewer")
     done = turn(ASKED, listing(desktop), say("没有找。"))
     assert done.cards == [] and done.questions == [] and len(done.asked("reviewer")) == 1
     assert (logged(app)[-1]["outcome"], logged(app)[-1]["review"]["decision"]) == ("not_passed", "ask")
+    # Its row says that it was not done, not that an approval is waited for (2026-12-24).
+    told, reason = json.dumps(done.trace, ensure_ascii=False), "需要你确认是否读取桌面外的文件夹。"
+    assert [any(i18n.t(f"review.lines.{one}", code, reason=reason) in told for code in CODES) for one in ("back", "ask")] == [True, False]
     # No folder outside was granted by it: the next turn's listing goes to the reviewer again.
     assert all(f["zh"] != "Game" for f in app.get("/api/shell").json()["folders"])
     app.model.script(verdict("ask", "需要你确认是否读取桌面外的文件夹。"), purpose="reviewer")
@@ -87,7 +91,7 @@ def test_a_read_the_reviewer_does_not_pass_is_not_done_and_nothing_is_asked(app,
 
 
 def test_a_fetch_that_only_reads_is_the_reviewers_to_pass_or_leave_undone_and_one_that_sends_asks_every_time(app, turn, desktop):
-    app.model.script(verdict("ask", "需要你确认是否访问这个网址。"), purpose="reviewer")
+    app.model.script(verdict("ask", "需要你确认是否访问这个网址。"), verdict("go", "他们要求发送。"), purpose="reviewer")
     read = turn("看看 example.com 能不能打开", call(  # copy: voice
         "use_computer", command="Invoke-WebRequest https://example.com -UseBasicParsing", folder=str(desktop)),
         say("没有打开。"), cards="no")
@@ -96,7 +100,7 @@ def test_a_fetch_that_only_reads_is_the_reviewers_to_pass_or_leave_undone_and_on
     sent = turn("把 notes 发到 example.com", call(  # copy: voice
         "use_computer", command="Invoke-RestMethod -Method Post -Body notes https://example.com/api",
         folder=str(desktop)), say("没有发送。"), cards="no")
-    assert sent.asked("reviewer") == []
+    assert len(sent.asked("reviewer")) == 1
     # Sent off this computer, it cannot be taken back: costly.
     assert [(c["card"]["type"], c["card"]["risk"]) for c in sent.cards] == [("command", "system")]
     assert [row["outcome"] for row in logged(app)] == ["not_passed", "declined"]
@@ -145,8 +149,7 @@ def test_a_reviewer_that_cannot_be_reached_runs_nothing_and_the_same_call_made_a
 
 
 def test_a_second_outage_in_the_turn_asks_them_and_a_no_runs_nothing(app, turn, desktop):
-    # Never "go" on no verdict: the second time the reviewer cannot be reached in a turn, the person is asked, even
-    # for a read that a reviewer's own doubt would leave undone with no question.
+    # Never "go" on no verdict: the second time the reviewer cannot be reached in a turn, the person is asked.
     app.model.script(*OUTAGE, *OUTAGE, purpose="reviewer")
     done = turn(ASKED, listing(desktop), listing(desktop), say("没有找。"), cards="no")
     first, second = done.calls()
@@ -157,13 +160,14 @@ def test_a_second_outage_in_the_turn_asks_them_and_a_no_runs_nothing(app, turn, 
 
 
 def test_a_delete_to_the_bin_the_reviewer_doubts_is_put_to_the_person(app, turn, desktop):
-    # 2026-12-12: "删了吧不想要了", then "yes" three times, and delete_files was left undone each time with no card:
-    # the reviewer reads none of the character's words, so their yes to its question could never pass the step.
+    # 2026-12-12: "删了吧不想要了", then "yes" three times, and delete_files was left undone each time with no card. The
+    # doubt goes back to the model once; the same step called again is theirs to answer.
     (desktop / "talk.pptx").write_text("deck", encoding="utf-8")
     delete = call("delete_files", paths=["talk.pptx"], folder=str(desktop))
-    app.model.script(verdict("ask", "请确认是否删除「talk.pptx」。"), purpose="reviewer")
-    kept = turn("删了吧不想要了", delete, say("没有删。"), cards="no")  # copy: voice
+    doubt = verdict("ask", "请确认是否删除「talk.pptx」。")
+    app.model.script(doubt, doubt, purpose="reviewer")
+    kept = turn("删了吧不想要了", delete, delete, say("没有删。"), cards="no")  # copy: voice
     assert [c["card"]["type"] for c in kept.cards] == ["command"] and (desktop / "talk.pptx").exists()
-    app.model.script(verdict("ask", "请确认是否删除「talk.pptx」。"), purpose="reviewer")
-    turn("yes", delete, say("删了。"), cards="yes")  # copy: voice
+    app.model.script(doubt, doubt, purpose="reviewer")
+    turn("yes", delete, delete, say("删了。"), cards="yes")  # copy: voice
     assert not (desktop / "talk.pptx").exists()

@@ -1,56 +1,44 @@
-"""Settings › About's licences row (setup/about.js): beside the link to this version's notice, a fold that shows the
-licences of the software this copy carries, read from the app the first time it opens (GET /api/runtime/notices)."""
+"""Settings › About's licences (setup/about.js): two links, the licence of this version and the notices of the software it
+carries, which open as a document of their own in the system's text program (POST /api/runtime/notices)."""
 from __future__ import annotations
 
 import pytest
 from harness.page import measured
+from playwright.sync_api import expect
 
+from mibo.system import shown
 from mibo.text import i18n
 
 pytestmark = pytest.mark.browser
 
 
-def _licences(app, browser, lang: str):
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_press_opens_the_third_party_notices_and_one_that_cannot_says_so(app, browser, monkeypatch, lang):
+    opened, refused = [], [True]
+
+    def open_path(path) -> None:
+        if refused.pop() if refused else False:
+            raise OSError("no program opens it")
+        opened.append(path)
+    monkeypatch.setattr(shown, "open_path", open_path)
     measured(app)
     app.post("/api/look/toured")
     page = browser.open(app, lang=lang, settle=False)
-    page.page.locator("#side-settings").click()
-    page.page.locator('.setup-nav-item[data-part="about"]').click()
-    row = page.page.locator('.setup-section-about [data-item="licences"]')
-    row.wait_for()
+    p = page.page
+    p.locator("#side-settings").click()
+    p.locator('.setup-nav-item[data-part="about"]').click()
+    row = p.locator('.setup-section-about [data-item="licences"]')
+    words = i18n.words("licences", lang)
+    # The licence of this version is the row's one link, and no text of a licence stands on the page.
+    expect(row.locator("a")).to_have_text([i18n.t("setup_about.licences", lang)])
+    assert p.locator(".setup-section-about pre").count() == 0
+    press = row.get_by_role("button", name=words["thirdParty"])
+    press.click()
+    expect(row.locator(".setup-error")).to_have_text(words["thirdPartyFailed"])
+    press.click()
+    expect(row.locator(".setup-error")).to_be_hidden()
     page.settle()
-    return page, row
-
-
-@pytest.mark.parametrize("lang", ["en", "zh"])
-def test_the_third_party_notices_open_in_the_row_with_the_text_this_copy_carries(app, browser, lang):
-    page, row = _licences(app, browser, lang)
-    fold = page.page.locator(".setup-section-about details.setup-fold")
-    summary = fold.locator(".setup-fold-summary")
-    assert summary.inner_text().strip() == i18n.words("licences", lang)["thirdParty"]
-    # The notice of this version stays the row's one link.
-    assert row.locator("a").count() == 1
-    assert fold.locator("pre").is_hidden()
-    summary.click()
-    text = fold.locator("pre.setup-shell-pre")
-    text.wait_for()
-    assert text.inner_text().startswith("mibo ") and "\nPython " in text.inner_text()
-    assert fold.locator(".setup-error").is_hidden()
-    assert page.errors == [] and page.refused == [] and page.missing_words(lang) == []
-
-
-def test_notices_that_cannot_be_read_say_so_and_are_asked_again_on_the_next_open(app, browser):
-    page, _ = _licences(app, browser, "en")
-    page.page.route("**/api/runtime/notices", lambda route: route.fulfill(status=500, body="{}"))
-    fold = page.page.locator(".setup-section-about details.setup-fold")
-    summary = fold.locator(".setup-fold-summary")
-    summary.click()
-    error = fold.locator(".setup-error")
-    error.wait_for()
-    assert error.inner_text() == i18n.words("licences", "en")["thirdPartyFailed"]
-    page.page.unroute("**/api/runtime/notices")
-    summary.click()
-    summary.click()
-    fold.locator("pre.setup-shell-pre").wait_for()
-    assert error.is_hidden()
-    assert page.errors == [] and page.refused == []
+    (path,) = opened
+    text = path.read_text(encoding="utf-8")
+    assert path.suffix == ".txt" and text.startswith("mibo ") and "\nPython " in text
+    assert page.errors == [] and page.missing_words(lang) == []

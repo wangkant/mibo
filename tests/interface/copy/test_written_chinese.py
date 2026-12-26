@@ -1,7 +1,7 @@
 """The interface's Chinese is written, not spoken (tools/copy_check.py): no string of the Chinese catalog and no
-Chinese label in the modules that hold interface text carries a spoken form, and no English, Chinese or Traditional
-Chinese interface string carries retired shorthand where an established term exists. Whether every catalog has every
-key is guarded in tests/parts/catalogs/test_locales.py."""
+Chinese label in the modules that hold interface text carries a spoken form, no Chinese string is officialese, and no
+English, Chinese or Traditional Chinese interface string carries retired shorthand where an established term exists.
+Whether every catalog has every key is guarded in tests/parts/catalogs/test_locales.py."""
 from __future__ import annotations
 
 import importlib.util
@@ -41,6 +41,20 @@ def test_no_chinese_label_in_the_interface_modules_is_spoken(copy_check):
 @pytest.mark.parametrize("label", ["操作前先问你", "查看做了什么", "请稍等一下"])
 def test_the_spoken_forms_the_author_named_are_caught(copy_check, label):
     assert _spoken(copy_check, label)
+
+
+def test_no_interface_string_reads_like_a_notice_on_a_wall(copy_check):
+    assert copy_check.officialese() == []
+
+
+@pytest.mark.parametrize("label", ["该文件已不存在", "如需保留，请先导出", "是否继续？", "任务将在明天运行", "以便撤销", "均需确认"])
+def test_officialese_is_caught(copy_check, label):
+    assert any(rule.search(label) for rule in copy_check.OFFICIALESE)
+
+
+@pytest.mark.parametrize("label", ["每次都需要你确认", "所需连接器", "将“a.txt”移到回收站", "应该"])
+def test_what_one_says_is_no_officialese(copy_check, label):
+    assert not any(rule.search(label) for rule in copy_check.OFFICIALESE)
 
 
 @pytest.mark.parametrize("code", ["en", "zh", "zh-TW"])

@@ -36,7 +36,7 @@ def _pairs() -> list[tuple[str, str]]:
     # The bundled catalogue, not the suite's stand-in.
     data = json.loads(Path(modelcatalog.__file__).with_name("modelcatalog.json").read_text(encoding="utf-8"))
     rows = json.loads((PACKAGE_DIR / "data" / "modelprofiles.json").read_text(encoding="utf-8"))["rows"]
-    names = {*NAMES, *(row["match"].replace("*", "x") for row in rows)}
+    names = {*NAMES, *(one.replace("*", "x") for row in rows for one in row["match"])}
     listed = {(provider["api"], name) for provider in data["providers"].values() for name in provider["models"]}
     return sorted(listed | {(url, name) for url in HOSTS for name in names})
 

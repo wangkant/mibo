@@ -1,8 +1,8 @@
 """A delete of a whole place (a drive or a folder at its top, the home folder, a granted folder or one holding it,
 all a folder holds, or more files than can be counted first) is asked on a card every time, saying how many files
-it takes, even with a reviewer that would pass anything, and no other yes reaches it. What the Recycle Bin refuses as
-a delete runs is left where it was and asked on a card of its own before it is deleted for good; a plain file is
-copied first, so undo puts it back. An item larger than the bin holds, which Windows would delete for good, is never
+it takes, even with a reviewer that would pass anything, and no other yes reaches it. What the Recycle Bin refuses is
+copied before it is deleted, with no question, and undo gives it back byte for byte; what cannot be copied is left where it
+was and deleted for good only on a yes, asked once. An item larger than the bin holds, which Windows would delete for good, is never
 handed to it, by the file tools or by Remove-Item in a command. A script given to a PowerShell of its own is read as
 deleting past the bin."""
 from __future__ import annotations
@@ -58,6 +58,12 @@ def no_bin(monkeypatch):
     monkeypatch.setattr(file_tools, "recycle", lambda paths: False)
     monkeypatch.setattr(file_tools, "bin_keeps", lambda paths, size: True)
     monkeypatch.setattr(file_tools, "bin_room", lambda path: 0)
+
+
+@pytest.fixture
+def no_copy(monkeypatch):
+    """No room to copy anything before it is deleted for good."""
+    monkeypatch.setattr(checkpoint, "DELETED_MOST", 0)
 
 
 def test_a_critical_delete_is_asked_alone_and_no_yes_reaches_it():
@@ -121,14 +127,14 @@ def test_the_question_says_how_many_files_and_that_the_bin_gives_them_back():
             "en": {"title": "Move the folder “work” to the Recycle Bin", "lines": []},
             "removing": {"files": 1200, "unknown": False}}
     zh, en = asked.question(card, "critical", "zh"), asked.question(card, "critical", "en")
-    assert zh["text"].startswith("共 1200 个文件，可以从回收站恢复。") and zh["act"] == "移到回收站"
-    assert en["text"].startswith("1200 files; they can be restored from the Recycle Bin.")
+    assert zh["text"].startswith("共 1200 个文件，可从回收站恢复。") and zh["act"] == "移到回收站"
+    assert en["text"].startswith("1200 files. You can restore them from the Recycle Bin.")
     assert en["act"] == "Move to the Recycle Bin"
     one = asked.question({**card, "removing": {"files": 1, "unknown": False}}, "critical", "en")
-    assert one["text"].startswith("1 file; it can be restored")
+    assert one["text"].startswith("1 file. You can restore it")
     # A count that cannot be found first is said so, with no word on what the bin gives back.
     unknown = asked.question({**card, "removing": {"files": 0, "unknown": True}}, "critical", "zh")
-    assert unknown["text"].startswith("无法预先统计将删除的文件数量。") and "恢复" not in unknown["text"]
+    assert unknown["text"].startswith("无法预先得知会删除多少文件。") and "恢复" not in unknown["text"]
 
 
 def test_a_delete_of_a_granted_folder_is_asked_on_a_card_with_its_count_and_never_reviewed(app, turn, folder):
@@ -149,31 +155,44 @@ def test_the_reviewer_reads_how_many_files_a_delete_takes(app, turn, folder):
     assert "to the Recycle Bin: 1 files in 0 folders" in sent
 
 
-def test_what_the_bin_refuses_is_asked_on_its_own_card_and_a_no_leaves_it(app, turn, folder, no_bin):
+def test_what_the_bin_refuses_is_asked_on_its_own_card_and_a_no_leaves_it(app, turn, folder, no_bin, no_copy):
     app.model.script(PASSES[0], purpose="reviewer")
     delete = call("delete_files", paths=["notes.txt"], folder=str(folder))
     done = turn("Delete notes.txt", delete, say("It stays."), cards="no")  # copy: voice
-    assert [(c["kind"], c["card"]["risk"], c["card"]["removes"]) for c in done.cards] == [
-        ("shell", "delete", "unbinned_kept")]
+    assert [(c["kind"], c["card"]["risk"], c["card"]["removes"]) for c in done.cards] == [("shell", "delete", "unbinned")]
     assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me\n"
     told = done.result_of(done.calls()[0]["id"])
     assert "said no to deleting it for good" in told and "Do not delete it another way this turn" in told
 
 
-def test_what_the_bin_refuses_is_deleted_for_good_on_a_yes_and_undo_puts_a_plain_file_back(app, turn, folder, no_bin):
+@pytest.mark.parametrize("known", [False, True], ids=["found as it runs", "known beforehand"])
+@pytest.mark.parametrize("name", ["notes.txt", "old"])
+def test_what_the_bin_refuses_is_copied_first_and_deleted_unasked_and_undo_gives_it_back_byte_for_byte(
+        app, turn, folder, no_bin, monkeypatch, name, known):
+    if known:
+        monkeypatch.setattr(file_tools, "bin_keeps", lambda paths, size: False)
+    (folder / "old" / "empty").mkdir(parents=True)
+    (folder / "old" / "a.bin").write_bytes(b"\x00\r\n\xff")
+    os.chmod(folder / "old" / "a.bin", 0o444)
+    before = {path.relative_to(folder): path.is_file() and path.read_bytes() for path in folder.rglob("*")}
     app.model.script(PASSES[0], purpose="reviewer")
-    done = turn("Delete notes.txt", call("delete_files", paths=["notes.txt"], folder=str(folder)), say("Deleted."))  # copy: voice
-    assert [c["card"]["risk"] for c in done.cards] == ["delete"]
-    assert not (folder / "notes.txt").exists() and (folder / "more.txt").exists()
-    assert "Copies of" in done.result_of(done.calls()[0]["id"])
-    name = next(step["what"] for step in done.trace if step.get("tool") == "changes")
-    kept = checkpoint.Checkpoints(app.home).turn(name)
-    assert [(row["op"], os.path.basename(row["path"])) for row in kept.view()["items"]] == [("removed", "notes.txt")]
+    done = turn(f"Delete {name}", call("delete_files", paths=[name], folder=str(folder)), say("Deleted."))  # copy: voice
+    # The reviewer reads it as any delete: undo gives it back.
+    assert done.cards == [] and len(done.asked("reviewer")) == 1
+    assert not (folder / name).exists() and (folder / "more.txt").exists()
+    assert "deleted for good after a copy was made" in done.result_of(done.calls()[0]["id"])
+    row = next(step for step in done.trace if step.get("tool") == "shell")
+    assert "A copy is kept for 30 days" in row["what"] or "备份保留 30 天" in row["what"]
+    turned = next(step["what"] for step in done.trace if step.get("tool") == "changes")
+    kept = checkpoint.Checkpoints(app.home).turn(turned)
+    assert [(item["op"], os.path.basename(item["path"])) for item in kept.view()["items"]] == [("removed", name)]
     assert kept.undo() == {"done": 1, "left": []}
-    assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me\n"
+    assert {path.relative_to(folder): path.is_file() and path.read_bytes() for path in folder.rglob("*")} == before
+    os.chmod(folder / "old" / "a.bin", 0o644)
 
 
-def test_a_folder_the_bin_refuses_is_deleted_for_good_only_on_a_yes_and_undo_says_it_cannot(app, turn, folder, no_bin):
+def test_a_folder_the_bin_refuses_is_deleted_for_good_only_on_a_yes_and_undo_says_it_cannot(app, turn, folder, no_bin,
+                                                                                            no_copy):
     (folder / "old").mkdir()
     (folder / "old" / "a.txt").write_text("a\n", encoding="utf-8")
     app.model.script(PASSES[0], purpose="reviewer")
@@ -185,29 +204,24 @@ def test_a_folder_the_bin_refuses_is_deleted_for_good_only_on_a_yes_and_undo_say
     assert checkpoint.Checkpoints(app.home).turn(name).undo()["left"] == [str(folder / "old")]
 
 
-def test_deleting_for_good_is_asked_on_its_own_card_even_after_a_card_that_said_so(app, turn, folder, monkeypatch):
-    # A volume with no bin, known beforehand: the step's card says nothing comes back, and the card that names the
-    # very paths is still asked before anything is deleted for good.
+def test_deleting_for_good_is_asked_once_on_the_card_that_says_so(app, turn, folder, no_copy, monkeypatch):
+    # A volume with no bin, known beforehand, and no room for a copy: the step's own card says nothing comes back and names
+    # the very paths, and no second card follows it.
     monkeypatch.setattr(file_tools, "recycle", lambda paths: False)
     monkeypatch.setattr(file_tools, "bin_keeps", lambda paths, size: False)
     monkeypatch.setattr(file_tools, "bin_room", lambda path: 0)
     app.model.script(*PASSES, purpose="reviewer")
     delete = call("delete_files", paths=["notes.txt"], folder=str(folder))
-    kept = turn("Delete notes.txt", delete, say("It stays."), cards=["yes", "no"])  # copy: voice
-    assert [(c["card"]["risk"], c["card"]["removes"]) for c in kept.cards] == [
-        ("delete", "delete"), ("delete", "unbinned_kept")]
+    kept = turn("Delete notes.txt", delete, say("It stays."), cards="no")  # copy: voice
+    assert [(c["card"]["risk"], c["card"]["removes"]) for c in kept.cards] == [("delete", "delete")]
     assert kept.asked("reviewer") == [] and (folder / "notes.txt").exists()
-    # The step's own line under the reply says what came of it, not that it went to the bin.
-    row = next(step for step in kept.trace if step.get("tool") == "shell")
-    assert "said no to deleting it for good" in row["out"] and row["what"] in (
-        "0 moved to the Recycle Bin, 0 permanently deleted, 1 not deleted", "0 项移到回收站，0 项永久删除，1 项未删除")
     gone = turn("Delete notes.txt", delete, say("Deleted."))  # copy: voice
-    assert len(gone.cards) == 2 and not (folder / "notes.txt").exists()
+    assert len(gone.cards) == 1 and not (folder / "notes.txt").exists()
     assert "Deleted for good" in gone.result_of(gone.calls()[0]["id"])
 
 
 @WINDOWS
-def test_only_what_the_command_was_read_as_deleting_is_asked_about_and_deleted(app, turn, folder, monkeypatch):
+def test_only_what_the_command_was_read_as_deleting_is_asked_about_and_deleted(app, turn, folder, no_copy, monkeypatch):
     # The list of what the bin refused comes from a file the command could write: a path the gate did not read as
     # deleted is dropped, and the delete runs under the command's own tier.
     named, other = str(folder / "notes.txt"), str(folder / "more.txt")
@@ -249,7 +263,8 @@ def test_a_path_that_only_claims_the_bin_refused_it_is_not_asked_about(tmp_path)
 def test_a_delete_that_cannot_be_counted_stays_critical_beside_a_script_written_and_run(app, turn, folder):
     (folder / "sub").mkdir()
     (folder / "sub" / "a.log").write_text("a", encoding="utf-8")
-    command = "Set-Content t.ps1 'Write-Output 1'; & .\\t.ps1; Remove-Item (Join-Path . sub) -Recurse"
+    (folder / "which.txt").write_text("sub", encoding="utf-8")
+    command = "Set-Content t.ps1 'Write-Output 1'; & .\\t.ps1; Remove-Item (Get-Content which.txt) -Recurse"
     app.model.script(*PASSES, purpose="reviewer")
     done = turn("Run t.ps1 and delete sub", call("use_computer", command=command, folder=str(folder)),  # copy: voice
                 say("I left it."), cards="no")  # copy: voice
@@ -331,6 +346,10 @@ CLASSED = [
     ("", r"Get-ChildItem -Recurse -Filter *.tmp | Remove-Item", 0, False),
     ("", r"Get-ChildItem -Recurse -Filter *.pyc | Remove-Item", 1, False),
     ("", r"Get-ChildItem -Recurse | Where-Object { $_.Length -gt 0 } | Remove-Item", 9, True),
+    # One that keeps the folders with nothing in them takes no file.
+    ("", r"Get-ChildItem -Recurse -Directory | Where-Object { (Get-ChildItem $_.FullName -Force).Count -eq 0 } | Remove-Item", 0, False),
+    ("", r"gci -Directory | ? { -not (gci $_ -Recurse -File) } | ri -Recurse", 0, False),
+    ("", r"Get-ChildItem -Recurse | Where-Object { (Get-ChildItem $_.FullName).Count -eq 1 } | Remove-Item", 9, True),
     ("", r"Remove-Item .\sub\* -Include *.log", 3, True),
     # A listing's items are names as written: a [ in one is no pattern.
     ("", r"Get-ChildItem .\show | Remove-Item", 2, True),
@@ -342,8 +361,10 @@ CLASSED = [
     ("", r"Remove-Item .\*\a.txt", 1, False),
     ("", r"Get-ChildItem .\sub | Remove-Item -Exclude *.log", 3, True),
     # Targets computed as it runs, bare names a listing hands on, and a block that deletes: not counted first.
-    ("", r"Remove-Item (Join-Path . sub) -Recurse", None, True),
+    ("", r"Remove-Item (Get-Content a.txt) -Recurse", None, True),
     ("", r"Get-ChildItem .\sub -Name | Remove-Item -Recurse", None, True),
+    # A place put together of known parts is that place.
+    ("", r"Remove-Item (Join-Path . sub) -Recurse", 3, False),
     ("", r"Get-ChildItem .\sub | ForEach-Object { Remove-Item $_.FullName }", None, True),
     # Files named one by one are the person's own list, even when they are all the folder holds.
     ("sub", r"Remove-Item a.txt, b.log, c.md", 3, False),
@@ -360,6 +381,7 @@ def test_how_commands_that_delete_are_classed(tmp_path):
                  "show/ep [1080p] 02.mkv", "pkg/mod.py", "pkg/__pycache__/mod.pyc"):
         (granted / name).parent.mkdir(parents=True, exist_ok=True)
         (granted / name).write_text("x", encoding="utf-8")
+    (granted / "none").mkdir()
     grants = Grants(home / "runtime" / "desktop", home)
     assert grants.add(str(granted)) == ""
     got = []

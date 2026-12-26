@@ -1,10 +1,11 @@
-"""Settings › General, "Backup and restore" over a year of use: a backup holds every file the person was given and is one a
+"""Settings › General, "Data" over a year of use: a backup holds every file the person was given and is one a
 restore takes, or it is not made and says why; a restore says what room it needs; a reset goes past a file another program
 holds, names it and finishes at the next start, and neither deletes anything a link of the home leads to."""
 from __future__ import annotations
 
 import json
 import os
+import stat
 import time
 import zipfile
 
@@ -100,6 +101,37 @@ def test_a_backup_holds_every_file_they_were_given_whatever_its_name_ends_in_and
     assert (there / "library" / "files" / "t1" / "build.log").read_text(encoding="utf-8") == "build.log"
 
 
+def test_the_copies_kept_of_what_stays_on_this_computer_stay_with_it(tmp_path):
+    here = ["settings.json.last", "runtime/spend.json.last", *(f"runtime/desktop/{name}" for name in (
+        "rules.json.last", "rules.json.corrupted.20261224-101500", "signins.json.last"))]
+    here += [f"runtime/{db.FILE}{db.DAMAGED}20261224-101500{end}" for end in ("", "-wal")]
+    source, there = tmp_path / "source", tmp_path / "there"
+    for name in (*here, "skills/notes/plan.json.last"):
+        storage.atomic_write_text(source / name, "of the first")
+    made = desk.write(source, tmp_path / "out", False)
+    assert set(zipfile.ZipFile(made).namelist()) - {desk.MANIFEST} == {"skills/notes/plan.json.last"}
+    # An archive someone changed holds them all the same: they are passed over, as a log of a database makes it none of ours.
+    with zipfile.ZipFile(made, "a") as archive:
+        for name in here:
+            if not name.endswith("-wal"):
+                archive.writestr(name, "of the first")
+    storage.atomic_write_text(there.joinpath(*desk.PENDING), json.dumps({"restore": str(made)}))
+    desk.apply_pending(there)
+    assert (there / "skills/notes/plan.json.last").exists() and not any((there / name).exists() for name in here)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="on Windows a profile's folders are their user's alone")
+def test_a_backup_with_the_keys_is_the_persons_alone_in_a_folder_others_may_open(client, workspace, places):
+    seed(workspace.home)
+    before = os.umask(0o022)
+    try:
+        made = post(client, "/backup", {"to": "documents", "secrets": True}).json()
+    finally:
+        os.umask(before)
+    assert KEY in zipfile.ZipFile(made["path"]).read(desk.KEYS).decode()
+    assert stat.S_IMODE(os.stat(made["path"]).st_mode) == 0o600
+
+
 def test_a_backup_a_restore_would_refuse_is_none_and_no_reset_follows_it(client, workspace, places, restarts, monkeypatch):
     seed(workspace.home)
     real = desk.members
@@ -132,6 +164,23 @@ def test_a_restore_needs_room_on_the_drive_and_says_how_much(client, workspace, 
     desk.apply_pending(workspace.home)
     assert client.get("/api/desk/data", headers=HEADERS).json()["restored"] == refused
     assert (workspace.home / "persona.txt").exists() and not (workspace.home / "backups").exists()
+
+
+def test_a_backup_from_a_later_version_is_refused_by_name_and_one_from_an_earlier_is_not(client, workspace, places,
+                                                                                         restarts, monkeypatch):
+    """What a later version keeps in ways this one does not know would be dropped without a word."""
+    seed(workspace.home)
+    made = {}
+    for version in ("99.0.0", "0.4.3"):
+        monkeypatch.setattr(desk, "__version__", version)
+        with monkeypatch.context() as patch:
+            patch.setattr(desk.updates, "newer", lambda latest: False)
+            made[version] = post(client, "/backup", {"to": "backups"}).json()["name"]
+    refused = post(client, "/restore", {"place": "backups", "name": made["99.0.0"]})
+    assert (refused.status_code, refused.json()) == (
+        400, {"error": "desk_newer_backup", "slots": {"version": "99.0.0"}})
+    assert not restarts and not workspace.home.joinpath(*desk.PENDING).exists()
+    assert post(client, "/restore", {"place": "backups", "name": made["0.4.3"]}).json() == {"restarting": True}
 
 
 def test_a_restore_replaces_a_read_only_file_and_leaves_what_a_link_leads_to(client, workspace, places, restarts):

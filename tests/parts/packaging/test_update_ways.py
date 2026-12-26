@@ -16,6 +16,7 @@ import yaml
 
 from mibo import cli, ed25519, home, updates
 from mibo.app import welcome
+from mibo.store import db
 
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS = ROOT / "packaging" / "windows"
@@ -67,8 +68,10 @@ def test_the_installer_is_told_to_wait_for_the_app_and_open_it_again_on_its_home
     command = updates.installer_command(Path("C:/x/mibo-9.9.9-setup.exe"), Path("C:/home"))
     for switch in ("/WAITPID=", "/RESTARTHOME="):
         assert switch in command and "{param:" + switch[1:-1] in script
+    quit_first = updates.installer_command(Path("C:/x/mibo-9.9.9-setup.exe"), Path("C:/home"), opens=False)
+    assert quit_first == command + " /STAYCLOSED=1" and "{param:STAYCLOSED|0}" in script
     assert "Check: Restarting" in script and "function PrepareToInstall" in script
-    assert "procedure DeinitializeSetup" in script, "an update that did not install opens the old copy again"
+    assert "procedure DeinitializeSetup;\nbegin\n  GoBack;" in script, "an update that did not install opens the old copy again"
     assert "PrivilegesRequired=lowest" in script and "/VERYSILENT" in command and "runas" not in command
     # Setup's own guard against junctions passes to the app it starts, which then cannot enter a home that is one
     # (WinError 448 on the installer's last page): it is off, and Setup asks not to be run as an administrator.
@@ -82,17 +85,23 @@ def _script(start: str = "", end: str = "") -> str:
 
 
 def test_the_installer_keeps_the_version_before_until_the_new_one_is_whole():
-    """Inno Setup runs [InstallDelete] before it copies a file, so a copy that then fails would leave no Mibo: the
-    program and its libraries are renamed instead, and removed only after the new ones stand."""
-    assert "[InstallDelete]" not in _script()
+    """The new one is copied beside it, and only then the two change places: an icon pressed meanwhile opened a program half
+    there (2026-12-25), and Inno Setup's [InstallDelete] would leave no Mibo where a copy fails."""
+    assert "[InstallDelete]" not in _script() and 'DestDir: "{app}\\new"' in _script("[Files]", "[Dirs]")
     prepare = _script("function PrepareToInstall", "\nend;")
-    assert prepare.index("WaitForSingleObject") < prepare.index("AppClosed(Home)")
+    assert prepare.index("WaitForSingleObject") < prepare.index("AppClosed(HomeNow)")
     # What a cut-off update kept is deleted only once it is back in its place.
     assert prepare.index("or not PutBack then\n    Exit;") < prepare.index("DelTree(")
-    assert prepare.index("GetSpaceOnDisk") < prepare.index("SetAside"), "nothing moves without the room"
+    assert "GetSpaceOnDisk" in prepare and "SetAside" not in prepare, "nothing moves before the new one is copied"
+    swap = _script("procedure SwapIn;", "\nend;")
+    assert swap.index("AppClosed(HomeNow)") < swap.index("TextsIn") < swap.index("SetAside") < swap.index("MovedIn('_internal')") < swap.index("MovedIn('mibo.exe')")
+    assert swap.index("GoBack") < swap.index("ExitProcess"), "what was there goes back and opens"
+    assert "BeforeInstall: SwapIn" in _script("[Icons]", "[Run]").splitlines()[2]
+    # What Setup copied elsewhere first it does not know to take away.
+    assert all(f'"{{app}}\\{name}"' in _script("[UninstallDelete]", "[Icons]") for name in ("mibo.exe", "_internal", "*.txt"))
     done = _script("procedure CurStepChanged", "\nend;")
     assert "ssPostInstall" in done and done.index("DeleteFile") < done.index("DelTree")
-    ended = _script("procedure DeinitializeSetup", "\nend;")
+    ended = _script("procedure GoBack", "\nend;")
     assert ended.index("PutBack") < ended.index("Exec(")
     # The room asked for is measured from what is packed.
     assert '"/DAppMegabytes=$megabytes"' in (WINDOWS / "build.ps1").read_text(encoding="utf-8")
@@ -101,11 +110,39 @@ def test_the_installer_keeps_the_version_before_until_the_new_one_is_whole():
 def test_the_installer_and_the_uninstaller_close_the_open_app_themselves():
     script = _script()
     assert "'quit --home \"' + Home" in script and "quit" in cli.COMMANDS
+    # 0.5.0 does not know the word: an icon pressed during the update from it kept it open and the update did not install.
+    closed = _script("function AppClosed", "\nend;")
+    assert closed.index("{app}\\new\\mibo.exe") < closed.index("Exec(Asks,")
     uninstall = _script("procedure CurUninstallStepChanged", "\nend;")
-    # Inno Setup's step after the question whether to uninstall, before [UninstallRun] and before a file goes.
+    # Inno Setup's step after the question whether to uninstall, before a file goes.
     assert uninstall.index("usAppMutexCheck") < uninstall.index("AppClosed(DataHome(''))") < uninstall.index("Abort")
     # Checked as Setup starts, it would stop an update whose app is still closing.
     assert "AppMutex=" not in script
+
+
+def test_the_uninstaller_takes_the_limits_away_as_they_are_then_and_the_data_only_on_a_yes():
+    """[UninstallRun]'s checks are answered as Setup installs, before the stronger limits can be on."""
+    assert "\n[UninstallRun]" not in _script()
+    own = _script("procedure RemoveOwn;", "\nend;")
+    assert own.index("if HardeningOn then") < own.index("netguard off") < own.index("erase --yes")
+    assert "guards remove" in own and {"netguard", "guards", "erase"} <= set(cli.COMMANDS)
+    # Turned off again, the record still lists when they were on (netguard.apply).
+    looked = re.search(r"Pos\(#10'(.+)', String", _script("function HardeningOn", "\nend;")).group(1)
+    past = {"on": False, "log": [{"at": 1, "on": True}]}
+    assert f"\n{looked}" not in json.dumps(past, indent=1) and f"\n{looked}" in json.dumps({**past, "on": True}, indent=1)
+    asked = _script("function ToErase", "\nend;")
+    assert "not UninstallSilent and" in asked and "MB_DEFBUTTON2) = IDYES" in asked
+
+
+def test_an_update_the_power_cuts_off_goes_on_at_the_next_sign_in():
+    aside = _script("function SetAside", "\nend;")
+    assert aside.index("GoOnAtSignIn(True)") < aside.index("Moved('mibo.exe', False)")
+    ended = _script("procedure GoBack", "\nend;")
+    assert ended.index("PutBack") < ended.index("GoOnAtSignIn(False)")
+    # Windows takes a RunOnce command of 260 characters at most (its documentation of the key).
+    assert "Length(Command) <= 260" in _script("procedure GoOnAtSignIn", "\nend;")
+    # Uninstalled before that sign-in, Mibo must not come back at it.
+    assert "RegDeleteValue(HKCU, '{#RunOnce}', 'Mibo')" in _script("procedure CurUninstallStepChanged", "\nend;")
 
 
 def test_the_installers_own_messages_are_in_both_its_languages():
@@ -135,13 +172,13 @@ def test_the_releases_update_test_can_lower_this_version(tmp_path, monkeypatch):
 def test_the_start_after_an_update_says_what_became_of_it_once(tmp_path, monkeypatch):
     folder = tmp_path / "runtime" / "updates"
     folder.mkdir(parents=True)
-    monkeypatch.setattr(updates, "TIDY_EVERY_S", 0.01)
     (folder / "state.json").write_text(json.dumps({"pending": {"version": updates.__version__, "from": "0.1.0"}}))
     (folder / "mibo-9.9.9-setup.exe").write_bytes(b"x")
     (folder / "setup.log").write_text("ok")
     (folder / "mibo-9.9.9-setup.exe.1a2b.part").write_bytes(b"x")
     updates.settle(tmp_path)
-    assert updates.outcome(tmp_path) == {"version": updates.__version__, "from": "0.1.0", "ok": True,
+    found = updates.outcome(tmp_path)
+    assert found.pop("at") and found == {"version": updates.__version__, "from": "0.1.0", "ok": True,
                                          "url": updates.RELEASE_URL.format(version=updates.__version__)}
     workspace = welcome.Workspace(tmp_path)
     try:
@@ -150,13 +187,43 @@ def test_the_start_after_an_update_says_what_became_of_it_once(tmp_path, monkeyp
         workspace.close()
     _gone_but_state(folder)
     updates.settle(tmp_path)
-    assert updates.outcome(tmp_path) is None, "said in the start after the update, not again"
+    assert updates.outcome(tmp_path)["ok"], "a start at sign-in shows no window: said until it is closed"
+    monkeypatch.setattr(updates, "SAID_FOR_S", 0)
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path) is None, "nor for ever"
+
+
+def test_a_newer_version_installed_any_other_way_is_said_too(tmp_path, monkeypatch):
+    """By hand, from the disk image or with pip nothing was recorded before; the last run's version is."""
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path) is None, "a new home was not updated"
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path) is None
+    earlier = updates.__version__
+    monkeypatch.setattr(updates, "__version__", "99.0.0")
+    updates.settle(tmp_path)
+    assert (updates.outcome(tmp_path)["from"], updates.outcome(tmp_path)["version"]) == (earlier, "99.0.0")
+    updates.dismiss(tmp_path)
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path) is None, "closed, it is not said again"
+    monkeypatch.setattr(updates, "__version__", earlier)
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path) is None, "an older version put back is no update"
+
+
+def test_a_home_from_before_the_record_is_told_and_a_later_version_than_the_one_begun_is_no_failure(tmp_path):
+    (tmp_path / "runtime").mkdir()
+    (tmp_path / "runtime" / db.FILE).write_bytes(b"")
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path)["ok"] and updates.outcome(tmp_path)["version"] == updates.__version__
+    updates._save(tmp_path, pending={"version": "0.0.1", "from": "0.0.0"})
+    updates.settle(tmp_path)
+    assert updates.outcome(tmp_path)["version"] == updates.__version__ and updates.outcome(tmp_path)["ok"]
 
 
 def test_an_update_that_did_not_install_keeps_its_log_and_says_this_version(tmp_path, monkeypatch):
     folder = tmp_path / "runtime" / "updates"
     folder.mkdir(parents=True)
-    monkeypatch.setattr(updates, "TIDY_EVERY_S", 0.01)
     (folder / "state.json").write_text(json.dumps({"pending": {"version": "99.0.0", "from": updates.__version__}}))
     (folder / "setup.log").write_text("failed")
     (folder / "mibo-99.0.0-setup.exe").write_bytes(b"x")
@@ -192,8 +259,12 @@ def test_the_release_signs_its_checksums_and_tries_the_update_before_publishing(
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
     windows = [step.get("run", "") for step in workflow["jobs"]["windows-installer"]["steps"]]
     assert any("tools/update_e2e.py run" in run for run in windows)
+    for job in ("build", "windows-installer"):
+        assert any("tools/upgrade_e2e.py" in step.get("run", "") for step in workflow["jobs"][job]["steps"]), job
     assert "windows-installer" in workflow["jobs"]["github-release"]["needs"]
     assert "windows-installer" in workflow["jobs"]["pypi"]["needs"]
     signing = [step for step in workflow["jobs"]["github-release"]["steps"] if step.get("name") == "Sign SHA256SUMS.txt"]
     assert signing and signing[0]["env"] == {"RELEASE_SIGNING_KEY": "${{ secrets.RELEASE_SIGNING_KEY }}"}
     assert "pkeyutl -verify" in signing[0]["run"] and "SHA256SUMS.txt.sig" in signing[0]["run"]
+    # An installed copy takes no release without its signature, so none goes out without one.
+    assert updates.SIGNING_KEY and "exit 0" not in signing[0]["run"]

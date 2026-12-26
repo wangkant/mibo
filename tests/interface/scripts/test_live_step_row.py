@@ -42,6 +42,13 @@ def _under_way(page, app, model, step: dict) -> None:
                                   "entries": [], "read": {}, **step}, ensure_ascii=False), encoding="utf-8")
 
 
+def _row(page, head: str):
+    """The waiting row once it says `head`: the step before may still stand there."""
+    row = page.page.locator(".line.typing .doing")
+    row.locator(".act-live-head").filter(has_text=head).wait_for()
+    return row
+
+
 def _stop(page) -> None:
     page.page.locator(".chat-send.stopping").click()
     page.page.locator(".chat-send:not(.stopping)").wait_for()
@@ -71,20 +78,17 @@ def test_a_skill_a_helper_and_a_search_of_past_chats_are_named_while_under_way(a
     page = _chat(browser, app)
     _under_way(page, app, model, {"tool": kind, "what": "tide tables"})
     assert app.get("/api/chat/doing").json()["doing"] == {"tool": kind, "what": "tide tables"}
-    row = page.page.locator(".line.typing .doing")
-    row.locator(".act-live-head").wait_for()
-    assert row.locator(".act-live-head").inner_text() == i18n.t(f"activity.live.{kind}", "en")
+    row = _row(page, i18n.t(f"activity.live.{kind}", "en"))
     assert row.locator(".act-live-what").inner_text() == "tide tables"
     _stop(page)
     assert page.errors == [] and page.missing_words("en") == []
 
 
-def test_a_wait_for_the_model_service_to_answer_again_is_said(app, model, browser):
+@pytest.mark.parametrize("wait", ["reconnect", "limited"])
+def test_a_wait_for_the_model_service_to_answer_again_is_said(app, model, browser, wait):
     page = _chat(browser, app)
-    _under_way(page, app, model, {"tool": "reconnect", "what": ""})
-    row = page.page.locator(".line.typing .doing")
-    row.locator(".act-live-head").wait_for()
-    assert row.locator(".act-live-head").inner_text() == i18n.t("activity.live.reconnect", "en")
+    _under_way(page, app, model, {"tool": wait, "what": ""})
+    _row(page, i18n.t(f"activity.live.{wait}", "en"))
     assert page.page.locator(".line.typing .act-live-icon path").count() == 1
     _stop(page)
     assert page.errors == [] and page.missing_words("en") == []
@@ -94,9 +98,7 @@ def test_a_step_a_helper_takes_says_whose_it_is(app, model, browser):
     page = _chat(browser, app)
     _under_way(page, app, model, {"tool": "search", "what": "tide tables", "helper": "Researcher"})
     assert app.get("/api/chat/doing").json()["doing"]["helper"] == "Researcher"
-    row = page.page.locator(".line.typing .doing")
-    row.locator(".act-live-what").wait_for()
-    assert row.locator(".act-live-head").inner_text() == i18n.t("activity.live.search", "en")
+    row = _row(page, i18n.t("activity.live.search", "en"))
     assert row.locator(".act-live-what").inner_text() == "Researcher · tide tables"
     _stop(page)
     assert page.errors == []
@@ -122,7 +124,7 @@ def test_the_time_stays_whole_beside_a_step_whose_sentence_is_longer_than_the_ro
     assert page.errors == []
 
 
-def test_a_plan_of_the_task_is_titled_by_the_step_it_is_on_and_its_fold_lists_every_step(app, model, browser):
+def test_a_plan_of_the_task_is_titled_by_the_step_it_is_on_and_its_line_opens_to_every_step(app, model, browser):
     page = _chat(browser, app)
     model.script(call("update_plan", steps=[{"step": "Read the notes", "status": "completed"},
                                             {"step": "Write the summary", "status": "in_progress"},
@@ -131,12 +133,13 @@ def test_a_plan_of_the_task_is_titled_by_the_step_it_is_on_and_its_fold_lists_ev
     box.fill("Summarise my notes")
     box.press("Enter")
     page.page.get_by_text("Done.", exact=True).wait_for()
+    # With nothing else done, the sentence over the reply is that step too.
+    assert page.page.locator(".act-sentence").inner_text() == "Write the summary"
     page.page.locator(".act-head").click()
     step = page.page.locator(".act-step")
     assert step.locator(".run-said").inner_text() == "Write the summary"
     assert step.locator(".act-detail").count() == 0
-    fold = step.locator("details.act-more")
-    fold.locator("summary").click()
-    assert fold.locator(".act-more-text").inner_text().splitlines() == [
+    step.locator("summary").click()
+    assert step.locator(".act-text").inner_text().splitlines() == [
         "✓ Read the notes", "→ Write the summary", "· Send it to Kim"]
     assert page.errors == [] and page.refused == [] and page.missing_words("en") == []

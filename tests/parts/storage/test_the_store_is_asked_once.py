@@ -42,6 +42,23 @@ def test_a_value_kept_or_removed_is_the_one_read_next(asked, tmp_path):
     assert secretstore.get(tmp_path, "LLM_API_KEY") == ""
 
 
+def test_a_long_value_cut_short_as_it_was_written_reads_as_gone_and_is_written_again(monkeypatch, tmp_path):
+    keep, kept = keyring.set_password, []
+
+    def closed(service, name, value):
+        if len(kept) == 2:
+            raise OSError("the app was closed here")
+        kept.append(name)
+        keep(service, name, value)
+    monkeypatch.setattr(keyring, "set_password", closed)
+    with pytest.raises(OSError):
+        secretstore.put(tmp_path, "LLM_API_KEY", LONG)
+    monkeypatch.setattr(keyring, "set_password", keep)
+    assert secretstore.get(tmp_path, "LLM_API_KEY") == ""
+    secretstore.put(tmp_path, "LLM_API_KEY", LONG)
+    assert secretstore.get(tmp_path, "LLM_API_KEY") == LONG
+
+
 def test_the_file_stays_until_the_store_gives_its_own_value_back(monkeypatch, tmp_path):
     old = tmp_path / settingsfile.OLD
     old.write_text("LLM_API_KEY=sk-first\n", encoding="utf-8")

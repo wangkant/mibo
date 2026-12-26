@@ -85,6 +85,7 @@ def test_raising_the_mode_from_off_waits_for_the_persons_yes(app, browser):
 
 def test_windows_limits_show_only_on_windows_where_off_or_strong_waits_for_the_persons_yes(app, browser):
     page = open_privacy(app, browser)
+    page.page.locator("[data-fold=advanced] > summary").click()
     limits = page.page.locator('[data-item="limits"] select')
     if sys.platform != "win32":
         # Elsewhere there are no Windows limits (shell/panel.py `limits`): their row is not shown.

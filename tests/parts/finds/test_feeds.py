@@ -1,6 +1,7 @@
 """Feeds read into finds: what a person sees from a feed (titles, links, covers, times,
-authors) survives broken markup, odd dates and a declared Chinese encoding, and the
-parser reads only the bytes it is handed, never an address or a file named in them."""
+authors) survives broken markup, odd dates and a declared Chinese encoding, the
+parser reads only the bytes it is handed, never an address or a file named in them, and
+a site that refuses a browser its feed is asked once more under the app's own name."""
 from __future__ import annotations
 
 import asyncio
@@ -12,8 +13,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from mibo.feed.sources import base, custom
 from mibo.feed.sources.base import read_feed
 from mibo.web.feeds import parse_feed
+from mibo.web.sites import TOKEN
 
 FEEDS = Path(__file__).resolve().parents[2] / "data" / "feeds"
 BASE = "https://harbour.example/feed.xml"
@@ -74,6 +77,76 @@ def test_a_fetched_feed_is_read_from_its_bytes_and_its_final_address() -> None:
 
     [snow] = asyncio.run(run())
     assert (snow.item.title, snow.item.site, snow.item.author) == ("西湖迎来初雪", "江南日报", "记者 王明")
+
+
+@pytest.mark.parametrize("refusal", [httpx.Response(403), httpx.Response(406),
+                                     httpx.Response(200, html="<html><body>Checking your browser</body></html>")],
+                         ids=["forbidden", "not acceptable", "a page of checks"])
+def test_a_feed_that_refuses_a_browser_is_read_under_the_app_s_own_name(refusal) -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.headers["user-agent"])
+        return refusal if "Mozilla" in asked[-1] else httpx.Response(200, content=_feed("clean.xml"))
+
+    async def run(url: str) -> list:
+        async with base.client(httpx.MockTransport(answer)) as http:
+            return await read_feed(http, url)
+
+    assert asyncio.run(run("https://jiangnan.example/rss"))
+    assert len(asked) == 2 and asked[1] == TOKEN
+
+
+@pytest.mark.parametrize("status", [404, 429, 500])
+def test_a_feed_that_is_gone_or_busy_is_asked_for_once(status) -> None:
+    asked: list[int] = []
+
+    async def run() -> None:
+        async with base.client(httpx.MockTransport(lambda request: asked.append(1) or httpx.Response(status))) as http:
+            await read_feed(http, "https://jiangnan.example/rss")
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(run())
+    assert asked == [1]
+
+
+def test_a_feed_of_their_own_that_refuses_a_browser_is_found_and_read(monkeypatch) -> None:
+    asked: list[str] = []
+
+    async def hops(http, url, headers) -> httpx.Response:
+        asked.append(httpx.Headers(headers)["user-agent"])
+        body = {"status_code": 403} if "Mozilla" in asked[-1] else {"status_code": 200, "content": _feed("clean.xml")}
+        return httpx.Response(**body, request=httpx.Request("GET", url))
+
+    async def public(url: str) -> bool:
+        return True
+    monkeypatch.setattr(custom, "_hops", hops)
+    monkeypatch.setattr(custom, "public_address", public)
+
+    async def run() -> tuple[list, list]:
+        async with base.client() as http:
+            found = await custom.discover(http, "https://jiangnan.example/rss")
+            return found, await custom.source_for({**found[0], "key": "own-1"}).fetch(http)
+
+    found, finds = asyncio.run(run())
+    assert [entry["url"] for entry in found] == ["https://jiangnan.example/rss"] and finds and asked[1] == TOKEN
+
+
+def test_a_redirect_that_names_no_address_is_no_feed(monkeypatch) -> None:
+    async def target(url: str) -> tuple:
+        return "jiangnan.example", "203.0.113.5", 443
+
+    async def public(url: str) -> bool:
+        return True
+    monkeypatch.setattr(custom, "resolve_public_target", target)
+    monkeypatch.setattr(custom, "public_address", public)
+    monkeypatch.setattr(custom, "PinnedAsyncHTTPTransport",
+                        lambda host, ip: httpx.MockTransport(lambda request: httpx.Response(302)))
+
+    async def run() -> list:
+        async with base.client() as http:
+            return await custom.discover(http, "https://jiangnan.example/rss")
+    assert asyncio.run(run()) == []
 
 
 def test_an_atom_entry_without_a_title_is_titled_by_its_opening_words() -> None:

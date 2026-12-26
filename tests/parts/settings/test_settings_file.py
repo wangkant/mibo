@@ -57,7 +57,8 @@ def test_an_unknown_name_and_a_value_that_does_not_fit_are_kept_and_reported(tmp
     with caplog.at_level(logging.WARNING, logger="agent"):
         assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann"}
         settingsfile.values(tmp_path)
-    assert settingsfile.problems(tmp_path) == {"invalid": ["PAGE_PORT", "UPDATE_CHECK_ENABLED"], "unknown": ["SERVER_PORT"]}
+    assert settingsfile.problems(tmp_path) == {"invalid": ["PAGE_PORT", "UPDATE_CHECK_ENABLED"],
+                                               "unknown": ["SERVER_PORT"], "broken": None}
     told = [r.getMessage() for r in caplog.records]
     assert sum("SERVER_PORT" in line for line in told) == 1, "said once, not on every read"
     # A later save keeps what it does not use.
@@ -73,7 +74,7 @@ def test_a_setting_that_is_gone_is_not_reported_and_leaves_the_file_on_its_next_
          "ROAM_PAGES_PER_WALK": 8, "ROAM_SITE_PAGES_A_DAY": 30}))
     with caplog.at_level(logging.WARNING, logger="agent"):
         assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann"}
-    assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []} and not caplog.records
+    assert not any(settingsfile.problems(tmp_path).values()) and not caplog.records
     settingsfile.write(tmp_path, {"UPDATE_CHECK_ENABLED": "false"})
     assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "UPDATE_CHECK_ENABLED": False}
 
@@ -82,12 +83,65 @@ def test_a_setting_that_is_gone_is_not_reported_and_leaves_the_file_on_its_next_
 def test_the_record_days_setting_reads_as_the_record_on_or_off_and_takes_its_new_name(tmp_path, days, on):
     settingsfile.path(tmp_path).write_text(json.dumps({"PERSONA_NAME": "Ann", "MEMORY_LOG_DAYS": days}))
     assert settingsfile.values(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": "true" if on else "false"}
-    assert settingsfile.problems(tmp_path) == {"invalid": [], "unknown": []}
+    assert not any(settingsfile.problems(tmp_path).values())
     settingsfile.write(tmp_path, {"UPDATE_CHECK_ENABLED": "false"})
     assert saved(tmp_path) == {"PERSONA_NAME": "Ann", "MEMORY_LOG": on, "UPDATE_CHECK_ENABLED": False}
     # The new name wins where a file has both.
     settingsfile.path(tmp_path).write_text(json.dumps({"MEMORY_LOG": True, "MEMORY_LOG_DAYS": 0}))
     assert settingsfile.values(tmp_path) == {"MEMORY_LOG": "true"}
+
+
+SLIPS = {"a comma after the last line": lambda text: text.replace('"\n}', '",\n}'),
+         "cut short": lambda text: text[:len(text) // 2],
+         "zeroed": lambda text: "\0" * len(text), "emptied": lambda text: "",
+         "another encoding": lambda text: text.replace("Zoé", "Zo\udce9")}
+
+
+@pytest.mark.parametrize("slip", SLIPS)
+def test_a_slip_in_the_file_leaves_the_settings_it_last_held_whole(tmp_path, slip):
+    """(2026-12-24: it left the key alone, which went to the default address, and only the log said so.)"""
+    key = "sk-of-another-service-0123456789"
+    settingsfile.write(tmp_path, {"LLM_API_KEY": key, "LLM_BASE_URL": "https://api.example.com/v1", "LLM_MODEL": "m",
+                                  "PERSONA_NAME": "Zoé"})
+    held = settingsfile.values(tmp_path)
+    file = settingsfile.path(tmp_path)
+    whole = file.read_text(encoding="utf-8")
+    broken = SLIPS[slip](whole).encode("utf-8", "surrogateescape")
+    file.write_bytes(broken)
+    assert settingsfile.values(tmp_path) == held and held["LLM_BASE_URL"] == "https://api.example.com/v1"
+    told = settingsfile.problems(tmp_path)
+    assert told["broken"]["kept"] is True and not told["invalid"] and not told["unknown"]
+    if slip in ("a comma after the last line", "another encoding"):
+        # Python names the comma's line or that of the bracket after it.
+        assert told["broken"]["line"] in (4, 5)
+    # What is changed in the app then is added to them, and the file with the slip stays beside.
+    settingsfile.write(tmp_path, {"ADMIN_NAME": "Kai"})
+    assert settingsfile.values(tmp_path) == {**held, "ADMIN_NAME": "Kai"}
+    assert settingsfile.problems(tmp_path)["broken"] is None
+    assert (tmp_path / "settings.json.unreadable").read_bytes() == broken
+    assert not [path for path in tmp_path.rglob("*") if path.is_file() and key.encode() in path.read_bytes()]
+
+
+@pytest.mark.parametrize("left", [None, "{", "\0\0"], ids=["no file", "cut short", "zeroed"])
+def test_a_key_whose_address_is_not_known_connects_no_model(tmp_path, left):
+    secretstore.put(tmp_path, "LLM_API_KEY", "sk-of-another-service-0123456789")
+    if left is not None:
+        settingsfile.path(tmp_path).write_text(left, encoding="utf-8")
+    values = settingsfile.values(tmp_path)
+    assert not settingsfile.connected(values) and set(values) <= {"LLM_API_KEY"}
+    assert settingsfile.problems(tmp_path)["broken"] == (None if left is None else {"line": 1, "kept": False})
+    whole = {"LLM_API_KEY": "k", "LLM_BASE_URL": "https://api.example.com/v1", "LLM_MODEL": "m"}
+    assert settingsfile.connected(whole)
+    assert not any(settingsfile.connected({**whole, name: ""}) for name in whole)
+
+
+def test_a_key_alone_in_a_env_from_before_names_the_service_it_was_for_as_it_moves(tmp_path):
+    (tmp_path / ".env").write_text("LLM_API_KEY=sk-alone-0123456789\n", encoding="utf-8")
+    assert settingsfile.connected(settingsfile.values(tmp_path))
+    assert saved(tmp_path) == {"LLM_BASE_URL": "https://api.deepseek.com", "LLM_MODEL": "deepseek-flash"}
+    # Taken out of the file since, the address is not put back.
+    settingsfile.path(tmp_path).write_text("{}", encoding="utf-8")
+    assert not settingsfile.connected(settingsfile.values(tmp_path))
 
 
 def test_a_file_that_is_not_an_object_is_set_aside_before_a_save(tmp_path):

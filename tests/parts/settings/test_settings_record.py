@@ -6,7 +6,7 @@ import dataclasses
 import re
 
 from mibo.config.settings import AgentSettings
-from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL, env_int, vision_endpoint_from_env
+from mibo.store.config_env import env_int, vision_endpoint_from_env
 from mibo.store.settingsfile import Settings
 from mibo.text.langs import agent_lang
 
@@ -38,10 +38,18 @@ def test_the_vision_endpoint_has_its_own_names_and_no_vendor_default() -> None:
 
 def test_plain_construction_ignores_the_settings_around_it() -> None:
     plain = AgentSettings(api_key="k")
-    assert (plain.model, plain.base_url) == (KEY_ONLY_MODEL, KEY_ONLY_BASE_URL)
+    assert (plain.model, plain.base_url) == ("", "")
     assert (plain.llm_fallback_duration_s, plain.llm_rate_limit_cooldown_s) == (5, 5)
     empty = AgentSettings.from_env(env={}, api_key="k")
     assert (empty.memory_calls_per_day, empty.llm_timeout_s) == (40, 120.0)
+
+
+def test_a_key_with_no_address_or_no_model_is_given_to_no_service() -> None:
+    """(2026-12-24: it went to DeepSeek, whichever service it was for.)"""
+    whole = {"LLM_API_KEY": "k", "LLM_BASE_URL": "https://llm.example/v1", "LLM_MODEL": "m"}
+    assert AgentSettings.from_env(env=whole).api_key == "k"
+    for missing in ("LLM_BASE_URL", "LLM_MODEL"):
+        assert AgentSettings.from_env(env={**whole, missing: ""}).api_key == ""
 
 
 def test_every_setting_is_read() -> None:
@@ -86,12 +94,12 @@ def test_one_source_of_defaults(monkeypatch) -> None:
     for name in Settings.model_fields:
         monkeypatch.delenv(name, raising=False)
     plain = AgentSettings(api_key="k")
-    env_defaults = AgentSettings.from_env(env={"LLM_API_KEY": "k"})
-    documented = AgentSettings.from_env(env={**template, "LLM_API_KEY": "k"})
+    env_defaults = AgentSettings.from_env(env={}, api_key="k")
+    documented = AgentSettings.from_env(env=template, api_key="k")
     fields = [f.name for f in dataclasses.fields(AgentSettings) if f.name != "lang"]
     assert {name: getattr(plain, name) for name in fields} == {name: getattr(env_defaults, name) for name in fields}
     assert {name: getattr(env_defaults, name) for name in fields} == {name: getattr(documented, name) for name in fields}
-    assert {"LLM_BASE_URL", "LLM_MODEL", "LLM_FALLBACK_DURATION_S", "LLM_TIMEOUT_S", "MEMORY_CALLS_PER_DAY"} <= set(template)
+    assert {"LLM_FALLBACK_DURATION_S", "LLM_TIMEOUT_S", "MEMORY_CALLS_PER_DAY"} <= set(template)
 
 
 def test_agent_lang_spellings_are_normalised() -> None:

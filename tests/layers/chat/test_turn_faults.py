@@ -80,7 +80,7 @@ def test_a_fault_of_the_apps_own_is_reported_as_the_apps_and_a_model_that_fails_
     # The same message, sent again once the fault is gone, is answered.
     assert turn("hello", say("Hi.")).reply == "Hi."
     app.model.script(fail(500))
-    assert _failure(app, "and now?") == (502, {"error": "chat_failed"}, "chat_failed")
+    assert _failure(app, "and now?") == (502, {"error": "model_down"}, "model_down")
     assert "model call failed" in caplog.text
 
 
@@ -162,7 +162,7 @@ def test_a_key_or_an_account_that_fails_after_a_call_gets_no_further_call(turn, 
 
 def test_a_message_sent_again_reaches_the_model_once(app):
     app.model.script(fail(500))
-    assert _failure(app, "Book a table for two") == (502, {"error": "chat_failed"}, "chat_failed")
+    assert _failure(app, "Book a table for two") == (502, {"error": "model_down"}, "model_down")
     failed = app.get("/api/chat/history").json()["messages"][-1]["seq"]
     app.model.script(say("Booked."))
     seen = len(app.model.requests)
@@ -261,7 +261,7 @@ def test_a_service_out_of_reach_before_any_call_is_not_waited_for(app, monkeypat
     monkeypatch.setattr(loop, "UNREACHED_S", 120.0)
     monkeypatch.setattr(loop, "_RETRY_FIRST_S", 0.0)
     app.model.script(fail(503))
-    assert _failure(app, "hello") == (502, {"error": "chat_failed"}, "chat_failed")
+    assert _failure(app, "hello") == (502, {"error": "model_down"}, "model_down")
 
 
 def test_only_a_service_out_of_reach_is_worth_the_wait():

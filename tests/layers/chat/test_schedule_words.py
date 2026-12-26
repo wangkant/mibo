@@ -32,7 +32,7 @@ def board(tmp_path, settings: dict) -> Board:
     place = tmp_path / "runtime" / "desktop"
     place.mkdir(parents=True, exist_ok=True)
     (place / "chat-doing.json").write_text(json.dumps({"conversation": "c1", "turn": "t1"}), encoding="utf-8")
-    main = SimpleNamespace(conversation="main", history=[])
+    main = SimpleNamespace(conversation="main", history=[], masked=str)
     main.append = main.history.extend
     made = Board(SimpleNamespace(home=tmp_path, _runtime=lambda: tmp_path, config=lambda: settings, closed=False,
                                  _chat_lock=asyncio.Lock(), _main=main, _save_chat=lambda chat: None, said=[],
@@ -78,9 +78,9 @@ def test_a_question_left_unanswered_tells_the_model_the_continue_buttons_label_a
 
 
 @pytest.mark.parametrize(("settings", "line"), [
-    ({"AGENT_LANG": "zh"}, "定时任务文件中的以下条目运行间隔短于 30 分钟或无法读取，已暂停：“喝水”、“读报”。可在对话中修改。"),
-    ({"UI_LANG": "en"}, "These entries in the scheduled tasks file were paused, because each one either runs more often than "
-                        "every 30 minutes or could not be read: “喝水”, “读报”. You can change them in the chat."),
+    ({"AGENT_LANG": "zh"}, "以下定时任务间隔短于 30 分钟或无法读取，已暂停：“喝水”、“读报”。请在对话中修改。"),
+    ({"UI_LANG": "en"}, "These scheduled tasks were paused, because they run more often than every 30 minutes or can't be "
+                        "read: “喝水”, “读报”. Change them in the chat."),
 ])
 def test_tasks_paused_at_start_are_named_each_in_the_interfaces_quotes_and_list(tmp_path, settings, line):
     edited = [{"id": ident, "kind": "task", "title": title, "request": "x", "active": True,

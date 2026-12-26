@@ -61,12 +61,12 @@ def test_a_tool_that_needs_the_person_every_time_shows_the_mark_and_has_no_alway
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
     p.locator(".setup-tab[data-value=tools]").click()
-    p.locator(".setup-section-tools .setup-mcp-server").wait_for()
+    p.locator(".setup-section-tools [data-server=stub] .skm-open").click()
     p.evaluate("for (const d of document.querySelectorAll('.setup-section-tools details')) d.open = true")
-    rows = p.locator(".setup-section-tools .setup-mcp-server .setup-option", has=p.locator(".setup-segment[data-value=ask]"))
-    marked = rows.filter(has=p.locator(".setup-help", has_text="Ask every time"))
+    rows = p.locator(".setup-section-tools .skm-detail .setup-option", has=p.locator("select"))
+    marked = rows.filter(has=p.locator(".setup-option-text", has_text="Ask every time"))
     assert marked.count() == 1
-    assert marked.locator(".setup-segment[data-value=always]").count() == 0
-    assert rows.filter(has_text="plain").locator(".setup-segment[data-value=always]").count() == 1
-    assert p.locator(".setup-section-tools").get_by_text("Connect only to servers from organizations you trust").count() == 1
+    assert marked.locator("option[value=always]").count() == 0
+    assert rows.filter(has_text="plain").locator("option[value=always]").count() == 1
+    assert p.locator(".setup-section-tools").get_by_text("Only connect to servers you trust").count() == 1
     assert page.errors == []

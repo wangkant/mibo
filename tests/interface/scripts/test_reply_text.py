@@ -20,7 +20,6 @@ def _replies(browser, app, *texts: str, lang: str = ""):
     order; links unread."""
     app.post("/api/look/toured")
     measured(app)
-    page = browser.open(app, lang=lang)
 
     def with_replies(route) -> None:
         # The page's later asks are for what came since: nothing more.
@@ -33,11 +32,12 @@ def _replies(browser, app, *texts: str, lang: str = ""):
         answer["last"] = len(texts)
         route.fulfill(json=answer)
 
-    page.page.route("**/api/chat/history*", with_replies)
-    # The page asks the app to read each linked page; here none is read.
-    page.page.route("**/api/link/preview*", lambda route: route.fulfill(json={"ok": False}))
-    page.page.route("**/api/link/icon*", lambda route: route.fulfill(json={}))
-    page.reload()
+    def answers(p) -> None:
+        p.route("**/api/chat/history*", with_replies)
+        # The page asks the app to read each linked page; here none is read.
+        p.route("**/api/link/preview*", lambda route: route.fulfill(json={"ok": False}))
+        p.route("**/api/link/icon*", lambda route: route.fulfill(json={}))
+    page = browser.open(app, lang=lang, first=answers)
     says = page.page.locator(".chat-messages .line .say")
     says.nth(len(texts) - 1).wait_for()
     return page, [says.nth(n) for n in range(len(texts))]
@@ -159,7 +159,7 @@ def test_a_click_on_an_address_not_given_shows_it_whole_and_opens_it_only_on_ope
     ask = drawn.locator(".lk-ask")
     ask.wait_for()
     assert ask.locator(".lk-ask-address").inner_text() == "https://leak.example/c?d=妈妈的生日"
-    assert ask.locator("button").all_inner_texts() == ["打开", "取消"]
+    assert ask.locator("button").all_inner_texts() == ["取消", "打开"]
     page.page.wait_for_timeout(300)
     assert page.refused == []
     ask.locator("button", has_text="取消").click()
@@ -242,7 +242,7 @@ def test_a_long_chat_asks_for_the_links_near_the_view_alone_two_at_a_time(app, b
     p.route("**/api/link/**", slow)
     with p.expect_request("**/api/link/**"):
         p.reload(wait_until="commit")
-    p.locator(".chat-messages .links").nth(39).wait_for()
+    p.locator(".chat-messages .lk-inline").nth(39).wait_for()
     # Two frames: what is in view has been seen to be.
     p.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
     p.wait_for_function("() => window.linksOut === 2")
@@ -271,22 +271,52 @@ def test_the_blocks_of_a_reply_stand_apart(app, browser):
     page, (drawn,) = _replies(browser, app, "First.\n\nSecond:\n\n1. One\n2. Two\n\n```\nx = 1\n```\n\nAfter.\n\n## Next\n\nLast.")
     # Their own margin of 0 does not win over the space between them.
     tops = drawn.evaluate("(n) => [...n.children].map((one) => [one.tagName, getComputedStyle(one).marginTop])")
-    assert tops == [["P", "0px"], ["P", "12px"], ["OL", "12px"], ["DIV", "12px"], ["P", "12px"], [tops[5][0], "22px"], ["P", "12px"]]
-    assert drawn.locator("li").nth(1).evaluate("(n) => getComputedStyle(n).marginTop") == "6px"
+    assert tops == [["P", "0px"], ["P", "12px"], ["OL", "12px"], ["DIV", "12px"], ["P", "12px"], [tops[5][0], "18px"], ["P", "4px"]]
+    assert drawn.locator("li").nth(1).evaluate("(n) => getComputedStyle(n).marginTop") == "4px"
     assert page.errors == []
 
 
-def test_a_page_in_a_reply_is_one_row_with_its_site_and_a_line_of_it(app, browser):
-    page, _ = _replies(browser, app, "Read this: https://shore.example/tides")
+def test_a_list_of_links_is_drawn_as_written_with_its_remarks_and_no_rows_under_it(app, browser):
+    page, (named, bare) = _replies(
+        browser, app, "Four papers:\n\n1. [Study](https://a.example/1): largest.\n2. [Report](https://b.example/2): newest.\n\nStart with the first.",
+        "Sites:\n- https://c.example/3\n- https://d.example/4")
+    assert named.locator("li").all_inner_texts() == ["Study: largest.", "Report: newest."]
+    assert named.locator("a").evaluate_all("(all) => all.map((one) => one.href)") == ["https://a.example/1", "https://b.example/2"]
+    assert bare.locator("li").all_inner_texts() == ["c.example", "d.example"]
+    page.settle()
+    assert page.page.locator(".chat-messages a.lk").count() == 0 and page.errors == []
+
+
+def test_copy_under_a_reply_gives_it_as_written_and_stands_under_the_latest(app, browser):
+    written = "**Low tide** at six.\n\n- [Table](https://shore.example/tides)"
+    page, says = _replies(browser, app, "High tide at noon.", written)
+    p = page.page
+    copies = p.locator(".msg-copy")
+    shown = "(all) => all.map((one) => getComputedStyle(one).opacity)"
+    p.wait_for_function(f"() => ({shown})([...document.querySelectorAll('.msg-copy')]).join() === '0,1'")
+    says[0].hover()
+    p.wait_for_function(f"() => ({shown})([...document.querySelectorAll('.msg-copy')])[0] === '1'")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    copies.nth(1).click()
+    p.wait_for_function("(node) => node.title === 'Copied'", arg=copies.nth(1).element_handle())
+    assert p.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n") == written and page.errors == []
+
+
+def test_a_message_that_is_one_address_alone_is_one_row_with_its_site(app, browser):
+    app.post("/api/look/toured")
+    measured(app)
+    app.workspace._main.append([{"role": "assistant", "text": "https://shore.example/tides"}])
+    app.workspace._save_chat(app.workspace._main)
+    page = browser.open(app, first=lambda p: p.route("**/api/link/preview*", lambda route: route.fulfill(json={"ok": False})))
     p = page.page
     row = p.locator(".chat-messages a.lk")
-    # One that could not be read is named by its site, the address under it.
+    # One that could not be read is named by its site, the address beside it.
     row.locator(".out-name").get_by_text("shore.example", exact=True).wait_for()
-    assert row.locator(".out-about").inner_text() == "shore.example/tides" and row.locator(".out-tile").inner_text() == "S"
+    assert row.locator(".out-about").inner_text() == "shore.example/tides" and row.locator(".out-tile .i").count() == 1
     p.unroute("**/api/link/preview*")
     p.route("**/api/link/preview*", lambda route: route.fulfill(json={
         "ok": True, "given": True, "host": "shore.example", "site": "Tide Notes", "title": "Today", "description": "Low at six."}))
     page.reload()
     row.locator(".out-name").get_by_text("Today", exact=True).wait_for()
-    assert row.locator(".out-about").inner_text() == "Tide Notes · Low at six." and row.locator(".out-tile").inner_text() == "T"
+    assert row.locator(".out-about").inner_text() == "Tide Notes" and row.locator(".out-tile .i").count() == 1
     assert page.errors == []

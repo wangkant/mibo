@@ -2,7 +2,8 @@
 (workspace.InLine). While it waits its chat holds nothing of it, so no turn under way reads it as what the person
 asked; the page is told which turn it waits for and can stop that one alone; and stopped, it is never carried out.
 Making, opening and renaming a chat wait for no turn, a question waiting in a chat is told with the list of chats, and
-the stream of a chat's reasoning is not held open while another chat replies."""
+the stream of a chat's reasoning is not held open while another chat replies. Should the app end suddenly meanwhile, the
+next start shows the message as not answered, its files with it."""
 from __future__ import annotations
 
 import json
@@ -10,7 +11,9 @@ import threading
 import time
 
 import pytest
+from harness.app import App
 from harness.folders import Profile
+from harness.home import as_it_lies
 from harness.model import call, fail, hang, held, say
 from harness.wait import until
 
@@ -100,6 +103,40 @@ def test_a_message_stopped_while_it_waits_is_never_carried_out_and_its_chat_hold
     assert len(app.model.asked()) == 2 and not any("old folder" in said for said in _asked(app))
 
 
+def test_a_message_in_line_as_the_app_ends_suddenly_stands_in_its_chat_to_be_sent_again(app, gate, tmp_path):
+    first = _busy(app, gate)
+    side, gone = _plain(app), app.post("/api/chats", {"private": True}).json()["id"]
+    note = {"kind": "file", "name": "tides.txt", "data": "bG93IHdhdGVy"}
+    sent = []
+    for chat, text, more in ((side, "Is it low tide? my password is hunter2222", {"attachments": [note], "choices": ["computer"]}),
+                             (side, "And tomorrow?", {}), (side, "Forget this", {}), (gone, "Only here", {})):
+        sent.append(Sent(app, text, chat, **more))
+        sent[-1].in_line()
+    sent[2].stop()
+    sent[2].ended()
+    store = app.workspace.db
+    until(lambda: "tides.txt" in str(store.read("SELECT body FROM page_messages WHERE kind = 'waiting'")), 10, 0.02, "the file")
+    home = as_it_lies(app, tmp_path / "as-it-lay")
+    app.model.script(*[say("Yes.")] * 3)
+    gate.set()
+    for one in (first, sent[0], sent[1], sent[3]):
+        one.ended()
+    # Answered, nothing is left of them for the next start.
+    assert store.read("SELECT * FROM page_messages WHERE kind = 'waiting'") == []
+    app.close()
+    again = App(home, app.model, LLM_MAX_RETRIES="0").open()
+    try:
+        asked = _messages(again, side)
+        assert [(m["text"], m["failed"]) for m in asked] == [
+            ("Is it low tide? my password is ****", "interrupted"), ("And tomorrow?", "interrupted")]
+        assert asked[0]["attachments"][0]["file"] == "tides.txt" and asked[0]["choices"] == ["computer"]
+        app.model.script(say("Yes."))
+        assert again.post("/api/chat", {"text": asked[0]["text"], "chat": side, "retry": asked[0]["seq"]}).json()["reply"] == "Yes."
+        assert "low water" in _asked(again)[-1]
+    finally:
+        again.close()
+
+
 def test_a_page_that_asks_not_to_wait_is_told_at_once_what_its_message_waits_for_and_fetches_the_answer(app, gate):
     first = _busy(app, gate)
     side = _plain(app)
@@ -126,7 +163,7 @@ def test_what_went_wrong_with_a_message_that_waited_is_told_to_the_page_that_fet
     first.ended()
     until(lambda: sent.waiting() is None, 10, 0.02, "its turn")
     answer = app.get(f"/api/chat/answer?mark={sent.mark}")
-    assert (answer.status_code, answer.json()) == (502, {"error": "chat_failed"})
+    assert (answer.status_code, answer.json()) == (502, {"error": "model_down"})
     # A message that needs no line is answered by the request that brought it.
     app.model.script(say("Hello again."))
     assert Sent(app, "Hello once more?", wait=False).ended()["reply"] == "Hello again."
@@ -135,19 +172,49 @@ def test_what_went_wrong_with_a_message_that_waited_is_told_to_the_page_that_fet
 def test_a_page_opened_meanwhile_is_given_the_messages_on_their_way_apart_from_the_chat(app, gate):
     first = _busy(app, gate)
     note = {"kind": "file", "name": "tides.txt", "data": "bG93IHdhdGVy"}
-    sent = Sent(app, "Hello?", attachments=[note], choices=["browser"])
+    sent = Sent(app, "Hello?", attachments=[note], choices=["computer"])
     sent.in_line()
 
     def on_way(query: str = "") -> list | None:
         return app.get(f"/api/chat/history?chat=main{query}").json().get("sent")
     assert on_way() == [{"mark": first.mark, "seq": 1},
-                        {"mark": sent.mark, "text": "Hello?", "attachments": [note], "choices": ["browser"], "retry": None,
+                        {"mark": sent.mark, "text": "Hello?", "attachments": [note], "choices": ["computer"], "retry": None,
                          "quote": None}]
     assert on_way("&after=0") is None and [m["text"] for m in _messages(app)] == ["Write the long report"]
     assert sent.stop() == {"stopped": True} and on_way() == [{"mark": first.mark, "seq": 1}]
     gate.set()
     first.ended()
     assert on_way() is None
+
+
+def test_the_end_of_a_long_chat_reaches_back_to_what_is_on_its_way_and_to_a_question_that_waits(app, gate):
+    room = app.workspace.main_chat
+    question = {"id": "q2", "state": "waiting", "what": "shell"}
+    room.append([{"role": "user", "text": "An earlier question", "failed": "chat_failed"},
+                 {"role": "user", "text": "Use the other folder", "answers": "q1", "failed": "interrupted"},
+                 {"role": "assistant", "text": "May I?", "ask": question},
+                 *({"role": "user", "text": f"Note {n}"} for n in range(20))])
+
+    def first() -> int:
+        value = app.get("/api/chat/history?chat=main&most=5").json()
+        assert value.get("more", False) is (value["messages"][0]["seq"] > 1)
+        return value["messages"][0]["seq"]
+    # The one waiting on the person is answered from the page, so the page has it.
+    assert first() == 2
+    question["state"] = "no"
+    assert first() == 19
+    working = _busy(app, gate, chat=_plain(app))
+    typed = Sent(app, "Use the other folder", answering=2)
+    typed.in_line()
+    assert first() == 2
+    again = Sent(app, "An earlier question", retry=1)
+    again.in_line()
+    assert first() == 1
+    for one in (typed, again):
+        one.stop()
+        one.ended()
+    gate.set()
+    working.ended()
 
 
 def test_a_message_waiting_behind_a_scheduled_run_is_never_read_as_what_the_run_was_asked(app, gate):
@@ -248,8 +315,9 @@ def test_a_scheduled_run_whose_task_was_undone_meanwhile_is_still_named_and_stop
     app.post("/api/schedule", {"action": "run", "id": task["id"]})
     until(lambda: app.model.asked(), 10, 0.02, "the run under way")
     # As a task a reply made: its Undo takes it away, whatever it is doing.
-    app.workspace.schedule.before[task["id"]] = None
-    app.post("/api/schedule/undo", {"id": task["id"]})
+    board = app.workspace.schedule
+    board._changing(task["id"], None)
+    app.post("/api/schedule/undo", {"id": task["id"], "reply": board.reply})
     assert app.get("/api/schedule").json()["tasks"] == []
     app.model.script(say("Hello."))
     sent = Sent(app, "Hello?")

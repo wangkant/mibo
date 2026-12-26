@@ -114,7 +114,7 @@ def test_an_option_a_row_does_not_hold_asks_and_so_does_a_shortened_one(yards, s
     "du --files0-from=a.txt", "du -X a.txt", "grep -f a.txt a.txt", "diff --from-file=a.txt b.txt", "diff -l a.txt b.txt",
     "hexdump -f a.txt", "ps -E", "ps axe", "ps -eo pid,environ", "sed -i p a.txt", "sed -f s a.txt", "awk -f p a.txt",
     "jq -f p a.json", "jq -L sub . a.json", "find . -newer a.txt", "find . -fprint x", "find . -exec ls {} +",
-    "jq -n '$ ENV'", "jq -n '$ __prog_args'"])
+    "jq -n '$ ENV'", "jq -n '$ __prog_args'", "sysctl a.b=1", "sysctl -w a.b=1", "sysctl -p a.txt", "sysctl -f a.txt"])
 def test_what_writes_starts_a_program_or_reads_a_list_of_files_is_in_no_row(yards, system, command):
     assert _asks(yards[False], command)
 
@@ -144,9 +144,26 @@ def test_a_reading_says_where_it_runs_what_it_reads_and_which_program_does(yards
     assert [act.program for act in yard.plain("whoami; ps aux").acts] == ["/usr/bin/whoami", "/usr/bin/ps"]
 
 
-def test_a_file_name_that_does_not_show_asks_and_one_that_is_not_matched_does_not(yards, system, monkeypatch):
-    monkeypatch.setattr(bashfree, "_names", lambda folder: ["a.txt", "Icon\r"])
-    assert _asks(yards[False], "ls *") and _asks(yards[False], "ls I*") and not _asks(yards[False], "ls *.txt")
+def test_a_folders_own_size_tells_nothing_in_it(yards, system):
+    whats = {command: [act.what for act in yards[False].plain(command).acts] for command in (
+        "du -sh sub", "du -h sub", "du -h -d 1 sub")}
+    assert whats == {"du -sh sub": ["look"], "du -h sub": ["list"], "du -h -d 1 sub": ["list"]}
+
+
+def test_a_file_name_bash_cannot_be_given_asks_and_one_that_is_not_matched_does_not(yards, system, monkeypatch):
+    for name in ("b\x01", "b\x7f", "b\udcff"):
+        monkeypatch.setattr(bashfree, "_names", lambda folder, name=name: ["a.txt", name])
+        assert _asks(yards[False], "ls *") and _asks(yards[False], "ls b*") and not _asks(yards[False], "ls *.txt")
+
+
+def test_the_names_a_mac_itself_gives_files_ask_nothing(yards, system, monkeypatch):
+    # A screenshot's has U+202F before PM; a folder with a picture of its own holds "Icon" and a carriage return.
+    shot = "Screenshot 2026-12-01 at 3.45.12\u202fPM.png"
+    monkeypatch.setattr(bashfree, "_names", lambda folder: [shot, "Icon\r"])
+    assert yards[False].plain("du -sh *").script == f"'/usr/bin/du' '-s' '-h' '--' 'Icon\r' '{shot}'"
+    assert yards[False].plain(f'file "{shot}"').script == f"'/usr/bin/file' '--' '{shot}'"
+    # Outside quotes such a space would be read as the one that parts two words.
+    assert _asks(yards[False], "ls\u202fsub") and _asks(yards[False], "ls sub\u00a0")
 
 
 def test_too_many_files_ask_first(yards, system, monkeypatch):
@@ -160,7 +177,9 @@ def test_what_would_follow_a_link_inside_a_folder_asks(yards, system, monkeypatc
     # sub holds a link, which may lead to the home: what these print would then be what the home holds.
     monkeypatch.setattr(os.path, "islink", lambda path: os.path.basename(path) == "c.txt")
     assert all(_asks(yards[False], command) for command in follow)
-    assert not any(_asks(yards[False], command) for command in ("grep -r d sub", "ls -R sub", "diff a.txt b.txt", "grep -R d 5"))
+    assert _asks(yards[False], "ls -LR sub") and _asks(yards[False], "ls -lRL .")
+    assert not any(_asks(yards[False], command) for command in ("grep -r d sub", "ls -R sub", "diff a.txt b.txt", "grep -R d 5",
+                                                                "ls -L sub", "du -sh sub", "find sub"))
 
 
 def test_a_system_whose_rows_are_not_held_asks_for_every_command(yards, monkeypatch):
@@ -186,6 +205,19 @@ def test_a_path_that_goes_up_through_a_link_asks(yards):
     for command in ("cat link/../a.txt", "ls link/..", "cat < link/../a.txt", "echo link/../*"):
         assert _asks(yard, command) == "a path that goes up through a link", command
     assert not _asks(yard, "cat sub/../a.txt") and not _asks(yard, "ls link")
+
+
+@real
+def test_what_lists_a_folder_goes_nowhere_a_link_in_it_leads(yards):
+    yard = yards[False]
+    (yard.h / "Documents" / "LEDTO").mkdir()
+    (yard.w / "sub" / "link").symlink_to(yard.h / "Documents", target_is_directory=True)
+    commands = [f"{command} {folder}" for command in ("ls -R", "ls -lRH", "du -a", "du -aH", "find", "tree -a")
+                for folder in ("sub", ".", "sub/")]
+    # tree is not on every computer.
+    said = {command: yard.run(yard.plain(command).script)[1] for command in commands if not _asks(yard, command)}
+    assert len(said) >= 15 and all("link" in out and "LEDTO" not in out for out in said.values()), said
+    assert "LEDTO" in yard.run("ls sub/link/")[1]
 
 
 @real
@@ -277,6 +309,8 @@ def test_what_runs_writes_nothing_leaks_nothing_and_prints_what_the_command_prin
 
 # Of each kind of value, one the program can take.
 SAMPLES = {"n": "1", "k": "1", "l": "1", "c": ",", "t": "a"}
+# A word for the program that takes a name of its own alone.
+WORDS = {"sysctl": "kern.ostype" if sys.platform == "darwin" else "kernel.ostype"}
 NOT_TAKEN = ("illegal option", "invalid option", "unrecognized option", "unrecognised option", "unknown option",
              "option requires an argument")
 
@@ -292,7 +326,7 @@ def test_every_option_a_row_holds_is_one_the_systems_program_takes(yards):
         for option in given:
             command = f"{name} {option} {'' if row.forms or not row.what else words}"
             if not row.what and row.least:
-                command = f"{name} {option} 1"
+                command = f"{name} {option} {WORDS.get(name, 1)}"
             try:
                 read = yard.plain(command)
             except Asks as why:

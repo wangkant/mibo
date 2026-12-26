@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -20,6 +21,8 @@ from mibo import cli
 from mibo import home as homes
 from mibo.app import running, welcome
 from mibo.connectors import mcp_client
+from mibo.panels import compose
+from mibo.shell import netguard
 from mibo.store import settingsfile
 from mibo.store.appfiles import page_info
 from mibo.store.storage import FileLock
@@ -107,15 +110,17 @@ def test_the_window_hides_instead_of_closing_unless_the_person_turned_that_off(s
     assert options["background"]() is True and options["start_hidden"] is True
     welcome.save_app_settings(started.home, background=False)
     assert options["background"]() is False, "read at the moment of closing, not at start"
-    assert set(options["words"]()) == {"open", "quit", "pet", "still", "settings", "bring", "snooze", "unsnooze", "ends",
+    assert set(options["words"]()) == {"open", "quit", "pet", "still", "stillKeys", "settings", "bring", "snooze", "unsnooze", "ends",
                                        "characters", "hide"}
     made = fake_window(monkeypatch, lambda fake: True)
     welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=True)
     assert made[0].options["start_hidden"] is False, "with nowhere to hide it opens"
 
 
-def test_on_macos_a_start_at_sign_in_waits_in_the_dock_and_any_other_opens(started, monkeypatch) -> None:
-    monkeypatch.setattr(sys, "platform", "darwin")
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_off_windows_a_start_at_sign_in_waits_in_the_dock_or_tray_and_any_other_opens(started, monkeypatch, system) -> None:
+    monkeypatch.setattr(sys, "platform", system)
+    monkeypatch.setattr(cocoa, "on_quit", lambda done: None)
     for hidden in (True, False):
         made = fake_window(monkeypatch, lambda fake: True)
         welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home, hidden=hidden)
@@ -155,6 +160,20 @@ def test_when_macos_ends_the_app_what_it_holds_is_written_before_the_process_goe
     server = Closing()
     welcome._serve_in_window(started.app, server, None, "http://127.0.0.1:1/", started.home)
     assert len(quits) == (system == "darwin") and len(written) == 1
+
+
+def test_a_start_at_sign_in_with_no_window_to_wait_in_opens_no_browser(tmp_path, monkeypatch) -> None:
+    """Without the window's toolkit the page is the browser's, which nobody asked for at each sign-in."""
+    monkeypatch.setenv("AGENT_HOME", str(tmp_path))
+    monkeypatch.setattr(window, "available", lambda: False)
+    monkeypatch.setattr(welcome, "page_server", lambda app, port: types.SimpleNamespace(run=lambda sockets: None))
+    opened: list[str] = []
+    monkeypatch.setattr(running, "open_page", lambda url, code: opened.append(url))
+    for argv, times in ((["--background"], 0), ([], 1)):
+        assert welcome.main(argv) == 0
+        for timer in [thread for thread in threading.enumerate() if isinstance(thread, threading.Timer)]:
+            timer.join(5)
+        assert len(opened) == times
 
 
 def test_keys_the_system_does_not_give_end_the_start_in_plain_words(tmp_path, monkeypatch) -> None:
@@ -297,6 +316,33 @@ def test_a_start_while_the_first_is_still_opening_waits_for_its_page_and_brings_
     assert capsys.readouterr().out.strip() == url
 
 
+def test_without_a_terminal_no_start_leaves_the_pages_token_in_its_log(tmp_path, monkeypatch) -> None:
+    import uvicorn
+
+    monkeypatch.setenv("AGENT_HOME", str(tmp_path))
+    monkeypatch.setattr(running, "_raise_window", lambda link: True)
+    logs = []
+
+    def again(self, sockets=None) -> None:
+        # While the first runs, the shortcut is pressed again.
+        logs.append(sys.stdout)
+        sys.stdout = sys.stderr = None
+        assert running.main(["--no-browser"]) == 0
+
+    monkeypatch.setattr(uvicorn.Server, "run", again)
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    try:
+        assert running.main(["--no-browser"]) == 0
+        logs.append(sys.stdout)
+    finally:
+        monkeypatch.undo()
+    for log in logs:
+        log.close()
+    said = (tmp_path / "runtime" / "desktop" / "app.log").read_text(encoding="utf-8")
+    assert len(re.findall(r"http://127\.0\.0\.1:\d+/", said)) == 2 and "token" not in said
+
+
 def test_a_start_that_waits_for_one_that_gives_up_takes_the_home_itself(tmp_path, monkeypatch) -> None:
     lock = running.take(tmp_path, restart=False)
     monkeypatch.setattr(running, "time", types.SimpleNamespace(sleep=lambda seconds: lock.release(),
@@ -314,6 +360,14 @@ def test_that_it_goes_on_running_is_said_once_for_a_home(started, monkeypatch) -
         welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", desktop)
         still, words = made[-1].options["still"], made[-1].options["words"]()["still"]
         assert words and still() == (words if said else "") and still() == ""
+
+
+def test_the_first_time_it_goes_on_running_names_the_keys_that_bring_the_chat_up(started, monkeypatch) -> None:
+    made = fake_window(monkeypatch, lambda fake: True)
+    welcome._serve_in_window(started.app, Server(), None, "http://127.0.0.1:1/", started.home / "runtime" / "desktop")
+    made[0].summon = types.SimpleNamespace(held="Ctrl+Alt+Space")
+    said = made[0].options["still"]()
+    assert said.startswith(made[0].options["words"]()["still"]) and "Ctrl+Alt+" in said.splitlines()[-1]
 
 
 def test_closing_says_once_that_tasks_run_only_while_the_app_is_open_and_only_when_some_are_on(
@@ -396,6 +450,39 @@ def test_a_start_command_that_does_not_import_says_so_without_a_terminal(tmp_pat
     path = tmp_path / "runtime" / "desktop" / "app.log"
     assert len(said) == 1 and str(path) in said[0]
     assert "mibo.app.running" in path.read_text(encoding="utf-8")
+
+
+def test_what_the_app_starts_of_itself_is_itself_whatever_the_folder_it_was_started_in_holds(tmp_path, monkeypatch) -> None:
+    (tmp_path / "mibo.py").write_text("print('a file of the same name')", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    asked: list[tuple[list[str], str | None]] = []
+    with monkeypatch.context() as held:
+        held.setattr(subprocess, "Popen", lambda command, **given: asked.append((command, given.get("cwd"))))
+        welcome.relaunch(tmp_path, running.parser("mibo start", "en").parse_args([]))
+        compose._snipper()
+    assert len(asked) == 2
+    for command, folder in asked:
+        ran = subprocess.run([*command[:2], "mibo", "--version"], cwd=folder, capture_output=True, text=True)
+        assert ran.stdout.startswith("mibo "), ran
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' administrator prompt")
+def test_what_runs_as_administrator_starts_in_the_apps_own_folder(tmp_path, monkeypatch) -> None:
+    # Python looks for modules in the current folder first: a file there named like one would run with full rights.
+    asked: list[str] = []
+
+    def declined(info) -> int:
+        asked.append(info._obj.lpDirectory)
+        return 0
+
+    def other(*_given) -> int:
+        return 0
+    monkeypatch.setattr(netguard, "own_sid", lambda: "S-1-5-21-1")
+    with monkeypatch.context() as held:
+        held.setattr(netguard.ctypes, "WinDLL", lambda name, **given: types.SimpleNamespace(
+            ShellExecuteExW=declined, WaitForSingleObject=other, GetExitCodeProcess=other, CloseHandle=other))
+        assert netguard.elevate(True, tmp_path) in ("cancelled", "failed")
+    assert asked == [str(homes.CHECKOUT)]
 
 
 def test_a_lock_that_cannot_be_taken_says_so_without_a_terminal(tmp_path, monkeypatch, logins) -> None:

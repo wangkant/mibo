@@ -22,7 +22,7 @@ from harness.wait import until
 from PIL import Image
 
 from mibo.app import welcome
-from mibo.engine import character, lookups, loop, places, schedule_tool, surface
+from mibo.engine import character, lookups, loop, schedule_tool, surface
 from mibo.recall import pastchats
 from mibo.safety import acting
 from mibo.safety.review import Verdict
@@ -136,27 +136,27 @@ def test_an_identical_call_is_run_again_with_a_growing_reminder(turn):
 
 
 def _pages(monkeypatch, acted, looked) -> None:
-    """act and look on a page of a stand-in: each answers with the next of its texts and a new snapshot number."""
+    """open and look at a place of a stand-in: each answers with the next of its texts and a new snapshot number."""
     numbers = itertools.count(1)
 
     def tool(texts):
         async def answer(agent, args, lookups):
             return f"Place p1 · snapshot {next(numbers)}\n{next(texts)}"
         return answer
-    monkeypatch.setattr(surface, "act", tool(acted))
+    monkeypatch.setattr(surface, "open_place", tool(acted))
     monkeypatch.setattr(surface, "look", tool(looked))
 
 
-NEXT = call("act", steps=[{"do": "click", "ref": 48, "what": "next page"}])
+NEXT = call("open", name="Notes")
 
 
-def test_pressing_next_again_and_looking_again_after_it_are_no_repeat(turn, monkeypatch):
+def test_opening_it_again_and_looking_again_after_it_are_no_repeat_once_something_changed(turn, monkeypatch):
     _pages(monkeypatch, (f"rows {n}" for n in itertools.count()), itertools.repeat("the same frame"))
     done = turn("Go through the list", *[one for _ in range(6) for one in (NEXT, call("look"))], say("All read."))
     assert all("exact call" not in done.result_of(c["id"]) for c in done.calls())
 
 
-def test_a_press_that_changes_nothing_is_a_repeat_whatever_its_snapshot_is_called(turn, monkeypatch):
+def test_an_act_that_changes_nothing_is_a_repeat_whatever_its_snapshot_is_called(turn, monkeypatch):
     _pages(monkeypatch, itertools.repeat("the last page"), itertools.repeat("the last page"))
     done = turn("Go through the list", *[one for _ in range(3) for one in (NEXT, call("look"))], say("That is all."))
     results = [done.result_of(c["id"]) for c in done.calls()]
@@ -228,15 +228,6 @@ def test_arguments_a_host_sends_as_an_object_are_taken(turn):
     assert done.result_of(plan["id"]).startswith("Plan kept")
     # Sent back as JSON text, as the chat completions format has it.
     assert json.loads(plan["arguments"]) == {"steps": [{"step": "pick a beach", "status": "in_progress"}]}
-
-
-def test_an_act_with_no_steps_or_a_step_that_is_not_an_object_is_an_argument_error(turn, monkeypatch):
-    async def front(home, conversation, ident):
-        return places.Place("p1", "page", "Tides", "tab-1")
-    monkeypatch.setattr(surface, "_place_of", front)
-    done = turn("Click it", call("act", steps=[]), call("act", steps=["click"]), say("I could not."))
-    assert [done.result_of(c["id"]) for c in done.calls()] == [
-        "Error: invalid arguments: steps must be a list of one or more step objects"] * 2
 
 
 def test_at_fifty_rounds_one_last_call_answers_with_no_tool(turn):
@@ -358,7 +349,7 @@ def test_the_pictures_they_attach_reach_the_model_whole(turn):
     assert [p["type"] for p in parts].count("image_url") == 4
 
 
-def test_two_reads_with_acting_off_ask_once_and_the_yes_carries_the_second_folder(app, turn, tmp_path):
+def test_two_reads_with_acting_off_ask_once_and_the_yes_grants_no_folder(app, turn, tmp_path):
     acting.Modes(app.workspace.desktop).set("off")
     for name, words in (("a", "alpha"), ("b", "beta")):
         (tmp_path / name).mkdir()
@@ -367,12 +358,9 @@ def test_two_reads_with_acting_off_ask_once_and_the_yes_carries_the_second_folde
                                     call("read_file", path="note.txt", folder=str(tmp_path / "b"))], say("Read."))
     first, second = done.calls()
     assert "alpha" in done.result_of(first["id"]) and "beta" in done.result_of(second["id"])
-    # One question, for the first folder, which also turned acting on; the second folder is an open place (another
-    # drive or the profile), read with no grant.
-    shown = [Path(c["card"]["folder"]).name for c in done.cards]
-    granted = sorted(Path(f).name for f in Grants(app.workspace.desktop, app.home).folders()
-                     if Path(f).parent.resolve() == tmp_path.resolve())
-    assert len(shown) == 1 and granted == ["a"]
+    # One question, which turned acting on and no more; both folders are open places (another drive or the profile).
+    assert [c["card"]["type"] for c in done.cards] == ["turn_on"]
+    assert not [f for f in Grants(app.workspace.desktop, app.home).folders() if Path(f).parent.resolve() == tmp_path.resolve()]
 
 
 _STEPS = '[{"step": "pick a beach", "status": "in_progress"}]'
@@ -462,7 +450,8 @@ def test_closing_the_app_with_a_reply_under_way_ends_within_the_stop_time(app):
     _asked(app, 1)
     began = time.monotonic()
     app.close()
-    assert welcome.STOP_S <= time.monotonic() - began < welcome.STOP_S + 10
+    # Windows counts in steps of 16 ms.
+    assert welcome.STOP_S - 0.1 < time.monotonic() - began < welcome.STOP_S + 10
     # Nothing was wrong with the model: the message says the app closed on it.
     (said,) = app.workspace.main_chat.history
     assert said["failed"] == "interrupted"

@@ -1,6 +1,5 @@
 """A list row's time and counts. reader.js reads a row's time in the forms of the page's own language (CLDR through
-the browser's Intl) and gives the moment it names as `at`, and the site's own navigation links. A count with its
-unit is told by its shape in any language (pageprint)."""
+the browser's Intl) and gives the moment it names as `at`."""
 from __future__ import annotations
 
 import asyncio
@@ -10,16 +9,7 @@ from datetime import datetime
 import pytest
 
 from mibo.web import installed_browser as web
-from mibo.web import pageprint
 from mibo.web.read import reader
-
-
-@pytest.mark.parametrize(("name", "count"), [
-    ("11.8K", True), ("1.2万", True), ("1,2 Mio.", True), ("5 тыс.", True), ("99+", True), ("1.2w", True),
-    ("12 replies", False), ("Reply", False), ("v2", False)])
-def test_a_count_with_its_unit_is_told_by_its_shape_in_any_language(name, count):
-    assert bool(pageprint.COUNT.match(name)) is count
-
 
 try:
     import playwright  # noqa: F401
@@ -84,8 +74,3 @@ def test_a_lists_times_and_counts_are_read_in_its_own_language(shown, lang):
         at = datetime.fromisoformat(row["at"].replace("Z", "+00:00")).timestamp()
         assert abs(at - (time.time() - n * 3600)) < 600, row
         assert row["counts"] == {"view": views.format(n=n).replace(" ", "")}
-    # Where the site lets a visitor go: its own links in the navigation, and an icon link named by its title; an
-    # aside's own header is no banner.
-    assert [link["href"] for link in data["discovery"]["nav"]] == [
-        "https://videos.example/", "https://videos.example/hot", "https://videos.example/inbox"]
-    assert data["discovery"]["nav"][2]["text"] == "Messages"

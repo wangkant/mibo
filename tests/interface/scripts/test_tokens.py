@@ -9,7 +9,6 @@ from pathlib import Path
 import mibo
 from mibo.panels import signin
 from mibo.shell.office import look
-from mibo.window import browser as pane
 from mibo.window import pet
 
 STATIC = Path(mibo.__file__).parent / "static" / "welcome"
@@ -55,20 +54,33 @@ def test_the_sheet_declares_custom_properties_alone():
 
 
 def test_every_page_links_the_tokens_before_its_other_sheets():
-    pages = {name: (STATIC / name).read_text(encoding="utf-8") for name in ("app.html", "pet.html")}
+    pages = {name: (STATIC / name).read_text(encoding="utf-8") for name in ("app.html", "pet.html", "pill.html")}
     pages["sign-in result"] = signin.result_page("en", "Signed in", "<p>Done</p>", False)
     assert {name: SHEET.findall(text)[0] for name, text in pages.items()} == dict.fromkeys(pages, "tokens.css")
-    # The shared controls come second on the app's page; the pet and the sign-in result draw none of them.
+    # The shared controls come second on the app's page and the pill's; the pet and the sign-in result draw none of them.
     assert {name: SHEET.findall(text)[1] for name, text in pages.items()} == {
-        "app.html": "controls.css", "pet.html": "pet.css", "sign-in result": "signin.css"}
+        "app.html": "controls.css", "pill.html": "controls.css", "pet.html": "pet.css", "sign-in result": "signin.css"}
     assert {name: SHEET.findall(text).count("controls.css") for name, text in pages.items()} == {
-        "app.html": 1, "pet.html": 0, "sign-in result": 0}
-    preview = look.page("deck", {"slides": []})
+        "app.html": 1, "pill.html": 1, "pet.html": 0, "sign-in result": 0}
+    preview = look.page("pages", {"blocks": []})
     controls, app = ((STATIC / name).read_text(encoding="utf-8") for name in ("controls.css", "app.css"))
     assert TOKENS in preview and preview.index(TOKENS) < preview.index(controls) < preview.index(app)
 
 
-def test_the_window_draws_the_canvas_and_the_card_corner_of_the_tokens():
-    assert (_token("--pa-canvas", dark=False), _token("--pa-canvas", dark=True)) == pane.CANVAS
+def test_a_mac_draws_latin_and_code_in_its_own_faces_before_its_chinese_ones():
+    """Each Han font a Mac has draws Latin too, in proportional letters: a system face must come before it. The names
+    are ones neither Windows nor Linux has, and on Windows Segoe UI comes first."""
+    faces = {name: re.findall(r'"[^"]+"|[\w-]+', _token(name, dark=False)) for name in ("--pa-font", "--pa-font-title",
+                                                                                      "--pa-font-mono")}
+    for name, own, before in (("--pa-font", "-apple-system", '"Segoe UI"'), ("--pa-font-title", "-apple-system", '"Segoe UI"'),
+                              ("--pa-font-mono", "Menlo", "Consolas")):
+        assert faces[name].index(before) < faces[name].index(own) < faces[name].index('"Microsoft YaHei UI"') \
+            < faces[name].index('"PingFang SC"')
+    # A title's Medium, which YaHei has not, before it.
+    title = faces["--pa-font-title"]
+    assert title.index("-apple-system") < title.index('"Noto Sans SC"') < title.index('"Microsoft YaHei UI"')
+
+
+def test_the_pet_draws_the_card_corner_of_the_tokens():
     assert _token("--pa-card-radius", dark=False) == _token("--pa-card-radius", dark=True) == f"{pet.CARD_RADIUS}px"
 

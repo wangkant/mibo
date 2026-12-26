@@ -82,9 +82,7 @@ def test_one_mode_is_kept_and_every_place_reads_it(client, workspace):
     desktop = workspace.desktop
     assert _mode(client, "read").json()["mode"] == "read"
     assert json.loads((desktop / acting.FILE).read_text(encoding="utf-8")) == {"mode": "read"}
-    assert client.get("/api/browser/acting", headers=HEADERS).json() == {"modes": {"browser": "read"}}
-    # The pane's select writes the same mode the page reads.
-    client.post("/api/browser/acting", headers=OWN, json={"mode": "auto"})
+    _mode(client, "auto", OWN)
     assert client.get("/api/shell", headers=HEADERS).json()["mode"] == acting.Modes(desktop).mode() == "auto"
     # No second switch writes it: the earlier switches and selects are not taken.
     assert client.post("/api/shell", headers=OWN, json={"on": False}).status_code == 400
@@ -150,7 +148,6 @@ def test_off_ends_a_program_task_under_way_and_stops_every_place(client, workspa
     assert _mode(client, "off").json()["mode"] == "off"
     assert ended == [("stopped", "turned off in Settings")]
     assert turnon.off(workspace.home) == list(turnon.FEATURES)
-    assert client.get("/api/browser/acting", headers=HEADERS).json() == {"modes": {"browser": "off"}}
     assert acting.decide(acting.Modes(workspace.desktop).mode(), "send") == "refuse"
 
 
@@ -200,8 +197,7 @@ def test_the_settings_tool_never_grants_unblocks_or_loosens_what_only_the_person
     tries = ("on", "off", "read", "auto", "add rule", "remove 1", "douyin.com on", "none", "C:\\Users",
              "standard", "strong", "full")
     for item in appmap.ITEMS:
-        assert item.route not in ("/api/browser/allowed", "/api/shell/pick", "/api/browser/permissions",
-                                  "/api/rules"), item.id
+        assert item.route not in ("/api/shell/pick", "/api/rules"), item.id
         for text in tries if item.parse else ():
             try:
                 value = item.parse(text)
@@ -250,13 +246,14 @@ def test_what_is_taken_back_stays_taken_back(client, workspace, tmp_path):
     (kept,) = standing.rules(workspace)
     client.post("/api/standing", headers=HEADERS, json={"remove": kept["id"]})
     gate.Allowed(workspace.desktop).set("weibo.com", True)
-    client.post("/api/browser/allowed", headers=HEADERS, json={"site": "weibo.com", "on": False})
+    (row,) = [row for row in client.get("/api/rules", headers=HEADERS).json()["rows"] if row["kind"] == "site"]
+    client.post("/api/rules", headers=HEADERS, json={"remove": row["id"]})
     # Read again from what is kept, by a fresh app on the same home.
     again = TestClient(welcome.create_app(workspace.home, TOKEN, workspace=workspace), base_url="http://127.0.0.1")
     view = again.get("/api/shell", headers=HEADERS).json()
     assert view["rules"] == [] and str(folder) not in [row["path"] for row in view["folders"]]
     assert again.get("/api/standing", headers=HEADERS).json()["rules"] == []
-    assert again.get("/api/browser/allowed", headers=HEADERS).json()["sites"] == {}
+    assert [row for row in again.get("/api/rules", headers=HEADERS).json()["rows"] if row["kind"] == "site"] == []
 
 
 # 9. Every stored value of 0.1 to 0.3 still reads; none is dropped.

@@ -39,6 +39,7 @@ class Window:
         self.events = types.SimpleNamespace(**{name: Event() for name in (
             "closing", "shown", "loaded", "minimized", "restored", "maximized", "before_show")})
         self.url = url
+        self.native = None
         self.calls: list[str] = []
         self._gone = gone
 
@@ -54,10 +55,13 @@ class Window:
     def show(self) -> None:
         self.calls.append("show")
 
+    def hide(self) -> None:
+        self.calls.append("hide")
+
     def load_url(self, url: str) -> None:
         self.url = url
 
-    def evaluate_js(self, script: str) -> None:
+    def run_js(self, script: str) -> None:
         """What the app tells its page (window.py's tell); no page runs here to hear it."""
 
     def destroy(self) -> None:
@@ -113,8 +117,15 @@ def stand_in_webview(monkeypatch) -> types.ModuleType:
     # WebView2's own events, which the stand-in has none of, and a form on a screen.
     monkeypatch.setattr(winforms, "own_pages", lambda shown, origin, open_link: None)
     monkeypatch.setattr(native, "fit_screen", lambda shown: None)
-    # And WebKit's menu, on a Mac.
-    monkeypatch.setattr(cocoa, "text_menus", lambda: None)
+    # And AppKit, on a Mac: `module.mac` is what its delegate would call, a press on the Dock's icon and the quit.
+    for name in ("text_menus", "stay_awake"):
+        monkeypatch.setattr(cocoa, name, lambda: None)
+    monkeypatch.setattr(cocoa, "answers", lambda reopen, leave: setattr(module, "mac", (reopen, leave)))
+    monkeypatch.setattr(cocoa, "on_thread", lambda action: action())
+    monkeypatch.setattr(cocoa, "notices", lambda opened: None)
+    monkeypatch.setattr(cocoa, "menu_bar", lambda words, does: setattr(module, "menu", (words, does)))
+    monkeypatch.setattr(cocoa, "size", lambda shown, zoom: setattr(module, "zoom", zoom))
+    monkeypatch.setattr(cocoa, "put_away", lambda native: module.window.calls.append("put away"))
     return module
 
 
@@ -140,6 +151,7 @@ def fake_window(monkeypatch, run) -> list:
             self.url, self.storage, self.options = url, storage, options
             self.error = ""
             self.closed = 0
+            self.summon = None
             made.append(self)
 
         def bring(self) -> bool:

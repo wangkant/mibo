@@ -1,5 +1,5 @@
 """The size the person gives the app's own page (window/pagezoom.py) is there at the next start and after the page loads
-again, and Ctrl with +, − and 0 changes it; with a stand-in for the page's WebView2."""
+again, and Ctrl with +, − and 0 changes it; with a stand-in for the page's WebView2, and for WebKit's and Qt's page."""
 from __future__ import annotations
 
 import json
@@ -92,6 +92,19 @@ def test_ctrl_and_plus_minus_or_0_change_the_size_as_a_browser_does(kept, monkey
     press("0")
     zoom._writing.join()
     assert _said(kept) == 1.0
+
+
+def test_elsewhere_too_its_size_goes_a_browser_s_steps_and_is_kept(kept):
+    given = []
+    size = pagezoom.KeptSize(kept.parent, given.append)
+    for way in (1, 1, -1, 0, -1):
+        size.step(way)
+    assert given == [1.1, 1.25, 1.1, 1.0, 0.9]
+    size._writing.join()
+    assert _said(kept) == 0.9
+    later = []
+    pagezoom.KeptSize(kept.parent, later.append).again()
+    assert later == [0.9]
 
 
 @pytest.mark.parametrize("text, size", [("", 1.0), ("[]", 1.0), ('{"zoom": "wide"}', 1.0), ('{"zoom": 0.1}', 0.5),

@@ -98,8 +98,10 @@ def test_a_write_where_it_would_run_by_itself_is_asked_every_time_as_a_costly_st
                  "x.cmd", profile / "Documents" / "WindowsPowerShell" / "profile.ps1",
                  profile / "Documents" / "dotfiles" / ".bashrc",
                  tmp / "bin" / "git.cmd", f"{tmp.drive}\\autorun.inf",
-                 profile / "venv" / "Lib" / "site-packages" / "x.pth", profile / "Documents" / "run.ps1"):
+                 profile / "venv" / "Lib" / "site-packages" / "x.pth"):
         assert judged(grants, f'Set-Content -Path "{path}" -Value x', cwd) == ("ask", later()), path
+    # An ordinary script of theirs runs only when it is started: a change to it, which undo gives back, is the reviewer's.
+    assert judged(grants, f'Set-Content -Path "{profile / "Documents" / "run.ps1"}" -Value x', cwd) == ("ask", "act")
 
 
 def test_in_the_program_places_only_names_sizes_and_dates_are_free(computer):

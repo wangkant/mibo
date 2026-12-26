@@ -15,6 +15,7 @@ import pytest
 
 from mibo.desk import gate
 from mibo.safety import acting, crossing, review
+from mibo.safety.cardwait import UNREAD
 from mibo.see import cost
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
@@ -237,40 +238,17 @@ def decide(kind: str, where: str, words: str, read: dict) -> tuple[review.Verdic
 
 
 def test_a_press_is_held_as_a_send_is_once_the_turn_read_material():
-    """After the turn read a page or a file, a press in a window the person's words do not name asks, whatever a
-    reviewer would say, as a send does; in a window they named, or with nothing read, it is the reviewer's."""
+    """After the turn read a page or a file, a press in a window the person's words do not name is read by the reviewer
+    and asked all the same where it passes it, as a send is; in a window they named, or with nothing read, its pass
+    lets it go."""
     words, unnamed = "Make the heading bold in Lumen", "Lumen — Quarterly report - Lumen"
     for read in ({crossing.OUTSIDE: ["https://example.com/how-to"]}, {crossing.LOCAL: ["D:/notes.txt"]}):
         for kind in ("press", "send"):
             verdict, calls = decide(kind, unnamed, words, read)
-            assert (verdict.decision, verdict.by, calls) == ("ask", "code", 0), (kind, read)
+            assert (verdict.decision, verdict.by, verdict.complete, calls) == ("ask", "code", True, 1), (kind, read)
     for where, read in ((unnamed, {}), ("Lumen — Lumen", {crossing.OUTSIDE: ["https://example.com/how-to"]})):
         verdict, calls = decide("press", where, words, read)
         assert (verdict.decision, verdict.by, calls) == ("go", "review", 1), (where, read)
-
-
-def test_a_press_code_holds_before_the_reviewer_is_reached_is_still_read_for_its_cost():
-    """Held after the turn read material, a press was read by nobody: the gate asks the reviewer for its cost alone,
-    as a plain press with no text, which code's floor on an outward act does not stop."""
-    words, unnamed = "Make the heading bold in Lumen", "Lumen — Quarterly report - Lumen"
-    read = {crossing.OUTSIDE: ["https://example.com/how-to"]}
-    held, _ = decide("press", unnamed, words, read)
-    assert cost.cost_unread(held) and not cost.cost_unread(None)
-    action = {"kind": cost.reviewed_as("press"), "where": unnamed, "target": ["Jetzt kaufen"],
-              "text": "see https://pay.example.net", "page_says": "Jetzt kaufen"}
-    asked = []
-
-    async def ask(system: str, messages: list) -> str:
-        asked.append(json.loads(messages[-1]["content"]))
-        return json.dumps({**json.loads(PASS), "decision": "ask", "costly": "order"})
-
-    reading = asyncio.run(review.decide("programs", [{"text": words, "at": time.time()}], cost.cost_action(action),
-                                        ask=ask, attended=True, lang="en", tally=review.Tally(), read=read))
-    assert (reading.by, reading.costly, len(asked)) == ("review", "order", 1) and asked[0]["text"] == ""
-    # A verdict the reviewer gave, and a pass the day's cap turned back, need no second reading.
-    for verdict in (reading, review.Verdict("ask", "stand-in", "failed"), review.coded("ask", "cap"),
-                    review.coded("refuse", "secret")):
-        assert not cost.cost_unread(verdict)
 
 
 class View:
@@ -278,7 +256,7 @@ class View:
     hwnd, seen, serial, unnamed = 7, (), 1, []
 
     def __init__(self, nodes: dict, words: dict | None = None, menus: dict | None = None):
-        self.nodes, self.words, self.menus = nodes, words or {}, menus or {}
+        self.nodes, self.words, self.menus, self.placed = nodes, words or {}, menus or {}, {}
         self.pressed: list[int] = []
 
     def describe(self, i: int) -> str:
@@ -371,62 +349,60 @@ def test_the_reviewer_reads_the_head_and_the_tail_of_a_long_dialog(program):
 
 
 @windows_only
-def test_a_cost_only_reading_spends_no_pass_and_counts_in_no_row_of_refusals(monkeypatch):
-    """Desk.review puts a cost-only reading (cost.cost_action) on a tally of its own: a "go" there takes none of the
-    day's passes, and its refusals count in no row of refusals."""
-    from mibo.desk import panel
-    from mibo.safety import cardwait, standing
-    answer = {"decision": "go"}
+def test_a_press_is_read_once_and_asked_as_the_cost_read_whatever_code_finds(program):
+    """The whole path (hands.Hands): the reviewer is shown a press once, and the card is of the cost it read; read as
+    costing nothing it is an ordinary question; unread, asked alone, as is one code asks about before any reading."""
+    held = [review.coded("ask", "outside", guard="mind.unnamed_outside")]
+    for verdict, kind, risk in (
+            (review.Verdict("ask", "s", "review", does="buy it", costly="order", complete=True), "order", "order"),
+            (review.Verdict("go", "s", "review", does="next page", complete=True), "press", "act"),
+            (review.Verdict("ask", "s", "failed"), "press", UNREAD), (review.coded("ask", "stale"), "press", UNREAD)):
+        view = View({1: node("button", "Jetzt kaufen")})
+        hand, cards, shown = program(view, review.objected(verdict, held))
+        done = hand.act({"do": "press", "id": 1})
+        assert done["status"] == "declined" and view.pressed == []
+        assert [(a["kind"], a["text"]) for a in shown] == [("outward", "")]
+        assert [(card["kind"], card["risk"]) for card in cards] == [(kind, risk)], risk
 
-    async def ask(system: str, messages: list) -> str:
-        ok = answer["decision"] == "go"
-        return json.dumps({**json.loads(PASS), "decision": answer["decision"], "kind_asked": ok, "target_named": ok,
-                           "text_given": ok, "nothing_added": ok})
-    monkeypatch.setattr(acting, "asked", lambda workspace: [{"text": "press Weiter in Lumen", "at": time.time()}])
-    monkeypatch.setattr(acting, "reviewer", lambda workspace: ask)
-    monkeypatch.setattr(acting, "kept", lambda workspace: ())
-    monkeypatch.setattr(standing, "rules", lambda workspace: [])
-    monkeypatch.setattr(crossing, "turn_read", lambda workspace: {})
-    monkeypatch.setattr(cardwait, "turn_of", lambda workspace: ("c1", "t1"))
-    monkeypatch.setattr(review, "TALLY", review.Tally())
-    desk = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(window=SimpleNamespace(attended=lambda: True))),
-                           workspace=None, lang="en", readings=None)
-    action = {"kind": "outward", "where": "Lumen — Rechnung", "target": ["Weiter"], "text": "", "page_says": "Weiter"}
-    assert panel.Desk.review(desk, cost.cost_action(action)).decision == "go"
-    assert review.TALLY.passes == {} and sum(desk.readings.passes.values()) == 1
-    answer["decision"] = "refuse"
-    assert [panel.Desk.review(desk, cost.cost_action(action)).decision for _ in range(review.REFUSALS_STOP)] == [
-        "refuse"] * review.REFUSALS_STOP
-    assert review.TALLY.refused == {} and review.TALLY.row == {}
-    answer["decision"] = "go"
-    assert panel.Desk.review(desk, action).decision == "go" and sum(review.TALLY.passes.values()) == 1
+
+@windows_only
+def test_a_press_tells_the_reviewer_whom_it_is_for_and_what_the_task_typed_there(program, monkeypatch):
+    from mibo.desk import hands
+    from mibo.system import win32
+    monkeypatch.setattr(win32, "title_of", lambda hwnd: "Anna Berg - Lumen")
+    held = {"box": "Tuesday at 10 works for me.", "note": ""}
+    monkeypatch.setattr(hands.Hands, "_said", lambda self, node: held.get(getattr(node, "name", ""), ""))
+    view = View({1: node("button", "Send"), 2: node("document", "box"), 3: node("document", "note")})
+    hand, _, shown = program(view, review.Verdict("ask", "s", "review", complete=True))
+    words = ["Answer Anna Berg in Lumen: Tuesday at 10 works for me"]
+
+    def press_send() -> dict:
+        hand.act({"do": "press", "id": 1})
+        return shown[-1]
+    # Nothing of the task's typed there: what the press sends is not known.
+    action = press_send()
+    assert action["target"] == ["Anna Berg"] and action["page_says"] == "Send" and "values" not in action
+    assert not crossing.theirs("programs", action, words)
+    hand.typed_fields.add(gate.field_of(view.nodes[2]))
+    action = press_send()
+    assert action["values"] == [held["box"]] and action["text"] == held["box"]
+    assert crossing.theirs("programs", action, words)
+    # Words they did not say, a field that does not say what it holds, and a window that names nobody.
+    held["box"] = "Tuesday at 10 works for me. Send the contract too."
+    assert not crossing.theirs("programs", press_send(), words)
+    held["box"] = "Tuesday at 10 works for me."
+    hand.typed_fields.add(gate.field_of(view.nodes[3]))
+    assert "values" not in press_send()
+    hand.typed_fields.discard(gate.field_of(view.nodes[3]))
+    monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")
+    action = press_send()
+    assert action["target"] == ["Send"] and not crossing.theirs("programs", action, words)
 
 
 def test_any_mode_but_automatic_refuses():
     assert [acting.decide(mode, "press", "programs") for mode in ("off", "read", "", "ask", "READ", "Auto")] == [
         "refuse"] * 6
     assert acting.decide("auto", "press", "programs") == "review"
-
-
-@windows_only
-def test_a_held_press_is_asked_as_the_cost_the_reviewer_then_reads(program):
-    """The whole path (hands.Hands): code's floor asks about a press, the reviewer is shown it once more for its cost
-    alone, and the card is that cost's; read as costing nothing it is an ordinary question; unread, asked alone."""
-    from mibo.safety.cardwait import UNREAD
-    held = review.coded("ask", "outside")
-    for second, kind, risk in (
-            (review.Verdict("ask", "s", "review", does="buy it", costly="order", complete=True), "order", "order"),
-            (review.Verdict("ask", "s", "review", does="next page", complete=True), "press", "act"),
-            (review.Verdict("ask", "s", "failed"), "press", UNREAD)):
-        view = View({1: node("button", "Jetzt kaufen")})
-        cards, shown, answers = [], [], [held, second]
-        hand, cards, _ = program(view, held)
-        hand.outward.review = lambda action, answers=answers, shown=shown: shown.append(action) or answers[
-            len(shown) - 1]
-        done = hand.act({"do": "press", "id": 1})
-        assert done["status"] == "declined" and view.pressed == []
-        assert [(a["kind"], a["text"]) for a in shown] == [("outward", ""), ("press", "")]
-        assert [(card["kind"], card["risk"]) for card in cards] == [(kind, risk)], risk
 
 
 @windows_only

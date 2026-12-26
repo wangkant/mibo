@@ -43,7 +43,7 @@ PINNED = frozenset({
     ("safety.crossing", "web.sites"),
     ("safety.given", "engine.resolve"),
     ("safety.given", "feed.today"),
-    ("safety.given", "web.browsed"),
+    ("safety.given", "web.apppage"),
     ("safety.given", "web.ingestion"),
     ("safety.given", "web.platforms"),
     ("safety.given", "web.signin"),
@@ -57,8 +57,6 @@ PINNED = frozenset({
     ("store.situation", "feed.sources.catalog"),
     ("store.situation", "feed.sources.weights"),
     ("system.win32", "shell.grants"),
-    ("web.browsed", "feed.reactions"),
-    ("web.signin", "feed.reactions"),
 })
 # Tables of module names a module reads through importlib, by the table's name; their upcalls are pinned too.
 TABLES = {"mibo.guards": "OLDER"}

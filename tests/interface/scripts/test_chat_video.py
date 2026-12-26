@@ -62,7 +62,7 @@ def test_a_video_goes_as_a_picture_for_each_second_and_the_message_says_what_wen
     assert chip.locator(".att-length").inner_text() == "0:04" and chip.locator("img").count() == 1
     # One video a message.
     _pick(page, "again.webm", "video/webm", CLIP.read_bytes())
-    assert page.page.locator(".chat-refused-text").inner_text() == "A message can have only one video."
+    assert page.page.locator(".chat-refused-text").inner_text() == "One video per message."
     assert page.page.locator(".chat-tray .att").count() == 1
     box = page.page.locator(".chat-input:visible")
     box.fill("What is in this clip?")
@@ -114,5 +114,5 @@ def test_a_file_that_only_bears_a_videos_name_is_refused_in_a_line(app, browser)
     _pick(page, "broken.mp4", "video/mp4", b"\x00\x01 not a video")
     line = page.page.locator(".chat-refused-text")
     line.wait_for()
-    assert line.inner_text() == "The video “broken.mp4” could not be read. Use an MP4 or WebM video."
+    assert line.inner_text() == "“broken.mp4” can't be read. Use an MP4 or WebM video."
     assert page.page.locator(".chat-tray").is_hidden()

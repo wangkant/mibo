@@ -1,9 +1,9 @@
-"""The code view on the chat page (codeview.js): a command's step is one quiet line that says what it did, with its exit
-code where it failed and the time it took, open to the whole command in its language's colours, the program and the
-folder it ran in, and what it printed, a program's own colours drawn and nothing a program printed made an element or a
+"""The code view on the chat page (codeview.js): a command's step is one quiet line that says what it did, whether it
+failed and the time it took, open to the whole command in its language's colours, the program and the folder it ran in,
+what it printed and the exit code of one that failed, a program's own colours drawn and nothing a program printed made an element or a
 link of the page; long output is cut with a
-press that shows all of it; a file written shows its text and an edit its difference, added and removed lines
-marked; “Copy” stands beside the code, not on it, and puts it on the clipboard; and while a command runs the
+press that shows all of it; a file written shows its text and an edit the file as it is now, the changed
+places marked and the text before a press away; “Copy” stands beside the code, not on it, and puts it on the clipboard; and while a command runs the
 last line it printed stands under the step on the waiting row, open to the same view as its lines come, then gives way
 to the line of the step done. A reply's own code block takes the same colours, with no frame. The waiting cursor stands still."""
 from __future__ import annotations
@@ -16,7 +16,6 @@ import pytest
 from harness.model import hang, say
 from harness.page import measured
 from harness.wait import until
-from playwright.sync_api import Error
 
 from mibo.text import secretwords
 
@@ -54,7 +53,7 @@ BINNED_FILE = {"tool": "shell", "what": "Deleted “old”", "cmd": 'delete_file
                "code": "0", "out": f"{BIN_LINE}\nDeleted 3 items.", "bin_left": 1}
 
 
-def _replied(app, model, browser, steps: list[dict], reply: str = "Done.", lang: str = "en"):
+def _replied(app, model, browser, steps: list[dict], reply: str = "Done.", lang: str = "en", **more):
     """The page after a reply whose record holds `steps`, its timeline opened."""
     app.post("/api/look/toured")
     measured(app)
@@ -63,19 +62,13 @@ def _replied(app, model, browser, steps: list[dict], reply: str = "Done.", lang:
     assert app.post("/api/chat", {"text": "Go on"}).status_code == 200
 
     def with_steps(route) -> None:
-        try:
-            answer = route.fetch().json()
-        except Error:
-            return
+        answer = route.fetch().json()
         for message in answer["messages"]:
             if message["role"] == "assistant":
-                message["trace"] = steps
+                message.update(trace=steps, **more)
         route.fulfill(json=answer)
 
-    # Settled first: a reload sent as the first page commits can find no active page in Chromium.
-    page = browser.open(app)
-    page.page.route("**/api/chat/history*", with_steps)
-    page.reload()
+    page = browser.open(app, first=lambda p: p.route("**/api/chat/history*", with_steps))
     if steps:
         page.page.locator(".act-head").click()
         page.page.locator(".cv").first.wait_for()
@@ -125,7 +118,7 @@ def test_a_step_kept_before_the_code_view_opens_to_its_command_and_what_it_print
     fold = page.page.locator(".cv")
     fold.locator(".cv-head").click()
     # With no program or folder to say, the line keeps to its words.
-    assert fold.locator(".cv-code").inner_text() == OLD["cmd"] and fold.locator(".cv-told").inner_text() == ""
+    assert fold.locator(".cv-code").inner_text() == OLD["cmd"] and fold.locator(".cv-told").count() == 0
     assert fold.locator(".cv-out").inner_text() == OLD["out"]
     assert page.errors == []
 
@@ -135,12 +128,12 @@ def test_what_the_recycle_bin_did_not_take_is_said_in_the_pages_words(app, model
     command, tool = page.page.locator(".cv").nth(0), page.page.locator(".cv").nth(1)
     command.locator(".cv-head").click()
     assert command.locator(".cv-note").all_inner_texts() == [
-        "1 item could not be moved to the Recycle Bin and was deleted permanently.",
-        "2 items could not be moved to the Recycle Bin and remain in place."]
-    # The model's own line for it is not shown; what the tool said after it is.
+        "1 item couldn't go to the Recycle Bin and was permanently deleted.",
+        "2 items couldn't go to the Recycle Bin and are still in place."]
+    # The model's own line for it is not shown, nor a tool's call and what the tool told the model.
     tool.locator(".cv-head").click()
-    assert tool.locator(".cv-out").inner_text() == "Deleted 3 items."
-    assert tool.locator(".cv-note").inner_text() == "1 item could not be moved to the Recycle Bin and remains in place."
+    assert tool.locator(".cv-out, .cv-code").count() == 0
+    assert tool.locator(".cv-note").inner_text() == "1 item couldn't go to the Recycle Bin and is still in place."
     assert "Recycle Bin cannot take" not in page.page.locator(".chat-messages").inner_text()
     assert page.errors == []
 
@@ -148,16 +141,19 @@ def test_what_the_recycle_bin_did_not_take_is_said_in_the_pages_words(app, model
 def test_a_command_that_failed_or_was_stopped_says_so(app, model, browser):
     page = _replied(app, model, browser, [FAILED, DECLINED, TIMED_OUT, STOPPED])
     failed, declined, timed, stopped = (page.page.locator(".cv").nth(n) for n in range(4))
+    # None is told by a colour of its own: a step that failed is often mended by the next.
+    marks = "(nodes) => [...new Set(nodes.map((n) => getComputedStyle(n).color + getComputedStyle(n.querySelector('.i')).color))]"
+    assert len(page.page.locator(".cv-head").evaluate_all(marks)) == 1
     # Under a second, the time is not said.
-    assert failed.locator(".cv-exit").inner_text() == "Exit code 1" and failed.locator(".run-took").count() == 0
+    assert failed.locator(".act-status").inner_text() == "Failed" and failed.locator(".run-took").count() == 0
+    assert failed.locator(".cv-exit").is_hidden()
     failed.locator(".cv-head").click()
     assert failed.locator(".cv-out.cv-err").inner_text() == FAILED["err"]
+    assert failed.locator(".cv-exit").inner_text() == "Exit code 1"
     # Stopped at its time limit or by them: that is said instead of the exit code it left.
-    assert timed.locator(".cv-exit").inner_text() == "Timed out" and timed.locator(".run-took").inner_text() == "1m 0s"
-    assert stopped.locator(".act-status").inner_text() == "Stopped" and stopped.locator(".cv-exit").count() == 0
-    # What failed is marked by its icon too; what the person stopped is no failure.
-    marks = "(nodes) => nodes.map((n) => n.classList.contains('failed'))"
-    assert page.page.locator(".cv-head").evaluate_all(marks) == [True, False, True, False]
+    assert timed.locator(".act-status").inner_text() == "Timed out" and timed.locator(".run-took").inner_text() == "1m"
+    assert stopped.locator(".act-status").inner_text() == "Stopped"
+    assert page.page.locator(".cv-exit").count() == 1
     # A step that never ran: said by what it would have done, with how it ended; no exit code, no time, and its reason
     # not said twice.
     assert declined.locator(".run-said").inner_text() == "Delete “old”"
@@ -166,6 +162,41 @@ def test_a_command_that_failed_or_was_stopped_says_so(app, model, browser):
     declined.locator(".cv-head").click()
     assert declined.locator(".cv-note").count() == 0 and declined.locator(".cv-code").inner_text() == DECLINED["cmd"]
     assert page.errors == []
+
+
+def test_a_file_read_opens_to_its_text_and_a_step_with_nothing_to_show_does_not_open(app, model, browser):
+    def told(name: str, out: str, **args) -> dict:
+        return {"tool": "shell", "what": f"Did {name}", "cmd": f"{name} {json.dumps(args)}", "out": out, "status": "done", "code": "0"}
+    page = _replied(app, model, browser, [
+        told("read_file", "D:\\tides.md (9 KB, utf-8; lines 1-3 of 40)\n    1\t# Tides\n    2\t\n    3\t\tLow at six", path="D:\\tides.md"),
+        told("list_files", "D:\\work: 1 files (3 B), sorted by name\n2026-12-24 08:00        3 B  a.txt", path="D:\\work"),
+        told("list_files", "D:\\none: 0 files (0 B), sorted by name\n(empty)", path="D:\\none"),
+        told("move_files", "Moved 1 item.", paths=["D:\\a.txt"], to="D:\\b")])
+    steps = page.page.locator(".act-step")
+    for n in (0, 1):
+        steps.nth(n).locator("summary").click()
+    # Its own lines without the numbers they were read with, and how many more it has.
+    assert steps.nth(0).locator(".cv-out").evaluate("(n) => n.textContent") == "# Tides\n\n\tLow at six"
+    assert steps.nth(0).locator(".cv-note").inner_text() == "… +37"
+    assert steps.nth(1).locator(".cv-out").inner_text() == "2026-12-24 08:00        3 B  a.txt"
+    # Neither the call nor what the tool told the model, and no line that opens to nothing.
+    assert [steps.nth(n).locator("summary").count() for n in range(4)] == [1, 1, 0, 0]
+    shown = page.page.locator(".act-steps").inner_text()
+    assert not any(word in shown for word in ('{"path"', "sorted by", "utf-8", "Moved 1 item"))
+    assert page.errors == []
+
+
+def test_the_reasoning_is_the_first_of_the_steps_and_a_step_the_page_has_no_words_for_is_left_out(app, model, browser):
+    page = _replied(app, model, browser, [{"tool": "request_app_area", "what": "It is on", "status": "on"}, COMMAND],
+                    thinking={"text": "First the files.", "s": 14}, took=120)
+    p = page.page
+    # One fold over the reply, and whole minutes with no seconds.
+    assert p.locator(".chat-messages .think").count() == 0
+    assert p.locator(".act-head").inner_text() == f"{COMMAND['what']}\n · 2m"
+    assert p.locator(".act-step .run-said").all_inner_texts() == ["Thought for 14s", COMMAND["what"]]
+    thought = p.locator(".act-thought")
+    thought.locator("summary").click()
+    assert thought.locator(".act-text").inner_text() == "First the files." and page.errors == []
 
 
 def test_long_output_is_cut_until_show_all_is_pressed(app, model, browser):
@@ -212,7 +243,7 @@ def test_a_programs_own_colours_are_drawn_and_what_it_printed_is_never_an_elemen
     assert page.errors == []
 
 
-def test_a_file_written_shows_its_text_and_an_edit_its_difference(app, model, browser):
+def test_a_file_written_shows_its_text_and_an_edit_the_file_as_it_is_now(app, model, browser):
     cut = {**WRITTEN, "text": WRITTEN["text"].rstrip("\n") + "\n… +40"}
     page = _replied(app, model, browser, [cut, EDITED])
     written, edited = page.page.locator(".cv").nth(0), page.page.locator(".cv").nth(1)
@@ -226,18 +257,25 @@ def test_a_file_written_shows_its_text_and_an_edit_its_difference(app, model, br
     assert written.locator(".cv-code").inner_text() == "def tally(rows):\n    return sum(rows)"
     assert written.locator(".cv-code .hljs-keyword").first.inner_text() == "def"
     assert written.locator(".cv-note").inner_text() == "… +40"
-    assert edited.locator(".cv-count").inner_text() == "+2 −2"
+    assert edited.locator(".cv-count").inner_text() == "Changed in 2 places"
     edited.locator(".cv-head").click()
-    # No @@ line: the first is left out, a later one is a quiet gap.
-    rows = edited.locator(".cv-row").evaluate_all("(rows) => rows.map((r) => [r.className.replace('cv-row cv-', ''), "
-                                                  "r.querySelector('.cv-text')?.textContent ?? r.textContent])")
-    assert rows == [["same", "def tally(rows):"], ["del", "    return sum(rows)"], ["add", "    return sum(rows) + 1"],
-                    ["gap", "⋯"], ["same", "main()"], ["del", "print(1)"], ["add", "print(2)"]]
-    tints = edited.locator(".cv-row").evaluate_all("(rows) => rows.map((r) => getComputedStyle(r).backgroundColor)")
-    assert tints[0] == "rgba(0, 0, 0, 0)" and tints[1] != tints[0] and tints[2] not in (tints[0], tints[1])
-    # The counts the record gives are of the whole edit, not of the lines it kept.
-    assert page.page.evaluate("""() => window.paCode.step({ tool: "shell", status: "done", file: "a.py",
-        diff: "@@ -1 +1 @@\\n+x", adds: 300, dels: 0 }).querySelector(".cv-count").textContent""") == "+300 −0"
+    # The file as it is now, only what is new in a line marked; between two far places a quiet gap.
+    lines = edited.locator(".chg-line:visible")
+    assert lines.all_text_contents() == ["def tally(rows):", "    return sum(rows) + 1", "⋯", "main()", "print(2)"]
+    assert edited.locator(".chg-line mark").all_text_contents() == [" + 1", "2"]
+    # What stood there before is a press away, over each place, and goes again.
+    was = edited.locator(".chg-was")
+    assert was.inner_text() == "Show previous text"
+    was.click()
+    assert lines.all_text_contents() == ["def tally(rows):", "    return sum(rows)", "    return sum(rows) + 1", "⋯", "main()",
+                                         "print(1)", "print(2)"]
+    was.click()
+    assert lines.count() == 5 and was.get_attribute("aria-pressed") == "false"
+    # Of an edit the record holds a part of, no number is said; lines that went and left none are said in their place.
+    told = """(diff) => { const node = window.paCode.step({ tool: "shell", status: "done", file: "a.py", diff });
+        return [node.querySelector(".cv-count")?.textContent ?? "", ...[...node.querySelectorAll(".chg-out")].map((n) => n.textContent)]; }"""
+    assert page.page.evaluate(told, "@@ -1 +1 @@\n-x\n+y\n… +141") == [""]
+    assert page.page.evaluate(told, "@@ -1,3 +1 @@\n a\n-b\n-c") == ["Changed in 1 place", "2 lines removed"]
     assert page.errors == []
 
 
@@ -255,8 +293,11 @@ def test_copy_stands_beside_the_code_and_puts_it_on_the_clipboard(app, model, br
         # On the head's line, clear of the code under it and of the head's own words.
         box, body, head = (part.bounding_box() for part in (copy, fold.locator(".cv-body"), fold.locator(".cv-head")))
         assert box["y"] + box["height"] <= body["y"] and head["x"] + head["width"] <= box["x"]
+        # It says so for a moment only.
+        copy.evaluate("(node) => { window.told = []; new MutationObserver(() => told.push(node.textContent)).observe(node, "
+                      "{ childList: true, characterData: true, subtree: true }); }")
         copy.click()
-        page.page.wait_for_function("(node) => node.textContent === 'Copied'", arg=copy.element_handle())
+        page.page.wait_for_function("() => told.includes('Copied')")
         # Windows' clipboard gives the lines back with \r\n.
         assert page.page.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n") == text
     # A long command wraps, as it is read; it does not scroll sideways.

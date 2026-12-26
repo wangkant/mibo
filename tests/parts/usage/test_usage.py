@@ -10,10 +10,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from harness.model import say
 
-from mibo.model import spend, usage
-from mibo.store import storage
+from mibo.feed import profile, taste
+from mibo.model import abilities, spend, turns, usage
+from mibo.model.llm import UsageTally
+from mibo.store import appfiles, storage
 
 NOW = 1_700_000_000.0
 
@@ -72,6 +75,67 @@ def test_a_monthly_limit_counts_every_day_of_the_month(tmp_path) -> None:
         assert spend.month_view(tmp_path, {}, noon)["month"]["tokens"] == 1000 * day
         states[day] = spend.limit_state(tmp_path, now=noon)["state"]
     assert (states[15], states[16], states[19], states[20], states[31]) == ("ok", "near", "near", "reached", "reached")
+
+
+def test_a_money_limit_counts_what_is_known_when_one_model_has_no_price(tmp_path) -> None:
+    spend.set_limit(tmp_path, {"kind": "cost", "value": 10})
+    book = usage.UsageBook(tmp_path / usage.USAGE_FILE)
+    for name in ("priced", "unlisted"):
+        book.add(name, {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}, NOW, "reply")
+    book.flush(NOW)
+    spend.keep_prices(tmp_path, {"priced": (4e-6, 5e-6, None)}, {"priced"})
+    month = spend.month_view(tmp_path, now=NOW)["month"]
+    assert month["cost"] is None and month["known"] == 9.0
+    state = spend.limit_state(tmp_path, now=NOW)
+    assert (state["state"], state["used"]) == ("near", 9.0)
+
+
+def test_the_months_cost_stays_known_after_a_change_of_service(tmp_path) -> None:
+    now = time.time()
+    book = usage.UsageBook(tmp_path / "runtime" / usage.PAGE_USAGE_FILE)
+    book.add("deepseek-flash", {"prompt_tokens": 1_000_000, "completion_tokens": 0}, now, "reply")
+    book.flush(now)
+
+    def cost(base: str) -> float | None:
+        return spend._spent(tmp_path, {"LLM_BASE_URL": base})[0]["month"]["cost"]
+    assert cost("https://api.deepseek.com") == 0.15
+    assert cost("https://api.openai.com/v1") == 0.15
+
+
+def test_a_file_another_program_holds_is_never_written_over(tmp_path, monkeypatch) -> None:
+    # The ranking is fitted a little after a like, and reads the file: what was read once is known while it is held.
+    monkeypatch.setattr(taste, "fit", lambda runtime, soon=False: None)
+    spend.set_limit(tmp_path, {"kind": "tokens", "value": 1000})
+    abilities.add_recent(tmp_path, "https://api.here.example/v1", "one")
+    profile.like(tmp_path, "tide pools", NOW)
+    book = usage.UsageBook(tmp_path / usage.USAGE_FILE)
+    book.add("m", {"prompt_tokens": 5}, NOW)
+    book.flush(NOW)
+    before = {path.name: path.read_bytes() for path in tmp_path.glob("*.json")}
+    assert len(before) >= 4
+
+    def held(path, encoding="utf-8"):
+        raise PermissionError(13, "in use", str(path))
+    for module in (appfiles, storage):
+        monkeypatch.setattr(module, "read_text_waiting", held)
+    for write in (lambda: spend.set_limit(tmp_path, None), lambda: profile.like(tmp_path, "kites", NOW),
+                  lambda: abilities.add_recent(tmp_path, "https://api.here.example/v1", "two")):
+        with pytest.raises(PermissionError):
+            write()
+    # The call itself goes on, and is counted once the file can be read; a scheduled run keeps its own count.
+    tally = UsageTally(tmp_path / usage.USAGE_FILE)
+    turn = turns.Turn(run={})
+    token = turns.current_turn.set(turn)
+    tally("m", {"usage": {"prompt_tokens": 5}})
+    turns.current_turn.reset(token)
+    assert turn.run["spent"]["m"]["prompt_tokens"] == 5
+    # A reply reads how they asked to be treated, and is not lost for it.
+    assert profile.manner_lines(tmp_path) == []
+    tally.book.flush(NOW)
+    assert {path.name: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+    monkeypatch.undo()
+    tally.book.flush(NOW)
+    assert sum(models["m"]["calls"] for models in usage.load(tmp_path / usage.USAGE_FILE).values()) == 2
 
 
 def test_a_tally_walks_left_is_still_counted_under_other(tmp_path) -> None:

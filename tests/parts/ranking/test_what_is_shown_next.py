@@ -8,7 +8,6 @@ from harness.finds import Shelf
 
 from mibo.feed import profile
 from mibo.feed import reactions as feed
-from mibo.web import signin
 
 SEEDS = range(12)
 
@@ -64,10 +63,10 @@ def test_a_simulated_person_is_brought_more_of_what_they_like_card_by_card(noon_
         noon_shelf.react(item, "seen")
         if item.title.startswith("Braised"):
             noon_shelf.react(item, "open")
-            noon_shelf.react(item, "read", surface="browser", play_s=240)
+            noon_shelf.react(item, "play", play_s=240)
         elif item.title.startswith("New"):
             noon_shelf.react(item, "open")
-            noon_shelf.react(item, "read", surface="browser", play_s=2)
+            noon_shelf.react(item, "play", play_s=2)
         else:
             noon_shelf.react(item, "skip")
             noon_shelf.react(item, "end", end="quick", shown_s=1)
@@ -115,22 +114,6 @@ def test_a_find_the_character_said_does_not_fit_is_not_lifted_before_one_it_said
     for seed in SEEDS:
         order = [item.id for item in noon_shelf.ranked(seed=seed)]
         assert order.index(fitting.id) < order.index(loved.id), seed
-
-
-def test_a_site_whose_find_opened_to_a_sign_in_waits_until_they_are_signed_in(noon_shelf):
-    made = stock(noon_shelf)
-    walled = made["food"][0]
-    same_site = [item for item in made["food"] if item.site == walled.site and item is not walled]
-    clip = noon_shelf.add("A braised pork recipe, filmed", site=walled.site, kind="video", length=300)
-    noon_shelf.react(walled, "seen", surface="chat")
-    noon_shelf.react(walled, "open", surface="chat")
-    assert feed.walled(noon_shelf.runtime, walled)
-    brought = {item.id for item in noon_shelf.ranked()}
-    assert walled.id not in brought and not {item.id for item in same_site} & brought
-    assert clip.id in brought, "a find of another kind from the site is not held back"
-    signin.became(noon_shelf.runtime / "desktop", walled.url, "signin")
-    brought = {item.id for item in noon_shelf.ranked()}
-    assert {item.id for item in same_site} <= brought and walled.id not in brought
 
 
 def test_a_source_they_asked_to_see_less_of_comes_last(noon_shelf):

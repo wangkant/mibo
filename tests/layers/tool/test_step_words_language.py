@@ -122,15 +122,15 @@ async def test_a_task_across_programs_carries_their_names_as_the_model_gave_them
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
-@pytest.mark.parametrize(("status", "key"), [("paused", "go"), ("stopped", "stop"), ("handover", "take")])
+@pytest.mark.parametrize(("status", "key"), [("paused", "go"), ("stopped", "stop")])
 @pytest.mark.parametrize("ui", ("zh", "de"))
-async def test_a_task_the_person_held_names_the_strip_button_by_its_label(monkeypatch, ui, status, key):
+async def test_a_task_the_person_held_names_the_button_by_its_label(monkeypatch, ui, status, key):
     settingsfile.write(paths.ROOT, {"UI_LANG": ui})
     _task(monkeypatch, {"status": status})
     lookups, _ = _lookups(monkeypatch)
     said = await desk_tool.use(SimpleNamespace(llm_dm_model="scripted"), {"task": "type hi", "program": "Notepad"},
                                lookups)
-    label = f"“{i18n.t(f'desk.strip.{key}', ui)}”"
+    label = f"“{i18n.t(f'using.{key}', ui)}”"
     assert label in said and label in lookups.desk_held
     assert said.startswith(f"Task in Notepad: {lookups.desk_held}")
 

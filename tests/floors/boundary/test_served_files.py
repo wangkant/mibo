@@ -1,4 +1,4 @@
-"""The page's file routes serve only what they hold: a shipped portrait, a cover the finds library stored,
+"""The page's file routes serve only what they hold: a character's picture, a cover the finds library stored,
 a picture a chat message shows. No spelling of a path, no link and no folder that leads elsewhere reaches
 another file of the home (its settings least of all), and a picture is never written through a planted link."""
 from __future__ import annotations
@@ -12,7 +12,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mibo import settingsfile, welcome
-from mibo import setup_wizard as sw
 from mibo.library import Item, Library
 
 TOKEN = "test-local-capability"
@@ -30,7 +29,8 @@ TRAVERSALS = ("..%2F..%2Fsettings.json", "..%5C..%5Csettings.json", "%2Fetc%2Fpa
 def workspace(tmp_path):
     value = welcome.Workspace(tmp_path / "home")
     # Words only the home's settings file holds.
-    settingsfile.write(value.home, {"LLM_API_KEY": "sk-served-files-key", "ADMIN_NAME": SECRET})
+    settingsfile.write(value.home, {"LLM_API_KEY": "sk-served-files-key", "LLM_BASE_URL": "http://127.0.0.1:9/v1",
+                                    "LLM_MODEL": "m", "ADMIN_NAME": SECRET})
     yield value
     value.close()
 
@@ -64,17 +64,24 @@ def _link(target: Path, link: Path) -> None:
         pytest.skip("this system does not let the test make a symbolic link (Windows without developer mode)")
 
 
-def test_portraits_are_served_for_characters_and_nothing_else(client, tmp_path, monkeypatch):
-    portraits = tmp_path / "portraits"
-    portraits.mkdir()
-    for key in ("chatgpt", "claude"):
-        (portraits / f"{key}.webp").write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
-    (portraits / "stray.webp").write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
-    monkeypatch.setattr(sw, "PORTRAITS", portraits)
-    assert client.get("/assets/characters/claude.webp").status_code == 200
-    for name in ("deepseek.webp", "template.webp", "stray.webp", "claude", "claude.png", "claude.webp.bak",
-                 "..%2Fwelcome%2Fapp.js", "..%2F..%2Fwelcome.py", "%2E%2E.webp", *TRAVERSALS):
-        assert _refused(client.get(f"/assets/characters/{name}")), name
+def test_portraits_are_served_for_characters_and_nothing_else(client, workspace):
+    """The pictures of a character pack kept in the home, by their names, with the page's token."""
+    packs = workspace.home / "runtime" / "desktop" / "characters"
+    (packs / "wick").mkdir(parents=True)
+    (packs / "stray").mkdir()
+    for name, data in (("CHARACTER.md", b"---\nname: wick\ntitle: Wick\n---\n\nYou are calm."),
+                       ("face.webp", b"RIFF\x04\x00\x00\x00WEBP"), ("record.json", b"{}"), ("face.png", b"x"), ("run.py", b"x")):
+        (packs / "wick" / name).write_bytes(data)
+    # No pack: a folder with a picture and nothing that names it.
+    (packs / "stray" / "face.webp").write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
+    assert client.get("/api/characters/wick/face.webp", headers=HEADERS).status_code == 200
+    assert client.get("/api/characters/wick/face.webp").status_code == 403
+    for key, name in (("stray", "face.webp"), ("template", "face.webp"), ("..", "app.json"), ("%2E%2E", "app.json"),
+                      *(("wick", name) for name in ("figure.webp", "record.json", "CHARACTER.md", "face.png", "run.py", "face.webp.bak",
+                                                    "..%2Fstray%2Fface.webp",
+                                                    # The client folds the bare ones into the list of the characters.
+                                                    *(name for name in TRAVERSALS if name not in ("..", "%2E%2E"))))):
+        assert _refused(client.get(f"/api/characters/{key}/{name}", headers=HEADERS)), (key, name)
 
 
 def test_the_cover_comes_from_the_library_only(client, workspace):

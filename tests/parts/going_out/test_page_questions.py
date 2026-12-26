@@ -1,6 +1,6 @@
 """A page's question in the chat (asked.question): its sentence and the page as the person sees it, with in sight
-under it only the words that leave with the press or the page's own question. The address, the item a like acts
-on and why the review asked are not shown with it."""
+under it the words that leave with the press or the page's own question, and why the review asked. The address and the item
+a like acts on are not shown with it."""
 from __future__ import annotations
 
 import pytest
@@ -15,14 +15,14 @@ LIKE = {"kind": "outward", "site": "bilibili.com", "url": "https://www.bilibili.
 SEND = {**LIKE, "kind": "submit", "button": "发送", "to": "小林", "text": "明天下午三点见", "sends": True}  # copy: voice
 
 
-def test_a_like_is_asked_with_its_sentence_and_the_page_alone():
+def test_a_like_is_asked_with_its_sentence_the_page_and_why_the_review_asks():
     question = asked.question(LIKE, "outward", "zh")
-    assert question["tier"] == "plain" and question["detail"] == {"picture": "a.jpg"}
+    assert question["tier"] == "plain" and question["detail"] == {"picture": "a.jpg", "review": LIKE["review"]}
 
 
 def test_what_a_press_sends_stays_in_sight_under_the_question():
     question = asked.question(SEND, "outward", "zh")
-    assert question["detail"] == {"picture": "a.jpg", "quote": "明天下午三点见"}
+    assert question["detail"] == {"picture": "a.jpg", "quote": "明天下午三点见", "review": SEND["review"]}
 
 
 @pytest.mark.parametrize("lang", CODES)

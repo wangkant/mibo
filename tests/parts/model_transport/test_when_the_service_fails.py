@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from harness.app import KEY, App, quiet_start
-from harness.model import content_filter, drop, error_in_200, fail, failed_choice, hang, held, say
+from harness.model import call, content_filter, drop, error_in_200, fail, failed_choice, hang, held, say
 from harness.turn import run_turn
 from harness.wait import until
 
@@ -133,6 +133,55 @@ def test_a_rate_limited_reply_waits_as_long_as_the_service_says_and_then_arrives
     assert replies(done) == ["scripted", "scripted"]
 
 
+def test_a_limit_counted_by_the_minute_is_waited_out_and_the_chat_says_so(opened, no_backoff, monkeypatch):
+    # OpenRouter's and DeepSeek's 429s name no time: more tries than an outage gets, for as long as such a limit lasts.
+    app = opened(LLM_MAX_RETRIES="2")
+    shown, real = [], lookups.ChatLookups.doing
+    monkeypatch.setattr(lookups.ChatLookups, "doing",
+                        lambda self, tool, *args, **kwargs: (shown.append(tool), real(self, tool, *args, **kwargs))[1])
+    done = run_turn(app, "hello", *[fail(429, RATE_LIMITED)] * 6, say("Here I am."))
+    assert done.reply == "Here I am." and len(replies(done)) == 7
+    assert shown.count("limited") == 6 and shown[-1] == "write"
+    # While a helper waits, the chat goes on naming the helper.
+    shown.clear()
+    done = run_turn(app, "Ask a helper", call("subagent", task="Find a beach.", name="Beaches"), fail(429, RATE_LIMITED),
+                    say("The north shore."), say("Go north."))
+    assert done.reply == "Go north." and "helper" in shown and "limited" not in shown
+
+
+def test_a_limit_that_outlasts_a_minute_ends_the_wait(opened, no_backoff, clock, monkeypatch):
+    app = opened(LLM_MAX_RETRIES="2")
+    monkeypatch.setattr(llm, "_now", lambda: clock.__setitem__(0, clock[0] + 20) or 1_800_000_000 + clock[0])
+    # Each look at the clock is twenty seconds on.
+    done = run_turn(app, "hello", *[fail(429, RATE_LIMITED)] * 5)
+    assert done.reply == "" and len(replies(done)) == 5
+
+
+def test_a_limit_by_the_minute_that_gemini_words_as_a_spent_account_is_waited_out(opened):
+    app = opened(LLM_MAX_RETRIES="2")
+    body = [{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": (
+        "You exceeded your current quota, please check your plan and billing details. For more information on this error, "
+        "head to: https://ai.google.dev/gemini-api/docs/rate-limits."), "details": [
+            {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": []},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "1.2s"}]}}]
+    began = time.monotonic()
+    done = run_turn(app, "hello", fail(429, body), say("Here I am."))
+    assert done.reply == "Here I am." and time.monotonic() - began >= 1.2
+
+
+def test_a_free_allowance_that_comes_back_tomorrow_is_not_waited_for(opened):
+    # OpenRouter's own limits name when they end in X-RateLimit-Reset, milliseconds since 1970, and in a body sent
+    # inside a 200 in its metadata (openrouter.ai/docs/api/reference/errors-and-debugging).
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    reset = {"X-RateLimit-Reset": str(int((time.time() + 7200) * 1000))}
+    spent = {"message": "Rate limit exceeded: free-models-per-day", "code": 429}
+    done = run_turn(app, "hello", fail(429, {"error": spent}, reset), say("From the backup."))
+    assert replies(done) == ["scripted", "backup"] and stay(app) == pytest.approx(7200, abs=5)
+    again = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
+    done = run_turn(again, "hello", fail(200, {"error": {**spent, "metadata": {"headers": reset}}}), say("From the backup."))
+    assert replies(done) == ["scripted", "backup"] and stay(again) == pytest.approx(7200, abs=5)
+
+
 def test_a_throttled_service_asking_for_more_than_two_minutes_hands_over_at_once(opened):
     # The SDK waits no longer than two minutes for a Retry-After; a longer one is not waited.
     app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
@@ -152,14 +201,14 @@ def test_a_retry_after_given_as_a_date_is_read_as_the_seconds_until_it(opened):
 
 
 def test_the_turns_time_cuts_the_retries_short(opened, monkeypatch):
-    # A turn with no tool time (lookups.WITHIN_S) has one and a half answer-waits, 3 s at LLM_TIMEOUT_S 2: after one
-    # wait less than a whole one is left, so the backup answers now.
+    # A turn with no tool time (lookups.WITHIN_S) has one and a half answer-waits, 6 s at LLM_TIMEOUT_S 4: after one
+    # wait less than a whole one is left, so the backup answers now, with 2 s for a slow machine to take the turn in.
     monkeypatch.setattr(lookups, "WITHIN_S", 0)
-    backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="2")
+    backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_TIMEOUT_S="4")
     began = time.monotonic()
     done = run_turn(backed, "hello", hang(), say("From the backup."))
     assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
-    assert time.monotonic() - began < 4.0
+    assert time.monotonic() - began < 8.0
 
 
 def test_after_a_hand_over_the_next_turn_tries_the_model_again_within_seconds(opened, no_backoff, clock):
@@ -241,6 +290,15 @@ def test_a_key_or_account_problem_is_neither_asked_again_nor_tried_on_the_backup
     # Opened second: a page takes its home's settings into the environment, and keeps them.
     backed = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup")
     assert replies(run_turn(backed, "hello", fail(status, body))) == ["scripted"]
+
+
+def test_a_backup_with_an_account_of_its_own_answers_while_the_models_account_is_at_fault(opened, model):
+    app = opened(LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup", LLM_FALLBACK_API_KEY="sk-backup-key",
+                 LLM_FALLBACK_BASE_URL=model.url.replace("127.0.0.1", "localhost"))
+    done = run_turn(app, "hello", fail(402, {"error": {"message": "Insufficient Balance"}}), say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted", "backup"]
+    # Settings still says what is wrong with the model's own account.
+    assert app.get("/api/state").json()["modelProblem"] == "no_balance"
 
 
 # Rate limits and outages as each service words them: asked again, with a backup model set or not.

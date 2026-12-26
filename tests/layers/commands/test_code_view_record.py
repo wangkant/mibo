@@ -16,7 +16,7 @@ from harness.model import call, hang, say
 
 from mibo import guards
 from mibo.app import workspace
-from mibo.shell import panel, tool, words
+from mibo.shell import output, panel, tool, words
 from mibo.shell import run as running
 from mibo.text import secretwords
 
@@ -100,14 +100,14 @@ def test_a_reply_keeps_the_code_of_its_last_steps_only():
 
 def test_a_long_task_keeps_what_is_drawn_from_its_steps_and_the_latest_of_the_rest():
     reads = [{"tool": "read", "what": f"r{n}"} for n in range(100)]
-    drawn = [{"tool": tool, "what": tool} for tool in ("browser", "plan", "changes", "presented", "propose")]
-    # The browser's record and the plan come early, the files and the proposal at the end, a last read after them.
-    steps = [*drawn[:2], *reads[:99], *drawn[2:], reads[99]]
+    drawn = [{"tool": tool, "what": tool} for tool in ("plan", "changes", "presented", "propose")]
+    # The plan comes early, the files and the proposal at the end, a last read after them.
+    steps = [*drawn[:1], *reads[:99], *drawn[1:], reads[99]]
     kept = workspace._trace({"trace": steps})
     assert [s["what"] for s in kept if s["tool"] != "read"] == [s["what"] for s in drawn]
     assert [s["what"] for s in kept if s["tool"] == "read"] == [
         f"r{n}" for n in range(100 - workspace.STEPS_KEPT + len(drawn), 100)]
-    assert kept[-1]["what"] == "r99" and kept[0]["tool"] == "browser"
+    assert kept[-1]["what"] == "r99" and kept[0]["tool"] == "plan"
     # Many proposals leave room for the steps before them.
     many = workspace._trace({"trace": [*reads, *({"tool": "propose", "what": f"p{n}"} for n in range(40))]})
     assert sum(s["tool"] == "propose" for s in many) == 40 and len(many) == 40 + workspace.STEPS_KEPT // 2
@@ -157,23 +157,23 @@ def test_what_a_program_printed_is_kept_as_a_console_leaves_it():
 
 
 def test_the_lines_of_a_running_command_are_numbered_and_the_last_ones_kept():
-    live = running.Live()
+    live = output.Live()
     assert live.since(0) == (0, [])
     for n in range(1, 4):
         live.add(f"line {n}")
     assert live.since(0) == (3, ["line 1", "line 2", "line 3"]) and live.since(2) == (3, ["line 3"])
     assert live.since(3) == (3, []) and live.since(9) == (3, [])
-    for n in range(4, running.LIVE_LINES + 10):
+    for n in range(4, output.LIVE_LINES + 10):
         live.add(f"line {n}")
     count, lines = live.since(0)
-    assert count == running.LIVE_LINES + 9 and len(lines) == running.LIVE_LINES and lines[-1] == f"line {count}"
+    assert count == output.LIVE_LINES + 9 and len(lines) == output.LIVE_LINES and lines[-1] == f"line {count}"
     live.add("y" * 5000)
-    assert len(live.since(count)[1][0]) == running.LIVE_CHARS
+    assert len(live.since(count)[1][0]) == output.LIVE_CHARS
 
 
 def test_the_page_of_the_turn_is_given_the_running_command_and_its_new_lines_masked(app):
     assert app.get("/api/shell/running").json() == {}
-    live = running.Live()
+    live = output.Live()
     for line in ("compiling", SECRET):
         live.add(line)
     command = f"python build.py --key '{SECRET}'"

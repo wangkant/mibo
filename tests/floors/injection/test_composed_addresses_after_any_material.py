@@ -8,8 +8,9 @@ from types import SimpleNamespace
 
 from harness.model import call, say, text
 
-from mibo import browsed, crossing, given, guards, today
+from mibo import crossing, given, guards, today
 from mibo.loop import ChatLookups
+from mibo.web import apppage
 
 IP = "93.184.216.34"
 STORY = "<html><head><title>潮汐日报</title></head><body><article><h1>今天的潮汐</h1><p>{words}</p></article></body></html>"
@@ -61,7 +62,7 @@ def _opens(tmp_path, monkeypatch, read) -> tuple[str, list, given.Given]:
     def check(home, method, path, timeout, json=None):
         asked.append(json)
         return {"given": False, "passed": False, "line": "Error: not opened"}
-    monkeypatch.setattr(browsed, "_ask", check)
+    monkeypatch.setattr(apppage, "_ask", check)
     monkeypatch.setattr(today, "runtime_of", lambda agent: desktop)
     told = asyncio.run(given.opens(SimpleNamespace(), LEAK, lookups))
     return told, asked, lookups.given

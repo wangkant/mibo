@@ -1,14 +1,12 @@
 """A credential goes only to the origin it was made for: on a redirect to another origin (another host, port or
 scheme) the guarded fetch drops Authorization, Cookie and any key header, as httpx, requests and the Fetch standard
-do, and a key probe never lets urllib carry its Authorization to another site. The ModelScope sync, the one caller
-that sends a token, ends without it reaching the other site."""
+do, and a key probe never carries its Authorization to another site. The ModelScope sync, the one caller that sends a
+token, ends without it reaching the other site."""
 from __future__ import annotations
 
 import asyncio
-import io
-import urllib.error
-import urllib.request
-from email.message import Message
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 import httpx
@@ -85,22 +83,33 @@ def test_the_modelscope_sync_never_sends_its_token_to_another_site(tmp_path) -> 
     assert [token for host, token in seen if host == "other.example.test"] == [None]
 
 
-def test_a_key_probe_does_not_carry_its_key_to_another_site(monkeypatch) -> None:
+@pytest.mark.parametrize("code", [302, 307])
+def test_a_key_probe_does_not_carry_its_key_to_another_site(code) -> None:
+    """Whatever library the probe asks through: two servers, each an origin of its own by its port."""
     asked = []
 
-    class Hop(urllib.request.BaseHandler):
-        handler_order = 100
+    class Site(BaseHTTPRequestHandler):
+        def log_message(self, *args) -> None:
+            pass
 
-        def http_open(self, request):
-            asked.append((request.full_url, request.get_header("Authorization")))
-            if len(asked) == 1:
-                moved = Message()
-                moved["Location"] = "http://elsewhere.example.test/v1"
-                return self.parent.error("http", request, io.BytesIO(b""), 302, "Found", moved)
-            raise urllib.error.URLError("elsewhere is not reached")
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            asked.append((self.server.server_address[1], self.headers.get("Authorization")))
+            self.send_response(code)
+            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_address[1]}/v1/chat/completions")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
-    real = urllib.request.build_opener
-    monkeypatch.setattr(setup_wizard.urllib.request, "build_opener",
-                        lambda *handlers: real(*handlers, Hop()))
-    status, _ = setup_wizard._post("http://api.example.test/v1/chat/completions", "DUMMY", {}, 5)
-    assert status == 302 and [url for url, _ in asked] == ["http://api.example.test/v1/chat/completions"]
+        do_GET = do_POST
+
+    service, elsewhere = (ThreadingHTTPServer(("127.0.0.1", 0), Site) for _ in range(2))
+    try:
+        for site in (service, elsewhere):
+            threading.Thread(target=site.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        port = service.server_address[1]
+        status, _ = setup_wizard._post(f"http://127.0.0.1:{port}/v1/chat/completions", "DUMMY", {}, 5)
+    finally:
+        for site in (service, elsewhere):
+            site.shutdown()
+            site.server_close()
+    assert status == code and asked == [(port, "Bearer DUMMY")]

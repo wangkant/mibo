@@ -1,7 +1,7 @@
 """Settings' frame (setup.js, app.js): its sections stand in the sidebar in the place of the agents and the chats, and over
-the page while the sidebar is folded; Back, and Settings pressed again, lead to the chat that was in front; the window's
+the page while the sidebar is folded; Back leads to the chat that was in front; the window's
 bar names the section once its heading has scrolled out; a page that could not be read says so under its name and is
-read again on a press; and each page has at most one bright surface with at most one main button."""
+read again on a press; and each page has at most one main button."""
 from __future__ import annotations
 
 import pytest
@@ -15,9 +15,7 @@ pytestmark = pytest.mark.browser
 
 LIT = """() => [...document.querySelectorAll(".setup-section")].filter((one) => one.offsetParent).map((page) => {
   const seen = (one) => one.offsetParent !== null;
-  return [[...page.querySelectorAll(".setup-stage, .pac-cast")].filter(seen).length,
-    [...page.querySelectorAll(".setup-stage :is(.setup-button-primary, .places-btn-primary), .setup-section-head .places-btn-primary")]
-      .filter(seen).length];
+  return [...page.querySelectorAll(".setup-button-primary")].filter(seen).length;
 })[0]"""
 
 
@@ -37,25 +35,27 @@ def test_the_sections_take_the_place_of_the_chats_and_back_leads_to_the_one_in_f
     agent.click()
     name = p.locator("#page-title .titlebar-name")
     row, back = p.locator("#side-settings"), p.locator(".setup-back")
-    for leave in (back, row):
-        row.click()
-        expect(p.locator(".side .setup-nav-item")).to_have_count(len(appmap.PAGES))
-        expect(row).to_have_attribute("aria-expanded", "true")
-        expect(agent).to_be_hidden()
-        assert name.count() == 0
-        leave.click()
-        expect(p.locator("#setup-view")).to_be_hidden()
-        expect(agent).to_be_visible()
-        expect(agent).to_have_attribute("aria-current", "page")
-        expect(p.locator(".chat-input:visible")).to_be_focused()
-        expect(row).to_have_attribute("aria-expanded", "false")
-    # A link never closes Settings.
     row.click()
+    expect(p.locator(".side .setup-nav-item")).to_have_count(len(appmap.PAGES))
+    # Nothing else stands there, and the keys that were on what was pressed are in the list.
+    for gone in (agent, row, p.locator("#side-main")):
+        expect(gone).to_be_hidden()
+    expect(p.locator(".setup-nav-item.active")).to_be_focused()
+    assert name.count() == 0
+    # A link never closes Settings.
     p.evaluate("paSetup.show('about')")
     expect(p.locator(".setup-section-about")).to_be_visible()
-    # The character opens its own chat.
-    p.locator("#side-main").click()
-    expect(p.locator("#side-main")).to_have_attribute("aria-current", "page")
+    back.click()
+    expect(p.locator("#setup-view")).to_be_hidden()
+    expect(agent).to_have_attribute("aria-current", "page")
+    expect(p.locator(".chat-input:visible")).to_be_focused()
+    # The folded sidebar keeps its marks beside Settings, whose own leads back too.
+    p.locator("#side-toggle").click()
+    row.click()
+    expect(row).to_have_attribute("aria-current", "page")
+    expect(agent).to_be_visible()
+    row.click()
+    expect(p.locator("#setup-view")).to_be_hidden()
     assert page.errors == []
 
 
@@ -72,7 +72,7 @@ def test_back_says_that_a_chat_waits_for_an_answer(app, browser):
         route.fulfill(json=value)
     p.route("**/api/chats", waiting)
     p.evaluate("paChats()")
-    expect(back.locator(".run-badge")).to_have_attribute("data-run", "asking")
+    expect(back.locator(".pa-dot")).to_be_visible()
     assert back.get_attribute("aria-label").endswith(i18n.t("petline.asked", "en"))
     assert page.errors == []
 
@@ -136,13 +136,13 @@ def test_a_page_that_could_not_be_read_keeps_its_name_and_is_read_again_on_a_pre
     p.unroute("**/api/catalog")
     note.locator("button").focus()
     p.keyboard.press("Enter")
-    expect(p.locator(".setup-section-about .setup-now-name")).to_be_visible()
+    expect(p.locator(".setup-section-about [data-item=version]")).to_be_visible()
     # Retry went with its press: the keys go to the page it brought.
     expect(p.locator(".setup-section-about .setup-section-title")).to_be_focused()
     expect(p.locator("#setup-view .setup-note:visible")).to_have_count(0)
 
 
-def test_each_page_has_one_bright_surface_and_one_main_button_at_most(app, browser):
+def test_each_page_has_one_main_button_at_most(app, browser):
     page, p = opened(app, browser)
     p.locator("#side-settings").click()
     p.locator(".setup-section-title").first.wait_for()
@@ -151,15 +151,14 @@ def test_each_page_has_one_bright_surface_and_one_main_button_at_most(app, brows
         p.locator(f".setup-nav-item[data-part={part}]").click()
         page.settle()
         lit[part] = p.evaluate(LIT)
-    # Skills and connectors holds two lists, and neither is what the page is about.
-    assert {part: one[0] for part, one in lit.items()} == {part: int(part != "abilities") for part in appmap.PAGES}
-    assert max(one[1] for one in lit.values()) == 1, lit
+    assert max(lit.values()) <= 1, lit
     p.locator(".setup-nav-item[data-part=model]").click()
     p.locator(".mp-change-service").click()
-    expect(p.locator(".mp-choose-card .mp-tile[aria-checked=true]")).to_be_focused()
-    p.locator(".mp-tile[data-id=openrouter]").click()
+    expect(p.locator(".mp-choose-card .skm-search-input")).to_be_focused()
+    assert p.locator(".mp-choose-card .setup-button-primary:visible").count() == 0
+    p.locator(".mp-services [data-id=openrouter]").click()
     assert p.locator(".mp-choose-card .setup-button-primary:visible").all_inner_texts() == [i18n.t("setup_model.signin", "en")]
-    p.locator(".mp-choose-card .setup-secret-input").fill("sk-or-1")
+    p.locator(".mp-choose-card [role=radio][data-value=key]").click()
     assert p.locator(".mp-choose-card .setup-button-primary:visible").all_inner_texts() == [i18n.t("setup_model.connect", "en")]
     p.locator(".mp-choose-cancel").click()
     expect(p.locator(".mp-change-service")).to_be_focused()
@@ -171,7 +170,7 @@ def test_the_chooser_opens_under_the_pages_name_and_leaves_it_in_sight(app, brow
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=model]").click()
     p.locator(".mp-change-service").click()
-    expect(p.locator(".mp-choose-card .mp-tile[aria-checked=true]")).to_be_focused()
+    expect(p.locator(".mp-choose-card .skm-search-input")).to_be_focused()
     page.settle()
     assert p.evaluate("document.getElementById('setup-view').scrollTop") == 0
     assert page.errors == []
@@ -184,8 +183,8 @@ def test_only_a_question_that_deletes_or_ends_something_has_a_red_yes(app, brows
     app.post("/api/shell", {"mode": "off"})
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=privacy]").click()
-    p.locator(".setup-mode[data-value=off][aria-checked=true]").wait_for()
-    p.locator(".setup-mode[data-value=read]").click()
+    p.locator(".setup-choice[data-value=off][aria-checked=true]").wait_for()
+    p.locator(".setup-choice[data-value=read]").click()
     p.locator("dialog.confirm[open]").wait_for()
     assert p.evaluate(colour) == p.evaluate(drawn, "--pa-primary")
     p.keyboard.press("Escape")
@@ -193,12 +192,12 @@ def test_only_a_question_that_deletes_or_ends_something_has_a_red_yes(app, brows
     page.settle()
     p.locator(".setup-section-device .setup-button", has_text=i18n.t("setup_device.reset", "en")).last.click()
     p.locator("dialog.confirm[open]").wait_for()
-    assert p.evaluate(colour) == p.evaluate(drawn, "--pa-error")
+    assert p.evaluate(colour) == p.evaluate(drawn, "--pa-danger")
     p.keyboard.press("Escape")
     assert page.errors == []
 
 
-def test_the_character_leaves_the_general_page_with_the_pet_and_its_choice_grows(app, browser):
+def test_the_pet_is_switched_off_with_the_keys_kept_and_no_figure_stands_in_settings(app, browser):
     page, p = opened(app, browser)
     shown = {"available": True, "shown": True}
 
@@ -209,18 +208,9 @@ def test_the_character_leaves_the_general_page_with_the_pet_and_its_choice_grows
     p.route("**/api/pet", pet)
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=device]").click()
-    figure = p.locator(".setup-section-device .setup-figure")
-    expect(figure).to_have_css("opacity", "1")
     p.locator("#setup-switch-pet-shown").click()
-    expect(figure).to_have_css("opacity", "0")
     expect(p.locator("#setup-switch-pet-shown")).to_be_focused()
     p.locator(".setup-nav-item[data-part=character]").click()
-    cards = p.locator(".pac-card")
-    expect(cards).to_have_count(5)
-    wide = "(card) => card.querySelector('.pac-figure').getBoundingClientRect().width"
-    assert cards.nth(0).evaluate(wide) > cards.nth(1).evaluate(wide)
-    cards.nth(1).click()
-    expect(cards.nth(1)).to_have_attribute("aria-pressed", "true")
-    expect(cards.nth(1)).to_be_focused()
-    p.wait_for_function("() => { const [one, two] = document.querySelectorAll('.pac-card .pac-figure'); return two.offsetWidth > one.offsetWidth; }")
+    expect(p.locator(".pack-now .pack-face")).to_be_visible()
+    assert p.locator("#setup-view .pa-figure").count() == 0
     assert page.errors == []

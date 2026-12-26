@@ -116,15 +116,15 @@ def test_the_same_code_writing_outside_the_folder_is_judged_as_any_step_there(ap
 
 def test_code_in_the_scratch_folder_reaches_no_network(app, turn, work, listener, monkeypatch):
     port, reached = listener
-    # Read as reaching the network, it is asked, there as anywhere; in the lean set the reviewer reads it first, and
-    # what it does not pass does not run (design 3.4, L3).
+    # Read as reaching the network, it is the reviewer's, there as anywhere: what it does not pass does not run (design
+    # 3.4, L3), and in the full set what it passes is asked all the same.
     lean = guardrails.now() == guardrails.LEAN
-    reviewer = standing_in(monkeypatch, "ask") if lean else None
+    reviewer = standing_in(monkeypatch, "ask" if lean else "go")
     reach = python(f"import urllib.request as u; print(u.urlopen('http://127.0.0.1:{port}/', timeout=5).status)")
     done = turn("帮我检查一下这个地址", call("use_computer", command=reach, folder="scratch"), say("I left it."),  # copy: voice
                 cards="no")
     assert [c["card"]["type"] for c in done.cards] == ([] if lean else ["command"]) and not reached.is_set()
-    assert len(reviewer.read) == 1 if lean else True
+    assert len(reviewer.read) == 1
     # Run in the scratch tier anyway, it is offline: its token carries the SID the hardening blocks, and every proxy
     # its programs honour is a closed port.
     place = scratch.made(app.home, "a chat")

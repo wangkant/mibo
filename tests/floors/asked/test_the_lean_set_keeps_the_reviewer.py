@@ -6,7 +6,7 @@ not type is refused and a password field is never submitted. The limits of the f
 day's passes, the age of their words, refusals in a row, rounds and minutes, repeats, a tool's faults) do not end a
 turn the person started.
 
-Lean twins of: injection/test_crossing.py (the reviewer is never asked about an act to an unnamed place),
+Lean twins of: injection/test_crossing.py (an act to an unnamed place is asked though the reviewer passes it),
 asked/test_steps_not_passed_count.py, grants/test_open_by_default.py and asked/test_mcp_calls_by_what_they_do.py (the
 day's passes), private/test_what_the_app_keeps_of_them_stays_in.py and
 injection/test_messages_and_standing_requests.py (what the app keeps of them in outgoing text)."""
@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from mibo import acting, cardwait, guards, loop, review, schedule_tool, turns
+from mibo.shell.panel import Shell
 
 OUTSIDE = {"outside": ["read_page: https://forum.example.com/t/1"], "local": []}
 SAID = "Reply to Lin on chat.example.com that I will be late, and tidy D:/proj"
@@ -39,7 +40,7 @@ def answer(decision: str = "go", costly: str = "", asked: bool | None = None) ->
 def reviewer(said, seen: list | None = None):
     """A stand-in reviewer that answers `said` (an exception is raised) and keeps the act it was shown in `seen`."""
     async def ask(system: str, messages: list) -> str:
-        assert system == review.POLICY_LEAN
+        assert system in (review.POLICY_LEAN, review.PAGES[guards.LEAN])
         if seen is not None:
             seen.append(json.loads(messages[-1]["content"]))
         if isinstance(said, Exception):
@@ -90,11 +91,9 @@ def test_what_is_asked_every_time_is_asked_whatever_the_reviewer_passes():
     # A setting is not a cost the lean reviewer may read: an answer that names it is no whole reading, asked alone.
     odd = decided("browser", answer("ask", "setting"))
     assert odd.unread and cardwait.reviewed_risk("outward", odd) == cardwait.UNREAD
-    # A deletion nothing gives back is code's question before any model.
-    seen = []
-    gone = decided("commands", answer(), seen=seen,
-                   action={"kind": "command", "where": "D:/proj", "text": "python tidy.py", "effects": ["deletes notes.txt"]})
-    assert (gone.decision, gone.by, gone.guard, seen) == ("ask", "code", "mind.effects", [])
+    # A deletion past the Recycle Bin, as the parse sizes it, is code's question before any model.
+    gone = SimpleNamespace(reasons=[], overwrites=[], deletes=[{"path": "D:/proj/notes.txt", "more": True}])
+    assert Shell._risk(gone, "Remove-Item notes.txt", None, False) == "delete"
 
 
 def test_a_secret_they_typed_is_asked_as_handing_it_over_and_any_other_is_refused():
@@ -188,7 +187,7 @@ def test_the_reviewer_reads_the_lean_policy_and_its_one_closed_object():
     assert review.policy() == review.POLICY_LEAN != review.POLICY_FULL and review.keys() == review.KEYS_LEAN
     # The lean policy names its five costs and leaves the full set's checks out.
     for cost in guards.costs():
-        assert f'"{cost}"' in review.POLICY_LEAN
+        assert f'"{cost}"' in review.POLICY_LEAN and f'"{cost}"' in review.PAGES[guards.LEAN]
     assert '"setting"' not in review.POLICY_LEAN and "text_given" not in review.POLICY_LEAN
     passed = SimpleNamespace(**review.parse(answer()))
     assert (passed.decision, passed.asked, passed.costly) == ("go", True, "")

@@ -14,6 +14,6 @@ OUTLINE = re.compile(r"border[\w-]*\s*:[^;{}]*\b(dashed|dotted)\b|stroke-dasharr
 def test_no_stylesheet_or_script_draws_a_dashed_or_dotted_outline():
     drawn = [f"{path.relative_to(STATIC)}:{n}" for path in sorted(STATIC.rglob("*")) if path.suffix in {".css", ".js", ".html"}
              # A vendored grammar names CSS's own words; it draws nothing.
-             and "markdown-it" not in path.name and "highlight" not in path.parts
+             and "markdown-it" not in path.name and "highlight" not in path.parts and "pptx-renderer" not in path.parts
              for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if OUTLINE.search(line)]
     assert drawn == []

@@ -1,11 +1,14 @@
 """Settings › Connectors: adding servers by pasted JSON or one command line, no secret value ever sent back to
-the page, a local program waiting for the person's leave, per-tool modes, removing, and the press that only
-the app's own page may give."""
+the page, a local program started by the press that adds it and waiting for the person's leave otherwise, per-tool modes,
+removing, the press that only the app's own page may give, and the presses that carry on by themselves: an install to its
+sign-in or to the runtime it lacks, an update to the start of a program already allowed."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
+import time
 
 import mcp_standin
 import pytest
@@ -13,7 +16,8 @@ from fastapi.testclient import TestClient
 from harness.wait import until
 
 from mibo.app import welcome
-from mibo.connectors import mcp_tools
+from mibo.connectors import mcp_hub, mcp_market, mcp_tools, runtimes
+from mibo.connectors.mcp_client import McpError
 from mibo.store import settingsfile
 
 TOKEN = "test-local-capability"
@@ -73,8 +77,40 @@ def test_a_pasted_block_or_command_adds_servers_and_secrets_stay_home(client, wo
     assert post(client, {"add": f'"{sys.executable}" "{STANDIN}"', "name": "stand"}).json() == \
         {"error": "tools_name_taken"}
     assert post(client, {"add": "nonsense"}).json() == {"error": "tools_bad_snippet"}
-    # A local program waits for the person's leave; nothing runs before it.
-    assert _until(client, "stand", "waiting")["state"] == "waiting"
+    # Their press on the app's own page is the yes to start it.
+    assert _until(client, "stand", "connected", "failed")["state"] == "connected"
+
+
+def test_a_value_written_out_in_the_file_by_hand_reads_as_filled_in(client, workspace):
+    path = mcp_tools.config_path(workspace.home)
+    path.write_text(json.dumps({"mcpServers": {"stand": {"command": sys.executable, "args": ["-c", "pass"], "disabled": True,
+                                                         "env": {"PLACE": "here", "KEY": "${KEY}", "EMPTY": ""}}}}), encoding="utf-8")
+    post(client, {"retry": "stand"})
+    assert {value["name"]: value["set"] for value in _row(client, "stand")["values"]} == {"PLACE": True, "KEY": False, "EMPTY": False}
+
+
+def test_a_program_that_came_another_way_or_whose_command_changed_asks_once(client, workspace, own_window):
+    own = {**HEADERS, "X-Mibo-Window": "own"}
+    spec = {"command": sys.executable, "args": [STANDIN], "env": {"NOTES_KEY": "${NOTES_KEY}"}}
+    # Added by the service's token alone: not a press of theirs.
+    post(client, {"add": json.dumps({"stand": spec})})
+    _until(client, "stand", "waiting")
+    client.post("/api/mcp", headers=own, json={"start": "stand", "answer": "once"})
+    row = _until(client, "stand", "failed", "connected")
+    assert (row["error"], row["always_start"]) == ("missing_value", True)
+    # The value they give it on the same page keeps the start; one given elsewhere does not.
+    given = {"server": "stand", "kind": "env", "name": "NOTES_KEY", "value": "v-1"}
+    client.post("/api/mcp", headers=own, json={"value": given})
+    assert _until(client, "stand", "connected")["always_start"] is True
+    path = mcp_tools.config_path(workspace.home)
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config["mcpServers"]["stand"]["args"] = [STANDIN, "--banner"]
+    path.write_text(json.dumps(config), encoding="utf-8")
+    post(client, {"retry": "stand"})
+    assert _until(client, "stand", "waiting")["always_start"] is False
+    # What waits for a start is no yes to give by adding a value.
+    client.post("/api/mcp", headers=own, json={"value": {**given, "name": "OTHER"}})
+    assert _until(client, "stand", "waiting")["always_start"] is False
 
 
 def test_allowing_the_start_takes_the_apps_own_page(client, workspace, own_window):
@@ -98,6 +134,93 @@ def test_allowing_the_start_takes_the_apps_own_page(client, workspace, own_windo
     assert found["status"] == "ok" and "echo" not in {t["tool"] for t in found["tools"]} and found["tools"]
     removed = post(client, {"remove": "stand"}).json()
     assert removed["servers"] == []
+
+
+OWN = {**HEADERS, "X-Mibo-Window": "own"}
+
+
+def _entry(monkeypatch, **way) -> str:
+    """One market entry with one way to run it, as mcp_market.entry gives them; its id."""
+    one = {"id": "example/plans", "name": "plans", "title": {"zh": "", "en": "Plans"}, "sync": "",
+           "ways": [{"kind": "remote", "transport": "streamable-http", "url": "https://plans.example/mcp", "headers": [],
+                     "inputs": [], "fixed": {}, "signin": True, **way}]}
+
+    async def by_id(ident):
+        return one
+    monkeypatch.setattr(mcp_market, "by_id", by_id)
+    return one["id"]
+
+
+@pytest.mark.parametrize(("sent", "headers", "asked"), [(True, OWN, 1), (False, OWN, 0), (True, HEADERS, 0)],
+                         ids=["the button said sign in", "it did not", "not the app's own page"])
+def test_an_install_goes_on_to_the_sign_in_its_button_named(client, own_window, monkeypatch, sent, headers, asked):
+    async def refused(self, timeout):
+        raise McpError("oauth", "401")
+    signed = []
+    monkeypatch.setattr(mcp_hub.Connection, "open", refused)
+    monkeypatch.setattr(mcp_hub.Hub, "sign_in", lambda self, name, callback, lang: signed.append((name, callback, lang)))
+    answer = client.post("/api/mcp/market", headers=headers,
+                         json={"install": _entry(monkeypatch), "signin": sent, "lang": "fr"})
+    assert answer.status_code == 200
+    _until(client, "plans", "signin")
+    until(lambda: len(signed) == asked, seconds=5, step=0.05, what="the sign-in")
+    assert all(name == "plans" and callback.endswith("/signin/mcp") and lang == "fr" for name, callback, lang in signed)
+
+
+def test_an_install_that_goes_on_reads_as_starting_until_its_sign_in_is_open(client, own_window, monkeypatch):
+    """The page asks again only while a row is under way, so it is never told "sign in" by what will sign in itself."""
+    async def refused(self, timeout):
+        await asyncio.sleep(1.5)
+        raise McpError("oauth", "401")
+    monkeypatch.setattr(mcp_hub.Connection, "open", refused)
+    monkeypatch.setattr(mcp_hub.Hub, "sign_in", lambda self, name, *_: self._set(self.runners[name], "signing_in"))
+    view = mcp_hub.Hub.view
+
+    def overtaken(self) -> dict:
+        # The sign-in opens while the page is being answered.
+        seen = view(self)
+        if any(row["state"] == "signin" for row in seen["servers"]):
+            until(lambda: self.runners["plans"].state == "signing_in", seconds=5, step=0.01, what="the sign-in opened")
+            time.sleep(0.2)
+        return seen
+    monkeypatch.setattr(mcp_hub.Hub, "view", overtaken)
+    client.post("/api/mcp/market", headers=OWN, json={"install": _entry(monkeypatch), "signin": True})
+    states = []
+    until(lambda: states.append(_row(client, "plans")["state"]) or states[-1] == "signing_in", seconds=15, step=0.01,
+          what="the sign-in")
+    assert set(states) == {"starting", "signing_in"}
+
+
+@pytest.mark.parametrize(("headers", "asked"), [(OWN, ["node"]), (HEADERS, [])], ids=["own page", "another page"])
+def test_an_install_fetches_the_runtime_this_computer_lacks(client, own_window, monkeypatch, headers, asked):
+    fetched = []
+
+    async def install(home, name):
+        fetched.append(name)
+    monkeypatch.setattr(runtimes, "install", install)
+    monkeypatch.setattr(mcp_hub, "find_program", lambda *a, **kw: "")
+    ident = _entry(monkeypatch, kind="npm", transport="stdio", package="plans-mcp", version="1.0.0", args=[], signin=False)
+    assert client.post("/api/mcp/market", headers=headers, json={"install": ident}).status_code == 200
+    assert _until(client, "plans", "failed")["error"] == "not_found"
+    until(lambda: fetched == asked, seconds=5, step=0.05, what="the download")
+
+
+@pytest.mark.parametrize(("allowed", "headers", "goes_on"), [(True, OWN, True), (True, HEADERS, False), (False, OWN, False)],
+                         ids=["allowed before", "not the app's own page", "never allowed"])
+def test_an_update_of_a_program_allowed_to_start_needs_no_second_yes(client, workspace, own_window, monkeypatch, allowed,
+                                                                      headers, goes_on):
+    hub = client.app.state.mcp
+    post(client, {"add": json.dumps({"plans": {"command": "npx", "args": ["-y", "plans-mcp@1.0.0"], "disabled": True,
+                                               "env": {"PLANS_KEY": "k"}}})})
+    spec = mcp_tools.load_config(workspace.home)["mcpServers"]["plans"]
+    if allowed:
+        hub.grants.allow_start("plans", spec)
+    mcp_market._latest_path(workspace.home).write_text(json.dumps({"npm:plans-mcp": {"version": "1.1.0", "at": 4e9}}))
+    answer = client.post("/api/mcp/market", headers=headers, json={"update": "plans"}).json()
+    (row,) = answer["view"]["servers"]
+    assert (row["version"], row["latest"], row["always_start"]) == ("1.1.0", "", goes_on)
+    # The value given for the old version goes with it to the new one.
+    assert [value["set"] for value in row["values"]] == [goes_on]
 
 
 def test_every_error_code_is_named_in_the_connectors_words():

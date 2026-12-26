@@ -16,7 +16,6 @@ from mibo.app import welcome
 from mibo.feed import foryou, profile, today
 from mibo.recall import chatlog, person
 from mibo.store import situation
-from mibo.store.library import BROWSED, Item
 
 CHAT = "private:browser:main"
 FOOD = "Cooking the dish at home: the recipe, the kitchen tools, the chef's notes on cooking it."
@@ -126,6 +125,21 @@ def test_an_answer_whose_words_are_not_the_entrys_own_keeps_nothing_and_a_find_r
     assert reader.asked == [[KEYS]]
 
 
+def test_in_the_apps_rounds_a_few_new_finds_wait_for_a_full_call_or_three_hours(shelf, reader):
+    def calls_by(now: float) -> int:
+        asyncio.run(foryou.look(shelf.runtime, shelf.runtime.parent, MODEL, now, "en", fill=True))
+        return len(reader.asked)
+    said(shelf, "I finally bought a mechanical keyboard yesterday")
+    shelf.add(PORK, site="pork.example")
+    now = shelf.clock.now
+    assert calls_by(now) == 1
+    shelf.add(KEYS, site="keys.example")
+    assert calls_by(now + 1800) == 1 and calls_by(now + foryou.READ_WAIT_S) == 2
+    for n in range(foryou.READ_MAX):
+        shelf.add(f"Harbour notes, part {n}", site=f"harbour{n}.example")
+    assert calls_by(now + foryou.READ_WAIT_S + 1800) == 3
+
+
 def test_a_line_a_health_detail_was_kept_from_is_no_reason(shelf, reader):
     sleep = "Insomnia remedies that work"
     shelf.add(sleep, site="sleep.example")
@@ -232,17 +246,6 @@ def test_an_earlier_find_they_liked_keeps_one_on_its_subject_and_a_bare_open_doe
     row = kept(shelf)[PORK]
     assert (row["fact"]["k"], row["fact"]["ref"], row["anchor"]) == ("took", f"item:{earlier.id}", BREAD)
     shelf.react(earlier, "unlike")
-    assert waiting(shelf) == {}
-
-
-def test_a_page_they_read_in_the_apps_browser_keeps_a_find_on_its_subject_while_that_is_shared(shelf):
-    page = shelf.library.add(Item(url="https://bakery.example/starter", site="bakery.example", title=BREAD,
-                                  description=FOOD, seen_at=NOW - 7200, via=BROWSED, subjects=["food"],
-                                  labelled=True))
-    shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
-    row = kept(shelf)[PORK]
-    assert (row["fact"]["k"], row["fact"]["ref"], row["anchor"]) == ("read", f"item:{page.id}", BREAD)
-    welcome.save_app_settings(shelf.runtime / "desktop", browsing_shared=False)
     assert waiting(shelf) == {}
 
 

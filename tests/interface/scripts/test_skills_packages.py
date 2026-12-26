@@ -1,5 +1,5 @@
-"""Settings › Skills › Market (setup/skills.js): skills a publisher ships as one plugin are one tile, which says how
-many skills it holds, its licences (mixed said as such) and the worst scan among them; the tile opens to its
+"""Settings › Skills (setup/skills.js), what may be installed: skills a publisher ships as one plugin are one row, whose
+page says how many skills it holds, its licences (mixed said as such) and the worst scan among them; the row opens to its
 skills, each installable on its own; a search still finds a skill in a package and names its package; installing
 the rest installs what is missing and names the skill that failed."""
 from __future__ import annotations
@@ -33,10 +33,10 @@ TILES = """
   return { count: tiles.length, outside };
 }
 """
-GRID = ".skm-pane:not([hidden]) .skm-grid:not([hidden]) > .skm-card"
-MEMBERS = ".skm-pane:not([hidden]) .skm-package-skills .skm-grid > .skm-card"
+GRID = ".setup-section-skills .skm-grid > .skm-entry"
+MEMBERS = ".setup-section-skills .skm-detail:not([hidden]) .skm-entry"
 TYPED = """(text) => {
-  const search = document.querySelector(".setup-section-skills .skm-search-input");
+  const search = document.querySelector(".setup-tabs-line .skm-search:not([hidden]) input");
   search.value = text;
   search.dispatchEvent(new Event("input", { bubbles: true }));
 }"""
@@ -93,10 +93,10 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
         read.append(messages[-1]["content"])
         return json.dumps({"turns_on_person": False, "sends_data": False, "why": ""})
 
-    # Nothing leaves the computer: no catalog refresh, no SKILL.md preview, no publisher picture, and the reviewer
+    # Nothing leaves the computer: no catalog refresh, no SKILL.md preview, and the reviewer
     # that reads each skill's text before it is installed is a stand-in that finds nothing.
     monkeypatch.setattr(market, "fetch", fetched)
-    for name in ("refresh", "preview", "changed", "mark"):
+    for name in ("refresh", "preview", "changed"):
         monkeypatch.setattr(market, name, nothing)
     monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
     monkeypatch.setattr(market, "_answered", {})
@@ -106,72 +106,69 @@ def test_a_package_is_one_tile_that_opens_to_its_skills_and_installs_what_is_mis
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
-    p.locator(".skm-card-package").wait_for()
+    p.locator("[data-package]").wait_for()
     page.settle()
 
     # Looking around: the package's tile and the skill on its own; the package's skills have no tiles of their own.
     shown = p.evaluate(TILES, GRID)
     assert shown == {"count": 2, "outside": []}
     tile = p.locator("[data-package='someone/tidy-kit']")
-    assert tile.locator(".skm-card-title").inner_text() == "整理工具"
-    assert tile.locator(".skm-card-by").inner_text() == "Someone · 3 个技能"
-    assert tile.locator(".skm-badge").all_inner_texts() == ["许可证各不相同", "含低风险项"]
-    assert tile.locator("button").inner_text() == "全部安装"
+    assert tile.locator(".skm-open").inner_text() == "整理工具"
+    assert tile.locator(".setup-button").inner_text() == "全部安装"
 
-    # A search finds a skill of the package and names the package on its tile.
-    p.locator(".skm-search-input").fill("sort-mail")
-    p.locator(".skm-card-pack").wait_for()
+    # A search finds a skill of the package on its own.
+    p.locator(".skm-search-input:visible").fill("sort-mail")
+    p.locator("[data-entry='someone/sort-mail']").wait_for()
     assert p.evaluate(TILES, GRID)["count"] == 1
-    assert p.locator(".skm-card-pack").inner_text() == "属于技能包“整理工具”"
-    p.locator(".skm-search-input").fill("")
+    p.locator(".skm-search-input:visible").fill("")
     tile.wait_for()
 
     # The package's own view: its skills as tiles, what the plugin holds beyond them, each licence with its count.
-    tile.locator(".skm-card-title").click()
+    tile.locator(".skm-open").click()
     p.locator(MEMBERS).first.wait_for()
-    assert p.locator(".skm-detail-title").inner_text() == "整理工具"
+    detail = p.locator(".setup-section-skills .skm-detail")
+    assert detail.locator("h1").inner_text() == "整理工具"
     assert p.evaluate(TILES, MEMBERS) == {"count": 3, "outside": []}
-    lead = p.locator(".skm-detail-lead").inner_text()
-    assert "该插件共含 5 个技能，市场审核后列出其中 3 个。" in lead
-    facts = p.locator(".skm-facts").inner_text()
-    assert "许可证各不相同" in facts and "MIT（2）、Apache-2.0（1）" in facts
+    said = detail.inner_text()
+    assert "插件共有 5 个技能，审核后列出 3 个" in said
+    assert "许可证各不相同" in said and "MIT（2）、Apache-2.0（1）" in said
 
     # One skill installed on its own: the package is partly installed and offers the rest.
-    p.locator(MEMBERS).filter(has_text="整理笔记").locator("button").click()
+    p.locator(MEMBERS).filter(has_text="整理笔记").locator(".setup-button").click()
     page.settle()
-    # Its button went with the press: the keys stay on the tile.
-    expect(p.locator(MEMBERS).filter(has_text="整理笔记")).to_be_focused()
-    assert p.locator(".skm-detail-act .skm-view-only").inner_text() == "已安装 1/3"
-    rest = p.locator(".skm-detail-act button")
+    # Its button went with the press: the keys stay on the page.
+    expect(detail.locator("h1")).to_be_focused()
+    assert "已安装 1/3" in detail.locator(".skm-top").inner_text()
+    rest = detail.locator(".skm-top button")
     assert rest.inner_text() == "安装其余（2）"
     assert sorted(market.installed(app.home)) == ["someone/tidy-notes"]
     assert len(read) == 1 and "name: tidy-notes" in read[0]
 
     # A skill opened from the package goes back to it, and names it.
-    p.locator(MEMBERS).filter(has_text="分拣邮件").locator(".skm-card-title").click()
-    back = p.locator(".skm-back")
+    p.locator(MEMBERS).filter(has_text="分拣邮件").locator(".skm-open").click()
+    back = detail.locator(".skm-back")
     assert back.inner_text() == "返回“整理工具”"
-    assert p.locator(".skm-facts button", has_text="整理工具").count() == 1
+    assert detail.locator(".skm-fact button", has_text="整理工具").count() == 1
     back.click()
     p.locator(MEMBERS).first.wait_for()
 
     # The rest: each installed on its own; the one whose download fails is named with why, the other is kept.
-    p.locator(".skm-detail-act button").click()
+    detail.locator(".skm-top button").click()
     page.settle()
-    failed = p.locator(".skm-detail .skm-failed")
-    assert failed.inner_text().splitlines() == ["以下技能未安装：", "安排一周：无法从来源下载。请检查网络后重试。"]
-    assert p.locator(".skm-detail-act .skm-view-only").inner_text() == "已安装 2/3"
+    failed = detail.locator(".skm-several")
+    assert failed.inner_text().splitlines() == ["以下技能未安装：", "安排一周：下载失败，请检查网络后重试。"]
+    assert "已安装 2/3" in detail.locator(".skm-top").inner_text()
     assert sorted(market.installed(app.home)) == ["someone/sort-mail", "someone/tidy-notes"]
 
     # Once it can be fetched, the last one completes the package.
     failing.clear()
-    p.locator(".skm-detail-act button").click()
+    detail.locator(".skm-top button").click()
     page.settle()
-    assert p.locator(".skm-detail-act .skm-installed").inner_text() == "已全部安装"
-    p.locator(".skm-back").click()
-    tile.wait_for()
-    assert tile.locator(".skm-installed").inner_text() == "已全部安装"
+    assert detail.locator(".skm-top .skm-end").inner_text() == "已全部安装"
+    back.click()
+    # All of it is among what is installed, and offered no more.
+    expect(p.locator(".skm-list > .skm-entry")).to_have_count(3)
+    expect(tile).to_have_count(0)
     assert page.missing_words("zh") == []
     assert page.errors == [] and page.refused == []
 
@@ -191,7 +188,7 @@ def test_updating_every_skill_goes_on_past_one_that_fails_and_names_it(app, brow
         return json.dumps({"turns_on_person": False, "sends_data": False, "why": ""})
 
     monkeypatch.setattr(market, "fetch", fetched)
-    for name in ("refresh", "preview", "changed", "mark"):
+    for name in ("refresh", "preview", "changed"):
         monkeypatch.setattr(market, name, nothing)
     monkeypatch.setattr(acting, "reviewer", lambda workspace: reviewer)
     monkeypatch.setattr(market, "_answered", {})
@@ -207,15 +204,15 @@ def test_updating_every_skill_goes_on_past_one_that_fails_and_names_it(app, brow
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
     p.get_by_role("button", name="全部更新（3）").click()
-    named = p.locator(".setup-section-skills .skm-failed")
+    named = p.locator(".setup-section-skills .skm-several")
     named.wait_for()
     page.settle()
-    assert named.inner_text().splitlines() == ["以下技能未更新：", "整理笔记：无法从来源下载。请检查网络后重试。"]
+    assert named.inner_text().splitlines() == ["以下技能未更新：", "整理笔记：下载失败，请检查网络后重试。"]
     assert {ident: mine["commit"][0] for ident, mine in market.installed(app.home).items()} == {
         "someone/tidy-notes": "a", "someone/sort-mail": "b", "someone/plan-week": "b"}
     # Once it can be fetched, the one left is updated and the line goes.
     failing.clear()
-    p.get_by_role("button", name="全部更新（1）").click()
+    p.locator(".skm-list > .skm-entry", has_text="整理笔记").get_by_role("button", name="更新", exact=True).click()
     named.wait_for(state="hidden")
     page.settle()
     assert market.installed(app.home)["someone/tidy-notes"]["commit"] == "b" * 40
@@ -228,7 +225,7 @@ def test_a_market_search_waits_until_the_typing_stops(app, browser, monkeypatch)
     async def nothing(*args, **kwargs):
         return None
 
-    for name in ("refresh", "preview", "changed", "mark"):
+    for name in ("refresh", "preview", "changed"):
         monkeypatch.setattr(market, name, nothing)
     monkeypatch.setattr(market, "_answered", {})
     app.post("/api/look/toured")
@@ -237,8 +234,7 @@ def test_a_market_search_waits_until_the_typing_stops(app, browser, monkeypatch)
     p = page.page
     p.locator("#side-settings").click()
     p.locator(".setup-nav-item[data-part=abilities]").click()
-    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
-    p.locator(".skm-card-package").wait_for()
+    p.locator("[data-package]").wait_for()
     page.settle()
     # Stopped before typing: an installed clock otherwise moves on with real time.
     p.clock.install()

@@ -23,7 +23,7 @@ DAY = 86400
 
 
 def _ahead(days: int) -> str:
-    return (date.today() + timedelta(days=days)).isoformat()
+    return (date.fromtimestamp(time.time()) + timedelta(days=days)).isoformat()
 
 
 def _said(agent: Agent, *lines: str) -> ChatLookups:
@@ -109,7 +109,8 @@ async def test_the_line_a_turn_kept_a_plan_from_read_again_adds_only_what_else_i
 
 async def test_a_plan_moves_and_ends_in_the_turn_they_say_so_and_an_undo_holds_when_the_fold_reads_the_line(
         tmp_path, monkeypatch):
-    now = [time.time()]
+    # Noon, so that the half hour it takes ends on the same day.
+    now = [time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1))]
     monkeypatch.setattr(time, "time", lambda: now[0])
     agent = character(tmp_path)
     await _use(agent, _said(agent, "dentist appointment on the 5th"), action="add", words="Dentist appointment",

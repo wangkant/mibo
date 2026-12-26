@@ -67,6 +67,9 @@ class Chat:
     async def step(self, n, note):
         return None
 
+    async def words(self) -> list[str]:
+        return []
+
     async def end(self, status, note):
         return None
 
@@ -158,7 +161,7 @@ def test_the_windows_picture_goes_beside_its_lines_only_on_the_persons_yes(allow
 
 class View:
     """A stand-in for view.View after a look of the chat program: the avatar with no name, a text, a button."""
-    hwnd, seen, serial, menus, unnamed = 7, (), 1, {}, [AVATAR]
+    hwnd, seen, serial, menus, unnamed, placed = 7, (), 1, {}, [AVATAR], {}
 
     def __init__(self):
         from mibo.system import uia

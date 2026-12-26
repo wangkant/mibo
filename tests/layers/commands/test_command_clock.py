@@ -15,6 +15,7 @@ import pytest
 from harness.folders import granted
 from harness.model import call, say
 
+from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.grants import Grants
 
@@ -111,6 +112,8 @@ def test_the_next_powershell_starts_once_the_command_runs_and_a_command_before_t
 
 def test_the_model_is_told_nothing_ran_and_to_call_once_more(app, turn, slow, place, monkeypatch):
     granted(app, place)
+    # The PowerShell that reads commands is up already: the start given up is the command's alone.
+    assert reading.PARSER.read("Get-ChildItem -Name", str(place))
     slow(30)
     monkeypatch.setattr(running, "START_TIMEOUT_S", 1)
     done = turn("看看 work 里有什么", call("use_computer", command="Get-ChildItem -Name", folder=str(place)),  # copy: voice

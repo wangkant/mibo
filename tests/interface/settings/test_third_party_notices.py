@@ -1,6 +1,6 @@
-"""Settings › About's third-party notices (GET /api/runtime/notices, mibo/notices.py): in a frozen copy the file its
-freeze wrote beside the program, or in mibo.app's Resources; in a pip or checkout copy built from what is installed,
-with the checkout's added texts; and like every API answer, only with the page's token."""
+"""Settings › About's third-party notices (POST /api/runtime/notices, mibo/notices.py), opened in the system's own text
+program: in a frozen copy the file its freeze wrote beside the program, or in mibo.app's Resources; in a pip or checkout
+copy one built from what is installed, with the checkout's added texts; and only with the page's token."""
 from __future__ import annotations
 
 import sys
@@ -11,26 +11,33 @@ from harness.app import TOKEN
 
 from mibo import notices
 from mibo.app import welcome
+from mibo.system import shown
 
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 
 
-def test_a_checkout_shows_what_is_installed_here_with_the_texts_it_adds(client) -> None:
-    answer = client.get("/api/runtime/notices", headers=HEADERS)
-    assert answer.status_code == 200 and answer.headers["content-type"].startswith("text/plain")
-    text = answer.text
+@pytest.fixture
+def opened(monkeypatch) -> list[Path]:
+    """The files handed to the system's program, which is not started."""
+    files: list[Path] = []
+    monkeypatch.setattr(shown, "open_path", files.append)
+    return files
+
+
+def test_a_checkout_shows_what_is_installed_here_with_the_texts_it_adds(client, opened) -> None:
+    assert client.post("/api/runtime/notices", headers=HEADERS, json={}).status_code == 200
+    text = opened[0].read_text(encoding="utf-8")
     assert text.startswith("mibo ") and f"{notices.RULE}\nPython " in text
     # A dependency's own licence, and a text only packaging/notices/ holds.
     assert f"{notices.RULE}\nfastapi " in text and "https://github.com/deedy5/primp/" in text
-    assert client.get("/api/runtime/notices").status_code == 403
+    assert client.post("/api/runtime/notices", json={}).status_code == 403 and len(opened) == 1
 
 
-def test_a_frozen_copy_shows_the_file_its_freeze_wrote(client, monkeypatch, tmp_path) -> None:
+def test_a_frozen_copy_shows_the_file_its_freeze_wrote(client, opened, monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "mibo" / "mibo.exe"))
-    notices.shipped().parent.mkdir(parents=True, exist_ok=True)
-    notices.shipped().write_text("mibo 9.9.9 includes the software below.\r\n", encoding="utf-8")
-    assert client.get("/api/runtime/notices", headers=HEADERS).text == "mibo 9.9.9 includes the software below."
+    assert client.post("/api/runtime/notices", headers=HEADERS, json={}).status_code == 200
+    assert opened == [notices.shipped()]
 
 
 @pytest.mark.parametrize(("system", "program", "folder"), [

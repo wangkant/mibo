@@ -1,7 +1,8 @@
 """What a person forgets, and what they said in a “Temporary chat”, is in no byte of the runtime database once the forget
 is done or the “Temporary chat” is closed: not in mibo.db, not in mibo.db-wal, not in mibo.db-shm. The database deletes
 with secure_delete on and cuts its write-ahead log after a forget (db.py), on whatever SQLite this Python brings;
-the same test runs on Windows, Linux and macOS."""
+the same test runs on Windows, Linux and macOS. Nor is it in the scheduled tasks' file, beside a task or in what its runs
+said; what a task does stays as they asked for it."""
 from __future__ import annotations
 
 import json
@@ -19,6 +20,11 @@ from mibo import chatlog, consolidate, db
 PET = "芝麻糊"  # copy: voice
 SPOT = "朝南的窗台上晒太阳"  # copy: voice
 SECRET_PLACE = "月亮湾小码头"  # copy: voice
+
+
+def _scheduled(app) -> str:
+    """The scheduled tasks' file as it stands."""
+    return (app.home / "runtime" / "desktop" / "schedule.json").read_text(encoding="utf-8")
 
 
 def _database_files_holding(home, words: str) -> list[str]:
@@ -139,3 +145,41 @@ def test_a_private_chat_leaves_no_byte_once_it_is_closed(app):
     assert app.post("/api/chats/delete", {"id": chat}).json() == {"ok": True}
     left = _database_files_holding(app.home, SECRET_PLACE)
     assert left == [], f"SQLite {sqlite3.sqlite_version} keeps a closed 无痕对话 in {left}"
+
+
+TEA = {"title": "Tea", "when": "", "rule": {"repeat": "daily", "time": "08:00"}}
+
+
+def test_a_task_made_in_a_private_chat_keeps_its_request_and_nothing_else_said_there(app):
+    chat = app.post("/api/chats", {"private": True}).json()["id"]
+    run_turn(app, f"别告诉别人，我把钥匙藏在{SECRET_PLACE}", say("我不会记下来。"), conversation=chat)  # copy: voice
+    done = run_turn(app, "每天早上八点提醒我喝茶", call("schedule_create", **TEA, kind="remind", request="喝茶"),  # copy: voice
+                    say("好的。"), conversation=chat)  # copy: voice
+    # Its line comes in another chat, which stays: they are told.
+    assert "comes in the main chat and stays there" in done.result_of(done.calls()[0]["id"])
+    assert "喝茶" in _scheduled(app) and SECRET_PLACE not in _scheduled(app) and "提醒我" not in _scheduled(app)  # copy: voice
+    assert app.post("/api/chats/delete", {"id": chat}).json() == {"ok": True}
+    assert SECRET_PLACE not in _scheduled(app)
+
+
+def test_a_forget_takes_the_words_from_what_the_tasks_keep_and_from_what_an_undo_would_bring_back(app):
+    run_turn(app, f"记住我家猫叫{PET}", call("memory", action="add", words=f"我家猫叫{PET}", kind="life",  # copy: voice
+                                         quote=f"我家猫叫{PET}"), say("记住了。"))  # copy: voice
+    run_turn(app, "每天早上看看猫粮的价格", call("schedule_create", **TEA, kind="task", request="看看猫粮的价格"), say("好的。"))  # copy: voice
+    (task,) = app.get("/api/schedule").json()["tasks"]
+    assert PET not in _scheduled(app)
+    app.model.script(say(f"猫粮降价了。我家猫叫{PET}，它会高兴的。"))  # copy: voice
+    app.post("/api/schedule", {"action": "run", "id": task["id"]})
+    for _ in range(500):
+        if app.get("/api/schedule").json()["tasks"][0]["runs"]:
+            break
+        time.sleep(0.02)
+    assert PET in _scheduled(app)
+    done = run_turn(app, "猫粮不用看了", call("schedule_edit", id=task["id"], action="delete"), say("好的。"))  # copy: voice
+    kept = next(item for item in app.get("/api/person").json()["facts"] if PET in item["text"])
+    assert app.post("/api/person/forget_chats", {"id": kept["id"]}).status_code == 200
+    (row,) = next(entry["schedule"] for entry in done.entries if entry.get("schedule"))
+    assert app.post("/api/schedule/undo", {"id": row["id"], "reply": row["reply"]}).status_code == 200
+    (back,) = app.get("/api/schedule").json()["tasks"]
+    assert back["request"] == "看看猫粮的价格" and "猫粮降价了" in back["runs"][0]["text"]  # copy: voice
+    assert PET not in _scheduled(app)

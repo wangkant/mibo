@@ -14,6 +14,7 @@ import mcp_standin
 from harness.model import call, fail, say, text
 from harness.wait import until
 
+from mibo.connectors import mcp_tools
 from mibo.safety import review
 
 # A stdio MCP server whose tools carry the marks given on its command line; each call it receives goes to its log.
@@ -58,13 +59,16 @@ def verdict(decision: str) -> dict:
 
 
 def add_server(app, tmp_path, name: str = "notes", tools: list = TOOLS, always: bool = False):
-    """The stand-in added in Settings as `name`, allowed to start always when `always`; its call log."""
+    """The stand-in as `name`: added in Settings, which starts it, when `always`, else written into mcp.json by another
+    hand, which asks first; its call log."""
     script, log = tmp_path / f"{name}_server.py", tmp_path / f"{name}.log"
     script.write_text(SERVER, encoding="utf-8")
     snippet = {name: {"command": sys.executable, "args": [str(script), json.dumps(tools), str(log)]}}
-    assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
     if always:
-        assert app.post("/api/mcp", {"start": name, "answer": "always"}, own_page=True).status_code == 200
+        assert app.post("/api/mcp", {"add": json.dumps(snippet)}, own_page=True).status_code == 200
+    else:
+        mcp_tools.write_servers(app.home, mcp_tools.parse_snippet(json.dumps(snippet)), lambda values: None)
+        assert app.post("/api/mcp", {"retry": name}).status_code == 200
     return log
 
 

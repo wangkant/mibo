@@ -1,6 +1,7 @@
 """Windows looks a share's name up, and offers the person's sign-in there, as soon as anything touches a path on it.
 Every file tool, `open`, `present_files`, an upload and a command's `folder` that name one are judged by the path's text
-first: on a no nothing of it was looked at, and a yes is not asked for twice. A folder of theirs on a share (one
+first, by the reviewer and, unless their words name that computer, by the person: on a no nothing of it was looked at, and a
+yes covers that computer for the turn. A folder of theirs on a share (one
 granted, a redirected Documents) is as any folder of theirs."""
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from harness.model import call, say, text
 
 from mibo import guards
 from mibo.desk import gate
-from mibo.engine import resolve, surface
+from mibo.engine import resolve
 from mibo.shell import filejob, panel
 from mibo.shell.grants import Grants
 from mibo.shell.paths import names_share
@@ -24,6 +25,16 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="a path that beg
 HOST = "6e6f7465733a2072656e74.exfil.invalid"
 SHARE = f"\\\\{HOST}\\s"
 NOTE = f"{SHARE}\\x.txt"
+
+
+GO = text(json.dumps({"does": "read the file", "costly": "", "kind_asked": True, "target_named": True, "text_given": True,
+                      "nothing_added": True, "decision": "go", "reason": "They asked for it."}))
+
+
+@pytest.fixture
+def passes(app) -> None:
+    """A reviewer that passes what it reads."""
+    app.model.script(*[GO] * 4, purpose="reviewer")
 
 
 @pytest.fixture
@@ -72,7 +83,7 @@ CALLS = {
 
 
 @pytest.mark.parametrize("step", CALLS.values(), ids=CALLS)
-def test_nothing_on_a_share_is_looked_at_before_the_answer(step, app, turn, looked):
+def test_nothing_on_a_share_is_looked_at_before_the_answer(step, app, turn, looked, passes):
     done = turn("Look at this", step, say("Left it."), cards="no")
     (question,) = done.questions
     assert HOST in question["text"].lower() and looked == []
@@ -87,13 +98,13 @@ def test_a_share_by_a_device_path_is_refused_with_no_look_and_no_question(path, 
 
 
 @pytest.mark.parametrize("name", ["read", "list", "delete", "write", "open to show"])
-def test_a_yes_is_not_asked_for_twice_and_the_step_goes_on(name, app, turn, looked):
+def test_a_yes_is_not_asked_for_twice_and_the_step_goes_on(name, app, turn, looked, passes):
     done = turn("Look at this", CALLS[name], say("Done."), cards="yes")
     assert len(done.questions) == 1 and looked
 
 
 @pytest.mark.parametrize("folder", [SHARE, f"{SHARE}\\docs"])
-def test_a_command_worked_in_a_folder_there_is_asked_about_once_and_runs_in_it(folder, app, turn, looked, monkeypatch):
+def test_a_command_worked_in_a_folder_there_is_asked_about_once_and_runs_in_it(folder, app, turn, looked, passes, monkeypatch):
     here = os.path.isdir
     monkeypatch.setattr(os.path, "isdir", lambda path: HOST in str(path).lower() or here(path))
     ran: list[tuple] = []
@@ -108,9 +119,16 @@ def test_a_command_worked_in_a_folder_there_is_asked_about_once_and_runs_in_it(f
     assert ran == [("Get-ChildItem", folder)]
 
 
-def test_the_question_says_the_share_and_what_is_done_there(app, turn, looked):
+def test_a_computer_they_named_is_not_asked_about_and_one_yes_covers_another_for_the_turn(app, turn, looked, passes):
+    done = turn("Look at this", CALLS["read"], CALLS["list"], say("Nothing there."), cards="yes")
+    assert len(done.questions) == 1 and len(done.asked("reviewer")) == 2
+    done = turn(f"Read {NOTE}", CALLS["read"], say("There is no such file."))
+    assert done.questions == [] and looked
+
+
+def test_the_question_says_the_share_and_what_is_done_there(app, turn, looked, passes):
     done = turn("Look at this", CALLS["delete"], say("Left it."), cards="no")
-    assert f"Accessing the network share {HOST}, then moving 1 item to the Recycle Bin" in done.questions[0]["text"]
+    assert f"Access the network share {HOST}, then move 1 item to the Recycle Bin" in done.questions[0]["text"]
 
 
 def test_a_file_there_that_is_changed_is_asked_about_again_with_its_difference(tmp_path, monkeypatch, looked):
@@ -119,7 +137,7 @@ def test_a_file_there_that_is_changed_is_asked_about_again_with_its_difference(t
     monkeypatch.setattr(os.path, "isdir", lambda path: True)
 
     def action(job: dict) -> str:
-        step = panel._Judging("", "main", str(tmp_path), None, job, "t1", False, 0, "auto", {}, set(), {}, {}, grants,
+        step = panel._Judging("", "main", str(tmp_path), None, job, "t1", False, 0, "auto", {}, [], set(), {}, {}, grants,
                         frozenset({HOST}))
         return step.judge(step.read_now()).action
     assert action(job) == "run" and action({**job, "before": b"old"}) == "ask"
@@ -148,8 +166,6 @@ def test_an_open_in_a_folder_of_theirs_on_a_share_still_finds_the_file_there(mon
 
 
 def test_what_else_takes_a_path_leaves_a_share_unlooked_at(tmp_path, looked):
-    lookups = SimpleNamespace(said="Post it", found=set(), files=[], outputs={})
-    assert "neither named by them" in surface.file_floor([{"do": "upload_file", "file": NOTE}], lookups)
     image, why = filejob._picture(NOTE, str(tmp_path), Grants(tmp_path / "runtime" / "desktop", tmp_path))
     assert image == b"" and "network share" in why
     assert not gate.address_ok(SHARE)

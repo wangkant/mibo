@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from harness.app import TOKEN, App, quiet_start
-from harness.model import call, failed_choice, held, say, text, think, written
+from harness.model import call, cut, failed_choice, held, say, text, think, written
 from harness.turn import run_turn
 from harness.wait import until
 
@@ -169,6 +169,13 @@ def test_an_answer_that_broke_off_is_heard_until_the_one_asked_for_again_has_wor
     assert reply.ended().reply == "Tide pools fill at high water."
     # Every state holds words of one or the other; the reasoning, every second state, has none.
     assert all(reply.states[::2])
+
+
+def test_an_answer_cut_off_at_its_length_limit_is_heard_on_from_where_it_stopped(app, gate):
+    reply = Heard(app, "What are tide pools?", cut("Tide pools fill at high "), written(gate, "water. They", " empty."))
+    reply.says("Tide pools fill at high water.")
+    gate.release()
+    assert reply.ended().reply == "Tide pools fill at high water. They empty."
 
 
 def test_a_stop_keeps_the_words_as_they_were_shown_and_the_model_is_told(app, gate):

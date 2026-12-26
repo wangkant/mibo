@@ -46,7 +46,7 @@ class Shelf:
             labelled=bool(subjects)))
 
     def react(self, item: Item, action: str, surface: str = "card", **told) -> bool:
-        """One reaction as the page sends it (feed.remember): seen, open, like, skip, hide_source, play, read
+        """One reaction as the page sends it (feed.remember): seen, open, like, skip, hide_source, play
         (`play_s`), end (`end`, `shown_s`); whether it was kept."""
         return feed.remember(self.runtime, item, action, self.clock.now, surface=surface, **told)
 

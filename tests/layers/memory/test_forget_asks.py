@@ -172,7 +172,7 @@ async def test_forgetting_everything_asks_with_the_count_and_a_yes_takes_every_k
     said, asked = await _forget(agent, tmp_path, False, "*")
     (question,) = asked
     assert question["risk"] == "delete" and question["card"]["zh"]["title"] == "忘记关于你的全部记忆"
-    assert question["card"]["zh"]["lines"][0] == "2 条记忆和此前删除的所有记忆将被永久删除，无法恢复。"
+    assert question["card"]["zh"]["lines"][0] == "永久删除 2 条记忆和此前已删除的记忆，无法恢复。"
     assert said.startswith("(they did not say yes") and _record(tmp_path) == before
     said, _asked = await _forget(agent, tmp_path, True, "*")
     assert said.startswith("(everything kept about them is forgotten")

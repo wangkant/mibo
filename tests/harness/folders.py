@@ -1,7 +1,8 @@
 """A person's profile under tmp: Desktop, Documents, Downloads, Pictures, Music and Videos with the files a real
 one holds (CJK names, a large binary, a git folder) and the keys a command must never show (.env, id_rsa, a
 .pem). USERPROFILE and HOME point at it, and the app's own stand-in switch (MIBO_USER_DIRS) at its known
-folders. Also a folder granted to the app (`granted`) and a Recycle Bin that deletes in place."""
+folders. Also a folder granted to the app (`granted`), a Recycle Bin that deletes in place, and a program nothing can
+start (`stand_in_program`)."""
 from __future__ import annotations
 
 import os
@@ -42,6 +43,14 @@ class Profile:
         for name in ("USERPROFILE", "HOME"):
             monkeypatch.setenv(name, str(root))
         monkeypatch.setenv(grants.DIRS_ENV, os.pathsep.join(str(root / name.title()) for name in grants.DIRS))
+
+
+def stand_in_program(path: Path, windows: bool = False) -> Path:
+    """As much of a Windows program as tells that it has windows, or a console alone; nothing can start it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"MZ".ljust(60, b"\0") + (64).to_bytes(4, "little") + b"PE\0\0".ljust(92, b"\0")
+                     + (2 if windows else 3).to_bytes(2, "little"))
+    return path
 
 
 def granted(app, place: Path, read_only: bool = False) -> Path:

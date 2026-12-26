@@ -1,5 +1,5 @@
 """The chat's scripts as files: chat.js is the view, and the composer, sending, the questions and the looks are a
-file each (chatcompose.js, chatsend.js, chatask.js, chatpoll.js) that chat.js makes once per view. Read as text: the
+file each (chatcompose.js, chatsend.js, chatask.js, chatpoll.js, chatdraft.js) that chat.js makes once per view. Read as text: the
 page loads each before the chat that makes it, each registers its one global, and what they share of the chat as it
 stands is the one object each reads as it uses it, never a value handed over or copied out."""
 from __future__ import annotations
@@ -11,7 +11,7 @@ import mibo
 
 STATIC = Path(mibo.__file__).parent / "static" / "welcome"
 CHAT = "chat.js"
-PIECES = {"chatcompose.js": "paChatCompose", "chatsend.js": "paChatSend", "chatask.js": "paChatAsk",
+PIECES = {"chatcompose.js": "paChatCompose", "chatsend.js": "paChatSend", "chatask.js": "paChatAsk", "chatdraft.js": "paChatDraft",
           "chatpoll.js": "paChatPoll"}
 GLOBAL = re.compile(r"\bwindow\.(pa\w+)\s*=(?!=)")
 NAME = r"[A-Za-z_$][\w$]*"

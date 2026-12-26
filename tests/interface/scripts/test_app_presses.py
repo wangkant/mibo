@@ -43,6 +43,7 @@ def _privacy(app, browser, key: str):
     p.goto(f"{app.url}/?again#token={TOKEN}{key and '&frame=' + key}")
     p.locator("#side-settings").click()
     p.locator('.setup-nav-item[data-part="privacy"]').click()
+    p.locator("[data-fold=advanced] > summary").click()
     p.locator('[data-item="guards"] select:enabled').wait_for()
     page.settle()
     return page

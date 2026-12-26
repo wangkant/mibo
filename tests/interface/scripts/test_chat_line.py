@@ -76,7 +76,8 @@ def test_a_waiting_message_says_what_it_waits_for_and_its_button_stops_that_one(
     page = _page(browser, app)
     worker = _working(app, gate, chat)
     page.type("Hello?")
-    assert _waits(page).inner_text() == i18n.t("chat.waitsFor", "en", name="Reviewer") == "Waiting for “Reviewer” to finish"
+    assert _waits(page).inner_text() == i18n.t("chat.waitsFor", "en", name="Reviewer") == "Waiting for “Reviewer”"
+    assert page.page.locator(".line.typing .doing .agent-mark").count() == 1
     stop = page.page.get_by_role("button", name="Stop “Reviewer”", exact=True)
     # The same button through the page's looks, so a press or the focus on it is not lost.
     node = stop.element_handle()
@@ -241,7 +242,7 @@ def test_a_question_of_the_turn_a_message_waits_behind_is_asked_in_the_chat_and_
     gate.set()
     until(lambda: any(m.get("ask") for m in app.get("/api/chat/history").json()["messages"]), 30, 0.05, "the question")
     _look(page)
-    p.locator(".chat-messages .line[data-ask]").wait_for()
+    p.locator(".asking .asklead h2").wait_for()
     box = p.locator(".chat-input:visible")
     asks = i18n.t("chat.confirmAsk", "en")
     assert box.get_attribute("placeholder") == asks
@@ -395,16 +396,14 @@ def test_a_message_sent_again_that_waits_is_not_offered_again_when_the_reply_bef
     worker = _working(app, first, "main")
     app.post("/api/chat", {"text": "Hello?", "chat": "main", "attachments": [], "retry": lost["seq"], "mark": "again",
                            "wait": False})
-    page = browser.open(app, settle=False)
-    p = page.page
 
     def forgot(route) -> None:
         """The answer as a turn that forgot gives it: the whole chat as it stood before the next turn."""
         value = route.fetch().json()
         route.fulfill(json={**value, "messages": [*kept, *(m for m in value["messages"] if m["role"] != "user")], "forgotLines": 1})
     kept = app.get("/api/chat/history").json()["messages"]
-    p.route("**/api/chat/answer*", forgot, times=1)
-    p.reload()
+    page = browser.open(app, settle=False, first=lambda p: p.route("**/api/chat/answer*", forgot, times=1))
+    p = page.page
     p.locator(".line.typing").wait_for()
     model.script(held(gate, say("Hello to you.")))
     first.set()

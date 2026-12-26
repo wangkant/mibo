@@ -3,13 +3,10 @@ tool the person switched off for the message, and, in a batch the model sent at 
 that failed or was turned down."""
 from __future__ import annotations
 
-import asyncio
-from types import SimpleNamespace
-
 from harness.character import agent_of
 from harness.model import call, fail, say
 
-from mibo.engine import catalog, findtool, loop, mcp_offer, search, surface
+from mibo.engine import catalog, findtool, loop, mcp_offer, search
 from mibo.recall import memtool
 
 
@@ -21,7 +18,7 @@ def test_a_memory_change_with_no_words_asks_nothing_and_ends_nothing(app, turn):
                 call("schedule_edit", id="t1", action="update"), say("好。"))  # copy: voice
     changed, edited = (done.result_of(c["id"]) for c in done.calls())
     assert changed == "Error: invalid arguments: words is required for change"
-    assert edited == "Error: invalid arguments: update needs one of title, request, condition, rule"
+    assert edited == "Error: invalid arguments: update needs one of title, request, condition, agent, rule, phone"
     assert done.questions == [] and done.cards == []
     assert app.get("/api/person").json()["facts"] == [fact]
 
@@ -33,15 +30,6 @@ def test_bring_find_with_two_ways_to_a_card_says_so_and_brings_none(app, site, t
     both = done.result_of(done.calls()[1]["id"])
     assert both == "Error: invalid arguments: url and pick cannot go together; give one of them"
     assert all("card" not in entry for entry in done.entries)
-
-
-def test_a_type_step_with_no_text_is_an_argument_error_before_the_page_is_reached(monkeypatch):
-    async def page(home, conversation, ident):
-        return SimpleNamespace(kind="page", id="p1", title="Form")
-    monkeypatch.setattr(surface, "_place_of", page)
-    steps = [{"do": "click", "what": "open the form", "ref": 2}, {"do": "type", "what": "the name field", "ref": 3}]
-    said = asyncio.run(surface.act(SimpleNamespace(), {"steps": steps}, loop.ChatLookups(None, "c1")))
-    assert said == "Error: invalid arguments: text is required for type (step 2); nothing was done"
 
 
 def test_with_web_search_off_no_search_runs_up_front_by_use_tool_or_before_the_first_request(app, turn, monkeypatch):
@@ -106,4 +94,4 @@ def test_two_calls_sent_together_under_one_id_each_get_their_own_result(app, sit
 
 
 def test_an_action_the_schedule_route_does_not_have_is_refused_and_not_answered_as_done(app):
-    assert app.post("/api/schedule", {"action": "pause", "id": "t1"}).status_code == 400
+    assert app.post("/api/schedule", {"action": "postpone", "id": "t1"}).status_code == 400

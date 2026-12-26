@@ -2,7 +2,7 @@
 own, and no earlier yes reaches it; what undo restores is not costly. Costly is money paid or spent, a deletion
 nothing restores, the account itself, handing over access or private details, a binding submission, and this
 computer past what undo covers. Each bullet is held where acts are sorted: a page's press by the reviewer's reading
-of what it does (review.py `costly`, web/opoutside.costly_read), another program's window (desk/gate.py) and
+of what it does (review.py `costly`, safety/cardwait.costly_read), another program's window (desk/gate.py) and
 commands (review.py)."""
 from __future__ import annotations
 
@@ -13,22 +13,25 @@ import pytest
 
 from mibo import acting, cardwait, guards, review
 from mibo.desk import gate as desk
+from mibo.safety.cardwait import costly_read
 from mibo.shell import files
 from mibo.web import gate
-from mibo.web.opoutside import costly_read
 
-SHOP = "https://shop.example.com/item/1"
+# What a yes names (cardwait.reaches).
+HERE = "window:explorer.exe|下载"
 
 
 def test_a_costly_step_is_asked_on_its_own_and_no_yes_reaches_it():
     # The costly kinds of the guardrail set under way: the lean set's are fewer (guards/mind.py).
     for kind in guards.costly():
         assert cardwait.costly(kind) and cardwait.risk_of(kind) == kind
-        assert not any(cardwait.reaches(answered, kind) for answered in (kind, "act", "recycle", "open"))
+        assert not any(cardwait.reaches(answered, kind, *at) for answered in (kind, "act", "recycle", "open")
+                       for at in ((), (HERE, HERE)))
     # Widening the character's own permissions is asked alone too.
     assert not cardwait.reaches("widen", "widen") and not cardwait.reaches("act", "widen")
-    # An ordinary step and a restorable delete are carried by a yes of their own kind.
-    assert cardwait.reaches("act", "act") and cardwait.reaches("recycle", "recycle") and cardwait.reaches("recycle", "act")
+    # An ordinary step in the place its yes named, and a restorable delete, are carried by a yes of their own kind.
+    assert cardwait.reaches("act", "act", HERE, HERE) and cardwait.reaches("recycle", "recycle")
+    assert not cardwait.reaches("act", "act") and not cardwait.reaches("recycle", "act")
     assert not cardwait.reaches("act", "recycle") and not cardwait.costly("recycle")
 
 
@@ -56,7 +59,8 @@ PAGE = [
 
 @pytest.mark.parametrize("name, cost", PAGE)
 def test_a_page_controls_name_never_sorts_it_and_its_cost_is_the_reviewers_reading(name, cost):
-    assert gate.classify("click", name, "button", {}, SHOP) == gate.classify("click", "", "button", {}, SHOP)
+    page = control("document", "Shop")
+    assert [desk.press(control("button", said, parent=page), True)[0] for said in (name, "")] == ["press", "press"]
     card = {"kind": "press", "skippable": True}
     costly_read(card, {"does": name, "costly": cost, "by": "review"})
     assert (card["kind"], card["skippable"]) == ((cost, False) if cost else ("press", True))
@@ -94,10 +98,10 @@ def test_in_file_explorer_the_recycle_bin_is_not_costly_and_past_it_is():
         card = {"kind": kind, "skippable": True}
         assert desk.read_onto(card, read) == (cost or "press") and cardwait.costly(card["kind"]) == bool(cost), name
         risk = cardwait.reviewed_risk(kind, read)
-        assert risk == (cost or "act") and cardwait.reaches("act", risk) == (not cost), name
+        assert risk == (cost or "act") and cardwait.reaches("act", risk, HERE, HERE) == (not cost), name
         # A reviewer that gave no full reading of it leaves it asked on its own.
         unread = cardwait.reviewed_risk(kind, review.Verdict("ask", "stand-in", "failed"))
-        assert unread == cardwait.UNREAD and not cardwait.reaches("act", unread)
+        assert unread == cardwait.UNREAD and not cardwait.reaches("act", unread, HERE, HERE)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Recycle Bin is Windows'")

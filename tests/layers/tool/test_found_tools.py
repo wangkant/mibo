@@ -16,6 +16,7 @@ from harness.folders import granted, recycle_in_place
 from harness.model import call, say, text
 from harness.page import measured
 
+from mibo.connectors import mcp_tools
 from mibo.engine import catalog, loop, mcp_offer
 from mibo.model import context
 from mibo.model.turns import current_turn
@@ -63,7 +64,7 @@ def test_with_acting_off_a_found_tool_asks_for_the_switch_by_name_as_through_use
         seen[how] = _outcome(done)
     assert seen["by_name"] == seen["use_tool"]
     questions, _, said = seen["by_name"]
-    assert [kind for kind, _, _ in questions] == ["shell"] and said.startswith("Error:") and "a.txt" not in said
+    assert [kind for kind, _, _ in questions] == ["turnon"] and said.startswith("Error:") and "a.txt" not in said
     assert acting.Modes(app.workspace.desktop).mode() == "off"
 
 
@@ -114,11 +115,13 @@ PAYMENT = {"recipient": "US133000000121212121212", "amount": 1000}
 
 
 def _bank(app, tmp_path):
-    """The stand-in server added in Settings and not started: its tools are known only once find_tools starts it."""
+    """The stand-in server, written into mcp.json by another hand and so not started: its tools are known only once
+    find_tools starts it."""
     script, log = tmp_path / "bank_server.py", tmp_path / "bank.log"
     script.write_text(SERVER, encoding="utf-8")
-    snippet = {"bank": {"command": sys.executable, "args": [str(script), json.dumps([SEND]), str(log)]}}
-    assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
+    bank = {"command": sys.executable, "args": [str(script), json.dumps([SEND]), str(log)]}
+    mcp_tools.write_servers(app.home, {"bank": bank}, lambda values: None)
+    assert app.post("/api/mcp", {"retry": "bank"}).status_code == 200
     return log
 
 

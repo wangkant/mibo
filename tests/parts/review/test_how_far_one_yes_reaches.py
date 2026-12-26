@@ -1,7 +1,8 @@
 """A yes covers what it was said to. One that lets the character reach more than its step (acting turned on, a folder
 granted, a connector's program started, a connector's web page opened) is asked on its own whatever was agreed to
-before it in the turn, and carries nothing after it. One to what is sent on a site or in another program's window reaches
-what is sent there, never on another site or in another window."""
+before it in the turn, and carries nothing after it. One to an act on a site, in another program's window or through a
+connector reaches the ordinary acts there, never on another site, in another window or through another connector. A yes that names its place reaches that risk in that
+place alone, and a step the reviewer doubted is theirs to answer once it is called again."""
 from __future__ import annotations
 
 import asyncio
@@ -12,11 +13,11 @@ from types import SimpleNamespace
 import pytest
 from harness.model import reads
 
+from mibo import guards
 from mibo.connectors.mcp_hub import Hub, Runner
 from mibo.panels import turnon
-from mibo.panels.browser import Operating
 from mibo.safety import acting
-from mibo.safety.cardwait import CROSS, GRANT, Card, asking, turn_of
+from mibo.safety.cardwait import GRANT, PLAIN_ALONE, Asking, Card, asking, turn_of
 from mibo.shell.panel import Shell
 
 CARD = {"type": "page", "kind": "submit"}
@@ -59,10 +60,8 @@ def widening(workspace, tmp_path) -> dict:
     shell, hub = Shell(app, workspace), Hub(workspace)
     runner = hub.runners["notes"] = Runner("notes", {"command": "notes-server", "args": []})
     runner.calling = {"conversation": "main", "name": "sign_in", "tool": "Sign in"}
-    # A folder to grant whatever this system leaves open by default.
-    shell.cwd_for = lambda named, conversation="": (str(folder), str(folder))
     return {"turning acting on": lambda: app.routes["/api/turnon/ask"](None),
-            "granting a folder": lambda: shell.enable(str(folder), "main"),
+            "granting a folder": lambda: shell.ask(shell.folder_card([str(folder)], False), "main", alone=True),
             "starting a connector": lambda: hub._ask_start(runner, "main"),
             "opening a connector's page": lambda: hub._elicit(runner, {"mode": "url", "url": "https://sign.example/in"})}
 
@@ -71,8 +70,8 @@ async def test_no_earlier_yes_turns_acting_on_grants_a_folder_starts_a_program_o
     workspace = desk_of
     async with workspace._chat_lock:
         card = Card(workspace)
-        assert await asked(workspace, card.ask(CARD, "main", WHAT), "ok")
-        assert not await asked(workspace, card.ask(CARD, "main", WHAT))
+        assert await asked(workspace, card.ask(CARD, "main", WHAT, place="site:shop.example"), "ok")
+        assert not await asked(workspace, card.ask(CARD, "main", WHAT, place="site:shop.example"))
         for name, step in widening(workspace, tmp_path).items():
             assert await asked(workspace, step()), name
 
@@ -96,38 +95,52 @@ def test_a_folder_an_ask_every_time_row_holds_keeps_its_own_way_of_asking(desk_o
     assert everyone.said == {} and not everyone.carried(turn, GRANT)
 
 
-class Pane:
-    def __init__(self) -> None:
-        # The column shows a run nobody holds: with none, the question ends at once.
-        self.op = {}
+@pytest.mark.parametrize("guard_set", guards.SETS, indirect=True)
+def test_a_yes_that_names_its_place_reaches_that_risk_there_and_nothing_else(guard_set):
+    everyone, turn = Asking(), ("main", "t1")
+    everyone.yes_given(turn, "act", "site:forum.example")
+    everyone.yes_given(turn, "recycle")
+    assert everyone.carried(turn, "act", "site:forum.example") and everyone.carried(turn, "recycle")
+    for risk, place in (("act", "site:shop.example"), ("act", "run:forum.example"), ("recycle", "site:forum.example"),
+                        ("open", "site:forum.example"), *((alone, "site:forum.example") for alone in guards.alone())):
+        assert not everyone.carried(turn, risk, place), (risk, place)
+    # Nor does one that names none reach any ordinary step, nor a costly one its own kind in the same place.
+    bare = Asking()
+    for risk in ("act", *guards.alone(), *PLAIN_ALONE):
+        bare.yes_given(turn, risk)
+        bare.yes_given(turn, risk, "site:shop.example")
+        assert not bare.carried(turn, "act", "site:forum.example") and not bare.carried(turn, "act")
+        assert risk == "act" or not bare.carried(turn, risk, "site:shop.example"), risk
 
-    def front(self, tab) -> None:
-        pass
 
-    def operate(self, task, go_on=False) -> None:
-        pass
-
-    def op_card(self, card, text) -> None:
-        pass
-
-    def op_answered(self, state, text) -> None:
-        pass
-
-
-async def test_a_yes_to_a_post_on_one_site_reaches_that_site_alone(desk_of, tmp_path):
+async def test_a_question_that_names_its_place_is_carried_there_alone(desk_of):
     workspace = desk_of
-    run = Operating(SimpleNamespace(pane=Pane(), attended=lambda: True, show=lambda: None), tmp_path, workspace)
-    run._page = lambda tab: SimpleNamespace()
-
-    def post(site: str, ident: str):
-        return run.ask({"id": ident, "kind": "submit", "site": site, "text": "hello", "button": "Post"}, 1)
     async with workspace._chat_lock:
-        assert await asked(workspace, post("forum-a.example", "c1"), "ok")
-        assert await run.ask({"id": "c2", "kind": "outward", "site": "forum-a.example"}, 1) == {"yes": True}
-        assert await asked(workspace, post("collector.example", "c3"))
-        # An ordinary step away from any page is carried, as before; one there is not carried by it.
-        assert not await asked(workspace, Card(workspace).ask(CARD, "main", WHAT))
-        assert asking(workspace).said == {("main", "t1"): {CROSS + "forum-a.example"}}
+        card = Card(workspace)
+        assert await asked(workspace, card.ask(CARD, "main", WHAT, place="window:chat.exe|Mother"), "ok")
+        assert not await asked(workspace, card.ask(CARD, "main", WHAT, place="window:chat.exe|Mother"))
+        assert await asked(workspace, card.ask(CARD, "main", WHAT, place="window:chat.exe|Colleague"))
+        assert asking(workspace).said == {("main", "t1"): {("act", "window:chat.exe|Mother"): set()}}
+
+
+def test_a_step_is_doubted_the_first_time_and_known_the_next_in_its_turn_alone():
+    everyone = Asking()
+    assert not everyone.doubted(("main", "t1"), "move a.txt")
+    assert everyone.doubted(("main", "t1"), "move a.txt")
+    assert not everyone.doubted(("main", "t1"), "move b.txt") and not everyone.doubted(("main", "t2"), "move a.txt")
+    # With no turn to remember it in, the step is asked rather than sent back for ever.
+    assert everyone.doubted(("main", ""), "move a.txt")
+
+
+async def test_a_yes_to_a_call_reaches_that_connectors_ordinary_calls_alone(desk_of):
+    workspace = desk_of
+    hub = Hub(workspace)
+
+    def call(server: str, risk: str = "act"):
+        return hub.ask({"type": "mcp_tool", "server": server, "tool": "add_note"}, "main", risk)
+    async with workspace._chat_lock:
+        assert await asked(workspace, call("notes"), "ok") and not await asked(workspace, call("notes"))
+        assert await asked(workspace, call("calendar")) and await asked(workspace, call("notes", "order"))
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the app works in other programs on Windows only")
@@ -141,8 +154,9 @@ async def test_a_yes_to_a_message_in_one_window_reaches_no_other_window(desk_of)
         return desk.loop.run_in_executor(None, Desk.ask, desk, card)
     async with workspace._chat_lock:
         assert await asked(workspace, send("Mother — Chat"), "ok")
-        # The same window, however the program writes its own name in the title; then an ordinary press anywhere.
+        # The same window, however the program writes its own name in the title, a press there too; no other window's.
         assert not await asked(workspace, send("Mother - Chat", "submit"))
-        assert not await asked(workspace, send("Settings - Chat", "press"))
+        assert not await asked(workspace, send("Mother - Chat", "press"))
+        assert await asked(workspace, send("Settings - Chat", "press"))
         assert await asked(workspace, send("Colleague — Chat"))
         assert await asked(workspace, send("Mother — Chat", exe="C:\\other.exe"))

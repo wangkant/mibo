@@ -3,6 +3,9 @@ types its caller takes; and where it stops (the redirect cap, an address too lon
 page that arrives decoded, are floors (floors/boundary/test_safe_fetch.py)."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+from mibo.web import fetch as reading
 from mibo.web.ingestion import MAX_URL_LENGTH, safe_fetch_url
 
 PAGE = "<html><head><title>Shore Notes</title></head><body><p>Tide pools at dawn.</p></body></html>"
@@ -34,6 +37,32 @@ async def test_a_redirect_between_public_pages_is_followed_to_its_end(web) -> No
     assert got.content == PAGE.encode() and got.url == f"{second}/page"
     assert web.site.log == ["GET /moved", "GET /here", "GET /page"]
     assert web.lookups == ["old.example", "new.example", "new.example"]
+
+
+async def test_a_page_asked_for_by_its_etag_that_is_as_it_was_comes_back_as_304(web) -> None:
+    base = web.name("shore.example", "93.184.216.34")
+    web.site.put("/page", "", status=304)
+    got = await fetch(f"{base}/page", headers={"If-None-Match": '"a1"'})
+    assert (got.status_code, got.content) == (304, b"")
+    # Not asked for: no page, as before.
+    assert await fetch(f"{base}/page") is None
+
+
+async def test_a_page_read_plainly_once_is_looked_at_again_by_code(web) -> None:
+    base, words = web.name("shore.example", "93.184.216.34"), "The tide pools open at low water. " * 6
+    page = f"<html><head><title>Shore</title></head><body><article><h1>Shore</h1><p>{words}</p></article></body></html>"
+    web.site.put("/page", page, headers={"ETag": '"a1"'})
+    first = await reading.for_chat(SimpleNamespace(visitor_keeper=None), f"{base}/page")
+    assert first.etag == '"a1"'
+    again = await reading.again(f"{base}/page", "")
+    assert (again.status, again.text, again.etag) == (200, first.text, '"a1"')
+    web.site.put("/page", "", status=304)
+    assert (await reading.again(f"{base}/page", '"a1"')).status == 304
+    # Down, or a script's shell: it cannot be read so now.
+    web.site.put("/page", "busy", status=503)
+    assert await reading.again(f"{base}/page", "") is None
+    web.site.put("/page", '<html><body><div id="app"></div></body></html>')
+    assert await reading.again(f"{base}/page", "") is None
 
 
 async def test_redirects_stop_at_the_cap(web) -> None:

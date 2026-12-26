@@ -80,8 +80,7 @@ async def test_a_fact_they_said_is_kept_in_the_turn_changed_and_ended_on_their_l
     third = _turn("已经不咳嗽也不发烧了，全好了", seq=5)  # copy: voice
     cold = next(f for f in store.facts() if f["text"] == "感冒了")
     assert await _use(agent, third, action="end", id=cold["id"], quote="全好了") == (  # copy: voice
-        '(no longer true: "感冒了". The app shows them this under your reply, with an undo: answer their message '
-        'and say nothing of noting or saving it)')
+        f'(no longer true: "感冒了". {memtool.SAY["asked"]})')
     assert _active(agent) == ["在上海一家银行做客户经理"]
     # The same words again keep nothing new and tell nothing.
     fourth = _turn("我在上海一家银行做客户经理", seq=7)  # copy: voice
@@ -367,6 +366,16 @@ async def test_what_they_point_at_in_the_characters_own_line_is_not_made_a_fact(
 
 # ---- through the page ------------------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("guard_set", ["lean"], indirect=True)
+async def test_a_change_on_the_models_own_reading_is_told_in_its_reply(tmp_path, guard_set):
+    agent = character(tmp_path)
+    row, _old = agent.person_store.put_fact("life", "job", "Works at a bakery on Elm Street", time.time())
+    said = await _use(agent, _turn("Read my CV."), action="change", id=row["id"], words="Works at a bakery on Oak Street")
+    assert _active(agent) == ["Works at a bakery on Oak Street"]
+    # The chat shows nothing of it, so the reply says what changed.
+    assert said.endswith(f". {memtool.SAY['own']})") and "so they can correct it" in said
+
+
 def test_the_turns_changes_are_one_line_under_its_reply_with_an_undo(app):
     app.model.script(*[fail(500)] * 4, purpose="fold")
     done = run_turn(app, "我对芒果过敏，吃了会起疹子",  # copy: voice
@@ -407,7 +416,7 @@ def test_the_question_is_an_ordinary_message_in_the_chat_and_only_a_yes_changes_
     (question,) = declined.questions
     # A plain message in the interface's language, English here: no card, no buttons.
     assert question["ask"]["tier"] == "plain"
-    assert question["text"] == "Change the memory “在一家银行做柜员” to “在一家保险公司做理赔专员”. Go ahead?"
+    assert question["text"] == "Change the memory “在一家银行做柜员” to “在一家保险公司做理赔专员”?"
     assert declined.result_of(declined.calls()[-1]["id"]) == f"(nothing changed: {memtool.REFUSED['no']})"
     assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["在一家银行做柜员"]
     assert all(m["role"] != "memory" for m in declined.messages)

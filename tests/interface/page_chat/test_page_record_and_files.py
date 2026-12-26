@@ -21,7 +21,8 @@ from mibo.text import i18n, langs
 
 
 def test_a_forget_marks_the_words_on_the_page_and_keeps_the_rest(workspace, key_accepted, monkeypatch):
-    settingsfile.write(workspace.home, {"LLM_API_KEY": "key", "PERSONA_NAME": "Mira", "AGENT_LANG": "en"})
+    settingsfile.write(workspace.home, {"LLM_API_KEY": "key", "LLM_BASE_URL": "http://127.0.0.1:9/v1", "LLM_MODEL": "m",
+                                        "PERSONA_NAME": "Mira", "AGENT_LANG": "en"})
     answers = {"my sister lives in Denver. The weather is fine": ["nice city"],
                "Mira, what do you remember": ["Here's what I remember:", "About you: your sister lives in Denver"],
                "Mira, forget Denver": ["forgotten: your sister lives in Denver"],
@@ -115,11 +116,50 @@ def test_every_file_the_folders_hold_is_served_and_nothing_else(client, key_acce
 
 
 def test_every_file_a_page_links_is_served(client, key_accepted):
-    for page in ("app.html", "pet.html"):
+    for page in ("app.html", "pet.html", "pill.html"):
         linked = re.findall(r'(?:src|href)="(/[^"]+)"', (welcome.ASSETS / page).read_text(encoding="utf-8"))
         assert linked, page
         for path in linked:
             assert client.get(path).status_code == 200, (page, path)
+
+
+@pytest.mark.parametrize("at, name", [("/", "app.html"), ("/compact", "app.html"), ("/pet", "pet.html"), ("/pill", "pill.html")])
+def test_a_page_comes_with_its_files_joined_and_asks_for_a_few(client, at, name):
+    whole, page = (welcome.ASSETS / name).read_text(encoding="utf-8"), client.get(at).text
+    # The pill draws no 3D model.
+    assert (welcome.IMPORT_MAP in page) is (at != "/pill") and "<!--" not in page
+    asked = re.findall(r'(?:src|href)="(/[^"]+)"', page)
+    # The styles, the words between the script that takes them and the rest.
+    assert [path.rpartition(".")[2] for path in asked] == ["css", "js", "js", "js"] and asked[2] == "/locale.js"
+    joined = {}
+    for path in (asked[0], asked[1], asked[3]):
+        answer = client.get(path)
+        assert answer.status_code == 200 and "immutable" in answer.headers["cache-control"]
+        joined.setdefault(path.rpartition(".")[2], []).append(answer.text)
+    for kind, held in joined.items():
+        parts = re.findall(rf'="/assets/([^"]+\.{kind})"', whole)
+        # Every one of them, in the page's order.
+        assert re.findall(rf"(?m)^/\* ([\w./-]+\.{kind}) \*/$", "\n".join(held)) == parts and len(parts) > 3
+        assert all((welcome.ASSETS / part).read_text(encoding="utf-8") in "".join(held) for part in parts)
+        # A script is strict by its own first line: the first of a file says it for all of it.
+        assert kind == "css" or all((welcome.ASSETS / part).read_text(encoding="utf-8").startswith('"use strict";')
+                                    for part in parts if part != "markdown-it.umd.min.js")
+
+
+def test_a_change_to_one_of_its_files_gives_the_page_another_joined_file(tmp_path, monkeypatch):
+    (tmp_path / "app.html").write_text('<head>\n    <script src="/assets/a.js" defer></script>\n'
+                                       '    <!-- And another. -->\n    <script src="/assets/b.js" defer></script>\n  </head>', encoding="utf-8")
+    monkeypatch.setattr(pagefiles, "ASSETS", tmp_path)
+    monkeypatch.setattr(pagefiles, "_pages", {})
+    monkeypatch.setattr(pagefiles, "_joined", {})
+    (tmp_path / "a.js").write_text("one()", encoding="utf-8")
+    (tmp_path / "b.js").write_text("(two)()", encoding="utf-8")
+    first = pagefiles.page("app.html")
+    assert pagefiles.page("app.html") is first and first.count(b"<script") == 1
+    # One that ends without its semicolon does not run on into the next.
+    assert list(pagefiles._joined.values()) == [b"/* a.js */\none()\n;\n/* b.js */\n(two)()\n;\n"]
+    (tmp_path / "b.js").write_text("(three)()", encoding="utf-8")
+    assert pagefiles.page("app.html") != first and len(pagefiles._joined) == 2
 
 
 def test_a_link_in_a_served_folder_serves_nothing_from_outside_it(tmp_path, monkeypatch):

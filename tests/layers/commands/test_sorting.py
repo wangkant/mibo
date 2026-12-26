@@ -94,19 +94,22 @@ COMMANDS = [
     ("$PSDefaultParameterValues.Add('*:WhatIf', $false); Remove-Item a.txt", "refuse"),
     ("Get-ChildItem a.txt | ForEach-Object Delete", "bin"),
     ("(Get-ChildItem a.txt).ForEach('Delete')", "bin"),
-    ("Get-ChildItem | ForEach-Object ('Del' + 'ete')", "refuse"),
+    ("Get-ChildItem | ForEach-Object ('Del' + 'ete')", "bin"),
+    ("Get-ChildItem | ForEach-Object (Get-Content a.txt)", "refuse"),
+    ("Set-Variable ('Wh' + 'atIfPreference') $false; Remove-Item a.txt", "refuse"),
     ("(Get-Item a.txt).Replace('..\\elsewhere\\x.txt', '..\\elsewhere\\y.txt')", "ask"),
-    ("(Get-Variable ('Wh' + 'atIfPreference')).Value = $false; Remove-Item a.txt", "ask"),
+    ("(Get-Variable ('Wh' + 'atIfPreference')).Value = $false; Remove-Item a.txt", "refuse"),
     ("New-Item -ItemType J -Path j -Value ..\\elsewhere", "ask"),
     ("New-Item -ItemType ('Junc' + 'tion') -Path j -Value ..\\elsewhere", "ask"),
     # A place a loop changes is known only as it runs: asked as such, nothing runs it first to see.
     ("$p = 'n.txt'; foreach ($i in 1, 2) { Set-Content $p 'x'; $p = '..\\elsewhere\\v.txt' }", "ask"),
     ("$p = 'n.txt'; Set-Variable -Name p -Value '..\\elsewhere\\v.txt'; Set-Content $p 'x'", "ask"),
-    # A constant inside a quoted argument is read as its value, and the place judged as if written out; a
-    # subexpression in the string is not followed.
+    # A constant inside a quoted argument is read as its value, and the place judged as if written out, a subexpression of
+    # such alone too; one worked out as it runs is asked.
     ("$d = '临时'; Get-ChildItem \"$d\\子\"", "run"),
     ("$d = '..\\home'; Get-Content \"$d\\.env\"", "refuse"),
-    ("$d = '临时'; Get-ChildItem \"$($d)\\子\"", "ask"),
+    ("$d = '临时'; Get-ChildItem \"$($d)\\子\"", "run"),
+    ("$d = Get-Content a.txt; Get-ChildItem \"$($d)\\子\"", "ask"),
     ("Format-Hex -Path ..\\home\\.env", "refuse"),
     ("[IO.File]::ReadAllText('..\\home\\.env')", "refuse"),
     ("Select-String -Path ..\\home\\* -Pattern KEY", "refuse"),
@@ -182,6 +185,18 @@ def test_every_powershell_command_is_judged_as_its_effects_require(granted):
     folder, grants = granted
     judged = [(command, reading.judge(reading.read(command, str(folder)), grants).action) for command, _ in COMMANDS]
     assert [(command, got, want) for (command, got), (_, want) in zip(judged, COMMANDS) if got != want] == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's own parser")
+def test_a_share_written_right_after_an_options_name_is_reached_over_the_network(tmp_path):
+    def shares(command: str) -> list[str]:
+        return [act.host for act in reading.read(command, str(tmp_path)).acts if act.what == "share"]
+    for given in ("/LOG:\\\\files.example\\share\\x.log", "'/LOG+:\\\\files.example\\share\\x.log'",
+                  "/LOG:'\\\\files.example\\share\\my x.log'", "--log-file=\\\\files.example\\share\\x.log",
+                  "-o\\\\files.example\\share\\x.log"):
+        assert shares(f"robocopy . copies {given}") == ["files.example"], given
+    for given in ("/LOG:C:\\\\logs\\\\x.log", "-uhttps://files.example/x", "/x:a//b"):
+        assert shares(f"robocopy . copies {given}") == [], given
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's own parser")

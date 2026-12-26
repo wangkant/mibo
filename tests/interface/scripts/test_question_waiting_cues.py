@@ -49,8 +49,8 @@ def test_a_waiting_question_is_said_under_the_characters_name_and_the_box_takes_
     page.page.wait_for_function("(words) => document.getElementById('side-main-sub')?.textContent === words",
                                 arg=waiting)
     assert page.page.evaluate(FOCUSED)
-    # The thread says the same where the reply stands.
-    assert page.page.locator(".line[data-ask] .asks").inner_text().strip() == waiting
+    # The question stands at the box, so the thread does not say it once more.
+    assert page.page.locator(".chat-messages").get_by_text(waiting).count() == 0
     page.type("确定")
     page.page.get_by_text("Here is what I found.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()

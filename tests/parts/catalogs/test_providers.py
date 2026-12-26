@@ -1,68 +1,54 @@
 """The model providers the setup offers (setup_wizard.PROVIDERS)."""
 from __future__ import annotations
 
-import pytest
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from mibo.config import setup_wizard as sw
-from mibo.store import situation
-from mibo.store.config_env import KEY_ONLY_BASE_URL, KEY_ONLY_MODEL
-
-
-@pytest.fixture(autouse=True)
-def _system_names_no_region(monkeypatch) -> None:
-    """The interface language's region, whatever the region of the computer running the suite."""
-    monkeypatch.setattr(situation, "os_region", lambda: "")
+from mibo.model import modelcatalog, spend
+from mibo.store import settingsfile
 
 
 def test_every_provider_has_an_address_a_model_and_where_keys_come_from() -> None:
     assert [p.key for p in sw.PROVIDERS] == [
-        "openrouter", "deepseek", "siliconflow", "bailian", "zhipu", "moonshot", "ark", "minimax", "qianfan",
+        "openrouter", "chatgpt", "deepseek", "siliconflow", "bailian", "zhipu", "moonshot", "ark", "minimax", "qianfan",
         "hunyuan", "openai", "anthropic", "gemini", "xai", "mistral", "groq", "ollama", "lmstudio", "other"]
-    # DeepSeek first for Chinese, OpenRouter first elsewhere.
-    assert sw.providers_for("zh")[0].key == "deepseek" and sw.providers_for("en")[0].key == "openrouter"
     for p in sw.PROVIDERS[:-1]:
         assert p.base_url.startswith("https://") or not p.needs_key, p.key
-        assert p.model, p.key
-        assert p.key_url or not p.needs_key, p.key
+        # The ChatGPT plan's models are the account's own, and no key is asked for.
+        assert p.model or p.key == "chatgpt", p.key
+        assert p.key_url or not p.needs_key or p.key in sw.SIGN_INS, p.key
         assert sw.provider_for_base(p.base_url) is p, p.key
     assert sw.provider_for_base("https://api.openai.com/").key == "openai"
     deepseek = sw.provider_named("deepseek")
-    assert (deepseek.base_url, deepseek.model) == (KEY_ONLY_BASE_URL, KEY_ONLY_MODEL)
+    assert {"LLM_BASE_URL": deepseek.base_url, "LLM_MODEL": deepseek.model} == settingsfile.KEY_ALONE
 
 
-def test_each_language_sees_the_services_of_its_region_then_the_free_ones_and_the_rest_keep_their_place() -> None:
-    for lang in sw.LANGS:
-        region = sw._REGION[lang]
-        base = sw._ORDER_ZH if lang.startswith("zh") else sw._ORDER
-        order = [p.key for p in sw.providers_for(lang)]
-        known = [key for key in base if region in sw._REACHES.get(key, {}) and key in sw._FREE]
-        # A service with a fact missing keeps its place; the rest are in the rule's order in the places they held.
-        assert [key for key in order if key not in known] == [key for key in base if key not in known], lang
-        assert [i for i, key in enumerate(order) if key in known] == [i for i, key in enumerate(base) if key in known]
-        ranks = [(not sw._REACHES[key][region], not sw._FREE[key], key) for key in order if key in known]
-        assert ranks == sorted(ranks), lang
-        assert order[-3:] == ["ollama", "lmstudio", "other"], lang
-    assert [p.key for p in sw.providers_for("zh")][:4] == ["deepseek", "moonshot", "zhipu", "bailian"]
-    assert [p.key for p in sw.providers_for("en")][2:5] == ["openai", "gemini", "anthropic"]
-    # A browser's Accept-Language counts by its first tag.
-    assert sw.providers_for("zh-CN,zh;q=0.9") == sw.providers_for("zh")
-    assert sw.providers_for("zh-TW,zh;q=0.9") == sw.providers_for("zh-TW")
+def test_every_provider_opens_on_a_model_its_service_still_offers_at_both_its_addresses() -> None:
+    # The catalogue the app ships (tools/modelcatalog.py), not the suite's stand-in: a refresh that finds a preset retired
+    # stops here, before a person meets it as the first thing a new key does.
+    shipped = json.loads(Path(modelcatalog.__file__).with_name("modelcatalog.json").read_text(encoding="utf-8"))["providers"]
+    hosts = {urlsplit(service["api"]).hostname for service in shipped.values()}
+    looked = 0
+    for p in sw.PROVIDERS:
+        for base in p.bases:
+            if urlsplit(base).hostname not in hosts or not p.model:
+                continue
+            lines = [service["models"][p.model] for service in shipped.values()
+                     if urlsplit(service["api"]).hostname == urlsplit(base).hostname and p.model in service["models"]]
+            assert lines, (p.key, base, p.model)
+            assert all(line.get("status") != "deprecated" and line["tool_call"] for line in lines), (p.key, base, p.model)
+            looked += 1
+    assert looked >= 15
 
 
-def test_the_region_is_the_one_the_system_is_set_to_and_the_language_s_only_without_one(monkeypatch) -> None:
-    def order(lang: str, region: str) -> list[str]:
-        monkeypatch.setattr(situation, "os_region", lambda: region)
-        return [p.key for p in sw.providers_for(lang)]
-
-    mainland = order("zh", "")
-    assert order("zh", "CN") == mainland
-    # A Chinese interface in Taiwan sees Taiwan's order, the one a Traditional Chinese interface sees there: the
-    # mainland's services keep their places and the ones Taiwan reaches rank.
-    taiwan = order("zh", "TW")
-    assert taiwan == order("zh-TW", "TW") == order("zh-TW", "") != mainland
-    assert taiwan[:4] == ["deepseek", "bailian", "zhipu", "moonshot"]
-    assert taiwan.index("gemini") < taiwan.index("anthropic")
-    # Singapore: no page read states a service's reach there, so every service keeps its place.
-    assert order("zh", "SG") == list(sw._ORDER_ZH)
-    # An English interface in mainland China: the services reachable there first.
-    assert order("en", "CN")[:5] == ["openrouter", "deepseek", "openai", "moonshot", "bailian"]
+def test_a_service_with_an_address_abroad_is_the_same_service_at_both() -> None:
+    for p in sw.PROVIDERS:
+        assert all(sw.provider_for_base(base) is p for base in p.bases if base), p.key
+        # The first is the one for the region: a key page in the mainland asks for a phone number from there.
+        assert p.addresses("CN")[0] == (p.base_url, p.key_url)
+        assert p.addresses("US")[0] == (p.abroad or (p.base_url, p.key_url)), p.key
+    assert {p.key for p in sw.PROVIDERS if p.abroad} == {"siliconflow", "bailian", "zhipu", "moonshot", "minimax"}
+    assert spend.console_of("https://api.moonshot.ai/v1") == "https://platform.kimi.ai/console/api-keys"
+    assert spend.console_of("https://api.moonshot.cn") == "https://platform.kimi.com/console/api-keys"

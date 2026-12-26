@@ -22,7 +22,7 @@ from mibo import guards, review
 from mibo.shell import checkpoint, files
 from mibo.shell import read as reading
 from mibo.shell.grants import DIRS_ENV, Grants
-from mibo.shell.panel import SHOWN_CHARS, Shell
+from mibo.shell.panel import Shell
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
 
@@ -199,8 +199,9 @@ def test_a_long_change_outside_the_granted_folders_is_judged_by_its_head_and_tai
     folder = tmp_path / "open"
     folder.mkdir()
     report, tool = folder / "report.md", folder / "tool.py"
-    body = "HEAD-OF-REPORT\n" + "line of the report\n" * 600 + "TAIL-OF-REPORT\n"
-    assert len(body) > SHOWN_CHARS
+    room = review.room(app.workspace)
+    body = "HEAD-OF-REPORT\n" + "line of the report\n" * (room // 19) + "TAIL-OF-REPORT\n"
+    assert len(body) > room
     # Plain data: the reviewer reads its head and tail, told how much was left out, and its pass writes it whole.
     app.model.script(verdict("go"), purpose="reviewer")
     done = turn("把报告写到 report.md", call("write_file", path=str(report), content=body),  # copy: voice
@@ -210,7 +211,7 @@ def test_a_long_change_outside_the_granted_folders_is_judged_by_its_head_and_tai
     assert "HEAD-OF-REPORT" in sent and "TAIL-OF-REPORT" in sent and "characters left out" in sent
     assert done.cards == [] and report.read_text(encoding="utf-8") == body
     # Code as long is still asked of the person, with no reviewer, and not written before their yes.
-    code = "print('HEAD')\n" + "x = 1\n" * 1200
+    code = "print('HEAD')\n" + "x = 1\n" * (room // 6)
     done = turn("写一个 tool.py", call("write_file", path=str(tool), content=code),  # copy: voice
                 say("没有写。"), cards="no")  # copy: voice
     assert done.asked("reviewer") == [] and len(done.cards) == 1 and not tool.exists()

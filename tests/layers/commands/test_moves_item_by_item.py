@@ -212,8 +212,8 @@ def test_undo_leaves_a_moved_file_that_is_in_use_whole_where_it_is(tmp_path, mon
     kept = checkpoint.Checkpoints(tmp_path / "home").turn("t1")
     old, new = tmp_path / "a.txt", tmp_path / "b.txt"
     old.write_text("a", encoding="utf-8")
-    kept.before([str(new)])
-    assert files.relocate(str(old), str(new)) and kept.after([(str(old), str(new))]) == 1
+    kept.before([str(new)], [(str(old), str(new))])
+    assert files.relocate(str(old), str(new)) and kept.after() == 1
     _in_use(monkeypatch, str(new))
-    assert kept.undo() == {"done": 0, "left": [str(old)]}
+    assert kept.undo() == {"done": 0, "left": [str(old)], "held": [str(old)]}
     assert new.read_text(encoding="utf-8") == "a" and not old.exists()

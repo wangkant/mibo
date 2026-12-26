@@ -28,9 +28,11 @@ FLOOR_NAMES: dict[str, list[str]] = json.loads(floorfiles.NAMES.read_text(encodi
 # The logger names in mibo/ as they are: names, never paths, so a move leaves every one alone.
 LOGGERS = frozenset({
     "agent", "agent.db", "agent.quiet", "agent.sources", "agent.storage", "agent.taste", "agent.tools",
-    "mibo.browser", "mibo.cues", "mibo.desk", "mibo.desk.kind", "mibo.foryou", "mibo.installed_browser",
+    "mibo.cues", "mibo.desk", "mibo.desk.kind", "mibo.foryou", "mibo.installed_browser",
     "mibo.labels", "mibo.profile", "mibo.recommend", "mibo.rules", "mibo.see", "mibo.shell",
     "mibo.skills", "mibo.sources", "mibo.web",
+    # The library's own (text/clock.py).
+    "tzlocal",
 })
 ORDERS = ("old first", "new first")
 # Some modules the floors read import on Windows alone (other programs' windows); the Windows job reads every one.
@@ -244,12 +246,20 @@ def test_no_moved_path_is_left_as_a_file_or_folder():
     assert left == [], "a package or module at a moved path would take over its children"
 
 
+def may_name(table: dict[str, str]) -> re.Pattern:
+    """What a file that names a path of the table holds: the path as written, or an import that binds its package. The
+    AST, slow over a thousand files, decides on those alone."""
+    written = "|".join(re.escape(old) for old in table)
+    packages = "|".join(sorted({re.escape(old.rpartition(".")[0]) for old in table}))
+    return re.compile(rf"\b(?:{written})\b|\bfrom\s+(?:{packages}|\.+[\w.]*)\s+import\b|\bimport\b.*\b(?:{packages})(?:\s+as\b|\s*[,;#]|\s*$)",
+                      re.MULTILINE)
+
+
 def test_nothing_outside_the_floor_files_names_a_moved_path():
     if not moved.MOVED:
         pytest.skip("no module has moved")
-    # Only a file holding a moved path's last part can name it; the AST decides.
-    lasts = {old.rpartition(".")[2] for old in moved.MOVED}
-    files = [path for path in _outside() if any(last in path.read_text(encoding="utf-8") for last in lasts)]
+    held = may_name(moved.MOVED)
+    files = [path for path in _outside() if held.search(path.read_text(encoding="utf-8"))]
     named = [f"{path.relative_to(ROOT).as_posix()}:{line}" for path in files
              for line in named_paths(_tree(path), ".".join(path.relative_to(ROOT).with_suffix("").parts), moved.MOVED)]
     assert named == []
@@ -274,6 +284,9 @@ def test_the_scan_reads_imports_and_attribute_chains_and_never_strings():
     code = ("import mibo\nfrom mibo import oldkit\nfrom . import oldkit as c\nimport mibo.web as w\n"
             "FILE = 'mibo.oldkit'\nmibo.oldkit.doing\nw.oldkit\nfrom mibo.area import oldkit\n")
     assert named_paths(ast.parse(code), "mibo.page", table) == [2, 3, 6]
+    for one in ("from mibo import oldkit", "from . import oldkit", "import mibo.oldkit", "import mibo as m\nm.oldkit",
+                "import os, mibo as m\nm.oldkit", "import mibo\nmibo.oldkit.doing", "from mibo.oldkit import doing"):
+        assert named_paths(ast.parse(one), "mibo.page", table) and may_name(table).search(one), one
 
 
 def test_the_string_scan_reads_every_string_but_docstrings_and_kept_names():

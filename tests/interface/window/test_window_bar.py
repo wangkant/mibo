@@ -12,7 +12,7 @@ from mibo.panels import runtime
 HEADERS = {welcome.TOKEN_HEADER: TOKEN}
 OWN = {**HEADERS, runtime.WINDOW_HEADER: "its-key"}
 # A browser tab is told the figure the pet would be: in a new home, the first.
-NO_BAR = {"frameless": False, "maximized": False, "front": True, "figure": "mibo", "goto": ""}
+NO_BAR = {"frameless": False, "maximized": False, "front": True, "figure": "mibo", "color": "", "goto": ""}
 
 
 def _window(**overrides) -> types.SimpleNamespace:
@@ -67,8 +67,7 @@ def test_the_bar_s_buttons_reach_the_window_only_from_its_own_page(client) -> No
 
 def test_the_small_chats_key_answers_a_question_and_does_nothing_to_the_window(client) -> None:
     asked = []
-    client.app.state.window = _window(compact_key="small", control=lambda action: asked.append(action) or True,
-                                      browse_room=lambda *sizes: asked.append(sizes) or True)
+    client.app.state.window = _window(compact_key="small", control=lambda action: asked.append(action) or True)
     small = {**HEADERS, runtime.WINDOW_HEADER: "small"}
     # No question of this name waits; the answer is taken all the same, as the person's.
     assert client.post("/api/confirm", json={"id": "x", "text": "yes"}, headers=small).json() == {"ok": False, "yes": False}
@@ -78,7 +77,6 @@ def test_the_small_chats_key_answers_a_question_and_does_nothing_to_the_window(c
         assert refused.status_code == 403, key
     assert client.get("/api/window", headers=small).json() == NO_BAR
     assert client.post("/api/window", json={"action": "close"}, headers=small).status_code == 400
-    assert client.post("/api/browser/room", json={"wide": 1, "least": 1, "scale": 1}, headers=small).status_code == 400
     assert asked == []
 
 

@@ -61,7 +61,7 @@ def test_a_long_path_stays_inside_its_row(app, browser, folders, width):
       return [...row.querySelectorAll(".setup-option-name, .setup-option-text, select, button")].map((node) => {
         const at = node.getBoundingClientRect();
         // A control's clear side room (setup.css) hangs outside the line, so that what is drawn in it stands on the line.
-        const [before, after] = node.matches("select, button") ? [10, 6] : [0, 0];
+        const [before, after] = node.matches("select, button") ? [10, 8] : [0, 0];
         return at.left >= box.left - before - 0.5 && at.right <= Math.min(box.right, card.right) + after + 0.5;
       });
     })""")

@@ -2,11 +2,13 @@
 every system, its program stood in for; the real program runs only where it can show nothing."""
 from __future__ import annotations
 
+import ntpath
 import subprocess
 import sys
 
 import pytest
 
+from mibo.consoles import EXPLORER
 from mibo.system import shown
 
 RUN = shown._run
@@ -18,7 +20,7 @@ def ran(monkeypatch):
     """The commands started; `ends` maps a program to its exit code, to None when it stays, or to an error."""
     class Started:
         def __init__(self, command, **options):
-            seen.append(list(command))
+            seen.append(command if isinstance(command, str) else list(command))
             self.end = seen.ends.get(command[0], 0)
             if isinstance(self.end, Exception):
                 raise self.end
@@ -62,7 +64,7 @@ def test_on_windows_a_file_opens_as_before(ran, monkeypatch):
 
 
 def test_a_file_is_selected_in_its_folder_by_each_systems_file_manager(ran, monkeypatch, tmp_path):
-    place = tmp_path / "a, b.txt"
+    place = tmp_path / "a,b.txt"
     monkeypatch.setattr(sys, "platform", "win32")
     shown.reveal(place)
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -70,7 +72,7 @@ def test_a_file_is_selected_in_its_folder_by_each_systems_file_manager(ran, monk
     monkeypatch.setattr(sys, "platform", "linux")
     shown.reveal(place)
     windows, mac, linux = ran
-    assert windows == ["explorer.exe", "/select,", str(place)] and mac == ["open", "-R", str(place)]
+    assert ntpath.isabs(EXPLORER) and windows == f'"{EXPLORER}" /select,"{place}"' and mac == ["open", "-R", str(place)]
     assert linux[:3] == ["dbus-send", "--session", "--print-reply"] and f"{MANAGER}.ShowItems" in linux
     # One address in the array: dbus-send splits it at a comma.
     assert linux[-2] == f"array:string:{place.as_uri()}" and "," not in linux[-2] and linux[-1] == "string:"

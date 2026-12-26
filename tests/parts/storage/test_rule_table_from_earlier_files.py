@@ -16,6 +16,7 @@ from mibo.connectors import mcp_tools
 from mibo.safety import rules, standing
 from mibo.safety.rules import Rules
 from mibo.shell.grants import Grants, norm
+from mibo.store.appfiles import told_damaged
 from mibo.web import gate
 
 
@@ -93,13 +94,14 @@ def test_a_missing_or_damaged_file_gives_no_rows_and_the_others_still_count(desk
     assert Rules(fresh).rows() == [] and not (fresh / rules.FILE).exists()
 
 
-def test_a_damaged_table_is_kept_aside_and_the_defaults_hold(desktop):
+def test_a_damaged_table_with_no_earlier_copy_is_kept_aside_and_the_defaults_hold(desktop):
     # An earlier file already retired is never read again.
     write(desktop / f"{rules.SITES}{rules.MIGRATED}", {"weibo.com": ["act"]})
     write(desktop / rules.FILE, "garbage")
     assert Rules(desktop).rows() == []
     (aside,) = desktop.glob(f"{rules.FILE}.corrupted.*")
     assert aside.read_text(encoding="utf-8") == "garbage"
+    assert told_damaged(desktop) == [("rulesLost", aside.name)]
     assert json.loads((desktop / rules.FILE).read_text(encoding="utf-8")) == {"form": rules.FORM, "rows": []}
     # A row that is not whole is skipped; the others hold.
     write(desktop / rules.FILE, {"form": 1, "rows": [

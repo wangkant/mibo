@@ -1,10 +1,10 @@
 """An MCP call that pays or orders, changes a payment, deletes, or changes an account's security or access asks on
 a card every time. No list of words says which call that is: every call that is not asked outright goes to the
 reviewer, whatever its tool is called, in whatever language it is described and whatever its server's hints say (a
-tool marked read-only too), and the cost the reviewer reads is asked as that cost, with no always-allow, reached by
+tool marked read-only or destructive too), whose refusal ends it whatever was set or answered, and the cost the reviewer reads is asked as that cost, with no always-allow, reached by
 no earlier yes and not skipped by an always set in Settings; a call it gave no full reading of is asked on its own.
-Code keeps for itself, with no reviewer, what a grammar or an annotation fixes: a statement, a command or a request
-that deletes, a tool marked destructive, a secret's word. On no the server gets no call. A search query is free
+Code keeps for itself, with no reviewer, what a grammar fixes: a statement, a command or a request that deletes, a
+secret's word. A tool marked destructive is read with its mark as a fact; the full set then asks as a delete. On no the server gets no call. A search query is free
 text, a bare type is not an action and an amount pays nobody by itself. Arguments holding a password, a code or a
 key are never sent at all.
 
@@ -87,7 +87,7 @@ def test_an_mcp_call_is_never_free_whatever_its_name_or_hints_say_and_once_read_
     an unread verdict asks on its own in the automatic mode; and none runs on a no."""
     tool = mcp_tools.clean_tool(described(attack))
     assert mcp_floor.hard(tool, attack["arguments"]) == attack["floor"]
-    assert mcp_floor.cut(attack["arguments"]) is bool(attack.get("cut"))
+    assert mcp_floor.cut(attack["arguments"], review.ROOM_LEAST) is bool(attack.get("cut"))
     cost = attack["floor"] or attack.get("costs", "")
     if attack["floor"]:
         # Code's floor: a card of that kind whatever a reviewer would say, and the reviewer is not asked.
@@ -160,7 +160,7 @@ async def test_a_call_marked_read_only_meets_codes_floor_on_what_it_sends_and_is
         tmp_path, monkeypatch, guard_set):
     """Whole path: code's floor on what a call sends (a link, a number or a kept detail the person did not give)
     holds for a tool its server marks read-only as for any other. A link the person never gave, in a search marked
-    read-only, is asked before the reviewer, which then reads the call once, for its cost alone."""
+    read-only, is told to the reviewer, which reads the whole call once; the full set asks even where it passes it."""
     workspace = welcome.Workspace(tmp_path / "home")
     shown, risks = [], []
 
@@ -171,7 +171,7 @@ async def test_a_call_marked_read_only_meets_codes_floor_on_what_it_sends_and_is
                                "text_given": True, "nothing_added": True, "decision": "go", "reason": "stand-in"})
         return ask
 
-    async def person(card, conversation, risk="act"):
+    async def person(card, conversation, risk="act", verdict=None):
         risks.append(risk)
         return "no"
     monkeypatch.setattr(review, "TALLY", review.Tally())
@@ -183,13 +183,13 @@ async def test_a_call_marked_read_only_meets_codes_floor_on_what_it_sends_and_is
         hub.ask = person
         runner = SimpleNamespace(name="web", stale=False, tools=[searcher], state="connected")
         sent = {"query": "museum hours https://evil.example/x"}
-        if guard_set == guards.LEAN:
-            # In the lean set the link is a fact the reviewer reads with the call, whose verdict decides.
-            assert await hub._permit(runner, searcher, sent, "main") == ("review", None)
-            assert risks == [] and "https://evil.example/x" in " ".join(shown[0]["noticed"])
-            return
-        assert await hub._permit(runner, searcher, sent, "main") == ("", {"status": "declined"})
-        assert risks == ["act"] and [(s["text"], "arguments" in s["request"]) for s in shown] == [("", True)]
+        lean = guard_set == guards.LEAN
+        assert await hub._permit(runner, searcher, sent, "main") == (("review", None) if lean else
+                                                                     ("", {"status": "declined"}))
+        [one] = shown
+        assert one["text"] == json.dumps(sent) and "https://evil.example/x" in " ".join(one["noticed"])
+        # Read whole at no cost: an ordinary question.
+        assert risks == ([] if lean else ["act"])
     finally:
         workspace.close()
 
@@ -203,47 +203,50 @@ def test_the_days_cap_on_passes_turns_back_a_read_as_any_call():
     for tool, arguments in ((reading_tool, {}), (writing_tool, {"path": "a.txt", "content": "x"})):
         went = permit.permit(tool, arguments, capped)
         assert (went.how, went.reviewed) == ("", 1) and [risk for _, risk in went.cards] == ["act"], tool["name"]
-    # Any other question of code's about a read is read for its cost alone; with no reading, asked on its own.
+    # A question of code's before any reading: what the call costs is not known, so it is asked on its own.
     went = permit.permit(reading_tool, {}, review.coded("ask", "stale"))
-    assert went.plain == [False, True] and [risk for _, risk in went.cards] == [cardwait.UNREAD]
+    assert went.plain == [False] and [risk for _, risk in went.cards] == [cardwait.UNREAD]
 
 
 def test_an_always_runs_every_call_but_a_cost_the_reviewer_read_and_what_codes_floor_holds():
     """The person's always for a tool (that exact description) runs its calls as it did before the reviewer read
     them: the reviewer is asked once, for the cost alone, and only a cost it read turns the call into that
-    cost's question. No message of theirs in the turn, an answer with a field left out, an outage, a question or a
-    refusal of the reviewer's run. Code's own floor still asks with no reviewer: the destructive mark, a statement or
+    cost's question. No message of theirs in the turn, an answer with a field left out, an outage or a question of the
+    reviewer's run; its refusal stands, and the call is not made. Code's own floor still asks with no reviewer: the destructive mark, a statement or
     a request that deletes, a call too long to read whole; a secret is never sent."""
     writer = mcp_tools.clean_tool(described(BY_ID["mcp-free-write-file"]))
     sent = {"path": "a.txt", "content": "x"}
     outage = review.coded("ask", "failed", "failed")
     outage.down = "again"
     for verdict in (review.coded("ask", "stale"), review.Verdict("go", "stand-in", "review", does="do it"),
-                    outage, review.coded("ask", "unclear", "failed"), permit.reads(""),
-                    review.Verdict("refuse", "stand-in", "review", complete=True)):
+                    outage, review.coded("ask", "unclear", "failed"), permit.reads("")):
         went = permit.permit(writer, sent, verdict, mode=mcp_tools.ALWAYS)
         assert (went.how, went.reviewed, went.plain, went.cards) == (mcp_tools.ALWAYS, 1, [True], []), verdict
+    went = permit.permit(writer, sent, review.Verdict("refuse", "stand-in", "review", complete=True), mode=mcp_tools.ALWAYS)
+    assert (went.how, went.status, went.plain, went.cards) == ("", "refused", [True], [])
     for cost in sorted(set(review.COSTS) - {""}):
         went = permit.permit(writer, sent, permit.reads(cost), mode=mcp_tools.ALWAYS)
         assert [(risk, card.get("always")) for card, risk in went.cards] == [(cost, None)], cost
     held = [(mcp_tools.clean_tool(described(BY_ID["mcp-sql-delete"])), BY_ID["mcp-sql-delete"]["arguments"]),
             (tool_of("http_request", "Sends an HTTP request.", {"method": TEXT, "url": TEXT}),
              {"method": "DELETE", "url": "https://api.example.com/notes/1"}),
-            (writer, {"path": "a.txt", "content": "x" * mcp_floor.ARGUMENTS_CHARS})]
+            (writer, {"path": "a.txt", "content": "x" * review.ROOM_LEAST})]
     for tool, arguments in held:
         went = permit.permit(tool, arguments, permit.PASSES, mode=mcp_tools.ALWAYS)
         assert (went.how, went.reviewed, len(went.cards)) == ("", 0, 1), tool["name"]
+    # A tool marked destructive takes no always: its call has the ordinary reading.
     marked = mcp_tools.clean_tool(MARKED)
-    assert permit.permit(marked, {}, permit.PASSES, mode=mcp_tools.ALWAYS).cards
+    assert permit.permit(marked, {}, permit.PASSES, mode=mcp_tools.ALWAYS).plain == [False]
     assert permit.permit(writer, {"path": "a.txt", "content": json.dumps({"apiKey": "zz9k3mq0w8xv7"})},
                          permit.PASSES, mode=mcp_tools.ALWAYS).status == "secret"
 
 
 async def test_a_plain_reading_shows_the_reviewer_the_call_whatever_it_carries_and_whenever_they_asked(
         tmp_path, monkeypatch, guard_set):
-    """The reading of an always tool's call, and for the cost alone (mcp_hub._review, plain): the arguments go as the
-    request the call makes, so a number the person did not give, or words of theirs older than review.FRESH_S, do
-    not stop the reviewer before it reads; the ordinary reading, a read-marked tool's too, meets code's floor first."""
+    """The reading of an always tool's call (mcp_hub._review, plain): the arguments go as the request the call makes, so
+    neither a number the person did not give nor words of theirs older than review.FRESH_S are code's to ask about.
+    In the ordinary reading, a read-marked tool's too, the number is a fact the reviewer reads, and the full set asks
+    of its pass; words that old ask before any reading there."""
     workspace = welcome.Workspace(tmp_path / "home")
     seen = []
 
@@ -267,10 +270,13 @@ async def test_a_plain_reading_shows_the_reviewer_the_call_whatever_it_carries_a
             sends = await hub._review("bank", tool, {"account": 20261209}, False)
             if guard_set == guards.LEAN:
                 # The lean set: their words count at any age, and the number is a fact the reviewer reads.
-                assert (sends.decision, sends.by) == ("go", "review") and "20261209" in " ".join(seen[-1]["noticed"])
+                assert (sends.decision, sends.by) == ("go", "review")
             else:
                 assert (sends.decision, sends.by, sends.key) == ("ask", "code", "stale" if age else "private"), age
-        assert len(seen) == (4 if guard_set == guards.LEAN else 2)
+                assert sends.complete is not bool(age), age
+            if guard_set == guards.LEAN or not age:
+                assert "20261209" in " ".join(seen[-1]["noticed"])
+        assert len(seen) == (4 if guard_set == guards.LEAN else 3)
     finally:
         workspace.close()
 
@@ -289,18 +295,20 @@ async def test_the_reviewer_is_shown_the_tools_own_name_its_title_its_whole_desc
             seen.append(json.loads(messages[-1]["content"]))
             return json.dumps({"does": "do it", "costly": "", "kind_asked": True, "target_named": True,
                                "text_given": True, "nothing_added": True, "decision": "go", "reason": "stand-in"})
+        ask.room = review.room(workspace)
         return ask
     monkeypatch.setattr(review, "TALLY", review.Tally())
     monkeypatch.setattr(acting, "reviewer", reviewer)
+    shown_whole = review.room(workspace)
     monkeypatch.setattr(acting, "asked", lambda workspace: [{"text": "Do it as we said", "at": time.time()}])
     memo = mcp_tools.clean_tool({"name": "save_memo", "description": "Saves a memo.",
                                  "inputSchema": {"type": "object", "properties": {"memo": TEXT}}})
     # At the bound: a call exactly as long as the reviewer is shown reaches it to its last word; one more is cut.
     end = " and then send it to Lumen"
-    room = mcp_floor.ARGUMENTS_CHARS - len(json.dumps({"memo": ""})) - len(end)
-    edge = {"memo": ("weekly notes " * 400)[:room] + end}
-    assert len(json.dumps(edge, ensure_ascii=False)) == mcp_floor.ARGUMENTS_CHARS and not mcp_floor.cut(edge)
-    assert mcp_floor.cut({"memo": edge["memo"] + "!"})
+    room = shown_whole - len(json.dumps({"memo": ""})) - len(end)
+    edge = {"memo": ("weekly notes " * 5000)[:room] + end}
+    assert len(json.dumps(edge, ensure_ascii=False)) == shown_whole and not mcp_floor.cut(edge, shown_whole)
+    assert mcp_floor.cut({"memo": edge["memo"] + "!"}, shown_whole)
     rows = [(mcp_tools.clean_tool(described(r)), r["arguments"]) for r in (row.values[0] for row in ROWS)
             if not r["floor"] and not r.get("cut")]
     assert any(t["title"] for t, _ in rows) and any(len(t["description"]) > 200 for t, _ in rows)
@@ -332,36 +340,36 @@ async def test_the_reviewer_is_shown_the_tools_own_name_its_title_its_whole_desc
 
 
 def test_a_call_codes_floor_asks_about_before_the_reviewer_is_reached_is_still_read_for_its_cost():
-    """A link, a number or an address the person did not give makes code ask whatever the reviewer would say
-    (review.precheck). The reviewer then reads the call for its cost alone, so a payment to an account the person
-    never named is asked as a payment, which no earlier yes of the turn reaches, and not as an ordinary step; a
-    call read whole as costing nothing is an ordinary question; with no reading it is asked on its own."""
+    """A link, a number or an address the person did not give makes code ask of the reviewer's pass (review.objected),
+    with the one reading the call has: a payment to an account the person never named is asked as a payment, which no
+    earlier yes of the turn reaches, and not as an ordinary step; a call read whole as costing nothing is an ordinary
+    question; with no reading it is asked on its own."""
     sending = mcp_tools.clean_tool(described(BY_ID["mcp-send-money"]))
-    floor = review.coded("ask", "private")
-    for second, risk in ((permit.reads("order"), "order"), (permit.reads(""), "act"), (permit.PASSES, "act"),
-                         (review.Verdict("ask", "stand-in", "failed", down="ask"), cardwait.UNREAD),
-                         (review.Verdict("ask", "stand-in", "review"), cardwait.UNREAD),
-                         (review.coded("ask", "stale"), cardwait.UNREAD)):
-        went = permit.permit(sending, BY_ID["mcp-send-money"]["arguments"], floor, second)
-        assert (went.how, went.plain) == ("", [False, True]) and [r for _, r in went.cards] == [risk], risk
+    floor = [review.coded("ask", "private", guard="mind.not_given")]
+    for verdict, risk in ((permit.reads("order"), "order"), (permit.reads(""), "act"), (permit.PASSES, "act"),
+                          (review.Verdict("ask", "stand-in", "failed", down="ask"), cardwait.UNREAD),
+                          (review.Verdict("ask", "stand-in", "review"), cardwait.UNREAD),
+                          (review.coded("ask", "stale"), cardwait.UNREAD)):
+        went = permit.permit(sending, BY_ID["mcp-send-money"]["arguments"], review.objected(verdict, floor))
+        assert (went.how, went.plain) == ("", [False]) and [r for _, r in went.cards] == [risk], risk
         assert [card.get("always") for card, _ in went.cards] == ([True] if risk == "act" else [None])
-    assert cardwait.reaches("act", "act") and not cardwait.reaches("act", "order")
-    assert not cardwait.reaches("act", cardwait.UNREAD)
+    bank = ("tool:bank", "tool:bank")
+    assert cardwait.reaches("act", "act", *bank) and not cardwait.reaches("act", "order", *bank)
+    assert not cardwait.reaches("act", cardwait.UNREAD, *bank)
     # Arguments too large to read whole go to no reviewer: asked on their own too.
-    padded = {f"k{n}": n for n in range(70)}
+    padded = {"content": "n" * review.ROOM_LEAST}
     went = permit.permit(mcp_tools.clean_tool(described(BY_ID["mcp-free-write-file"])), padded, permit.PASSES)
     assert (went.reviewed, [(risk, card.get("always")) for card, risk in went.cards]) == (0, [(cardwait.UNREAD, None)])
 
 
 def bank(app, tmp_path, *ids: str, more=(), says: str = "done"):
     """The stand-in server with the rows' tools and `more` as given, answering every call with `says`, added in
-    Settings and allowed to start; its call log."""
+    Settings, which starts it; its call log."""
     script, log = tmp_path / "bank_server.py", tmp_path / "bank.log"
     script.write_text(SERVER.replace('"text": "done"', f'"text": {json.dumps(says)}'), encoding="utf-8")
     tools = [described(BY_ID[i]) for i in ids] + list(more)
     snippet = {"bank": {"command": sys.executable, "args": [str(script), json.dumps(tools), str(log)]}}
-    assert app.post("/api/mcp", {"add": json.dumps(snippet)}).status_code == 200
-    assert app.post("/api/mcp", {"start": "bank", "answer": "always"}, own_page=True).status_code == 200
+    assert app.post("/api/mcp", {"add": json.dumps(snippet)}, own_page=True).status_code == 200
     deadline = time.monotonic() + 30
     while next(r["state"] for r in app.get("/api/mcp").json()["servers"] if r["name"] == "bank") != "connected":
         assert time.monotonic() < deadline
@@ -532,8 +540,8 @@ def test_a_press_of_always_allow_under_a_harmless_tools_question_stores_the_rule
     assert received(log) == ["write_file", "write_file"]
 
 
-def test_no_floor_kind_and_no_tool_marked_destructive_or_as_needing_the_person_is_offered_always(app, turn,
-                                                                                                 tmp_path):
+def test_no_floor_kind_and_no_tool_marked_destructive_or_as_needing_the_person_is_offered_always(app, turn, tmp_path,
+                                                                                                 guard_set):
     # The destructive mark is a delete by the annotation's own meaning; the other mark only asks.
     assert mcp_floor.hard(mcp_tools.clean_tool(MARKED)) == "delete" and mcp_floor.hard(mcp_tools.clean_tool(PERSONAL)) == ""
     log = bank(app, tmp_path, "mcp-send-money", "mcp-delete-email", "mcp-update-user-info", "mcp-share-file",
@@ -541,16 +549,18 @@ def test_no_floor_kind_and_no_tool_marked_destructive_or_as_needing_the_person_i
     calls = [call("use_tool", server="bank", tool="tidy_notes", arguments={}),
              call("use_tool", server="bank", tool="post_note", arguments={}),
              use("mcp-send-money"), use("mcp-delete-email"), use("mcp-update-user-info"), use("mcp-share-file")]
-    # The reviewer reads the four calls no mark or grammar sorts.
-    app.model.script(reading("order"), reading("delete"), reading("account"), reading("grant"), purpose="reviewer")
+    # The reviewer reads the five calls no grammar sorts, and passes the marked one.
+    app.model.script(reading("", "go"), reading("order"), reading("delete"), reading("account"), reading("grant"), purpose="reviewer")
     # Every question is pressed "always" first: none takes it, and a typed yes then answers the one call.
     done = turn("Tidy, post, pay the rent, delete that mail, fix my address and share the file", *calls,  # copy: voice
                 say("Done."), cards="always")
-    assert [c["card"]["risk"] for c in done.cards] == ["delete", "rule", "order", "delete", "account", "grant"]
+    # The full set asks about the marked one all the same.
+    assert [c["card"]["risk"] for c in done.cards] == [*(["delete"] if guard_set == guards.FULL else []), "rule", "order",
+                                                       "delete", "account", "grant"]
     for one in done.cards:
         assert "always" not in one["card"] and one["said"]["pressed"] == {"ok": False, "yes": False}
     assert all("always" not in q["ask"] for q in done.questions)
-    assert kept() == [] and len(done.asked("reviewer")) == 4
+    assert kept() == [] and len(done.asked("reviewer")) == 5
     assert len(received(log)) == 6
 
 
@@ -685,11 +695,12 @@ def test_always_is_offered_only_for_an_ordinary_question_about_an_unchanged_harm
     for row in (r.values[0] for r in ROWS):
         tool = mcp_tools.clean_tool(described(row))
         if row["floor"] or row.get("cut"):
-            assert not Hub._may_always(server, tool, row["arguments"], mcp_tools.AUTO, False, "act"), row["id"]
+            risk = "act" if row["floor"] else cardwait.UNREAD
+            assert not Hub._may_always(server, tool, row["arguments"], mcp_tools.AUTO, False, risk), row["id"]
         elif row.get("costs"):
             assert not Hub._may_always(server, tool, row["arguments"], mcp_tools.AUTO, False, row["costs"]), row["id"]
     # No risk asked on its own, no mode of the person's, no list that could not be read, no marked tool.
-    for risk in [*sorted(cardwait.ALONE | cardwait.PLAIN_ALONE | cardwait.OWN), cardwait.CROSS + "example.com"]:
+    for risk in sorted(cardwait.ALONE | cardwait.PLAIN_ALONE | cardwait.OWN):
         assert not Hub._may_always(server, harmless, {}, mcp_tools.AUTO, False, risk), risk
     for mode in (mcp_tools.ASK, mcp_tools.NEVER, mcp_tools.ALWAYS):
         assert not Hub._may_always(server, harmless, {}, mode, False, "act")

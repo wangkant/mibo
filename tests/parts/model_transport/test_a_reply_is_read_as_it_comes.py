@@ -6,17 +6,21 @@ nothing learned, when it is not. A 400 the app knows the cause of is asked once.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import threading
+import types
 from pathlib import Path
 
+import httpx2
 import openai
 import pytest
 from harness.app import KEY, App, quiet_start
 from harness.folders import granted
-from harness.model import MODEL, call, fail, say
+from harness.model import MODEL, call, fail, paused, say
 from harness.turn import run_turn
 
-from mibo.model import drafting, llm
+from mibo.model import abilities, drafting, llm, llmstream
 from mibo.model.endpoints import chat_completions_url
 
 # Longer than one piece of anything: the harness sends a call's arguments in two halves.
@@ -30,6 +34,16 @@ def backed(model, monkeypatch):
     served = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="2", LLM_FALLBACK_MODEL="backup").open()
     yield served
     served.close()
+
+
+def thinks(app) -> None:
+    """The model's ability record as the start's measure writes it for one seen to think."""
+    url = chat_completions_url(app.model.url)
+    path = app.home / "runtime" / abilities.FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"models": {abilities.key_of(url, MODEL): {
+        "url": url, "model": MODEL, "thinking": "yes", "thinking_detail": {"param": "reasoning_effort", "reasons": True}}}}),
+        encoding="utf-8")
 
 
 def streams(done) -> list:
@@ -111,10 +125,45 @@ def test_a_400_that_names_the_stream_is_asked_again_whole_and_remembered(backed)
     assert (first.reply, second.reply) == ("Hello.", "Hello again.")
 
 
+def test_a_model_that_reasons_unseen_is_not_asked_again_while_it_thinks(model, monkeypatch):
+    # A service that shows no reasoning says nothing between the start of its answer and the first word: asked again
+    # after the wait for an answer to begin, it was paid for the same thinking three times.
+    quiet_start(monkeypatch)
+    app = App(Path(os.environ["AGENT_HOME"]), model, LLM_MAX_RETRIES="2", LLM_TIMEOUT_S="1").open()
+    try:
+        thinks(app)
+        gate = threading.Event()
+        threading.Timer(2.5, gate.set).start()
+        done = run_turn(app, "hello", paused(gate, say("Hi.")))
+        assert done.reply == "Hi." and len(done.asked()) == 1
+    finally:
+        app.close()
+
+
+def test_a_service_that_only_says_it_is_still_there_is_not_waited_for_without_end(monkeypatch):
+    # Comments keep a stream's connection open while a request waits for its turn (llmstream.QUEUED_S).
+    monkeypatch.setattr(llmstream, "QUEUED_S", 0.05)
+
+    class Stream:
+        response = httpx2.Response(200, headers={"content-type": "text/event-stream"},
+                                   request=httpx2.Request("POST", "http://127.0.0.1/v1", extensions={"timeout": {}}))
+
+        async def __aiter__(self):
+            await asyncio.sleep(30)
+            yield None
+
+        async def close(self) -> None:
+            pass
+
+    async def create(**args):
+        return Stream()
+    with pytest.raises(openai.APITimeoutError):
+        asyncio.run(asyncio.wait_for(llmstream.completion(types.SimpleNamespace(create=create), {}, 1, lambda *_: None), 10))
+
+
 def test_a_stream_handed_on_under_another_content_type_is_still_read():
     # 2026-12-12: a relay that answered a streamed request with the service's events labelled application/json
     # ended every turn at once, the events read as one JSON body.
-    from mibo.model import llmstream
     events = (b'data: {"id":"c1","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}]}\n\n'
               b'data: {"choices":[{"index":0,"delta":{"content":"lo"},"finish_reason":"stop"}],'
               b'"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\ndata: [DONE]\n\n')

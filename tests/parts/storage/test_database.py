@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import multiprocessing
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from mibo.app import welcome
 from mibo.model import embeddings
 from mibo.recall import chatlog
 from mibo.store import db
+from mibo.store.appfiles import told_damaged
 
 CHAT = "private:browser:c1"
 ROOM = "telegram:c9"
@@ -37,6 +39,38 @@ def test_a_write_is_whole_or_not_at_all(tmp_path: Path) -> None:
         conn.execute("INSERT INTO page_chats VALUES ('a', 'c', '', '', 0)")
         raise RuntimeError("cut short")
     assert store.read("SELECT count(*) FROM page_chats") == [(0,)]
+
+
+@pytest.mark.parametrize("damage", [lambda data: data[:len(data) // 2], lambda data: bytes(len(data)),
+                                    lambda data: b"no database" * 1000], ids=["cut in half", "zeroed", "written over"])
+def test_a_database_that_is_none_any_more_is_kept_aside_and_a_new_one_begins(tmp_path: Path, damage) -> None:
+    """(2026-12-24: the app never opened again, and with it neither did the restore of a backup.)"""
+    chatlog.ChatLog(tmp_path).take(CHAT, [_row(seq, f"line {seq} " * 50) for seq in range(1, 200)])
+    db.close(tmp_path)
+    file = tmp_path / db.FILE
+    broken = damage(file.read_bytes())
+    file.write_bytes(broken)
+    log = chatlog.ChatLog(tmp_path)
+    assert log.read(CHAT) == [] and log.take(CHAT, [_row(1, "again")]) == 1
+    (aside,) = tmp_path.glob(f"{db.FILE}{db.DAMAGED}*")
+    assert aside.read_bytes() == broken and told_damaged(tmp_path) == [("chats", aside.name)]
+    # What it holds cannot be told apart: the first delete takes it too, and none leaves words behind.
+    db.at(tmp_path).cut_back()
+    assert aside.exists()
+    assert log.drop(CHAT)
+    assert not list(tmp_path.glob(f"{db.FILE}{db.DAMAGED}*"))
+
+
+def test_a_database_in_use_or_without_room_is_not_taken_for_a_damaged_one(tmp_path: Path, monkeypatch) -> None:
+    db.at(tmp_path)
+    db.close(tmp_path)
+
+    def refused(self) -> None:
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db.Db, "_prepare", refused)
+    with pytest.raises(sqlite3.OperationalError):
+        db.at(tmp_path)
+    assert not list(tmp_path.glob(f"{db.FILE}{db.DAMAGED}*")) and told_damaged(tmp_path) == []
 
 
 def test_the_page_threads_write_at_once_and_lose_no_row(tmp_path: Path) -> None:

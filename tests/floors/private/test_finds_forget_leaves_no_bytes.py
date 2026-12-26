@@ -1,9 +1,10 @@
-"""What the person deletes or forgets of their finds is in no byte of the runtime database once it is done: a page
-deleted from the history of the app's browser (its visits, the library item its reading made, what the recommender
-heard of it), and the words of a “Not interested” said in the chat once what they named is forgotten. Not in mibo.db, not in
+"""What the person deletes or forgets of their finds is in no byte of the runtime database once it is done: the
+pages read in the browser that versions before 0.6.0 had, cleared away at the first start without it (their visits, the
+library items their reading made: app/pastbrowser.py), and the words of a “Not interested” said in the chat once what they named is forgotten. Not in mibo.db, not in
 mibo.db-wal, not in mibo.db-shm (secure_delete, and the write-ahead log cut after a forget: db.py)."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 
@@ -12,9 +13,11 @@ from harness.home import holding
 from harness.model import call, say
 from harness.turn import run_turn
 
-from mibo import browsed, taste
+from mibo import taste
+from mibo.app import pastbrowser
 from mibo.library import Item, Library
 from mibo.panels import feed
+from mibo.store import db
 
 PAGE_TITLE = "Harbourlight pickling notes"
 PAGE_PATH = "pickled-lanterns-7731"
@@ -35,25 +38,22 @@ def _crowd(runtime, now: float) -> None:
         item = library.add(Item(url=f"https://crowd.example/a/{n}", title=f"Crowd find {n}",
                                 description="filler " * 60, seen_at=int(now) - n * 60))
         feed.remember(runtime, item, "seen", now - n)
-        browsed.record(runtime / "desktop", {"url": f"https://crowd.example/p/{n}", "title": f"Visit {n} " * 8,
-                                             "s": 3, "at": now - 3600 - n})
 
 
-def test_a_page_deleted_from_the_history_leaves_no_byte_of_it(app, monkeypatch):
+def test_the_pages_read_in_the_browser_that_is_gone_leave_no_byte(app, monkeypatch):
     monkeypatch.setattr(taste, "fit", lambda runtime, soon=False: None)
-    runtime, now = app.home / "runtime", time.time()
+    runtime, now, url = app.home / "runtime", time.time(), f"https://shore.example/{PAGE_PATH}"
     _crowd(runtime, now)
-    url = f"https://shore.example/{PAGE_PATH}"
-    row = {"url": url, "title": PAGE_TITLE, "s": 120, "at": now - 600}
-    assert browsed.record(runtime / "desktop", row)
-    ident = browsed.keep_item(runtime, row, {"title": PAGE_TITLE, "text": PAGE_TEXT, "kind": "article"})
-    feed.remember(runtime, Library(runtime).get(ident), "open", now - 300)
+    with db.at(runtime).write() as conn:
+        conn.execute("CREATE TABLE browsed (n INTEGER PRIMARY KEY, at REAL NOT NULL, url TEXT NOT NULL, row TEXT NOT NULL)")
+        conn.executemany("INSERT INTO browsed (at, url, row) VALUES (?,?,?)", [
+            (now - n, f"{url}/{n}", json.dumps({"url": f"{url}/{n}", "title": PAGE_TITLE})) for n in range(80)])
+    read = Library(runtime).add(Item(url=url, title=PAGE_TITLE, text=PAGE_TEXT, seen_at=int(now), via=pastbrowser.READ_THERE))
+    feed.remember(runtime, read, "open", now - 300)
     _crowd(runtime, now - 86400)
-    assert _database_files_holding(app.home, PAGE_TITLE), "the visit is kept before it is deleted"
-    day = app.get("/api/browser/history").json()["pages"]
-    entry = next(page for page in day if page["url"] == url)
-    assert app.post("/api/browser/history", {"url": url, "day": entry["day"]}).json() == {"ok": True}
-    assert Library(runtime).get(ident) is None and not feed.of(runtime, ident)
+    assert _database_files_holding(app.home, PAGE_TITLE), "the pages are kept before"
+    pastbrowser.clear(runtime / "desktop", runtime)
+    assert Library(runtime).get(read.id) is None and feed.of(runtime, read.id), "what it taught of their taste stays"
     for words in (PAGE_TITLE, PAGE_PATH, PAGE_TEXT):
         left = _database_files_holding(app.home, words)
         assert left == [], f"SQLite {sqlite3.sqlite_version} keeps the deleted page in {left}"

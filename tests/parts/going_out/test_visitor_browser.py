@@ -170,3 +170,27 @@ def test_a_download_the_visitor_browser_meets_is_refused_and_nothing_is_saved(tm
         site.close()
     assert page.wall == "error"
     assert not list(tmp_path.rglob("a.zip"))
+
+
+@pytest.mark.browser
+@pytest.mark.slow
+@needs_browser
+def test_a_sites_own_list_is_read_signed_out_and_a_place_of_the_network_is_not(tmp_path, monkeypatch):
+    monkeypatch.setattr(reading, "POLL_S", 0.1)
+    site = Site()
+    keeper = VisitorKeeper(SimpleNamespace(enabled=True), tmp_path / "home", executable=web.find_browser(), public=_local_public,
+                           host_check=_local_host)
+    agent = SimpleNamespace(visitor_keeper=keeper)
+
+    async def go():
+        try:
+            return await fetch.listed(agent, f"{site.url}/find?q=tides", tmp_path), await fetch.listed(agent, "http://192.168.1.1/", tmp_path)
+        finally:
+            await keeper.visitor.stop()
+    try:
+        (rows, why), refused = asyncio.run(go())
+    finally:
+        site.close()
+    assert why == "" and [r["title"] for r in rows][:2] == [f"tides Stand-in video {n}" for n in range(2)]
+    assert refused == ([], "error")
+    assert asyncio.run(fetch.listed(SimpleNamespace(visitor_keeper=None), "https://walks.example/", tmp_path)) == ([], "error")

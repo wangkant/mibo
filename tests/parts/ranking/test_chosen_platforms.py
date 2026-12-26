@@ -1,7 +1,5 @@
-"""The platforms the person chose (“Recommendation preferences”) as a preference, not a filter: a lift in the sources' prior shared
-among a platform's lists that the person reads. A chosen platform read only signed in has its own feed read once the person agreed and is signed in to
-it, never a feed they turned off or a wall stopped, and only the feeds a choice turned on go with that choice; a
-video from that feed plays on its card."""
+"""The platforms the person chose (“Recommendation preferences”) as a preference, not a filter: a lift in the sources' prior
+shared among a platform's lists that the person reads."""
 from __future__ import annotations
 
 import pytest
@@ -9,9 +7,6 @@ import pytest
 from mibo.feed import reactions as feed
 from mibo.feed.sources import weights
 from mibo.feed.sources.base import Source
-from mibo.store.library import Library
-from mibo.web import signin, sites
-from mibo.window import signedread
 
 
 def source(key: str, platform: str = "", lang: str = "zh") -> Source:
@@ -35,79 +30,6 @@ def test_a_chosen_platform_is_shared_only_among_the_lists_in_languages_the_perso
     assert prior == {"apple-zh": 1 + weights.PLATFORM, "apple-de": weights.OTHER_LANG, "apple-fr": weights.OTHER_LANG}
 
 
-def signed(runtime, *urls: str) -> None:
-    for url in urls:
-        signin.became(runtime / "desktop", url, "signin")
-
-
-def reading(runtime) -> set[str]:
-    return set(signedread.feeds_on(runtime))
-
-
-def test_without_the_agreement_no_choice_reads_a_feed(tmp_path):
-    runtime = tmp_path / "runtime"
-    signed(runtime, "https://www.douyin.com/", "https://x.com/")
-    feed.switch_feed(runtime, "x.com", True, "https://x.com/")
-    feed.keep_platforms(runtime, ["douyin.com", "bilibili.com", "x.com", "weibo.com"])
-    assert feed.load_platforms(runtime) == ["douyin.com", "bilibili.com", "x.com", "weibo.com"]
-    signed(runtime, "https://weibo.com/")
-    assert reading(runtime) == {"x.com"}
-    feed.keep_platforms(runtime, ["bilibili.com"])
-    assert reading(runtime) == {"x.com"}
-
-
-def test_with_the_agreement_a_chosen_platform_is_read_once_signed_in_now_or_later(tmp_path):
-    runtime = tmp_path / "runtime"
-    signed(runtime, "https://www.douyin.com/")
-    feed.keep_platforms(runtime, ["douyin.com", "weibo.com"])
-    assert not feed.agreed(runtime) and reading(runtime) == set()
-    feed.agree(runtime)
-    feed.keep_platforms(runtime, ["douyin.com", "weibo.com"])
-    assert feed.agreed(runtime) and reading(runtime) == {"douyin.com"}
-    assert signedread.feeds_on(runtime)["douyin.com"]["url"] == "https://www.douyin.com/jingxuan"
-    signed(runtime, "https://www.weibo.com/home")
-    assert reading(runtime) == {"douyin.com", "weibo.com"}
-
-
-def test_a_feed_the_person_turned_off_or_a_wall_stopped_stays_off_after_a_choice(tmp_path):
-    runtime = tmp_path / "runtime"
-    feed.agree(runtime)
-    signed(runtime, "https://www.douyin.com/", "https://www.xiaohongshu.com/")
-    feed.switch_feed(runtime, "douyin.com", False, "https://www.douyin.com/")
-    sites._change(runtime, "xiaohongshu.com", lambda card: card.update(feed={"on": False, "stopped": "verification"}))
-    feed.keep_platforms(runtime, ["douyin.com", "xiaohongshu.com"])
-    assert reading(runtime) == set()
-    # A sign-in seen again does not turn it on either.
-    signin.signed_out(runtime / "desktop", "douyin.com")
-    signed(runtime, "https://www.douyin.com/")
-    assert reading(runtime) == set()
-
-
-def test_letting_a_platform_go_turns_off_only_the_feed_its_choice_turned_on(tmp_path):
-    runtime = tmp_path / "runtime"
-    feed.agree(runtime)
-    signed(runtime, "https://www.douyin.com/", "https://x.com/", "https://www.kuaishou.com/")
-    feed.switch_feed(runtime, "x.com", True, "https://x.com/")
-    feed.keep_platforms(runtime, ["douyin.com", "x.com", "kuaishou.com"])
-    assert reading(runtime) == {"douyin.com", "x.com", "kuaishou.com"}
-    # The person's own switch takes a feed a choice turned on over.
-    feed.switch_feed(runtime, "kuaishou.com", True, "https://www.kuaishou.com/")
-    feed.keep_platforms(runtime, [])
-    assert reading(runtime) == {"x.com", "kuaishou.com"}
-    # Let go, it is nobody's choice: a new choice reads it again.
-    feed.keep_platforms(runtime, ["douyin.com"])
-    assert reading(runtime) == {"douyin.com", "x.com", "kuaishou.com"}
-
-
-def test_an_open_platform_or_one_the_registry_does_not_know_never_touches_a_feed(tmp_path):
-    runtime = tmp_path / "runtime"
-    feed.agree(runtime)
-    signed(runtime, "https://www.bilibili.com/", "https://www.youtube.com/", "https://gone.example/")
-    feed.keep_platforms(runtime, ["bilibili.com", "youtube.com", "gone.example"])
-    signed(runtime, "https://news.example/")
-    assert reading(runtime) == set() and sites.load(runtime) == {}
-
-
 def test_a_saved_platform_the_registry_no_longer_knows_is_left_out(tmp_path):
     runtime = tmp_path / "runtime"
     feed.keep_platforms(runtime, ["bilibili.com", "gone.example"])
@@ -119,14 +41,3 @@ def test_an_unknown_platform_is_refused_and_one_chosen_twice_is_kept_once():
     for wrong in (["evil.example"], ["douyin.com", 3], "douyin.com", None):
         with pytest.raises(ValueError, match="feed_platforms"):
             feed.clean_platforms(wrong)
-
-
-def test_a_video_from_a_signed_in_feed_plays_on_its_card(tmp_path):
-    runtime = tmp_path / "runtime"
-    rows = [{"title": "A dance", "link": "https://www.douyin.com/video/7300000000000000001"},
-            {"title": "A note", "link": "https://www.douyin.com/note/7300000000000000002"},
-            {"title": "Elsewhere", "link": "https://www.example.com/video/1"}]
-    assert signedread.keep_finds(runtime, "douyin.com", rows) == 2
-    video, note = (Library(runtime).get(item.id) for item in sorted(Library(runtime).items(), key=lambda i: i.title))
-    assert (video.kind, video.embed) == ("video", "https://open.douyin.com/player/video?vid=7300000000000000001&autoplay=0")
-    assert (note.kind, note.embed) == ("post", "")

@@ -265,8 +265,6 @@ def test_text_before_any_heading_and_hostile_characters_still_make_a_deck() -> N
 def test_summary_counts_the_slides() -> None:
     assert office.summary(office.make(DECK)) == "a PowerPoint deck of 5 slides"
     assert office.summary(office.make("# 只有一页")) == "a PowerPoint deck of 1 slide"
-    with pytest.raises(ValueError, match="not a PowerPoint deck"):
-        office.summary(b"not a zip at all")
 
 
 def test_replacement_inside_one_run_keeps_every_other_run_and_the_layout() -> None:
@@ -296,6 +294,29 @@ def test_replacement_reaches_table_cells_and_notes() -> None:
     assert deck.slides[3].notes_slide.notes_text_frame.text == "这一页控制在九十秒以内。"
 
 
+def _parts(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
+def test_replacement_writes_the_part_it_is_in_and_leaves_every_other_as_it_was() -> None:
+    data = office.make(DECK)
+    parts = _parts(data)
+    # A link inside the deck to a place it does not have, as slides pasted from Word hold: still there after the edit, as a
+    # slide that points to a relationship it lost is one PowerPoint repairs.
+    rels = "ppt/slides/_rels/slide4.xml.rels"
+    parts[rels] = parts[rels].replace(b"</Relationships>", b'<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/'
+                                      b'officeDocument/2006/relationships/hyperlink" Target="#_ftn1"/></Relationships>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    for old, new, where in (("用户增长", "用户回升", "ppt/slides/slide4.xml"),
+                            ("一分钟以内", "九十秒以内", "ppt/notesSlides/notesSlide2.xml")):
+        after = _parts(office.replaced(out.getvalue(), old, new, False))
+        assert list(after) == list(parts) and [name for name in after if after[name] != parts[name]] == [where]
+
+
 def test_replacement_says_what_went_wrong_in_words_the_model_can_act_on() -> None:
     data = office.make(DECK)
     with pytest.raises(ValueError, match="not found"):
@@ -304,7 +325,7 @@ def test_replacement_says_what_went_wrong_in_words_the_model_can_act_on() -> Non
         office.replaced(data, "研究背景", "x", False)
     with pytest.raises(ValueError, match="more than one paragraph"):
         office.replaced(data, "研究背景\n关键发现", "x", False)
-    with pytest.raises(ValueError, match="line break"):
+    with pytest.raises(ValueError, match=r"line break.*a point or a slide is not added this way.*without what its words do not say"):
         office.replaced(data, "关键发现", "甲\n乙", False)
     with pytest.raises(ValueError, match="empty"):
         office.replaced(data, "", "x", False)

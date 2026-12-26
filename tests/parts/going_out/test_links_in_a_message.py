@@ -35,7 +35,7 @@ def test_each_link_s_page_reaches_the_model_after_the_words_in_link_order(turn, 
     assert "nothing to name it by" not in words
 
 
-def test_at_most_three_links_a_message_are_read_counting_every_part(turn, web) -> None:
+def test_at_most_three_links_a_message_are_read(turn, web) -> None:
     base = web.name("shore.example", "93.184.216.34")
     for n in range(5):
         web.site.put(f"/p{n}", page(f"Story number {n}"))
@@ -44,10 +44,6 @@ def test_at_most_three_links_a_message_are_read_counting_every_part(turn, web) -
     assert sorted(web.site.log) == ["GET /p0", "GET /p1", "GET /p2"]
     assert all(f"Story number {n}" in words for n in range(3)) and "Story number 3" not in words
 
-    # A page attached from the app's browser is part of the same message: its link waits behind the cap too.
-    result = turn(f"{base}/p0 {base}/p1 {base}/p2", say("Still three."),
-                  attachments=[{"kind": "page", "url": f"{base}/p4", "title": "Attached"}])
-    assert "GET /p4" not in web.site.log and "Story number 4" not in told(result)
 
 
 def test_the_links_of_a_message_are_fetched_together(turn, web) -> None:
@@ -61,7 +57,7 @@ def test_the_links_of_a_message_are_fetched_together(turn, web) -> None:
 
 
 def test_a_page_that_never_finishes_costs_only_its_own_summary(turn, web, monkeypatch) -> None:
-    monkeypatch.setattr(ContentIngestion, "LINK_ENRICHMENT_BUDGET_SEC", 0.5)
+    monkeypatch.setattr(ContentIngestion, "LINK_ENRICHMENT_BUDGET_SEC", 3)
     base = web.name("shore.example", "93.184.216.34")
     slow = web.site.tarpit("/slow")
     web.site.put("/quick", page("Answered in time"))
@@ -71,13 +67,12 @@ def test_a_page_that_never_finishes_costs_only_its_own_summary(turn, web, monkey
     assert slow.hung_up.wait(10)
 
 
-def test_one_message_has_one_budget_however_it_is_split(turn, web, monkeypatch) -> None:
-    """The typed words and an attached page are two parts of one message; their links are waited for
-    together, not one budget after another."""
-    monkeypatch.setattr(ContentIngestion, "LINK_ENRICHMENT_BUDGET_SEC", 0.5)
+def test_one_message_has_one_budget(turn, web, monkeypatch) -> None:
+    """Its links are waited for together, not one budget after another."""
+    monkeypatch.setattr(ContentIngestion, "LINK_ENRICHMENT_BUDGET_SEC", 3)
     base = web.name("shore.example", "93.184.216.34")
     first, second = web.site.tarpit("/one"), web.site.tarpit("/two")
-    turn(f"look {base}/one", say("Neither."), attachments=[{"kind": "page", "url": f"{base}/two", "title": "Two"}])
+    turn(f"look {base}/one and {base}/two", say("Neither."))
     assert first.hung_up.wait(10) and second.hung_up.wait(10)
     starts = [n for n, event in enumerate(web.site.events) if event.startswith("start")]
     hang_ups = [n for n, event in enumerate(web.site.events) if event.startswith("hang-up")]

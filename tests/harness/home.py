@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 from harness.app import App
@@ -32,6 +33,11 @@ def holding(root: Path, words) -> dict[str, list[str]]:
             if any(form in data for form in forms(w)):
                 found[w].append(path.relative_to(root).as_posix())
     return found
+
+
+def as_it_lies(app: App, place: Path) -> Path:
+    """The home of `app` as it lies on the disk now, copied to `place`: what a start finds after the app's sudden end."""
+    return Path(shutil.copytree(app.home, place, ignore=shutil.ignore_patterns("*-shm", "*.lock")))
 
 
 def restarted(app: App) -> App:

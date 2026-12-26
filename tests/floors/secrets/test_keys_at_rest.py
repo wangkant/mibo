@@ -2,7 +2,7 @@
 no backup made without keys. A backup made with keys carries them, and a restore puts them back. On a system with
 no credential store at all they are in credentials.json, which Settings names and no backup without keys holds.
 A home from before settings.json has its .env moved in once, and its key ends up the same way. A key kept here goes
-only to the address it was kept for, whatever a restored archive without it names."""
+only to the address it was kept for, whatever a restored archive without it names, and nowhere once that is not known."""
 from __future__ import annotations
 
 import json
@@ -18,6 +18,7 @@ from keyring.errors import NoKeyringError
 
 from mibo import secretstore, settingsfile
 from mibo import setup_wizard as sw
+from mibo.config.settings import AgentSettings
 from mibo.panels import desk
 
 FALLBACK_KEY = "sk-fallback-model-key-7f3a9c"
@@ -131,6 +132,36 @@ def test_a_key_kept_here_goes_only_to_its_own_address_whatever_a_restored_archiv
     assert restored("with-key.zip", elsewhere, {"LLM_API_KEY": "sk-theirs-0123456789"}) == ""
     saved = settingsfile.values(here)
     assert (saved["LLM_API_KEY"], saved["LLM_BASE_URL"]) == ("sk-theirs-0123456789", elsewhere["LLM_BASE_URL"])
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["read here before", "never read here"])
+@pytest.mark.parametrize("damage", ["gone", "a comma too many", "cut short", "zeroed"])
+def test_a_key_goes_to_its_own_address_or_nowhere_once_settings_json_is_damaged(tmp_path, monkeypatch, damage, known):
+    """(2026-12-24: it went to api.deepseek.com with their words, whichever service it was for.)"""
+    home = tmp_path / "home"
+    for name in ("LLM_BASE_URL", "LLM_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    settingsfile.write(home, {"LLM_API_KEY": KEY, "LLM_BASE_URL": "https://theirs.example/v1", "LLM_MODEL": "m"})
+    file = settingsfile.path(home)
+    whole = file.read_text(encoding="utf-8")
+    if not known:
+        # As before this version first read it.
+        (home / "settings.json.last").unlink()
+    if damage == "gone":
+        file.unlink()
+    else:
+        file.write_text({"a comma too many": whole.replace('"\n}', '",\n}'), "cut short": whole[:20],
+                         "zeroed": "\0" * len(whole)}[damage], encoding="utf-8")
+    settingsfile.load(home)
+    try:
+        agent = AgentSettings.from_env()
+    finally:
+        file.unlink(missing_ok=True)
+        secretstore.delete(home, "LLM_API_KEY")
+        settingsfile.load(home)
+    # A file that is gone was taken away; one that is damaged is the settings it last held.
+    assert (agent.api_key, agent.base_url) == (
+        (KEY, "https://theirs.example/v1") if known and damage != "gone" else ("", ""))
 
 
 @pytest.fixture(autouse=True)

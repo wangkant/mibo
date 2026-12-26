@@ -242,7 +242,7 @@ def test_the_check_holds_a_root_licence_to_githubs_detection(tmp_path) -> None:
 
 
 def test_a_skill_with_no_category_from_its_reading_waits_for_one(tmp_path, monkeypatch) -> None:
-    here, out = tmp_path / "here", tmp_path / "out"
+    here = tmp_path / "here"
     here.mkdir()
     (here / "sources.json").write_text(json.dumps({"repos": [{"repo": REPO, "publisher": "Someone",
                                                               "kind": "community"}]}), encoding="utf-8")
@@ -252,7 +252,6 @@ def test_a_skill_with_no_category_from_its_reading_waits_for_one(tmp_path, monke
             "about_en": "Turns meeting notes into a list of decisions."}
     (here / "texts.json").write_text(json.dumps({"someone/tidy-notes": text}), encoding="utf-8")
     monkeypatch.setattr(build, "HERE", here)
-    monkeypatch.setattr(build, "OUT", out)
     net = _net(tmp_path, monkeypatch, None)
     _kept(net, {"skills/tidy-notes/SKILL.md": SKILL, "LICENSE": MIT}, ["skills/tidy-notes"])
     heads = net.cache / "heads" / f"someone_skills@{TODAY}"
@@ -267,7 +266,7 @@ def test_a_skill_with_no_category_from_its_reading_waits_for_one(tmp_path, monke
     (here / "texts.json").write_text(json.dumps({"someone/tidy-notes": {**text, "category": "productivity"}}),
                                      encoding="utf-8")
     assert build.main(args) == 0
-    entry = json.loads((out / "skills.json").read_text(encoding="utf-8"))["skills"][0]
+    entry = json.loads((net.cache / "skills.json").read_text(encoding="utf-8"))["skills"][0]
     assert entry["licence"] == {"spdx": "MIT", "url": f"https://github.com/{REPO}/blob/{COMMIT}/LICENSE",
                                 "installable": True, "note": ""}
     assert entry["category"] in check.PLACES and entry["tags"] == []

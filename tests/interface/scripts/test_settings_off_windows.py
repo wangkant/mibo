@@ -1,5 +1,6 @@
-"""Settings on a Mac and on Linux: what runs on Windows alone is said to, the record speaks of files, a skill with
-scripts says they do not run there, start at sign-in names the Dock, and About says what macOS asks after an update.
+"""Settings on a Mac and on Linux: what runs on Windows alone is said to; a skill
+with scripts says each is approved there as on Windows, General names the Dock or the tray and shows no switch that would
+do nothing, and About says what macOS asks after an update.
 The page is told its system by the browser's own name for it."""
 from __future__ import annotations
 
@@ -44,27 +45,24 @@ def _part(page, name: str):
 
 
 @pytest.mark.parametrize("system", ["mac", "linux", "windows"])
-def test_the_permission_mode_says_what_only_windows_has_and_the_record_speaks_of_files(settings, system):
+def test_the_permission_mode_says_what_only_windows_has(settings, system):
     page, privacy, shell = settings(system), i18n.words("setup_privacy", "en"), i18n.words("setup_shell", "en")
     section = _part(page, "privacy")
     section.locator('[data-item="mode"] [aria-checked=true]').wait_for()
     here = system == "windows"
-    assert (privacy["onlyWindows"] in section.locator('[data-item="mode"]').inner_text()) is not here
+    said = section.locator('[data-item="mode"]').inner_text()
+    assert (privacy["onlyWindows"] in said) == (not here)
     section.locator('[data-item="record"] > summary').click()
     record = section.locator('[data-item="record"]')
     record.locator(".setup-shell-log p").first.wait_for()
     said = record.inner_text()
-    assert privacy["recordCommands" if here else "recordFiles"] in said.split("\n")
-    assert shell["logNone" if here else "logNoneFiles"] in said
+    assert privacy["recordCommands"] in said.split("\n") and shell["logNone"] in said
     assert page.errors == [] and page.missing_words("en") == []
 
 
-def test_on_a_mac_sign_in_names_the_dock_and_about_the_keychain(settings):
-    device, about = i18n.words("setup_device", "en"), i18n.words("setup_about", "en")
-    page = settings("mac", {"desk/shortcuts": {"login_supported": True, "login": "on"}, "runtime": {"how": "macos"}})
-    start = _part(page, "device").locator('[data-item="start"]')
-    start.wait_for()
-    assert device["startTextMac"] in start.inner_text() and device["startText"] not in start.inner_text()
+def test_on_a_mac_about_names_the_keychain(settings):
+    about = i18n.words("setup_about", "en")
+    page = settings("mac", {"runtime": {"how": "macos", "update": {"version": "99.0.0", "url": "https://mibo.example/v99"}}})
     updates = _part(page, "about").locator('[data-item="updates"]')
     # The version stands there first, the rest once the app's state is read.
     updates.locator("[role=status]:not(:empty)").wait_for()
@@ -72,19 +70,43 @@ def test_on_a_mac_sign_in_names_the_dock_and_about_the_keychain(settings):
     assert page.errors == []
 
 
-def test_elsewhere_sign_in_and_about_read_as_before(settings):
-    device, about = i18n.words("setup_device", "en"), i18n.words("setup_about", "en")
-    page = settings("windows", {"desk/shortcuts": {"login_supported": True, "login": "on"}, "runtime": {"how": "installer"}})
-    start = _part(page, "device").locator('[data-item="start"]')
-    start.wait_for()
-    assert device["startText"] in start.inner_text()
+@pytest.mark.parametrize("system", ["mac", "linux", "windows"])
+def test_closing_the_window_and_what_else_the_general_page_offers_are_the_systems_own(settings, system):
+    words = i18n.words("setup_device", "en")
+    page = settings(system, {"desk/shortcuts": {"login_supported": True, "login": "on"},
+                             "runtime": {"canHide": True, "background": True},
+                             "pet": {"available": system == "windows", "shown": True}})
+    section = _part(page, "device")
+    behind = section.locator('[data-item="background"]')
+    behind.wait_for()
+    assert behind.inner_text().strip() == words["bgTitle"]
+    assert behind.locator("input").is_checked() and behind.locator("input").is_enabled()
+    assert section.locator('[data-item="start"]').inner_text().strip() == words["startTitle"]
+    page.settle()
+    assert section.locator('[data-item="pet-shown"]').is_visible() is (system == "windows")
+    # The first group of the page holds something on each.
+    assert section.locator(".setup-options").first.locator(".setup-option-name").locator("visible=true").count() > 0
+    assert page.errors == [] and page.missing_words("en") == []
+
+
+def test_where_no_window_can_be_put_away_the_switch_says_what_it_needs(settings):
+    page = settings("linux", {"runtime": {"canHide": False, "background": False}})
+    behind = _part(page, "device").locator('[data-item="background"]')
+    behind.wait_for()
+    assert i18n.t("setup_device.bgOnlyWindow", "en") in behind.inner_text() and behind.locator("input").is_disabled()
+    page.settle()
+
+
+def test_elsewhere_about_names_no_keychain(settings):
+    about = i18n.words("setup_about", "en")
+    page = settings("windows", {"runtime": {"how": "installer"}})
     updates = _part(page, "about").locator('[data-item="updates"]')
     updates.locator("[role=status]:not(:empty)").wait_for()
     assert about["macKeys"] not in updates.inner_text()
 
 
 @pytest.mark.parametrize("system", ["mac", "windows"])
-def test_a_skill_with_scripts_says_whether_they_run_here(settings, system):
+def test_a_skill_with_scripts_says_that_each_is_approved(settings, system):
     words = i18n.words("setup_skills", "en")
     page = settings(system)
     p = page.page
@@ -99,9 +121,7 @@ def test_a_skill_with_scripts_says_whether_they_run_here(settings, system):
         route.fulfill(response=response, body=json.dumps(body), content_type="application/json")
     p.route("**/api/skills/market", scripted)
     _part(page, "abilities")
-    p.locator(".setup-tabs-line .setup-segments:visible .setup-segment[data-value=market]").click()
-    p.locator(".skm-pane:visible .skm-card-title").first.click()
-    facts = p.locator(".skm-facts:visible")
+    p.locator(".skm-grid:visible .skm-open").first.click()
+    facts = p.locator(".setup-section-skills .skm-detail")
     facts.wait_for()
-    assert (words["noCommand"] in facts.inner_text()) is (system == "mac")
-    assert (words["cardCommand"] in facts.inner_text()) is (system == "windows")
+    assert words["cardCommand"] in facts.inner_text()

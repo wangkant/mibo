@@ -17,7 +17,7 @@ def _reading(host: str) -> Reading:
 def test_code_with_no_address_is_said_to_have_run_and_not_to_have_connected():
     for lang in i18n.CODES:
         done = words.summary(_reading("?"), lang, "ed")
-        assert done == words.phrase(_reading("?").acts[0], lang, "ed"), (lang, done)
+        assert done == words.t("done", lang, what=words.phrase(_reading("?").acts[0], lang, "ed")), (lang, done)
         assert words.t("computedAddress", lang) not in done, (lang, done)
     # Before it runs, the reading still says what it may do.
     assert words.t("computedAddress", "en") in words.summary(_reading("?"), "en", "card")

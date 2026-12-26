@@ -9,10 +9,14 @@ import zipfile
 import pytest
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.opc.packuri import PackURI
+from docx.opc.part import Part
+from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from lxml import etree
 
-from mibo.shell import office
+from mibo.shell import files, office
 from mibo.shell.office import docx as word
 
 REPORT = """# 2026 年第三季度工作总结
@@ -244,6 +248,60 @@ def test_new_words_of_several_lines_become_paragraphs_in_the_same_style(made):
     assert _numbering(_doc(after).paragraphs[at + 1])[0] == _numbering(_doc(after).paragraphs[at])[0]
 
 
+def test_words_that_were_moved_there_are_changed_and_those_moved_away_are_left():
+    names = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    document = Document()
+    paragraph = document.add_paragraph("Fee: ")
+    for tag, words in (("moveFrom", "100"), ("moveTo", "100")):
+        paragraph._p.append(parse_xml(f'<w:{tag} {names} w:id="1" w:author="A"><w:r><w:t>{words}</w:t></w:r></w:{tag}>'))
+    out = io.BytesIO()
+    document.save(out)
+    changed = office.replaced(".docx", out.getvalue(), "Fee: 100", "Fee: 200", False)
+    assert files.document_lines("a.docx", changed) == ["Fee: 200"]
+    moved = Document(io.BytesIO(changed)).element.body.findall(f".//{qn('w:moveFrom')}//{qn('w:t')}")
+    assert [t.text for t in moved] == ["100"]
+
+
+def test_a_footnote_and_a_comment_are_read_after_the_body_and_changed_in_their_own_part():
+    names = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    document = Document()
+    run = document.add_paragraph("The rent is due.").runs[0]
+    document.add_comment(run, "When?", author="Ann")
+    # A rule parts the notes from the text, as Word writes one in every document with notes.
+    notes = (f'<w:footnotes {names}><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
+             '<w:footnote w:id="1"><w:p><w:r><w:t xml:space="preserve">On the </w:t></w:r><w:r><w:t>5th.</w:t></w:r></w:p>'
+             "</w:footnote></w:footnotes>")
+    kind = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
+    document.part.relate_to(Part(PackURI("/word/footnotes.xml"), kind, notes.encode(), document.part.package), RT.FOOTNOTES)
+    out = io.BytesIO()
+    document.save(out)
+    data = out.getvalue()
+    assert files.document_lines("a.docx", data) == ["The rent is due.", "[comments]", "When?", "[footnotes]", "On the 5th."]
+    data = office.replaced(".docx", office.replaced(".docx", data, "5th", "7th", False), "When?", "Settled", False)
+    assert files.document_lines("a.docx", data) == ["The rent is due.", "[comments]", "Settled", "[footnotes]", "On the 7th."]
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert b"separator" in z.read("word/footnotes.xml") and b"Ann" in z.read("word/comments.xml")
+
+
+def test_an_empty_cell_of_a_form_is_filled_by_its_row() -> None:
+    """(2026-12-24: an empty cell had no words to name, and a form's could not be filled.)"""
+    doc = Document()
+    table = doc.add_table(rows=3, cols=2)
+    for n, label in enumerate(("Name", "Phone", "Phone")):
+        table.cell(n, 0).text = label
+    out = io.BytesIO()
+    doc.save(out)
+
+    def rows(data: bytes) -> list[list[str]]:
+        return [[cell.text for cell in row.cells] for row in Document(io.BytesIO(data)).tables[0].rows]
+    one = word.replaced(out.getvalue(), "| Name |  |", "| Name | Kim Lee |", False)
+    assert rows(one) == [["Name", "Kim Lee"], ["Phone", ""], ["Phone", ""]]
+    assert rows(word.replaced(one, "| Name | Kim Lee |\n| Phone |  |", "| Name | Kim |\n| Phone | 5550142 |", False))[:2] == [["Name", "Kim"], ["Phone", "5550142"]]
+    for old, new, says in (("| Phone |  |", "| Phone | 1 |", "2 times"), ("| Name | Kim Lee |", "| Name |", "same number of cells")):
+        with pytest.raises(ValueError, match=says):
+            word.replaced(one, old, new, False)
+
+
 def test_every_occurrence_with_replace_all(made):
     after = office.replaced(".docx", made, "%", "％", True)
     text = "\n".join(p.text for p in _doc(after).paragraphs)
@@ -254,7 +312,7 @@ def test_every_occurrence_with_replace_all(made):
     ("没有这段文字", "was not found"),
     ("完成", "times"),
     ("一、总体情况\n本季度", "spans more than one paragraph"),
-    ("| 指标 | 目标 |", "several cells"),
+    ("| 指标 | 目标 |", "same number of cells"),
     ("", "empty"),
 ])
 def test_a_replacement_that_cannot_be_done_says_how_to_correct_the_call(made, old, says):
@@ -269,6 +327,33 @@ def test_a_replacement_that_cannot_be_done_says_how_to_correct_the_call(made, ol
 def test_bytes_that_are_not_a_word_document_are_refused_before_the_library_reads_them(data, says):
     with pytest.raises(ValueError, match=says):
         office.replaced(".docx", data, "a", "b", False, "报告.docx")
+
+
+def test_a_package_with_a_damaged_directory_is_said_to_be_damaged(made):
+    with pytest.raises(ValueError, match="damaged or of another kind"):
+        office.replaced(".docx", made.replace(b"PK\x01\x02", b"PK\x09\x09"), "a", "b", False)
+
+
+def _parts(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {name: z.read(name) for name in z.namelist()}
+
+
+def test_an_edit_writes_the_part_it_is_in_and_leaves_every_other_as_it_was(made):
+    after = office.replaced(".docx", made, "全部三项", "全部四项", False)
+    old, new = _parts(made), _parts(after)
+    assert list(old) == list(new) and [name for name in new if new[name] != old[name]] == ["word/document.xml"]
+
+
+def test_a_document_that_names_a_part_it_does_not_hold_is_changed_all_the_same(made):
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(made)) as source, zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            if name != "word/settings.xml":
+                target.writestr(name, source.read(name))
+    changed = office.replaced(".docx", out.getvalue(), "完成", "做完", True)
+    assert "做完年度预算" in "\n".join(files.document_lines("a.docx", changed))
+    assert office.summary(".docx", changed) == office.summary(".docx", made)
 
 
 def test_a_workbook_under_a_docx_name_is_refused():

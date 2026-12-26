@@ -3,7 +3,9 @@ a picked topic when the thing is about it, a site when the person keeps opening 
 the find is new or where it is from. Its key is what a tap on the chip leans more or less of."""
 from __future__ import annotations
 
-from harness.finds import Shelf
+from datetime import datetime, timezone
+
+from harness.finds import NOW, Shelf
 
 from mibo.feed import reactions as feed
 from mibo.feed import recommend
@@ -45,7 +47,7 @@ def test_a_site_they_keep_opening_becomes_the_reason(noon_shelf):
         item = noon_shelf.add(f"Harbour notes {n}", site="harbour.example", text="Boats came and went.")
         noon_shelf.react(item, "seen")
         noon_shelf.react(item, "open")
-        noon_shelf.react(item, "read", surface="browser", play_s=200)
+        noon_shelf.react(item, "play", play_s=200)
     noon_shelf.learn()
     noon_shelf.add("Harbour notes, the winter", site="harbour.example", text="Boats came and went.")
     chip = chips(noon_shelf, [])["Harbour notes, the winter"]
@@ -53,7 +55,9 @@ def test_a_site_they_keep_opening_becomes_the_reason(noon_shelf):
 
 
 def test_with_nothing_to_go_on_a_find_says_it_is_new_or_where_it_is_from(noon_shelf):
-    noon_shelf.add("Harbour notes", site="harbour.example", text="Boats came and went.", hours_ago=2)
+    fresh = noon_shelf.add("Harbour notes", site="harbour.example", text="Boats came and went.", hours_ago=2)
+    fresh.published = datetime.fromtimestamp(NOW - 3 * 3600, timezone.utc).isoformat()
+    noon_shelf.library.add(fresh)
     noon_shelf.add("Letters from the coast", site="letters.example", text="Boats came and went.", hours_ago=80)
     shown = chips(noon_shelf, [])
     assert shown["Harbour notes"]["key"] == ""

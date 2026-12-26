@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 
 from harness.model import say
 
 from mibo.model import abilities, dialects, drafting
 from mibo.model.endpoints import adapt_rejected_payload
 from mibo.model.llm import purpose
+from mibo.store.storage import atomic_write_text
 
 NAME = "m"
 
@@ -53,3 +55,17 @@ def test_each_new_client_reads_the_refusals_the_record_keeps(model, tmp_path):
         abilities.seed(caller)
         assert caller.quirks[("temperature", url, NAME)] is True
         del caller
+
+
+def test_a_record_written_over_within_one_tick_of_the_clock_is_read(model, tmp_path):
+    """Windows dates files by a clock that stands still for up to 16 ms; the two are as long as each other here."""
+    caller = _client(model, tmp_path)
+    url, _ = caller.endpoint_for(NAME)
+    path = tmp_path / abilities.FILE
+    for refused in ("temperature", "tool_choice"):
+        record = {"url": url, "model": NAME, "context": 0, "quirks": [[refused, True]]}
+        atomic_write_text(path, json.dumps({"models": {abilities.key_of(url, NAME): record}}))
+        os.utime(path, ns=(10**18, 10**18))
+        abilities.seed(caller)
+        assert abilities.measured(tmp_path, url, NAME) == record
+        assert caller.quirks[(refused, url, NAME)] is True

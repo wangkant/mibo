@@ -13,7 +13,7 @@ import mibo
 ROOT = Path(mibo.__file__).resolve().parents[1]
 WINDOW = ("mibo.web.signin", "webview")
 # The only modules of the window package these two may load.
-ALONE = ("mibo.window.autostart", "mibo.window.shortcut")
+ALONE = ("mibo.window.autostart", "mibo.window.desktopentry", "mibo.window.shortcut")
 
 
 def test_start_at_sign_in_and_the_shortcut_load_without_the_window() -> None:

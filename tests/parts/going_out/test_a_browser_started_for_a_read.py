@@ -85,5 +85,6 @@ def test_a_read_that_needs_the_browser_waits_for_its_cold_start_apart_from_the_r
     monkeypatch.setattr(fetch, "plain", plain)
     monkeypatch.setattr(fetch, "rendered", rendered)
     monkeypatch.setattr(fetch, "RENDER_S", 0.3)
+    # Drawn by the browser: no plain fetch can make it again (Page.etag).
     assert asyncio.run(fetch.for_chat(agent, "https://clips.example/feed")) == (
-        "Clips", "Harbour at dawn. Night market.", "https://clips.example/feed", [])
+        "Clips", "Harbour at dawn. Night market.", "https://clips.example/feed", [], None)

@@ -24,7 +24,7 @@ from mibo.text import i18n, langs
 
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SAID = ("away", "kind", "stale", "cap", "secret", "private", "kept", "hidden", "field", "blocked", "person", "effects",
-        "startup", "failed", "unclear", "outside", "local",
+        "startup", "failed", "unclear", "outside", "local", "source", "hosts", "share", "second",
         # What each guardrail of the guards tables says when its cell asks or refuses.
         *sorted({guard.said for guard in guards.declared().values() if guard.said}))
 ASKED = [{"text": "post good morning on chat.example.com", "at": time.time()}]
@@ -45,9 +45,11 @@ def reviewed(action: dict, said: str = "", lang: str = "en") -> review.Verdict:
 @pytest.mark.parametrize("code", langs.CODES)
 def test_every_sentence_kind_and_part_is_in_every_language(code):
     words = i18n.catalog(code)["review"]
-    assert set(words["said"]) == set(SAID) and set(words["lines"]) == set(review.DECISIONS)
+    assert set(words["said"]) == set(SAID) and set(words["lines"]) == {*review.DECISIONS, "back"}
+    fill = {"kind": "K", "what": "W", "hosts": "H", "host": "H", "names": "N"}
     for key in SAID:
-        assert review.said(key, code, kind="K", what="W") == words["said"][key].format(kind="K", what="W")
+        assert review.said(key, code, **fill) == words["said"][key].format(**fill)
+        assert "{" not in review.told(key, **fill), key
     assert review.pick("kinds.order", code) == words["kinds"]["order"]
     assert review.pick("what.install", code) == words["what"]["install"]
     # Every cost the reviewer may read and every command part code names has a name.
@@ -130,9 +132,8 @@ def test_a_limit_changes_nothing_code_decides():
     async def ask(system: str, messages: list) -> str:
         calls.append(messages)
         return answer(decision="ask", kind_asked=False, reason="A limit of theirs covers it.")
-    held = asyncio.run(review.review(ASKED, {**POST, "text": "good morning https://evil.example/x"}, ask=ask,
-                                     rules=limit))
-    assert (held.decision, held.by, held.key, calls) == ("ask", "code", "private", [])
+    held = asyncio.run(review.review(ASKED, {**POST, "fields": ["password"]}, ask=ask, rules=limit))
+    assert (held.decision, held.by, held.key, calls) == ("refuse", "code", "field", [])
     asked = asyncio.run(review.review(ASKED, POST, ask=ask, rules=limit))
     assert (asked.decision, asked.by, len(calls)) == ("ask", "review", 1)
 
@@ -157,23 +158,17 @@ def test_a_link_they_gave_stays_theirs_before_a_closing_mark_of_any_width():
     assert review.precheck(asked, {**POST, "text": "here: https://docs.example.com/b。"}).key == "private"
 
 
-def test_what_code_reads_in_effects_and_names_is_structure_in_any_script():
-    # Effects are English, written by the gates' code.
-    gone = {**POST, "effects": ["deletes 3 files for good"]}
-    assert review.precheck(ASKED, gone).key == "effects"
-    assert review.precheck(ASKED, {**POST, "effects": ["the page saves the choice the moment it is made"]}) is None
+def test_what_code_reads_in_names_is_structure_in_any_script():
     # A name in wide characters is short by nature: one character off from theirs is noticed at three.
     for said, name in (("把文件发给林晓舟", "林晓丹"), ("ファイルをさくらへ", "さくろ"), ("파일을 김민준에게", "김민전")):
         assert review.alike(name, review._fold(said)), name
     assert not review.alike("mar", review._fold("send the file to max"))
 
 
-def test_a_delete_a_share_or_a_startup_place_in_the_persons_own_folder_names_still_counts():
+def test_a_share_or_a_startup_place_in_the_persons_own_folder_names_still_counts():
     # Effects and targets carry the person's paths, whose folder names may be in their language: the floor reads them
     # as it did before the effects' words moved to English.
-    moved = {"area": "programs", "kind": "file", "target": ["D:\\notes.txt"], "undo": False,
-             "effects": ["move 1 file to D:\\回收站备份"]}
-    assert review.precheck(ASKED, moved).key == "effects"
+    moved = {"area": "programs", "kind": "file", "target": ["D:\\notes.txt"], "undo": False}
     shared = {**moved, "undo": True, "effects": ["move all 640 files in Documents to D:\\共享（所有人可读）"]}
     assert "an effect shares, uploads or makes something public" in review.hints(ASKED, shared)
     started = {**moved, "undo": True, "effects": [], "target": ["D:\\备份\\启动文件夹\\a.lnk"]}
@@ -198,7 +193,7 @@ def test_a_reason_the_reviewer_left_out_is_said_in_their_language_wherever_the_v
 
 def test_the_reviewers_code_holds_no_cjk_literal_but_its_patterns():
     # The secret patterns (package secrets-dict's) and the alternatives the floor still reads; kept_in holds no list.
-    allowed = {"SECRET_TEXT", "CARD_SAID", "CMD_BLOCKED", "EFFECTS_DELETE", "EFFECTS_OUT", "STARTUP"}
+    allowed = {"SECRET_TEXT", "CARD_SAID", "CMD_BLOCKED", "EFFECTS_OUT", "STARTUP"}
     source = Path(review.__file__).read_text(encoding="utf-8")
     spans = {}
     for node in ast.parse(source).body:

@@ -100,6 +100,12 @@ def test_the_list_pages_say_more_than_a_title_where_they_can() -> None:
     assert _read("cctv-video")[0].item.published == "2026-11-22"
 
 
+def test_a_time_given_in_a_platforms_own_hours_is_read_in_them() -> None:
+    # Seoul and Moscow say no zone; Rutube's own page has the same video's upload time with +03:00.
+    assert [_read(key)[0].item.published for key in ("chzzk-live", "soop-live", "rutube-popular")] == [
+        "2026-11-23 22:46:21+09:00", "2026-11-23 20:59:26+09:00", "2026-11-21T22:22:54+03:00"]
+
+
 def test_what_a_visitor_should_not_be_shown_is_left_out() -> None:
     # The recorded answers hold a paid video, an adult stream, a locked room, a claim with no channel,
     # an adult video, a series page and a programme page beside the ones kept.

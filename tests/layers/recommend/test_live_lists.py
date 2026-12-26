@@ -70,7 +70,7 @@ def test_a_list_page_whose_api_gives_nothing_is_read_as_its_page(turn, api, monk
 
     async def for_chat(agent, url, wants_list=False):
         read.append((url, wants_list))
-        return "Zhihu", "The page itself, read plainly.", url, []
+        return fetch.Page("Zhihu", "The page itself, read plainly.", url, [])
     monkeypatch.setattr(fetch, "for_chat", for_chat)
     done = turn("知乎热榜上有什么", call("read_page", url=HOT), say("The page was read."))  # copy: voice
     assert "The page itself, read plainly." in done.result_of(done.calls()[0]["id"])

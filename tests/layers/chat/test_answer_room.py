@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from harness.app import App, quiet_start
-from harness.model import say, tokens
+from harness.model import purpose_of, say, tokens
 
 from mibo.model import abilities, context
 from mibo.model.endpoints import chat_completions_url
@@ -55,6 +55,27 @@ def test_the_window_an_overflow_error_states_is_the_models_from_then_on(app, tur
     assert again["max_tokens"] == context.budget(16384).answer and tokens(again) + again["max_tokens"] <= 16384
     done = turn("hello again", say("hey."))
     assert done.status == 200 and done.asked()[0]["max_tokens"] == context.budget(16384).answer
+
+
+def test_an_account_allowed_fewer_tokens_a_minute_than_a_chat_takes_is_asked_for_what_it_allows(app, turn, monkeypatch):
+    # Groq's base plan: a model of 131,072 tokens, 8,000 of them a minute. Asked again as it is, no request ever passes.
+    answer = app.model._answer
+
+    def allowed(body, record):
+        asked = tokens(body) + (body.get("max_tokens") or 0)
+        if asked <= 8000:
+            return answer(body, record)
+        record["purpose"] = purpose_of(body)
+        return 413, {"error": {"message": f"Request too large for model `scripted` in organization `org_1` service tier `on_demand` on "
+                                          f"tokens per minute (TPM): Limit 8000, Requested {asked}, please reduce your message size "
+                                          "and try again.", "type": "tokens", "code": "rate_limit_exceeded"}}, {}
+    monkeypatch.setattr(app.model, "_answer", allowed)
+    _abilities(app, context=131072)
+    first = turn("hello", say("hey."))
+    assert (first.status, first.reply) == (200, "hey.")
+    then = turn("hello again", say("hey again."))
+    (body,) = then.asked()
+    assert then.reply == "hey again." and body["tools"] and tokens(body) + body["max_tokens"] <= 8000
 
 
 @pytest.fixture

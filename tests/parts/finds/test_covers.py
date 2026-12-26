@@ -11,11 +11,9 @@ import httpx
 import pytest
 from PIL import Image, features
 
-from mibo.feed.sources import base, catalog
+from mibo.feed.sources import catalog
 from mibo.store.library import Library
 from mibo.web import feeds, pagefacts
-from mibo.window import signedread
-from mibo.window.panereading import page_of
 
 PAGE = "https://shore.example/story/1"
 
@@ -116,36 +114,6 @@ def test_a_camera_jpeg_of_many_pixels_is_read_at_a_fraction_but_other_formats_ar
 
 def test_an_svg_is_no_cover() -> None:
     assert pagefacts.small_picture(b'<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>') == b""
-
-
-# ------------------------------------------------------ a signed-in feed's rows --
-
-ROWS = [{"title": "A dance", "link": "https://www.douyin.com/video/7300000000000000001",
-         "picture": "https://p3.douyinpic.example/cover.webp"},
-        {"title": "A note", "link": "https://www.douyin.com/note/7300000000000000002"}]
-
-
-def test_a_feed_rows_cover_goes_with_its_row_only_for_a_feed_read() -> None:
-    data = {"kind": "list", "rows": ROWS}
-    assert [r.get("picture") for r in page_of("https://www.douyin.com/", data)["rows"]] == [None, None]
-    assert [r.get("picture") for r in page_of("https://www.douyin.com/", data, pictures=True)["rows"]] == [
-        ROWS[0]["picture"], None]
-
-
-def test_a_feed_row_keeps_its_cover_fetched_as_a_visitor_with_the_rows_page_as_referer(tmp_path, monkeypatch, public) -> None:
-    asked: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        asked.append(request)
-        return httpx.Response(200, content=picture("WEBP"))
-    monkeypatch.setattr(base, "client", lambda **options: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    runtime = tmp_path / "runtime"
-    assert signedread.keep_finds(runtime, "douyin.com", ROWS) == 2
-    library = Library(runtime)
-    dance, note = (library.get(i.id) for i in sorted(library.items(), key=lambda i: i.title))
-    assert dance.picture and library.picture_path(dance.id) and not note.picture
-    assert [(r.url.host, r.headers["referer"], "cookie" in r.headers) for r in asked] == [
-        ("p3.douyinpic.example", ROWS[0]["link"], False)]
 
 
 # ------------------------------------------------------------ the pages' own covers --

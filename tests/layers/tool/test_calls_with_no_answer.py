@@ -1,4 +1,4 @@
-"""A call sent to the app's page that got no answer (browsed._ask): one that acts is told its outcome is unknown,
+"""A call sent to the app's page that got no answer (apppage._ask): one that acts is told its outcome is unknown,
 never "not done", and is not sent again; one that only reads may be made again; one the page never took keeps its
 "not there" line. Sent or not is decided by httpx's exception type: the page is reached through a stand-in for
 httpx.request, and once through a real socket that takes a request and never answers."""
@@ -13,13 +13,13 @@ import httpx
 import pytest
 
 from mibo.desk import tool as desk_tool
-from mibo.engine import appmap, loop, mcp_offer, places, schedule_tool, search, surface, turnon
+from mibo.engine import appmap, loop, mcp_offer, schedule_tool, turnon
 from mibo.shell import tool as shell_tool
 from mibo.store import paths
-from mibo.web import browsed
+from mibo.web import apppage
 
-ACTED = browsed.SENT_NO_ANSWER
-READ = browsed.READ_NO_ANSWER
+ACTED = apppage.SENT_NO_ANSWER
+READ = apppage.READ_NO_ANSWER
 
 
 def _welcome(url: str) -> None:
@@ -70,9 +70,9 @@ def test_a_request_the_page_took_and_never_answered_is_told_apart_from_one_it_ne
     closed.close()
     try:
         _welcome(f"http://127.0.0.1:{silent.getsockname()[1]}")
-        assert browsed._ask(paths.ROOT, "POST", "/api/shell/do", 0.5, json={}) == {"status": browsed.NO_ANSWER}
+        assert apppage._ask(paths.ROOT, "POST", "/api/shell/do", 0.5, json={}) == {"status": apppage.NO_ANSWER}
         _welcome(f"http://127.0.0.1:{gone}")
-        assert browsed._ask(paths.ROOT, "POST", "/api/shell/do", 0.5, json={}) == {}
+        assert apppage._ask(paths.ROOT, "POST", "/api/shell/do", 0.5, json={}) == {}
     finally:
         silent.close()
 
@@ -80,25 +80,25 @@ def test_a_request_the_page_took_and_never_answered_is_told_apart_from_one_it_ne
 @pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError, httpx.WriteTimeout])
 def test_each_fault_after_the_request_left_is_no_answer(monkeypatch, error):
     Page(monkeypatch, {"/api/settings": [error]})
-    assert browsed._ask(paths.ROOT, "POST", "/api/settings") == {"status": browsed.NO_ANSWER}
+    assert apppage._ask(paths.ROOT, "POST", "/api/settings") == {"status": apppage.NO_ANSWER}
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout])
 def test_each_fault_before_the_request_left_is_a_page_that_is_not_there(monkeypatch, error):
     Page(monkeypatch, {"/api/settings": [error]})
-    assert browsed._ask(paths.ROOT, "POST", "/api/settings") == {}
+    assert apppage._ask(paths.ROOT, "POST", "/api/settings") == {}
 
 
-@pytest.mark.parametrize(("status", "said"), [(500, {"status": browsed.NO_ANSWER}), (503, {"status": browsed.NO_ANSWER}),
+@pytest.mark.parametrize(("status", "said"), [(500, {"status": apppage.NO_ANSWER}), (503, {"status": apppage.NO_ANSWER}),
                                               (403, {}), (404, {}), (422, {})])
 def test_a_route_that_failed_is_of_unknown_outcome_and_a_request_turned_down_was_not_done(monkeypatch, status, said):
     Page(monkeypatch, {"/api/settings": [status]})
-    assert browsed._ask(paths.ROOT, "POST", "/api/settings") == said
+    assert apppage._ask(paths.ROOT, "POST", "/api/settings") == said
 
 
 def test_an_answer_of_200_that_is_no_json_is_of_unknown_outcome(monkeypatch):
     Page(monkeypatch, {"/api/settings": ["<html>half an answer"]})
-    assert browsed._ask(paths.ROOT, "POST", "/api/settings") == {"status": browsed.NO_ANSWER}
+    assert apppage._ask(paths.ROOT, "POST", "/api/settings") == {"status": apppage.NO_ANSWER}
 
 
 async def test_an_mcp_call_whose_server_never_answered_is_of_unknown_outcome_and_one_it_refused_was_not_done(
@@ -161,27 +161,6 @@ async def test_a_task_in_a_program_with_no_answer_is_of_unknown_outcome(monkeypa
     assert said.startswith(f"Task in Notepad: {ACTED}")
 
 
-async def test_act_keeps_the_lines_of_the_steps_done_before_the_steps_that_got_no_answer(monkeypatch):
-    async def front(home, conversation, ident):
-        return places.Place("p1", "page", "Board", "tab-1")
-
-    async def reader(system, messages, model, **kwargs):
-        return json.dumps({"answer": "3 replies", "found": "yes"})
-    monkeypatch.setattr(surface, "_place_of", front)
-    page = Page(monkeypatch, {("/api/browser/op", "place_act"): [
-        {"status": "ok", "lines": ["click [3] Mine: the list shows 3 replies"], "url": "https://board.test/mine"},
-        {"status": "ok", "lines": [], "texts": [{"text": "3 replies", "goes_on": False}]},
-        httpx.ReadTimeout]})
-    monkeypatch.setattr(search, "page_room", lambda agent: 3000)
-    agent = SimpleNamespace(models=SimpleNamespace(ask=reader), llm_dm_model="scripted")
-    said = await surface.act(agent, {"steps": [{"do": "click", "ref": 3, "what": "open mine"},
-                                               {"do": "read", "what": "count", "question": "how many replies?"},
-                                               {"do": "click", "ref": 7, "what": "send"}]}, _lookups())
-    first, *rest = said.split("\n")
-    assert first == ACTED and "click [3] Mine: the list shows 3 replies" in rest and "Not done" not in said
-    assert page.sent.count(("/api/browser/op", "place_act")) == 3
-
-
 async def test_no_answer_is_never_a_refusal_never_resets_the_count_and_never_a_yes(monkeypatch):
     refused = {"status": "not_passed", "reason": "not what they asked for"}
     Page(monkeypatch, {"/api/shell/do": [refused, refused, httpx.ReadTimeout, refused]})
@@ -195,4 +174,4 @@ async def test_no_answer_is_never_a_refusal_never_resets_the_count_and_never_a_y
     assert lookups.refused()
     # The question to turn an area on that got no answer is not a yes: the call that needed it does not go on.
     Page(monkeypatch, {"/api/turnon/ask": [httpx.ReadTimeout]})
-    assert await turnon.use(SimpleNamespace(), "programs", "", _lookups()) != ""
+    assert await turnon.use(SimpleNamespace(), "programs", _lookups()) != ""

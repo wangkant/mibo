@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,7 +19,7 @@ from mibo.see import words as see
 from mibo.store import db
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
-from mibo.web import opsaid, pagefacts, pagejudge
+from mibo.web import pagefacts, pagejudge
 
 CJK = re.compile("[぀-ヿ㐀-鿿가-힯]")
 
@@ -35,7 +36,7 @@ def _own(key: str, code: str):
 def test_every_language_writes_every_line_itself(code):
     english = i18n.catalog("en")["lines"]
     assert all(_own(f"lines.subjects.{key}", code) for key in subjects.SUBJECTS)
-    for table in ("see", "webWhy", "web", "pagejudge"):
+    for table in ("see", "pagejudge"):
         assert set(_own(f"lines.{table}", code)) == set(english[table]), table
     assert _own("lines.notice", code)
 
@@ -70,18 +71,10 @@ def test_what_a_model_reads_here_is_english():
     assert not CJK.search(json.dumps(schedule_tool.TOOLS, ensure_ascii=False))
 
 
-@pytest.mark.parametrize("lang, start", [("ja", "Mibo は「W」で Enter を押そうとしています。"),
-                                         ("zh-HK", " Mibo 将在“W”中按 Enter。"), ("xx", "Mibo is about to press Enter in W.")])
+@pytest.mark.parametrize("lang, start", [("ja", "「W」で Enter を押しますか？"), ("zh-HK", "在“W”中按 Enter？"),
+                                         ("xx", "Press Enter in W?")])
 def test_a_picture_mode_sentence_is_said_in_the_language_else_its_base_else_english(lang, start):
     assert see.say(see.KEY, lang, who=see.spaced(lang, "Mibo"), window="W", key="Enter").startswith(start)
-
-
-def test_the_web_steps_and_why_one_failed_are_there_in_every_language():
-    assert set(opsaid.SAID) == set(opsaid.WHY_SAID) == set(CODES)
-    assert all(set(opsaid.SAID[code]) == set(opsaid.SAID["en"]) for code in CODES)
-    assert opsaid.SAID["fr"]["click"].format(name="Envoyer") == "Cliquer sur «\u00a0Envoyer\u00a0»"
-    assert opsaid.reason("[changed] the page moved", "es") == opsaid.WHY_SAID["es"]["changed"]
-    assert opsaid.reason("all went well", "ko") == ""
 
 
 def test_the_page_judge_says_its_own_sentence_in_the_interface_language_and_names_it_to_the_model():
@@ -102,10 +95,10 @@ def test_the_page_judge_says_its_own_sentence_in_the_interface_language_and_name
 
 class _Window:
     def __init__(self) -> None:
-        self.told: list[str] = []
+        self.told: list[tuple] = []
 
-    def notify(self, text: str) -> None:
-        self.told.append(text)
+    def notify(self, *told) -> None:
+        self.told.append(told)
 
 
 class _Loop:
@@ -116,6 +109,9 @@ class _Loop:
 class _Workspace:
     def __init__(self, ui: str) -> None:
         self.ui = ui
+
+    def room_of(self, conversation: str):
+        return SimpleNamespace(id=conversation.upper()) if conversation else None
 
     def config(self) -> dict:
         return {"UI_LANG": self.ui}
@@ -128,8 +124,10 @@ class _Workspace:
 def test_the_notification_of_a_question_is_in_the_interface_language_with_its_words_else_english(ui, told):
     window = _Window()
     card = cardwait.Card(_Workspace(ui), window=lambda: window)
-    card._tell(_Loop(), {"en": "delete a file", "ko": "파일 삭제"})
-    assert window.told == [told]
+    # A press on it opens the chat that asks.
+    for conversation in ("a1", ""):
+        card._tell(_Loop(), {"en": "delete a file", "ko": "파일 삭제"}, conversation)
+    assert window.told == [(told, False, "", "chat/A1"), (told, False, "", "chat")]
 
 
 @pytest.mark.parametrize("ui, douyin, bilibili", [("zh", "抖音", "哔哩哔哩"), ("zh-TW", "抖音", "嗶哩嗶哩"),

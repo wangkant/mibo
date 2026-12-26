@@ -9,6 +9,8 @@ import asyncio
 import hashlib
 import json
 import os
+import socket
+import time
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -32,6 +34,7 @@ from mibo.config import setup_wizard as sw
 from mibo.engine.agent import Agent
 from mibo.feed import life
 from mibo.panels.page import WINDOW_HEADER
+from mibo.recall import consolidate
 from mibo.safety import review
 from mibo.safety.acting import Modes
 from mibo.shell import files, grants
@@ -84,7 +87,7 @@ def test_a_card_the_turn_raises_is_answered_through_the_pages_card_route(app, tu
     acting = Modes(app.home / "runtime" / "desktop")
     acting.set("off")
     done = turn("List what is on my desktop", call("list_files", path="Desktop"), say("It stays off."), cards="no")
-    assert [(c["kind"], c["answer"]) for c in done.cards] == [("shell", "no")]
+    assert [(c["kind"], c["answer"]) for c in done.cards] == [("turnon", "no")]
     (listed,) = done.calls()
     assert done.result_of(listed["id"]).startswith("Error:") and acting.mode() == "off"
 
@@ -93,6 +96,17 @@ def test_an_unscripted_request_fails_the_turn_and_shows_the_request(app):
     with pytest.raises(Unscripted, match="unscripted model request") as failed:
         run_turn(app, "Nobody scripted an answer to this")
     assert "Nobody scripted an answer to this" in str(failed.value)
+
+
+def test_a_request_cut_off_on_its_way_takes_no_scripted_answer(model):
+    model.script(say("The answer."))
+    host, port = model.server.server_address
+    with socket.create_connection((host, port)) as asker:
+        asker.sendall(b"POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n{\"messages\": [")
+        asker.shutdown(socket.SHUT_WR)
+        assert asker.recv(100) == b""
+    asked = httpx.post(f"{model.url}/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}]}, trust_env=False)
+    assert asked.json()["choices"][0]["message"]["content"] == "The answer." and len(model.requests) == 1
 
 
 def test_a_scripted_answer_left_unasked_fails_the_turn(app):
@@ -122,7 +136,7 @@ def test_the_apps_reviewer_reaches_the_reviewer_script_and_never_the_reply(model
     assert (found.decision, found.by) == ("go", "review")
     # What reached the reviewer: the person's words and the act, under the reviewer's own instructions.
     (asked,) = model.asked("reviewer")
-    assert asked["body"]["messages"][0]["content"] == review.POLICY and "see you at six" in json.dumps(asked)
+    assert asked["body"]["messages"][0]["content"] == review.policy("browser") and "see you at six" in json.dumps(asked)
     assert model.left() == 1
 
 
@@ -291,6 +305,22 @@ def test_noon_shelf_is_an_empty_shelf_in_the_tests_folder_at_one_set_time(noon_s
     assert noon_shelf.clock.now == life.clock() == NOW == 1_800_000_000
     item = noon_shelf.add("Harbour notes", hours_ago=2)
     assert item.seen_at == NOW - 2 * 3600 and noon_shelf.ranked() == [item]
+
+
+def test_a_page_that_shows_the_model_does_not_have_it_measured(app, model):
+    shown = app.get("/api/modelbar").json()
+    assert shown["configured"] and shown["abilities"] is None and shown["checking"] is False
+    assert model.asked() == []
+
+
+def test_a_turn_over_midnight_folds_nothing_of_the_day_before(app):
+    agent = app.workspace.character.agent
+    now = time.time()
+    unread = {"lines": 1, "theirs": 1, "first": now - 24 * 3600, "last": now}
+    nothing_read = SimpleNamespace(data={"fold": {}})
+    assert agent._person_fold_due(nothing_read, unread, now) == ""
+    # What makes a fold due on any day still does.
+    assert agent._person_fold_due(nothing_read, {**unread, "theirs": consolidate.PERSON_FOLD_LINES}, now) == "lines"
 
 
 @pytest.mark.browser

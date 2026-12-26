@@ -20,18 +20,17 @@ def clock_at_now(monkeypatch):
 # ------------------------------------------------------------------ now ----
 
 def test_the_now_line_follows_what_is_true():
-    assert life.home(now=NOW)["now"]["state"] == "home"
-    answering = life.home(answering=True, now=NOW)["now"]
-    assert (answering["state"], answering["since"]) == ("answering", NOW)
+    assert life.now_state(answering=False) == {"now": {"state": ""}}
+    assert life.now_state(answering=True) == {"now": {"state": "answering"}}
 
 
-def test_an_outing_file_a_walk_left_out_keeps_the_character_at_home(app):
+def test_an_outing_file_an_earlier_version_left_says_nothing_of_what_it_does_now(app):
     library = app.home / "runtime" / "library"
     library.mkdir(parents=True, exist_ok=True)
     (library / "outing.json").write_text(json.dumps(
         {"state": "out", "site": "Bilibili", "since": NOW - 100, "last_end": NOW - 60, "last_count": 3}),
         encoding="utf-8")
-    assert app.get("/api/home").json()["now"]["state"] == "home"
+    assert app.get("/api/home").json()["now"]["state"] == ""
     assert (library / "outing.json").is_file(), "the file stays as it was"
 
 

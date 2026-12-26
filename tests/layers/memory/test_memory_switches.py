@@ -17,6 +17,7 @@ from harness.turn import run_turn
 
 from mibo.engine import loop
 from mibo.feed import profile
+from mibo.model import spend
 from mibo.recall import memtool, pastchats, person
 
 
@@ -53,7 +54,7 @@ def test_with_memory_off_no_reply_and_no_profile_rewrite_reads_a_kept_fact(app):
     assert "花生" in sent and memtool.NAME in tools
     assert app.post("/api/person/settings", {"on": False}).json()["settings"]["on"] is False
     tools, sent = _sent(run_turn(app, "那夜宵呢", say("煮个粥吧。")))  # copy: voice
-    assert "<about_them>" not in sent and "花生" not in sent and memtool.NAME not in tools
+    assert "Memory is off in their settings" in sent and "花生" not in sent and memtool.NAME not in tools
     assert profile._owner_notes(runtime) == []
     # Nothing was deleted, and memory on again reads it again.
     assert [f["text"] for f in app.get("/api/person").json()["facts"]] == ["对花生过敏"]
@@ -78,6 +79,15 @@ def test_with_health_details_off_what_the_judge_files_as_health_is_kept_nowhere_
     assert pasted.status_code == 200 and pasted.json()["imported"] == 1
     store = agent_of(app).person_store
     assert store.facts() == [] and [p["text"] for p in store.plans()] == ["周六和朋友去爬山"]  # copy: voice
+
+
+def test_an_item_added_by_hand_is_filed_at_the_monthly_limit_too(app, monkeypatch):
+    monkeypatch.setattr(spend, "paused", lambda runtime: True)
+    assert app.post("/api/person/settings", {"health": False}).status_code == 200
+    app.model.script(text(json.dumps({"facts": [{"op": "add", "kind": "health", "text": "Allergic to peanuts",
+                                                 "quote": "Allergic to peanuts", "from": ["L1"]}]})), purpose="fold")
+    added = app.post("/api/person/add", {"text": "Allergic to peanuts"})
+    assert added.status_code == 400 and added.json()["error"] == "memory_health_off"
 
 
 def test_a_temporary_chat_reads_nothing_kept_through_the_memory_tool(app):

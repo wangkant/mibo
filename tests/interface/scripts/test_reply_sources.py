@@ -8,7 +8,6 @@ from __future__ import annotations
 import pytest
 from harness.model import say
 from harness.page import measured
-from playwright.sync_api import Error
 
 pytestmark = pytest.mark.browser
 
@@ -27,21 +26,15 @@ def _replied(browser, app, model, pages: list, **opened) -> object:
     measured(app)
     model.script(say("Voyager 1 is still sending data."))
     assert app.post("/api/chat", {"text": "How is Voyager 1 doing?"}).status_code == 200
-    page = browser.open(app, **opened)
 
     def with_sources(route) -> None:
-        try:
-            answer = route.fetch().json()
-        except Error:
-            # Asked by the page the reload below replaced: its answer is gone with it.
-            return
+        answer = route.fetch().json()
         for message in answer["messages"]:
             if message["role"] == "assistant":
                 message["sources"] = pages
         route.fulfill(json=answer)
 
-    page.page.route("**/api/chat/history*", with_sources)
-    page.reload()
+    page = browser.open(app, first=lambda p: p.route("**/api/chat/history*", with_sources), **opened)
     page.page.get_by_text("Voyager 1 is still sending data.").wait_for()
     return page
 
@@ -50,8 +43,8 @@ def test_one_button_lists_each_page_with_its_site_and_title_in_the_panel(app, mo
     page = _replied(browser, app, model, PAGES)
     sources = page.page.locator(".act-src")
     every = sources.get_by_role("button", name="3 sources")
-    # Under the reply only the button: one icon a site, and no link to compete with the answer.
-    assert sources.locator(".act-src-marks .act-fav").count() == 2 and sources.locator("a").count() == 0
+    # Under the reply only the count, and no link to compete with the answer.
+    assert every.inner_text() == "3 sources" and sources.locator("a, img").count() == 0
     assert every.get_attribute("aria-expanded") == "false"
     assert page.page.evaluate("paI18n.t('activity.sources', { count: 1 })") == "1 source"
     page.in_front()
@@ -76,15 +69,14 @@ def test_one_button_lists_each_page_with_its_site_and_title_in_the_panel(app, mo
     assert page.errors == []
 
 
-def test_the_button_stacks_three_sites_at_most_and_says_its_count_in_the_language(app, model, browser):
+def test_the_button_says_its_count_in_the_language(app, model, browser):
     page = _replied(browser, app, model, SITES, lang="zh")
     every = page.page.get_by_role("button", name="5 个来源")
-    assert page.page.locator(".act-src-marks .act-fav").count() == 3
     every.click()
     panel = page.page.get_by_role("complementary", name="5 个来源")
     assert panel.locator("a.act-src-page").count() == len(SITES)
     assert panel.locator(".act-src-page").first.get_attribute("aria-label") == (
-        "打开news0.example.org的网页：Voyager 1 on site 0")
+        "打开 news0.example.org 的网页：Voyager 1 on site 0")
     panel.get_by_role("button", name="关闭").click()
     assert panel.is_hidden()
     assert page.missing_words("zh") == [] and page.errors == []

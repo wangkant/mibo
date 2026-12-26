@@ -69,6 +69,9 @@ def test_the_window_comes_from_the_setting_then_the_host_then_an_overflow_then_a
     ("This endpoint's maximum context length is 163,840 tokens. However, you requested about 200000 tokens", 163840),
     ("request (9000 tokens) exceeds the available context size (8192 tokens), try increasing it", 8192),
     ("the request exceeds the available context size, try increasing it", 0),
+    ("Request too large for model `openai/gpt-oss-120b` in organization `org_1` service tier `on_demand` on tokens per minute "
+     "(TPM): Limit 8000, Requested 11200, please reduce your message size and try again.", 8000),
+    ("Request too large for gpt-6-luna in organization org-1 on tokens per min (TPM): Limit 30,000, Requested 40193.", 30000),
     ("prompt is too long", 0),
 ])
 def test_the_window_an_overflow_error_states_is_read_from_its_words(said, window):

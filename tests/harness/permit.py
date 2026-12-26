@@ -40,7 +40,7 @@ def permit(tool: dict, arguments: dict, *verdicts: review.Verdict, mode: str = m
         shown.append(plain)
         return verdicts[min(len(shown), len(verdicts)) - 1]
 
-    async def person(card, conversation, risk="act"):
+    async def person(card, conversation, risk="act", verdict=None):
         cards.append((card, risk))
         return answer
 
@@ -50,7 +50,7 @@ def permit(tool: dict, arguments: dict, *verdicts: review.Verdict, mode: str = m
             grants.set_mode("bank", tool, mode)
         runner = SimpleNamespace(name="bank", stale=False, tools=[tool], state="connected")
         hub = SimpleNamespace(grants=grants, _log=lambda *a, **k: None, _review=reviewer, ask=person,
-                              _may_always=Hub._may_always, workspace=SimpleNamespace(config=dict),
+                              _may_always=Hub._may_always, room=lambda: review.ROOM_LEAST, workspace=SimpleNamespace(config=dict),
                               cards=SimpleNamespace(how="confirmed"))
         hub._tool_card = lambda *a: Hub._tool_card(hub, *a)
         how, stopped = asyncio.run(Hub._permit(hub, runner, tool, arguments, "main"))

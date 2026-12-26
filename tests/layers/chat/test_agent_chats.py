@@ -4,13 +4,14 @@ the same tools and gates: a step that needs their yes is still asked in the chat
 offered a reading helper's tools alone. The main chat still starts it by its name as a helper (engine/subagent.py)."""
 from __future__ import annotations
 
-import json
-
 import pytest
+from harness.app import App
 from harness.folders import granted, recycle_in_place
-from harness.model import call, say, text
+from harness.model import call, fail, say, text
+from harness.wait import until
 
 from mibo.engine import agentchats, catalog, kepthelpers, subagent
+from mibo.store import db
 from mibo.text.textproc import USER_DATA_CLOSE, USER_DATA_OPEN, fence_user_data
 
 # A reviewer that gives no answer, twice: the step is then asked of the person.
@@ -73,30 +74,6 @@ def test_an_agent_that_only_reads_is_offered_the_reads_alone_and_changes_nothing
     assert done.cards == [] and (folder / "old.txt").exists()
 
 
-def test_an_agents_colour_is_the_one_used_least_and_stays_with_it(app):
-    made = [_agent(app, f"Agent {n}", STANDING)[0]["tone"] for n in range(7)]
-    assert made == [0, 1, 2, 3, 4, 5, 0]
-    listed = app.get("/api/agents").json()
-    assert listed["tone"] == 1, "the form shows the colour the next one takes"
-    third = listed["agents"][2]
-    renamed = app.post("/api/agents/edit", {"id": third["id"], "name": "Another name"}, own_page=True).json()["agents"]
-    assert [a["tone"] for a in renamed] == made and renamed[2]["name"] == "Another name"
-    left = app.post("/api/agents/delete", {"id": third["id"]}, own_page=True).json()
-    assert [a["tone"] for a in left["agents"]] == [0, 1, 3, 4, 5, 0] and left["tone"] == 2
-
-
-def test_agents_kept_before_they_had_colours_take_their_places_in_the_sidebar(tmp_path):
-    names = ["newest", "oldest", "middle"]
-    (tmp_path / kepthelpers.FILE).write_text(json.dumps({"kept": [
-        {"name": name, "task": STANDING, "at": at, "used": 9.0} for name, at in zip(names, (3.0, 1.0, 2.0), strict=True)]}),
-        encoding="utf-8")
-    tones = {"oldest": 0, "middle": 1, "newest": 2}
-    assert {h["name"]: h["tone"] for h in kepthelpers.load(tmp_path)["kept"]} == tones
-    # Kept from the first save on, whatever goes from before them.
-    kepthelpers.drop(tmp_path, kepthelpers.named(tmp_path, "oldest")["id"])
-    assert {h["name"]: h["tone"] for h in kepthelpers.load(tmp_path)["kept"]} == {"middle": 1, "newest": 2}
-
-
 def test_the_main_chat_starts_an_agent_by_its_name_as_a_helper_with_its_instructions(app, turn):
     _agent(app, "整理文件", STANDING)
     done = turn("让整理文件看看 work 文件夹", call(subagent.NAME, task="Look at the work folder.", name="整理文件"),  # copy: voice
@@ -104,3 +81,63 @@ def test_the_main_chat_starts_an_agent_by_its_name_as_a_helper_with_its_instruct
     helper = done.asked()[1]
     assert _system(helper).endswith(subagent.KEPT.format(name=fence_user_data("整理文件"),
                                                            task=fence_user_data(STANDING)))
+
+
+JOB = "I need the tide tables of Kiel read and summed up."
+
+
+def _messages(app, chat: str) -> list[dict]:
+    return app.get(f"/api/chat/history?chat={chat}").json()["messages"]
+
+
+def _unanswered(app, agent: dict, chat: str, *jobs: str) -> None:
+    """The agent given each of `jobs`, one after another, the model down each time."""
+    record = kepthelpers.by_id(app.workspace.helpers_folder(), agent["id"])
+    loop = next(iter(app.workspace.character._tasks))
+    for n, job in enumerate(jobs, 1):
+        app.model.script(fail(500))
+        until(lambda: not app.workspace.agent_pending(agent["id"]), 10, 0.02, "the assignment before it over")
+        loop.call_soon_threadsafe(app.workspace.launch_agent, record, job)
+        until(lambda n=n: [m.get("failed") for m in _messages(app, chat)] == ["model_down"] * n, 10, 0.02, "it unanswered")
+
+
+def _theirs(app, agent: dict) -> list[str]:
+    """The lines of its chat that memory and a search of past chats read as theirs."""
+    rows = db.at(app.home / "runtime").read("SELECT text, self FROM chatlog WHERE NOT gone AND conv LIKE ?", (f"%{agent['id']}%",))
+    return [text for text, own in rows if not own]
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_memory_reads_an_assignment_as_the_models_words_beside_theirs_and_when_sent_again(app, turn, again):
+    agent, chat = _agent(app, "Tides", STANDING)
+    _unanswered(app, agent, chat, JOB)
+    words = "My boat is in Kiel. Go on."
+    if again:
+        app.model.script(say("Read."))
+        seq = _messages(app, chat)[0]["seq"]
+        assert app.post("/api/chat", {"text": JOB, "chat": chat, "retry": seq}).json()["reply"] == "Read."
+    done = turn(words, say("Low water is at six."), conversation=chat)
+    # The model reads both; what memory and a search of past chats read as theirs is what they typed.
+    asked = [m["content"] for m in done.asked()[0]["messages"] if m["role"] == "user"]
+    assert JOB in str(asked) and words in str(asked[-1])
+    assert _theirs(app, agent) == [words]
+
+
+def test_several_assignments_with_no_reply_are_all_the_models_words_also_after_a_restart(app):
+    agent, chat = _agent(app, "Tides", STANDING)
+    _unanswered(app, agent, chat, JOB, "Then look up the ferries to Oslo.")
+    app.close()
+    later = App(app.home, app.model, LLM_MAX_RETRIES="0").open()
+    try:
+        later.model.script(say("Low water is at six."))
+        later.post("/api/chat", {"text": "My boat is in Kiel.", "chat": chat})
+        assert JOB in str(later.model.asked()[-1]["body"]["messages"]) and _theirs(later, agent) == ["My boat is in Kiel."]
+    finally:
+        later.close()
+
+
+def test_a_message_not_to_be_kept_leaves_the_record_also_after_an_assignment_with_no_reply(app, turn):
+    agent, chat = _agent(app, "Tides", STANDING)
+    _unanswered(app, agent, chat, JOB)
+    turn("Do not keep this: my boat is in Kiel.", call("memory", action="forget"), say("Noted."), conversation=chat)
+    assert _theirs(app, agent) == [] and "boat" not in str(_messages(app, chat))

@@ -1,5 +1,5 @@
 """What is said of a scheduled task where it is made is what its runs do. Under the full guardrail set a run acts by
-itself in the app's browser alone: a task that moves files is not told, to the person or the model, as done
+itself in their browser alone: a task that moves files is not told, to the person or the model, as done
 automatically, but as made ready behind a button, and one kept while a strong model answered is run so too. The shortest
 rhythm the model reads is the one the app holds a task of that kind to, and a rule it could not read comes back with
 the forms it takes."""
@@ -87,15 +87,14 @@ def test_the_question_about_such_a_task_promises_no_more_than_its_runs_do(board,
         await called
     asyncio.run(asked())
     (question,) = board.said_in_chat
-    assert "Each run prepares the following and shows a button to perform it" in question["text"]
-    assert "Downloads · move the PDFs · Documents" in question["text"]
-    assert "performs the following automatically" not in question["text"] and "read-only" not in question["text"]
+    assert "Prepared at each run, done only after you confirm: “Downloads” · move the PDFs · Documents" in question["text"]
+    assert "automatically" not in question["text"] and "only reads" not in question["text"]
 
 
 def test_an_act_in_the_browser_in_their_own_words_is_still_told_and_done_as_automatic(board):
     task = board.task_of({**FILING, "scope": {"site": "Weibo", "act": "post", "text": "hello"}}, "chat", NOW, [ASKED])
     assert task["acts"] == ["browser"] and task["scope"] == {"site": "Weibo", "act": "post", "text": "hello"}
-    assert "done in the app's browser with no question" in board._frame(task, NOW, False, {}, board.zone(NOW)[1])
+    assert "done in their browser with no question" in board._frame(task, NOW, False, {}, board.zone(NOW)[1])
 
 
 def test_a_file_task_kept_under_the_lean_set_only_proposes_once_the_full_set_holds(board):
@@ -136,7 +135,7 @@ def test_a_task_paused_at_start_under_the_lean_set_is_not_told_with_the_full_set
         await asyncio.gather(looping, return_exceptions=True)
     asyncio.run(started())
     (line,) = [m["text"] for m in board.ws._main.history]
-    assert "more often than once a minute" in line
+    assert "more than once a minute" in line
     # Every language has the line for one minute and says no number of minutes in it.
     assert all("{" not in i18n.t("panels.schedule.lines.heldMinute", code, titles="Tides") for code in CODES)
 

@@ -74,6 +74,10 @@ def test_the_package_hushes_itself_when_it_is_imported_without_a_console(tmp_pat
     assert out.read_text() == f"[{NO_WINDOW}]"
 
 
+# The one hush covers, and what a program is started in (shell/winwall.py), which starts none.
+NOT_A_START = ("_winapi.CreateProcess", ".CreateProcessSecurityEnvironment")
+
+
 def _starts_around_hush(tree: ast.AST) -> list[tuple[int, str]]:
     """Each start in `tree` that consoles.hush does not cover, or that names the flag hush already adds: (line, why)."""
     found = []
@@ -83,7 +87,7 @@ def _starts_around_hush(tree: ast.AST) -> list[tuple[int, str]]:
         name = ast.unparse(node.func)
         if any(name == a or name.startswith(a) or name.endswith("." + a) for a in AROUND):
             found.append((node.lineno, f"{name} goes around CreateProcess in _winapi"))
-        elif "CreateProcess" in name.rsplit(".", 1)[-1] and not name.endswith("_winapi.CreateProcess") and not any(
+        elif "CreateProcess" in name.rsplit(".", 1)[-1] and not name.endswith(NOT_A_START) and not any(
                 "CREATE_NO_WINDOW" in ast.unparse(a) for a in (*node.args, *(k.value for k in node.keywords))):
             # Windows' own CreateProcess* is not hushed: a start through it asks for no window itself.
             found.append((node.lineno, f"{name} starts a process without CREATE_NO_WINDOW"))
@@ -115,6 +119,7 @@ def test_the_scan_finds_each_start_that_could_open_a_console_window_or_names_the
         subprocess.Popen(["node"], creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         k32.CreateProcessAsUserW(token, None, line, None, None, True, CREATE_SUSPENDED | CREATE_NO_WINDOW, None)
         _winapi.CreateProcess(None, "cmd", None, None, False, 0, None, None, None)
+        model.CreateProcessSecurityEnvironment(spec, len(spec), 0, made)
     """)
     found = sorted(_starts_around_hush(ast.parse(caught)))
     assert [line for line, _ in found] == [2, 3, 4, 5, 6, 7, 8]

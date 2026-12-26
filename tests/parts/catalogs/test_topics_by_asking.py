@@ -1,5 +1,5 @@
 """The topics recommendations lean to, changed by asking the character (engine/appmap.py, recs/topics): the list given
-replaces the one kept, the platforms and an agreement to read a feed stay as they were, and nothing is asked."""
+replaces the one kept, the platforms stay as they were, and nothing is asked."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -33,11 +33,10 @@ def change(client, value: str) -> str:
 
 def test_the_topics_are_replaced_by_the_list_asked_for_and_nothing_else_moves(client, workspace):
     runtime = workspace.home / "runtime"
-    feed.agree(runtime)
     feed.keep_platforms(runtime, ["bilibili.com"])
     assert change(client, "tide pools, 做饭、space travel") == "changed"
     assert feed.load_topics(runtime) == ["tide pools", "做饭", "space travel"]
-    assert feed.load_platforms(runtime) == ["bilibili.com"] and feed.agreed(runtime)
+    assert feed.load_platforms(runtime) == ["bilibili.com"]
     assert change(client, "tide pools") == "changed" and feed.load_topics(runtime) == ["tide pools"]
     assert change(client, "tide pools") == "same" and change(client, " ") == "invalid"
     assert change(client, "none") == "changed" and feed.load_topics(runtime) == []

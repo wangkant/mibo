@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from mibo.shell import grants
 from mibo.window import app as window
 from mibo.window import shortcut
 
@@ -55,6 +56,25 @@ def test_windows_reads_a_link_in_a_folder_no_code_page_spells(tmp_path: Path, mo
     assert shortcut.run(shortcut.script(home)) == ""
     assert shortcut.status(home) == {"desktop": "on", "programs": "on", "startup": "off"}
     assert not list(Path(os.environ.get("PUBLIC") or tmp_path).glob("mibo-*.lnk")), "no copy is left behind"
+
+
+def test_powershell_is_started_only_where_there_is_a_link_to_read(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv(shortcut.DIRS_ENV, os.pathsep.join(str(tmp_path / kind) for kind in shortcut.SPECIAL))
+    ran = []
+    monkeypatch.setattr(shortcut, "_powershell", lambda source: ran.append(source) or ("[]", ""))
+    assert shortcut.status(tmp_path) == dict.fromkeys(shortcut.SPECIAL, "off") and ran == []
+    (tmp_path / "startup").mkdir()
+    (tmp_path / "startup" / shortcut.LINK).touch()
+    assert shortcut.status(tmp_path) == dict.fromkeys(shortcut.SPECIAL, "off") and len(ran) == 1
+
+
+@on_windows
+def test_the_folders_looked_in_first_are_the_ones_a_link_is_written_to(monkeypatch) -> None:
+    monkeypatch.delenv(grants.DIRS_ENV)
+    named, failed = shortcut._powershell("\n".join(f"[Environment]::GetFolderPath('{name}')" for name in shortcut.SPECIAL.values()))
+    assert failed == ""
+    assert [Path(line) for line in named.splitlines()] == [
+        Path(grants.known_folder(shortcut.PLACES[kind])) for kind in shortcut.SPECIAL]
 
 
 @on_windows

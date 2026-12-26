@@ -1,20 +1,26 @@
 """The pet's window by its parts, with stand-ins for its form, the screen and Windows' calls: how it makes room for
-what the figure stands on and gives it back, where it takes the pointer, the person's text size, and its menu's
-colours and faces."""
+what the figure stands on and gives it back, where it takes the pointer, the person's text size, the screens it stands
+on as they come and go, when it stays out of sight and is not to speak, and its menu's colours and faces."""
 from __future__ import annotations
 
 import io
+import os
 import re
+import subprocess
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from harness import characters
 from PIL import Image
 
+from mibo import consoles
 from mibo.panels import look, vrm
+from mibo.system import quiet
 from mibo.window import native, petchat, petmenu, petoff
 from mibo.window.native import SW_HIDE
-from mibo.window.pet import CARD_EDGE, CARD_SIDE, PET_FIGURE, PET_SIZE, SHADOW, PetWindow
+from mibo.window.pet import CARD_EDGE, CARD_SIDE, PET_FIGURE, PET_SIZE, SHADOW, PetApi, PetWindow
 from mibo.window.petmoves import PetMoves
 
 # The screen's work area: left, top, right, bottom.
@@ -57,8 +63,10 @@ class Pet(PetWindow, PetMoves):
         self._pet_hwnd, self._pet_scale = 7, scale
         self._pet_text = scale / monitor
         self._outline = (10, 24, 190, 210)
+        self._floor = AREA.Bottom
         self._user32 = SimpleNamespace(ShowWindow=lambda hwnd, how: self.shows.append(how),
-                                       IsWindowVisible=lambda hwnd: self.visible)
+                                       IsWindowVisible=lambda hwnd: self.visible,
+                                       MonitorFromWindow=lambda hwnd, how: 1)
         self.opened, self._leaving = True, False
 
     def _page(self, script: str):
@@ -91,6 +99,7 @@ def screen(monkeypatch):
     for name in ("System", "System.Windows"):
         monkeypatch.setitem(sys.modules, name, ModuleType(name))
     monkeypatch.setitem(sys.modules, "System.Windows.Forms", forms)
+    monkeypatch.setattr(native, "work_area", lambda user32, box: (AREA.Left, AREA.Top, AREA.Right, AREA.Bottom))
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
@@ -168,36 +177,33 @@ def test_while_the_figure_steps_up_or_down_the_window_takes_the_pointer_all_the_
     assert pet.parts == [(10, form.Height - PET_FIGURE[1] + 24, 190, form.Height - 4, 0)]
 
 
-def test_with_the_figure_off_its_card_is_whole_in_the_corner(monkeypatch, tmp_path) -> None:
-    pet = Pet(left=900)
-    pet.storage, stood = tmp_path / "webview", pet._pet.native.box()
+def _off(monkeypatch, pet: Pet) -> None:
     monkeypatch.setattr(petoff.petchat, "of", lambda owner: SimpleNamespace(away=lambda fade: None))
+    monkeypatch.setattr(petoff.petchat, "warm", lambda owner: None)
     petoff.apply(pet, False)
-    pet._bare = True
-    form = pet._pet.native
-    assert (form.Right, form.Bottom) == (AREA.Right, AREA.Bottom)
-    # With no figure to lift, the window is still as high as the card.
-    assert pet._pet_card(432, 330, 0) == ["left", 0]
-    (card,) = pet.parts
-    assert form.Right == AREA.Right and card[2] - SHADOW == form.Width - CARD_SIDE and card[1] > 0
+    # What the page does then: it puts away the card, and the figure takes no pointer.
     pet._pet_card(0, 0, 0)
-    petoff.apply(pet, True)
-    assert form.box() == stood
+    pet._pet_spots([], True)
 
 
-def test_turned_off_with_a_card_out_it_comes_back_where_it_stood(monkeypatch, tmp_path) -> None:
+def test_turned_off_with_a_card_out_it_comes_back_where_it_stood(monkeypatch) -> None:
     pet = Pet(left=900, bottom=500)
-    pet.storage, stood = tmp_path / "webview", pet._pet.native.box()
-    monkeypatch.setattr(petoff.petchat, "of", lambda owner: SimpleNamespace(away=lambda fade: None))
-    # The window's bottom went down for the card, which the page puts away a moment after.
+    stood = pet._pet.native.box()
+    # The window's bottom went down for the card.
     pet._pet_card(*FIND, LIFT)
-    petoff.apply(pet, False)
-    pet._pet_card(0, 0, 0)
-    form = pet._pet.native
-    assert (form.Right, form.Bottom) == (AREA.Right, AREA.Bottom)
-    assert (form.Width, form.Height) == PET_SIZE
+    _off(monkeypatch, pet)
+    assert pet.parts == []
     petoff.apply(pet, True)
-    assert form.box() == stood
+    assert pet._pet.native.box() == stood and pet.told[-1] == "window.petOff && petOff(false)"
+
+
+def test_turned_off_as_the_taskbar_moves_it_comes_back_on_the_taskbar(monkeypatch) -> None:
+    pet = Pet(left=900)
+    _off(monkeypatch, pet)
+    monkeypatch.setattr(native, "work_area", lambda user32, box: (0, 0, 1600, AREA.Bottom - 40))
+    pet._screens_changed()
+    petoff.apply(pet, True)
+    assert (pet._pet.native.Left, pet._pet.native.Bottom) == (900, AREA.Bottom - 40)
 
 
 def _chat_beside(pet: Pet) -> tuple[int, int, int, int]:
@@ -259,18 +265,143 @@ def test_a_card_out_keeps_its_place_on_the_ground_at_another_scale(monkeypatch) 
     assert pet._pet.native.Bottom == 500
 
 
+@pytest.mark.parametrize(("stood", "left", "bottom"), [
+    # On the taskbar of a screen that is gone or smaller now: on the taskbar of what is left, whole.
+    ((1640, 860), 600, 560),
+    # On a taskbar that moved under it: with it.
+    ((100, 860), 100, 560),
+    # Put somewhere up the screen, and still on it: left where the person put it.
+    ((100, 400), 100, 400),
+    # Up a screen that is gone: whole on the one that is left.
+    ((1640, 800), 600, 560)])
+def test_when_a_screen_goes_or_shrinks_the_figure_is_still_on_one(monkeypatch, stood, left, bottom) -> None:
+    # Told on the ground; or while its head is over the app window's edge, which it comes back from later.
+    pet, peeking = Pet(*stood), Pet(*stood)
+    peeking._attached = True
+    monkeypatch.setattr(native, "work_area", lambda user32, box: (0, 0, 800, 560))
+    for one in (pet, peeking):
+        one._screens_changed()
+    form = pet._pet.native
+    assert (form.Left, form.Bottom, form.Width, form.Height) == (left, bottom, *PET_SIZE)
+    assert peeking._pet.native.box() == Pet(*stood)._pet.native.box() and peeking._whole(*stood) == (left, bottom)
+
+
+def test_on_a_taskbar_it_goes_back_down_when_the_screen_grows_again(monkeypatch) -> None:
+    pet, now = Pet(100, 860), [(0, 0, 800, 560)]
+    monkeypatch.setattr(native, "work_area", lambda user32, box: now[0])
+    pet._screens_changed()
+    now[0] = (0, 0, 1600, 860)
+    pet._screens_changed()
+    assert pet._pet.native.Bottom == 860
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_tucked_at_a_side_it_is_at_that_side_of_the_screen_whatever_its_size(monkeypatch, side) -> None:
+    pet, now = Pet(0 if side == "left" else 600, 560), [(0, 0, 800, 560)]
+    monkeypatch.setattr(native, "work_area", lambda user32, box: now[0])
+    pet._side, pet._bare, pet._floor = side, True, 560
+    for right in (1600, 1280):
+        now[0] = (0, 0, right, 860)
+        pet._screens_changed()
+        assert pet._pet.native.Left == (0 if side == "left" else right - PET_SIZE[0])
+    # Brought out, it stands where it is.
+    pet._bare, stood = False, pet._pet.native.Left
+    now[0] = (0, 0, 1600, 860)
+    pet._screens_changed()
+    assert pet._pet.native.Left == stood
+
+
+def test_a_screen_that_shrinks_with_a_card_out_keeps_figure_and_card_together(monkeypatch) -> None:
+    pet = Pet()
+    pet._pet_card(*FIND, LIFT)
+    form = pet._pet.native
+    wide = form.Width
+    monkeypatch.setattr(native, "work_area", lambda user32, box: (0, 0, 800, 560))
+    pet._screens_changed()
+    assert (form.Right, form.Bottom, form.Width) == (800, 560, wide) and pet.figure == (600, 560 - LIFT)
+
+
+def test_the_figure_stays_away_while_a_video_fills_its_screen_and_the_person_works_on_another(monkeypatch) -> None:
+    pet, still = Pet(), [True]
+    pet._hushed, state = True, {"quiet": False}
+    pet._bring_back = lambda: (setattr(pet, "_hushed", False), pet.shows.append(4))
+    monkeypatch.setattr(quiet, "active", lambda: state["quiet"])
+    monkeypatch.setattr(quiet, "fills", lambda monitor: still[0] and monitor == 1)
+    # The window in front is another one now, on another screen: quiet is over, the video is not.
+    pet._wake_pet()
+    assert pet._hushed and pet.told == []
+    still[0] = False
+    pet._wake_pet()
+    assert not pet._hushed and pet.told == ["petQuiet(false)"]
+    # The tray's own “Show desktop pet” is the person's word, video or not.
+    pet._hushed, pet._by_hand, still[0] = True, True, True
+    pet._wake_pet()
+    assert not pet._hushed
+
+
+def test_a_line_is_heard_only_from_a_figure_in_sight_that_may_disturb(monkeypatch) -> None:
+    pet = Pet()
+    api = PetApi(pet)
+    assert pet.heard()
+    for name, value in (("_pet_off", True), ("_hushed", True), ("_pose", "peek"), ("opened", False)):
+        was = getattr(pet, name)
+        setattr(pet, name, value)
+        assert not pet.heard(), name
+        setattr(pet, name, was)
+    api.snooze(3_600_000)
+    assert not pet.heard()
+    api.snooze(0)
+    assert pet.heard()
+
+
 def test_the_menu_is_in_the_apps_own_colours() -> None:
     sheet = (look.ASSETS / "tokens.css").read_text(encoding="utf-8")
     light, dark = sheet.split("@media (prefers-color-scheme: dark)")
     for theme, part in (("light", light), ("dark", dark)):
-        values = {name: value.lower() for name, value in re.findall(r"--pa-n(\d+): (#\w{6});", part)}
-        assert petmenu.MENU_COLORS[theme] == tuple(values[n] for n in ("0", "900", "100", "150", "200")), theme
+        solid = dict(re.findall(r"--pa-([\w-]+): (#\w{6});", part))
+        clear = {name: (int(shade), float(share)) for name, shade, share in re.findall(r"--pa-([\w-]+): rgba\((\d+), \d+, \d+, ([\d.]+)\);", part)}
+        on = ["#" + bytes(round(ground + (shade - ground) * share) for ground in bytes.fromhex(solid["surface"][1:])).hex()
+              for shade, share in (clear["hover"], clear["line"])]
+        assert petmenu.MENU_COLORS[theme] == (solid["surface"], solid["ink"], *on, solid["accent"]), theme
+
+
+TRAY = """
+import clr
+for name in ("System.Windows.Forms", "System.Drawing"):
+    clr.AddReference(name)
+from types import SimpleNamespace
+from mibo.system import win32
+from mibo.text import i18n
+from mibo.window import petmenu
+words = i18n.words("tray", "en")
+presses = dict.fromkeys(("_open_click", "_settings_click", "_pet_click", "_tuck_click", "_quit_click"), lambda sender, event: None)
+for dark in (False, True):
+    win32.dark_apps = lambda: dark
+    for off, hushed, pet in ((False, False, "hide"), (True, False, "pet"), (False, True, "pet")):
+        menu = petmenu.tray(SimpleNamespace(words=lambda: words, pet=True, _pet_off=off, _hushed=hushed, **presses), 1.5)
+        rows = [row for row in menu.Items if row.Text]
+        print([row.Text for row in rows] == [words[key] for key in ("open", "settings", pet, "quit")])
+        print(not any(row.Font.Bold for row in rows))
+        print(f"#{menu.Renderer.back.ToArgb() & 0xFFFFFF:06x}" == petmenu.MENU_COLORS["dark" if dark else "light"][0])
+        menu.Dispose()
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a WinForms menu")
+def test_the_notification_areas_menu_has_the_pets_look_and_offers_the_pet_as_it_stands():
+    # In its own process, where .NET is loaded: no menu is shown.
+    root = Path(consoles.__file__).parents[1]
+    done = subprocess.run([sys.executable, "-c", TRAY], capture_output=True, text=True, timeout=120, check=True,
+                          cwd=root, env={**os.environ, "PYTHONPATH": str(root)}, creationflags=consoles.NO_WINDOW)
+    assert done.stdout.split() == ["True"] * 18, done.stdout + done.stderr
 
 
 def test_each_character_has_its_face_in_the_menu_and_ones_own_the_still_of_its_model(tmp_path) -> None:
-    for key in look.BUILT_IN:
+    desktop = tmp_path / "runtime" / "desktop"
+    characters.pack(tmp_path, "bailong")
+    for key in ("mibo", "bailong"):
         for named in (key, f"character:{key}"):
-            picture = look.face(tmp_path, named)
+            picture = look.face(desktop, named)
             with Image.open(io.BytesIO(petmenu.round_face(picture, picture.stat().st_mtime, 36))) as face:
                 assert face.size == (36, 36) and face.mode == "RGBA"
                 # A circle: see-through in the corners, drawn in the middle and to each side.
@@ -278,11 +409,11 @@ def test_each_character_has_its_face_in_the_menu_and_ones_own_the_still_of_its_m
                 assert [alpha.getpixel(at) for at in ((0, 0), (35, 0), (0, 35), (35, 35))] == [0] * 4
                 assert min(alpha.getpixel(at) for at in ((18, 18), (18, 1), (1, 18), (34, 18), (18, 34))) > 200
     # One's own without a model has none, and shows its initial.
-    assert look.face(tmp_path, "character:custom") is None
-    kept = vrm.folder(tmp_path) / "face.webp"
+    assert look.face(desktop, "character:custom") is None
+    kept = vrm.folder(desktop) / "face.webp"
     kept.parent.mkdir(parents=True)
     Image.new("RGB", (320, 380), "teal").save(kept)
-    assert look.face(tmp_path, "custom") == kept
+    assert look.face(desktop, "custom") == kept
 
 
 
@@ -299,34 +430,48 @@ def test_turned_on_with_the_app_window_open_its_head_is_there_at_once() -> None:
     assert pet.shows == [], "nothing new, nothing drawn anew"
 
 
-def test_a_window_that_grows_for_a_page_as_it_comes_up_keeps_the_place_it_grew_to(monkeypatch) -> None:
-    drawing = ModuleType("System.Drawing")
-    drawing.Point = lambda left, top: (left, top)
-    monkeypatch.setitem(sys.modules, "System.Drawing", drawing)
-    pet, asked = Pet(), []
+def _at_work(pet: Pet, monkeypatch, minimized: list[bool], maximized: bool = False) -> list[str]:
+    """The app window beside the pet, on the screen unless `minimized` holds True; what was asked of it, in order."""
+    did: list[str] = []
 
-    class App:
-        """The app window: `Location` moves it, and its page asks for room as soon as it draws."""
-        _scale, Opacity = 1.0, 1.0
-        Left, Top = 360, 110
+    def down() -> None:
+        minimized[0] = True
+        did.append("minimize")
+    pet._main_hwnd = 3
+    pet._window = SimpleNamespace(minimize=down)
+    pet._user32.IsIconic = lambda hwnd: minimized[0]
+    pet._user32.IsWindowVisible = lambda hwnd: True
+    pet._put_away = lambda: (did.append("rest"), pet._out_of_sight())
+    pet._bring_back = lambda: (did.append("wake"), setattr(pet, "_hushed", False), pet.shows.append(4))
+    pet._on_ui, pet._away = lambda action: action(), lambda out: None
+    pet._leave_ground = lambda: None
+    pet._attach = lambda behind=False: did.append(f"attach behind={behind}")
+    monkeypatch.setattr(quiet, "active", lambda: False)
+    monkeypatch.setattr(quiet, "fills", lambda monitor: False)
+    monkeypatch.setattr(native, "placement", lambda user32, hwnd: SimpleNamespace(flags=2 if maximized else 0))
+    return did
 
-        @property
-        def Location(self) -> tuple[int, int]:
-            return self.Left, self.Top
 
-        @Location.setter
-        def Location(self, at: tuple[int, int]) -> None:
-            self.Left, self.Top = at
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own windows")
+def test_while_mibo_works_on_the_screen_the_pet_is_gone_and_the_window_waits_in_the_taskbar(monkeypatch) -> None:
+    from mibo.window import pill
+    pet, down = Pet(), [False]
+    did = _at_work(pet, monkeypatch, down)
+    monkeypatch.setattr(pill, "behind", lambda hwnd, front: (did.append(f"behind {front}"), down.__setitem__(0, False)))
+    assert pet.pet_by() is True and did == ["minimize", "rest"] and pet.told == ["petQuiet(true)"] and not pet.visible
+    # Nothing brings it back meanwhile: not the end of a game, not the watch of the cursor.
+    pet._wake_pet()
+    assert pet._hushed
+    pet.come_behind(70)
+    assert did[2:] == ["behind 70", "attach behind=True"] and pet.told == ["petQuiet(true)"]
+    pet.pet_back()
+    # The page hears where it is before it draws the figure coming up there.
+    assert did[-1] == "wake" and pet.told[1:] == ['petPose("peek")', "petQuiet(false)"]
 
-    app = App()
 
-    def grow() -> None:
-        asked.append(app.Location)
-        app.Location = (192, 0)
-    pet.maximized, pet._on_ui = False, lambda action: action()
-    pet._window = SimpleNamespace(native=app, show=lambda: pet._once_risen(grow))
-    pet._rise()
-    assert asked == [(360, 110)] and app.Location == (192, 0) and app.Opacity == 1
-    # At rest it is done at once.
-    pet._once_risen(grow)
-    assert len(asked) == 2
+@pytest.mark.parametrize("down, maximized", [(False, False), (True, True)])
+def test_a_window_they_brought_back_or_had_maximized_is_left_as_it_is(monkeypatch, down, maximized) -> None:
+    pet = Pet()
+    did = _at_work(pet, monkeypatch, [down], maximized)
+    pet.come_behind(70)
+    assert did == [] and pet._pose == "standing"

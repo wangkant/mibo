@@ -8,7 +8,7 @@ from dataclasses import asdict
 from mibo.feed import reactions as feed
 from mibo.feed import taste
 from mibo.store import library as library_module
-from mibo.store.library import BROWSED, DISMISSED, KEPT, Item, Library, item_id
+from mibo.store.library import DISMISSED, KEPT, Item, Library, item_id
 
 NOW = 1_800_000_000
 DAY = 86400
@@ -76,12 +76,10 @@ def test_a_find_nobody_kept_or_took_up_retires_with_its_cover_and_the_rest_stay(
         return library.change(item.id, picture=item.picture)
 
     stale, kept, fresh, opened = find("stale", 40), find("kept", 40), find("fresh", 1), find("opened", 40)
-    # The person's own reading, which has its own keeping (web/browsed.py).
-    find("read", 40, via=BROWSED)
     library.change(kept.id, state=KEPT)
     feed.remember(tmp_path, opened, "open", now - 2 * DAY)
     library.compact()
-    assert sorted(item.title for item in Library(tmp_path).items()) == ["fresh", "kept", "opened", "read"]
+    assert sorted(item.title for item in Library(tmp_path).items()) == ["fresh", "kept", "opened"]
     assert not (library.pictures / stale.picture).exists() and (library.pictures / fresh.picture).exists()
 
 

@@ -13,7 +13,7 @@ import zipfile
 import pytest
 from harness.app import TOKEN
 
-from mibo import browsed, chatlog, db, i18n, pagechat, secretstore, settingsfile, shortcut, taste, welcome
+from mibo import chatlog, db, i18n, pagechat, secretstore, settingsfile, shortcut, taste, welcome
 from mibo.library import Item, Library
 from mibo.panels import desk, feed
 
@@ -71,10 +71,9 @@ def seed(home):
     runtime = home / "runtime"
     (runtime / "desktop" / "webview").mkdir(parents=True, exist_ok=True)
     (runtime / "desktop" / "webview" / "Cookies").write_text("site sign-in", encoding="utf-8")
-    # The browser pane's profile (window._make_pane, webview2.make_view) and the Electron shell's (launch.places).
-    for profile in ("browser/webview/Default", "electron"):
-        (runtime / "desktop" / profile).mkdir(parents=True)
-        (runtime / "desktop" / profile / "Cookies").write_text("site sign-in", encoding="utf-8")
+    # What the browser of versions before 0.6.0 kept, until the person deletes it (app/pastbrowser.py).
+    (runtime / "desktop" / "browser" / "webview" / "Default").mkdir(parents=True)
+    (runtime / "desktop" / "browser" / "webview" / "Default" / "Cookies").write_text("site sign-in", encoding="utf-8")
     (runtime / "desktop" / "app.log").write_text("log line\n", encoding="utf-8")
     (runtime / "desktop" / "welcome.json").write_text('{"url": "x"}', encoding="utf-8")
     # The page's copy of a chat and the chat record, where the app keeps them (runtime/mibo.db).
@@ -95,19 +94,17 @@ def _page_chat(runtime, text: str) -> None:
 
 
 def _find(runtime, title: str) -> None:
-    """A find with a reaction to it, and a page read in the app's browser (runtime/mibo.db)."""
+    """A find with a reaction to it (runtime/mibo.db)."""
     item = Library(runtime).add(Item(url=f"https://shore.example/{title.replace(' ', '-')}", title=title,
                                      seen_at=int(time.time())))
     feed.remember(runtime, item, "open", time.time())
-    browsed.record(runtime / "desktop", {"url": item.url, "title": title, "s": 5})
 
 
 def _finds(path) -> list[tuple]:
-    """The finds a database file holds: each one's title, its reactions and its visits."""
+    """The finds a database file holds: each one's title and its reactions."""
     conn = sqlite3.connect(path)
     try:
-        return [(json.loads(item)["title"], conn.execute("SELECT count(*) FROM feed_events WHERE id = ?", (i,)).fetchone()[0],
-                 conn.execute("SELECT count(*) FROM browsed WHERE url = ?", (json.loads(item)["url"],)).fetchone()[0])
+        return [(json.loads(item)["title"], conn.execute("SELECT count(*) FROM feed_events WHERE id = ?", (i,)).fetchone()[0])
                 for i, item in conn.execute("SELECT id, item FROM library ORDER BY seen_at, id")]
     finally:
         conn.close()
@@ -217,14 +214,14 @@ def test_a_backup_holds_the_home_but_no_keys_logs_sign_ins_or_chat_record(client
     assert {desk.MANIFEST, "settings.json", "persona.txt", "mcp.json", "skills/notes/SKILL.md", "runtime/memory.json",
             "runtime/mibo.db", "runtime/desktop/app.json", "data/examples.en.jsonl"} <= names
     for left in ("runtime/desktop/app.log", "runtime/desktop/welcome.json", "runtime/desktop/webview/Cookies",
-                 "runtime/desktop/browser/webview/Default/Cookies", "runtime/desktop/electron/Cookies",
+                 "runtime/desktop/browser/webview/Default/Cookies",
                  "runtime/mibo.db-wal", "runtime/mibo.db-shm"):
         assert left not in names, left
     # The database whole, through SQLite's backup API: the page's chats, and not one byte of the chat record.
     copy = places / "copy.db"
     copy.write_bytes(archive.read("runtime/mibo.db"))
     assert _page_texts(copy) == ["tea at four"] and SAID.encode() not in copy.read_bytes()
-    assert _finds(copy) == [("tide tables", 1, 1)], "the finds, what was said of them and the pages read"
+    assert _finds(copy) == [("tide tables", 1)], "the finds and what was said of them"
     assert desk.KEYS not in names
     assert not [n for n in names if KEY.encode() in archive.read(n) or MCP_KEY.encode() in archive.read(n)]
     assert json.loads(archive.read("settings.json"))["LLM_MODEL"] == "m"
@@ -245,7 +242,7 @@ def test_keys_go_into_a_backup_only_when_asked(client, workspace, places):
     assert json.loads(archive.read(desk.MANIFEST))["secrets"] is True
     copy = places / "copy.db"
     copy.write_bytes(archive.read("runtime/mibo.db"))
-    assert _finds(copy) == [("tide tables", 1, 1)]
+    assert _finds(copy) == [("tide tables", 1)]
 
 
 def test_backup_reports_a_folder_it_cannot_write(client, workspace, places, monkeypatch):
@@ -298,11 +295,11 @@ def test_a_restore_is_done_by_the_next_start_and_keeps_the_keys_here(client, wor
     assert not (home / "skills" / "later").exists()
     assert settingsfile.values(home)["LLM_API_KEY"] == KEY
     assert secretstore.get(home, "MIBO_MCP_GITHUB_TOKEN") == MCP_KEY
-    for profile in ("webview", "browser/webview/Default", "electron"):
+    for profile in ("webview", "browser/webview/Default"):
         assert (home / "runtime" / "desktop" / profile / "Cookies").exists(), profile
     # The page's chats as the backup has them; the chat record, never in a backup, as it was.
     assert _page_texts(home / "runtime" / "mibo.db") == ["tea at four"]
-    assert _finds(home / "runtime" / "mibo.db") == [("tide tables", 1, 1)]
+    assert _finds(home / "runtime" / "mibo.db") == [("tide tables", 1)]
     assert [r["text"] for r in chatlog.ChatLog(home / "runtime").read(CONV)] == [SAID]
     assert not (home / "runtime" / "desktop" / "pending.json").exists()
     # The home as it was just before is kept in a backup of its own, and it is the present, not the backup.

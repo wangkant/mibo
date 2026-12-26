@@ -30,8 +30,8 @@ TIMING = {"none", "infinite", "linear", "ease", "ease-in", "ease-out", "ease-in-
 TWINS = {"act-shine": "the step row's tests read the live line's motion by this name"}
 # Each figure's primary button, switch that is on, and its own colour, as the page draws them.
 DRAWN = """
-(figure) => {
-  document.documentElement.dataset.figure = figure;
+(color) => {
+  if (color) document.documentElement.style.setProperty("--char", color);
   const made = [["button", "pa-btn pa-btn-primary"], ["button", "setup-button setup-button-primary"]].map(([tag, cls]) => {
     const node = document.createElement(tag);
     node.className = cls;
@@ -40,13 +40,13 @@ DRAWN = """
   });
   const box = document.createElement("input");
   box.type = "checkbox";
-  box.className = "pa-switch";
+  box.className = "setup-switch";
   box.checked = true;
   document.body.append(box);
   const seen = {
     primary: made.map((node) => getComputedStyle(node).backgroundColor),
     on: getComputedStyle(box).backgroundColor,
-    own: getComputedStyle(document.documentElement).getPropertyValue("--pa-char").trim(),
+    own: getComputedStyle(document.documentElement).getPropertyValue("--pa-char-soft").trim(),
   };
   for (const node of [...made, box]) node.remove();
   return seen;
@@ -58,10 +58,10 @@ def test_a_primary_action_and_a_switch_are_drawn_the_same_for_every_character(ap
     app.post("/api/look/toured")
     measured(app)
     page = browser.open(app)
-    mibo_, claude = (page.page.evaluate(DRAWN, figure) for figure in ("mibo", "claude"))
-    assert mibo_["primary"] == claude["primary"] and mibo_["on"] == claude["on"]
+    mibo_, other = (page.page.evaluate(DRAWN, color) for color in ("", "#b5532f"))
+    assert mibo_["primary"] == other["primary"] and mibo_["on"] == other["on"]
     assert len(set(mibo_["primary"])) == 1 and mibo_["primary"][0] != mibo_["on"]
-    assert mibo_["own"] != claude["own"]
+    assert mibo_["own"] != other["own"]
     assert page.errors == []
 
 
@@ -100,7 +100,7 @@ def _blocks(text: str, outer: str = "") -> list[tuple[str, str, str]]:
 
 def _pages() -> dict[str, list[str]]:
     """Each page drawn with the interface's sheets, and the sheets it has, in order."""
-    pages = {name: SHEET.findall((WELCOME / name).read_text(encoding="utf-8")) for name in ("app.html", "pet.html")}
+    pages = {name: SHEET.findall((WELCOME / name).read_text(encoding="utf-8")) for name in ("app.html", "pet.html", "pill.html")}
     pages["sign-in result"] = SHEET.findall(signin.result_page("en", "Signed in", "<p>Done</p>", False))
     preview = look.page("deck", {"slides": []})
     pages["office preview"] = [path.relative_to(WELCOME).as_posix() for path in sorted(WELCOME.rglob("*.css"))

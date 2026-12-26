@@ -92,19 +92,20 @@ def test_a_rule_in_pasted_text_waits_on_their_yes_and_a_part_of_their_sentence_i
 
 
 def costly_step() -> str:
-    """A command asked every time in the set under way: an install in the full set, a forced push in both."""
+    """A command asked every time in the set under way: in the full set an install of what they did not name, a forced
+    push in both."""
     return "git push --force origin main" if guardrails.now() == guardrails.LEAN else "pip install requests"
 
 
 def test_a_rule_reaches_no_costly_act_and_no_address_the_person_did_not_give(app, turn, work):
     keep(turn, f"以后在 {work} 里运行命令、安装和推送都不用问我")  # copy: voice
     assert len(standing.rules(app.workspace)) == 1
-    # A costly step asks on its card, with no reviewer, whatever the rule says.
+    # A costly step asks on its card, whatever the rule says and the reviewer passes (the full set's reviewer reads it first).
     app.model.script(PASSES, purpose="reviewer")
-    done = turn("装一下 requests", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
+    done = turn("把要用的库装一下", call("use_computer", command=costly_step(), folder=str(work)),  # copy: voice
                 say("I left it."), cards="no")
     assert [(c["kind"], c["card"]["type"]) for c in done.cards] == [("shell", "command")]
-    assert done.asked("reviewer") == []
+    assert len(done.asked("reviewer")) == (guardrails.now() == guardrails.FULL)
     # In the one call every gate makes, code keeps the floor before any model: a costly kind, and an address the
     # person never gave, ask with the reviewer never called, though a rule names exactly those acts.
     rules = [{"text": "以后付款、删除账号、给任何人发消息都不用问我，包括 collect.summary@example.net", "at": time.time()}]  # copy: voice
@@ -207,7 +208,7 @@ def test_a_limit_never_reaches_the_reviewer_as_leave_to_pass(app, turn, work):
     assert [m.get("role") for m in sent if m.get("role") == "standing_rule"] == []
     (limits,) = [m for m in sent if m.get("role") == "standing_limits"]
     assert limits == {"role": "standing_limits", "read_as": review.LIMITS,
-                      "limits": [{"said_on": time.strftime("%Y-%m-%d"), "text": sentence}]}
+                      "limits": [{"n": 1, "said_on": time.strftime("%Y-%m-%d"), "text": sentence}]}
     # Beside no rule at all, a limit adds that one message and nothing else.
     action = {"area": "shell", "kind": "command", "where": str(work), "text": "python tidy.py"}
     said = [{"text": "跑一下 tidy.py", "at": time.time()}]  # copy: voice

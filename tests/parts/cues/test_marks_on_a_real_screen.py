@@ -94,9 +94,8 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
     marks = layer.Layer(lambda: (0, 0), lambda hwnd: win32.top_of(hwnd) == target)
     front, plain = win32.foreground(), picture(target)
     try:
-        marks.click(400, 300, (340, 280, 120, 40), 1.0)
-        marks.reading((100, 100, 600, 400), 1.0)
-        assert until(lambda: len(marks_up()) >= 3), "the outline, the band and the pointer are on the screen"
+        marks.point(400, 300, 1.0)
+        assert until(marks_up), "the pointer is on the screen"
         up = marks_up()
         for hwnd in up:
             assert user32.GetWindowLongPtrW(hwnd, win32.GWL_EXSTYLE) & QUIET == QUIET
@@ -119,12 +118,12 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
         # Covered by another window there, nothing is drawn over it.
         cover = Shown((80, 80, 700, 500), ex=0x00000008)  # WS_EX_TOPMOST
         try:
-            marks.click(420, 310, (340, 280, 120, 40), 1.0)
+            marks.point(420, 310, 1.0)
             assert until(lambda: marks_up() == []), "nothing shows over a window that is not the stage's"
         finally:
             cover.close()
-        marks.click(400, 300, (340, 280, 120, 40), 1.0)
-        assert until(lambda: len(marks_up()) >= 2)
+        marks.point(400, 300, 1.0)
+        assert until(marks_up)
         marks.clear()
         assert until(lambda: marks_up() == []), "cleared, nothing is left on the screen"
     finally:
@@ -135,7 +134,7 @@ def test_marks_show_over_the_window_take_nothing_from_it_and_leave_no_trace(targ
 def test_marks_go_by_themselves(target) -> None:
     marks = layer.Layer(lambda: (0, 0), lambda hwnd: win32.top_of(hwnd) == target)
     try:
-        marks.click(400, 300, (340, 280, 120, 40), 1.0)
+        marks.point(400, 300, 1.0)
         assert until(lambda: marks_up() != [])
         assert until(lambda: marks_up() == [], 5.0), "with no one clearing them, they still go within a few seconds"
     finally:

@@ -21,7 +21,7 @@ from mibo.feed import foryou, profile, recommend
 from mibo.feed import reactions as feed
 from mibo.panels.feedpage import Feed
 from mibo.recall import chatlog, person
-from mibo.store.library import BROWSED, Item, Library
+from mibo.store.library import Library
 
 NOW = 1_800_000_000
 CHAT = "private:browser:main"
@@ -69,12 +69,6 @@ def took(shelf: Shelf, reader: FindReader) -> None:
     shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
 
 
-def read(shelf: Shelf, reader: FindReader) -> None:
-    shelf.library.add(Item(url="https://bakery.example/starter", site="bakery.example", title=BREAD,
-                           description=FOOD, seen_at=NOW - 7200, via=BROWSED, subjects=["food"], labelled=True))
-    shelf.add(PORK, site="kitchen.example", text=FOOD, subjects=["food"])
-
-
 def told(shelf: Shelf, lang: str) -> dict:
     """A round, then what the one kept find says of why: {"reason", "why"}."""
     asyncio.run(foryou.look(shelf.runtime, shelf.runtime.parent, MODEL, shelf.clock.now, lang))
@@ -86,9 +80,8 @@ def told(shelf: Shelf, lang: str) -> dict:
 @pytest.mark.parametrize("fact, reason, chip, key", [
     (mentioned, "You mentioned “mechanical keyboard” in a chat", "You mentioned mechanical keyboard", ""),
     (like, "You said you like food", "Because you mentioned food", "like:food"),
-    (memory, "Related to Mibo's memory of you: cooking at home", "From memory: cooking at home", "subj:food"),
+    (memory, "From Mibo's memory of you: cooking at home", "From memory: cooking at home", "subj:food"),
     (took, f"You liked “{BREAD}”, also on Food", "Topic: Food", "subj:food"),
-    (read, f"You read “{BREAD}”, also on Food, in the built-in browser", f"You read {BREAD}", "subj:food"),
 ])
 def test_the_catalogs_sentence_and_chip_say_the_fact_a_find_was_kept_on(fact, reason, chip, key, tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)
@@ -98,8 +91,7 @@ def test_the_catalogs_sentence_and_chip_say_the_fact_a_find_was_kept_on(fact, re
 
 @pytest.mark.parametrize("fact, reason, chip", [
     (like, "你表示过喜欢“food”", "你提到过：food"),
-    (memory, "与Mibo对你的记忆相关：cooking at home", "来自记忆：cooking at home"),
-    (read, f"你在内置浏览器中阅读过同属“美食”主题的《{BREAD}》", f"你读过：{BREAD}"),
+    (memory, "来自Mibo对你的记忆：cooking at home", "来自记忆：cooking at home"),
 ])
 def test_the_same_in_chinese(fact, reason, chip, tmp_path, monkeypatch):
     shelf = Shelf(tmp_path / "runtime", Clock(monkeypatch, NOW), monkeypatch)

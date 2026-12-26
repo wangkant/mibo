@@ -117,9 +117,9 @@ def test_a_moved_file_that_gained_a_hard_link_is_not_moved_back(tmp_path, binned
     source, dest = tmp_path / "a.txt", tmp_path / "b.txt"
     source.write_text("a\n", encoding="utf-8")
     kept = _turn(tmp_path)
-    kept.before([str(dest)])
+    kept.before([str(dest)], [(str(source), str(dest))])
     source.rename(dest)
-    kept.after([(str(source), str(dest))])
+    kept.after()
     os.link(dest, tmp_path / "c.txt")
     assert kept.undo() == {"done": 0, "left": [str(source)]}
     assert not source.exists() and dest.exists()
@@ -195,10 +195,10 @@ def test_an_item_of_theirs_left_in_a_folder_the_turn_made_keeps_that_folder_out_
         if linked == "hard link before":
             os.link(item, tmp_path / "backup.jpg")
     kept = _turn(tmp_path)
-    kept.before([str(archive)])
+    kept.before([str(archive)], [(str(item), str(archive))])
     archive.mkdir()
     item.rename(archive / item.name)
-    kept.after([(str(item), str(archive))])
+    kept.after()
     if linked == "hard link after":
         os.link(archive / item.name, tmp_path / "backup.jpg")
     assert kept.undo() == {"done": 0, "left": [str(item), str(archive)]}
@@ -240,9 +240,9 @@ def test_a_folder_the_turn_made_and_then_renamed_is_named_back_and_taken_unless_
     draft.mkdir()
     first.after()
     later = _turn(tmp_path)
-    later.before([str(final)])
+    later.before([str(final)], [(str(draft), str(final))])
     draft.rename(final)
-    later.after([(str(draft), str(final))])
+    later.after()
     if since == "gained a file":
         (final / "mine.txt").write_text("theirs\n", encoding="utf-8")
         assert _turn(tmp_path).undo() == {"done": 1, "left": [str(draft)]}

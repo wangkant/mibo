@@ -7,9 +7,10 @@ import io
 from datetime import datetime, timezone
 
 import pytest
+from harness import characters
 from harness.clock import Clock
 from harness.page import measured, needs_webgl2
-from harness.vrmfile import doc, glb
+from harness.vrmfile import doc, glb, kept
 from harness.wait import until
 from PIL import Image
 
@@ -51,12 +52,13 @@ def own(app, monkeypatch):
     Clock(monkeypatch, NOON)
     app.post("/api/look/toured")
     measured(app)
-    app.post("/api/character", {"key": "custom", "name": "Mira", "about": "A sleepy ginger cat."})
+    characters.own(app.workspace)
+    characters.pack(app.home)
     return app
 
 
 def _import(app, data: bytes) -> None:
-    assert app.request("POST", "/api/vrm", content=data).status_code == 200
+    kept(app.workspace.desktop, data)
 
 
 def _pet(browser, app, figure: str = "custom", before: str = ""):
@@ -117,8 +119,8 @@ def test_its_context_is_open_only_while_the_pet_is_shown_and_closes_for_another_
         assert page.page.locator("#figure canvas").count() == 0
         page.page.evaluate(back)
         page.page.wait_for_function(f"() => ({OPEN})() === 1")
-    page.page.evaluate("window.__figure = 'claude'; petFigure()")
-    page.page.wait_for_function("() => document.getElementById('figure').dataset.figure === 'claude'")
+    page.page.evaluate("window.__figure = 'daxiaojie'; petFigure()")
+    page.page.wait_for_function("() => document.getElementById('figure').dataset.figure === 'daxiaojie'")
     assert page.page.evaluate(OPEN) == 0 and page.page.locator("#figure canvas.model").count() == 0
     assert page.page.evaluate("window.__contexts.length") == 3
     assert page.errors == [] and page.refused == [] and page.refused_by_policy == []

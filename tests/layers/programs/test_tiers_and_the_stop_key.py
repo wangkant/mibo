@@ -132,18 +132,21 @@ def test_an_act_by_picture_is_held_to_the_tier_and_the_mode(hand, monkeypatch, t
 # --- the stop key
 
 class Keys:
-    """The strip's keyboard watch as Windows calls it, with the modifiers held as the test says."""
+    """The run's keyboard watch as Windows calls it, over the window it works in, with the modifiers held as the test
+    says."""
 
     def __init__(self, monkeypatch, halted: str = ""):
         self.strip = strip.Strip.__new__(strip.Strip)
-        self.strip.halted, self.strip.why, self.strip.label = halted, "", 0
+        self.strip.halted, self.strip.why, self.strip.pill = halted, "", SimpleNamespace(hwnd=5)
         self.strip.own_until, self.strip.handles, self.strip.eaten = 0.0, {1}, set()
+        self.strip.escaped, self.strip.escape_down, self.strip.wrote_at, self.strip.elsewhere_at = 0.0, False, 0.0, 0.0
+        self.strip.touched = set()
         self.held: set[int] = set()
         self.passed: list[tuple[int, int]] = []
         monkeypatch.setattr(strip.user32, "GetAsyncKeyState", lambda vk: 0x8000 if vk in self.held else 0)
         monkeypatch.setattr(strip.user32, "CallNextHookEx", lambda hook, code, wparam, lparam: self.passed.append(
             (wparam, strip.KBDLLHOOKSTRUCT.from_address(lparam).vkCode)) or 0)
-        monkeypatch.setattr(win32, "foreground", lambda: 2)
+        monkeypatch.setattr(win32, "foreground", lambda: 1)
         monkeypatch.setattr(win32, "top_of", lambda hwnd: hwnd)
 
     def press(self, vk: int, up: bool = False, marked: bool = False) -> int:
@@ -165,6 +168,7 @@ def test_the_persons_esc_stops_a_run_under_way_and_reaches_no_program(monkeypatc
 
 def test_ctrl_alt_m_stops_and_is_consumed_and_m_alone_passes(monkeypatch):
     keys = Keys(monkeypatch)
+    monkeypatch.setattr(win32, "foreground", lambda: 2)
     assert keys.press(strip.VK_M) == 0 and keys.press(strip.VK_M, up=True) == 0 and keys.strip.halted == ""
     keys.held |= {0x11, 0x12}
     assert keys.press(strip.VK_M) == 1 and keys.strip.halted == "stopped"
@@ -177,9 +181,3 @@ def test_a_key_the_app_sent_itself_passes_untouched(monkeypatch):
     keys = Keys(monkeypatch)
     assert keys.press(strip.VK_ESCAPE, marked=True) == 0 and keys.press(strip.VK_ESCAPE, up=True, marked=True) == 0
     assert keys.strip.halted == "" and len(keys.passed) == 2
-
-
-def test_after_the_person_took_over_esc_is_the_programs(monkeypatch):
-    keys = Keys(monkeypatch, "handover")
-    assert keys.press(strip.VK_ESCAPE) == 0 and keys.press(strip.VK_ESCAPE, up=True) == 0
-    assert keys.strip.halted == "handover" and len(keys.passed) == 2

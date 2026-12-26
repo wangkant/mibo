@@ -1,4 +1,4 @@
-"""The characters the app ships (data/personas), the persona template a person copies, and the persona card: what
+"""Mibo's words as the app ships them (data/personas), the persona template a person copies, and the persona card: what
 reaches the character is ready to use in every language, and a person's own text is theirs."""
 from __future__ import annotations
 
@@ -6,17 +6,16 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 from harness import character as made
 
 from mibo.config import setup_wizard as sw
 from mibo.config.prompts import _TEMPLATE_RULE_RE, render_persona_template
+from mibo.skills import characters
 from mibo.store import paths
 from mibo.text import i18n
 from mibo.text.textproc import ReplyStyle
 
 SHIPPED = Path(__file__).resolve().parents[3] / "data" / "personas"
-FAN_MADE = ("chatgpt", "deepseek", "claude")
 TEMPLATE = ("You're {bot_name}, a friend who lives on this computer.\n\n"
             "Who you talk to (optional):\n"
             "- The person you talk to is {admin_name} ({admin_relationship}). Be warm with them\n"
@@ -25,24 +24,14 @@ TEMPLATE = ("You're {bot_name}, a friend who lives on this computer.\n\n"
             "This is the persona template. Copy it to persona.txt and rewrite it.\n")
 
 
-@pytest.fixture
-def portraits(monkeypatch, tmp_path_factory) -> Path:
-    """Portrait sprites for the fan-made characters, never the package's own folder."""
-    folder = tmp_path_factory.mktemp("portraits")
-    for key in FAN_MADE:
-        (folder / f"{key}.webp").write_bytes(b"RIFF\x04\x00\x00\x00WEBP")
-    monkeypatch.setattr(sw, "PORTRAITS", folder)
-    return folder
-
-
 def test_every_character_ships_in_every_language_ready_to_use() -> None:
     for lang in sw.LANGS:
-        for character in sw.CHARACTERS:
-            where = f"{lang}/{character.key}"
-            source = sw.persona_source(character.key, lang)
+        for key in sw.PERSONA_KEYS:
+            where = f"{lang}/{key}"
+            source = sw.persona_source(key, lang)
             assert source.is_file(), where
             raw = source.read_text(encoding="utf-8")
-            text = sw.persona_text(character.key, name="Mika", lang=lang)
+            text = sw.persona_text(key, name="Mika", lang=lang)
             assert "{" not in text, where
             # No alternatives to pick from, and no notes to the reader.
             assert not re.search(r"\b(e\.g\.|or:)|比如：|或者：", raw), where
@@ -53,9 +42,9 @@ def test_every_character_ships_in_every_language_ready_to_use() -> None:
 
 def test_only_an_unedited_shipped_persona_is_offered_for_replacement() -> None:
     for lang in sw.LANGS:
-        for character in sw.CHARACTERS:
-            text = sw.persona_text(character.key, name="Mika", lang=lang)
-            assert sw.shipped_persona(text) == (character.key, lang, "Mika")
+        for key in sw.PERSONA_KEYS:
+            text = sw.persona_text(key, name="Mika", lang=lang)
+            assert sw.shipped_persona(text) == (key, lang, "Mika")
             # CRLF is no edit; a line added is the person's.
             assert sw.shipped_persona(text.replace("\n", "\r\n")) is not None
             assert sw.shipped_persona(text + "Loves jazz.\n") is None
@@ -102,7 +91,7 @@ def test_a_persona_file_reaches_the_character_filled_and_a_note_alone_gives_the_
     assert filled.startswith("You're Luna") and "{" not in filled and "persona.txt" not in filled
     persona.write_text("————\nThis is the persona template. Copy it to persona.txt.", encoding="utf-8")
     first = made.character(tmp_path / "b", lang="en", persona=None).persona
-    shipped = sw.persona_text(sw.CHARACTERS[0].key, name="Luna", lang="en")
+    shipped = sw.persona_text(sw.MIBO, name="Luna", lang="en")
     assert first.splitlines()[0] == shipped.splitlines()[0] and "persona.txt" not in first
 
 
@@ -115,43 +104,21 @@ def test_the_persona_card_gives_the_reply_style_or_the_default(tmp_path) -> None
         assert ReplyStyle.from_card(unusable) == ReplyStyle()
 
 
-def test_the_fan_made_characters_come_last_with_their_own_names(portraits) -> None:
-    assert ("mibo", *FAN_MADE, sw.TEMPLATE) == sw.PERSONA_KEYS
-    assert [c.name_in("en") for c in sw.CHARACTERS if c.stem] == ["Mibo", "White Dragon", "Big Fish", "Milady"]
-    assert {sw.character_for("mibo").name_in(lang) for lang in sw.LANGS} == {"Mibo"}
-    # The default name follows the character, in the language's own form.
-    assert sw.name_for("claude", "Nova", "en") == "Milady"
-    assert sw.name_for("deepseek", "小夏", "zh") == "大肥鱼"
-    # Another character's own name or earlier name follows too; a home called by the earlier name keeps it.
-    assert sw.name_for("claude", "GPT-chan", "en") == "Milady"
-    assert sw.name_for("claude", "ChatGPT", "en") == "Milady"
-    assert sw.name_for("chatgpt", "ChatGPT", "en") == "ChatGPT" and sw.name_for("claude", "Claude", "zh") == "Claude"
-    # A chosen name stays; a character without one keeps the name; leaving a fan-made one goes back to the default.
-    assert sw.name_for("claude", "Mira", "en") == "Mira"
-    assert sw.name_for("template", "Nova", "en") == "Nova"
-    assert sw.name_for("template", "Claude", "en") == "Nova" and sw.name_for("template", "Claude娘", "en") == "Nova"
-    assert [k for k in sw.PERSONA_KEYS if sw.portrait(k)] == list(FAN_MADE)
-    assert sw.portrait("../portraits/claude") is None and sw.avatar_for("template") == ""
-    (portraits / "claude.webp").unlink()
-    assert sw.avatar_for("claude") == ""
-
-
-def test_the_names_nobody_chose_are_each_language_s_catalog_s_exactly_as_homes_hold_them() -> None:
-    """A home whose name is one of these was named by nobody (name_for), so not one of them may change."""
+def test_the_names_nobody_chose_are_exactly_as_homes_hold_them() -> None:
+    """A home whose name is one of these was named by nobody (look.speak), so not one of them may change."""
     held = {
         "default": {"en": "Nova", "zh": "小夏", "zh-TW": "小夏", "ja": "ノヴァ", "ko": "노바", "es": "Nova",
                     "fr": "Nova", "de": "Nova", "pt-BR": "Nova", "ru": "Нова"},
-        "chatgpt": {"en": "White Dragon", "zh": "白龙", "zh-TW": "白龍", "ja": "白竜", "ko": "백룡",
+        "bailong": {"en": "White Dragon", "zh": "白龙", "zh-TW": "白龍", "ja": "白竜", "ko": "백룡",
                     "es": "Dragona Blanca", "fr": "Dragonne Blanche", "de": "Weiße Drachin", "pt-BR": "Dragoa Branca",
                     "ru": "Белая Драконица"},
-        "deepseek": {"en": "Big Fish", "zh": "大肥鱼", "zh-TW": "大肥魚", "ja": "おさかな", "ko": "뚱보 물고기",
+        "dafeiyu": {"en": "Big Fish", "zh": "大肥鱼", "zh-TW": "大肥魚", "ja": "おさかな", "ko": "뚱보 물고기",
                      "es": "Pez Gordo", "fr": "Gros Poisson", "de": "Dicker Fisch", "pt-BR": "Peixão",
                      "ru": "Большая Рыба"},
-        "claude": {"en": "Milady", "zh": "大小姐", "zh-TW": "大小姐", "ja": "お嬢様", "ko": "아가씨", "es": "Señorita",
+        "daxiaojie": {"en": "Milady", "zh": "大小姐", "zh-TW": "大小姐", "ja": "お嬢様", "ko": "아가씨", "es": "Señorita",
                    "fr": "Mademoiselle", "de": "Mylady", "pt-BR": "Senhorita", "ru": "Барышня"},
     }
     catalogs = {lang: i18n.catalog(lang)["names"] for lang in sw.LANGS}
     assert sw.DEFAULT_NAMES == {lang: catalogs[lang]["default"] for lang in sw.LANGS} == held["default"]
-    for key in FAN_MADE:
-        assert {lang: sw.character_for(key).name_in(lang) for lang in sw.LANGS} \
-            == {lang: catalogs[lang]["characters"][key] for lang in sw.LANGS} == held[key], key
+    for pack in characters.offered():
+        assert {lang: pack.said(lang)[0] for lang in sw.LANGS} == held[pack.key], pack.key

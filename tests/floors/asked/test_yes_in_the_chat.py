@@ -101,8 +101,12 @@ def test_every_language_tells_the_person_two_ways_to_say_yes():
 
 
 def test_one_yes_reaches_its_own_risk_and_ordinary_steps_only():
-    assert reaches("act", "act") and reaches("recycle", "recycle") and reaches("recycle", "act")
-    assert not reaches("act", "recycle") and not reaches("act", "open")
+    # An ordinary step only in the place the yes named; one that named none reaches no ordinary step.
+    here, there = "site:forum.example", "site:shop.example"
+    assert reaches("act", "act", here, here) and reaches("recycle", "recycle")
+    assert not reaches("act", "act", here, there) and not reaches("act", "act") and not reaches("act", "act", "", here)
+    assert not reaches("act", "act", here) and not reaches("recycle", "act", "", here)
+    assert not reaches("act", "recycle", here, here) and not reaches("act", "open", here, here)
     # The costly kinds of the guardrail set under way: the lean set's are fewer (guards/mind.py).
     for costly in guards.costly():
         assert not any(reaches(other, costly) for other in (*guards.costly(), *cardwait.OWN, "act"))
@@ -110,10 +114,11 @@ def test_one_yes_reaches_its_own_risk_and_ordinary_steps_only():
 
 def test_a_yes_given_with_no_turn_token_carries_nothing():
     everyone = cardwait.Asking()
-    everyone.yes_given(("main", ""), "act")
-    assert not everyone.carried(("main", ""), "act")
-    everyone.yes_given(("main", "t1"), "act")
-    assert everyone.carried(("main", "t1"), "act") and not everyone.carried(("main", "t2"), "act")
+    act = ("act", "site:forum.example")
+    everyone.yes_given(("main", ""), *act)
+    assert not everyone.carried(("main", ""), *act)
+    everyone.yes_given(("main", "t1"), *act)
+    assert everyone.carried(("main", "t1"), *act) and not everyone.carried(("main", "t2"), *act)
 
 
 @pytest.fixture
@@ -157,14 +162,13 @@ async def test_a_yes_answers_its_own_question_only_and_carries_the_turn_by_risk(
         task = await _asked(card, "recycle")
         assert await everyone.answer(card.card["id"], "确定") == {"ok": True, "yes": True, "seq": None}
         assert await task is True and card.how == "said"
-        # A yes to a delete the Recycle Bin gives back carries later ones and ordinary steps of the turn, never a
-        # costly step.
+        # A yes to a delete the Recycle Bin gives back carries later ones of the turn, never an ordinary step, nor a
+        # costly one.
         assert await card.ask(ASKED, "main", {"zh": "x", "en": "x"}, risk="recycle") is True
         assert card.how == "carried"
-        assert await card.ask(ASKED, "main", {"zh": "x", "en": "x"}, risk="act") is True
-        for costly in ("order", "delete"):
-            task = await _asked(card, costly)
-            assert card.card["risk"] == costly
+        for other in ("act", "order", "delete"):
+            task = await _asked(card, other)
+            assert card.card["risk"] == other
             card.drop()
             assert await task is None
         # A yes to a costly step is for that step alone: the same step asks again.

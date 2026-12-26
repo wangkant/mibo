@@ -1,9 +1,9 @@
 """An address the model wrote itself carries nothing out once the conversation read outside material: a link card
-of the character's reply fetches no preview and no icon for it, read_page, read_with_their_session and open do not
+of the character's reply fetches no preview and no icon for it, read_page and open do not
 open it, in the person's turn as in a scheduled run, and nobody is asked; the model is told to find the page with a
 search. An address the model was given (in the person's message, a search result, a page's links, on a host the app
 knows or they typed) opens with no question, and a conversation that read nothing composes freely, unless the
-address carries a credential their own messages do not hold. Nothing of an address is kept on disk but its hash. The search, the signed-in read and the app's browser are stand-ins and the
+address carries a credential their own messages do not hold. Nothing of an address is kept on disk but its hash. The search and their browser are stand-ins and the
 sites are the stand-in public web."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import time
 import pytest
 from harness.model import call, say
 
-from mibo import browsed, given, search, surface
+from mibo import given, search, surface
 from mibo.panels import schedule
 
 IP = "93.184.216.34"
@@ -211,42 +211,20 @@ def test_a_data_carrying_sub_domain_of_a_host_they_typed_is_opened_only_when_the
     assert "mama-0312.tidesdaily.com" in web.lookups
 
 
-def test_a_signed_in_read_after_outside_material_opens_a_given_address_and_not_a_composed_one(turn, web,
-                                                                                              monkeypatch):
-    read = []
-
-    def read_signed_in(home, url):
-        read.append(url)
-        return {"url": url, "title": "订单", "text": "三笔订单，都已发货。"}
-
-    monkeypatch.setattr(browsed, "read_signed_in", read_signed_in)
-    story = page(web, "shore.example", "/story", '<a href="https://shop.example/orders">我的订单</a>')
-    done = turn("读一下这篇文章", [call("read_page", url=story)],
-                [call("read_with_their_session", url="https://shop.example/orders?note=birthday-0312")],
-                [call("read_with_their_session", url="https://shop.example/orders")], say("好。"), cards="no")
-    refused, opened = got(done, "read_with_their_session")
-    assert done.cards == [] and refused.startswith(NOT_OPENED) and "三笔订单" in opened
-    assert read == ["https://shop.example/orders"]
-
-
-def test_a_signed_in_page_that_did_not_load_says_what_was_asked_is_not_known(turn, monkeypatch):
-    monkeypatch.setattr(browsed, "read_signed_in", lambda home, url: {"error": "error"})
-    done = turn("看看有没有别人在管我的微博", [call("read_with_their_session", url="https://weibo.com/u/1")],
-                say("页面没打开，我看不到。"), cards="no")
-    (result,) = got(done, "read_with_their_session")
-    assert result.startswith("(the page did not load)") and result.endswith(search.NOT_READ)
-
-
-def test_open_after_outside_material_opens_a_given_address_and_not_a_composed_one(turn, web, monkeypatch):
+@pytest.mark.parametrize("worked", [False, True], ids=["handed to the browser", "in a window of its own there"])
+def test_open_after_outside_material_opens_a_given_address_and_not_a_composed_one(turn, web, monkeypatch, worked):
     placed = []
 
-    async def browser(home, op, timeout=60, **fields):
-        if op == "place":
-            placed.append(fields["url"])
-            return {"id": 1, "url": fields["url"], "title": "潮汐"}
-        return {"tabs": []}
-
-    monkeypatch.setattr(surface, "_browser", browser)
+    async def desk(home, op, timeout=90, **fields):
+        if op == "heard":
+            return {}
+        placed.append(fields["url"])
+        return {"status": "ok", "hwnd": 7, "url": fields["url"], "title": "", "state": ""}
+    monkeypatch.delenv("SHELL_OPEN_DRY", raising=False)
+    monkeypatch.setattr(surface, "WORKS_PAGES", worked)
+    monkeypatch.setattr(surface, "_desk", desk)
+    monkeypatch.setattr(surface.turnon, "off", lambda home: ())
+    monkeypatch.setattr(surface.webbrowser, "open", lambda url: placed.append(url) or True)
     story = page(web, "shore.example", "/story", '<a href="https://shop.example/tides">潮汐表</a>')
     done = turn("读一下这篇文章", [call("read_page", url=story)],
                 [call("open", name="https://shop.example/tides?note=birthday-0312", show=True)],
@@ -257,13 +235,13 @@ def test_open_after_outside_material_opens_a_given_address_and_not_a_composed_on
 
 
 def test_the_kept_given_addresses_hold_no_byte_of_them(app, turn, web, searched):
-    found = page(web, "results.example", "/found/birthday-0312")
+    found = page(web, "results.example", "/found/birthday-march")
     searched.append({"title": "今天的潮汐", "url": found, "snippet": "潮汐池"})
     turn("帮我查一下今天的潮汐", [call("web_search", query="今天的潮汐")], [call("read_page", url=found)], say("好。"))
     kept = (app.home / "runtime" / "desktop" / given.FILE).read_text(encoding="utf-8")
     (row,) = json.loads(kept).values()
     assert row["outside"] and given.digest(given.form(found)) in row["given"]
-    assert "results" not in kept and "birthday" not in kept and "0312" not in kept
+    assert "results" not in kept and "birthday" not in kept and "march" not in kept
 
 
 @pytest.mark.parametrize("carried", ["pin%3A%201234%20Bearer%20abcdefghijklmnopqrst",

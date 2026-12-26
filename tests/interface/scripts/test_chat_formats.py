@@ -5,6 +5,7 @@ Where an address ends is checked against the server's table (tests/parts/going_o
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -60,56 +61,54 @@ def test_the_day_line_and_a_replys_time_are_written_by_the_languages_own_pattern
 
 
 @pytest.mark.parametrize(("lang", "line"), [
-    ("en", ["Created “Tide walk”", "Daily"]),
-    ("zh", ["已创建“Tide walk”", "Daily"]),
-    ("ja", ["「Tide walk」を作成しました", "Daily"]),
-    ("de", ["„Tide walk“ erstellt", "Daily"]),
+    ("en", ["Create the scheduled task “Tide walk”?", "Daily"]),
+    ("zh", ["创建定时任务“Tide walk”？", "Daily"]),
+    ("ja", ["スケジュール タスク「Tide walk」を作成しますか？", "Daily"]),
+    ("de", ["Die geplante Aufgabe „Tide walk“ erstellen?", "Daily"]),
 ])
-def test_a_tasks_line_quotes_its_title_the_languages_way(app, browser, lang, line):
+def test_a_tasks_question_quotes_its_title_the_languages_way(app, browser, lang, line):
     page = _page(browser, app, lang)
     shown = page.page.evaluate("""() => {
         const node = document.createElement("div");
-        window.paScheduleChat.decorate(node, {schedule: [{id: "t1", state: "made", title: "Tide walk", rhythm: "Daily"}]},
+        window.paScheduleChat.decorate(node, {schedule: [{id: "t1", state: "offer", title: "Tide walk", kind: "remind", rhythm: "Daily"}]},
             () => false);
-        return [".out-name", ".out-about"].map((part) => node.querySelector(`.task-note ${part}`).textContent);
+        return [".out-name", ".out-about"].map((part) => node.querySelector(`.task-offer ${part}`).textContent);
     }""")
     assert shown == line
 
 
-@pytest.mark.parametrize(("lang", "more", "line"), [
-    ("en", False, "; other missed runs: 4319"),
-    ("en", True, "; other missed runs: more than 50"),
-    ("zh", True, "，期间另有超过 50 次未运行"),
+@pytest.mark.parametrize(("lang", "came", "line"), [
+    ("en", 1796000000 + 3600, "scheduled for 00:53"),
+    ("zh", 1796000000 + 3600, "原定 00:53"),
+    ("zh", 1796000000 + 86400, "原定 11月30日 00:53"),
 ])
-def test_a_late_runs_line_says_how_many_times_were_missed_or_that_more_were(app, browser, lang, more, line):
+def test_a_late_runs_mark_says_when_it_was_due_and_the_day_where_it_was_another(app, browser, lang, came, line):
     page = _page(browser, app, lang)
-    shown = page.page.evaluate("""(task) => {
+    shown = page.page.evaluate("""([task, at]) => {
         const node = document.createElement("div");
-        window.paScheduleChat.decorate(node, {task}, () => false);
-        return node.querySelector(".task-mark-late").textContent;
-    }""", {"id": "t1", "title": "Water", "kind": "remind", "due": 1796000000, "late": True, "offset": 0,
-           "missed": 50 if more else 4319, **({"missedMore": True} if more else {})})
-    assert shown.endswith(line)
+        window.paScheduleChat.decorate(node, {task, at}, () => false);
+        return node.querySelector(".task-mark").textContent;
+    }""", [{"id": "t1", "title": "Water", "kind": "remind", "due": 1796000000, "late": True, "offset": 0, "missed": 50},
+           datetime.fromtimestamp(came, timezone.utc).isoformat()])
+    assert shown == f"Water{line}"
 
 
-@pytest.mark.parametrize(("lang", "today", "shown"), [
+@pytest.mark.parametrize(("lang", "month", "shown"), [
     ("en", {"tokens": 12345, "cost": 0.0042}, "$0.0042"),
     ("en", {"tokens": 12345, "cost": None}, "12.3K"),
     ("zh", {"tokens": 12345, "cost": None}, "1.2万"),
 ])
-def test_the_model_menu_writes_counts_and_sums_by_the_languages_rules(app, turn, browser, lang, today, shown):
+def test_the_model_menu_writes_counts_and_sums_by_the_languages_rules(app, turn, browser, lang, month, shown):
     app.post("/api/look/toured")
     measured(app)
     assert turn("Hello", say("Hi.")).status == 200
-    page = browser.open(app, lang=lang)
 
-    def with_today(route) -> None:
+    def with_month(route) -> None:
         answer = route.fetch().json()
-        answer["usage"]["today"] = today
+        answer["usage"]["month"] = month
         route.fulfill(json=answer)
 
-    page.page.route("**/api/usage*", with_today)
-    page.reload()
+    page = browser.open(app, lang=lang, first=lambda p: p.route("**/api/usage*", with_month))
     page.page.locator(".chat-messages .me").first.wait_for()
     page.page.locator(".chat-dock .mb-pill:visible").click()
     menu = page.page.locator(".mb-menu:visible")
@@ -148,12 +147,4 @@ def test_dropped_files_are_named_as_one_list_the_languages_way(app, browser):
         data.items.add(new File(["b"], "pools.txt", {type: "text/plain"}));""")
     page.page.locator(".box-what").wait_for()
     assert page.page.locator(".box-what").inner_text() == "tides.txt and pools.txt"
-    assert page.errors == []
-
-
-def test_the_pets_browser_with_no_page_read_opens_one_start_page_in_every_language(app, browser):
-    page = _pet(browser, app, "zh")
-    page.page.evaluate("() => document.querySelector('.quick-browser').click()")
-    page.page.wait_for_function("() => window.__bridge.some((call) => call[0] === 'browse')")
-    assert ["browse", "https://www.bing.com/"] in page.calls()
     assert page.errors == []

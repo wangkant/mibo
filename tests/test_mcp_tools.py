@@ -347,21 +347,22 @@ async def test_a_local_program_starts_only_once_allowed_and_each_call_asks(tmp: 
             calling = asyncio.ensure_future(hub.call("stand", "echo", {"text": "hello"}, "c1"))
             start = await pressing
             assert start["type"] == "mcp_start" and STANDIN in start["command"]
-            # The yes to starting it carries the call it was started for, in the same turn.
+            # The question to start it shows no call, so its yes answers none: what the reviewer leaves to them is asked.
+            assert (await _press(hub, "确定"))["args"] == [["text", "hello"]]
             done = await calling
-            assert done["status"] == "done" and done["text"] == "hello" and hub.cards.how == "carried"
+            assert done["status"] == "done" and done["text"] == "hello" and hub.cards.how == "said"
             # The next turn asks again; words that are not a yes call nothing.
             turn.next("t2")
             pressing = asyncio.ensure_future(_press(hub, "先不要"))
             assert (await hub.call("stand", "echo", {"text": "again"}, "c1"))["status"] == "declined"
             card = await pressing
             assert card["type"] == "mcp_tool" and card["args"] == [["text", "again"]]
-            # One yes: the turn's next call needs no question.
+            # A yes to one call answers no doubt of the reviewer's about another.
             turn.next("t3")
-            pressing = asyncio.ensure_future(_press(hub, "ok"))
-            assert (await hub.call("stand", "add", {"a": 1, "b": 2}, "c1"))["text"] == "3"
-            await pressing
-            assert (await hub.call("stand", "add", {"a": 2, "b": 2}, "c1"))["text"] == "4"
+            for a, total in ((1, "3"), (2, "4")):
+                pressing = asyncio.ensure_future(_press(hub, "ok"))
+                assert (await hub.call("stand", "add", {"a": a, "b": 2}, "c1"))["text"] == total
+                await pressing
             # Arguments that break the schema never reach the question.
             assert (await hub.call("stand", "add", {"a": "x"}, "c1"))["status"] == "bad_arguments"
             tool = next(t for t in hub.runners["stand"].tools if t["name"] == "echo")
