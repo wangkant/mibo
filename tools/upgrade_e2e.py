@@ -33,26 +33,27 @@ CONNECTOR = {"upgrade-notes": {"url": "https://upgrade.example/mcp", "headers": 
 SKILL = "---\nname: upgrade-skill\ndescription: Use when an upgrade is tried.\n---\n\nSay so.\n"
 TIDES = {"title": "Upgrade tides", "kind": "task", "request": "Read the tide table",
          "rule": {"repeat": "daily", "time": "08:00"}}
-# (what it is, the route that makes it, its request, the route that reads it back, what must be read there)
+# (what it is, the route that makes it, its request, the route that reads it back, what must be read there, and the
+# error a release without such a thing refuses it with: a character of one's own ended with 0.6.0)
 MADE = (
     ("the model", "config",
      {"provider": "other", "apiKey": KEY, "baseUrl": "{model}", "model": "fake-model", "lang": "en"}, "state",
-     ["fake-model"]),
-    ("a message", "chat", {"text": "upgrade main message"}, "chat/history", ["upgrade main message"]),
+     ["fake-model"], None),
+    ("a message", "chat", {"text": "upgrade main message"}, "chat/history", ["upgrade main message"], None),
     ("a message in Chinese", "chat", {"text": "\u5347\u7ea7\u524d\u7684\u6d88\u606f"}, "chat/history",
-     ["\u5347\u7ea7\u524d\u7684\u6d88\u606f"]),
-    ("a memory", "person/add", {"text": "Has a cat named Upgrade"}, "person", ["Has a cat named Upgrade"]),
-    ("a scheduled task", "schedule", {"action": "create", "fields": TIDES}, "schedule", ["Upgrade tides"]),
+     ["\u5347\u7ea7\u524d\u7684\u6d88\u606f"], None),
+    ("a memory", "person/add", {"text": "Has a cat named Upgrade"}, "person", ["Has a cat named Upgrade"], None),
+    ("a scheduled task", "schedule", {"action": "create", "fields": TIDES}, "schedule", ["Upgrade tides"], None),
     ("an agent", "agents", {"name": "Upgrade agent", "task": "Read the notes", "readsOnly": True}, "agents",
-     ["Upgrade agent"]),
-    ("topics", "feed/interests", {"topics": ["upgradetopic"], "platforms": []}, "feed/interests", ["upgradetopic"]),
-    ("a feed", "sources/opml", {"text": OPML}, "sources", ["example.com/upgrade.xml"]),
-    ("a connector", "mcp", {"add": json.dumps(CONNECTOR)}, "mcp", ["upgrade-notes"]),
+     ["Upgrade agent"], None),
+    ("topics", "feed/interests", {"topics": ["upgradetopic"], "platforms": []}, "feed/interests", ["upgradetopic"], None),
+    ("a feed", "sources/opml", {"text": OPML}, "sources", ["example.com/upgrade.xml"], None),
+    ("a connector", "mcp", {"add": json.dumps(CONNECTOR)}, "mcp", ["upgrade-notes"], None),
     ("a character", "character", {"key": "custom", "name": "Upgradina", "about": "A calm librarian."}, "state",
-     ["Upgradina"]),
-    ("the spending limit", "usage/limit", {"limit": {"kind": "cost", "value": 12.5}}, "usage", ["12.5"]),
-    ("the interface's language", "look/ui", {"lang": "en"}, "state", ['"en"']),
-    ("remarks turned off", "remarks/settings", {"on": False}, "remarks/settings", ['"on": false']),
+     ["Upgradina"], "invalid_character"),
+    ("the spending limit", "usage/limit", {"limit": {"kind": "cost", "value": 12.5}}, "usage", ["12.5"], None),
+    ("the interface's language", "look/ui", {"lang": "en"}, "state", ['"en"'], None),
+    ("remarks turned off", "remarks/settings", {"on": False}, "remarks/settings", ['"on": false'], None),
 )
 
 
@@ -109,11 +110,15 @@ class App:
     def get(self, path: str) -> object:
         return self._call(path, None)
 
-    def post(self, path: str, payload: dict) -> object:
+    def post(self, path: str, payload: dict, absent: str | None = None) -> object:
+        """The route's answer; None where it refuses with `absent`, the error of a release that has no such thing."""
         try:
             return self._call(path, payload)
         except urllib.error.HTTPError as error:
-            raise SystemExit(f"FAILED: {path} answered {error.code}: {error.read()[:300]!r}\n{self.said()}") from None
+            said = error.read()[:300]
+            if absent and error.code == 400 and json.loads(said or b"{}").get("error") == absent:
+                return None
+            raise SystemExit(f"FAILED: {path} answered {error.code}: {said!r}\n{self.said()}") from None
 
     def close(self) -> None:
         self.post("exit", {})
@@ -125,11 +130,16 @@ def _text(found: object) -> str:
     return json.dumps(found, ensure_ascii=False)
 
 
-def fill(app: App, model: str) -> str:
-    """Everything in MADE made and read back in the release itself, with a chat of its own; that chat's id."""
-    unmade = []
-    for what, route, payload, reads, marks in MADE:
-        app.post(route, {key: model if value == "{model}" else value for key, value in payload.items()})
+def fill(app: App, model: str) -> tuple[str, list]:
+    """Everything in MADE the release has made and read back in the release itself, with a chat of its own; that chat's
+    id and what was made."""
+    unmade, made = [], []
+    for what, route, payload, reads, marks, absent in MADE:
+        if app.post(route, {key: model if value == "{model}" else value for key, value in payload.items()},
+                    absent) is None:
+            print(f"this release makes no {what}", flush=True)
+            continue
+        made.append((what, reads, marks))
         unmade += [f"{what}: {mark!r}" for mark in marks if mark not in _text(app.get(reads))]
     if unmade:
         raise SystemExit(f"FAILED: the older release itself does not show {unmade}")
@@ -139,15 +149,15 @@ def fill(app: App, model: str) -> str:
     folder = app.home / "skills" / "upgrade-skill"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "SKILL.md").write_text(SKILL, encoding="utf-8")
-    return chat
+    return chat, made
 
 
-def lost(app: App, chat: str) -> list[str]:
+def lost(app: App, chat: str, made: list) -> list[str]:
     """What the older release made that `app` does not show."""
-    reads = [(what, route, marks) for what, _, _, route, marks in MADE]
-    reads += [("a chat's name", "chats", ["Upgrade chat"]),
-              ("a chat's words", "chat/history?" + urllib.parse.urlencode({"chat": chat}), ["upgrade side message"]),
-              ("a skill", "skills", ["upgrade-skill"])]
+    reads = [*made,
+             ("a chat's name", "chats", ["Upgrade chat"]),
+             ("a chat's words", "chat/history?" + urllib.parse.urlencode({"chat": chat}), ["upgrade side message"]),
+             ("a skill", "skills", ["upgrade-skill"])]
     return [f"{what}: {mark!r} is not in /api/{route}" for what, route, marks in reads for mark in marks
             if mark not in _text(app.get(route))]
 
@@ -164,13 +174,13 @@ def main(argv: list[str] | None = None) -> int:
         home, log = Path(work) / "home", Path(work) / "new.log"
         old = App([args.old], home, Path(work) / "old.log")
         before = str(old.get("state")["version"])
-        chat = fill(old, f"http://127.0.0.1:{server.server_address[1]}/v1")
+        chat, made = fill(old, f"http://127.0.0.1:{server.server_address[1]}/v1")
         old.close()
         Model.keys.clear()
         new = App([args.new], home, log)
         state = new.get("state")
         print(f"{before} -> {state['version']}, open in {new.opened_in:.1f} s", flush=True)
-        faults = lost(new, chat)
+        faults = lost(new, chat, made)
         reply = new.post("chat", {"text": "upgrade after"})
         if reply.get("reply") != REPLY or f"Bearer {KEY}" not in Model.keys:
             faults.append(f"the model was not reached with the key saved before: {reply}, {len(Model.keys)} requests")

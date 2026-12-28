@@ -36,12 +36,14 @@ STATES = {
     "no-room": ("installer", {"state": "failed", "error": "update_no_room", "need": 500 * MB - 1}, NEW, None),
     "updated": ("installer", None, updates.__version__, True),
     "not-updated": ("installer", None, "99.0.1", False),
+    # The installer's log said why (updates._why).
+    "not-updated-held": ("installer", None, "99.0.1", False, "held"),
 }
 
 
 def stage(app, monkeypatch, name: str) -> None:
     """The app as it stands in that state, its check's record and its update record written as they would be."""
-    how, job, latest, ok = STATES[name]
+    how, job, latest, ok, *why = STATES[name]
     monkeypatch.setattr(updates, "way", lambda: how)
     monkeypatch.setattr(updates, "job", lambda home: job and {"version": NEW, "done": 0, "total": 0, "error": "",
                                                              **job})
@@ -50,7 +52,8 @@ def stage(app, monkeypatch, name: str) -> None:
     cache.write_text(json.dumps({"checked": 1, "latest": latest, "failed": False}))
     record = app.home / "runtime" / "updates" / "state.json"
     record.parent.mkdir(parents=True, exist_ok=True)
-    outcome = None if ok is None else {"version": updates.__version__ if ok else "99.0.1", "from": "0.1.0", "ok": ok}
+    outcome = None if ok is None else {"version": updates.__version__ if ok else "99.0.1", "from": "0.1.0", "ok": ok,
+                                       **({"why": why[0]} if why else {})}
     record.write_text(json.dumps({"outcome": outcome} if outcome else {}))
 
 
@@ -100,6 +103,8 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
         "no-room": [words["errors"]["update_no_room"].replace("{need}", "500")],
         "updated": [words["updated"].replace("{v}", updates.__version__)],
         "not-updated": [words["updateFailed"].replace("{v}", "99.0.1").replace("{current}", updates.__version__)],
+        "not-updated-held": [words["updateFailedBecause"].replace("{v}", "99.0.1").replace("{current}", updates.__version__)
+                             .replace("{why}", words["failedWhy"]["held"])],
     }
     page = open_about(app, browser, lang)
     seen = {}
@@ -122,7 +127,8 @@ def test_each_state_of_the_update_has_its_sentence_and_only_its_controls(app, br
     assert {name: one["button"] for name, one in seen.items() if one["button"]} == {
         "found": to_it, "found-mac": app_words["updateGet"], "found-zip": words["getInstaller"],
         "blocked": words["getInstaller"], "mismatch": app_words["updateAgain"], "no-room": app_words["updateAgain"],
-        "not-updated": app_words["newVersion"].replace("{v}", "99.0.1")}
+        "not-updated": app_words["newVersion"].replace("{v}", "99.0.1"),
+        "not-updated-held": app_words["newVersion"].replace("{v}", "99.0.1")}
     # Nothing looks for a newer version while one is offered.
     assert [name for name, one in seen.items() if words["check"] in one["text"]] == ["latest", "updated"]
     assert seen["found-pip"]["command"].endswith("-m pip install -U mibo")
@@ -171,6 +177,9 @@ def test_the_start_after_an_update_says_it_in_the_chat_until_closed(app, browser
     line = page.page.locator(".chat-banner:not([hidden])")
     line.wait_for()
     assert "99.0.1" in line.inner_text() and line.locator("a").get_attribute("href").endswith("/v99.0.1")
+    stage(app, monkeypatch, "not-updated-held")
+    page.reload()
+    page.page.locator(".chat-banner:not([hidden])").get_by_text(i18n.t("setup_about.failedWhy.held", "en")).wait_for()
     assert page.errors == [] and page.missing_words("en") == []
 
 
@@ -188,6 +197,10 @@ def test_the_line_after_an_update_stands_whole_over_the_box_in_the_smallest_wind
       const inside = [...banner.children].every((one) => at(one).left >= at(banner).left && at(one).right <= at(banner).right + 0.5);
       return [inside, banner.scrollWidth <= banner.clientWidth, at(banner).top >= 0, at(document.querySelector(".chat-send")).bottom <= innerHeight]; }"""
     for code in CODES:
-        words = i18n.words("chat", code)
+        words, about = i18n.words("chat", code), i18n.words("setup_about", code)
         line = words["updated"].replace("{v}", updates.__version__)
         assert p.evaluate(stands, [line, i18n.t("setup_about.notes", code)]) == [True] * 4, code
+        # The longest line it says: that the update did not install, and why.
+        why = max(about["failedWhy"].values(), key=len)
+        failed = about["updateFailedBecause"].replace("{v}", "99.0.1").replace("{current}", "9.9.9").replace("{why}", why)
+        assert p.evaluate(stands, [failed, words["releasePage"]]) == [True] * 4, code

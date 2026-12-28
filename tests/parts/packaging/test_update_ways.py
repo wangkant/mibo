@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import runpy
 import shutil
@@ -62,17 +63,22 @@ def test_a_python_install_is_told_its_own_pip_and_a_checkout_its_git(monkeypatch
     assert updates.way() == "pip"
 
 
-def test_the_installer_is_told_to_wait_for_the_app_and_open_it_again_on_its_home():
-    """The switches updates.installer_command passes are the ones mibo.iss reads."""
+def test_the_installer_is_told_to_open_the_app_again_on_its_home_and_to_wait_only_for_one_the_person_quit():
+    """The switches updates.installer_command passes are the ones mibo.iss reads. The app that pressed the update stays open
+    until the installer asks it to close; one the person quit is waited for."""
     script = (ROOT / "packaging" / "windows" / "mibo.iss").read_text(encoding="utf-8")
     command = updates.installer_command(Path("C:/x/mibo-9.9.9-setup.exe"), Path("C:/home"))
-    for switch in ("/WAITPID=", "/RESTARTHOME="):
-        assert switch in command and "{param:" + switch[1:-1] in script
+    assert "/RESTARTHOME=" in command and "{param:RESTARTHOME|}" in script and "/WAITPID=" not in command
     quit_first = updates.installer_command(Path("C:/x/mibo-9.9.9-setup.exe"), Path("C:/home"), opens=False)
-    assert quit_first == command + " /STAYCLOSED=1" and "{param:STAYCLOSED|0}" in script
+    assert quit_first == command + f" /WAITPID={os.getpid()} /STAYCLOSED=1"
+    assert "{param:WAITPID|0}" in script and "{param:STAYCLOSED|0}" in script
     assert "Check: Restarting" in script and "function PrepareToInstall" in script
     assert "procedure DeinitializeSetup;\nbegin\n  GoBack;" in script, "an update that did not install opens the old copy again"
     assert "PrivilegesRequired=lowest" in script and "/VERYSILENT" in command and "runas" not in command
+    # An update that opens the app again shows its progress while it waits for the app and copies, whatever the command
+    # line of the version that started it (2026-12-28: "restart好像很慢还是不行"); one left for the person's quit runs unseen.
+    prepare = _script("function PrepareToInstall", "\nend;")
+    assert prepare.index("if Restarting then\n  begin\n    WizardForm.Visible := True;") < prepare.index("Result :=")
     # Setup's own guard against junctions passes to the app it starts, which then cannot enter a home that is one
     # (WinError 448 on the installer's last page): it is off, and Setup asks not to be run as an administrator.
     assert "RedirectionGuard=no" in script and "function InitializeSetup" in script
@@ -89,9 +95,11 @@ def test_the_installer_keeps_the_version_before_until_the_new_one_is_whole():
     there (2026-12-25), and Inno Setup's [InstallDelete] would leave no Mibo where a copy fails."""
     assert "[InstallDelete]" not in _script() and 'DestDir: "{app}\\new"' in _script("[Files]", "[Dirs]")
     prepare = _script("function PrepareToInstall", "\nend;")
-    assert prepare.index("WaitForSingleObject") < prepare.index("AppClosed(HomeNow)")
+    # A version set aside by an update cut off goes back only with nothing of it running.
+    put_back = prepare.index("if FileExists(ExpandConstant('{app}\\mibo.exe.old')) then")
+    assert put_back < prepare.index("WaitForStarter") < prepare.index("AppClosed(HomeNow)") < prepare.index("if not PutBack then")
     # What a cut-off update kept is deleted only once it is back in its place.
-    assert prepare.index("or not PutBack then\n    Exit;") < prepare.index("DelTree(")
+    assert prepare.index("if not PutBack then") < prepare.index("DelTree(")
     assert "GetSpaceOnDisk" in prepare and "SetAside" not in prepare, "nothing moves before the new one is copied"
     swap = _script("procedure SwapIn;", "\nend;")
     assert swap.index("AppClosed(HomeNow)") < swap.index("TextsIn") < swap.index("SetAside") < swap.index("MovedIn('_internal')") < swap.index("MovedIn('mibo.exe')")
@@ -105,6 +113,28 @@ def test_the_installer_keeps_the_version_before_until_the_new_one_is_whole():
     assert ended.index("PutBack") < ended.index("Exec(")
     # The room asked for is measured from what is packed.
     assert '"/DAppMegabytes=$megabytes"' in (WINDOWS / "build.ps1").read_text(encoding="utf-8")
+
+
+def test_the_app_is_asked_to_close_only_once_the_new_version_is_unpacked():
+    """Closed before the files were unpacked, nothing of Mibo was up for as long as that took (2026-12-28: "是更新完以后当前关闭了
+    然后重启的这段时间很慢"); now the app stays open meanwhile and the gap is the swap and the new one's start."""
+    prepare = _script("function PrepareToInstall", "\nend;")
+    assert "WaitForSingleObject" not in prepare and prepare.count("AppClosed(") == 1
+    # Asked first thing at the swap, which comes once every file is unpacked: it runs before the first icon is made.
+    swap = _script("procedure SwapIn;", "\nend;")
+    assert swap.index("WaitForStarter") < swap.index("Reopened := Reopened or AppRuns") < swap.index("AppClosed(HomeNow)")
+    assert swap.index("AppClosed(HomeNow)") < swap.index("TextsIn") and "BeforeInstall: SwapIn" in _script("[Icons]", "[Run]")
+    # 0.6.0 and earlier, and an update at the person's quit, end the app themselves: it is waited for there, once, before
+    # an app open then is taken for one opened meanwhile.
+    wait = _script("procedure WaitForStarter;", "\nend;")
+    assert wait.index("if Waited or") < wait.index("WaitForSingleObject(Process, 60000)") < wait.index("Reopened := AppRuns")
+    # An update that stopped with the app still open opens no second one; the app says it (updates._run). One whose app
+    # closed, asked or by itself, opens it again though a copy of another home runs (tools/update_e2e.py _other_home).
+    back = _script("procedure GoBack;", "\nend;")
+    kept = "(AppRuns and not Asked and (StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0) <= 0)) then\n    Exit;"
+    assert back.index("or Installed or\n    " + kept) < back.index("Exec(")
+    closes = _script("function AppClosed", "\nend;")
+    assert closes.index("Asked := True;") < closes.index("Exec(Asks")
 
 
 def test_the_installer_and_the_uninstaller_close_the_open_app_themselves():
@@ -145,13 +175,65 @@ def test_an_update_the_power_cuts_off_goes_on_at_the_next_sign_in():
     assert "RegDeleteValue(HKCU, '{#RunOnce}', 'Mibo')" in _script("procedure CurUninstallStepChanged", "\nend;")
 
 
-def test_the_installers_own_messages_are_in_both_its_languages():
-    english = dict(re.findall(r"^en\.(\w+)=(.+)$", _script(), re.MULTILINE))
-    chinese = dict(re.findall(r"^(\w+)=(.+)$", (WINDOWS / "ChineseSimplified.isl").read_text(encoding="utf-8-sig"),
-                              re.MULTILINE))
-    assert set(re.findall(r"CustomMessage\('(\w+)'\)", _script())) <= set(english)
-    for name, text in english.items():
-        assert sorted(re.findall(r"%\d", text)) == sorted(re.findall(r"%\d", chinese[name])), name
+def test_the_installers_own_messages_are_in_every_language_of_the_app(monkeypatch, tmp_path):
+    """The update shows the installer's progress in the app's language (/LANG): Inno Setup has a language of that name for
+    each of mibo/locales, and each says every message of this setup's own."""
+    script = _script()
+    named = dict(re.findall(r'^Name: "(\w+)"; MessagesFile: "(.+)"$', script, re.MULTILINE))
+    locales = {path.stem.replace("-", "") for path in (ROOT / "mibo" / "locales").glob("*.json")}
+    assert set(named) == locales
+    said = {lang: dict(re.findall(rf"^{lang}\.(\w+)=(.+)$", script, re.MULTILINE)) for lang in named}
+    for lang, own in (("zh", "ChineseSimplified.isl"), ("zhTW", "ChineseTraditional.isl")):
+        said[lang] = dict(re.findall(r"^(\w+)=(.+)$", (WINDOWS / own).read_text(encoding="utf-8-sig"), re.MULTILINE))
+    assert set(re.findall(r"CustomMessage\('(\w+)'\)", script)) <= set(said["en"])
+    for lang in named:
+        for name, text in said["en"].items():
+            assert sorted(re.findall(r"%\d", text)) == sorted(re.findall(r"%\d", said[lang][name])), (lang, name)
+    # Inno Setup reads a script as UTF-8 only with its byte order mark.
+    assert (WINDOWS / "mibo.iss").read_bytes().startswith(b"\xef\xbb\xbf")
+    for lang in ("zh-TW", "pt-BR", "en"):
+        monkeypatch.setenv("UI_LANG", lang)
+        assert f" /LANG={lang.replace('-', '')} " in updates.installer_command(tmp_path / "setup.exe", tmp_path)
+
+
+def _failed(home: Path, log: str | None) -> dict:
+    folder = home / "runtime" / "updates"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "state.json").write_text(json.dumps({"pending": {"version": "99.0.0", "from": updates.__version__}}))
+    if log is not None:
+        (folder / "setup.log").write_text(log, encoding="utf-8-sig")
+    updates.settle(home)
+    return updates.outcome(home)
+
+
+def test_an_update_that_did_not_install_says_why_from_the_installers_log(tmp_path):
+    """The person was told only that it failed (2026-12-28: "更新失败了一次不知道为啥"); the installer logs why it stops."""
+    stopped = "2026-12-28 10:00:01.000   Mibo update stopped: in_use\n2026-12-28 10:00:02.000   Deinitializing Setup.\n"
+    assert _failed(tmp_path / "a", stopped)["why"] == "in_use"
+    # Never begun, or ended halfway (a power cut, a program that ended it): nothing in it says that, so its end is looked for.
+    assert _failed(tmp_path / "b", None)["why"] == "not_run"
+    assert _failed(tmp_path / "c", "2026-12-28 10:00:01.000   Starting the installation process.\n")["why"] == "cut_off"
+    # Ended by Inno Setup for a reason of its own.
+    assert _failed(tmp_path / "d", "2026-12-28 10:00:02.000   Deinitializing Setup.\n")["why"] == ""
+    ok = tmp_path / "f"
+    (ok / "runtime" / "updates").mkdir(parents=True)
+    (ok / "runtime" / "updates" / "state.json").write_text(json.dumps({"pending": {"version": updates.__version__, "from": "0.1.0"}}))
+    updates.settle(ok)
+    assert "why" not in updates.outcome(ok)
+
+
+def test_each_reason_the_installer_gives_is_said_in_every_language():
+    given = set(re.findall(r"Stopped\('(\w+)'\)", _script())) | {"not_run", "cut_off"}
+    assert given == {"in_use", "held", "no_room", "not_run", "cut_off"}
+    for path in (ROOT / "mibo" / "locales").glob("*.json"):
+        words = json.loads(path.read_text(encoding="utf-8"))["setup_about"]
+        assert set(words["failedWhy"]) == given, path.stem
+        assert "{why}" in words["updateFailedBecause"] and "{current}" in words["updateFailedBecause"], path.stem
+    # Each place it stops logs why before it ends.
+    prepare = _script("function PrepareToInstall", "\nend;")
+    assert prepare.index("Stopped('in_use')") < prepare.index("Stopped('held')") < prepare.index("Stopped('no_room')")
+    swap = _script("procedure SwapIn;", "\nend;")
+    assert swap.index("Stopped('in_use')") < swap.index("SuppressibleMsgBox") < swap.index("ExitProcess")
 
 
 def test_the_releases_update_test_can_lower_this_version(tmp_path, monkeypatch):

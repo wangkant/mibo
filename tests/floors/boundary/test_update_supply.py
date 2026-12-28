@@ -88,7 +88,8 @@ def _sign(secret: bytes, message: bytes) -> tuple[bytes, bytes]:
     return public, point + ((r + h * scalar) % ed25519.L).to_bytes(32, "little")
 
 
-def test_a_press_installs_the_found_release_over_this_folder_with_the_exact_command(releases, page):
+def test_a_press_installs_the_found_release_over_this_folder_with_the_exact_command(releases, page, monkeypatch):
+    monkeypatch.setenv("UI_LANG", "pt-BR")
     name = releases.publish(NEW)
     releases.found(page.home, NEW)
     started = page.post("/api/runtime/update", json={}, headers=OWN)
@@ -96,16 +97,15 @@ def test_a_press_installs_the_found_release_over_this_folder_with_the_exact_comm
     assert _ended(page)["state"] == "installing"
     setup = page.home / "runtime" / "updates" / name
     assert releases.launched == [
-        f'"{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CLOSEAPPLICATIONS '
-        f'/DIR="{os.path.dirname(sys.executable)}" /LOG="{setup.with_name("setup.log")}" /WAITPID={os.getpid()} '
-        f'/RESTARTHOME="{page.home}"']
+        f'"{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CLOSEAPPLICATIONS /LANG=ptBR '
+        f'/DIR="{os.path.dirname(sys.executable)}" /LOG="{setup.with_name("setup.log")}" /RESTARTHOME="{page.home}"']
     assert setup.read_bytes() == INSTALLER and _left(page.home) == [name, "state.json"]
     # Only https, only GitHub's listing, the project's own download and the asset host it was sent on to.
     assert [host for host, _url in releases.hops] == [API_HOST, FILE_HOST, FILE_HOST, ASSET_HOST]
     assert all(url.startswith("https://") for _host, url in releases.hops)
-    deadline = time.monotonic() + 5
-    while not page.app.state.closed and time.monotonic() < deadline:
-        time.sleep(0.02)
+    # Open while the installer unpacks the new version, the app closes when the installer asks (mibo.iss SwapIn).
+    assert page.app.state.closed == []
+    assert page.post("/api/exit", json={}, headers=OWN).json() == {"ok": True}
     assert page.app.state.closed == [True], "the app closes for the installer"
     assert updates._state(page.home)["pending"]["version"] == NEW
 

@@ -69,6 +69,16 @@ def test_the_open_app_is_asked_with_its_own_token_and_waited_for(home, app, cloc
     assert clock.at >= 1
 
 
+def test_an_app_finishing_a_reply_for_an_update_is_waited_for_as_long_as_it_says_so(home, app, clock, monkeypatch):
+    """The installer asks once the new version is unpacked; a reply begun meanwhile is not cut off (updates.finishing)."""
+    _opened(home)
+    asked = _answering(monkeypatch, lambda: httpx.Response(
+        200, json={"ok": True, "finishing": clock.at < 2 * running.QUIT_WAIT_S}))
+    clock.then = lambda: clock.at >= 2.5 * running.QUIT_WAIT_S and app.release()
+    assert cli.main(["quit"]) == 0
+    assert len(asked) > 1 and clock.at >= 2.5 * running.QUIT_WAIT_S
+
+
 def test_an_app_still_opening_is_asked_once_it_has_its_address(home, app, clock, monkeypatch):
     asked = _answering(monkeypatch, lambda: app.release() or httpx.Response(200, json={"ok": True}))
     clock.then = lambda: clock.at >= 1 and not asked and _opened(home)

@@ -1,6 +1,6 @@
 """The update's download (mibo/updates.py): it goes on from where a broken connection left it, takes the system's proxy
 as the app's other requests do, says what this computer refused rather than blaming the network, and waits for a reply
-under way before the app closes for the installer."""
+under way before the installer starts, and stays open while it unpacks the new version until it asks the app to close."""
 from __future__ import annotations
 
 import asyncio
@@ -173,6 +173,48 @@ def test_an_installer_that_waited_runs_as_the_person_quits_and_leaves_the_app_cl
     time.sleep(0.1)
     updates.at_quit(tmp_path)
     assert len(releases.launched) == 1
+
+
+def test_the_app_stays_open_while_its_installer_unpacks_and_a_reply_begun_meanwhile_holds_its_close(releases, tmp_path,
+                                                                                                    monkeypatch):
+    """Closed for the whole install, the app left nothing up while the new version was unpacked (2026-12-28: "是更新完以后当前
+    关闭了然后重启的这段时间很慢"): it closes when the installer asks, once the files are there (mibo.iss SwapIn)."""
+    monkeypatch.setattr(updates, "IDLE_EVERY_S", 0.01)
+    left, replying = [], [False]
+    updates.start(tmp_path, leave=lambda: left.append(True), waits=lambda: replying[0])
+    until(lambda: updates.job(tmp_path)["state"] == "installing")
+    assert "/WAITPID=" not in releases.launched[0] and left == []
+    assert not updates.finishing(tmp_path), "asked with no reply under way, it closes at once"
+    replying[0] = True
+    assert updates.finishing(tmp_path) and updates.finishing(tmp_path)
+    time.sleep(0.1)
+    assert left == [], "a reply begun while the files were unpacked is not cut off"
+    replying[0] = False
+    until(lambda: left == [True])
+    assert updates.finishing(tmp_path)
+    time.sleep(0.1)
+    assert left == [True], "closed once"
+
+
+def test_an_installer_that_ends_with_the_app_open_installed_nothing_and_it_is_said_why(releases, tmp_path, monkeypatch):
+    monkeypatch.setattr(updates, "IDLE_EVERY_S", 0.01)
+    left, replying = [], [False]
+    updates.start(tmp_path, leave=lambda: left.append(True), waits=lambda: replying[0])
+    until(lambda: updates.job(tmp_path)["state"] == "installing")
+    replying[0] = True
+    assert updates.finishing(tmp_path)
+    (tmp_path / "runtime" / "updates" / "setup.log").write_text(
+        "2026-12-28 10:00:01.000   Mibo update stopped: no_room\n", encoding="utf-8-sig")
+    releases.installers[0].end()
+    until(lambda: updates.job(tmp_path) is None)
+    found = updates.outcome(tmp_path)
+    assert (found["version"], found["ok"], found["why"]) == (NEW, False, "no_room")
+    assert not updates._state(tmp_path).get("pending")
+    replying[0] = False
+    time.sleep(0.1)
+    assert left == [] and not updates.finishing(tmp_path), "the app stays, and the update can be pressed again"
+    until(lambda: _files(tmp_path) == ["setup.log"])
+    assert _update(tmp_path)["state"] == "installing" and len(releases.launched) == 2
 
 
 def test_the_systems_proxy_carries_it_and_the_hosts_rules_stay(monkeypatch):

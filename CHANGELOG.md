@@ -7,6 +7,13 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Fixed
+
+- **The figure is whole again (Windows).** After the language was changed, the figure over the app window could show only from its eyes down, and stay so through later work on the screen.
+- **One taskbar button (Windows).** The small chat beside the figure no longer adds a second Mibo button to the taskbar once it has faded in.
+- **Updates on Windows stay visible and say why they fail.** An update to this version or a later one, including the update from 0.6.0, shows the installer's progress until Mibo opens again, where nothing was shown before. From this version on the progress is in the app's language, and an update that could not be installed says why, for example that another program was using Mibo's files. The installer is now available in all ten interface languages.
+- **Updates on Windows close Mibo for a shorter time.** From this version on, Mibo stays open while the installer unpacks the new version and closes only to swap the two, so it reopens sooner. A reply under way is not cut off.
+
 ## [0.6.0] - 2026-12-26
 
 Mibo is a personal AI agent that works on your own computer. Version 0.6.0 works in your own browser instead of one inside the app, shows you things on your screen, makes better documents and asks you far less often.

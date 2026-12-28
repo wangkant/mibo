@@ -201,7 +201,12 @@ def quit_running(argv: list[str] | None = None, prog: str = "mibo quit") -> int:
         except LockUnavailable:
             # Still opening, it has no address yet, or answers once it is up.
             url = read_json(info).get("url")
-            asked = asked or bool(url and _post(url, "/api/exit", end - time.monotonic()).get("ok"))
+            if url and not asked:
+                answer = _post(url, "/api/exit", end - time.monotonic())
+                # A reply under way holds it until that ends (updates.finishing): asked again, and waited for, until then.
+                asked = bool(answer.get("ok")) and not answer.get("finishing")
+                if answer.get("finishing"):
+                    end = time.monotonic() + QUIT_WAIT_S
         time.sleep(STARTING_STEP_S)
     print(i18n.t("start.stillRunning", lang), flush=True)
     return 1

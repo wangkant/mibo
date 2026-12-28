@@ -392,6 +392,9 @@ def _mount_controls(app: FastAPI) -> None:
     @app.post("/api/exit")
     async def exit_app(request: Request):
         await _body(request)
+        # An update's installer asking while a reply runs: the app closes once it ends, and says so to `mibo quit`.
+        if updates.finishing(app.state.workspace.home):
+            return {"ok": True, "finishing": True}
         callback = getattr(app.state, "shutdown", None)
         if callback:
             callback()

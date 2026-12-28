@@ -95,7 +95,10 @@
           { v: job.version, done: megabytes(job.done), total: megabytes(job.total) }));
       else {
         const was = info.updated;
-        if (was) lines.push(fill(was.ok ? t.updated : t.updateFailed, { v: was.version, current: info.version }));
+        // Why it did not install, where the installer's log says (updates._why).
+        const why = was && !was.ok && was.why && t.failedWhy[was.why];
+        if (was) lines.push(fill(was.ok ? t.updated : why ? t.updateFailedBecause : t.updateFailed,
+          { v: was.version, current: info.version, why }));
         if (found) lines.push(fill(t.newer, { v: found.version }));
         else if (info.checkFailed) lines.push(t.unknown);
         else if (!was) lines.push(info.checked ? t.latest : t.never);

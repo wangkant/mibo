@@ -1066,6 +1066,14 @@
     "opened": "Das Image für {v} ist geöffnet. Beenden Sie Mibo, ziehen Sie mibo.app in „Programme“ und ersetzen Sie die alte Version.",
     "updated": "Auf {v} aktualisiert",
     "updateFailed": "Aktualisierung auf {v} fehlgeschlagen, weiterhin {current}. Laden Sie das Installationsprogramm von der Release-Seite.",
+    "updateFailedBecause": "Aktualisierung auf {v} fehlgeschlagen. {why} Weiterhin installiert ist {current}. Laden Sie das Installationsprogramm von der Release-Seite.",
+    "failedWhy": {
+      "in_use": "Mibo oder ein Programm, das seine Dateien verwendet, wurde nicht rechtzeitig beendet.",
+      "held": "Ein anderes Programm, etwa eine Sicherheitssoftware, hat Dateien von Mibo verwendet.",
+      "no_room": "Der Speicherplatz reichte nicht aus.",
+      "cut_off": "Das Installationsprogramm wurde vor dem Abschluss beendet, etwa weil der Computer heruntergefahren wurde.",
+      "not_run": "Das Installationsprogramm wurde vor dem Start beendet. Möglicherweise hat eine Sicherheitssoftware es blockiert."
+    },
     "errors": {
       "update_unsupported": "Diese Kopie kann sich nicht selbst aktualisieren.",
       "update_gone": "Es gibt keine neue Version.",

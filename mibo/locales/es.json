@@ -1074,6 +1074,14 @@
     "opened": "La imagen de disco de {v} está abierta. Salga de Mibo, arrastre mibo.app a Aplicaciones y reemplace la anterior.",
     "updated": "Actualizado a {v}",
     "updateFailed": "No se pudo actualizar a {v}; sigue en {current}. Descargue el instalador desde la página de versiones.",
+    "updateFailedBecause": "No se pudo actualizar a {v}. {why} Sigue en {current}. Descargue el instalador desde la página de versiones.",
+    "failedWhy": {
+      "in_use": "Mibo o un programa que usa sus archivos no se cerró a tiempo.",
+      "held": "Otro programa, como un software de seguridad, estaba usando los archivos de Mibo.",
+      "no_room": "No había suficiente espacio en disco.",
+      "cut_off": "El instalador se detuvo antes de terminar, por ejemplo porque el equipo se apagó.",
+      "not_run": "El instalador se detuvo antes de empezar. Es posible que un software de seguridad lo haya bloqueado."
+    },
     "errors": {
       "update_unsupported": "Esta copia no puede actualizarse sola.",
       "update_gone": "No hay ninguna versión nueva.",

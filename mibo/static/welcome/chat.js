@@ -509,7 +509,10 @@ window.paChat = (() => {
     // One line: the version it is now and the way to what is new in it, or that the update did not finish and where the
     // installer is; closed once read.
     function updateLine(updated) {
-      const text = fill(updated.ok ? words().updated : words().updateFailed, { v: updated.version, current: view.state.version });
+      const about = paI18n.words("setup_about");
+      const why = !updated.ok && updated.why && about.failedWhy[updated.why];
+      const text = fill(updated.ok ? words().updated : why ? about.updateFailedBecause : words().updateFailed,
+        { v: updated.version, current: view.state.version, why });
       const line = [el("span", "chat-banner-text", text)];
       const page = anchor(updated.url, "pa-btn pa-btn-link chat-banner-link");
       page.textContent = updated.ok ? paI18n.t("setup_about.notes") : words().releasePage;

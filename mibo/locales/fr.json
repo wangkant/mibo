@@ -1074,6 +1074,14 @@
     "opened": "L’image disque de {v} est ouverte. Quittez Mibo, glissez mibo.app dans Applications et remplacez l’ancienne version.",
     "updated": "Mis à jour vers {v}",
     "updateFailed": "La mise à jour vers {v} a échoué ; vous avez toujours {current}. Téléchargez le programme d’installation depuis la page des versions.",
+    "updateFailedBecause": "La mise à jour vers {v} a échoué. {why} Vous avez toujours {current}. Téléchargez le programme d’installation depuis la page des versions.",
+    "failedWhy": {
+      "in_use": "Mibo ou un programme utilisant ses fichiers ne s’est pas fermé à temps.",
+      "held": "Un autre programme, par exemple un logiciel de sécurité, utilisait les fichiers de Mibo.",
+      "no_room": "L’espace disque était insuffisant.",
+      "cut_off": "Le programme d’installation s’est arrêté avant la fin, par exemple parce que l’ordinateur s’est éteint.",
+      "not_run": "Le programme d’installation a été arrêté avant de démarrer. Un logiciel de sécurité l’a peut-être bloqué."
+    },
     "errors": {
       "update_unsupported": "Cette copie ne peut pas se mettre à jour seule.",
       "update_gone": "Aucune nouvelle version.",

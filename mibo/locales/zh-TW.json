@@ -1045,6 +1045,14 @@
     "opened": "{v} 的磁碟映像檔已開啟。請結束 Mibo，將 mibo.app 拖入「應用程式」，取代原有版本。",
     "updated": "已更新到 {v}",
     "updateFailed": "未能更新到 {v}，目前仍為 {current}。請從發行頁面下載安裝程式。",
+    "updateFailedBecause": "未能更新到 {v}。{why}目前仍為 {current}。請從發行頁面下載安裝程式。",
+    "failedWhy": {
+      "in_use": "Mibo 或使用其檔案的程式未能及時關閉。",
+      "held": "有其他程式（例如安全性軟體）正在使用 Mibo 的檔案。",
+      "no_room": "磁碟空間不足。",
+      "cut_off": "安裝程式在完成前停止了，例如電腦已關機。",
+      "not_run": "安裝程式在開始前遭到停止，可能是安全性軟體封鎖了它。"
+    },
     "errors": {
       "update_unsupported": "此版本不支援自動更新。",
       "update_gone": "沒有新版本。",

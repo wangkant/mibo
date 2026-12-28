@@ -37,6 +37,7 @@ from mibo.store import db, proxies, settingsfile
 from mibo.store.appfiles import json_to_change, read_json
 from mibo.store.config_env import env_bool
 from mibo.store.storage import atomic_write_text, disk_full, remove, replace
+from mibo.text import i18n
 from mibo.web import ingestion
 
 # The newest release on the release page, through GitHub's API.
@@ -74,8 +75,6 @@ SLOW = 250_000
 PACE_OVER_S = 10.0
 # How often a finished download looks whether the reply it waits for has ended [own choice].
 IDLE_EVERY_S = 1.0
-# Long enough for the page to show that it is installing before the app closes.
-LEAVE_AFTER_S = 2.0
 # A minute of storage.remove's tries: the installer that opened this start may still be finishing, holding its own file
 # and its log.
 TIDY_TRIES = 1200
@@ -83,6 +82,9 @@ TIDY_TRIES = 1200
 SAID_FOR_S = 7 * 24 * 3600
 # How long the main screen says nothing of a new version after "Later".
 LATER_S = 7 * 24 * 3600
+# What the installer logs as it stops an update (mibo.iss Stopped), and what Inno Setup logs only as it ends whole.
+STOPPED = re.compile(r"^.*Mibo update stopped: (\w+)\s*$", re.M)
+ENDED = "Deinitializing Setup."
 # Windows refusing to start a program for a protection: antivirus (225, 226, or the file taken away: 2), policy
 # (1260), Smart App Control or WDAC (4551), and access denied (5).
 BLOCKED = frozenset({2, 5, 225, 226, 1260, 4551})
@@ -98,6 +100,10 @@ _enabled: dict[tuple, bool] = {}
 # on; and the installer checked for it, (its path, SHA-256, whether signed), until it is started.
 _jobs: dict[Path, dict] = {}
 _ready: dict[Path, tuple[Path, str, bool]] = {}
+# While its installer unpacks the new version: how the app closes and whether a reply holds it open (`finishing`); and the
+# homes whose app closes once that reply ends.
+_installing: dict[Path, tuple[Callable[[], None], Callable[[], bool]]] = {}
+_closing: set[Path] = set()
 
 
 @dataclass(frozen=True)
@@ -324,7 +330,8 @@ def settle(home: Path) -> None:
     # A version from before `ran` was kept left its database.
     used = before or (home / "runtime" / db.FILE).is_file()
     if pending and newer(pending["version"], __version__):
-        told = {"version": pending["version"], "from": pending["from"], "ok": False, "at": time.time()}
+        told = {"version": pending["version"], "from": pending["from"], "ok": False, "at": time.time(),
+                "why": _why(_folder(home) / "setup.log")}
     elif pending or (used and newer(__version__, before or "0.0.0")):
         told = {"version": __version__, "from": pending["from"] if pending else before, "ok": True, "at": time.time()}
     elif told and time.time() - told.get("at", 0) > SAID_FOR_S:
@@ -340,6 +347,20 @@ def settle(home: Path) -> None:
     folder = _folder(home)
     left = [path for path in folder.iterdir() if path.name not in keep] if folder.is_dir() else []
     threading.Thread(target=remove, args=(left, TIDY_TRIES), name="mibo-update-tidy", daemon=True).start()
+
+
+def _why(log: Path) -> str:
+    """Why the installer of an update that did not install stopped, by its log: what it said (mibo.iss Stopped), that it
+    never ran or was ended halfway, or "" where it says nothing of it."""
+    try:
+        text = log.read_text(encoding="utf-8-sig", errors="replace")
+    except FileNotFoundError:
+        return "not_run"
+    said = STOPPED.findall(text)
+    if said:
+        return said[-1]
+    # GoBack opens this version while Setup still ends, so its last line may not be written yet.
+    return "" if ENDED in text else "cut_off"
 
 
 def outcome(home: Path) -> dict | None:
@@ -379,9 +400,10 @@ def _set(key: Path, **changes) -> None:
 
 
 def start(home: Path, leave: Callable[[], None], waits: Callable[[], bool] = lambda: False) -> dict:
-    """Update to the version the app's own last check found, as this copy runs; `leave` closes the app for the
-    installer, which first `waits` while closing would cut a reply off. Refused when this copy is not updated from inside, when no newer version was
-    found, or while an update runs."""
+    """Update to the version the app's own last check found, as this copy runs. The installer starts once no reply runs
+    (`waits`) and asks the app to close once the new version is unpacked; `leave` closes it then, or once a reply begun
+    meanwhile ends (`finishing`). Refused when this copy is not updated from inside, when no newer version was found, or
+    while an update runs."""
     how = way()
     if how not in ("installer", "macos"):
         raise Refused("update_unsupported")
@@ -425,14 +447,53 @@ def _run(home: Path, key: Path, version: str, how: str, leave: Callable[[], None
         while waits():
             _set(key, state="waiting")
             time.sleep(IDLE_EVERY_S)
-        if _install(home, key):
+        with _lock:
+            _installing[key] = (leave, waits)
+        installer = _install(home, key)
+        if installer:
             _set(key, state="installing")
-            threading.Timer(LEAVE_AFTER_S, leave).start()
+            installer.wait()
+        with _lock:
+            _installing.pop(key, None)
+            _closing.discard(key)
+        if installer:
+            # The installer closes the app before it changes anything (mibo.iss SwapIn): one that ended with the app still
+            # open installed nothing, said now as the next start would say it.
+            settle(home)
+            with _lock:
+                _jobs.pop(key, None)
     elif _launched(home, key, path, digest, ["/usr/bin/open", str(path)]):
         # The person installs it by dragging: from here on, as installed.
         if signed:
             _save(home, signed=True)
         _set(key, state="opened")
+
+
+def finishing(home: Path) -> bool:
+    """Asked to close (`mibo quit`) while its installer runs: whether a reply under way holds the app open, which then closes
+    by itself once that ends, as the installer starts only once none runs."""
+    key = home.resolve()
+    with _lock:
+        held = _installing.get(key)
+        if held is None or key in _closing:
+            return key in _closing
+    leave, waits = held
+    if not waits():
+        return False
+    with _lock:
+        if key in _closing:
+            return True
+        _closing.add(key)
+    threading.Thread(target=_leave_after, args=(key, leave, waits), name="mibo-update-leave", daemon=True).start()
+    return True
+
+
+def _leave_after(key: Path, leave: Callable[[], None], waits: Callable[[], bool]) -> None:
+    while waits() and key in _installing:
+        time.sleep(IDLE_EVERY_S)
+    # An installer that ended meanwhile installed nothing: the app stays.
+    if key in _installing:
+        leave()
 
 
 def at_quit(home: Path) -> None:
@@ -449,24 +510,24 @@ def _shutting_down() -> bool:
     return bool(user32.GetSystemMetrics(0x2000))
 
 
-def _install(home: Path, key: Path, opens: bool = True) -> bool:
-    """The checked installer started, once: whether it was."""
+def _install(home: Path, key: Path, opens: bool = True) -> subprocess.Popen | None:
+    """The checked installer started, once; None where it was not."""
     with _lock:
         ready = _ready.pop(key, None)
     if ready is None:
-        return False
+        return None
     path, digest, signed = ready
     return _launched(home, key, path, digest, installer_command(path, home, opens), {
         "version": _jobs[key]["version"], "from": __version__, "signed": signed, "at": time.time()})
 
 
-def _launched(home: Path, key: Path, path: Path, digest: str, command: str | list[str], pending: dict | None = None) -> bool:
+def _launched(home: Path, key: Path, path: Path, digest: str, command: str | list[str],
+              pending: dict | None = None) -> subprocess.Popen | None:
     """The verified file started, the update `pending` until the next start. Where nothing ran, neither that nor the file is
     left, and the job says why."""
     try:
         _save(home, pending=pending)
-        launch(path, digest, command)
-        return True
+        return launch(path, digest, command)
     except Refused as refused:
         error = str(refused)
     except OSError as failed:
@@ -477,7 +538,7 @@ def _launched(home: Path, key: Path, path: Path, digest: str, command: str | lis
     with contextlib.suppress(OSError):
         path.unlink()
     _set(key, state="failed", error=error)
-    return False
+    return None
 
 
 def _proxy(url: str) -> str:
@@ -768,17 +829,20 @@ def _held(path: Path):
 
 
 def installer_command(setup: Path, home: Path, opens: bool = True) -> str:
-    """The installer's command line: no window and no question, over this copy's own folder, waiting for this
-    app to close (/WAITPID), and opening it again on `home` afterwards (/RESTARTHOME; mibo.iss), but for an app the person
-    quit (/STAYCLOSED), unless they opened it again meanwhile. The tasks chosen at the first install are kept (Inno Setup's
-    UsePreviousTasks)."""
+    """The installer's command line: no question, over this copy's own folder, opening the app again on `home` afterwards
+    (/RESTARTHOME; mibo.iss), in the app's language. The app stays open while the new version is unpacked and is asked to
+    close then (mibo.iss SwapIn); one the person quit is waited for (/WAITPID) and stays closed (/STAYCLOSED), unless they
+    opened it again meanwhile. Where it opens the app again the installer shows its progress itself (mibo.iss
+    PrepareToInstall). The tasks chosen at the first install are kept (Inno Setup's UsePreviousTasks)."""
     folder = Path(sys.executable).parent
-    return (f'"{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CLOSEAPPLICATIONS '
-            f'/DIR="{folder}" /LOG="{setup.with_name("setup.log")}" /WAITPID={os.getpid()} /RESTARTHOME="{home}"'
-            f'{"" if opens else " /STAYCLOSED=1"}')
+    # mibo.iss names its languages as mibo/locales does, without the hyphen.
+    lang = i18n.lang({**settingsfile.values(home, keys=False), **os.environ}).replace("-", "")
+    return (f'"{setup}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /CLOSEAPPLICATIONS /LANG={lang} '
+            f'/DIR="{folder}" /LOG="{setup.with_name("setup.log")}" '
+            f'/RESTARTHOME="{home}"{"" if opens else f" /WAITPID={os.getpid()} /STAYCLOSED=1"}')
 
 
-def launch(path: Path, digest: str, command: str | list[str]) -> None:
+def launch(path: Path, digest: str, command: str | list[str]) -> subprocess.Popen:
     """Start the verified file, held shut from its last check until it has started, as the person: a plain
     CreateProcess (or exec) never raises its rights."""
     with _held(path) as held:
@@ -788,5 +852,5 @@ def launch(path: Path, digest: str, command: str | list[str]) -> None:
         env = {k: v for k, v in os.environ.items() if not k.startswith("_PYI_") and k != "_MEIPASS2"}
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS if os.name == "nt" else 0
-        subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
+        return subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)

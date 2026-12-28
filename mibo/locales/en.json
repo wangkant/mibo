@@ -1066,6 +1066,14 @@
     "opened": "The disk image for {v} is open. Quit Mibo, then drag mibo.app into Applications and replace the old one.",
     "updated": "Updated to {v}",
     "updateFailed": "Couldn't update to {v}. You still have {current}. Download the installer from the release page.",
+    "updateFailedBecause": "Couldn't update to {v}. {why} You still have {current}. Download the installer from the release page.",
+    "failedWhy": {
+      "in_use": "Mibo or a program using its files didn't close in time.",
+      "held": "Another program, such as security software, was using Mibo's files.",
+      "no_room": "There wasn't enough disk space.",
+      "cut_off": "The installer stopped before it finished, for example because the computer shut down.",
+      "not_run": "The installer was stopped before it started. Security software may have blocked it."
+    },
     "errors": {
       "update_unsupported": "This copy can't update itself.",
       "update_gone": "There's no new version.",

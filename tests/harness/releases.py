@@ -4,7 +4,7 @@ file sent on by a redirect to GitHub's asset host. The app's own checks run whol
 the public-address guard (the names answer with public addresses, harness.sites.PublicWeb) and the pinned
 transport's place in it; only the bytes travel over the site on 127.0.0.1, at the same path. `hops` records every
 request the app made, as (host, url); `launched` every program it started, with its command line, and nothing
-starts for real. The project's own site, the second way to a release, is asked only by a test that opens it
+starts for real: each runs until the test ends it (`installers`). The project's own site, the second way to a release, is asked only by a test that opens it
 (`site_too`); a host in `away` answers nothing."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import subprocess
+import threading
 import types
 
 import httpx
@@ -43,6 +44,20 @@ def signature(secret: bytes, message: bytes) -> tuple[bytes, bytes]:
     return public, point + ((r + h * scalar) % ed25519.L).to_bytes(32, "little")
 
 
+class Installer:
+    """A program the app started, which runs until `end`."""
+
+    def __init__(self) -> None:
+        self.ended = threading.Event()
+
+    def end(self) -> None:
+        self.ended.set()
+
+    def wait(self) -> int:
+        self.ended.wait()
+        return 0
+
+
 class Releases:
     def __init__(self, monkeypatch, site, web) -> None:
         self.site = site
@@ -55,6 +70,7 @@ class Releases:
         self.away: set[str] = set()
         self._patch = monkeypatch
         self.launched: list = []
+        self.installers: list[Installer] = []
         for host, address in ADDRESSES.items():
             web.name(host, address)
         releases = self
@@ -75,11 +91,16 @@ class Releases:
                 return await super().handle_async_request(request)
 
         monkeypatch.setattr(ingestion, "_PinnedAsyncHTTPTransport", Forward)
+
+        def start(command, **named) -> Installer:
+            self.launched.append(command)
+            self.installers.append(Installer())
+            return self.installers[-1]
+
         monkeypatch.setattr(updates, "subprocess", types.SimpleNamespace(
-            Popen=lambda command, **named: self.launched.append(command), DEVNULL=subprocess.DEVNULL,
+            Popen=start, DEVNULL=subprocess.DEVNULL,
             CREATE_NEW_PROCESS_GROUP=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             DETACHED_PROCESS=getattr(subprocess, "DETACHED_PROCESS", 0)))
-        monkeypatch.setattr(updates, "LEAVE_AFTER_S", 0)
 
     def publish(self, version: str, how: str = "installer", data: bytes = INSTALLER, *, sums: bytes | None = None,
                 size: int | None = None, signature: bytes | None = None, served: bytes | None = None,

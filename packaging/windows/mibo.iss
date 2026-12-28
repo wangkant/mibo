@@ -1,4 +1,4 @@
-; Inno Setup 6: the frozen folder (PyInstaller, dist\mibo) as
+﻿; Inno Setup 6: the frozen folder (PyInstaller, dist\mibo) as
 ; dist\mibo-<version>-setup.exe. build.ps1 passes the version:
 ;   ISCC.exe /DAppVersion=0.6.0 /DAppMegabytes=400 mibo.iss
 ; Per user, no administrator. The shortcuts are the ones `mibo shortcut`
@@ -56,6 +56,16 @@ RestartApplications=no
 Name: "en"; MessagesFile: "compiler:Default.isl"
 ; Inno Setup ships no Simplified Chinese: this file translates the pages this setup shows.
 Name: "zh"; MessagesFile: "compiler:Default.isl,ChineseSimplified.isl"
+; The rest of mibo/locales, named as there without the hyphen, as the app's update asks for its language (/LANG,
+; mibo/updates.py installer_command): Traditional Chinese as Simplified, the others in Inno Setup's own translations.
+Name: "zhTW"; MessagesFile: "compiler:Default.isl,ChineseTraditional.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "ptBR"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [CustomMessages]
 ; Chinese: in ChineseSimplified.isl.
@@ -65,6 +75,48 @@ en.CloseMibo=Mibo is still running. Right-click its icon in the notification are
 en.NoRoom=Not enough disk space: Mibo needs %1 MB and %2 MB is free. Nothing was changed.
 en.EraseData=Permanently delete the data in %1 too? It includes the character, memory, all chats, settings, API keys, skills, connectors and website sign-ins.%n%nChoose No to keep it for the next time you install Mibo. Backups are kept either way.
 en.InUse=Mibo's files are in use, so nothing was changed. Quit Mibo and any program using its files, or restart the computer, then run the installer again.
+de.StartAtSignIn=Mibo bei der Anmeldung starten
+de.NotAsAdmin=Mibo wird nur für die angemeldete Person installiert und sollte daher nicht als Administrator ausgeführt werden. Trotzdem fortfahren?
+de.CloseMibo=Mibo wird noch ausgeführt. Klicken Sie im Infobereich mit der rechten Maustaste auf das Mibo-Symbol, wählen Sie „Beenden“ und anschließend „Wiederholen“. Wenn Mibo auch mit einem anderen Ordner (--home) geöffnet ist, beenden Sie es dort ebenfalls.
+de.NoRoom=Nicht genügend Speicherplatz: Mibo benötigt %1 MB, verfügbar sind %2 MB. Es wurde nichts geändert.
+de.EraseData=Sollen die Daten in %1 ebenfalls endgültig gelöscht werden? Dazu gehören der Charakter, das Gedächtnis, alle Chats, Einstellungen, API-Schlüssel, Skills, Connectors und Website-Anmeldungen.%n%nWählen Sie „Nein“, um sie für die nächste Installation von Mibo zu behalten. Sicherungen bleiben in jedem Fall erhalten.
+de.InUse=Dateien von Mibo werden verwendet, daher wurde nichts geändert. Beenden Sie Mibo und alle Programme, die seine Dateien verwenden, oder starten Sie den Computer neu, und führen Sie das Installationsprogramm dann erneut aus.
+es.StartAtSignIn=Iniciar Mibo al iniciar sesión
+es.NotAsAdmin=Mibo se instala solo para la persona que ha iniciado sesión, por lo que no debe ejecutarse como administrador. ¿Desea continuar de todos modos?
+es.CloseMibo=Mibo sigue en ejecución. Haga clic con el botón derecho en su icono del área de notificación, elija «Salir» y, a continuación, «Reintentar». Si Mibo también está abierto con otra carpeta (--home), ciérrelo también.
+es.NoRoom=No hay suficiente espacio en disco: Mibo necesita %1 MB y hay %2 MB libres. No se ha cambiado nada.
+es.EraseData=¿Eliminar también de forma permanente los datos de %1? Incluyen el personaje, la memoria, todos los chats, la configuración, las claves de API, las habilidades, los conectores y los inicios de sesión en sitios web.%n%nElija «No» para conservarlos para la próxima vez que instale Mibo. Las copias de seguridad se conservan en cualquier caso.
+es.InUse=Los archivos de Mibo están en uso, por lo que no se ha cambiado nada. Cierre Mibo y cualquier programa que use sus archivos, o reinicie el equipo, y vuelva a ejecutar el instalador.
+fr.StartAtSignIn=Démarrer Mibo à l’ouverture de session
+fr.NotAsAdmin=Mibo s’installe uniquement pour la personne connectée ; il ne doit donc pas être exécuté en tant qu’administrateur. Continuer quand même ?
+fr.CloseMibo=Mibo est toujours en cours d’exécution. Cliquez avec le bouton droit sur son icône dans la zone de notification, choisissez « Quitter », puis « Réessayer ». Si Mibo est aussi ouvert avec un autre dossier (--home), quittez-le également.
+fr.NoRoom=Espace disque insuffisant : Mibo a besoin de %1 Mo et %2 Mo sont disponibles. Rien n’a été modifié.
+fr.EraseData=Supprimer aussi définitivement les données de %1 ? Elles comprennent le personnage, la mémoire, toutes les conversations, les paramètres, les clés d’API, les compétences, les connecteurs et les connexions aux sites web.%n%nChoisissez « Non » pour les conserver en vue d’une prochaine installation de Mibo. Les sauvegardes sont conservées dans tous les cas.
+fr.InUse=Les fichiers de Mibo sont en cours d’utilisation ; rien n’a été modifié. Quittez Mibo et tout programme qui utilise ses fichiers, ou redémarrez l’ordinateur, puis relancez le programme d’installation.
+ja.StartAtSignIn=サインイン時に Mibo を起動する
+ja.NotAsAdmin=Mibo はサインインしているユーザーのみにインストールされるため、管理者として実行しないでください。このまま続行しますか?
+ja.CloseMibo=Mibo はまだ実行中です。通知領域の Mibo アイコンを右クリックして [終了] を選択し、[再試行] を選択してください。別のフォルダー (--home) で開いている Mibo がある場合は、それも終了してください。
+ja.NoRoom=ディスクの空き容量が不足しています。Mibo には %1 MB が必要ですが、空き容量は %2 MB です。何も変更されていません。
+ja.EraseData=%1 内のデータも完全に削除しますか? キャラクター、記憶、すべてのチャット、設定、API キー、スキル、コネクタ、Web サイトのサインイン情報が含まれます。%n%n次に Mibo をインストールするときのために残す場合は [いいえ] を選択してください。バックアップはどちらの場合も保持されます。
+ja.InUse=Mibo のファイルが使用中のため、何も変更されていません。Mibo とそのファイルを使用しているプログラムを終了するか、コンピューターを再起動してから、インストーラーをもう一度実行してください。
+ko.StartAtSignIn=로그인할 때 Mibo 시작
+ko.NotAsAdmin=Mibo는 로그인한 사용자에게만 설치되므로 관리자 권한으로 실행하지 않는 것이 좋습니다. 계속하시겠습니까?
+ko.CloseMibo=Mibo가 아직 실행 중입니다. 알림 영역의 Mibo 아이콘을 마우스 오른쪽 단추로 클릭하고 [종료]를 선택한 다음 [다시 시도]를 선택하세요. 다른 폴더(--home)로 열린 Mibo가 있으면 그것도 종료하세요.
+ko.NoRoom=디스크 공간이 부족합니다. Mibo에 %1MB가 필요하지만 사용 가능한 공간은 %2MB입니다. 아무것도 변경되지 않았습니다.
+ko.EraseData=%1의 데이터도 영구적으로 삭제하시겠습니까? 캐릭터, 기억, 모든 채팅, 설정, API 키, 스킬, 커넥터, 웹사이트 로그인 정보가 포함됩니다.%n%n다음에 Mibo를 설치할 때 사용하도록 보관하려면 [아니요]를 선택하세요. 백업은 어느 경우에나 보관됩니다.
+ko.InUse=Mibo의 파일이 사용 중이므로 아무것도 변경되지 않았습니다. Mibo와 해당 파일을 사용하는 프로그램을 종료하거나 컴퓨터를 다시 시작한 다음 설치 프로그램을 다시 실행하세요.
+ptBR.StartAtSignIn=Iniciar o Mibo ao entrar no Windows
+ptBR.NotAsAdmin=O Mibo é instalado apenas para a pessoa conectada, portanto não deve ser executado como administrador. Deseja continuar mesmo assim?
+ptBR.CloseMibo=O Mibo ainda está em execução. Clique com o botão direito no ícone dele na área de notificação, escolha “Sair” e depois “Repetir”. Se o Mibo também estiver aberto com outra pasta (--home), feche-o também.
+ptBR.NoRoom=Espaço em disco insuficiente: o Mibo precisa de %1 MB e há %2 MB livres. Nada foi alterado.
+ptBR.EraseData=Excluir também permanentemente os dados em %1? Eles incluem o personagem, a memória, todos os chats, as configurações, as chaves de API, as habilidades, os conectores e os logins em sites.%n%nEscolha “Não” para mantê-los para a próxima vez que instalar o Mibo. Os backups são mantidos em qualquer caso.
+ptBR.InUse=Os arquivos do Mibo estão em uso, por isso nada foi alterado. Feche o Mibo e qualquer programa que use os arquivos dele, ou reinicie o computador, e execute o instalador novamente.
+ru.StartAtSignIn=Запускать Mibo при входе в систему
+ru.NotAsAdmin=Mibo устанавливается только для вошедшего пользователя, поэтому его не следует запускать от имени администратора. Всё равно продолжить?
+ru.CloseMibo=Mibo всё ещё работает. Щёлкните правой кнопкой мыши значок Mibo в области уведомлений, выберите «Выйти», а затем «Повторить». Если Mibo также открыт с другой папкой (--home), закройте и его.
+ru.NoRoom=Недостаточно места на диске: Mibo требуется %1 МБ, свободно %2 МБ. Ничего не изменено.
+ru.EraseData=Также безвозвратно удалить данные в %1? Это персонаж, память, все чаты, настройки, ключи API, навыки, коннекторы и входы на сайты.%n%nВыберите «Нет», чтобы сохранить их до следующей установки Mibo. Резервные копии сохраняются в любом случае.
+ru.InUse=Файлы Mibo используются, поэтому ничего не изменено. Закройте Mibo и все программы, использующие его файлы, или перезагрузите компьютер, а затем снова запустите установщик.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -130,8 +182,7 @@ begin
   Result := RemoveBackslashUnlessRoot(Home);
 end;
 
-{ Set by the app's own update (mibo/updates.py installer_command): the home to open the app on afterwards,
-  and the app's process, which setup waits for before it replaces its files. }
+{ Set by the app's own update (mibo/updates.py installer_command): the home to open the app on afterwards. }
 function RestartHome(Param: String): String;
 begin
   Result := ExpandConstant('{param:RESTARTHOME|}');
@@ -176,6 +227,10 @@ begin
   end;
 end;
 
+var
+  { The app of the update was asked to close: one still running after that may be of another home (GoBack). }
+  Asked: Boolean;
+
 { Asks the app open on Home to close (`mibo quit`, mibo/app/running.py) and waits for the program to end. Once the new
   version is copied it asks, as 0.5.0 answers `mibo quit` but does not know it itself. A copy that stays (one open on
   another home) is the person's to close. }
@@ -184,6 +239,7 @@ var
   Asks: String;
   Code, Tries: Integer;
 begin
+  Asked := True;
   Asks := ExpandConstant('{app}\new\mibo.exe');
   if not FileExists(Asks) then
     Asks := ExpandConstant('{app}\mibo.exe');
@@ -197,6 +253,33 @@ begin
     if not Result then
       Log('mibo.exe is still in use: ' + WhyInUse);
   until Result or (SuppressibleMsgBox(CustomMessage('CloseMibo'), mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY);
+end;
+
+var
+  Waited: Boolean;
+
+{ An app that closes by itself once it starts the update (/WAITPID: 0.6.0 and earlier, and one left for the person's quit)
+  has ended, or a minute passed; one running after it was opened meanwhile. Waited for once, as late as can be. }
+procedure WaitForStarter;
+var
+  Process: THandle;
+  Tries: Integer;
+begin
+  if Waited or (StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0) <= 0) then
+    Exit;
+  Waited := True;
+  { SYNCHRONIZE }
+  Process := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0));
+  if Process <> 0 then
+  begin
+    WaitForSingleObject(Process, 60000);
+    CloseHandle(Process);
+  end;
+  { The app's own helpers, the same program, end a moment after it. }
+  for Tries := 1 to 15 do
+    if AppRuns then
+      Sleep(200);
+  Reopened := AppRuns;
 end;
 
 { Name to Name.old in the program's folder, or back in place of what stands there; tried again for ten seconds, as an
@@ -311,7 +394,15 @@ begin
     Result := DataHome('');
 end;
 
-{ An update that did not install puts the version before back and opens it, so the app is never left broken or closed. }
+{ Why an update stops, in words of its own that the app reads back from the log in any language (mibo/updates.py _why). }
+procedure Stopped(Why: String);
+begin
+  Log('Mibo update stopped: ' + Why);
+end;
+
+{ An update that did not install puts the version before back and opens it, so the app is never left broken or closed. One
+  that stopped before the app closed, asked or by itself (/WAITPID), leaves it open, saying so itself (mibo/updates.py
+  _run); a copy open on another home does not keep this one closed. }
 procedure GoBack;
 var
   Code: Integer;
@@ -320,7 +411,8 @@ begin
     PutBack;
   if IsSetAside then
     GoOnAtSignIn(False);
-  if not Restarting or Installed then
+  if not Restarting or Installed or
+    (AppRuns and not Asked and (StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0) <= 0)) then
     Exit;
   try
     if FileExists(ExpandConstant('{app}\mibo.exe')) then
@@ -330,12 +422,14 @@ begin
   end;
 end;
 
-{ Every file is copied: the version before goes and the new one takes its place, in a moment. An icon pressed while they
-  were copied opened the version before, which is asked to close. }
+{ Every file is unpacked: only now is the app asked to close, the one that started the update and stayed open while they
+  were (mibo/updates.py _run) or one an icon opened meanwhile, so it is closed for the swap and the new one's start alone;
+  the version before goes and the new one takes its place, in a moment. }
 procedure SwapIn;
 var
   Tries: Integer;
 begin
+  WaitForStarter;
   Reopened := Reopened or AppRuns;
   for Tries := 1 to 3 do
     if AppRuns then
@@ -349,44 +443,54 @@ begin
           Exit;
         end;
   { Setup cannot be told to stop here: the version before goes back, is opened where it was, and Setup ends. }
+  if AppRuns then
+    Stopped('in_use')
+  else
+    Stopped('held');
   SuppressibleMsgBox(CustomMessage('InUse'), mbError, MB_OK, IDOK);
   DelTree(ExpandConstant('{app}\new'), True, True, True);
   GoBack;
   ExitProcess(4);
 end;
 
-{ Before files are checked for being in use: the app that started the update has closed, or a minute passed. A message
-  stops Setup with the installed version as it was. }
+{ Before the new version is unpacked beside the one there, which stays open meanwhile (SwapIn closes it). A message stops
+  Setup with the installed version as it was. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Process: THandle;
   Room, Total: Cardinal;
-  Tries: Integer;
 begin
-  if StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0) > 0 then
+  { An update that opens the app again shows its progress, which /SILENT shows, even under the /VERYSILENT that 0.6.0 and
+    earlier pass: otherwise nothing is seen between the two windows (VS Code's quit-and-install runs its setup /silent). }
+  if Restarting then
   begin
-    { SYNCHRONIZE }
-    Process := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0));
-    if Process <> 0 then
-    begin
-      WaitForSingleObject(Process, 60000);
-      CloseHandle(Process);
-    end;
-    { The app's own helpers, the same program, end a moment after it. }
-    for Tries := 1 to 15 do
-      if AppRuns then
-        Sleep(200);
-    Reopened := AppRuns;
+    WizardForm.Visible := True;
+    WizardForm.Update;
   end;
   Result := CustomMessage('InUse');
+  { A version set aside by an update cut off goes back over what may be running: only with nothing of it open. }
+  if FileExists(ExpandConstant('{app}\mibo.exe.old')) then
+  begin
+    WaitForStarter;
+    if not AppClosed(HomeNow) then
+    begin
+      Stopped('in_use');
+      Exit;
+    end;
+  end;
   { Not put back, _internal.old is the only whole copy, which the next line would delete. }
-  if not AppClosed(HomeNow) or not PutBack then
+  if not PutBack then
+  begin
+    Stopped('held');
     Exit;
+  end;
   DelTree(ExpandConstant('{app}\_internal.old'), True, True, True);
   DelTree(ExpandConstant('{app}\new'), True, True, True);
   DelTree(ExpandConstant('{app}\is-*.tmp'), False, True, False);
   if GetSpaceOnDisk(ExtractFileDrive(ExpandConstant('{app}')) + '\', True, Room, Total) and (Room < {#AppMegabytes}) then
-    Result := FmtMessage(CustomMessage('NoRoom'), ['{#AppMegabytes}', IntToStr(Room)])
+  begin
+    Stopped('no_room');
+    Result := FmtMessage(CustomMessage('NoRoom'), ['{#AppMegabytes}', IntToStr(Room)]);
+  end
   else
     Result := '';
 end;
