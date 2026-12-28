@@ -81,7 +81,8 @@ WATCH = """
 # What the app's own window leaves its page, so that a page opened with it (`before`) takes itself for that window's.
 OWN_WINDOW = "if (location.protocol === 'http:') sessionStorage.setItem('mibo-frame', 'stand-in');"
 # The pet window's bridge (window.py's PetApi) as a stand-in: every call recorded, each answered as the window
-# would with nothing to report; the figure is Mibo unless a test names another in window.__figure.
+# would with nothing to report; the figure is Mibo unless a test names another in window.__figure, and it stands on the
+# ground unless window.__state says where it is.
 BRIDGE = """
 (() => {
   const calls = (window.__bridge = []);
@@ -91,7 +92,8 @@ BRIDGE = """
     api: new Proxy({}, {
       get: (target, name) => (...args) => {
         calls.push([name, ...args]);
-        return Promise.resolve(name === "figure" ? window.__figure || "mibo" : answers[name] ?? null);
+        const asked = { figure: window.__figure || "mibo", state: window.__state || { pose: "standing", quiet: false, off: false } };
+        return Promise.resolve(asked[name] ?? answers[name] ?? null);
       },
     }),
   };

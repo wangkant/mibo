@@ -17,6 +17,7 @@ on:
       - tools/window_smoke.py
       - tools/mac_window_smoke.py
       - tools/pill_check.py
+      - tools/pet_check.py
       - tools/pen_check.py
       - mibo/desk/**
       - tools/mac_summon_check.py
@@ -82,6 +83,9 @@ jobs:
       - name: The pill at the top of the screen, by its shortcut and at work (Windows)
         if: runner.os == 'Windows'
         run: python tools/pill_check.py --out summon-out
+      - name: The desktop pet over the app window, in each of its states (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/pet_check.py --out summon-out/pet
       - name: What is shown and drawn over a page and a program (Windows)
         if: runner.os == 'Windows'
         shell: bash

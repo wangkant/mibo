@@ -475,3 +475,23 @@ def test_a_window_they_brought_back_or_had_maximized_is_left_as_it_is(monkeypatc
     did = _at_work(pet, monkeypatch, [down], maximized)
     pet.come_behind(70)
     assert did == [] and pet._pose == "standing"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own windows")
+def test_a_page_loaded_anew_is_told_where_the_figure_is_and_one_put_away_stays_away(monkeypatch) -> None:
+    from mibo.window import pill
+    pet, down = Pet(), [False]
+    did = _at_work(pet, monkeypatch, down)
+    monkeypatch.setattr(pill, "behind", lambda hwnd, front: down.__setitem__(0, False))
+    api = PetApi(pet)
+    # Its page last drew it over the app window, which went to the taskbar while the figure was out of sight.
+    pet._told_pose = "peek"
+    pet.pet_by()
+    # The page loads anew in another language, and pywebview shows its see-through window as it does.
+    pet.shows.append(native.SW_SHOWNOACTIVATE)
+    assert api.state() == {"pose": "standing", "quiet": True, "off": False} and not pet.visible
+    pet.come_behind(70)
+    pet.pet_back()
+    assert did[-1] == "wake" and pet.told[-2:] == ['petPose("peek")', "petQuiet(false)"]
+    pet._pet_off = True
+    assert api.state() == {"pose": "peek", "quiet": False, "off": True} and pet.visible

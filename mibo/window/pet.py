@@ -107,9 +107,10 @@ class PetApi:
         move is never cut; at rest only round the figure."""
         self._owner._pet_room(on)
 
-    def pose(self) -> str:
-        """standing; leaving the ground, peeking over the app window, or returning."""
-        return self._owner._pose
+    def state(self) -> dict:
+        """Where the figure is, for the page as it loads, again too (every window's page loads anew in another language):
+        "pose", standing, leaving the ground, peeking over the app window or returning; "quiet", out of sight; "off"."""
+        return self._owner._pet_state()
 
     def figure(self) -> str:
         return self._owner.figure()
@@ -429,6 +430,14 @@ class PetWindow:
 
     def _shown(self) -> bool:
         return bool(self._user32.IsWindowVisible(self._main_hwnd) and not self._user32.IsIconic(self._main_hwnd))
+
+    def _pet_state(self) -> dict:
+        """As PetApi.state: the page draws the pose it is told here. pywebview shows a see-through window whose page loads,
+        so one out of sight goes again."""
+        self._told_pose = self._pose
+        if self._hushed:
+            self._on_pet(self._out_of_sight)
+        return {"pose": self._pose, "quiet": self._hushed, "off": self._pet_off}
 
     def _set_pose(self, pose: str) -> None:
         """Tell the pet's page; it ducks, peeks, sinks or pops up for it (pet.js). Hushed, it hears it as it wakes."""

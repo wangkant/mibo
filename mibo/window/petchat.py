@@ -12,7 +12,7 @@ import time
 from ctypes import wintypes
 from urllib.parse import urlsplit, urlunsplit
 
-from mibo.window import winforms
+from mibo.window import native, winforms
 
 # Its size in CSS px, and the gap between it and the figure.
 SIZE = (380, 520)
@@ -185,7 +185,7 @@ class Compact:
                 winforms.wake(form.browser.webview)
                 x, y, wide, high, side = self._spot()
                 spot.update(x=x, y=y, across=round(SLIDE * owner._pet_scale) * side if moving else 0)
-                form.Opacity = 0 if moving else 1
+                native.opacity(user32, self.hwnd, 0 if moving else 1)
                 # Twice: moved onto a monitor of another scale, Windows may size it for the old one first.
                 for _ in range(2):
                     user32.SetWindowPos(self.hwnd, wintypes.HWND(-1), x - spot["across"], y, wide, high,
@@ -202,7 +202,7 @@ class Compact:
                 for i in range(1, STEPS + 1):
                     share = 1 - (1 - i / STEPS) ** 3
                     owner._on_pet(lambda share=share: (
-                        setattr(form, "Opacity", share),
+                        native.opacity(user32, self.hwnd, share),
                         user32.SetWindowPos(self.hwnd, None, spot["x"] - round(spot["across"] * (1 - share)),
                                             spot["y"], 0, 0, 0x0001 | 0x0004 | _SWP_NOACTIVATE)))
                     time.sleep(STEP_S)
@@ -228,12 +228,11 @@ class Compact:
             if not self.out:
                 return
             self.out = False
-            form = self.window.native
             if back:
                 self.owner._on_pet(lambda: self.owner._user32.SetForegroundWindow(self.front))
             if fade and _motion():
                 for i in range(STEPS - 2, -1, -2):
-                    self.owner._on_pet(lambda share=i / STEPS: setattr(form, "Opacity", share))
+                    self.owner._on_pet(lambda share=i / STEPS: native.opacity(self.owner._user32, self.hwnd, share))
                     time.sleep(STEP_S)
             self._rest()
             if not self.owner._hushed:

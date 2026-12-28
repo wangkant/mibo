@@ -15,6 +15,8 @@ APP_ID = "wangkant.mibo"
 GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = -20, 0x08000000, 0x00000080, 0x00040000
 # The owner of a window that is not a child.
 GWLP_HWNDPARENT = -8
+# A window drawn see-through as a whole (SetLayeredWindowAttributes).
+WS_EX_LAYERED, LWA_ALPHA = 0x00080000, 0x2
 # SetWindowPos: keep focus; move only, keeping size, order and focus; keep
 # order and focus; keep place, size and focus; and where in the order.
 NO_FOCUS = 0x0010
@@ -294,6 +296,17 @@ class HotKey:
         shifts = [user32.VkKeyScanExW(sign, layout) for sign in "€@{}[]|~"]
         return bool(user32.GetAsyncKeyState(_VK_RMENU) & 0x8000) and any(
             found != -1 and found >> 8 & 6 == 6 for found in shifts)
+
+
+def opacity(user32, hwnd: int, share: float) -> None:
+    """A window `share` opaque, 0 to 1, by the system's layered attributes. WinForms' Form.Opacity puts the styles the form was
+    made with back each time it turns see-through or opaque, a taskbar button among them, over a window dressed as a panel."""
+    style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    layered = style | WS_EX_LAYERED if share < 1 else style & ~WS_EX_LAYERED
+    if layered != style:
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, layered)
+    if share < 1:
+        user32.SetLayeredWindowAttributes(hwnd, 0, round(share * 255), LWA_ALPHA)
 
 
 def placement(user32, hwnd: int):

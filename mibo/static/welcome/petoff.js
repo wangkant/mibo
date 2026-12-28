@@ -10,6 +10,7 @@
   };
 
   window.petOff = (on) => {
+    heard.off += 1;
     // What is out goes both ways: it lies where the figure stood on it, or did not.
     if (on) {
       petUx.untuck();

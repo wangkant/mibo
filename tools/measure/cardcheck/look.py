@@ -36,7 +36,8 @@ WINDOW = """
 window.asked = []; window.poses = [];
 window.pywebview = { api: new Proxy({}, { get: (_, name) => async (...args) => {
   window.asked.push([name, ...args]);
-  return name === "card" ? [args[0] ? "left" : "", 0] : name === "figure" ? "mibo" : name === "tuck" ? "" : null; } }) };
+  return name === "card" ? [args[0] ? "left" : "", 0] : name === "figure" ? "mibo" : name === "tuck" ? "" :
+    name === "state" ? { pose: "standing", quiet: false, off: false } : null; } }) };
 """
 READY = "window.dispatchEvent(new Event('pywebviewready'))"
 ITEM = {"id": "a1", "kind": "text", "title": "游戏史最高分，不负 13 年的等待：《GTA 6》游玩体验", "words": "",

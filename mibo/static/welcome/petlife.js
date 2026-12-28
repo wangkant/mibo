@@ -110,7 +110,11 @@ async function rise() {
   await wait(RISE_MS);
   pet.classList.remove("rise");
 }
+// How many times the window said where the figure is, whether it is hushed and whether it is off: each kept apart, so a
+// petQuiet sent while the page asks (petState) leaves the pose it answers standing.
+const heard = { pose: 0, quiet: 0, off: 0 };
 function petPose(name) {
+  heard.pose += 1;
   const was = pose;
   pose = name;
   if (name !== "standing") {
@@ -150,6 +154,7 @@ function settle() {
   liveOn();
 }
 function petQuiet(on) {
+  heard.quiet += 1;
   if (on === hushed) return;
   hushed = on;
   if (on) {
@@ -162,6 +167,15 @@ function petQuiet(on) {
   settle();
 }
 document.addEventListener("visibilitychange", settle);
+// As the page loads, the first time or again: where the figure is, else it would stand in a strip over the app window
+// and show from the eyes down. What the window says meanwhile is newer.
+async function petState() {
+  const asked = { ...heard };
+  const state = await window.pywebview.api.state();
+  if (state.off && heard.off === asked.off) petOff(true);
+  if (heard.quiet === asked.quiet) petQuiet(state.quiet);
+  if (heard.pose === asked.pose) petPose(state.pose);
+}
 
 // ---- what the character is doing, as the service tells it.
 async function loadHome() {

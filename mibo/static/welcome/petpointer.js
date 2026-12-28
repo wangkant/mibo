@@ -156,6 +156,7 @@ window.addEventListener("contextmenu", (event) => {
 });
 
 window.addEventListener("pywebviewready", () => {
+  petState();
   started = true;
   settle();
   tellScale();

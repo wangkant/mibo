@@ -825,6 +825,58 @@ def test_the_page_tells_its_window_the_scale_it_is_drawn_at(awake, browser):
     assert [call for call in page.calls() if call[0] == "scaled"] == [["scaled", 1], ["scaled", 1.25]]
 
 
+# What its window holds as its page loads: every window's page loads anew in another language (i18n.js).
+WHERE = """() => { const body = figureBox.querySelector('.figure').getBoundingClientRect();
+  return { pose, peek: pet.classList.contains('peek'), away: pet.classList.contains('away'), hushed, off: 'off' in pet.dataset,
+    top: body.top, eyes: figureBox.querySelector('.eyes').getBoundingClientRect().bottom, high: innerHeight }; }"""
+
+
+def test_a_page_loaded_anew_over_the_app_window_peeks_from_above_its_head_to_under_its_eyes(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=pet.PET_SIZE[0], height=pet.PEEK_HEAD,
+                        before="window.__state = { pose: 'peek', quiet: false, off: false };")
+    p = page.page
+    p.wait_for_function("() => document.getElementById('figure').dataset.figure")
+    p.wait_for_function("() => document.getAnimations().every((motion) => motion.playState !== 'running')")
+    seen = p.evaluate(WHERE)
+    # Standing in the strip, the figure would show from its eyes to its feet.
+    assert seen["pose"] == "peek" and seen["peek"] and not seen["away"], seen
+    assert 0 <= seen["top"] <= p.evaluate("PEEK_ROOM") + 1 and seen["eyes"] < seen["high"], seen
+    assert page.errors == []
+
+
+@pytest.mark.parametrize(("state", "held"), [({"pose": "standing", "quiet": True, "off": False}, "hushed && pet.classList.contains('away')"),
+                                             ({"pose": "standing", "quiet": False, "off": True}, "'off' in pet.dataset")])
+def test_a_page_loaded_anew_while_put_away_or_turned_off_stays_so(awake, browser, state, held):
+    page = browser.open(awake, "/pet", bridge=True, width=pet.PET_SIZE[0], height=pet.PET_SIZE[1],
+                        before=f"window.__state = {json.dumps(state)};")
+    page.page.wait_for_function(f"() => {held}", timeout=10000)
+    assert page.errors == []
+
+
+def test_where_its_window_says_the_figure_is_while_the_page_asks_holds(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=pet.PET_SIZE[0], height=pet.PEEK_HEAD,
+                        before="window.__state = new Promise((resolve) => (window.__answer = resolve));")
+    p = page.page
+    p.wait_for_function("() => window.__bridge.some(([name]) => name === 'state')")
+    p.evaluate("() => { petPose('peek'); __answer({ pose: 'standing', quiet: false, off: false }); }")
+    p.wait_for_function("() => document.getElementById('figure').dataset.figure")
+    p.wait_for_function("() => document.getAnimations().every((motion) => motion.playState !== 'running')")
+    assert p.evaluate("[pose, pet.classList.contains('peek')]") == ["peek", True]
+
+
+def test_put_away_while_the_page_asks_it_still_hears_where_the_figure_is(awake, browser):
+    page = browser.open(awake, "/pet", bridge=True, width=pet.PET_SIZE[0], height=pet.PEEK_HEAD,
+                        before="window.__state = new Promise((resolve) => (window.__answer = resolve));")
+    p = page.page
+    p.wait_for_function("() => window.__bridge.some(([name]) => name === 'state')")
+    # Work on the screen begins, and the figure is turned on, as the page loads: hushed and on, it must still know it peeks,
+    # to come back over the window so.
+    p.evaluate("() => { petQuiet(true); petOff(false); __answer({ pose: 'peek', quiet: false, off: true }); }")
+    p.wait_for_function("() => pose === 'peek'", timeout=10000)
+    assert p.evaluate("[hushed, pet.classList.contains('peek'), 'off' in pet.dataset]") == [True, True, False]
+    assert page.errors == []
+
+
 @pytest.mark.parametrize("figure", ["mibo", "bailong", "dafeiyu", "daxiaojie", "wick"])
 def test_each_figure_is_measured_to_its_head_and_its_soles(awake, browser, figure):
     if figure == "wick":

@@ -25,6 +25,7 @@ import ctypes
 import functools
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -214,6 +215,109 @@ class Hand:
 
     def view(self) -> str:
         return self.js("document.body.dataset.view") or ""
+
+
+def taskbar_button(win32, hwnd: int) -> bool:
+    """Whether the taskbar's rules give a window a button: visible, and an app window, or one neither owned, a tool window nor
+    one that takes no focus. https://learn.microsoft.com/windows/win32/shell/taskbar#managing-taskbar-buttons"""
+    ex = win32.user32.GetWindowLongPtrW(hwnd, -20)
+    # WS_EX_APPWINDOW; WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE.
+    return bool(win32.user32.IsWindowVisible(hwnd)) and (bool(ex & 0x40000) or not (win32.owner_of(hwnd) or ex & 0x08000080))
+
+
+def own_windows(win32) -> list[dict]:
+    """Every top-level window of this process, as the taskbar would take it."""
+    return [{"hwnd": hwnd, "class": win32.class_of(hwnd)[:40], "title": win32.title_of(hwnd)[:30],
+             "visible": bool(win32.user32.IsWindowVisible(hwnd)), "iconic": win32.minimized(hwnd), "owner": win32.owner_of(hwnd),
+             "ex": hex(win32.user32.GetWindowLongPtrW(hwnd, -20) & 0xFFFFFFFF), "button": taskbar_button(win32, hwnd)}
+            for hwnd in win32.top_windows() if win32.pid_of(hwnd) == os.getpid()]
+
+
+def our_buttons() -> list:
+    """The taskbar's buttons for this Python's windows, as UI Automation gives them (Windows 11's TaskListButtonAutomationPeer,
+    Windows 10's MSTaskListWClass)."""
+    from mibo.system import uia
+    a, tray = uia.automation(), user32.FindWindowW("Shell_TrayWnd", None)
+    found = list(uia.element(tray).FindAll(a.TreeScope.Descendants, a.PropertyCondition(
+        a.AutomationElement.ClassNameProperty, "Taskbar.TaskListButtonAutomationPeer")))
+    if not found:
+        task_list = tray
+        for cls in ("ReBarWindow32", "MSTaskSwWClass", "MSTaskListWClass"):
+            task_list = user32.FindWindowExW(task_list, None, cls, None)
+        found = list(uia.element(task_list).FindAll(a.TreeScope.Children, a.Condition.TrueCondition))
+    return [one for one in found if str(one.Current.Name).startswith(("Python", "Mibo"))]
+
+
+def listed() -> tuple[int, list[str]]:
+    """How many windows the taskbar itself lists under this Python, by its buttons' names: "Python - 2 running windows" where it
+    combines them, a window's title where it does not."""
+    names = [str(one.Current.Name) for one in our_buttons()]
+    return sum(int(m.group(1)) if (m := re.search(r"(\d+) running window", name)) else 1 for name in names), names
+
+
+def previews(h: Hand, name: str) -> None:
+    """A picture of the previews the taskbar shows of the app's windows, the pointer resting on its button."""
+    box = our_buttons()[0].Current.BoundingRectangle
+    h.point(round(box.X + box.Width / 2), round(box.Y + box.Height / 2))
+    time.sleep(2)
+    h.shot(name)
+    h.point(1300, 1000)
+    time.sleep(1)
+
+
+class TaskbarWatch:
+    """The app's taskbar buttons while it works: which of its windows the system's rules give one, looked at every frame, and
+    how many the taskbar lists, a few times a second, against how many it should: the app window's, and those of other Python
+    programs this check started. A button the taskbar keeps for a window the rules give none is caught by the second."""
+
+    def __init__(self, win32, app) -> None:
+        self.win32, self.app = win32, app
+        self.seen: list = []
+        self.wrong: list = []
+        self.counts: list = []
+        self.miscounted: list = []
+        self._over = threading.Event()
+        self._since = time.monotonic()
+        self._threads = [threading.Thread(target=self._look, daemon=True), threading.Thread(target=self._count, daemon=True)]
+        for thread in self._threads:
+            thread.start()
+
+    def _at(self) -> float:
+        return round(time.monotonic() - self._since, 2)
+
+    def _look(self) -> None:
+        last = None
+        while not self._over.wait(0.01):
+            rows = own_windows(self.win32)
+            now = [(r["hwnd"], r["title"]) for r in rows if r["button"]]
+            if now != last:
+                last = now
+                self.seen.append([self._at(), now])
+                if any(hwnd != self.app._main_hwnd for hwnd, _ in now):
+                    self.wrong.append([self._at(), rows])
+
+    def _expected(self) -> int:
+        exe, win32 = sys.executable.lower(), self.win32
+        others = [h for h in win32.top_windows() if win32.pid_of(h) != os.getpid() and taskbar_button(win32, h)
+                  and win32.exe_of(win32.pid_of(h)).lower() == exe]
+        return sum(r["button"] for r in own_windows(win32)) + len(others)
+
+    def _count(self) -> None:
+        last, off = None, 0
+        while not self._over.wait(0.25):
+            (count, names), expected = listed(), self._expected()
+            if (count, expected) != last:
+                last = (count, expected)
+                self.counts.append([self._at(), count, expected, names])
+            # The taskbar takes a moment to follow a window that comes or goes.
+            off = off + 1 if count != expected else 0
+            if off == 3:
+                self.miscounted.append([self._at(), count, expected, names, own_windows(self.win32)])
+
+    def end(self) -> None:
+        self._over.set()
+        for thread in self._threads:
+            thread.join(5)
 
 
 def keys(h: Hand) -> None:
@@ -676,6 +780,21 @@ def work(h: Hand) -> None:
     d.check("the app's window is in front", until(lambda: win32.foreground() == app._main_hwnd), win32.title_of(win32.foreground()))
     until(lambda: pill.window is not None and pill.hwnd, 60)
     desk = lambda: getattr(app_of(app), "desk", None)  # noqa: E731
+    buttons = TaskbarWatch(win32, app)
+    # Put away and back, as between tasks: the figure goes down onto the taskbar and up over the window again, and its small
+    # chat comes out and goes.
+    app._window.minimize()
+    d.check("the figure stands on the taskbar once the window is down",
+            until(lambda: app._pose == "standing" and not app._attached and win32.shown(app._pet_hwnd), 10))
+    from mibo.window import petchat
+    small = petchat.of(app)
+    small.show()
+    d.check("its small chat comes out", until(lambda: small.out and win32.shown(small.hwnd), 20))
+    time.sleep(1)
+    previews(h, "taskbar-small-chat")
+    small.away()
+    app.show()
+    d.check("the window is back, the figure over it", until(lambda: app._attached and win32.foreground() == app._main_hwnd, 10))
 
     def begin() -> None:
         Work.release.clear()
@@ -842,6 +961,12 @@ def work(h: Hand) -> None:
     h.hit("#words")
     d.check("a press brings it in front, maximized as it was", until(lambda: win32.foreground() == app._main_hwnd and user32.IsZoomed(app._main_hwnd), 10))
     h.shot("work-opened")
+    previews(h, "taskbar-after-work")
+    buttons.end()
+    d.check("no window of the app but its own has a taskbar button, all the while", not buttons.wrong,
+            {"seen": buttons.seen, "wrong": buttons.wrong[:3]})
+    d.check("the taskbar lists the app's window alone, all the while", buttons.counts and not buttons.miscounted,
+            {"counts": buttons.counts, "miscounted": buttons.miscounted[:2]})
     win32.close(page)
 
 
