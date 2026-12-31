@@ -17,6 +17,10 @@ from mibo.text.chatlangs import CODES
 
 logger = logging.getLogger("agent")
 
+# GetFileType's kinds, NtQueryInformationFile's FilePipeLocalInformation and its FILE_PIPE_CONNECTED_STATE (WDK).
+FILE_TYPE_CHAR, FILE_TYPE_PIPE = 2, 3
+PIPE_LOCAL_INFORMATION, PIPE_CONNECTED = 24, 3
+
 #: Each language in its own words, in the page's menu order (/locale.js hands the page this table).
 NAMES = {"zh": "简体中文", "en": "English", "zh-TW": "繁體中文", "ja": "日本語",
          "ko": "한국어", "es": "Español", "fr": "Français", "de": "Deutsch",
@@ -144,10 +148,13 @@ def utf8_console() -> None:
 
 
 def unheard() -> bool:
-    """Nobody reads what this process prints: it has no output at all (pythonw), or it is the macOS app opened from
-    Finder, the Dock or at sign-in, whose output is no terminal, pipe or file but a device that drops it."""
+    """Nobody reads what this process prints: it has no output at all (pythonw, a program Explorer opens), on Windows its
+    output is NUL or a pipe nobody reads any more, or it is the macOS app opened from Finder, the Dock or at sign-in,
+    whose output is no terminal, pipe or file but a device that drops it."""
     if sys.stdout is None or sys.stderr is None:
         return True
+    if sys.platform == "win32":
+        return _dropped(sys.stdout) or _dropped(sys.stderr)
     if sys.platform != "darwin" or not getattr(sys, "frozen", False):
         return False
     try:
@@ -155,6 +162,27 @@ def unheard() -> bool:
     except (OSError, ValueError):
         return True
     return not (sys.stdout.isatty() or stat.S_ISFIFO(kind) or stat.S_ISREG(kind))
+
+
+def _dropped(stream) -> bool:
+    """On Windows, what `stream` writes reaches nobody: NUL, or a pipe whose reader has closed it, on which a write fails
+    with EINVAL. A stream with no file of its own (a test's capture) is read in this process."""
+    import ctypes  # noqa: PLC0415 platform
+    import msvcrt  # noqa: PLC0415 platform
+    from ctypes import wintypes  # noqa: PLC0415 platform
+    try:
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(stream.fileno()))
+    except (OSError, ValueError):
+        return False
+    kind = ctypes.windll.kernel32.GetFileType(handle)
+    if kind == FILE_TYPE_CHAR:
+        return not ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(wintypes.DWORD()))
+    if kind != FILE_TYPE_PIPE:
+        return False
+    # FILE_PIPE_LOCAL_INFORMATION: ten ULONGs, NamedPipeState the ninth (WDK ntifs.h).
+    info, status = (ctypes.c_ulong * 10)(), (ctypes.c_void_p * 2)()
+    failed = ctypes.windll.ntdll.NtQueryInformationFile(handle, status, info, ctypes.sizeof(info), PIPE_LOCAL_INFORMATION)
+    return not failed and info[8] != PIPE_CONNECTED
 
 
 def interactive() -> bool:

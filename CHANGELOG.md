@@ -14,12 +14,15 @@ It is kept in English; the README describes the app in all ten interface languag
 ### Added
 
 - **Conversations can be renamed, deleted and begun anew.** Each conversation under Today, Previous 7 days and Earlier has Rename and Delete; a deletion asks once, can be undone for a few seconds, and then removes the conversation from the chat, search, Mibo's context and its chat record, while anything saved to memory is kept. **New topic** beside + begins a fresh conversation in the same chat, and Mibo names each conversation in its first reply.
+- **The pill says how a task went.** When a task asked in the main chat is done, the pill at the top shows the first sentence of the answer long enough to read, with the way to the main window; a pause says whether Mibo goes on by itself once you stop or waits for you, and Stop stays in its place throughout. The pen's ring keeps clear of the corners of what it marks.
 
 ### Fixed
 
+- **Work in other programs goes on after a passing problem (Windows).** A window that would not come to the front, focus outside the program or something covering the point now comes back as a step to try again instead of ending the task; what a step on a window cannot do is said instead of skipped; and a covered browser window is moved only within its own screen.
 - **The figure is whole again (Windows).** After the language was changed, the figure over the app window could show only from its eyes down, and stay so through later work on the screen.
 - **One taskbar button (Windows).** The small chat beside the figure no longer adds a second Mibo button to the taskbar once it has faded in.
 - **Updates on Windows stay visible and say why they fail.** An update to this version or a later one, including the update from 0.6.0, shows the installer's progress until Mibo opens again, where nothing was shown before. From this version on the progress is in the app's language, and an update that could not be installed says why, for example that another program was using Mibo's files. The installer is now available in all ten interface languages.
+- **Mibo opens again after a reset or a restore (Windows).** Opened from its icon, Mibo closed after Settings > Device > Reset or a restore and did not open again, showing only an error box; it now opens again, and a start that fails keeps its error in the app's log.
 - **Updates on Windows close Mibo for a shorter time.** From this version on, Mibo stays open while the installer unpacks the new version and closes only to swap the two, so it reopens sooner. A reply under way is not cut off.
 
 ## [0.6.0] - 2026-12-26

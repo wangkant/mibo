@@ -30,7 +30,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from keyring.errors import KeyringError
 
-from mibo import __version__, guards, updates
+from mibo import __version__, consoles, guards, updates
 from mibo import home as homes
 from mibo.app import chatroutes, pagefiles, pastbrowser, running
 from mibo.app.workspace import Workspace
@@ -624,7 +624,8 @@ def relaunch(home: Path, args: argparse.Namespace) -> None:
         command.append("--no-browser" if args.no_browser else "--browser")
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     subprocess.Popen(command, stdin=subprocess.DEVNULL, close_fds=True, creationflags=flags,
-                     cwd=None if autostart.frozen() else homes.CHECKOUT, start_new_session=os.name != "nt")
+                     cwd=None if autostart.frozen() else homes.CHECKOUT, start_new_session=os.name != "nt",
+                     **consoles.handed_output())
 
 
 def _page_port(home: Path) -> int | None:

@@ -127,6 +127,22 @@ jobs:
           if ($LASTEXITCODE) { throw "the installed program did not say its version" }
           python tools/welcome_smoke.py --mibo "$where\mibo.exe" --own-store
           if ($LASTEXITCODE) { throw "the installed program did not start, chat and exit" }
+      - name: Reset and restore the installed app, opened as from its icon, and see it open again
+        # tools/reset_e2e.py presses Settings > Device's reset, with its backup and without, and a restore, as the page
+        # does. Explorer gives the app no output of its own; 0.6.0's next start died of that, leaving nothing behind.
+        shell: pwsh
+        run: |
+          python -m pip install --quiet psutil pillow
+          python tools/reset_e2e.py --mibo "$env:RUNNER_TEMP\installed\mibo.exe" --out reset-out
+          if ($LASTEXITCODE) { throw "the installed app did not open again after a reset or a restore" }
+      - name: Keep what the reset showed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: installed-reset
+          path: reset-out
+          if-no-files-found: ignore
+          retention-days: 7
       - name: A page opened, read, worked and drawn on, and a document made of it, in the installed app
         # tools/whole_way.py on the installed program's own Python: the libraries that read a browser's window, the strokes the
         # pen writes with and the document tools are those it carries. The copy stands where no checkout is over it.

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from fastapi import Request
 
+from mibo import consoles
 from mibo.feed.sources import catalog
 from mibo.home import CHECKOUT
 from mibo.panels.feedpage import Feed
@@ -59,7 +60,7 @@ _ready: dict = {"snip": None}
 
 def _snipper() -> subprocess.Popen:
     return subprocess.Popen([sys.executable, "-m", "mibo.snip", "--wait"], stdin=subprocess.PIPE,
-                            text=True, cwd=CHECKOUT)
+                            text=True, cwd=CHECKOUT, **consoles.handed_output())
 
 
 def warm() -> None:

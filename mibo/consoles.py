@@ -19,6 +19,18 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 OWN = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
 
 
+def handed_output() -> dict:
+    """Popen's stdout and stderr for a program of the app's own (its next start, the screen snip). A process opened by
+    Explorer has no output, and for it subprocess hands the child a pipe whose reader it has already closed, where the
+    child's first print fails (EINVAL); NUL instead, which tells the child that nobody reads it (langs.unheard)."""
+    if os.name != "nt":
+        return {}
+    import _winapi  # noqa: PLC0415 platform
+    if _winapi.GetStdHandle(_winapi.STD_OUTPUT_HANDLE) is None or _winapi.GetStdHandle(_winapi.STD_ERROR_HANDLE) is None:
+        return {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    return {}
+
+
 def hush() -> None:
     """Without a console window of its own, every process this one starts from now on gets CREATE_NO_WINDOW,
     unless it asked for a console of its own."""
