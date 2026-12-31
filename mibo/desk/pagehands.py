@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from mibo import guards
 from mibo.desk import page
 from mibo.desk.page import FIELDS, PageView
-from mibo.desk.pageacts import Acts
+from mibo.desk.pageacts import LOOKED, Acts, Looked
 from mibo.safety import acting, cardwait, watched
 from mibo.safety.opcarry import MAIL, WHERE_TO, each, listed, names_in
 from mibo.safety.review import DOWN
@@ -101,7 +101,17 @@ class PageHands:
     def look(self, payload: dict) -> dict:
         """The page printed whole or the part asked for, what was left out and what the app noticed."""
         view, most = self.view, min(int(payload.get("most") or 0) or 6000, STATE_MOST)
-        state = view.look(most)
+        before = False
+        with view.sight:
+            try:
+                if not self.in_front():
+                    return {"status": "gone", "line": "[gone] its tab was closed"}
+                state = view.look(most)
+            except Looked:
+                if not view.looks:
+                    raise
+                # What was read stands in for a look that would take their page away.
+                state, before = view.printed(most), True
         if view.taken_over and self._back():
             state = view.look(most)
         if view.taken_over:
@@ -117,9 +127,15 @@ class PageHands:
             left = [part] if part else []
         if view.left:
             left.append(f"{view.left} other tabs of theirs in this window are not read (private)")
+        noticed = self.noticed()
+        if before:
+            noticed.insert(0, "this is the page as read before: its tab stands behind the page the person is looking at, which is not "
+                              "taken from them; an act on it opens it anew in a window of its own")
+            if payload.get("picture") is True:
+                left.append("no picture: the window shows the page they are looking at")
         found = {"status": "ok", "state": state, "url": view.url, "title": view.title, "snapshot": view.looks,
-                 "omitted": "; ".join(left), "noticed": "; ".join(self.noticed())}
-        if payload.get("picture") is True:
+                 "omitted": "; ".join(left), "noticed": "; ".join(noticed)}
+        if payload.get("picture") is True and not before:
             with view.sight:
                 found["picture"] = view.picture()
         return found
@@ -150,9 +166,32 @@ class PageHands:
         tab = self.view.own_tab() if self.desk.goes_on() else None
         if tab is None:
             return False
-        self.acts.quietly(lambda: access.press(tab))
+        self.acts.to_tab(tab)
         self.view.settle(MOVES_S)
         return not self.view.taken_over
+
+    def in_front(self, showing: bool = False) -> bool:
+        """The tab of this page in front of its window, where another page of Mibo's stands there; False where its tab was closed.
+        Never in place of a page shown to the person this turn, nor in the window they are in (Looked), but to show them this one,
+        once they are still and with their keys kept."""
+        view = self.view
+        if len(view.own) <= 1:
+            return True
+        view.shell.tabs = page.tabs_of(view.hwnd)
+        view._tabs_told()
+        if not view.aside:
+            return True
+        tab = next((one for one in view.shell.tabs if one.key() == view.worked), None)
+        if tab is None:
+            return False
+        if showing:
+            self.acts.in_one_go(lambda: access.press(tab), checked=False)
+        elif self.desk.shown(view.hwnd, next((one.key() for one in view.shell.tabs if one.read(access.SELECTED)), "")):
+            raise Looked(LOOKED)
+        else:
+            self.acts.to_tab(tab, unseen=True)
+        view.settle(MOVES_S)
+        return not view.aside
 
     def closed(self, url: str) -> str:
         """Why the site of an address is not read or acted on (the person's Never allow row), "" when it is open."""
@@ -165,7 +204,7 @@ class PageHands:
         """Each step until one ends it: {"status", "lines", "noticed", "url", "title", "texts"}."""
         view, lines, texts, status = self.view, [], [], "ok"
         if not view.lines:
-            view.look()
+            self.look({})
         before = (view.url, view.title)
         dialog = view.asks
         self.plan, self.ahead, self.changed = steps, {}, False
@@ -213,6 +252,11 @@ class PageHands:
         why = self.desk.held()
         if why:
             return {"status": why, "line": f"[{why}]"}
+        try:
+            if not self.in_front():
+                return {"status": "gone", "line": "[gone] its tab was closed: the steps above stand as their lines say"}
+        except Looked as e:
+            return {"status": "failed", "line": f"{e}: the steps above stand as their lines say"}
         if self.view.taken_over and not self._back():
             return self._theirs()
         do = str(step.get("do") or "")
@@ -1438,14 +1482,13 @@ class PageHands:
                 with contextlib.suppress(Exception):
                     node = access.again(self.view.nodes[one["ident"]])
                     if page.value_of(node, self.view.roles[one["ident"]]) == one["text"]:
-                        self.acts.quietly(lambda node=node, one=one: access.write(node, one["before"]))
+                        self.acts.on_window(lambda node=node, one=one: access.write(node, one["before"]))
         self.typed = []
 
     def idle(self) -> bool:
-        """Whether nothing was done in the window: it was opened only to read, nothing waits there for the person, and it holds no
-        tab of theirs."""
+        """Whether nothing was done in its tab: it was opened only to read, and nothing waits there for the person."""
         view = self.view
-        return not self.used and not view.wall and not view.asks and view.mine and not view.taken_over and len(page.shell(view.hwnd).tabs) <= 1
+        return not self.used and not view.wall and not view.asks and view.mine and not view.taken_over
 
 
 def _address(url: str) -> str:

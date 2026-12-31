@@ -84,11 +84,15 @@ class Outside:
         self.hwnd = browser.open_window(url, exe=program(self.name), arguments=arguments(self.name, self.profile))
         return self.at(self.hwnd)
 
-    def at(self, hwnd: int) -> PageHands:
-        self.hands = PageHands(PageView(hwnd), SimpleNamespace(
+    def at(self, hwnd: int, own: set[str] | None = None, tab: str = "") -> PageHands:
+        """`own` and `tab`: another page of the window, in a tab of its own beside those (desk/panel.py)."""
+        view = PageView(hwnd, own=own)
+        if tab:
+            view.take(tab)
+        self.hands = PageHands(view, SimpleNamespace(
             held=lambda: "", mode=lambda: "auto", review=self._review, ask=self._ask, said=lambda: self.said, acted=lambda: None,
             saw=lambda card, files=(): None, read_drawn=lambda image: "", busy=lambda: None, resumed=lambda: False, doing=lambda words: None,
-            cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0), self.allowed)
+            cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0, shown=lambda hwnd, tab: False), self.allowed)
         look = self.hands.acts._drawn
 
         def looked(node, role):

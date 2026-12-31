@@ -108,16 +108,24 @@ class Guide:
         self.around: Beside | None = None
         self.slate = Slate(under=lambda: self.around.window() if self.around is not None else 0)
 
-    def view(self, hwnd: int):
-        """The latest look at a window, of a page or a program: its controls by their refs."""
-        seen = self.desk.pages.get(hwnd) or self.desk.peeks.get(hwnd)
+    def view(self, hwnd: int, tab: str = ""):
+        """The latest look at a window, of a page (a tab of it) or a program: its controls by their refs."""
+        seen = self.desk.pages.get((hwnd, tab)) or self.desk.peeks.get(hwnd)
         return seen.view if seen is not None else None
 
-    def show(self, hwnd: int, asked: list[dict], together: bool, scale: str, lang: str) -> dict:
+    def show(self, hwnd: int, asked: list[dict], together: bool, scale: str, lang: str, tab: str = "") -> dict:
         """The marks on the screen: {"status": "ok"}, or why there are none."""
-        view = self.view(hwnd)
+        view = self.view(hwnd, tab)
         if view is None or not win32.alive(hwnd):
             return {"status": "unseen"}
+        page = self.desk.pages.get((hwnd, tab))
+        if page is not None:
+            # Marks stand over the tab they are about, which is brought in front of them to be shown.
+            with view.sight:
+                if not page.in_front(showing=True):
+                    return {"status": "unseen"}
+            # Brought in front of them, it is a page shown to them: no other tab takes its place this turn.
+            self.desk.kept.add((hwnd, page.view.worked))
         try:
             steps = [self._step(view, one, scale, lang, n + 1) for n, one in enumerate(asked)]
         except Unfit as why:
@@ -190,8 +198,8 @@ class Guide:
     def _shows(self, view, node, number: int) -> str:
         """The words a page draws on a control they are shown: one that shows other words than it is called by is not
         pointed out under its false name."""
-        hands = self.desk.pages.get(view.hwnd)
-        if hands is None or hands.view is not view or _role(view, node) not in NAMED:
+        hands = next((one for one in self.desk.pages.values() if one.view is view), None)
+        if hands is None or _role(view, node) not in NAMED:
             return ""
         seen = hands.acts.drawn(node, _role(view, node), DRAWN_LOOKS)
         if seen.found == drawn.OTHER and seen.words:

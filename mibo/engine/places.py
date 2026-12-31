@@ -20,6 +20,8 @@ class Place:
     handle: object
     where: str = ""
     shown: bool = False
+    # A page's tab in a window of the character's own, which holds the pages of the chat together: "" for a window's page in front.
+    tab: str = ""
 
     def line(self) -> str:
         """One line for the turn's context: id, kind, title, program or folder, in the middle or out of sight."""
@@ -32,14 +34,14 @@ _places: dict[str, list[Place]] = {}
 _lock = threading.Lock()
 
 
-def add(conversation: str, kind: str, handle, title: str = "", where: str = "", shown: bool = False) -> Place:
-    """The chat's place for `handle`, made when it is new; a known one takes the newer title and whether it shows."""
+def add(conversation: str, kind: str, handle, title: str = "", where: str = "", shown: bool = False, tab: str = "") -> Place:
+    """The chat's place for `handle` (and `tab`), made when it is new; a known one takes the newer title and whether it shows."""
     with _lock:
         mine = _places.setdefault(conversation, [])
-        place = next((p for p in mine if p.kind == kind and p.handle == handle), None)
+        place = next((p for p in mine if p.kind == kind and p.handle == handle and p.tab == tab), None)
         if place is None:
             number = max((int(p.id[1:]) for p in mine), default=0) + 1
-            place = Place(f"p{number}", kind, title, handle, where, shown)
+            place = Place(f"p{number}", kind, title, handle, where, shown, tab)
             mine.append(place)
             del mine[:-KEPT]
         else:

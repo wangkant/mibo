@@ -29,6 +29,8 @@ PERSON_FRAME = re.compile(r"(^|\.)(stripe\.com|stripe\.network|braintreegateway\
 SETTLE_S, STILL_S = 8.0, 0.25
 # How long after a step a tab that comes up is still the step's [own choice].
 OWN_S = 3.0
+# How long a window's tabs are asked for while its browser answers nothing [own choice].
+TABS_S = 2.0
 SLOW_STILL_S = 1.2
 # The line round what a question is about, in the interface's accent (tokens.css).
 ASKED_ABOUT = (31, 111, 209)
@@ -93,6 +95,23 @@ class Shell:
     profile: str = ""
 
 
+def tabs_of(hwnd: int) -> list[Node]:
+    """The window's tabs, read now."""
+    return shell_now(hwnd).tabs
+
+
+def shell_now(hwnd: int) -> Shell:
+    """The window's own parts, read now: a browser busy with a page it is drawing, a new tab too, answers nothing for a moment."""
+    end = time.monotonic() + TABS_S
+    while True:
+        try:
+            return shell(hwnd)
+        except Exception:
+            if time.monotonic() >= end or not win32.alive(hwnd):
+                raise
+            time.sleep(0.1)
+
+
 def shell(hwnd: int) -> Shell:
     """The window's own parts, read a level at a time so that no page is read on the way."""
     found, docs = Shell(), []
@@ -103,7 +122,7 @@ def shell(hwnd: int) -> Shell:
         part = todo.pop(0)
         for kid in part.kids:
             auto = str(kid.read(access.AUTO) or "")
-            known = kid.role in (*HOLDERS, "document") or {kid.cls, auto} & (ADDRESS_FIELDS | BACK_BUTTONS)
+            known = kid.role in (*HOLDERS, "document", "tab") or {kid.cls, auto} & (ADDRESS_FIELDS | BACK_BUTTONS)
             if kid.off and kid.role != "window" and not (gecko and known):
                 continue
             if kid.role == "document" and (gate.web(kid.value) or access.now(kid, access.ARIA_ROLE) != "dialog"):
@@ -126,8 +145,10 @@ def shell(hwnd: int) -> Shell:
     found.dialogs = [one for one in found.dialogs if one not in called]
     if called:
         docs = called
-    # A sidebar or the browser's own tools show documents too: the page is the one with the most room.
-    found.doc = max(docs, key=lambda d: (not d.off, bool(d.name) and d.name in title, d.rect[2] * d.rect[3]), default=None)
+    # A sidebar or the browser's own tools show documents too: the page is the one with the most room. Firefox tells the pages of
+    # the tabs behind as well, out of sight like everything where the window is covered: none of those is the page.
+    behind = {tab.name for tab in found.tabs if not tab.read(access.SELECTED)} - {tab.name for tab in found.tabs if tab.read(access.SELECTED)}
+    found.doc = max(docs, key=lambda d: (not d.off, d.name not in behind, bool(d.name) and d.name in title, d.rect[2] * d.rect[3]), default=None)
     return found
 
 
@@ -209,7 +230,7 @@ def for_person(url: str) -> bool:
 class PageView:
     """One browser window's page as the last look read it; acts go by the ids that look printed."""
 
-    def __init__(self, hwnd: int, *, halted: Callable[[], str] = lambda: "", mine: bool = True):
+    def __init__(self, hwnd: int, *, halted: Callable[[], str] = lambda: "", mine: bool = True, own: set[str] | None = None):
         win32.dpi_aware()
         self.hwnd, self.halted = hwnd, halted
         # Whether the window is Mibo's own. The tabs worked in, by their keys: the one the work began in and those its own steps
@@ -220,6 +241,10 @@ class PageView:
         self.theirs: set[str] = set()
         self.worked = ""
         self.began, self.own_until, self.taken_over = 0.0, 0.0, False
+        # The tabs of every page of Mibo's in this window, shared by their views (desk/panel.py), and whether one of the others is in
+        # front of this one's: neither theirs nor read as this page.
+        self.own = own if own is not None else set()
+        self.aside = False
         self.pid = win32.pid_of(hwnd)
         # When they last pressed something outside the work's windows, which may open a page of theirs here.
         self.elsewhere: Callable[[], float] = lambda: 0.0
@@ -260,8 +285,9 @@ class PageView:
         """The page read once, as it stands; its address."""
         self.shell = shell(self.hwnd)
         told = self._tabs_told()
-        self.left = max(0, len(self.shell.tabs) - max(1, len(told)))
-        if self.taken_over:
+        others = {tab.key() for tab in self.shell.tabs} & (self.own - self.known)
+        self.left = max(0, len(self.shell.tabs) - max(1, len(told)) - len(others))
+        if self.taken_over or self.aside:
             self.nodes, self.roles, self.where, self.texts, self.whole, self.lines, self.spans, self.dialogs, self.tabs = {}, {}, {}, [], [], [], {}, {}, set()
             return self.url
         doc = self.shell.doc
@@ -287,16 +313,30 @@ class PageView:
         """The tabs the character may know of. A browser that brought back the person's last session has the page in their window,
         and a link they press elsewhere opens in the window used last."""
         tabs = self.shell.tabs
+        keys = {tab.key() for tab in tabs}
+        # A tab that came up before another page of Mibo's in the window told it as one its step opened is not theirs.
+        self.theirs -= self.own
         front = next((tab.key() for tab in tabs if tab.read(access.SELECTED)), "")
         if not self.known and front:
-            self.mine = self.mine and len(tabs) == 1
-            self.known, self.theirs = {front}, {tab.key() for tab in tabs} - {front}
+            self.mine = self.mine and keys - {front} <= self.own
+            self.known, self.theirs = {front}, keys - {front} - self.own
         if self.known:
             own = time.monotonic() < self.own_until and self.elsewhere() < self.began
-            (self.known if own else self.theirs).update({tab.key() for tab in tabs} - self.known - self.theirs)
+            (self.known if own else self.theirs).update(keys - self.known - self.theirs - self.own)
+            if self.mine:
+                self.own |= self.known
         self.taken_over = front in self.theirs
+        self.aside = bool(front) and bool(self.known) and front not in self.known | self.theirs
         self.worked = front if front in self.known else self.worked
         return [tab for tab in tabs if tab.key() in self.known]
+
+    def take(self, tab: str) -> None:
+        """The tab of this page, before it is first read: another may be in front of it."""
+        self.known, self.worked = {tab}, tab
+
+    def front_tab(self) -> str:
+        """The key of the tab in front of the window, read now."""
+        return next((tab.key() for tab in tabs_of(self.hwnd) if tab.read(access.SELECTED)), "")
 
     def own_tab(self) -> Node | None:
         """The tab worked in, while one of theirs is in front of it."""
@@ -352,6 +392,10 @@ class PageView:
             self.looks += 1
             self.looked, self.wrote = dict(self.nodes), set()
             self._nameless()
+        return self.printed(most)
+
+    def printed(self, most: int = STATE_MAX) -> str:
+        """The page as the last look read it, at most `most` characters."""
         body = self.lines or ["(the page says nothing of itself: a picture shows it)"]
         head = _fit(body, most * 0.8) if _fit(body, most) < len(body) else len(body)
         self.cut = []

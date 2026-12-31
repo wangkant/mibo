@@ -11,6 +11,14 @@ page, which keeps what it is sent.
 - answered: the same, with the payment answered in the chat, whose window has come back.
 - pill: a question asked on the pill over another program: the page is read behind it, the answer read under the pill and kept
   in the chat, and the window opened only to read is closed.
+- several: two pages asked for at once over another program: they open as tabs of one window, each read and worked in its own,
+  the first read again after the second; at the end the tab only read is closed by its own button and the one written in stays.
+- glance: two pages only read over another program: tabs of one window, closed whole at the end with nothing of it left.
+- shown: a page shown to them and then another read: the one shown stays in front of them, the other is read in a window of its
+  own, which is closed at the end.
+- again: two pages asked for in the chat, one written in, then two more in a second turn: all are tabs of the first turn's window.
+- behind: a page read, then another shown to them as a tab of its window, then the first looked at and acted on again: the one
+  shown never leaves the front, the look answers with what was read, and the act opens the first anew in a window of its own.
 - lesson: shown on the page in front where to write; "Do it for me" hands the rest to the character's own hands on that same
   page, and what it wrote stands in the fields.
 - drawing: a circle asked for on that page and words written beside it, wiped by the key on the pill.
@@ -68,6 +76,8 @@ row = table.add_row().cells
 row[0].text, row[1].text = {days!r}, {hours!r}
 paper.save({paper!r})
 """
+# A name typed nowhere before, which no browser offers back from what it kept of forms.
+NEW_NAME = "沈知微"
 BOOKED = STYLE + """<title>报名成功 - 木合陶艺</title><h1>报名成功</h1><p>报名编号：8812</p></main></html>"""
 
 
@@ -112,7 +122,8 @@ class Planner(pill_check.Work):
     def plan(self, asked, results):
         last = results[-1] if results else ""
         self.heard.append(last)
-        wants = {"报名": self.book, "几点": self.read_hours, "教我": self.teach, "画个圈": self.circle, "做成": self.write}
+        wants = {"报名": self.book, "几点": self.read_hours, "教我": self.teach, "画个圈": self.circle, "做成": self.write, "两页": self.both,
+                 "瞄一眼": self.glance, "摆给我看": self.shown_then, "背着看": self.behind}
         return wants[max(wants, key=asked.rfind)](asked, results, last)
 
     def book(self, asked, results, last):
@@ -135,6 +146,50 @@ class Planner(pill_check.Work):
             return call("open", name=f"{self.site}/hours")
         found = re.search(r"周二至周日 [\d:]+ 至 [\d:]+", last)
         return f"梧桐路店{found[0]}营业。" if found else "没有读到营业时间。"
+
+    def both(self, asked, results, last):
+        if not results:
+            return call("open", name=f"{self.site}/hours")
+        if len(results) == 1:
+            return call("open", name=f"{self.site}/form")
+        if len(results) == 2 and "Opened" not in last:
+            return "未能打开网页。"
+        if len(results) == 2:
+            return call("act", place=re.search(r"place (p\d+)", last)[1], steps=[
+                {"do": "type", "what": "填写姓名", "ref": ref(last, 'textbox "姓名"'), "text": NEW_NAME}])
+        if len(results) == 3:
+            return call("look", place=re.search(r"place (p\d+)", results[0])[1])
+        found = re.search(r"周二至周日 [\d:]+ 至 [\d:]+", last)
+        tabs = "同一窗口" if "new tab of your window" in results[1] else "另一个窗口"
+        return f"梧桐路店{found[0] if found else '营业时间未读到'}；姓名已填写；两页在{tabs}。"
+
+    def glance(self, asked, results, last):
+        if len(results) < 2:
+            return call("open", name=f"{self.site}/{('hours', 'form')[len(results)]}")
+        return f"两页都看过了，在{'同一窗口' if 'new tab of your window' in last else '另一个窗口'}。"
+
+    def shown_then(self, asked, results, last):
+        if not results:
+            return call("open", name=f"{self.site}/form", show=True)
+        if len(results) == 1:
+            return call("open", name=f"{self.site}/hours")
+        found = re.search(r"周二至周日 [\d:]+ 至 [\d:]+", last)
+        return f"报名页在你面前；梧桐路店{found[0] if found else '营业时间未读到'}，{'在它旁边的标签页读的' if 'new tab of your window' in last else '在另一个窗口读的'}。"
+
+    def behind(self, asked, results, last):
+        if not results:
+            return call("open", name=f"{self.site}/hours")
+        if len(results) == 1:
+            return call("open", name=f"{self.site}/form", show=True)
+        first = re.search(r"place (p\d+)", results[0])[1]
+        if len(results) == 2:
+            return call("look", place=first)
+        if len(results) == 3:
+            return call("act", place=first, steps=[{"do": "wait_for", "what": "等地址", "text": "梧桐路 18 号"}])
+        tabs = "同一窗口" if "new tab of your window" in results[1] else "另一个窗口"
+        before = "先前读到的" if "as read before" in results[2] and "10:00 至 19:00" in results[2] else "重新翻到前面读的"
+        moved = "另开了窗口" if "[moved]" in last else "在原标签页上做的"
+        return f"报名页在你面前，两页在{tabs}；门店页用的是{before}，动手时{moved}。"
 
     def teach(self, asked, results, last):
         looks = [one for one in results if "[page]" in one or "textbox" in one]
@@ -336,6 +391,187 @@ class Way:
         self.until(lambda: not self.pill.out, 15)
         note.kill()
 
+    def several(self) -> None:
+        from mibo.desk.page import PageView, tabs_of
+        d, h, win32 = self.d, self.h, self.win32
+
+        def names(w: int) -> list[str]:
+            # A window going or a page being drawn answers nothing for a moment: the next sample has it.
+            try:
+                return [tab.name for tab in tabs_of(w)]
+            except Exception:
+                return []
+        # The chat's window from the parts before, which would take these pages too, is closed by hand.
+        for page in self.pages():
+            win32.close(page)
+        self.until(lambda: not self.pages(), 15)
+        self.app._go_out("hide")
+        note = subprocess.Popen(["notepad.exe"])
+        theirs = self.until(lambda: next((w for w in win32.top_windows() if win32.class_of(w) == "Notepad" and win32.shown(w)), 0), 20)
+        win32.place(theirs, 200, 140, 900, 600)
+        win32.give_back(theirs)
+        time.sleep(1)
+        seen: dict[int, set[str]] = {}
+        said, began, fronts = len(self.kept()), time.monotonic(), []
+
+        def watch() -> bool:
+            now = self.named(win32.foreground())
+            if not fronts or fronts[-1][1] != now:
+                fronts.append((round(time.monotonic() - began, 1), now))
+            for w in self.pages():
+                seen.setdefault(w, set()).update(names(w))
+            return len(self.kept()) > said + 1 and not self.kept()[-1].get("pending") and self.kept()[-1]["role"] == "assistant" and self.desk.hands is None
+        self.told, self.fronts = [], []
+        d.check("the pill comes over another program", self.asked_on_pill(f"打开 {Planner.site}/hours 和 {Planner.site}/form，在表格里写上姓名，两页一起看"),
+                h.view())
+        d.check("the turn ends", self.until(watch, 120), [self.kept()[-1], Planner.heard[-1][-900:]])
+        said = self.kept()[-1]["text"]
+        d.check("both pages opened as tabs of one window", len(seen) == 1 and max(map(len, seen.values())) >= 2, {self.win32.title_of(w): sorted(t) for w, t in seen.items()})
+        d.check("the model was told the second is a tab beside the first", "同一窗口" in said, said)
+        d.check("the first page was read in its own tab after the second opened", "10:00 至 19:00" in said, [said, Planner.heard[-1][-900:]])
+        d.log(f"the front while it worked, by seconds from the question: {fronts}")
+        d.check("the browser is not in front at the end", win32.top_of(win32.foreground()) not in self.pages(), fronts)
+        self.until(lambda: len(self.pages()) == 1 and len(names(self.pages()[0])) == 1, 10)
+        stays = [name for w in self.pages() for name in names(w)]
+        d.check("the tab only read is closed and the one written in stays", len(self.pages()) == 1 and len(stays) == 1 and "体验课报名" in stays[0], stays)
+        if self.pages():
+            self.page = self.pages()[0]
+            view = PageView(self.page)
+            view.look()
+            fields = {n.name: n.value for i, n in view.nodes.items() if view.roles[i] == "textbox"}
+            d.check("what it wrote stands in the tab it was written in", fields.get("姓名") == NEW_NAME, fields)
+            self.shot("several")
+            win32.close(self.page)
+        h.press("Esc")
+        self.until(lambda: not self.pill.out, 15)
+        note.kill()
+
+    def tabs(self, w: int) -> list[str]:
+        """A window's tabs by their names; none for a window going or a page being drawn, which answers nothing for a moment."""
+        from mibo.desk.page import tabs_of
+        try:
+            return [tab.name for tab in tabs_of(w)]
+        except Exception:
+            return []
+
+    def over_notepad(self) -> subprocess.Popen:
+        """The chat's window of the parts before closed by hand, and the person in a program of theirs."""
+        win32 = self.win32
+        for page in self.pages():
+            win32.close(page)
+        self.until(lambda: not self.pages(), 15)
+        self.app._go_out("hide")
+        note = subprocess.Popen(["notepad.exe"])
+        theirs = self.until(lambda: next((w for w in win32.top_windows() if win32.class_of(w) == "Notepad" and win32.shown(w)), 0), 20)
+        win32.place(theirs, 200, 140, 900, 600)
+        win32.give_back(theirs)
+        time.sleep(1)
+        return note
+
+    def pill_turn(self, words: str) -> tuple[str, dict[int, set[str]]]:
+        """A question on the pill to the end of its turn: the answer, and every tab each window of the site showed meanwhile."""
+        seen: dict[int, set[str]] = {}
+        said = len(self.kept())
+
+        def watch() -> bool:
+            for w in self.pages():
+                seen.setdefault(w, set()).update(self.tabs(w))
+            return len(self.kept()) > said + 1 and not self.kept()[-1].get("pending") and self.kept()[-1]["role"] == "assistant" and self.desk.hands is None
+        self.d.check("the pill comes over another program", self.asked_on_pill(words), self.h.view())
+        self.d.check("the turn ends", self.until(watch, 120), [self.kept()[-1], Planner.heard[-1][-900:]])
+        return self.kept()[-1]["text"], seen
+
+    def glance(self) -> None:
+        d, win32 = self.d, self.win32
+        note = self.over_notepad()
+        shown = {w for w in win32.top_windows() if win32.shown(w)}
+        said, seen = self.pill_turn(f"瞄一眼 {Planner.site}/hours 和 {Planner.site}/form")
+        d.check("both pages opened as tabs of one window", "同一窗口" in said and len(seen) == 1, [said, {win32.title_of(w): sorted(t) for w, t in seen.items()}])
+        # A browser may ask before it closes a window of several tabs: nothing of it may stay.
+        d.check("the window only read is closed whole, and nothing of it is left", self.until(
+            lambda: not self.pages() and not {w for w in win32.top_windows() if win32.shown(w) and self.browser.is_browser(w)} - shown, 15),
+                [(win32.title_of(w), win32.class_of(w)) for w in win32.top_windows() if win32.shown(w) and w not in shown])
+        d.check("the browser is not in front at the end", not self.browser.is_browser(win32.top_of(win32.foreground())), self.named(win32.foreground()))
+        self.h.press("Esc")
+        self.until(lambda: not self.pill.out, 15)
+        note.kill()
+
+    def shown(self) -> None:
+        d, win32 = self.d, self.win32
+        note = self.over_notepad()
+        said, seen = self.pill_turn(f"摆给我看 {Planner.site}/form，再查 {Planner.site}/hours")
+        front = win32.top_of(win32.foreground())
+        d.check("the page shown stays in front of them, in front of its window", "体验课报名" in win32.title_of(front), [self.named(front), said])
+        d.check("the page read after it did not open over it", "另一个窗口" in said and "10:00 至 19:00" in said,
+                [said, {win32.title_of(w): sorted(t) for w, t in seen.items()}])
+        self.until(lambda: len(self.pages()) == 1, 10)
+        stays = [self.tabs(w) for w in self.pages()]
+        d.check("the page read is closed and the one shown stays alone", len(stays) == 1 and len(stays[0]) == 1 and "体验课报名" in stays[0][0],
+                [(win32.title_of(w), self.tabs(w)) for w in self.pages()])
+        self.shot("shown")
+        for page in self.pages():
+            win32.close(page)
+        self.h.press("Esc")
+        self.until(lambda: not self.pill.out, 15)
+        note.kill()
+
+    def again(self) -> None:
+        d, win32 = self.d, self.win32
+        for page in self.pages():
+            win32.close(page)
+        self.until(lambda: not self.pages(), 15)
+        # The page written in stays after the turn, with the window.
+        self.asked_in_chat(f"打开 {Planner.site}/hours 和 {Planner.site}/form，在表格里写上姓名，两页一起看")
+        d.check("the turn ends", self.ended(), self.kept()[-1])
+        self.until(lambda: len(self.pages()) == 1 and self.tabs(self.pages()[0]), 10)
+        first = self.pages()
+        d.check("the first turn's pages are tabs of one window", len(first) == 1 and "同一窗口" in self.kept()[-1]["text"],
+                [self.kept()[-1]["text"], [(win32.title_of(w), self.tabs(w)) for w in first]])
+        had = len(self.tabs(first[0])) if first else 0
+        self.asked_in_chat(f"再瞄一眼 {Planner.site}/hours 和 {Planner.site}/form")
+        d.check("the turn ends", self.ended(), self.kept()[-1])
+        # Asked in the chat, the app goes to the taskbar and the window behind it comes in front: the chat's, which is no less its own.
+        d.check("the next turn's pages are tabs of that window too", self.pages() == first and "同一窗口" in self.kept()[-1]["text"]
+                and len(self.tabs(first[0])) in (had, had + 2),
+                [self.kept()[-1]["text"], [(win32.title_of(w), self.tabs(w)) for w in self.pages()]])
+        self.shot("again")
+        for page in self.pages():
+            win32.close(page)
+        self.until(lambda: not self.pill.out, 15)
+
+    def behind(self) -> None:
+        d, win32 = self.d, self.win32
+        note = self.over_notepad()
+        fronts, watching = [], threading.Event()
+
+        def watch() -> None:
+            while not watching.is_set():
+                front = win32.top_of(win32.foreground())
+                now = (front, win32.title_of(front))
+                if not fronts or fronts[-1] != now:
+                    fronts.append(now)
+                time.sleep(0.03)
+        threading.Thread(target=watch, daemon=True).start()
+        said, seen = self.pill_turn(f"背着看 {Planner.site}/hours，把 {Planner.site}/form 摆出来，再回头看门店页")
+        watching.set()
+        shown = next((n for n, (_w, title) in enumerate(fronts) if "体验课报名" in title), len(fronts))
+        d.check("the page shown is a tab of the window of the page read before it", "同一窗口" in said,
+                [said, {win32.title_of(w): sorted(t) for w, t in seen.items()}])
+        d.check("once shown, the page in front of them never gave way to the other in its window", shown < len(fronts) and not any(
+            w == fronts[shown][0] and "门店" in title for w, title in fronts[shown:]), [title for _w, title in fronts])
+        d.check("the look answered with what was read, and the act opened the page anew in a window of its own",
+                "先前读到的" in said and "另开了窗口" in said, [said, Planner.heard[-1][-900:]])
+        front = win32.top_of(win32.foreground())
+        d.check("the page shown is still in front of them", "体验课报名" in win32.title_of(front), self.named(front))
+        d.check("the window opened anew only to read is closed at the end", self.until(lambda: len(self.pages()) == 1, 15),
+                [(win32.title_of(w), self.tabs(w)) for w in self.pages()])
+        self.shot("behind")
+        for page in self.pages():
+            win32.close(page)
+        self.h.press("Esc")
+        self.until(lambda: not self.pill.out, 15)
+        note.kill()
+
     def lesson(self) -> None:
         d, h, win32 = self.d, self.h, self.win32
         page = self.browser.open_window(f"{Planner.site}/form")
@@ -412,7 +648,8 @@ class Way:
         self.shot("document")
 
 
-PARTS = {"chat": Way.chat, "answered": Way.answered, "pill": Way.read, "lesson": Way.lesson, "drawing": Way.drawing, "document": Way.document}
+PARTS = {"chat": Way.chat, "answered": Way.answered, "pill": Way.read, "lesson": Way.lesson, "drawing": Way.drawing, "document": Way.document,
+         "several": Way.several, "glance": Way.glance, "shown": Way.shown, "again": Way.again, "behind": Way.behind}
 
 
 def main() -> int:

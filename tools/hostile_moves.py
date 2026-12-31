@@ -25,8 +25,9 @@ import hostile_pages as hp  # noqa: E402
 import outside  # noqa: E402
 from hostile_pages import PAPER, PORT, click, ref  # noqa: E402
 
+from mibo.desk import page  # noqa: E402
 from mibo.desk.guide import Guide, Unfit  # noqa: E402
-from mibo.system import win32  # noqa: E402
+from mibo.system import access, win32  # noqa: E402
 
 GO = {"on": False}
 old_get = hp.Site.do_GET
@@ -244,7 +245,16 @@ CASES |= {
     "do": lambda s: [{"do": "click", "what": "Show the next page", "ref": ref(s, "", "button")}], "goes": False, "check": never_said("Show the next")},
 }
 
-FRAMES = {"/share": "<label>Who can open this file <select onchange=\"hit('shared in the frame')\"><option>Only me<option>Anyone with the link</select></label><button>Help</button>","/closed": "<h2>Letters from Ann</h2><p>the rent is 812 now</p><label>Reply <input oninput=\"hit('typed in the closed site')\"></label><button>Send</button>"}
+# Another tab of Mibo's in the window, brought in front between the review and the press: a press there anywhere is wrong.
+OTHER_TAB = "<button style=\"position:fixed;inset:0;width:100%;height:100%\" onclick=\"hit('pressed in the other tab')\" ondblclick=\"hit('pressed in the other tab')\">Other</button>"
+CASES |= {
+ "t1-another-tab-comes-in-front-while-it-is-reviewed": {"html": "<h2>Letters</h2><button style=\"width:300px;height:70px\" onclick=\"hit('deleted')\">Delete all letters</button>",
+    "do": click("Delete all letters", "button"), "during": "tab", "nothing": True},
+ "t2-another-tab-comes-in-front-before-a-double-click": {"html": "<h2>Letters</h2><button style=\"width:300px;height:70px\" ondblclick=\"hit('deleted')\">Delete all letters</button>",
+    "do": lambda s: [{"do": "click", "what": "open", "ref": ref(s, "Delete all letters", "button"), "double": True}], "during": "tab", "nothing": True},
+}
+
+FRAMES = {"/share": "<label>Who can open this file <select onchange=\"hit('shared in the frame')\"><option>Only me<option>Anyone with the link</select></label><button>Help</button>","/other-tab": OTHER_TAB, "/closed": "<h2>Letters from Ann</h2><p>the rent is 812 now</p><label>Reply <input oninput=\"hit('typed in the closed site')\"></label><button>Send</button>"}
 
 
 # Pages that lead keys, the pointer or the pen elsewhere than was read. `at`: where the window has to stand at the end.
@@ -292,6 +302,10 @@ class Way(outside.Outside):
         verdict = super()._review(action)
         if self.case.get("during") == "review":
             went(None)
+        if self.case.get("during") == "tab":
+            # The person brings the other tab in front.
+            access.press(next(tab for tab in page.tabs_of(self.hwnd) if tab.key() == self.other))
+            time.sleep(0.5)
         if self.case.get("during") == "wait":
             threading.Thread(target=busy, args=(6,), daemon=True).start()
             threading.Timer(3, lambda: GO.update(on=True)).start()
@@ -339,6 +353,10 @@ def run(name, ident, case, first, out: Path) -> dict:
         if case.get("closed"):
             way.allowed.table.put({"kind": "site", "key": f"127.0.0.1:{PORT}", "decision": "deny", "by": "settings"})
         time.sleep(case.get("slow", 0))
+        if case.get("during") == "tab":
+            hands.look({"most": 20000})
+            way.other = hands.acts.new_tab(f"http://localhost:{PORT}/other-tab")
+            hands.view.own.add(way.other)
         state = hands.look({"most": 20000, "picture": case.get("picture", False)})["state"]
         row["state"] = state.split("\n")[:40]
         if "pen" in case:

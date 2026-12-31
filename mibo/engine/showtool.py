@@ -94,7 +94,7 @@ async def use(agent, args: dict, lookups) -> str:
         return f"Error: nothing was drawn: a second look did not find {'; '.join(unsure)} there. Tell them in words where it is."
     step = _step(home, place.where, args.get("together") is True)
     lookups.doing("look", place.title[:80] or place.where)
-    out = await surface._desk(home, "show", 60, conversation=lookups.conversation, hwnd=place.handle, steps=marks,
+    out = await surface._desk(home, "show", 60, conversation=lookups.conversation, hwnd=place.handle, tab=place.tab, steps=marks,
                               together=args.get("together") is True, scale=scale, lang=i18n.step_lang(home))
     if out.get("status") != "ok":
         return _not_shown(out, place)
@@ -150,8 +150,8 @@ async def _in_front(agent, home, lookups) -> str:
 
 async def _sure(agent, home, place, mark: dict, scale: str, lookups) -> bool:
     """Whether a second look, at an enlarged cut-out, finds the same thing at the same place."""
-    out = await surface._desk(home, "page_look" if place.kind == "page" else "place_look", 120, conversation=lookups.conversation, hwnd=place.handle, most=2000, picture=True,
-                              lang=i18n.step_lang(home))
+    out = await surface._desk(home, "page_look" if place.kind == "page" else "place_look", 120, conversation=lookups.conversation, hwnd=place.handle,
+                              tab=place.tab, most=2000, picture=True, lang=i18n.step_lang(home))
     if not out.get("picture"):
         return False
     from PIL import Image  # noqa: PLC0415 heavy

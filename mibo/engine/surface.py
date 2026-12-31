@@ -36,7 +36,7 @@ READ_ANSWER = 2000
 HEARD = "\nGo on as it says; what is done already stays as it is unless they want it undone, and your reply says what you made of it."
 LOCKED = ("their computer is locked: no page and no window can be worked until they unlock it. Do not try again this turn; what needs "
           "none of them goes on")
-GONE = "Error: place {id} is closed: its window is no longer open. Open it again if it is still needed."
+GONE = "Error: place {id} is closed: its window or tab is no longer open. Open it again if it is still needed."
 
 OPEN = {"type": "function", "function": {
     "name": "open",
@@ -234,9 +234,12 @@ async def _open_page(agent, home, found: resolve.Resolved, show: bool, lookups) 
         return unanswered(out) or _not_done(out, lookups, "opened")
     lookups.took(url)
     place = places.add(lookups.conversation, "page", out["hwnd"], out.get("title") or found.title, urlsplit(
-        str(out.get("url") or url)).hostname or "", shown=show)
+        str(out.get("url") or url)).hostname or "", shown=show, tab=str(out.get("tab") or ""))
     lookups.trace.append({"tool": "operate", "what": place.title[:80] or place.where, "out": "", "status": "ok"})
-    return (f"Opened {url} as place {place.id} in a window of your own in their browser, "
+    # The chat's pages are tabs of one window: each is its own place, and the app brings the one named in front of the others.
+    beside = [p.id for p in places.all_of(lookups.conversation) if p.kind == "page" and p.handle == place.handle and p is not place]
+    where = f"a new tab of your window that holds {', '.join(beside)}" if out.get("joined") and beside else "a window of your own"
+    return (f"Opened {url} as place {place.id} in {where} in their browser, "
             f"{'in front of them' if show else 'behind what they are in'}.\n{_page_said(home, place, out, {}, False, lookups)}")
 
 
@@ -372,7 +375,7 @@ async def _place_of(home, conversation: str, ident: str):
         front = await _desk(home, "page_front", 20, conversation=conversation)
         if front.get("status") == "ok":
             return places.add(conversation, "page", front["hwnd"], front.get("title") or "", urlsplit(
-                front.get("url") or "").hostname or "", shown=True)
+                front.get("url") or "").hostname or "", shown=True, tab=str(front.get("tab") or ""))
     shown = next((p for p in places.all_of(conversation) if p.shown), None)
     return shown or (f"Nothing was shown to them in this chat. The open places: {listed}. open what they mean first, or "
                      "ask them which.")
@@ -393,8 +396,9 @@ async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> s
     lookups.at_work = True
     picture = _pictures(agent, args)
     lookups.doing("look", place.title[:80] or place.where)
-    out = await _desk(home, "page_look", 120, conversation=lookups.conversation, hwnd=place.handle, most=_most(agent),
+    out = await _desk(home, "page_look", 120, conversation=lookups.conversation, hwnd=place.handle, tab=place.tab, most=_most(agent),
                       picture=picture, lang=i18n.step_lang(home), **_part(args))
+    _moved(place, out)
     if out.get("status") == "gone":
         places.drop(lookups.conversation, place.id)
         return GONE.format(id=place.id)
@@ -525,8 +529,16 @@ async def _read_step(agent, home, place: places.Place, step: dict, lookups) -> d
 
 async def _act_on(home, place: places.Place, steps: list[dict], lookups) -> dict:
     op = "page_act" if place.kind == "page" else "window_act"
-    return await _desk(home, op, 1200, conversation=lookups.conversation, hwnd=place.handle, steps=steps,
-                       lang=i18n.step_lang(home))
+    out = await _desk(home, op, 1200, conversation=lookups.conversation, hwnd=place.handle, tab=place.tab, steps=steps,
+                      lang=i18n.step_lang(home))
+    _moved(place, out)
+    return out
+
+
+def _moved(place: places.Place, out: dict) -> None:
+    """A page whose tab stood behind the one the person looks at was opened anew in a window of its own: the place is that page now."""
+    if out.get("moved"):
+        place.handle, place.tab = out["hwnd"], str(out.get("tab") or "")
 
 
 async def act(agent, args: dict, lookups) -> str:

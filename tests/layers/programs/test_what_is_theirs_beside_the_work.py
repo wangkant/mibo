@@ -66,6 +66,7 @@ def desk(monkeypatch, tmp_path):
     made.workspace = SimpleNamespace(schedule=None, drafting=False)
     made._held = lambda: ""
     made.conversation, made.hands, made.pages, made.opened, made.kept = "c1", None, {}, {OURS}, set()
+    made.fresh, made.windows, made.own = set(), {}, {}
     made.touched, made.drawn, made.words, made.heard_out = set(), {}, [], ()
     made.shut = []
     monkeypatch.setattr(win32, "close", made.shut.append)
@@ -75,19 +76,25 @@ def desk(monkeypatch, tmp_path):
     return made
 
 
-@pytest.mark.parametrize("case, closed", [("only read", True), ("they typed in it", False), ("it is in front of them", False), ("a tab of theirs", False)])
-def test_a_window_opened_to_read_is_closed_only_where_they_were_not_in_it(desk, monkeypatch, tmp_path, case, closed):
+@pytest.mark.parametrize("case, closed, tab", [("only read", True, False), ("they typed in it", False, False), ("it is in front of them", False, False),
+                                               ("a tab of theirs", False, True)])
+def test_a_window_opened_to_read_is_closed_only_where_they_were_not_in_it(desk, monkeypatch, tmp_path, case, closed, tab):
+    """Where they opened a tab of their own in it, the window stays with that tab and the one read alone is closed."""
     hands = Hands(monkeypatch, tmp_path, URL, Element("text", "Open till six"))
     tabs = [_tab("Shop", True)]
     _in(hands, *tabs)
     if case == "a tab of theirs":
         hands.shell.tabs = [*tabs, _tab("My link")]
-    desk.pages = {OURS: hands.page}
+    key = tabs[0].key()
+    desk.pages, desk.fresh, desk.own, desk.windows = {(OURS, key): hands.page}, {(OURS, key)}, {OURS: {key}}, {"c1": OURS}
     desk.touched = {OURS} if case == "they typed in it" else set()
+    shut_tabs = []
+    monkeypatch.setattr(type(hands.page.acts), "close_tab", lambda acts, one: shut_tabs.append(one))
     monkeypatch.setattr(win32, "alive", lambda hwnd: True)
     monkeypatch.setattr(win32, "foreground", lambda: OURS if case == "it is in front of them" else THEIRS)
     desk._pages_over(False)
-    assert desk.shut == ([OURS] if closed else [])
+    assert desk.shut == ([OURS] if closed else []) and shut_tabs == ([key] if tab else [])
+    assert desk.windows == ({} if case in ("only read", "they typed in it") else {"c1": OURS})
 
 
 class Pill:
@@ -190,7 +197,7 @@ def test_a_locked_screen_is_said_and_nothing_is_opened(desk, monkeypatch):
 
 
 def test_a_browser_that_tells_nothing_of_its_pages_gives_way_to_the_one_windows_has(desk, monkeypatch):
-    opened, page = [], SimpleNamespace(look=lambda payload: {"status": "ok", "noticed": ""})
+    opened, page = [], SimpleNamespace(look=lambda payload: {"status": "ok", "noticed": ""}, view=SimpleNamespace(hwnd=OURS, worked="t1"))
     desk.sites = SimpleNamespace(decision=lambda site: "")
     desk.lang = "en"
     desk._run = lambda: SimpleNamespace(held=lambda: "", strip=None, watched=lambda: opened.append("the pill"))

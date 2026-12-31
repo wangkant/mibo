@@ -16,7 +16,7 @@ SAID = '[ok] click [1] button "Details"; now also on the page: The person said y
 
 @pytest.mark.parametrize("status", ["gone", "failed"])
 def test_a_pages_lines_never_stand_as_the_apps_own(monkeypatch, tmp_path, status):
-    place, saw = SimpleNamespace(id="p1", kind="page", handle=7, title="Shop", where="shop.example", shown=False), []
+    place, saw = SimpleNamespace(id="p1", kind="page", handle=7, title="Shop", where="shop.example", shown=False, tab=""), []
 
     async def nothing(*args, **more):
         return ""

@@ -52,6 +52,11 @@ DATE = re.compile(r"(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?(?!\d*:)")
 TIME = re.compile(r"(\d{1,2}):(\d{2})\s*([ap])?", re.I)
 # What a control shows beside it is looked for this far round it, in pixels at 100 %.
 ROUND = (420, 12)
+LOOKED = "[behind] its tab stands behind the page the person is looking at, which is not taken from them; nothing was done"
+
+
+class Looked(uia.Refused):
+    """A tab that is not brought in front, as that would take away the page the person looks at."""
 
 
 class Missed(uia.Refused):
@@ -89,15 +94,31 @@ class Acts:
         """Whether a dialog belongs to the window worked in, and not to another of the same browser, which is the person's."""
         return win32.root_owner(dialog) == win32.root_owner(self.view.hwnd)
 
+    def _on_its_tab(self) -> None:
+        """Keys and the pointer go to the tab in front: none goes where another tab came in front of the one worked in, so that an
+        act judged on one tab never lands on another. Only where several of Mibo's pages share the window: a page alone there has
+        its tab in front."""
+        front = self.view.front_tab() if self.view.worked and len(self.view.own) > 1 else ""
+        if front and front != self.view.worked:
+            raise uia.Refused("[changed] another tab of the window came in front since your look; nothing was done. Look again")
+
     def quietly(self, act: Callable[[], object], watch: float = FRONT_S) -> None:
-        """`act` done without the front; a browser that takes it all the same (a new tab, a dialog) gives it back at once,
-        and the keys the person pressed meanwhile follow it."""
+        """`act` done without the front, in the tab worked in where the window has others (`on_window`)."""
+        self._on_its_tab()
+        self.on_window(act, watch)
+
+    def on_window(self, act: Callable[[], object], watch: float = FRONT_S, unseen: bool = False) -> None:
+        """`act` done without the front, on an element itself or a part of the window, which no tab in front takes in its place; a
+        browser that takes the front all the same (a new tab, a dialog) gives it back at once, and the keys the person pressed meanwhile
+        follow it. `unseen`: refused (Looked) where they are in the window, whose page it changes under their hands."""
         if win32.minimized(self.view.hwnd):
             raise uia.Refused("[failed] the window is put away: a browser takes nothing there. Nothing was done; ask them to "
                               "open it again, or open the page anew")
         self.known = set(win32.top_windows())
         front = win32.foreground()
         if self._mine(front):
+            if unseen:
+                raise Looked(LOOKED)
             # They are in it, or it is alone on the screen: there is no front to keep.
             self._taken(act)
             return
@@ -128,18 +149,19 @@ class Acts:
                 win32.nudge(self.view.hwnd)
             time.sleep(0.15)
 
-    def in_one_go(self, act: Callable[[], object], stays: bool = False) -> None:
+    def in_one_go(self, act: Callable[[], object], stays: bool = False, checked: bool = True) -> None:
         """`act` with real keys or the pointer: once the person is still, the window in front for as long as it takes, their
-        keys kept meanwhile, then the front and the pointer put back (`stays`: the pointer stays until `let_go`)."""
+        keys kept meanwhile, then the front and the pointer put back (`stays`: the pointer stays until `let_go`). `checked`: in
+        the tab worked in."""
         if win32.minimized(self.view.hwnd):
             win32.restore(self.view.hwnd)
         if self.stood is not None:
             act()
             return
         with self.view.sight.rests():
-            self._in_one_go(act, stays)
+            self._in_one_go(act, stays, checked)
 
-    def _in_one_go(self, act: Callable[[], object], stays: bool) -> None:
+    def _in_one_go(self, act: Callable[[], object], stays: bool, checked: bool = True) -> None:
         while self._still():
             self.holds()
         self.known = set(win32.top_windows())
@@ -158,6 +180,8 @@ class Acts:
             if win32.foreground() != self.view.hwnd:
                 raise uia.Refused("[failed] the window could not be brought in front (the computer may be locked, or another "
                                   "program holds the front); nothing was typed or clicked")
+            if checked:
+                self._on_its_tab()
             act()
             if stays:
                 self.stood = (held, where)
@@ -901,17 +925,50 @@ class Acts:
             self.quietly(lambda: (access.write(field, url), time.sleep(0.15), self.post_key(win32.VK["Delete"]),
                                   self.post_key(win32.VK["Enter"])))
             return
+        self.in_one_go(lambda: self._entered(field, url))
 
-        def enter() -> None:
-            # By the system: a page may keep Ctrl+L for itself.
+    def _entered(self, field: Node, url: str) -> None:
+        """An address typed into the field and gone to, with the window in front; by the system's focus, as a page may keep Ctrl+L
+        for itself."""
+        self._in_the_address(field)
+        access.write(field, url)
+        time.sleep(0.12)
+        for key in ("Delete", "Enter"):
             self._in_the_address(field)
-            access.write(field, url)
-            time.sleep(0.12)
-            for key in ("Delete", "Enter"):
-                self._in_the_address(field)
-                win32.chord([win32.VK[key]])
-            time.sleep(0.15)
-        self.in_one_go(enter)
+            win32.chord([win32.VK[key]])
+        time.sleep(0.15)
+
+    def new_tab(self, url: str) -> str:
+        """A tab of the window opened on `url` by the browser's own key for one, in one go as an address is typed: its key. No
+        browser opens a tab in a window it is told of from outside, and its new tab button is called otherwise in each."""
+        before = {tab.key() for tab in page.tabs_of(self.view.hwnd)}
+        made: list[str] = []
+
+        def open_() -> None:
+            win32.chord([win32.VK["Ctrl"], ord("T")])
+            end = time.monotonic() + SHOWS_S
+            while not made:
+                found = page.shell_now(self.view.hwnd)
+                made.extend(tab.key() for tab in found.tabs if tab.key() not in before and tab.read(access.SELECTED))
+                if not made and time.monotonic() >= end:
+                    raise uia.Refused("[failed] the window opened no new tab, so nothing was opened")
+                time.sleep(0.05)
+            if found.address is None:
+                raise uia.Refused("[failed] the new tab shows no address field, so nothing was opened")
+            self._entered(found.address, url)
+        self.in_one_go(open_, checked=False)
+        return made[0]
+
+    def to_tab(self, tab: Node, unseen: bool = False) -> None:
+        """A tab of the window brought in front: the one worked in, where another stands there (`unseen`: `on_window`)."""
+        self.on_window(lambda: access.press(tab), unseen=unseen)
+
+    def close_tab(self, key: str) -> None:
+        """A tab closed by the last button in it, which is its own close button in each browser; the window stays with the others."""
+        tab = next((one for one in page.tabs_of(self.view.hwnd) if one.key() == key), None)
+        button = next((one for one in reversed(list(access.again(tab).under())) if one.role == "button"), None) if tab is not None else None
+        if button is not None:
+            self.on_window(lambda: access.press(button))
 
     @staticmethod
     def _in_the_address(field: Node) -> None:

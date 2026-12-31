@@ -7,6 +7,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Changed
+
+- **The pages of a task open as tabs of one window (Windows).** Mibo keeps one window of its own in your browser for each chat and opens each further page there as a tab, instead of a new window every time; a window you use or open a tab in is left to you, and a page it shows you is never turned to another tab while you look at it.
+
 ### Fixed
 
 - **The figure is whole again (Windows).** After the language was changed, the figure over the app window could show only from its eyes down, and stay so through later work on the screen.

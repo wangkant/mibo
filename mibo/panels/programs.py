@@ -17,6 +17,9 @@ from mibo.text import i18n
 from mibo.text.langs import normalize
 from mibo.web.gate import web
 
+# Characters of a tab's key at most, which is a few numbers [own choice].
+TAB_MAX = 200
+
 
 def _mark(step) -> bool:
     """Whether a mark is formed as the show tool gives it (engine/showtool.py)."""
@@ -25,6 +28,11 @@ def _mark(step) -> bool:
     return (isinstance(step, dict) and isinstance(step.get("ref") or 0, int) and (step.get("draw") or DRAWS[0]) in DRAWS
             and len(str(step.get("say") or "")) <= WORDS_MAX and (step.get("box") is None or numbers(step["box"], 4))
             and all(numbers(p, 2) for p in step.get("points") or []) and all(isinstance(ref, int) for ref in step.get("through") or []))
+
+
+def _tab(payload: dict) -> bool:
+    """Whether a page's tab is named as the app gives it: the key of its element, short (desk/panel.py)."""
+    return isinstance(payload.get("tab") or "", str) and len(payload.get("tab") or "") <= TAB_MAX
 
 
 def mount(app, workspace, body) -> None:
@@ -108,12 +116,12 @@ def mount(app, workspace, body) -> None:
         if op in ("show", "show_wait"):
             steps = payload.get("steps")
             if op == "show" and not (isinstance(payload.get("hwnd"), int) and isinstance(steps, list) and 0 < len(steps) <= MARKS_MAX
-                                     and all(map(_mark, steps))):
+                                     and all(map(_mark, steps)) and _tab(payload)):
                 raise ValueError("generic")
             return await state.show(op, payload)
         if op in ("page_front", "page_open", "page_look", "page_act", "window_act"):
             steps = payload.get("steps")
-            if not (all(isinstance(payload.get(key) or 0, int) for key in ("hwnd", "most", "ref", "from"))
+            if not (all(isinstance(payload.get(key) or 0, int) for key in ("hwnd", "most", "ref", "from")) and _tab(payload)
                     and (op != "page_open" or web(str(payload.get("url") or "")))
                     and (not op.endswith("_act") or (isinstance(steps, list) and 0 < len(steps) <= STEPS_MAX and all(
                         isinstance(step, dict) for step in steps)))):

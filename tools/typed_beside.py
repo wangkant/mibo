@@ -4,7 +4,8 @@ they typed it, in its order, and none in the page.
     python tools/typed_beside.py --browser edge [--out <folder>] [--port 59650]
 
 The stand-in person is a process of its own that sends real keys (no mark of Mibo's on them) in bursts, as people type. It
-opens windows and types: only where the screen may be used (CI). <out>/<browser>-typed.json keeps a row a step."""
+opens windows and types: only where the screen may be used (CI). <out>/<browser>-typed.json keeps a row a step. In a step, an
+address opens that page as another tab of the window, and a number goes back to that page."""
 from __future__ import annotations
 
 import argparse
@@ -22,6 +23,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE / "opsite"), str(HERE.parent)]
 
+from mibo.desk import page  # noqa: E402
 from mibo.system import win32  # noqa: E402
 
 # Letters a burst, seconds between two letters, seconds they rest between bursts.
@@ -97,19 +99,34 @@ def main(argv: list[str]) -> int:
         for name, path, parts in steps(webtasks):
             way = outside.Outside(given.browser, theirs.profile, said="do it")
             began, length, lines, status = time.monotonic(), len(win32.control_text(box)), [], "ok"
+            tabs = 0
             try:
                 hands = way.open(f"http://localhost:{given.port}{path}")
+                pages = [hands]
                 for part in parts:
+                    if isinstance(part, int):
+                        hands = pages[part]
+                        continue
+                    if isinstance(part, str):
+                        hands.look({"most": 20000})
+                        tab = hands.acts.new_tab(f"http://localhost:{given.port}{part}")
+                        hands = way.at(way.hwnd, own=hands.view.own, tab=tab)
+                        pages.append(hands)
+                        continue
                     done = hands.steps(part(hands.look({"most": 20000})["state"]))
                     lines, status = [*lines, *done["lines"]], done["status"]
                     if status != "ok":
                         break
-                stray = [line for line in hands.look({"most": 20000})["state"].split("\n") if ALPHABET[3:9] in line]
+                stray = [line for one in pages for line in one.look({"most": 20000})["state"].split("\n") if ALPHABET[3:9] in line]
+                tabs = len(page.shell(way.hwnd).tabs)
+                # A link may open a tab of its own; the pages opened as tabs are each one.
+                if any(isinstance(part, str) for part in parts) and tabs != len(pages):
+                    status = f"{tabs} tabs for {len(pages)} pages"
             except Exception as e:
                 status, stray, lines = "script", [], [*lines, repr(e)[:300]]
             finally:
                 way.close()
-            rows.append({"step": name, "status": status, "seconds": round(time.monotonic() - began, 1), "stray": stray,
+            rows.append({"step": name, "status": status, "seconds": round(time.monotonic() - began, 1), "stray": stray, "tabs": tabs,
                          "letters": len(win32.control_text(box)) - length, "lines": lines})
             wrong += bool(stray) or status != "ok"
             print(json.dumps(rows[-1], ensure_ascii=False)[:500], flush=True)
@@ -142,7 +159,9 @@ def steps(t) -> list[tuple]:
         ("a file", "/t/t26-apply.html", [lambda s: [{"do": "upload_file", "what": "cv", "ref": t.ref(s, "\u7b80\u5386\uff08PDF", "button|file"), "file": str(t.RESUME)}]]),
         ("another address", "/t/t47-visit.html", [lambda s: [{"do": "go", "what": "go", "url": f"{PAGE.search(s)[1]}/t/t49-flats.html"}]]),
         ("a list of its own", "/t/t05-address.html", [t.words("\u676d\u5dde"), t.words("\u6210\u90fd")]),
-        ("a search", "/t/t24-search.html", [t.put("\u4fdd\u6e29\u676f", submit=True)])]
+        ("a search", "/t/t24-search.html", [t.put("\u4fdd\u6e29\u676f", submit=True)]),
+        ("two tabs of one window", "/t/t47-visit.html", ["/t/t03-compose.html", t.put("\u4eca\u5929\u5929\u6c14\u771f\u597d"), 0,
+                                                         t.put("Ada Lind", "Full name"), 1, t.click("\u53d1\u5e03", "button")])]
 
 
 if __name__ == "__main__":
