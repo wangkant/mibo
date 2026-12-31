@@ -59,6 +59,10 @@ SPILL_HELPER = ("; parts read here one after another push the earlier ones out o
                 "reports what you need")
 PICTURE_GONE = "[an older picture, removed to save room; look again if it is still needed]"
 RESULT_GONE = "[an older result, removed to save room; call the tool again if it is still needed]"
+# An older look's words once a newer whole look of its place and address is in the turn: its refs are dead, and every later
+# request would carry them again (browser-use sends the current state alone, Anthropic's computer-use reference the latest
+# screenshots).
+SUPERSEDED = "[superseded by snapshot {snapshot} of {place}; look again for it]"
 # Past the ceiling T, older results are cut until the request is under this share of it.
 FIT_TO = 0.7
 # The least share of the small size a newest result is shown at; below it the request does not fit.
@@ -110,6 +114,17 @@ def affordable(text: str) -> int:
     found = _AFFORDS.search(text or "")
     most = int(found.group(1)) if found else 0
     return most if most >= LEAST_ANSWER else 0
+
+
+@dataclass(frozen=True)
+class Look:
+    """The look of a page or a window a tool result ends with: its place and address, its snapshot, where its words begin
+    after the head line, and whether it is whole (a part, found lines or the controls alone replace no other look)."""
+    place: str
+    address: str
+    snapshot: int
+    words: int
+    whole: bool
 
 
 @dataclass(frozen=True)
@@ -292,10 +307,12 @@ def cut(text: str, tokens: float, mark: str = CUT_MARK) -> str:
 class Fit:
     """One turn's requests fitted to `plan` before each is sent: a tool result is held to its share as it comes in, never
     below a readable floor; past the ceiling, older results and tool pictures are cut small, oldest first, then cleared
-    (the person's own pictures never). With `spill`, a result cut on arrival is kept whole in a file its cut names."""
+    (the person's own pictures never). With `spill`, a result cut on arrival is kept whole in a file its cut names. `looks`
+    finds the look a result ends with (a call's name, its arguments, the result: a Look or None); an older one a newer whole
+    look of the same place and address follows is cut to its head line before anything else."""
 
-    def __init__(self, plan: Budget, count, ratio: float, pictures: str, spill=None, helpers: bool = False) -> None:
-        self.plan, self.count, self.ratio, self.pictures = plan, count, ratio, pictures
+    def __init__(self, plan: Budget, count, ratio: float, pictures: str, spill=None, helpers: bool = False, looks=None) -> None:
+        self.plan, self.count, self.ratio, self.pictures, self.looks = plan, count, ratio, pictures, looks
         # The file each result cut when it came in is kept whole in, by identity.
         self.spill, self.kept, self.helpers = spill, {}, helpers
         # The newest round's results as they came in, messages already cut, and messages cleared, by identity.
@@ -374,10 +391,37 @@ class Fit:
             return 0.0
         return max(0.0, message_tokens(message) - message_tokens(self._cleared(message)))
 
+    def _superseded(self, convo: list[dict], start: int) -> None:
+        """Older looks of a place and address a newer whole look of them follows, each its head line and SUPERSEDED: what an
+        act did and a read's answer stay before it, and so do looks of other addresses. A message is changed once, when the
+        newer look comes in, so each request's prefix up to the first message changed is the one sent before."""
+        # A result goes with its own round's call: a host that sends no ids has call_0 each round (engine/loop.py _numbered).
+        calls, round_of = {}, {}
+        for n, message in enumerate(convo):
+            if message.get("tool_calls"):
+                round_of = {c["id"]: c["function"] for c in message["tool_calls"]}
+            elif message.get("role") == "tool":
+                calls[n] = round_of.get(message.get("tool_call_id"))
+        newest: dict[tuple[str, str], int] = {}
+        for n in range(len(convo) - 1, -1, -1):
+            message = convo[n]
+            call = calls.get(n)
+            look = call and self.looks(call["name"], json.loads(call.get("arguments") or "{}"), message["content"])
+            if not look:
+                continue
+            key = (look.place, look.address)
+            if key in newest and n < start:
+                message["content"] = message["content"][:look.words] + SUPERSEDED.format(snapshot=newest[key], place=look.place)
+                self.rewrites += 1
+            elif look.whole:
+                newest.setdefault(key, look.snapshot)
+
     def __call__(self, convo: list[dict]) -> bool:
         """Fit `convo` in place for its next request; whether that request is within the input limit L."""
         plan, ratio = self.plan, self.ratio
         start, fresh = self._newest(convo)
+        if self.looks:
+            self._superseded(convo, start)
         share = plan.result / ratio
         for message in fresh:
             message["content"] = self._held(message, share)

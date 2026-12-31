@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 import time
 import webbrowser
@@ -15,7 +16,7 @@ from urllib.parse import urlsplit
 
 from mibo.engine import places, resolve, schedule_tool, search, turnon
 from mibo.feed import today
-from mibo.model import abilities
+from mibo.model import abilities, context
 from mibo.model.llm import purpose
 from mibo.safety import crossing, given
 from mibo.shell import scratch
@@ -24,7 +25,7 @@ from mibo.shell.grants import norm
 from mibo.shell.paths import names_share
 from mibo.system.spelling import one_path
 from mibo.text import i18n
-from mibo.text.textproc import fence_pages
+from mibo.text.textproc import WEB_DESC_OPEN, fence_pages
 from mibo.text.viewpart import STATE_MAX, STATE_MOST
 from mibo.web import apppage
 from mibo.web.apppage import NO_ANSWER, SENT_NO_ANSWER, unanswered
@@ -37,6 +38,9 @@ HEARD = "\nGo on as it says; what is done already stays as it is unless they wan
 LOCKED = ("their computer is locked: no page and no window can be worked until they unlock it. Do not try again this turn; what needs "
           "none of them goes on")
 GONE = "Error: place {id} is closed: its window or tab is no longer open. Open it again if it is still needed."
+# A look's head line as _page_said and _look_window write it, right before its fenced words, which no page's text can open.
+_HEAD = re.compile(r"^Place (p\d+) · (?:page|window) · ([^\n]*?) · (?:[^\n·]* · )?snapshot (\d+)\n(?=" + re.escape(WEB_DESC_OPEN) + ")",
+                   re.MULTILINE)
 
 OPEN = {"type": "function", "function": {
     "name": "open",
@@ -60,7 +64,7 @@ LOOK = {"type": "function", "function": {
     "name": "look",
     "description": (
         "See a page, a window, a file or a folder as it is now. With no place: "
-        + ("the page they have in front in their browser (\"this page\"), else " if WORKS_PAGES else "")
+        + ("the page or the program's window they have in front (\"this page\", \"this error\"), else " if WORKS_PAGES else "")
         + "the place last shown to them. A page or a window comes as lines, each control with its ref in brackets [12], "
         "tables as rows; a long one in parts (from). ref reads one part whole, filter interactive only the controls, find "
         "the lines with these words. A file comes as its text, a folder as its list, and a Noticed line gives what the app "
@@ -109,8 +113,9 @@ ACT = {"type": "function", "function": {
         "answers a question from a page's whole text. You decide whether the task is done."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id; left out for the page in front"},
-        # [own choice] Eight steps a call.
-        "steps": {"type": "array", "items": _STEP, "minItems": 1, "maxItems": 8}},
+        # As many as the inner loop's (desk/operate.py ACTIONS_A_CALL, desk/panel.py STEPS_MAX): the steps stop at the first that fails
+        # or changes the page.
+        "steps": {"type": "array", "items": _STEP, "minItems": 1, "maxItems": 20}},
         "required": ["steps"]}}}
 # Acting goes by what one system's windows tell of themselves: Windows alone so far.
 TOOLS = [OPEN, LOOK, *([ACT] if WORKS_PAGES else [])]
@@ -365,25 +370,53 @@ def _closing(out: dict, args: dict, picture: bool) -> str:
     return "\n".join(lines)
 
 
-async def _place_of(home, conversation: str, ident: str):
-    """The place a call names, else the page they have in front in their browser, else the place last shown to them: the
-    Place, or the line the call answers with when there is none."""
+async def _place_of(home, conversation: str, ident: str, window=None):
+    """The place a call names, else the page they have in front in their browser, else the window `window` finds (look's: the
+    program's window in front), else the place last shown to them: the Place, or the line the call answers with when there
+    is none."""
     listed = "; ".join(p.line() for p in places.all_of(conversation)) or "none"
     if ident:
         return places.get(conversation, ident) or f"Error: there is no place {ident[:20]}. The open places: {listed}"
-    if WORKS_PAGES and not schedule_tool.only_reads():
+    near = WORKS_PAGES and not schedule_tool.only_reads()
+    if near:
         front = await _desk(home, "page_front", 20, conversation=conversation)
         if front.get("status") == "ok":
             return places.add(conversation, "page", front["hwnd"], front.get("title") or "", urlsplit(
                 front.get("url") or "").hostname or "", shown=True, tab=str(front.get("tab") or ""))
+        found = window and await window(False)
+        if found:
+            return found
     shown = next((p for p in places.all_of(conversation) if p.shown), None)
-    return shown or (f"Nothing was shown to them in this chat. The open places: {listed}. open what they mean first, or "
-                     "ask them which.")
+    # With the programs switch off its question comes only now, when nothing else answers.
+    found = shown or (near and window and await window(True))
+    return found or (f"Nothing is in front of them that can be read, and nothing was shown in this chat. The open places: {listed}. "
+                     "open what they mean first, or ask them which.")
+
+
+async def _window_front(agent, home, lookups, ask: bool):
+    """The program's window in front of them as a place, through the grants and the never lists as any window: read while the
+    programs switch is on, or, `ask`ed, after its question while it is off. None when there is none to read (no other program's
+    window in front, the turn not theirs); else the line the call answers with: a never-listed program, a no, no answer."""
+    off = "programs" in await asyncio.to_thread(turnon.off, home)
+    if off is not ask:
+        return None
+    refusal = off and await turnon.use(agent, "programs", lookups)
+    if refusal:
+        return refusal
+    out = await _desk(home, "place_open", 60, conversation=lookups.conversation, program="", lang=i18n.step_lang(home))
+    if out.get("status") in ("refused", "declined", NO_ANSWER):
+        return unanswered(out, reads=True) or f"Error: not read: {out.get('line')}. Tell them in a sentence; do not try another way."
+    if out.get("status") != "ok":
+        return None
+    # A browser that shows no page of the web, or a private one, says so when it is looked at: it is not read another way.
+    return places.add(lookups.conversation, "page" if out.get("page") else "window", out["hwnd"], out.get("title") or "",
+                      out.get("program") or "", shown=True)
 
 
 async def look(agent, args: dict, lookups) -> str:
     home = today.runtime_of(agent).parent
-    place = await _place_of(home, lookups.conversation, str(args.get("place") or "").strip())
+    place = await _place_of(home, lookups.conversation, str(args.get("place") or "").strip(),
+                            lambda ask: _window_front(agent, home, lookups, ask))
     if isinstance(place, str):
         return place
     if place.kind in ("window", "page"):
@@ -441,6 +474,16 @@ async def _look_window(agent, home, place: places.Place, args: dict, lookups) ->
     head = (f"Place {place.id} · window · {place.where} · {'in front' if place.shown else 'where it was'} · "
             f"snapshot {out.get('snapshot', 1)}")
     return f"{head}\n{operate.fence(out.get('state') or '')}\n{_closing(out, args, picture)}".rstrip()
+
+
+def look_in(name: str, args: dict, text: str) -> context.Look | None:
+    """The look a result of open, look, act or show ends with, for the fit (model/context.py); a look by ref, of found lines, from
+    a line or of the controls alone is a part, as pagehands.look and panel's _peek take it."""
+    head = _HEAD.search(text)
+    if head is None:
+        return None
+    part = name == "look" and (args.get("ref") is not None or args.get("filter") == "interactive" or args.get("find") or args.get("from"))
+    return context.Look(head[1], head[2], int(head[3]), head.end(), not part)
 
 
 # ---------------------------------------------------------------- act
@@ -565,13 +608,17 @@ async def act(agent, args: dict, lookups) -> str:
     what = next((str(s.get("what") or "") for s in steps if s.get("what")), "")[:80] or place.title[:80]
     lookups.doing("operate", what)
     lines, noticed, out = [], [], {}
-    for group in _groups(steps):
+    groups = _groups(steps)
+    for i, group in enumerate(groups):
         out = await _away(lookups, _read_step(agent, home, place, group[0], lookups) if group[0].get("do") == "read" else
                           _act_on(home, place, group, lookups))
         lines += out.get("lines") or ([out["line"]] if out.get("line") else [])
         noticed += [out["noticed"]] if out.get("noticed") else []
         # Steps the app left undone are planned anew from the look below, the reads after them too.
         if out.get("status") != "ok" or out.get("left"):
+            rest = sum(len(g) for g in groups[i + 1:])
+            if rest and out.get("status") in ("ok", "failed", "refused"):
+                lines.append(f"[not done] the {rest} later step(s) of this act, reads included: plan them from the look below")
             break
     status, url = str(out.get("status") or "no_app"), str(out.get("url") or "")
     if status in ("no_app", "off", "unwatched", "locked"):

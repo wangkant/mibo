@@ -24,7 +24,7 @@ from mibo.desk import names
 from mibo.desk.guide import Guide
 from mibo.desk.kind import NEVER, Kinds, never_key
 from mibo.desk.names import SEVERAL
-from mibo.desk.operate import UNANSWERED
+from mibo.desk.operate import ACTIONS_A_CALL, UNANSWERED
 from mibo.desk.strip import BY_ITSELF, CLOSED
 from mibo.model import abilities
 from mibo.model.answer import one_object
@@ -56,8 +56,8 @@ LAUNCHERS = frozenset({"0install-win.exe", "0install.exe", "update.exe"})
 
 # How long a window of a kind not known has to tell of a page [own choice].
 PAGE_S = 6.0
-# Steps one act call takes (engine/surface.py ACT) [own choice].
-STEPS_MAX = 8
+# Steps one act call takes (engine/surface.py ACT): as many as the inner loop's.
+STEPS_MAX = ACTIONS_A_CALL
 # The steps on a page that change nothing on it.
 PAGE_READS = frozenset({"scroll_to", "wait_for", "read", "go", "back", "hover"})
 # The one question asked with a cut-out (`read_drawn`).

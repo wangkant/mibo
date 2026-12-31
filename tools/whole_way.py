@@ -109,6 +109,8 @@ class Planner(pill_check.Work):
     """The stand-in model: each request's steps, from what the page showed last."""
     heard: ClassVar[list[str]] = []
     site: ClassVar[str] = ""
+    # What a look answered, noted as it came: a newer look of the same page takes its place in the turn (context.Fit).
+    read_before: ClassVar[str] = ""
 
     def answer(self, sent):
         what, said = super().answer(sent)
@@ -185,14 +187,16 @@ class Planner(pill_check.Work):
         if len(results) == 2:
             return call("look", place=first)
         if len(results) == 3:
+            Planner.read_before = "先前读到的" if "as read before" in last and "10:00 至 19:00" in last else "重新翻到前面读的"
             return call("act", place=first, steps=[{"do": "wait_for", "what": "等地址", "text": "梧桐路 18 号"}])
         tabs = "同一窗口" if "new tab of your window" in results[1] else "另一个窗口"
-        before = "先前读到的" if "as read before" in results[2] and "10:00 至 19:00" in results[2] else "重新翻到前面读的"
+        before = Planner.read_before
         moved = "另开了窗口" if "[moved]" in last else "在原标签页上做的"
         return f"报名页在你面前，两页在{tabs}；门店页用的是{before}，动手时{moved}。"
 
     def teach(self, asked, results, last):
-        looks = [one for one in results if "[page]" in one or "textbox" in one]
+        # A look a newer one of the page took the place of still counts.
+        looks = [one for one in results if "[page]" in one or "textbox" in one or "[superseded by snapshot" in one]
         if not looks:
             # For a moment a browser says nothing of its page, after the first time it was asked.
             time.sleep(len(results))

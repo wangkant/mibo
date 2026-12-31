@@ -537,7 +537,8 @@ def app(out: Path) -> int:
         def plan(self, asked, results):
             last = results[-1] if results else ""
             self.heard.append(last)
-            looks = [one for one in results if "[page]" in one]
+            # A look a newer one of the page took the place of still counts.
+            looks = [one for one in results if "[page]" in one or "[superseded by snapshot" in one]
             if not looks:
                 # For a moment a browser says nothing of its page, after the first time it was asked.
                 time.sleep(len(results))

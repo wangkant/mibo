@@ -45,7 +45,7 @@ def test_the_look_below_is_there_wherever_the_lines_say_to_plan_from_it(monkeypa
 
 def test_steps_the_app_left_undone_as_the_page_changed_end_the_call_with_the_look_and_no_read(monkeypatch, tmp_path):
     """The steps went through, but the page changed and the app left the rest undone: the read after them is not made, and the look
-    its line says to plan from is there."""
+    its line says to plan from is there, with the count of every later step it skipped, reads included."""
     place = SimpleNamespace(id="p1", kind="page", handle=7, title="Shop", where="shop.example", shown=False, tab="")
     reads = []
 
@@ -72,6 +72,7 @@ def test_steps_the_app_left_undone_as_the_page_changed_end_the_call_with_the_loo
     lookups = SimpleNamespace(conversation="c", desk_held="", at_work=False, doing=lambda *args: None, took=lambda *args: None, trace=[], unfinished=0,
                               crossing=SimpleNamespace(saw=lambda *args: None), away_since=None, away=lambda: time.monotonic(), away_s=0)
     steps = [{"do": "click", "what": "size", "ref": 1}, {"do": "click", "what": "pay", "ref": 1},
-             {"do": "read", "what": "the total", "ref": 1, "question": "the total?"}]
+             {"do": "read", "what": "the total", "ref": 1, "question": "the total?"}, {"do": "click", "what": "add to cart", "ref": 1}]
     told = asyncio.run(surface.act(None, {"steps": steps}, lookups))
     assert "What it shows now:\n[1] button \"Pay\"" in told and reads == [] and "49 euros" not in told
+    assert "[not done] the 2 later step(s) of this act, reads included: plan them from the look below" in told

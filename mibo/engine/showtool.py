@@ -44,7 +44,7 @@ TOOL = {"type": "function", "function": {
         "nothing), or a circle, a tick, a way or a sketch. For \"where is\", \"how do I\", \"show me\", \"teach me\", \"circle this\", "
         "rather than words alone; what they want done for them, do. Each mark is a step: it stays until they did it, then the "
         "next comes, and you get what the window shows then; give the steps you see now. together true draws all at once and "
-        "leaves it. With no marks it reads the window in front of them, with its refs. A place you are not sure of you tell in words."),
+        "leaves it. A place you are not sure of you tell in words."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id of your latest look"},
         "marks": {"type": "array", "items": _MARK, "maxItems": MARKS_MAX},
@@ -69,16 +69,17 @@ GOES_ON = ("done", "opened", "moved", "hand")
 
 
 async def use(agent, args: dict, lookups) -> str:
+    marks = args.get("marks") or []
+    if not marks:
+        # Nothing to draw is a look at what they have in front, which look gives with no place.
+        return await surface.look(agent, {}, lookups)
     home = today.runtime_of(agent).parent
     refusal = await surface._programs_on(agent, home, lookups)
     if refusal:
         return refusal
-    marks = args.get("marks") or []
-    if not marks:
-        return await _in_front(agent, home, lookups)
     place = places.get(lookups.conversation, str(args.get("place") or ""))
     if place is None or place.kind in ("file", "folder"):
-        return "Error: name the place of your latest look at the window; with no marks, show reads the window in front of them."
+        return "Error: name the place of your latest look at the window; look with no place reads the window in front of them."
     long = next((mark for mark in marks if len(str(mark.get("say") or "")) > WORDS_MAX), None)
     if long:
         return f"Error: invalid arguments: say is at most eight words; put the rest in your reply. Too long: {long['say'][:80]}"
@@ -132,20 +133,6 @@ async def _waited(home, lookups) -> dict:
                 return out
     finally:
         lookups.away_s, lookups.away_since = lookups.away(), None
-
-
-async def _in_front(agent, home, lookups) -> str:
-    """The page or the window they have in front, as a place, read."""
-    page = await surface._desk(home, "page_front", 20, conversation=lookups.conversation)
-    if page.get("status") == "ok":
-        return await surface.look(agent, {}, lookups)
-    out = await surface._desk(home, "place_open", 60, conversation=lookups.conversation, program="", lang=i18n.step_lang(home))
-    if out.get("status") != "ok":
-        return unanswered(out) or f"Error: {out.get('line') or out.get('status')}"
-    # A browser that shows no page of the web, or a private one, says so when it is looked at: it is not read another way.
-    place = places.add(lookups.conversation, "page" if out.get("page") else "window", out["hwnd"], out.get("title") or "",
-                       out.get("program") or "", shown=True)
-    return await surface.look(agent, {"place": place.id}, lookups)
 
 
 async def _sure(agent, home, place, mark: dict, scale: str, lookups) -> bool:

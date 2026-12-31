@@ -7,6 +7,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Added
+
+- **Mibo sees the program you are in (Windows).** Asked about what is in front of you, Mibo now reads the program's window you were in, as it already read a page in your browser, instead of asking which one you mean; programs you have never allowed stay unread. On pages and in windows Mibo also does up to 20 steps at once instead of 8, and drops its older views of a page from the conversation once it has a newer one, so long tasks stay faster.
+
 ### Fixed
 
 - **A payment planned with other steps is always asked (Windows).** When one set of steps on a page ended with a button that pays, such as Place order, it could be pressed on the review of the step before it; it is now read by itself and asked each time. A step held up while you keep working in another program is done once you rest, instead of ending the steps, and stopping a task while your browser starts closes the window it was opening.

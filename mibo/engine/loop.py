@@ -524,7 +524,7 @@ class _Rounds:
                                                                         "tools": lookups.tools}),
                                self.ratio, TOOL_PICTURES,
                                lambda text: spill.save(today.runtime_of(agent).parent, text, kept_as),
-                               helpers=subagent.NAME in offer.schemas)
+                               helpers=subagent.NAME in offer.schemas, looks=surface.look_in)
         self.brought: dict = {}
         self.document_tools = False
         self.in_writing = self.reasked = False

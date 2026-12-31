@@ -96,21 +96,8 @@ def test_what_was_not_drawn_is_told_with_its_reason(at):
     assert "at most eight words" in at.use(marks=[{"ref": 1, "say": "word " * 30}])
 
 
-def test_with_no_marks_the_window_in_front_is_read(at):
-    at.use()
-    assert [op for op, _ in at.sent] == ["page_front", "place_open"]
-
-
-@pytest.mark.parametrize(("page", "kind"), [(True, "page"), (False, "window")])
-def test_a_browser_with_no_page_to_work_is_read_as_a_browser_and_never_as_a_program(at, monkeypatch, page, kind):
-    """A private window of theirs is not read: only the way a page is read knows one."""
-    async def desk(home, op, timeout=90, **fields):
-        return {"status": "ok", "hwnd": 77, "program": "Chrome", "title": "New tab", "page": page} if op == "place_open" else {"status": "none"}
-    monkeypatch.setattr(surface, "_desk", desk)
-    at.use()
-    (place,) = [one for one in places.all_of(CHAT) if one.handle == 77]
-    places.drop(CHAT, place.id)
-    assert place.kind == kind
+def test_with_no_marks_it_is_a_look_at_what_they_have_in_front(at):
+    assert at.use() == "look at {}" and at.looks == 1 and not at.sent
 
 
 def test_it_is_offered_where_the_pen_draws_and_asks_nothing_of_the_gates():
