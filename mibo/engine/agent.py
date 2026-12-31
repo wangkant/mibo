@@ -135,6 +135,8 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self.agent_pending = None
         self.keep_work = None
         self.main_conv = None
+        # Whether a conversation deleted on the page waits for its undo to end (character.Character.holding).
+        self.holding = lambda: False
 
     def _apply_settings(self, s: AgentSettings) -> None:
         """Copy the configuration onto the agent, one field per attribute, and build

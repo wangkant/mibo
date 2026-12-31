@@ -443,23 +443,18 @@ body.side-rail:not(.side-open) :is(.who, .side-chat-open)::after {
 .side-task:has(> [aria-expanded="true"]) .side-chat-more {
   opacity: 1;
 }
-.side-task.gone {
+/* A deleted task or conversation of the main chat (sidechats.js) for a moment, with its undo. */
+:is(.side-task, .side-talk).gone {
   display: flex;
   align-items: center;
 }
 /* A long name ends before the undo, which keeps its words whole. */
-.side-task.gone .side-chat-open {
+:is(.side-task, .side-talk).gone .side-chat-open {
   flex: 1;
   min-width: 0;
 }
-.side-task.gone .pa-btn {
+:is(.side-task, .side-talk).gone .pa-btn {
   flex: none;
-}
-/* A conversation in the main chat has no menu. */
-.side-talk .side-chat-open .side-chat-title {
-  -webkit-mask-image: none;
-  mask-image: none;
-  text-overflow: ellipsis;
 }
 /* The rest of a list, asked for. */
 .side-more {

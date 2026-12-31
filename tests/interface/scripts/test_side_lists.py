@@ -1,6 +1,7 @@
 """What the sidebar holds under the character and the agents (sidetasks.js, sidechats.js): the scheduled tasks, each with
 when it comes next or what it is at, a press that opens the chat at the newest message about it and the menu it has in the
-chat; and the conversations held in the main chat, by day, each opening the chat where it began. Neither is there while
+chat; and the conversations held in the main chat, by day, each opening the chat where it began, renamed in place and
+deleted after one question with a moment to take it back, a new one begun from the chat's box. Neither list is there while
 there is nothing in it, and the character's card says what it does only while it does something. In the chat, a table wider
 than the column takes the room beside it."""
 from __future__ import annotations
@@ -61,7 +62,7 @@ def test_a_conversation_opens_the_chat_where_it_began(app, browser):
         "all => all.map((one) => [...one.querySelectorAll('h2, .side-chat-title')].map((node) => node.textContent))") == [
         [i18n.t("app.today", "en"), "Find a train to Porto"], [i18n.t("app.week", "en"), "Draft the weekly report"],
         [i18n.t("app.earlier", "en"), "Compare the two leases"]]
-    p.locator(".side-talk", has_text="Draft the weekly report").locator("button").click()
+    p.locator(".side-talk", has_text="Draft the weekly report").locator(".side-chat-open").click()
     begun = p.locator(".me", has_text="Draft the weekly report")
     expect(begun).to_be_in_viewport()
     p.wait_for_function("""() => {
@@ -71,6 +72,58 @@ def test_a_conversation_opens_the_chat_where_it_began(app, browser):
     # The card is the character's name alone.
     assert p.locator("#side-main-sub").text_content() == ""
     assert p.locator("#side-main-badge").is_hidden() and p.locator(".side-tasks").count() == 0
+    assert page.errors == [] and page.missing_words("en") == []
+
+
+def _talks(app) -> list[str]:
+    return [row["title"] for row in app.get("/api/chats").json()["talks"]]
+
+
+def test_a_conversations_menu_renames_it_and_deletes_it_after_one_question_and_takes_the_deletion_back(app, browser):
+    app.workspace.main_chat.append([
+        _said("user", "Compare the two leases", 3), _said("assistant", "The second is cheaper.", 3),
+        _said("user", "Find a train to Porto", 0), _said("assistant", "At 9:14.", 0)])
+    page = _page(app, browser)
+    p = page.page
+    words = i18n.catalog("en")["app"]
+
+    def menu(row, entry: str) -> None:
+        row.hover()
+        row.locator(".side-chat-more").click()
+        p.locator(entry).click()
+    menu(p.locator(".side-talk", has_text="Compare the two leases"), "#side-rename")
+    name = p.locator(".side-talk input")
+    name.fill("Leases")
+    name.press("Enter")
+    row = p.locator(".side-talk", has_text="Leases")
+    row.wait_for()
+    assert _talks(app) == ["Find a train to Porto", "Leases"]
+    menu(row, "#side-delete")
+    asked = p.locator("dialog.confirm")
+    expect(asked.locator(".confirm-text")).to_have_text(words["deleteTalkNote"])
+    asked.locator(".confirm-ok").click()
+    row.locator(".side-when", has_text=words["deleted"]).wait_for()
+    assert _talks(app) == ["Find a train to Porto"]
+    expect(p.locator(".chat-main .me", has_text="Compare the two leases")).to_have_count(0)
+    expect(row.locator(".pa-btn")).to_be_focused()
+    p.keyboard.press("Enter")
+    expect(row.locator(".side-chat-open")).to_be_focused()
+    expect(p.locator(".chat-main .me", has_text="Compare the two leases")).to_have_count(1)
+    assert _talks(app) == ["Find a train to Porto", "Leases"] and row.locator(".pa-btn").count() == 0
+    assert page.errors == [] and page.missing_words("en") == []
+
+
+def test_new_topic_in_the_chats_box_begins_a_conversation_the_sidebar_lists_at_once(app, browser):
+    app.workspace.main_chat.append([_said("user", "Find a train to Porto", 0), _said("assistant", "At 9:14.", 0)])
+    page = _page(app, browser)
+    p = page.page
+    words = i18n.catalog("en")["app"]
+    p.locator(".chat-main .chat-new-talk").click()
+    p.locator(".chat-main .chat-talk", has_text=words["newTalk"]).wait_for()
+    expect(p.locator(".side-talk .side-chat-title").first).to_have_text(words["newTalk"])
+    expect(p.locator(".chat-input:visible")).to_be_focused()
+    # The line says it alone: no second one for the cleared context.
+    assert p.locator(".chat-main .chat-compacted").count() == 1 and _talks(app) == ["", "Find a train to Porto"]
     assert page.errors == [] and page.missing_words("en") == []
 
 

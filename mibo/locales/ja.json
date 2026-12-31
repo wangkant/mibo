@@ -181,7 +181,12 @@
       "answering": "返信中",
       "noModel": "未接続"
     },
-    "privateChat": "一時チャット"
+    "privateChat": "一時チャット",
+    "newTalk": "新しい話題",
+    "deleteTalkNote": "メモリに保存した内容は残ります。「設定 › メモリ」で削除できます。",
+    "deleted": "削除しました",
+    "undo": "元に戻す",
+    "undoGone": "もう元に戻せません。"
   },
   "agents": {
     "runNew": "「{name}」を作成し、専用のチャットでこのタスクを実行しますか？",

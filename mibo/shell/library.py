@@ -217,14 +217,14 @@ def fit_names(home) -> None:
             atomic_write_text(_record(home, turn), json.dumps(data, ensure_ascii=False))
 
 
-def forget(home, gone: Callable[[str], bool]) -> None:
-    """The files of each chat that is `gone`, a deleted one or a closed temporary chat, go with it: each turn's list
-    and its copies. While a program holds a copy, as Word a letter still open, the list stays and says so, for the next
+def forget(home, gone: Callable[[str], bool], turns: frozenset = frozenset()) -> None:
+    """The files of each chat that is `gone`, a deleted one or a closed temporary chat, and of the `turns` of a deleted
+    conversation go with it: each turn's list and its copies. While a program holds a copy, as Word a letter still open, the list stays and says so, for the next
     time (panels/shell.tidy)."""
     from mibo.shell.files import destroy  # noqa: PLC0415 start
     for turn, data in _turns(home):
         copies = root(home) / "files" / turn
-        if data.get("deleted") or gone(data["chat"]):
+        if data.get("deleted") or gone(data["chat"]) or turn in turns:
             destroy([str(copies)])
             if not copies.exists():
                 remove([_record(home, turn)])

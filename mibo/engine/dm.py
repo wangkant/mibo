@@ -469,6 +469,10 @@ class DirectMessages:
                 self._after_commit(pkey, asked, reply, unsaid, texts, lookups, unfinished=unfinished)
                 if answered and lookups.next_asked and lookups.next and not unsaid:
                     _after_reply("the next message", lambda: self._keep_next(conversation, history, lookups))
+                # The conversation's name it wrote, as the next message is: none from a request that held a page of others.
+                if (answered and texts and current_turn.get().title and lookups.next and lookups.next.title and not unsaid
+                        and not lookups.crossing.outside):
+                    texts[-1]["title"] = lookups.next.title
             if lookups.sent is not None:
                 _after_reply("the context gauge", lambda: self.gauge.note(
                     pkey, self.llm_dm_model, self.dm_history.get(user_id) or [], lookups.sent))

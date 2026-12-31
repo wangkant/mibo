@@ -1448,10 +1448,15 @@ button.find-why:hover,
   fill: currentColor;
   stroke: none;
 }
-/* + : pictures and files. */
-.chat-attach {
+/* + : pictures and files; beside it in the main chat, “New topic”. */
+.chat-attach,
+.chat-new-talk {
   width: 32px;
   height: 32px;
+}
+.chat-new-talk .i {
+  width: 18px;
+  height: 18px;
 }
 /* What is attached, above the text: a thumbnail for a picture, a name and size for a file. */
 .chat-tray {

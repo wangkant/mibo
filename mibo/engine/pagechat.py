@@ -33,6 +33,8 @@ TITLE_FIRST, TITLE_MAX = 40, 60
 DRAFTS = {"window": -2, "small": -3}
 # The number of the row that keeps what the turn under way did so far (`PageChat.keep_work`).
 WORK = -4
+# The number of the row that keeps the conversations deleted and not yet gone, while their undo lasts (`PageChat.hold`).
+DELETING = -5
 
 
 def _each(value, masked):
@@ -98,6 +100,9 @@ def messages_with(rooms: list[tuple[str, str, str, list[dict]]], words: str) -> 
 TALK_GAP_S, TALKS_MOST = 3 * 3600, 30
 # [own choice] A first message of fewer bytes ("hello", "你好") does not say what its conversation is about.
 TALK_NAME_LEAST = 9
+# The role of the mark “New topic” leaves in the main chat, and the field of a conversation's first message that keeps its
+# name: {"title", "own": a name they gave, which no model's replaces}.
+TALK = "talk"
 
 
 def _talk_name(message: dict) -> str:
@@ -108,32 +113,47 @@ def _talk_name(message: dict) -> str:
         (name for a in message.get("attachments") or [] if (name := a.get("file") or a.get("title"))), "")
 
 
-def talks(history: list[dict]) -> list[dict]:
-    """The conversations a chat holds, the newest first, as {"seq", "title", "at"} of the message of the person's that each
-    is found by: their first one that says what it is about, an answer to a question not among them. What a scheduled
-    task brings begins and ends none."""
-    found, theirs, later = [], [], None
+def _at_s(stamp: str) -> float:
+    return datetime.fromisoformat(stamp).timestamp()
 
-    def ended() -> None:
-        named = [(m, name) for m in theirs if not m.get("answers") and (name := _talk_name(m))]
-        if named:
-            first, name = next((one for one in named if len(one[1].encode()) >= TALK_NAME_LEAST), named[0])
-            found.append({"seq": first["seq"], "title": clip(name, TITLE_MAX), "at": first["at"]})
-        theirs.clear()
 
-    for message in reversed(history):
-        if message.get("role") not in ("user", "assistant") or message.get("task") or not message.get("at"):
+def spans(history: list[dict]) -> list[list[dict]]:
+    """The conversations a chat holds, the oldest first, each as its messages: one begins after a long pause or at the mark
+    “New topic” leaves. What a scheduled task brings begins and ends none."""
+    found, later = [], None
+    for message in history:
+        if message.get("role") not in ("user", "assistant", TALK) or message.get("task") or not message.get("at"):
             continue
-        at = datetime.fromisoformat(message["at"]).timestamp()
-        if later is not None and later - at > TALK_GAP_S:
-            ended()
-            if len(found) == TALKS_MOST:
-                return found
+        at = _at_s(message["at"])
+        if not found or message["role"] == TALK or at - later > TALK_GAP_S:
+            found.append([])
+        found[-1].append(message)
         later = at
-        if message["role"] == "user":
-            theirs.insert(0, message)
-    ended()
     return found
+
+
+def talks(history: list[dict]) -> list[dict]:
+    """The conversations a chat holds, the newest first, as {"id": the number of its first message, which no later message
+    changes, "seq", "title", "at"} of the message of the person's that each is found by: their first one that says what it
+    is about, an answer to a question not among them. Named as they named it, else as the model did with its first reply,
+    else by those words; one begun by “New topic” and not yet written in has no name."""
+    found = []
+    for span in reversed(spans(history)):
+        head, given = span[0], span[0].get(TALK) or {}
+        named = [(m, name) for m in span if m["role"] == "user" and not m.get("answers") and (name := _talk_name(m))]
+        if not named and not given and head["role"] != TALK:
+            continue
+        first, name = next((one for one in named if len(one[1].encode()) >= TALK_NAME_LEAST), named[0]) if named else (head, "")
+        found.append({"id": head["seq"], "seq": first["seq"], "title": clip(given.get("title") or name, TITLE_MAX),
+                      "at": first["at"]})
+        if len(found) == TALKS_MOST:
+            break
+    return found
+
+
+def talk_of(history: list[dict], seq: int) -> list[dict]:
+    """The messages of the conversation the message `seq` is in; [] for one in none."""
+    return next((span for span in spans(history) if any(m["seq"] == seq for m in span)), [])
 
 
 def _from(messages: list[dict], most: int, reach: int | None) -> int:
@@ -174,6 +194,11 @@ class PageChat:
         self.asking = False
         # The secrets said in this chat since the page started, masked wherever a reply repeats them.
         self._secrets: dict = {}
+        # The conversations deleted while their undo lasts, by its token: {"first", "end", "since", "until", "newest",
+        # "messages"}, out of the chat and still stored (`hold`); and how often the chat lost or got back some, which the
+        # page redraws.
+        self.held: dict[str, dict] = {}
+        self._cuts = 0
         self.history = [json.loads(body) for body in self._stored.values()]
         # The tool records a build of 10 December 2026 kept on replies are the developers' alone (recall/tooltrace.py).
         if [m.pop("diagnostics") for m in self.history if "diagnostics" in m]:
@@ -246,7 +271,7 @@ class PageChat:
                 return None
             if row is None:
                 ((least,),) = conn.execute("SELECT min(seq) FROM page_messages WHERE chat = ?", (self.id,)).fetchall()
-                row = min(least or 0, WORK) - 1
+                row = min(least or 0, DELETING) - 1
             kept = copy.deepcopy({"role": "user", "at": now_iso(), **said})
             self._mask([kept])
             conn.execute("INSERT OR REPLACE INTO page_messages(chat, seq, kind, body) VALUES (?, ?, 'waiting', ?)",
@@ -296,7 +321,51 @@ class PageChat:
         return next((m.get("failed") for m in reversed(self.history) if m.get("role") == "user"), "") == "interrupted"
 
     def tag(self) -> str:
-        return hashlib.sha256(self.conversation.encode()).hexdigest()[:12]
+        return hashlib.sha256((self.conversation + (f":{self._cuts}" if self._cuts else "")).encode()).hexdigest()[:12]
+
+    def hold(self, first: int, end: int, since: float, until: float, token: str = "") -> str:
+        """The messages numbered from `first` to before `end`, said from `since` to before `until`, out of the chat and
+        kept stored until `release` or `unhold`; what a scheduled task brought stays. Kept apart from the chat's messages
+        for the next start should the app end first. The token."""
+        token = token or secrets.token_hex(8)
+        inside = [m for m in self.history if first <= m["seq"] < end and not m.get("task")]
+        self.history = [m for m in self.history if not any(m is one for one in inside)]
+        self.held[token] = {"first": first, "end": end, "since": since, "until": until, "newest": end > self.seq,
+                            "messages": inside}
+        self._cuts += 1
+        self._keep_held()
+        return token
+
+    def unhold(self, token: str) -> bool:
+        """The messages `hold` took back in the chat where they were; whether they still could be."""
+        held = self.held.pop(token, None)
+        if held is None:
+            return False
+        self.history = sorted(self.history + held["messages"], key=lambda m: m["seq"])
+        self._cuts += 1
+        self._keep_held()
+        return True
+
+    def release(self, token: str) -> dict | None:
+        """What `hold` took, given up: its messages leave with the next save. None for one undone or gone already."""
+        held = self.held.pop(token, None)
+        if held is not None:
+            self._keep_held()
+        return held
+
+    def _keep_held(self) -> None:
+        with self.store.write() as conn:
+            conn.execute("DELETE FROM page_messages WHERE chat = ? AND seq = ?", (self.id, DELETING))
+            if self.held:
+                rows = [{k: v for k, v in one.items() if k != "messages"} for one in self.held.values()]
+                conn.execute("INSERT INTO page_messages(chat, seq, kind, body) VALUES (?, ?, 'deleting', ?)",
+                             (self.id, DELETING, json.dumps(rows)))
+
+    def deleting(self) -> list[dict]:
+        """The conversations deleted as the app last ended, their undo with it: {"first", "end", "since", "until"}."""
+        rows = self.store.read("SELECT body FROM page_messages WHERE chat = ? AND seq = ? AND kind = 'deleting'",
+                               (self.id, DELETING))
+        return json.loads(rows[0][0]) if rows else []
 
     def append(self, entries: list[dict]) -> list[dict]:
         self.at = now_iso()
@@ -316,6 +385,10 @@ class PageChat:
         shown = [m for m in self.history if (after is None or m["seq"] > after) and (before is None or m["seq"] < before)]
         start = 0 if most is None else _from(shown, most, reach)
         summary = self.summary()
+        marks = [m for m in self.history if m.get("role") == TALK]
+        if summary and summary.get("cleared") and marks and marks[-1]["t"] >= summary["floor"]:
+            # “New topic” cleared it, and its own line says so.
+            summary = None
         return {"messages": [dict(m) for m in shown[start:]], "chat": self.tag(), "last": self.seq,
                 **({"more": True} if start else {}),
                 **({"private": True} if self.private else {}), **({"summary": summary} if summary else {})}
@@ -333,6 +406,7 @@ class PageChat:
     def reset(self) -> None:
         self.conversation = secrets.token_hex(12)
         self.history = []
+        self.held = {}
         self.mark = None
         self._wipe = True
 
@@ -391,6 +465,9 @@ class PageChat:
         changed = [m for m in self.history if self._kept(m["seq"]) != m]
         self._mask(changed)
         stored = {m["seq"]: self._stored.get(m["seq"]) for m in self.history}
+        # A deleted conversation's rows stay while its undo lasts.
+        stored.update((m["seq"], self._stored[m["seq"]]) for one in self.held.values() for m in one["messages"]
+                      if m["seq"] in self._stored)
         stored.update((m["seq"], copy.deepcopy(m)) for m in changed)
         left = [seq for seq in self._stored if seq not in stored]
         with self.store.write() as conn:

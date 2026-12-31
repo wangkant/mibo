@@ -40,7 +40,8 @@ class FollowUp:
         chat of `chats` they used last, never while they are
         talking. (the chat, the line) once it is in that chat's history, for
         the page to show; None when nothing is asked."""
-        if not self.enabled or not chats:
+        # Nor while a conversation deleted on the page waits for its undo: the turns it reads may hold it.
+        if not self.enabled or not chats or self.holding():
             return None
         store = self.person_store
         # Memory paused (memory/memory-on): no plan is brought up.

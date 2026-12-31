@@ -1639,8 +1639,8 @@ class Checkpoints:
                 atomic_write_text(folder / "turn.json", json.dumps(state))
 
 
-def forget(home, gone: Callable[[str], bool]) -> None:
-    """The checkpoints of each chat that is `gone`, a deleted one or a closed temporary chat, go with it: its turns'
-    lists and copies."""
+def forget(home, gone: Callable[[str], bool], turns: frozenset = frozenset()) -> None:
+    """The checkpoints of each chat that is `gone`, a deleted one or a closed temporary chat, and of the `turns` of a
+    deleted conversation go with it: their lists and copies."""
     files.destroy([str(folder) for folder, state, _ in Checkpoints(home)._states()
-                   if state is not None and gone(state.get("chat") or "")])
+                   if state is not None and (gone(state.get("chat") or "") or folder.name in turns)])

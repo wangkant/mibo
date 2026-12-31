@@ -290,6 +290,52 @@ class Memory:
         self._final_copies()
         return changed
 
+    def held_back(self, conversation: str) -> None:
+        """A conversation of the chat `conversation` deleted on the page: the answer of a fold that read it is dropped."""
+        self._forgot(chat_key(conversation)[1])
+
+    async def forget_span(self, conversation: str, since: float, until: float, newest: bool) -> None:
+        """A conversation of a chat deleted on the page: its lines, said from `since` until before `until`, leave the turns,
+        the recent file and the chat's record, and a checkpoint that summed any of them up goes, a clear's mark in its
+        place (`_page_summary_cut`), so the model reads none of it again; a scheduled run's lines stay, as its messages do.
+        `newest`: it was the chat's last, whose words still waiting for a reply and next message go too."""
+        uid, conv = chat_key(conversation)
+
+        def kept(row: dict) -> bool:
+            t = float(row.get("t") or 0)
+            if row.get("role") == CHECKPOINT:
+                return t <= since
+            return row.get("run") or not since <= t < until
+        async with self.locks[conv]:
+            self._forgot(conv)
+            if uid in self.dm_history:
+                self.dm_history[uid] = [row for row in self.dm_history[uid] if kept(row)]
+            if snap := self._recent.snapshot(conv):
+                self._recent.put(conv, {**snap, "dm": [row for row in snap.get("dm", []) if kept(row)]})
+            if newest:
+                for held in (self._dm_unanswered, self._dm_assigned, self._dm_pictures):
+                    held.pop(uid, None)
+                self._next.pop(conversation, None)
+            self._log_forget(conv, lambda row: since <= row["t"] < until)
+            self._page_summary_cut(conversation, since)
+            self._recent_dirty.add(conv)
+        self._final_copies()
+
+    def _page_summary_cut(self, conversation: str, since: float) -> None:
+        """The page's checkpoint of the chat `conversation` that sums up what was said after `since` becomes the mark of a
+        clear at its first verbatim turn, so nothing before that turn comes back (compaction.page_turns)."""
+        store = db.at(self.memory_file.parent)
+        rows = store.read("SELECT chat, body FROM page_messages WHERE kind = 'summary' AND seq = 0 AND chat IN "
+                          "(SELECT id FROM page_chats WHERE conversation = ?)", (conversation,))
+        cut = [(ident, mark) for ident, body in rows if (mark := json.loads(body)).get("text") and float(mark["from"]) > since]
+        if not cut:
+            return
+        with store.write() as conn:
+            for ident, mark in cut:
+                cleared = {"text": "", "from": mark["from"], "at": time.time(), "cleared": True, "floor": mark["from"]}
+                conn.execute("UPDATE page_messages SET body = ? WHERE chat = ? AND seq = 0", (json.dumps(cleared), ident))
+        store.scrubbed()
+
     def _page_checkpoints(self, change: Callable[[str], str], conversation: str = "") -> int:
         """The page's summary row of every chat (engine/dm.py keeps a chat's checkpoint there), or of the chat
         `conversation` alone, given change(its text) and written anew, so the page draws it again; one left empty

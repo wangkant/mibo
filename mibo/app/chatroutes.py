@@ -194,6 +194,24 @@ def _mount_chats(app: FastAPI, workspace: Workspace, body) -> None:
     async def delete_chat(request: Request):
         return await workspace.delete_chat(await body(request))
 
+    # The conversations of the main chat (pagechat.talks): “New topic”, a name, a deletion and its undo.
+    @app.post("/api/talks/new")
+    async def new_talk(request: Request):
+        await body(request)
+        return await workspace.new_talk()
+
+    @app.post("/api/talks/rename")
+    async def rename_talk(request: Request):
+        return await workspace.rename_talk(await body(request))
+
+    @app.post("/api/talks/delete")
+    async def delete_talk(request: Request):
+        return await workspace.delete_talk(await body(request))
+
+    @app.post("/api/talks/undo")
+    async def undo_talk(request: Request):
+        return await workspace.undo_talk(await body(request))
+
 
 def _mount_person(app: FastAPI, workspace: Workspace, body) -> None:
     # A forget typed in the chat is asked here first (recall/memory.py), as every step that deletes is (safety/cardwait.py).

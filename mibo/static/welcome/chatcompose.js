@@ -83,6 +83,20 @@ window.paChatCompose = (() => {
       },
     });
     parts.plus = plus.button;
+    // “New topic”, in the main chat alone: the model begins again and the chat goes on, the next conversation in the
+    // sidebar at once (engine/pagechat.py TALK).
+    parts.newTalk = iconButton("icon-btn chat-new-talk", I.newTalk, paI18n.t("app.newTalk"), async () => {
+      parts.newTalk.disabled = true;
+      try {
+        await ctx.newTalk();
+      } catch {
+        // Not begun: the chat shows it as it is.
+      }
+      parts.newTalk.disabled = view.sending;
+      poll();
+      parts.input.focus();
+    });
+    parts.newTalk.hidden = !main;
     // Beside it, the model's short name, its thinking level and the usage (modelbar.js).
     const bar = window.paModelBar.create({
       ctx, refuse: attached.refuse, limited,
@@ -94,7 +108,7 @@ window.paChatCompose = (() => {
     });
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
-    tools.append(parts.plus, bar.node, plus.chips, parts.picker, parts.send);
+    tools.append(parts.plus, parts.newTalk, bar.node, plus.chips, parts.picker, parts.send);
     parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, parts.quote, parts.tray, parts.input, tools);
     // Said by a screen reader too.
     parts.hint = el("p", "chat-hint");
@@ -135,6 +149,8 @@ window.paChatCompose = (() => {
       parts.send.classList.toggle("idle", !stopping && !sends());
       // A message is sent again only between replies: which place in the chat it takes is not kept by the queue.
       for (const again of parts.messages.querySelectorAll(".msg-again")) again.disabled = view.sending;
+      // Nor is a topic begun while a reply is on its way.
+      parts.newTalk.disabled = view.sending;
       changed();
     }
     // The box is as high as the words in it, its own words at rest too, which wrap where the window is narrow.

@@ -228,7 +228,7 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
             last_dm_activity_at={}, _save_person=lambda: None, _wake=lambda pkey: None, dm_history={},
             llm_timeout_s=60.0, _chat_dm=chat, _next_seq=lambda pkey: 1, _follow_failed=None,
             output_filter=SimpleNamespace(apply=lambda reply: reply),
-            _commit_dm_history=lambda user_id, pkey, rows: None)
+            _commit_dm_history=lambda user_id, pkey, rows: None, holding=lambda: False)
 
     one = agent()
     run = lambda: aio.run(followup.FollowUp.follow_up(one, 1_800_000_000.0, ["main"]))  # noqa: E731
@@ -240,6 +240,10 @@ def test_a_follow_up_that_failed_is_tried_once_more_that_day_and_one_that_was_as
     other = agent()
     said = aio.run(followup.FollowUp.follow_up(other, 1_800_000_000.0, ["main"]))
     assert said[1] == "How did the interview go?" and other.person_store.data["followed_day"] != ""
+    # None while a conversation deleted on the page waits for its undo (workspace.delete_talk): its turns may hold it.
+    held = agent()
+    held.holding = lambda: True
+    assert aio.run(followup.FollowUp.follow_up(held, 1_800_000_000.0, ["main"])) is None and len(asked) == 3
 
 
 def test_a_service_out_of_reach_mid_turn_is_asked_again_until_it_answers_and_the_turn_goes_on(turn, monkeypatch):

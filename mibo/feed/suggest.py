@@ -49,6 +49,16 @@ _BEGUN = re.compile(r"(?:^[^\w\n<＜]*)?\\?(?:<{1,2}\|?|＜|&lt;|([\[［【]))\s
 # What is left of a rule or a code fence it stood under.
 _LEFT = re.compile(r"(?:\s*```\w*\n\s*```|\n\s*[-*_]{3,})\s*\Z")
 
+# The name of a conversation of the main chat that has none yet, asked for in the turn context (engine/prompt.py) and
+# written in the same answer, between tags taken out as the next message's are; never longer than TITLE_MOST.
+TITLE, TITLE_MOST = "talk_title", 80
+TITLE_ASK = (f"[Conversation title] Their message begins a conversation that has no title yet. After your answer, on a "
+             f"line of its own, give it a title of at most six words in the language they write in: <{TITLE}>...</{TITLE}>. "
+             "The app takes it out: never speak of it.\n\n")
+_TITLED = re.compile(rf"[ \t]*<{TITLE}>([^<>\n]*)</{TITLE}>[ \t]*\n?", re.IGNORECASE)
+# One never closed: its line goes.
+_TITLE_TORN = re.compile(rf"[ \t]*<{TITLE}>[^\n]*\n?", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class Answer:
@@ -58,6 +68,8 @@ class Answer:
     text: str = ""
     kind: str = ""
     well: bool = True
+    # The conversation's title it wrote (TITLE_ASK), "" for none.
+    title: str = ""
 
 
 def fits(limit: int) -> bool:
@@ -81,7 +93,12 @@ def note(models, url: str, model: str, answer: Answer, slips: dict) -> None:
 
 def parted(text: str) -> Answer:
     """`text` without any tag or next message in it, wherever they stand: a line whose tag was never closed ends with the
-    line, and an answer written inside the tags alone is still the reply."""
+    line, and an answer written inside the tags alone is still the reply; a conversation's title it wrote is taken out
+    first."""
+    found = _TITLED.search(text)
+    title = " ".join(found[1].split())[:TITLE_MOST] if found else ""
+    untitled = _TITLE_TORN.sub("", _TITLED.sub("", text))
+    text = untitled.rstrip() if untitled != text else text
     whole = text
     while end := _TORN.search(text) or _BARE.search(text):
         text = _LEFT.sub("", text[:end.start()]).rstrip() or "\n".join(filter(None, end.groups()))
@@ -98,7 +115,7 @@ def parted(text: str) -> Answer:
             words.append(_unclosed(before, opened, inside))
         opened = None if tag[1] else (tag[2] or "").lower()
     if not at:
-        return Answer(text, well=unbroken and not _SPOKEN.search(text))
+        return Answer(text, well=unbroken and not _SPOKEN.search(text), title=title)
     closed = opened is None
     words.append(text[at:] if closed else _unclosed(text[at:], opened, inside))
     kind, said = inside[0] if inside else ("", "")
@@ -107,7 +124,7 @@ def parted(text: str) -> Answer:
             and "\n" not in said and len(said) <= MOST)
     if not reply:
         reply = "\n\n".join(said for _, said in inside)
-    return Answer(reply, said if well else "", kind, well)
+    return Answer(reply, said if well else "", kind, well, title)
 
 
 def _unclosed(text: str, kind: str, inside: list) -> str:
@@ -118,11 +135,15 @@ def _unclosed(text: str, kind: str, inside: list) -> str:
 
 def reached(text: str) -> bool:
     """Whether an answer cut off at its length limit had come to the next message: the reply before it is whole."""
-    return any(mark.search(text) for mark in (_TAG, _TORN, _BARE))
+    return any(mark.search(text) for mark in (_TAG, _TORN, _BARE, _TITLE_TORN))
 
 
 def so_far(text: str) -> str:
     """An answer still being written, up to the first tag or what may yet become one."""
+    if titled := _TITLE_TORN.search(text):
+        text = text[:titled.start()].rstrip()
+    elif (begun := re.search(r"<(\w+)\Z", text)) and TITLE.startswith(begun[1].lower()):
+        text = text[:begun.start()].rstrip()
     if tags := list(filter(None, (mark.search(text) for mark in (_TAG, _BARE, _HEADLESS)))):
         return text[:min(tag.start() for tag in tags)].rstrip()
     before, _, line = text.rpartition("\n")

@@ -194,7 +194,12 @@
       "answering": "Respondiendo",
       "noModel": "Sin conexión"
     },
-    "privateChat": "Chat temporal"
+    "privateChat": "Chat temporal",
+    "newTalk": "Nuevo tema",
+    "deleteTalkNote": "Lo guardado en la memoria se conserva. Puede eliminarlo en Configuración › Memoria.",
+    "deleted": "Eliminado",
+    "undo": "Deshacer",
+    "undoGone": "Ya no se puede deshacer."
   },
   "agents": {
     "runNew": "¿Crear «{name}» y ejecutar esta tarea en su propio chat?",

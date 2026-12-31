@@ -181,7 +181,12 @@
       "answering": "답장 중",
       "noModel": "연결 안 됨"
     },
-    "privateChat": "임시 채팅"
+    "privateChat": "임시 채팅",
+    "newTalk": "새 주제",
+    "deleteTalkNote": "메모리에 저장된 내용은 유지됩니다. 설정 › 메모리에서 삭제할 수 있습니다.",
+    "deleted": "삭제함",
+    "undo": "실행 취소",
+    "undoGone": "더는 되돌릴 수 없습니다."
   },
   "agents": {
     "runNew": "'{name}'을(를) 만들어 별도 채팅에서 이 작업을 실행할까요?",

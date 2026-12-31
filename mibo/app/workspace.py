@@ -24,12 +24,16 @@ from mibo.engine.dm import CHAT_DOING_FILE, OWN_FAULTS
 from mibo.engine.pagechat import (
     DRAFTS,
     MAIN_CHAT,
+    TALK,
     TITLE_MAX,
+    TOKEN_STEPS,
     PageChat,
     memories,
     messages_with,
     now_iso,
+    spans,
     stored_names,
+    talk_of,
     talks,
     updated,
 )
@@ -48,6 +52,7 @@ from mibo.store import db, settingsfile
 from mibo.store.appfiles import read_json
 from mibo.store.storage import disk_full, remove
 from mibo.text import channels, i18n, langs
+from mibo.text.textproc import clip, one_line
 
 # Another assistant's memory list's items kept at most in one POST /api/person/import.
 PERSON_IMPORT_MAX = 200
@@ -62,6 +67,9 @@ REPLY_MARGIN_S = 15
 # on the way, and on a slow computer the press can arrive before that message has been taken in. Shorter than the
 # page waits for the stop's answer (chatsend.js), so the next message cannot be the one stopped.
 STOP_AWAITS_S = 4
+# Seconds a deleted conversation of the main chat can be brought back before all kept of it goes: the longest undo Gmail
+# offers (support.google.com/mail/answer/2819488).
+UNDO_S = 30
 # [own choice] Seconds between two looks at the reply under way, for the page's stream of it as it is written.
 WRITING_EVERY_S = 0.1
 # [own choice] Seconds the answer to a message stays to be asked for once it is there: the page that waits for it asks
@@ -282,6 +290,7 @@ class Workspace(ChatFinds):
         self.character.agent_pending = self.agent_pending
         self.character.page_look = lambda: self.chat_changed()
         self.character.keep_work, self.character.built = self.keep_work, self.tell_cut_off
+        self.character.before_turn, self.character.holding = self.flush_talks, lambda: bool(self._main.held)
         # The turns that were cut off in the middle of an act: what it changed is looked for (panels/shell.py tidy).
         self.cut_turns: set[str] = set()
         self.agent_runs: dict[str, str] = {}
@@ -322,6 +331,12 @@ class Workspace(ChatFinds):
             messages.setdefault(chat, []).append((seq, body))
         rows = {r[0]: r[1:] for r in self.db.read("SELECT id, conversation, title, at, seq FROM page_chats")}
         self._main = PageChat(self.db, MAIN_CHAT, rows.pop(MAIN_CHAT, None), messages.get(MAIN_CHAT, ()))
+        # The conversations deleted as the app last ended are out of the chat at once and go at the start (`flush_talks`).
+        for one in self._main.deleting():
+            self._main.hold(one["first"], one["end"], one["since"], one["until"])
+        # The end of each deleted conversation's undo, by its token, and the purges under way (`delete_talk`).
+        self._talk_timers: dict[str, asyncio.TimerHandle] = {}
+        self._purges: set[asyncio.Task] = set()
         self._chats: dict[str, PageChat] = {ident: PageChat(self.db, ident, row, messages.get(ident, ()))
                                             for ident, row in sorted(rows.items())}
         # What was under way, or waited for its turn, as the app ended (`tell_cut_off`, PageChat.tell_waiting).
@@ -351,6 +366,8 @@ class Workspace(ChatFinds):
 
     def _messages(self):
         yield from (m for chat in self._all_chats() for m in chat.history)
+        # A deleted conversation shows its pictures again on an undo.
+        yield from (m for one in self._main.held.values() for m in one["messages"])
         # The files of a message that waits are read, and kept, before it is in its chat.
         yield from ({"attachments": one.records} for one in self._waiting if one.records)
 
@@ -937,6 +954,133 @@ class Workspace(ChatFinds):
                 await asyncio.to_thread(kept.forget, self.home, lambda conversation: conversation == chat.conversation)
         return {"ok": True}
 
+    # -- the conversations of the main chat (pagechat.talks): one chat that goes on, whose parts are named and deleted as
+    # the chats of ChatGPT and Claude are, a deletion asked once and taken back for a moment as Gmail does
+
+    async def new_talk(self) -> dict:
+        """“New topic”: the model goes on without what was said before, as after “Clear context”, the main chat keeps all of
+        it, and the mark it leaves there begins the next conversation of the sidebar. One not written in yet is not begun
+        again."""
+        async with self._chat_lock:
+            newest = (spans(self._main.history) or [[{"role": TALK}]])[-1]
+            if [m["role"] for m in newest] == [TALK]:
+                return {"ok": True}
+            try:
+                await self.character.clear_context(self._main.conversation)
+            except NotReady:
+                raise ValueError("activity_unavailable") from None
+            # When it began, to the moment: the clear's mark and the turns after it are told apart from those before by it.
+            self._append([{"role": TALK, "t": time.time()}])
+            self._save_chat()
+        return {"ok": True}
+
+    def _talk(self, ident) -> tuple[list[dict], dict | None]:
+        """The conversation of the main chat whose first message is numbered `ident`, and the first of the one after it."""
+        found = spans(self._main.history)
+        at = next((n for n, span in enumerate(found) if span[0]["seq"] == ident), None)
+        if at is None:
+            raise ValueError("invalid_chat")
+        return found[at], found[at + 1][0] if at + 1 < len(found) else None
+
+    async def rename_talk(self, payload: dict) -> dict:
+        """A name they give a conversation, which stays whatever the model would call it."""
+        title = " ".join(str(payload.get("title") or "").split())
+        if not title or len(title) > TITLE_MAX:
+            raise ValueError("invalid_title")
+        head = self._talk(payload.get("id"))[0][0]
+        head[TALK] = {"title": self._main.masked(title), "own": True}
+        self._save_chat()
+        return {"ok": True}
+
+    async def delete_talk(self, payload: dict) -> dict:
+        """A conversation of the main chat out of it at once, and all kept of it gone once UNDO_S have passed
+        (`_purge_talk`); what was saved to memory stays. In the newest, the reply under way, a message waiting for its turn
+        and a scheduled run stop first, and a question there goes unanswered. {"ok", "token"}: what takes it back."""
+        main = self._main
+        ident = payload.get("id")
+        if self._talk(ident)[1] is None and (any(one.room is main for one in self._waiting) or self.replying(main.conversation)
+                                             or (self.schedule is not None and self.schedule.running
+                                                 and self.schedule.room is main)):
+            for one in self._waiting:
+                if one.room is main:
+                    one.stop("stopped")
+            await self.stop_turn(main.conversation)
+            async with self._chat_lock:
+                token = self._hold_talk(ident)
+        else:
+            token = self._hold_talk(ident)
+        self._save_chat()
+        self._talk_timers[token] = asyncio.get_running_loop().call_later(UNDO_S, self._purge_later, token)
+        return {"ok": True, "token": token}
+
+    def _purge_later(self, token: str) -> None:
+        purge = asyncio.ensure_future(self._purge_talk(token))
+        self._purges.add(purge)
+        purge.add_done_callback(self._purges.discard)
+
+    def _hold_talk(self, ident) -> str:
+        span, after = self._talk(ident)
+        main = self._main
+
+        def began(head: dict) -> float:
+            return head["t"] if head["role"] == TALK else datetime.fromisoformat(head["at"]).timestamp()
+        if after is None:
+            token = main.hold(ident, main.seq + 1, began(span[0]), time.time())
+        else:
+            token = main.hold(ident, after["seq"], began(span[0]), began(after))
+        held = main.held[token]["messages"]
+        for asked, (room, entry) in list(self._asked.items()):
+            if room is main and any(entry is m for m in held):
+                del self._asked[asked]
+        self.character.held_back(main.conversation)
+        return token
+
+    async def undo_talk(self, payload: dict) -> dict:
+        """A deleted conversation back where it was, while its undo lasts."""
+        # Its timer is there while it lasts: one whose purge waits for the character is no longer taken back.
+        if (timer := self._talk_timers.pop(str(payload.get("token") or ""), None)) is None:
+            raise ValueError("invalid_chat")
+        timer.cancel()
+        self._main.unhold(str(payload["token"]))
+        self._save_chat()
+        return {"ok": True}
+
+    async def flush_talks(self) -> None:
+        """Every deleted conversation still held goes now: before a turn of the main chat, whose model must not read it,
+        and as the app starts and ends."""
+        for token in list(self._main.held):
+            await self._purge_talk(token)
+        await asyncio.gather(*self._purges)
+
+    async def _purge_talk(self, token: str) -> None:
+        """All that was kept of a deleted conversation goes: its messages with their pictures and files, its files in the
+        chat's scratch folder, what its turns gave the person and the copies their undo keeps, the developers' record of
+        its tool calls, and what the character keeps of it (memory.Memory.forget_span); no older copy stays in the
+        database. Nothing for one taken back or gone already."""
+        if (timer := self._talk_timers.pop(token, None)) is not None:
+            timer.cancel()
+        main = self._main
+        held = main.held.get(token)
+        if held is None:
+            return
+        messages, since, until = held["messages"], held["since"], held["until"]
+        try:
+            await self.character.forget_span(main.conversation, since, until, held["newest"])
+        except NotReady:
+            # Its memory held by another program for now: all of it stays out of sight, and goes at the next flush.
+            return
+        if main.release(token) is None:
+            return
+        self._save_chat()
+        folder = scratch.folder(self.home, main.conversation)
+        remove([folder / Path(a["at"]).name for m in messages for a in m.get("attachments") or () if a.get("at")])
+        made = frozenset(step["what"] for m in messages for step in m.get("trace") or () if step.get("tool") in TOKEN_STEPS)
+        await asyncio.to_thread(tooltrace.forget_span, self.runtime(), main.conversation, since, until)
+        if made:
+            for kept in (library, checkpoint):
+                await asyncio.to_thread(kept.forget, self.home, lambda conversation: False, made)
+        self.db.scrubbed()
+
     def private_media(self) -> set[str]:
         """The stored pictures and attached files that temporary chats alone show."""
         shown: dict[bool, set[str]] = {True: set(), False: set()}
@@ -1343,8 +1487,13 @@ class Workspace(ChatFinds):
             if approved_agent is not None:
                 room.launch("")
             agent = self._begun(room, said) if own and not marks.get("assigned") else None
+            # A conversation of the main chat with no name yet: the reply gives it one (`_reply`).
+            untitled = room is self._main and TALK not in talk_of(room.history, said["seq"])[0]
             items = await self._reply(room, said, quotes, text, records, picked, again=retry is not None,
-                                      assigned=bool(marks.get("assigned")))
+                                      assigned=bool(marks.get("assigned")), untitled=untitled)
+            if title := next((item.pop("title") for item in items if item.get("title")), ""):
+                head = talk_of(room.history, said["seq"])[0]
+                head.setdefault(TALK, {"title": room.masked(clip(one_line(title), TITLE_MAX))})
             said.pop("pending", None)
             if any(item.get("type") == "cut" for item in items):
                 # Longer than the model reads at once: the character took its head and tail (dm._cut_message).
@@ -1410,10 +1559,18 @@ class Workspace(ChatFinds):
         if retry is None:
             return [], picked, {}
         failed = next((m for m in room.history if m.get("seq") == retry and m.get("failed")), {})
+        # The name of the conversation it began stays with that conversation: on the message after it, else on this one.
+        span = talk_of(room.history, retry) if TALK in failed else []
         room.history = [m for m in room.history if m is not failed]
+        named = {}
+        if span and span[0] is failed:
+            if span[1:]:
+                span[1].setdefault(TALK, failed[TALK])
+            else:
+                named[TALK] = failed[TALK]
         return (failed.get("attachments") or [], picked or failed.get("choices") or [],
                 {**crossing.marked(str(failed.get("text") or ""), failed.get(crossing.PASTED)),
-                 **({"assigned": True} if failed.get("assigned") else {})})
+                 **({"assigned": True} if failed.get("assigned") else {}), **named})
 
     @staticmethod
     def _take_answer(room: PageChat, seq: int) -> dict:
@@ -1542,12 +1699,13 @@ class Workspace(ChatFinds):
         return turns.budget_s(timeout, acting.guardrails(self)["set"]) + REPLY_MARGIN_S
 
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
-                     picked: list, again: bool = False, assigned: bool = False) -> list:
+                     picked: list, again: bool = False, assigned: bool = False, untitled: bool = False) -> list:
         """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered.
         `again`: the words are an unanswered message sent again, which the character holds once (dm._answer);
-        `assigned`: an agent's assignment, which the model wrote."""
+        `assigned`: an agent's assignment, which the model wrote; `untitled`: the reply names the conversation too."""
         self._replying = (room, said, asyncio.Event())
         self._replying_at = time.time()
+        named = turns.untitled.set(untitled)
         try:
             # Its own line, apart from what follows it.
             words = ([{"type": "text", "text": f"{text}\n" if records else text, **({"again": True} if again else {}),
@@ -1561,6 +1719,7 @@ class Workspace(ChatFinds):
             self._unanswered(said, chat_failure(error), room)
             raise
         finally:
+            turns.untitled.reset(named)
             self._replying[2].set()
             self._replying = None
             # What this reply left in the status file is no step of whatever holds the chat next (a scheduled

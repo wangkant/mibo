@@ -11,6 +11,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 - **The pages of a task open as tabs of one window (Windows).** Mibo keeps one window of its own in your browser for each chat and opens each further page there as a tab, instead of a new window every time; a window you use or open a tab in is left to you, and a page it shows you is never turned to another tab while you look at it.
 
+### Added
+
+- **Conversations can be renamed, deleted and begun anew.** Each conversation under Today, Previous 7 days and Earlier has Rename and Delete; a deletion asks once, can be undone for a few seconds, and then removes the conversation from the chat, search, Mibo's context and its chat record, while anything saved to memory is kept. **New topic** beside + begins a fresh conversation in the same chat, and Mibo names each conversation in its first reply.
+
 ### Fixed
 
 - **The figure is whole again (Windows).** After the language was changed, the figure over the app window could show only from its eyes down, and stay so through later work on the screen.

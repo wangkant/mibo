@@ -182,6 +182,13 @@ def forget(runtime: Path, conversations: Iterable[str]) -> None:
     _rewrite(runtime, lambda record: None if record["chat"] in gone else record)
 
 
+def forget_span(runtime: Path, conversation: str, since: float, until: float) -> None:
+    """The records of a chat's turns written from `since` until before `until` go, as their conversation does."""
+    ident = chat_id(conversation)
+    _rewrite(runtime, lambda record: None if record["chat"] == ident
+             and since <= datetime.fromisoformat(record["at"]).timestamp() < until else record)
+
+
 def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
     """A forget's words leave the reasoning kept, each sentence holding them put as the forgotten mark in `code`'s
     language, as they leave the chats (person.scrub)."""

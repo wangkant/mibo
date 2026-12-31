@@ -194,7 +194,12 @@
       "answering": "Répond",
       "noModel": "Non connecté"
     },
-    "privateChat": "Discussion temporaire"
+    "privateChat": "Discussion temporaire",
+    "newTalk": "Nouveau sujet",
+    "deleteTalkNote": "Ce qui est enregistré en mémoire est conservé. Vous pouvez le supprimer dans Paramètres › Mémoire.",
+    "deleted": "Supprimé",
+    "undo": "Annuler",
+    "undoGone": "Il est trop tard pour annuler."
   },
   "agents": {
     "runNew": "Créer « {name} » et lancer cette tâche dans sa propre discussion ?",

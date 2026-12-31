@@ -64,6 +64,11 @@ class Character:
         self.page_first: Callable[[], Awaitable[None]] = at_once
         #: page_look(): a page that is open should look again.
         self.page_look: Callable[[], None] = lambda: None
+        #: before_turn(): awaited before any turn reads the chats: a conversation deleted on the page goes first
+        #: (workspace.flush_talks), so no reply, scheduled run or search of past chats reads it while its undo lasts.
+        self.before_turn: Callable[[], Awaitable[None]] = at_once
+        #: holding(): a deleted conversation waits for its undo to end, which no fold or follow-up reads meanwhile.
+        self.holding: Callable[[], bool] = lambda: False
         # The agents' assignments and the messages being answered, which no request may be waiting on (`end_jobs`).
         self.agent_jobs: set[asyncio.Task] = set()
 
@@ -143,6 +148,7 @@ class Character:
         agent.launch_agent = self.launch_agent
         agent.agent_pending = self.agent_pending
         agent.keep_work = self.keep_work
+        agent.holding = self.holding
         # Where the day's tidy tells what it merged or ended: the main chat (recall/consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None
         self.agent = agent
@@ -209,6 +215,7 @@ class Character:
                     run: dict | None = None) -> list[dict]:
         """One message of the person's in a chat, answered (dm.DirectMessages.answer)."""
         agent = await self._ready()
+        await self.before_turn()
         return await agent.answer(conversation, parts, choices=choices, run=run)
 
     def next_message(self, conversation: str) -> str:
@@ -275,6 +282,16 @@ class Character:
         lists. How many things went."""
         agent = await self._ready()
         return await agent.forget_chats(conversation, keep)
+
+    async def forget_span(self, conversation: str, since: float, until: float, newest: bool) -> None:
+        """What the chat `conversation` remembers of a conversation deleted on the page (memory.Memory.forget_span)."""
+        agent = await self._ready()
+        await agent.forget_span(conversation, since, until, newest)
+
+    def held_back(self, conversation: str) -> None:
+        """A conversation of the chat `conversation` deleted on the page, its undo begun: a fold under way keeps nothing."""
+        if self.agent is not None:
+            self.agent.held_back(conversation)
 
     def person_view(self) -> dict:
         """What it knows of the one person (GET /api/person)."""

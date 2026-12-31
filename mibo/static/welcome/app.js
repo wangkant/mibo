@@ -113,6 +113,7 @@
     reload: () => loadChats(),
     rerender: () => renderSide(),
     remove: removeRow,
+    confirm: confirmBox,
     begin: (chat) => openMade(chat),
     railMark,
   };
@@ -153,6 +154,11 @@
   const ctx = {
     api,
     confirm: confirmBox,
+    // “New topic” in the main chat (chatcompose.js): the sidebar shows the new conversation at once.
+    async newTalk() {
+      await api("talks/new", {});
+      await loadChats();
+    },
     // On: a temporary chat opened in place of the chat on screen; off: back to the main chat.
     privateChat: (on) => (on ? privateChat() : openChat(MAIN)),
     picture,

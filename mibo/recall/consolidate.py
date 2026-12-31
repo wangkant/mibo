@@ -655,7 +655,8 @@ class Consolidation:
         anything new, or at once for what the last fold left over. The code-only
         tidy runs first; with nothing to fold, the day's tidy of the kept facts when
         due. Decided by counts alone; the lines are read in the fold."""
-        if not self._fold_on() or PERSON_KEY in self._folding:
+        # Nor while a conversation deleted on the page waits for its undo: what it read of it would be kept.
+        if not self._fold_on() or PERSON_KEY in self._folding or self.holding():
             return None
         now = time.time() if now is None else now
         store = self.person_store

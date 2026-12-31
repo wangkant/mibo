@@ -14,7 +14,7 @@ from mibo.config.prompts import (
     dm_style_guide,
 )
 from mibo.engine import catalog, findtool, kepthelpers
-from mibo.feed import recommend, today
+from mibo.feed import recommend, suggest, today
 from mibo.model import context, turnctx, turns
 from mibo.recall import memtool, pastchats, personview
 from mibo.store.storage import num as _stamp
@@ -46,6 +46,11 @@ _CHOICE_NOTES = {
     "search_off": "They switched web search off for it: answer from what you already know, and do not say you "
                   "searched.",
 }
+
+
+def _title_note() -> str:
+    turn = turns.current_turn.get()
+    return suggest.TITLE_ASK if turn is not None and turn.title else ""
 
 
 def _choices_note() -> str:
@@ -293,6 +298,7 @@ class PromptBuilder:
         private = channels.private_chat(pkey)
         blind_note = "" if follow_up else _blind_note(last_user, pictures)
         choices = "" if follow_up else _choices_note()
+        titled = "" if follow_up else _title_note()
         gap = "" if follow_up else _dm_gap_note(history)
         last_said = "" if follow_up else _last_said(history)
         clock = (f"[Current local time] {TextProcessing._current_time_str()}\n\n"
@@ -310,7 +316,8 @@ class PromptBuilder:
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
         least = day.least if day else 0
         left = room - least - context.text_tokens(_TURN_CONTEXT_OPEN + follow_up_note + past
-                                                      + blind_note + choices + gap + clock + last_said + "\n\n" * 5)
+                                                      + blind_note + choices + titled + gap + clock + last_said
+                                                      + "\n\n" * 5)
         # What it knows of the one person, kept in one store that every chat reads (recall/person.py); none while paused
         # or in a “Temporary chat”. Its frame sends the model to search_past_chats for the rest where the turn offers it.
         named = ({t["function"]["name"] for t in catalog.definitions(self._tools_off())}
@@ -339,6 +346,7 @@ class PromptBuilder:
             f"{finds}"
             f"{blind_note}"
             f"{choices}"
+            f"{titled}"
             f"{helpers}"
             f"{_recent_steps(history, left)}"
             f"{clock}"

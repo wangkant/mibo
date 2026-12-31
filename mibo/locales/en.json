@@ -192,7 +192,12 @@
       "answering": "Replying",
       "noModel": "Not connected"
     },
-    "privateChat": "Temporary chat"
+    "privateChat": "Temporary chat",
+    "newTalk": "New topic",
+    "deleteTalkNote": "Anything saved to memory is kept. You can delete it in Settings › Memory.",
+    "deleted": "Deleted",
+    "undo": "Undo",
+    "undoGone": "This can't be undone anymore."
   },
   "agents": {
     "runNew": "Create “{name}” and run this task in its own chat?",

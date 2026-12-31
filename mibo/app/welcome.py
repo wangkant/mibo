@@ -190,6 +190,8 @@ def _lifespan(workspace: Workspace):
             characters.settle(workspace.home)
         # The character, with its own loops: its memory, the visitor browser, the follow-up of a plan.
         await workspace.character.start()
+        # The conversations deleted as the app last ended, whose undo ended with it.
+        await workspace.flush_talks()
         # The saved model measured once when nothing is kept for it, before the first reply (engine/loop.py waits for it).
         modelbar.check_at_start(workspace)
         settle_keeping(workspace.desktop)
@@ -214,6 +216,8 @@ def _lifespan(workspace: Workspace):
             yield
         finally:
             await workspace.character.end_jobs()
+            # A deletion's undo ends with the app.
+            await workspace.flush_talks()
             for task in later:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):

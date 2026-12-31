@@ -181,7 +181,12 @@
       "answering": "正在回覆",
       "noModel": "未連線"
     },
-    "privateChat": "臨時對話"
+    "privateChat": "臨時對話",
+    "newTalk": "新話題",
+    "deleteTalkNote": "已儲存到記憶的內容會保留，可在「設定 › 記憶」中刪除。",
+    "deleted": "已刪除",
+    "undo": "復原",
+    "undoGone": "已無法復原。"
   },
   "agents": {
     "runNew": "要建立「{name}」，在單獨的對話中執行此任務嗎？",

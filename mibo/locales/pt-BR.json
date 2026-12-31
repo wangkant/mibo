@@ -194,7 +194,12 @@
       "answering": "Respondendo",
       "noModel": "Não conectado"
     },
-    "privateChat": "Conversa temporária"
+    "privateChat": "Conversa temporária",
+    "newTalk": "Novo assunto",
+    "deleteTalkNote": "O que foi salvo na memória é mantido. Você pode excluí-lo em Configurações › Memória.",
+    "deleted": "Excluída",
+    "undo": "Desfazer",
+    "undoGone": "Não dá mais para desfazer."
   },
   "agents": {
     "runNew": "Criar “{name}” e executar esta tarefa em uma conversa própria?",

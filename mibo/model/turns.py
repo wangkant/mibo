@@ -28,6 +28,9 @@ _ENDS_S = 5.0
 
 #: What the person may choose for one message in the chat: no web search this time, do it on this computer.
 TURN_CHOICES = ("search_off", "computer")
+# Set by the page around a reply to a message that begins a conversation of the main chat with no name yet: the turn asks
+# the model for one (feed/suggest.py TITLE_ASK).
+untitled: contextvars.ContextVar[bool] = contextvars.ContextVar("turn_untitled", default=False)
 
 
 # The seconds left of the running turn's budget, as `within_turn_budget` counts them; unset outside a turn.
@@ -54,6 +57,7 @@ class Turn:
         self.choices = frozenset(c for c in choices if c in TURN_CHOICES)
         # A scheduled task's run ({"id", "kind", "acts", "words"}, engine/schedule_tool.py); None for a turn of the person's.
         self.run = run
+        self.title = run is None and untitled.get()
         # The reply's reasoning where the model returned it (abilities.note_reasoning).
         self.thinking: dict | None = None
         # The reasoning of the reply's call under way as it is written (ModelClient.post), "" once the call is over,

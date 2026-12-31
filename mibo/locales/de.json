@@ -192,7 +192,12 @@
       "answering": "Antwortet",
       "noModel": "Nicht verbunden"
     },
-    "privateChat": "Temporärer Chat"
+    "privateChat": "Temporärer Chat",
+    "newTalk": "Neues Thema",
+    "deleteTalkNote": "Im Gedächtnis Gespeichertes bleibt erhalten. Sie können es unter Einstellungen › Gedächtnis löschen.",
+    "deleted": "Gelöscht",
+    "undo": "Rückgängig",
+    "undoGone": "Rückgängigmachen ist nicht mehr möglich."
   },
   "agents": {
     "runNew": "„{name}“ erstellen und diese Aufgabe in einem eigenen Chat ausführen?",

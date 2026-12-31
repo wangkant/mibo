@@ -482,6 +482,13 @@ window.paThread = (() => {
         return node;
       }
       separate(time);
+      if (item.role === "talk") {
+        // “New topic”: one quiet line where the model began again (engine/pagechat.py TALK).
+        const node = el("div", "chat-compacted chat-talk");
+        node.append(el("p", "chat-compacted-line", paI18n.t("app.newTalk")));
+        messages.append(node);
+        return node;
+      }
       if (item.role === "user") {
         const node = userNode(item);
         messages.append(node);

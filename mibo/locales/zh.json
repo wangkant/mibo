@@ -181,7 +181,12 @@
       "answering": "正在回复",
       "noModel": "未连接"
     },
-    "privateChat": "临时对话"
+    "privateChat": "临时对话",
+    "newTalk": "新话题",
+    "deleteTalkNote": "已保存到记忆的内容会保留，可在“设置 › 记忆”中删除。",
+    "deleted": "已删除",
+    "undo": "撤销",
+    "undoGone": "已无法撤销。"
   },
   "agents": {
     "runNew": "创建“{name}”，在单独的对话中运行此任务？",
