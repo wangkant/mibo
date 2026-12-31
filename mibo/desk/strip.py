@@ -80,6 +80,8 @@ class Strip:
         # The windows they typed or clicked in since it began, of any program.
         self.touched: set[int] = set()
         self.halted = self.why = self.doing = ""
+        # Why the pause let go last stood.
+        self.went_for = ""
         # What was said to the person last, and which one it is (`say`).
         self.reply = (0, "")
         self.use(hwnd, windows or (lambda: [hwnd]))
@@ -136,7 +138,12 @@ class Strip:
         if not rested:
             self.went_at = time.monotonic()
         if self.halted == "paused":
-            self.halted = self.why = ""
+            self.went_for, self.halted, self.why = self.why, "", ""
+
+    def rested(self, hwnd: int) -> bool:
+        """Whether the pause let go last was one that goes on by itself (BY_ITSELF) and the person has typed and clicked nowhere in
+        `hwnd` since the run began: the step it held up was never begun, and nothing of theirs reached its window."""
+        return self.went_for in BY_ITSELF and hwnd not in self.touched
 
     def goes_on(self) -> bool:
         """Whether they let the run go on since this was asked last, and pressed nothing in another program after that."""

@@ -7,6 +7,10 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+### Fixed
+
+- **A payment planned with other steps is always asked (Windows).** When one set of steps on a page ended with a button that pays, such as Place order, it could be pressed on the review of the step before it; it is now read by itself and asked each time. A step held up while you keep working in another program is done once you rest, instead of ending the steps, and stopping a task while your browser starts closes the window it was opening.
+
 ## [0.6.1] - 2026-12-31
 
 Version 0.6.1 opens the pages of a task as tabs of one browser window, lets you rename and delete conversations, and fixes the problems people met in 0.6.0 on Windows: the figure cut in half, a second taskbar button, Mibo not opening again after a reset, and a long, silent wait while an update installs.

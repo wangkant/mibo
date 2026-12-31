@@ -547,26 +547,58 @@ class Person(whole_way.Way):
         program.kill()
         self.shuts()
 
+    def forgets(self) -> None:
+        """Their browser closed with nothing to bring back: a page it brings back among their tabs is one it did not open itself."""
+        import shutil
+        given = dict(zip(self.arguments, self.arguments[1:]))
+        profile = Path(given["-profile"] if "-profile" in given else next(a for a in self.arguments if a.startswith("--user-data-dir=")).partition("=")[2])
+        for kept in (*profile.glob("sessionstore*"), *profile.glob("*/Sessions"), *profile.glob("*/Current *"), *profile.glob("*/Last *")):
+            if kept.is_dir():
+                shutil.rmtree(kept, ignore_errors=True)
+            else:
+                kept.unlink(missing_ok=True)
+
     def early(self) -> None:
+        """Stopped before the browser is asked, and once it was: no window of the page stays."""
         import outside
-        for keys in (("Esc", "Esc"), ("chord",)):
-            program, _ = self.note()
-            outside.ended(self.name)
-            time.sleep(2)
-            Site.typed.clear()
-            self.ask(f"登记 {Planner.site}/form")
-            time.sleep(0.3)
-            self.h.click(600, 500)
-            self.until(lambda: self.desk.hands is not None and self.desk.hands.strip is not None, 30)
-            for key in keys:
-                self.h.press(*(("Ctrl", "Alt", "M") if key == "chord" else (key,)))
-                time.sleep(0.25)
-            pressed = time.monotonic()
-            self.over(60)
-            self.d.check(f"stopped by {'+'.join(keys)} before the browser is there", time.monotonic() - pressed < 8, round(time.monotonic() - pressed, 1))
-            program.kill()
-            time.sleep(4)
-            self.shuts()
+        asked, start = threading.Event(), self.browser._start
+
+        def fresh(command: list[str]):
+            # As a browser set to open a new page: Chrome brought back its last session here though its files were deleted.
+            asked.set()
+            return subprocess.Popen([command[0], *(one for one in self.arguments if one != "--restore-last-session"), *command[1:]],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        self.browser._start = fresh
+        try:
+            for keys, late in ((("Esc", "Esc"), False), (("chord",), False), (("Esc", "Esc"), True)):
+                how = "+".join(keys) + (" once the browser was asked" if late else "")
+                program, _ = self.note()
+                outside.ended(self.name)
+                self.forgets()
+                time.sleep(2)
+                Site.typed.clear()
+                asked.clear()
+                self.ask(f"登记 {Planner.site}/form")
+                time.sleep(0.3)
+                self.h.click(600, 500)
+                self.until(lambda: self.desk.hands is not None and self.desk.hands.strip is not None, 30)
+                if late:
+                    self.fact("the browser asked:", bool(self.until(asked.is_set, 30)))
+                for key in keys:
+                    self.h.press(*(("Ctrl", "Alt", "M") if key == "chord" else (key,)))
+                    time.sleep(0.25)
+                pressed = time.monotonic()
+                self.over(60)
+                # A Stop that lands once the browser was asked waits for its window, to close it: some seconds where it starts.
+                self.d.check(f"stopped by {how}", time.monotonic() - pressed < 20, round(time.monotonic() - pressed, 1))
+                time.sleep(max(0.0, pressed + 6 - time.monotonic()))
+                self.shot(f"early-{len(keys)}-{late}")
+                self.d.check(f"no window of the page stays after the stop ({how})", not self.titled("体验课报名"), self.tabs())
+                program.kill()
+                time.sleep(4)
+                self.shuts()
+        finally:
+            self.browser._start = start
 
 
 PARTS = {name: getattr(Person, name) for name in ("restore", "linked", "written", "next_message", "adds", "stops", "queued", "presenting", "unknown", "sign_in", "maximized",

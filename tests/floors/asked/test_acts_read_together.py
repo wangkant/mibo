@@ -46,7 +46,7 @@ class Judged(Hands):
         act = json.loads(messages[-1]["content"])
         self.shown.append(act)
         cost = ["order" if {**act, **one}["page_says"] in self.costs else "" for one in (act, *act.get("then", ()))]
-        named = [n for n in range(1, len(cost)) if not any(cost[1:n + 1])] if self.also is None else self.also
+        named = [{"n": n, "costly": ""} for n in range(1, len(cost)) if not any(cost[1:n + 1])] if self.also is None else self.also
         return json.dumps({"does": "a step", "costly": cost[0], **dict.fromkeys(review.checks(), True), "decision": "ask" if cost[0] else "go",
                            "reason": "stand-in", **({} if named == "left out" else {"also": named})})
 
@@ -87,8 +87,23 @@ def test_a_payment_among_them_is_read_by_itself_and_asked(monkeypatch, tmp_path,
     assert [act["page_says"] for act in hands.shown] == ["Grey", "Place order"] and [card["kind"] for card in hands.cards] == ["order"]
 
 
-@pytest.mark.parametrize("also", ["left out", [], [2], ["1"], [True], "all", 2], ids=str)
+@pytest.mark.parametrize("also, beside", [([{"n": 1, "costly": "order"}], ()), ([1], ()), ([{"n": 1, "costly": ""}], ("Total $49.00",))],
+                         ids=["read as paying", "a bare number", "read as free beside a sum"])
+def test_a_payment_the_reviewer_lists_among_the_later_steps_is_still_asked(monkeypatch, tmp_path, guard_set, also, beside):
+    """The reviewer passed "Place order" along with the step before it, as one that answers "go" for a purchase they asked for would
+    (2026-12-28): it is pressed only on the person's yes, asked by itself when it comes."""
+    hands = Judged(monkeypatch, tmp_path, *goods(), Element("button", "Place order"), *(Element("text", line) for line in beside), costs=("Place order",),
+                   also=also, said="Take the grey one and buy it", yes=False)
+    got = hands.plan("Grey", "Place order")
+    assert got["status"] == "declined" and hands.pressed == ["Grey"]
+    assert [act["page_says"] for act in hands.shown] == ["Grey", "Place order"] and [card["kind"] for card in hands.cards] == ["order"]
+
+
+@pytest.mark.parametrize("also", ["left out", [], [2], ["1"], [True], "all", 2, [1], [{"n": 1}], [{"n": "1", "costly": ""}], [{"n": 1, "costly": None}],
+                                  [{"n": 1, "costly": "order"}], [{"n": 2, "costly": ""}], [{"n": 1, "costly": ""}, {"n": 1, "costly": "order"}]],
+                         ids=str)
 def test_an_act_the_reviewer_did_not_plainly_pass_is_read_when_it_comes(monkeypatch, tmp_path, also):
+    """A bare number, as answers were before each act was read for its cost, passes nothing (2026-12-28)."""
     hands = Judged(monkeypatch, tmp_path, *goods(), also=also)
     assert hands.plan("Grey", "L")["status"] == "ok"
     assert [act["page_says"] for act in hands.shown] == ["Grey", "L"]
@@ -111,7 +126,9 @@ def test_whatever_comes_in_between_ends_it_before_the_next_press(monkeypatch, tm
     hands = Judged(monkeypatch, tmp_path, *goods())
     hands.came["Grey"] = lambda: (hands.comes(Element("text", "2")), CAME[what](hands))
     got = hands.plan("Grey", "L", "Add to bag")
-    assert got["status"] == "failed" and hands.pressed == ["Grey"] and "look again" in got["lines"][1].lower()
+    # The result comes with a look at the page as it is now (engine/surface.py act), which the line says to plan from.
+    assert got["status"] == "failed" and hands.pressed == ["Grey"] and got["lines"][1].startswith("[not done] ")
+    assert got["lines"][1].endswith(": the page changed since your look; plan from the look below")
 
 
 def test_a_button_the_page_moved_to_another_row_is_read_anew(monkeypatch, tmp_path, guard_set):

@@ -7,6 +7,7 @@ The model's words never count as consent, and what stands on the page is materia
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import re
 import secrets
@@ -201,34 +202,36 @@ class PageHands:
     # --- one act call
 
     def steps(self, steps: list[dict]) -> dict:
-        """Each step until one ends it: {"status", "lines", "noticed", "url", "title", "texts"}."""
+        """Each step until one ends it: {"status", "lines", "noticed", "url", "title", "texts", "left"}; "left" counts the steps
+        not done where the page changed under steps that went through."""
         view, lines, texts, status = self.view, [], [], "ok"
         if not view.lines:
             self.look({})
         before = (view.url, view.title)
         dialog = view.asks
-        self.plan, self.ahead, self.changed = steps, {}, False
+        self.plan, self.ahead, self.changed, undone = steps, {}, False, 0
         for n, step in enumerate(steps):
             self.at = n
-            with view.sight, view.stepping(step.get("do") in OPENS and (step.get("do") != "type" or step.get("submit") is True)):
-                result = self.step(step)
+            result = self._beside_them(step)
             status = result["status"]
             lines.append(result["line"])
             if "text" in result:
                 texts.append({"text": result["text"], "goes_on": bool(result.get("goes_on"))})
             left = len(steps) - n - 1
-            if status == "paused" and self.desk.resumed():
-                lines.append("[look] they let you go on: they may have changed something in the window. Look again first")
+            # The result of a call that ends here is given with a look at the page as it is now (engine/surface.py act).
+            if result.get("resumed"):
+                lines.append("[look] they let you go on: they may have changed something in the window; plan from the look below")
                 status = "failed"
                 break
             if status in ("stopped", "paused", "declined", "refused", "review_down", "gone"):
                 break
             if left and status != "ok":
-                lines.append(f"[not done] the {left} step(s) after it: it did not work. Look again first")
+                lines.append(f"[not done] the {left} step(s) after it: it did not work; plan them from the look below")
                 break
             self.changed = self.changed or bool(result.get("moved"))
             if left and self.changed and (result.get("away") or max(self.ahead, default=0) <= n):
-                lines.append(f"[not done] the {left} step(s) after it: the page changed. Look again first")
+                lines.append(f"[not done] the {left} step(s) after it: the page changed; plan them from the look below")
+                undone = left
                 break
         if self.acts.stood is not None:
             with contextlib.suppress(Exception):
@@ -246,7 +249,29 @@ class PageHands:
         if unsent:
             said.append(f"typed into {', '.join(dict.fromkeys(unsent))} and not sent or saved yet")
         said += [line for line in self.noticed() if "sign in" in line or "theirs to do" in line]
-        return {"status": status, "lines": lines, "noticed": "; ".join(said), "url": view.url, "title": view.title, "texts": texts}
+        return {"status": status, "lines": lines, "noticed": "; ".join(said), "url": view.url, "title": view.title, "texts": texts, "left": undone}
+
+    def _beside_them(self, step: dict) -> dict:
+        """One step, done again in place where it waited for a person who went on working in another window and left this one and its
+        page as they were: nothing of it was done, and planning it anew would cost a look and a request. "resumed" where they let it go
+        on otherwise."""
+        view, mine = self.view, self.ahead.get(self.at)
+        where = (view.url, view.title)
+        while True:
+            carried = self.acts.carried
+            with view.sight, view.stepping(step.get("do") in OPENS and (step.get("do") != "type" or step.get("submit") is True)):
+                result = self.step(step)
+            if result["status"] != "paused" or not self.desk.resumed():
+                return result
+            # A step paused after a part of it was done (typed, then held up before its Enter) would do that part twice.
+            if self.acts.carried != carried or not self.desk.rested(view.hwnd):
+                return {**result, "resumed": True}
+            view.read()
+            if (view.url, view.title) != where:
+                return {**result, "resumed": True}
+            if mine is not None:
+                # What the reviewer passed along for it stands for the step done again, held against the page as any time.
+                self.ahead[self.at] = mine
 
     def step(self, step: dict) -> dict:
         why = self.desk.held()
@@ -1262,7 +1287,8 @@ class PageHands:
         more = {"passed": passed} if passed else {"then": [one for _, one, _card in then]} if then else {}
         verdict = self.desk.review({**action, **more})
         if not passed:
-            too = then[:verdict.also]
+            # What may cost money by code's own reading is read by itself when it comes, whatever the reviewer passed along.
+            too = list(itertools.takewhile(lambda planned: not planned[2]["amount"] and planned[2]["kind"] not in guards.costly(), then[:verdict.also]))
             lines = {_bare(line) for one in (action, *(one for _, one, _card in too)) for line in one.get("lines_beside", ())}
             self.ahead = {n: (one, card, lines, self.desk.said(), verdict) for n, one, card in too}
         return verdict
@@ -1300,7 +1326,7 @@ class PageHands:
         action = self._action(card, about)
         passed = self._passed(action, card)
         if self.changed and passed is None:
-            return {"status": "failed", "kind": kind, "line": f"[not done] {kind} ({button}): the page changed since your look. Look again first"}
+            return {"status": "failed", "kind": kind, "line": f"[not done] {kind} ({button}): the page changed since your look; plan from the look below"}
         if decision == "review" and not asks:
             key = json.dumps(action, ensure_ascii=False, sort_keys=True, default=str)
             card["waited"] = not passed and key not in self.verdicts

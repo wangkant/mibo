@@ -124,6 +124,27 @@ def test_one_who_kept_the_computer_busy_is_waited_for_until_they_rest(at):
     assert at.run.halted == ""
 
 
+@pytest.mark.parametrize("pause, rested", [
+    (lambda at: at.run.busy(), True), (lambda at: at.mouse((100, 100), (140, 100)), True),
+    # The wheel over it moved its page; a key or a click there, let go on with Continue, may have changed something.
+    (lambda at: at.mouse((100, 100), message=strip.WM_MOUSEWHEEL), False), (lambda at: (at.key(0x41), at.run.go()), False),
+    (lambda at: (at.mouse((100, 100), message=strip.WM_LBUTTONDOWN), at.run.go()), False)], ids=["busy", "mouse", "wheel", "key", "click"])
+def test_only_a_pause_that_went_on_by_itself_and_left_the_window_untouched_lets_the_step_be_done_again(at, pause, rested):
+    pause(at)
+    at.idle = 3.0
+    at.after(3.1)
+    assert at.run.halted == "" and at.run.rested(PAGE) is rested
+
+
+def test_a_window_they_clicked_in_earlier_in_the_run_is_never_taken_as_untouched(at):
+    at.under = OTHER
+    at.mouse((300, 300), message=strip.WM_LBUTTONDOWN)
+    at.run.busy()
+    at.idle = 3.0
+    at.after(3.1)
+    assert at.run.rested(PAGE) and not at.run.rested(OTHER)
+
+
 def test_esc_stops_it_once_in_its_window_and_twice_from_any_other(at):
     at.front = OTHER
     assert at.key(strip.VK_ESCAPE) is False

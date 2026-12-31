@@ -492,6 +492,53 @@ def test_stopped_while_it_waits_for_the_person_no_browser_is_opened(monkeypatch)
         browser.open_window(URL, exe="b.exe", halted=lambda: "stopped")
 
 
+@pytest.mark.parametrize("ran, theirs_back, tabs", [(True, False, 1), (False, False, 1), (False, True, 1), (False, False, 41)],
+                         ids=["it ran", "it started", "theirs came back", "among their tabs"])
+def test_stopped_once_the_browser_was_asked_the_window_it_opens_is_closed_and_none_of_theirs(monkeypatch, ran, theirs_back, tabs):
+    """The person stops it in the second their browser takes to come up: its window came a moment later and stayed (2026-12-28). A
+    browser that brings back their last session puts the page among their tabs, and that window stays."""
+    from mibo.system import browser
+    THEIR_PAGE, NEW, CAME_BACK = 1, 2, 3
+    state, closed = SimpleNamespace(windows={THEIR_PAGE} if ran else set(), halted=""), []
+
+    def start(command):
+        # The Stop lands as the browser starts; its windows come a moment later, one of theirs it brings back first.
+        state.halted = "stopped"
+        for late, hwnd in ((0.2, CAME_BACK), (0.5, NEW))[0 if theirs_back else 1:]:
+            threading.Timer(late, state.windows.add, (hwnd,)).start()
+        return SimpleNamespace(poll=lambda: None)
+    monkeypatch.setattr(browser, "Held", type("Watch", (), {"front": THEIRS, "__init__": lambda self, takes: None, "__enter__": lambda self: self,
+                                                            "__exit__": lambda self, *exc: None, "stay": lambda self, seconds: None}))
+    monkeypatch.setattr(browser, "_windows", lambda exe, known=True: set(state.windows))
+    monkeypatch.setattr(browser, "_start", start)
+    monkeypatch.setattr(browser, "_under", lambda hwnd, front: None)
+    monkeypatch.setattr(browser, "rests", lambda waited=0: 0)
+    for name, does in {"top_windows": lambda: list(state.windows), "foreground": lambda: THEIRS, "own_tree": set, "pid_of": lambda hwnd: hwnd,
+                       "covered_whole": lambda hwnd: False, "close": closed.append}.items():
+        monkeypatch.setattr(win32, name, does)
+    with pytest.raises(browser.uia.Refused) as stopped:
+        browser.open_window(URL, exe="b.exe", halted=lambda: state.halted, holds=lambda hwnd: tabs if hwnd == NEW else 0)
+    assert str(stopped.value) == "[stopped] nothing was opened" and closed == ([NEW] if tabs == 1 else [])
+
+
+def test_stopped_while_its_window_never_shows_the_page_nothing_of_theirs_is_closed(monkeypatch):
+    from mibo.system import browser
+    state, closed = SimpleNamespace(windows=set()), []
+    monkeypatch.setattr(browser, "Held", type("Watch", (), {"front": THEIRS, "__init__": lambda self, takes: None, "__enter__": lambda self: self,
+                                                            "__exit__": lambda self, *exc: None, "stay": lambda self, seconds: None}))
+    monkeypatch.setattr(browser, "_windows", lambda exe, known=True: set(state.windows))
+    monkeypatch.setattr(browser, "_start", lambda command: state.windows.add(1))
+    monkeypatch.setattr(browser, "_under", lambda hwnd, front: None)
+    monkeypatch.setattr(browser, "rests", lambda waited=0: 0)
+    monkeypatch.setattr(browser, "SHOWS_S", 0.3)
+    for name, does in {"top_windows": lambda: list(state.windows), "foreground": lambda: THEIRS, "own_tree": set, "pid_of": lambda hwnd: hwnd,
+                       "covered_whole": lambda hwnd: False, "close": closed.append}.items():
+        monkeypatch.setattr(win32, name, does)
+    with pytest.raises(browser.uia.Refused, match=r"^\[stopped\] nothing was opened$"):
+        browser.open_window(URL, exe="b.exe", halted=lambda: "stopped" if state.windows else "", holds=lambda hwnd: False)
+    assert closed == []
+
+
 @pytest.mark.parametrize("covered", [True, False])
 def test_among_the_windows_a_starting_firefox_brings_back_the_pages_is_found_though_others_cover_it(monkeypatch, tmp_path, covered):
     """Behind a program that fills the screen none of them had loaded, and the first was taken: one of theirs (2026-12-26)."""

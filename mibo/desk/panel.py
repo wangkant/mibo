@@ -894,9 +894,10 @@ class Desk:
         from mibo.desk.page import shell  # noqa: PLC0415 start
         from mibo.system import browser  # noqa: PLC0415 platform
 
-        def holds(window: int) -> bool:
-            doc = shell(window).doc
-            return doc is not None and urlsplit(doc.value)[1:3] == urlsplit(url)[1:3]
+        def holds(window: int) -> int:
+            # How many tabs it has, its page in front: a browser that brings back their last session puts the page among their tabs.
+            parts = shell(window)
+            return max(1, len(parts.tabs)) if parts.doc is not None and urlsplit(parts.doc.value)[1:3] == urlsplit(url)[1:3] else 0
         instead = ""
         hwnd = browser.open_window(url, halted=hands.held, holds=holds)
         if browser.edge() and not self._holds_page(hwnd):
@@ -1057,6 +1058,7 @@ class Desk:
             said=lambda: " ".join(map(crossing.by_hand, acting.asked(self.workspace))),
             acted=lambda: acting.did(self.workspace), saw=self.saw_page, read_drawn=self.read_drawn,
             busy=lambda: strip() and strip().busy(), doing=self._doing, resumed=lambda: self.hands is not None and self.hands._resumed(),
+            rested=lambda hwnd: strip() is not None and strip().rested(hwnd),
             shown=lambda hwnd, tab: (hwnd, tab) in self.kept,
             goes_on=lambda: strip() is not None and strip().goes_on(), elsewhere=lambda: strip().elsewhere_at if strip() is not None else 0.0)
 

@@ -82,6 +82,8 @@ class Acts:
         self.took = True
         # Refuses once what was judged is no longer what stands there: asked again where the person was waited for.
         self.holds: Callable[[], object] = lambda: None
+        # Acts begun with the pointer or keys and quiet ones done: a step paused after one is not done again (pagehands._beside_them).
+        self.carried = 0
 
     # --- beside the person
 
@@ -140,6 +142,7 @@ class Acts:
         while True:
             try:
                 act()
+                self.carried += 1
                 return
             except Exception as e:
                 if getattr(e, "hresult", None) != NOT_DRAWN or time.monotonic() >= end:
@@ -156,6 +159,7 @@ class Acts:
         if win32.minimized(self.view.hwnd):
             win32.restore(self.view.hwnd)
         if self.stood is not None:
+            self.carried += 1
             act()
             return
         with self.view.sight.rests():
@@ -182,6 +186,7 @@ class Acts:
                                   "program holds the front); nothing was typed or clicked")
             if checked:
                 self._on_its_tab()
+            self.carried += 1
             act()
             if stays:
                 self.stood = (held, where)

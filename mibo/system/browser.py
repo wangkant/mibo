@@ -155,10 +155,11 @@ def _start(command: list[str]) -> subprocess.Popen:
 
 
 def open_window(url: str, *, halted: Callable[[], str] = lambda: "", exe: str = "", arguments: tuple[str, ...] = (),
-                holds: Callable[[int], bool] = lambda hwnd: True) -> int:
+                holds: Callable[[int], int] = lambda hwnd: 1) -> int:
     """A new window of the person's browser on `url`, behind the one they are in: its handle. `exe` and `arguments` stand
-    for the browser and what it is started with where that is not theirs (a test's own profile). `holds`: whether a window has
-    that page, asked where a browser that was not running brings back others with it."""
+    for the browser and what it is started with where that is not theirs (a test's own profile). `holds`: how many tabs a window
+    has where the one in front has that page, else 0; asked where a browser that was not running brings back others with it.
+    Stopped once the browser was asked, the window is closed where it holds that page alone."""
     exe = exe or default()
     if not exe:
         raise uia.Refused("[failed] Windows names no browser that opens links on this computer")
@@ -179,12 +180,15 @@ def open_window(url: str, *, halted: Callable[[], str] = lambda: "", exe: str = 
         with Held(lambda hwnd: _comes_of_it(hwnd, exe, stays, alone[0])) as held:
             started = _start([exe, *arguments, NEW_WINDOW[gecko], url])
             began, found = time.monotonic(), 0
-            while not found and time.monotonic() < began + OPENS_S and not halted():
+            # Once asked, the browser opens the page whatever comes: its window is waited for though they stop, to be closed then.
+            while not found and time.monotonic() < began + OPENS_S:
                 time.sleep(0.05)
                 found = next(iter(_windows(exe) - before), 0)
                 if not found and time.monotonic() > began + SHOWS_S:
                     found = next(iter(_windows(exe, known=False) - unlike), 0)
                 if not found and started.poll() is not None and not before and time.monotonic() > began + CLOSED_S and not _windows(exe):
+                    if halted():
+                        break
                     # It handed the page to a browser that was just closing: nothing of it runs now, so it is started anew.
                     started, began = _start([exe, *arguments, NEW_WINDOW[gecko], url]), time.monotonic()
             if found:
@@ -199,8 +203,8 @@ def open_window(url: str, *, halted: Callable[[], str] = lambda: "", exe: str = 
         if locked:
             win32.lock_front(False)
     until = time.monotonic() + SHOWS_S
-    while found and len(new := _windows(exe) - before) > 1 and time.monotonic() < until and not halted():
-        # The person's own windows come back with it: the page's is told by its address.
+    # The person's own windows come back with it: the page's is told by its address. Where they stopped it, that is the one closed.
+    while found and (len(new := _windows(exe) - before) > 1 or halted()) and time.monotonic() < until:
         found = next(filter(holds, new), 0) or found
         if holds(found):
             break
@@ -209,6 +213,10 @@ def open_window(url: str, *, halted: Callable[[], str] = lambda: "", exe: str = 
             with win32.at_the_edge(one):
                 time.sleep(DRAWN_S)
         time.sleep(0.2)
+    if halted():
+        if found and holds(found) == 1:
+            win32.close(found)
+        raise uia.Refused(f"[{halted()}] nothing was opened")
     if not found:
         raise uia.Refused(f"[failed] {Path(exe).name} was asked for a new window and showed none")
     return found

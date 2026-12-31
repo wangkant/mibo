@@ -4,6 +4,7 @@ asks are weighed after a go. What reaches the reviewer first: guards.settle's `l
 whether all of an act is the person's own (crossing.theirs)."""
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -147,3 +148,17 @@ def test_the_reviewer_is_shown_a_share_of_its_own_window_within_bounds(workspace
     settingsfile.write(workspace.home, {"LLM_BASE_URL": "https://models.example/v1", "LLM_MODEL": "unknown-model",
                                         "CONTEXT_WINDOW": window})
     assert review.room(workspace) == shown
+
+
+@pytest.mark.parametrize("also, passed", [
+    ([{"n": 1, "costly": ""}, {"n": 2, "costly": ""}], 2), ([{"n": 2, "costly": ""}, {"n": 1, "costly": ""}], 2),
+    ([{"n": 1, "costly": ""}, {"n": 2, "costly": "order"}], 1), ([{"n": 1, "costly": "order"}, {"n": 2, "costly": ""}], 0),
+    ([{"n": 2, "costly": ""}], 0), ([{"n": 1}], 0), ([{"n": True, "costly": ""}], 0),
+    ([{"n": 1, "costly": ""}, {"n": 1, "costly": "order"}], 0), ([{"n": 1, "costly": ""}, {"n": 2, "costly": ""}, {"n": 2}], 1),
+    # The form answers had before each act was read for its cost: the answer stands, and each act is read when it comes.
+    ([1, 2], 0), ("all", 0)])
+def test_the_acts_a_go_passes_along_are_those_read_as_costing_nothing(also, passed):
+    answer = {"does": "pick a size", "costly": "", **dict.fromkeys(review.checks(), True), "decision": "go", "reason": "asked", "also": also}
+    for reading in (review.parse, review.lenient):
+        value = reading(json.dumps(answer))
+        assert value["decision"] == "go" and review._passed_too({**value, "complete": True}, 2) == passed

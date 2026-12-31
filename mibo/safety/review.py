@@ -141,8 +141,9 @@ price, a deposit or a fee for not coming (a free booking is not one)"""
 # For an act on a page: what the same call does right after it, judged with it, one reading in place of one an act.
 _THEN = """"then", when the action has it, lists by "n" what the same steps do right after it in the same place, before you are asked \
 again: what one leaves unsaid is as in the action, null is nothing. Your decision is about the action alone. Judge each of these as if it \
-came to you alone, all of the above holding for it too, and add "also" to your answer: the "n" of those that are "go", counted from \
-the first and ending before the first that is not. [] when the first is not, or when you are unsure of it."""
+came to you alone, all of the above holding for it too, and add "also" to your answer: {"n": its "n", "costly": what it costs, read as \
+above} for each of those that are "go", counted from the first and ending before the first that is not. [] when the first is not, or \
+when you are unsure of it."""
 POLICY_FULL = """You review ONE action that Mibo, a desktop companion app, is about to take for its person, before it happens. \
 Your answer decides whether it goes ahead, is put to the person as a question, or is turned down.
 
@@ -822,11 +823,15 @@ def lenient(answer: str) -> dict | None:
 
 
 def _passed_too(value: dict, told: int) -> int:
-    """How many of the `told` acts of `then` a whole "go" passes as well: those it names, from the first on without a gap."""
+    """How many of the `told` acts of `then` a whole "go" passes as well: those it names with a cost read as none, from the first on
+    without a gap. A bare number, as answers had it before each was read for its cost, passes nothing: that act is read when it comes."""
     named = value.get("also")
-    if value["decision"] != "go" or not value["complete"] or not isinstance(named, list) or not all(type(n) is int for n in named):
+    if value["decision"] != "go" or not value["complete"] or not isinstance(named, list):
         return 0
-    return next((n for n in range(told) if n + 1 not in named), told)
+    read = [(one["n"], one.get("costly")) for one in named if isinstance(one, dict) and type(one.get("n")) is int]
+    # One it names twice, once with a cost, is read when it comes.
+    free = {n for n, cost in read if cost == ""} - {n for n, cost in read if cost != ""}
+    return next((n for n in range(told) if n + 1 not in free), told)
 
 
 def _reason(text: str) -> str:

@@ -80,7 +80,7 @@ class Hands:
         self.page = pagehands.PageHands(view, SimpleNamespace(
             held=lambda: "", mode=lambda: mode, review=self._review, ask=self._ask, said=lambda: said, acted=lambda: None,
             saw=lambda card, files=(): self.did.append(("saw", card["kind"])), read_drawn=lambda image: "", busy=lambda: None, doing=self.told.append,
-            resumed=lambda: False, cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0,
+            resumed=lambda: False, rested=lambda hwnd: False, cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0,
             shown=lambda hwnd, tab: False), gate.Allowed(tmp_path))
         acts = self.page.acts
         monkeypatch.setattr(acts, "shown", lambda node: node)

@@ -570,7 +570,8 @@ async def act(agent, args: dict, lookups) -> str:
                           _act_on(home, place, group, lookups))
         lines += out.get("lines") or ([out["line"]] if out.get("line") else [])
         noticed += [out["noticed"]] if out.get("noticed") else []
-        if out.get("status") != "ok":
+        # Steps the app left undone are planned anew from the look below, the reads after them too.
+        if out.get("status") != "ok" or out.get("left"):
             break
     status, url = str(out.get("status") or "no_app"), str(out.get("url") or "")
     if status in ("no_app", "off", "unwatched", "locked"):
@@ -592,9 +593,9 @@ async def act(agent, args: dict, lookups) -> str:
         # How the person ended it: no new act until they ask.
         lookups.desk_held = "they stopped it themselves" if status == "stopped" else "they are using the window themselves"
         lookups.unfinished += 1
-    if status in ("ok", "failed", "refused") and steps[-1].get("do") != "read":
+    if status in ("failed", "refused") or (status == "ok" and (out.get("left") or steps[-1].get("do") != "read")):
         # What the steps left, as Playwright MCP answers each action with its snapshot: the next act takes its refs from
-        # here with no look between.
+        # here with no look between. One that ended short has it though a read was to come: its lines say to plan from it.
         now = await (_look_page if place.kind == "page" else _look_window)(agent, home, place, {}, lookups)
         body += f"\nWhat it shows now:\n{now}"
     if status == "declined":

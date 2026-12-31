@@ -60,7 +60,7 @@ def answer(costs: list[str], goes: bool = True) -> str:
     """The reviewing model's answer on an act and those told with it, by what each costs."""
     checks = dict.fromkeys(review.checks(), goes)
     return json.dumps({"does": "a step", "costly": costs[0], **checks, "decision": "go" if goes and not costs[0] else "ask", "reason": "stands in",
-                       "also": [n for n in range(1, len(costs)) if goes and not any(costs[1:n + 1])]})
+                       "also": [{"n": n, "costly": costs[n]} for n in range(1, len(costs)) if goes and not any(costs[1:n])]})
 
 
 class Outside:
@@ -91,7 +91,7 @@ class Outside:
             view.take(tab)
         self.hands = PageHands(view, SimpleNamespace(
             held=lambda: "", mode=lambda: "auto", review=self._review, ask=self._ask, said=lambda: self.said, acted=lambda: None,
-            saw=lambda card, files=(): None, read_drawn=lambda image: "", busy=lambda: None, resumed=lambda: False, doing=lambda words: None,
+            saw=lambda card, files=(): None, read_drawn=lambda image: "", busy=lambda: None, resumed=lambda: False, rested=lambda hwnd: False, doing=lambda words: None,
             cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0, shown=lambda hwnd, tab: False), self.allowed)
         look = self.hands.acts._drawn
 
