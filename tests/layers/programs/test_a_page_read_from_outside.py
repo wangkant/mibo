@@ -251,9 +251,11 @@ def test_a_window_shown_at_the_edge_goes_back_under_what_covers_it_and_no_deeper
     from mibo.system import win32
     put = []
     monkeypatch.setattr(win32, "user32", SimpleNamespace(
-        GetWindowRect=lambda hwnd, rect: True, GetWindow=lambda hwnd, which: 5, GetSystemMetrics=lambda which: 0,
+        GetWindowRect=lambda hwnd, rect: True, GetWindow=lambda hwnd, which: 5,
         SetWindowPos=lambda hwnd, after, *place: put.append(after), GetForegroundWindow=lambda: front, IsIconic=lambda hwnd: away))
     monkeypatch.setattr(win32, "_stands", lambda hwnd: (0, 0, 9, 9))
+    monkeypatch.setattr(win32, "screen_of", lambda hwnd: (0, 0, 1920, 1080))
+    monkeypatch.setattr(win32, "screens", lambda: [(0, 0, 1920, 1080)])
     with win32.at_the_edge(7):
         assert put == [-1]
     assert put[1:] == ([-2, 5] if under else [-2])

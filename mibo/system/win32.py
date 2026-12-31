@@ -569,19 +569,48 @@ def covered_whole(hwnd: int) -> bool:
                    for i in range(1, 8) for j in range(1, 8))
 
 
+def edge_spot(window: tuple[int, int, int, int], shown: tuple[int, int, int, int], screen: tuple[int, int, int, int],
+              screens: list[tuple[int, int, int, int]]) -> tuple[int, int]:
+    """Where a window goes (its GetWindowRect corner) to show two pixels of the frame it draws (`shown`) at an edge of a monitor
+    with the rest of it beside every monitor: at the right edge of `screen`, its own, else at its left edge (on another monitor
+    Windows would rescale it), else at the right edge of the monitor furthest right. The rest is never drawn on a monitor next
+    to it, where the person would see it over their work. Its top stays unless no row of it would be on that monitor."""
+    wide, high = shown[2] - shown[0], shown[3] - shown[1]
+
+    def spot(m: tuple[int, int, int, int], right: bool) -> tuple[int, int, tuple[int, int, int, int]]:
+        top = min(max(shown[1], m[1] - high + 2), m[3] - 2)
+        left = m[2] - 2 if right else m[0] + 2 - wide
+        beyond = (m[2], top, left + wide, top + high) if right else (left, top, m[0], top + high)
+        return window[0] + left - shown[0], window[1] + top - shown[1], beyond
+
+    ways = [spot(screen, True), spot(screen, False), *(spot(m, True) for m in sorted(screens, key=lambda m: -m[2]))]
+    x, y, _beyond = next((one for one in ways if not any(
+        one[2][0] < m[2] and m[0] < one[2][2] and one[2][1] < m[3] and m[1] < one[2][3] for m in screens)), ways[0])
+    return x, y
+
+
+def screen_of(hwnd: int) -> tuple[int, int, int, int]:
+    """The whole of the monitor a window is on (rcMonitor), or the nearest one."""
+    info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+    user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, 2), ctypes.byref(info))
+    r = info.rcMonitor
+    return r.left, r.top, r.right, r.bottom
+
+
 @contextlib.contextmanager
 def at_the_edge(hwnd: int):
-    """A window others cover shown by two pixels at the right edge of the screens, over all others and without the front, and put
-    back under them where it was; gives how far to the right it went. Brought in front meanwhile, or with the window that lay
-    over it put away, it stays over the others."""
+    """A window others cover shown by two pixels at an edge of a monitor (`edge_spot`), over all others and without the front, and
+    put back under them where it was; gives how far to the right it went (less than zero to the left). Brought in front meanwhile,
+    or with the window that lay over it put away, it stays over the others."""
     r, home = w.RECT(), _stands(hwnd)
     user32.GetWindowRect(hwnd, ctypes.byref(r))
     above = user32.GetWindow(hwnd, 3)  # GW_HWNDPREV
-    edge = user32.GetSystemMetrics(76) + user32.GetSystemMetrics(78) - 2 - (home[0] - r.left)
+    # Only the shift across is given: it moves up or down only from off the monitor, where no point of it is clicked anyway.
+    edge, y = edge_spot((r.left, r.top, r.right, r.bottom), home, screen_of(hwnd), screens())
     # SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER, HWND_TOPMOST and HWND_NOTOPMOST.
     flags = 0x0001 | 0x0010 | 0x0200
     _homes[hwnd] = home
-    user32.SetWindowPos(hwnd, -1, edge, r.top, 0, 0, flags)
+    user32.SetWindowPos(hwnd, -1, edge, y, 0, 0, flags)
     try:
         yield edge - r.left
     finally:
@@ -612,6 +641,17 @@ class MONITORINFO(ctypes.Structure):
 
 MONITORENUMPROC = ctypes.WINFUNCTYPE(BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), LPARAM)
 user32.GetMonitorInfoW.argtypes = [w.HANDLE, ctypes.POINTER(MONITORINFO)]
+
+
+def screens() -> list[tuple[int, int, int, int]]:
+    """Every monitor's whole rect, as one desktop's coordinates."""
+    out: list[tuple[int, int, int, int]] = []
+
+    def each(_handle, _dc, rect, _data):
+        out.append((rect.contents.left, rect.contents.top, rect.contents.right, rect.contents.bottom))
+        return True
+    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(each), 0)
+    return out
 
 
 def monitors() -> list[dict]:

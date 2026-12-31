@@ -74,6 +74,25 @@ kernel32 = ctypes.windll.kernel32
 user32.PostMessageW.argtypes = [ctypes.wintypes.HWND, ctypes.c_uint, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM]
 
 
+class Pill:
+    """The pill a run is shown on (window/pill.Pill), with no window here: this bench measures the hands, not the pill."""
+    hwnd = 0
+
+    def begin(self, run) -> None:
+        pass
+
+    def follow(self, run, wait: bool = False) -> None:
+        pass
+
+    leave = begin
+
+    def covers(self, x: int, y: int) -> bool:
+        return False
+
+    def make_room(self) -> None:
+        pass
+
+
 class Stop(BaseException):
     """Something not ours has the front, or the person is using the computer: no real input now."""
 
@@ -222,7 +241,7 @@ class Bench:
     def hands(self, hwnd: int, task: str):
         def start():
             h = self.hands_mod.Hands(self.home / "runtime" / "desktop", ask=self.card, who="Mibo", lang="zh",
-                                     kinds=self.kinds, review=lambda action: self.review(task, action))
+                                     kinds=self.kinds, pill=Pill(), review=lambda action: self.review(task, action))
             h.begin(task)
             out = h.use(hwnd)
             assert out["status"] == "ok", out

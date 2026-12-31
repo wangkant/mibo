@@ -410,8 +410,10 @@ def dm_style_guide(style: PersonaStyle, reply_style=None, cut: frozenset = froze
 
 # The reply model calls the tools itself (catalog.offered, the same list every turn): the order of the ways to
 # do something, said once. It names only tools that list holds; another program's window is Windows only.
-_PROGRAM_WAY = (" Doing something in a program's window: use_program. Where something is, how they do it, a mark or a "
-                "drawing on their screen: show.") if sys.platform == "win32" else ""
+# Where act works, the one line for pages and windows names look too.
+_PROGRAM_WAY = (". Pages and windows: open, look, act; use_program for a longer job in one program. Where something is, "
+                "how they do it, a mark or a drawing on their screen: show.") if sys.platform == "win32" else (
+    "; look reads a place by its id.")
 # The guide's sentence for a recommendation, and the same sentence where the turn's tool list leaves bring_find
 # behind find_tools (catalog.offered at a small window): it then says the way to it (prompt._dm_system). How to
 # recommend is bring_find's own description and results (engine/findtool.py), read by the turns that recommend.
@@ -433,7 +435,7 @@ OWNER_TOOL_GUIDE = (
     "Web: find_on_site for things on a site they name; web_search for anything "
     "current or unfamiliar; read_page for a link.\n"
     "Places: open what they name, with show true when they want "
-    "to see it (\"open YouTube\", \"open … on my desktop\"); look reads a place by its id." + _PROGRAM_WAY + "\n"
+    "to see it (\"open YouTube\", \"open … on my desktop\")" + _PROGRAM_WAY + "\n"
     "A tool switched off is still yours: calling it asks them to turn it on. A step that needs their yes (a "
     "payment, something sent in their name, a change beyond what they opened to you) is asked of them by the app "
     "when you call the tool, with what it will do shown to them: call it, and do not ask for that yes yourself "

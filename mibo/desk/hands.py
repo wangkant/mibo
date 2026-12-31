@@ -84,7 +84,7 @@ def find(v, a: dict):
             f"[failed] {v.describe(ident)} is not named {quote(clip(name, 40))}"
             + (f"; that name is on {', '.join(shown(i) for i in others[:3])}" if others else
                "; no control of the look has that name")
-            + ". Nothing was done: give the name and the id of one line of the look")
+            + ". Nothing was done: give the name and the number in brackets of one line of the look")
     if not name:
         if ident is not None:
             raise uia.Refused(f"[failed] [{ident}] is not in the latest look; nothing was done")
@@ -99,7 +99,8 @@ def find(v, a: dict):
         return hits[0]
     if hits:
         raise uia.Refused(f"[failed] {len(hits)} controls are named {quote(clip(name, 40))}: "
-                          f"{', '.join(shown(i) for i in hits[:6])}. Nothing was done: add the id of the one meant")
+                          f"{', '.join(shown(i) for i in hits[:6])}. Nothing was done: name the one meant by its number "
+                          f"in brackets")
     if any(" ".join(w.split()).lower() == name.lower() for words in v.words.values() for w in words):
         raise uia.Refused(f"[failed] {quote(clip(name, 40))} is text the window shows, not a control: there is "
                           "nothing to press or fill there. It is what the window shows now: when it is what you "
@@ -111,7 +112,27 @@ def find(v, a: dict):
                       + (f" (nearest: {', '.join(quote(clip(n, 40)) for n in near)})" if near else "")
                       + "; nothing was done. Use a name exactly as the look prints it"
                       + (". These controls have no name and may be it, by how they look and where they are: "
-                         + "; ".join(v.unnamed[:4]) + "; name one by its id" if v.unnamed else ""))
+                         + "; ".join(v.unnamed[:4]) + "; name one by its number in brackets" if v.unnamed else ""))
+
+
+def unhonoured(step: dict) -> str:
+    """Why a window cannot do a step as asked, in act's own terms, or "": a part of a step is refused, never dropped."""
+    do, ref, text = step.get("do"), step.get("ref"), str(step.get("text") or "")
+    if do == "click" and (step.get("x") is not None or step.get("y") is not None):
+        alone = f"; to press [{ref}] itself, give its ref alone" if ref is not None else ""
+        return (f"[failed] click at a point: a program's window is clicked by the ref of a control of your latest "
+                f"look, not by x and y, so nothing was clicked{alone}")
+    if do == "click" and ref is None and not text:
+        return "[failed] click: give the ref of a control of your latest look, or the words it shows; nothing was clicked"
+    if do == "select_option" and ref is None:
+        return "[failed] select_option: give the ref of the list or the box the option is in; nothing was chosen"
+    if do == "scroll_to" and ref is None and text:
+        return ("[failed] scroll_to words: a program's window scrolls the part whose ref is given, or the whole window "
+                "with no ref, and its look already holds what is scrolled out of sight; nothing was scrolled")
+    if do == "wait_for" and (step.get("gone") or not text):
+        return ("[failed] wait_for: a program's window is waited on until the words in text show, not until words "
+                "go; nothing was waited for")
+    return ""
 
 
 # A step of the reply model's act as an action of a window (engine/surface.py ACT): what a window has no such act for is told.
@@ -120,11 +141,16 @@ def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
     out: list[dict] = []
     for step in steps:
         do, ref, text = step.get("do"), step.get("ref"), str(step.get("text") or "")
+        why = unhonoured(step)
+        if why:
+            return out, f"{why}. What came after it was not done"
         named = {"id": ref} if ref is not None else {"name": text} if text and do == "click" else {}
         if do == "click":
             out.append({"do": "double" if step.get("double") else "menu" if step.get("right") else "press", **named})
         elif do == "type":
-            out.append({"do": "append" if step.get("add") else "set" if ref is not None else "type", **named, "text": text})
+            # With no ref, keys go in at the caret of the focused field, which adds to it as add asks.
+            out.append({"do": "append" if step.get("add") and ref is not None else "set" if ref is not None else "type",
+                        **named, "text": text})
             if step.get("submit") is True:
                 out.append({"do": "key", "key": "Enter", **named})
         elif do == "select_option":
@@ -133,11 +159,11 @@ def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
             out.append({"do": "key", "key": str(step.get("keys") or "").replace("Control", "Ctrl"), **named})
         elif do == "scroll_to":
             out.append({"do": "scroll", **named, "direction": "up" if step.get("up") is True else "down"})
-        elif do == "wait_for" and text:
+        elif do == "wait_for":
             out.append({"do": "wait", "until": text, "seconds": 8})
         else:
             return out, (f"[failed] {do}: a program's window has no such step; click, type, select_option, key, scroll_to and "
-                         "wait_for work there. What came after it was not done")
+                         "wait_for work there, by the refs of your latest look. What came after it was not done")
     return out, ""
 
 
@@ -495,13 +521,13 @@ class Hands:
             "the person set other programs to read only" if self.modes.mode() == "read" and do not in READS else "")
         if why:
             # Without this the task gives up on what the reply does itself (desk/pagehands.py).
-            page = "; a page in it is worked by the reply's own open and act, not here: end and say so" if (
+            page = "; a page in it is worked as a page (open it, then act on it), not as a program's window" if (
                 Path(self.program.get("exe", "")).name.lower() in g.VIEW_EXE) else ""
-            return f"[read-only] {do}: {why}, so nothing was done{page}; read and tell them, or ask_person"
+            return f"[read-only] {do}: {why}, so nothing was done{page}; read it and tell them"
         if tier == "click" and do in NOT_CLICKS:
             return (f"[click-only] {do}: {self.program['name']} takes clicks and scrolling but no typing, keys, "
                     f"right-click menu or dragging (what is typed or pasted there can run as a command), so nothing "
-                    f"was done; ask_person to do it")
+                    f"was done; it is the person's to do")
         return ""
 
     def _act(self, do: str, a: dict) -> dict:
@@ -536,7 +562,7 @@ class Hands:
         """(the node an action presses, None) when it names an enabled control, else (None, the result that ends
         it)."""
         if not isinstance(ident, int):
-            return None, {"status": "failed", "line": f"[failed] {do}: name the control (its name in the look, or its id)"}
+            return None, {"status": "failed", "line": f"[failed] {do}: name the control (its name or its number in brackets in the look)"}
         node = self.view.node(ident)
         if not node.enabled:
             return None, {"status": "failed", "line": f"[failed] {self.view.describe(ident)} is disabled"}
@@ -591,7 +617,7 @@ class Hands:
         if node is None:
             return {"status": "failed", "line": "[failed] nothing has the focus to type into"}
         if ident is None and do not in ("type", "paste"):
-            return {"status": "failed", "line": f"[failed] {do}: name the field (its name in the look, or its id)"}
+            return {"status": "failed", "line": f"[failed] {do}: name the field (its name or its number in brackets in the look)"}
         unfit = self._unfit(node, ident, text)
         if unfit:
             return unfit

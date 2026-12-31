@@ -105,8 +105,12 @@ class View(Looking):
             detail = body()
         except uia.Refused:
             raise
+        except uia.Missed as e:
+            # A passing problem the program had (covered, gone for a moment): its own words carry the next step.
+            return well_formed(f"[failed] {op} {what}: {e}")
         except Exception as e:
-            return well_formed(f"[failed] {op} {what}: {str(e).splitlines()[0][:200]}")
+            return well_formed(f"[failed] {op} {what}: {uia.reason(e)}. Look again to see whether it took before "
+                               f"the next step")
         finally:
             if locked:
                 win32.lock_front(False)
@@ -121,7 +125,7 @@ class View(Looking):
     # --- the window in front, and the focus, for real input
 
     def forward(self) -> None:
-        """The target window in front, for real input; refused when Windows puts anything else there."""
+        """The target window in front, for real input; failed when Windows puts anything else there, which passes."""
         self.forwarded = True
         win32.lock_front(False)
         self.idle()
@@ -138,7 +142,8 @@ class View(Looking):
             time.sleep(0.15)
         front = win32.top_of(win32.foreground())
         if front not in self.windows():
-            raise uia.Refused("[refused] the window could not be brought in front; nothing was typed or clicked")
+            raise uia.Refused("[failed] the window could not be brought in front; nothing was typed or clicked. Look "
+                              "again; if it stays behind, ask the person to bring it up")
 
     def idle(self) -> None:
         """Real keys and clicks wait until the person has left the keyboard and mouse alone: taking the front under
@@ -158,8 +163,9 @@ class View(Looking):
         A = uia.automation()
         f = A.AutomationElement.FocusedElement
         if f is None or not (self.ours(f.Current.ProcessId) or f.Current.ProcessId == win32.pid_of(self.hwnd)):
-            raise uia.Refused("[refused] the keyboard focus is not in this program; nothing was typed. Name the field "
-                              "the keys are for (its name or id with the action), so it is clicked into first")
+            raise uia.Refused("[failed] the keyboard focus is not in this program; nothing was typed. Look again and "
+                              "name the field the keys are for, so it is clicked into first; if the focus stays "
+                              "elsewhere, ask the person to click into the program")
         if f.Current.IsPassword or (typing and SECRET_LABEL.search(f"{f.Current.Name} {f.Current.AutomationId}")
                                     and f.Current.ControlType.ProgrammaticName.endswith("Edit")):
             raise uia.Refused("[refused] the focus is in a password field: that is for the person to type")
@@ -228,12 +234,13 @@ class View(Looking):
                 missed.append(str(e))
         raise uia.Refused(f"[failed] the focus would not go into {n.role} {quote(clip(n.name, 60))}: "
                           f"{'; then, after a click on it, '.join(missed)}. Nothing was pressed or typed: look again "
-                          f"(it may be covered, or open only after another control is pressed), or ask_person")
+                          f"(it may be covered, or open only after another control is pressed), or ask the person")
 
     def _point(self, n: uia.Node) -> tuple[int, int]:
         """Where a click lands on `n`: the centre of the part of it its window shows (a list row runs on under
-        the columns out of view). Refused when UI Automation finds there neither `n` nor an element inside it, or
-        the window there is not the program's (something covers it, or it scrolled away)."""
+        the columns out of view). Missed when UI Automation finds there neither `n` nor an element inside it, or
+        the window there is not the program's (something covers it, or it scrolled away): that passes, so a write
+        tries its next way and an action fails with a next step."""
         A = uia.automation()
         Point = _point_type()
         r = n.el.Current.BoundingRectangle
@@ -259,8 +266,8 @@ class View(Looking):
                 x, y = int(left + (x - left) * scale), int(top + (y - top) * scale)
                 self.clear(x, y)
         if hit is None or win32.pid_of(win32.window_at(x, y)) not in self.pids:
-            raise uia.Refused(f"[refused] something else shows at the point of {n.role} {quote(clip(n.name, 60))}; "
-                              f"nothing was clicked")
+            raise uia.Missed("something else shows at its point; nothing was clicked. Look again; if it stays "
+                             "covered, ask the person to move what lies over it")
         return x, y
 
     # --- the actions
@@ -308,7 +315,7 @@ class View(Looking):
             start = self.snapshot()
             try:
                 return press()
-            except uia.Refused:
+            except (uia.Refused, uia.Missed):
                 raise
             except Exception as e:
                 why = uia.reason(e)
@@ -316,7 +323,7 @@ class View(Looking):
                 self.forward()
                 try:
                     return press()
-                except uia.Refused:
+                except (uia.Refused, uia.Missed):
                     raise
                 except Exception as e:
                     why = uia.reason(e)

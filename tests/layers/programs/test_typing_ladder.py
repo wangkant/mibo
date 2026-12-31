@@ -89,10 +89,18 @@ def test_a_field_with_nothing_to_read_takes_the_first_rung_that_runs_unproven():
     assert took == uia.BY_CLICK and holds == "" and len(tried) == 1
 
 
-def test_a_refusal_on_a_rung_ends_the_write_at_once():
-    ran = []
+def test_a_covered_point_on_a_rung_moves_on_to_the_next_and_a_refusal_ends_the_write_at_once():
+    box, ran = {"text": ""}, []
+    # Something over the point passes (view.View._point): the next way is tried.
+    took, _holds, tried = uia.climb(
+        [rung(ran, uia.BY_CLICK, uia.Missed("something else shows at its point; nothing was clicked")),
+         rung(ran, uia.BY_FOCUS_PASTE, lambda: box.update(text=WANT))], lambda: box["text"], lambda h: h == WANT,
+        again=False)
+    assert took == uia.BY_FOCUS_PASTE and ran == [uia.BY_CLICK, uia.BY_FOCUS_PASTE]
+    assert "something else shows at its point" in tried[0]
+    ran[:] = []
     with pytest.raises(uia.Refused):
-        uia.climb([rung(ran, uia.BY_CLICK, uia.Refused("[refused] something else shows at the point")),
+        uia.climb([rung(ran, uia.BY_CLICK, uia.Refused("[refused] the focus is in a password field")),
                    rung(ran, uia.BY_PASTE)], lambda: "", lambda h: False, again=False)
     assert ran == [uia.BY_CLICK]
 
