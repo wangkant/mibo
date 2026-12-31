@@ -627,7 +627,7 @@
     "short": "Die Antwort war zu lang und ist unvollständig.",
     "updated": "Auf {v} aktualisiert",
     "updateFailed": "Aktualisierung auf {v} fehlgeschlagen, weiterhin {current}. Laden Sie das Installationsprogramm von der Release-Seite.",
-    "news": "Weniger Rückfragen, bessere Dokumente. Unter Windows arbeitet Mibo auch in Ihrem Browser und zeigt, wohin Sie klicken.",
+    "news": "Unterhaltungen lassen sich umbenennen und löschen. Unter Windows öffnen sich Seiten als Tabs eines Fensters, und Mibo öffnet sich nach dem Zurücksetzen wieder.",
     "releasePage": "Release-Seite",
     "linkAsk": {
       "title": "Diesen Link öffnen?",

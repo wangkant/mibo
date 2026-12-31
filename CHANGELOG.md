@@ -7,6 +7,18 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-31
+
+Version 0.6.1 opens the pages of a task as tabs of one browser window, lets you rename and delete conversations, and fixes the problems people met in 0.6.0 on Windows: the figure cut in half, a second taskbar button, Mibo not opening again after a reset, and a long, silent wait while an update installs.
+
+### Updating from 0.6.0
+
+Settings › About offers the update. Your chats, memory, agents, scheduled tasks, permission rules, connectors and settings are kept.
+
+- **This update still closes Mibo for a while.** 0.6.0 starts the installer, so the shorter wait applies from the next update on; the installer's progress now shows until Mibo opens again.
+- **If Mibo did not open again after a reset or a restore in 0.6.0**, open it from its icon: the reset or the restore was already done.
+- **Conversations named before this version** keep the first words of their first message as their name until you rename them.
+
 ### Changed
 
 - **The pages of a task open as tabs of one window (Windows).** Mibo keeps one window of its own in your browser for each chat and opens each further page there as a tab, instead of a new window every time; a window you use or open a tab in is left to you, and a page it shows you is never turned to another tab while you look at it.

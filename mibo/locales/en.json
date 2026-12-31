@@ -627,7 +627,7 @@
     "short": "The reply was too long to finish.",
     "updated": "Updated to {v}",
     "updateFailed": "Couldn't update to {v}. You still have {current}. Download the installer from the release page.",
-    "news": "Fewer questions and better documents. On Windows, Mibo also works in your own browser and shows you where to click.",
+    "news": "Conversations can be renamed and deleted. On Windows, pages open as tabs of one window, and Mibo opens again after a reset.",
     "releasePage": "Release page",
     "linkAsk": {
       "title": "Open this link?",

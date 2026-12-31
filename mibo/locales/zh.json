@@ -613,7 +613,7 @@
     "short": "回复过长，尚未写完。",
     "updated": "已更新到 {v}",
     "updateFailed": "未能更新到 {v}，当前仍为 {current}。请从发布页面下载安装程序。",
-    "news": "询问更少，文档更好。在 Windows 上，还能在你的浏览器中操作，并指出点击位置。",
+    "news": "对话可以重命名和删除。在 Windows 上，网页在同一窗口中以标签页打开，重置后 Mibo 会重新打开。",
     "releasePage": "发布页面",
     "linkAsk": {
       "title": "打开此链接？",

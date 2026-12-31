@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mibo"
-version = "0.6.0"
+version = "0.6.1"
 description = "An open-source personal AI agent for your computer: it makes documents, organizes files, researches the web, runs tasks on a schedule and, on Windows, works in your browser and other programs."
 readme = "README.md"
 requires-python = ">=3.10"

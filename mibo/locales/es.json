@@ -635,7 +635,7 @@
     "short": "La respuesta era demasiado larga y quedó incompleta.",
     "updated": "Actualizado a {v}",
     "updateFailed": "No se pudo actualizar a {v}; sigue en {current}. Descargue el instalador desde la página de versiones.",
-    "news": "Menos preguntas y mejores documentos. En Windows, también trabaja en su navegador y le indica dónde hacer clic.",
+    "news": "Las conversaciones se pueden renombrar y eliminar. En Windows, las páginas se abren como pestañas de una sola ventana y Mibo vuelve a abrirse tras restablecerlo.",
     "releasePage": "Página de la versión",
     "linkAsk": {
       "title": "¿Abrir este enlace?",

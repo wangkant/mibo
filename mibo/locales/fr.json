@@ -635,7 +635,7 @@
     "short": "La réponse était trop longue et reste incomplète.",
     "updated": "Mis à jour vers {v}",
     "updateFailed": "La mise à jour vers {v} a échoué ; vous avez toujours {current}. Téléchargez le programme d’installation depuis la page des versions.",
-    "news": "Moins de questions, de meilleurs documents. Sous Windows, Mibo travaille aussi dans votre navigateur et vous montre où cliquer.",
+    "news": "Les conversations peuvent être renommées et supprimées. Sous Windows, les pages s'ouvrent en onglets d'une seule fenêtre et Mibo se rouvre après une réinitialisation.",
     "releasePage": "Page de la version",
     "linkAsk": {
       "title": "Ouvrir ce lien ?",
