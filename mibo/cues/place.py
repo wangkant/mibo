@@ -3,7 +3,7 @@ that neither lies over the thing or over anything to be read. Plain geometry, px
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from mibo.cues import pen
@@ -61,8 +61,9 @@ def gap(box: Box, others: Iterable[Box]) -> float:
 def strokes(shape: str, box: Box, others: list[Box], seed: int, role: str = "") -> list[Stroke]:
     x, y, wide, high = box
     if shape == "circle":
-        # Never past half the way to a neighbour.
-        return pen.circle(box, seed, min(6 + 0.05 * min(wide, high), gap(box, others) / 2 - 0.5))
+        # Half the way to a neighbour at most, and its paint off them, where a ring can keep off its corners so.
+        near = [one for one in others if not within(one, box) and not within(box, one)]
+        return pen.circle(box, seed, gap(box, near) / 2 - 0.5, _keeps_off(near))
     if shape == "underline":
         return pen.underline(box, seed, whole=role in ("text", "link", ""))
     if shape == "box":
@@ -76,25 +77,49 @@ def strokes(shape: str, box: Box, others: list[Box], seed: int, role: str = "") 
     return (pen.tick if shape == "tick" else pen.cross)(*at, size, seed)
 
 
-def spot(box: Box, words: tuple[float, float] | None, taken: list[Box], area: Box, under: bool = False, far: bool = False) -> Spot:
+def _keeps_off(boxes: list[Box]) -> Callable[[list[Point]], bool]:
+    """Whether the paint of a way, as a hand may move it, keeps off all of `boxes`."""
+    reach = pen.REACH + pen.RING_WAVE
+
+    def fits(way: list[Point]) -> bool:
+        xs, ys = [p[0] for p in way], [p[1] for p in way]
+        bounds = (min(xs) - reach, min(ys) - reach, max(xs) - min(xs) + 2 * reach, max(ys) - min(ys) + 2 * reach)
+        return not any(touch(one, (px - reach, py - reach, 2 * reach, 2 * reach)) for one in boxes if touch(one, bounds) for px, py in way)
+    return fits
+
+
+def inked(box: Box, ink: Iterable[Stroke]) -> Box:
+    """The box with the paint of what is drawn round it."""
+    points = [p for one in ink for p in one.points]
+    if not points:
+        return box
+    left, top = min(box[0], *(p[0] - pen.REACH for p in points)), min(box[1], *(p[1] - pen.REACH for p in points))
+    right = max(box[0] + box[2], *(p[0] + pen.REACH for p in points))
+    bottom = max(box[1] + box[3], *(p[1] + pen.REACH for p in points))
+    return left, top, right - left, bottom - top
+
+
+def spot(box: Box, words: tuple[float, float] | None, taken: list[Box], area: Box, under: bool = False, far: bool = False,
+         ink: Iterable[Stroke] = ()) -> Spot:
     """Beside `box` for a note of `words` (its width and height), or for the pointer alone: the first free place to the right,
     below and to the left of it; else further off, with an arrow, as with `far` in any case. `area` is where it may stand, `under` whether the mark is a
-    line below the thing."""
+    line below the thing. Measured from the paint of the mark drawn round it (`ink`), so the pointer rests off the ink."""
     x, y, wide, high = box
+    ix, iy, iwide, ihigh = inked(box, ink)
     long, tall = words or (0.0, 0.0)
     # From the pointer's tip: what it and the words cover.
     left, up, right, down = -2.0, min(-1.0, WORDS_OFF[1] - tall / 2), WORDS_OFF[0] + long if words else 16.0, max(20.0, WORDS_OFF[1] + tall / 2)
 
     def free(tip: Point) -> bool:
         room = (tip[0] + left, tip[1] + up, right - left, down - up)
-        return within(room, area) and not touch(room, box, 2) and not any(touch(room, one, ROOM - 2) for one in taken)
+        return within(room, area) and not touch(room, (ix, iy, iwide, ihigh), 2) and not any(touch(room, one, ROOM - 2) for one in taken)
 
     def at(tip: Point, arrow: tuple[Point, Point] | None = None) -> Spot:
         return Spot(tip, (tip[0] + WORDS_OFF[0], tip[1] + WORDS_OFF[1]), arrow)
     beside = y + high + 5 if under else y + high / 2 - 5
     steps = [n * STEP for n in range(int((NEAR - REST) / STEP))]
-    ways = ([(x + wide + REST + n, beside) for n in steps], [(x + min(8, wide / 4) + n, y + high + 14 + m) for m in steps[:8] for n in steps[:12]],
-            [(x - REST - right - n, beside) for n in steps])
+    ways = ([(ix + iwide + REST + n, beside) for n in steps], [(x + min(8, wide / 4) + n, iy + ihigh + 14 + m) for m in steps[:8] for n in steps[:12]],
+            [(ix - REST - right - n, beside) for n in steps])
     found = None if far else next((tip for way in ways for tip in way if free(tip)), None)
     if found:
         return at(found)
@@ -102,12 +127,12 @@ def spot(box: Box, words: tuple[float, float] | None, taken: list[Box], area: Bo
     grid = [(area[0] + 24 * i, area[1] + 24 * j) for i in range(int(area[2] / 24)) for j in range(int(area[3] / 24))]
     grid.sort(key=lambda p: math.dist((p[0] + (left + right) / 2, p[1] + (up + down) / 2), middle))
     # Off to the lower right where there is a choice: a short way, and no word on it.
-    off = [(x + wide + FAR[0], y + high / 2 + FAR[1]), (x + wide + FAR[0], y + high / 2 - FAR[1]),
-           (x - FAR[0] - right, y + high / 2 + FAR[1]), (x - FAR[0] - right, y + high / 2 - FAR[1])]
+    off = [(ix + iwide + FAR[0], y + high / 2 + FAR[1]), (ix + iwide + FAR[0], y + high / 2 - FAR[1]),
+           (ix - FAR[0] - right, y + high / 2 + FAR[1]), (ix - FAR[0] - right, y + high / 2 - FAR[1])]
     tip = next(filter(free, [*off, *grid]), None)
     if tip is None:
         # Nowhere is free: just outside the thing, where it covers least.
-        tip = (clamp(x + wide + REST, area[0] - left, area[0] + area[2] - right), clamp(beside, area[1] - up, area[1] + area[3] - down))
+        tip = (clamp(ix + iwide + REST, area[0] - left, area[0] + area[2] - right), clamp(beside, area[1] - up, area[1] + area[3] - down))
         return at(tip)
     room = (tip[0] + left, tip[1] + up, right - left, down - up)
     return at(tip, (_edge(room, middle, 3), _edge(box, (room[0] + room[2] / 2, room[1] + room[3] / 2), ARROW_OFF)))

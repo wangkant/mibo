@@ -82,7 +82,7 @@ button {
 }
 .pill-words {
   flex: 1;
-  max-width: 160px;
+  max-width: var(--room, 160px);
   padding: 8px 11px 8px 9px;
   overflow: hidden;
   text-align: left;
@@ -90,9 +90,14 @@ button {
   text-overflow: ellipsis;
   cursor: text;
 }
-/* One width for as long as Stop is on it: Stop stays under a hand on its way to it. */
+/* One width for as long as Stop is on it, the pause's words whole in it (pill.js --room): Stop stays under a hand on its way to
+   it, which pauses the run. */
 :is([data-view="work"], [data-view="turn"], [data-view="ask"], [data-view="stopped"]) .pill-words {
-  width: 160px;
+  width: var(--room, 160px);
+}
+/* Paused, Continue takes its room from the words (pill.js --key). */
+[data-view="paused"] .pill-words {
+  width: calc(var(--room, 160px) - var(--key, 0px));
 }
 .pill-words:empty {
   display: none;

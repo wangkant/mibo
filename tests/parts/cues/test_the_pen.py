@@ -28,9 +28,45 @@ def test_a_circle_encloses_the_thing_and_passes_its_own_beginning(box) -> None:
     for a, b in zip(one.points, one.points[1:]):
         turned += math.remainder(math.atan2(b[1] - middle[1], b[0] - middle[0]) - math.atan2(a[1] - middle[1], a[0] - middle[0]), math.tau)
     assert math.degrees(turned) > 400
-    # The corners of a wide box are empty: what is in it stands in its middle.
     inside = [p for p in one.points if abs(p[0] - middle[0]) < 0.42 * wide and abs(p[1] - middle[1]) < 0.36 * high]
     assert not inside, "the ink never lies over what is in it"
+
+
+@pytest.mark.parametrize("size", [(32, 32), (32, 30), (80, 32), (120, 32), (180, 44), (228, 40)])
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_a_circle_keeps_its_paint_off_the_corners_of_what_it_rounds(size, seed) -> None:
+    """Ink and its white edge cut the corners of a filled button, which read as a fault of drawing (2026-12-28)."""
+    x, y = 300, 200
+    (one,) = pen.circle((x, y, *size), seed)
+    for corner in ((x, y), (x + size[0], y), (x, y + size[1]), (x + size[0], y + size[1])):
+        turned = sum(math.remainder(math.atan2(b[1] - corner[1], b[0] - corner[0]) - math.atan2(a[1] - corner[1], a[0] - corner[0]), math.tau)
+                     for a, b in zip(one.points, one.points[1:]))
+        assert abs(turned) > math.tau, corner
+        assert min(math.dist(corner, p) for p in one.points) >= pen.REACH + 3, corner
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_a_circle_short_of_room_hugs_the_box_and_still_keeps_off_its_corners(seed) -> None:
+    """A submit button 26 px under a field (pen_check): a round ring that clears the corners reaches into the field."""
+    button, field = (483, 479, 180, 44), (483, 413, 228, 40)
+    (near,) = place.strokes("circle", button, [field], seed)
+    (free,) = place.strokes("circle", button, [], seed)
+    assert min(p[1] for p in near.points) > min(p[1] for p in free.points) + 4
+    x, y, wide, high = button
+    for corner in ((x, y), (x + wide, y), (x, y + high), (x + wide, y + high)):
+        assert min(math.dist(corner, p) for p in near.points) >= pen.REACH + 3, corner
+
+
+@pytest.mark.parametrize("neighbour", [(483, 413, 228, 40), (695, 479, 100, 44)])
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_a_circle_keeps_its_paint_off_a_neighbour_as_well_as_off_its_corners(neighbour, seed) -> None:
+    """Its end ran out past its beginning onto the field above, and its side onto a button beside it (2026-12-28)."""
+    button = (483, 479, 180, 44)
+    (ring,) = place.strokes("circle", button, [neighbour], seed)
+    assert not any(place.touch(neighbour, (px - pen.REACH, py - pen.REACH, 2 * pen.REACH, 2 * pen.REACH)) for px, py in ring.points)
+    x, y, wide, high = button
+    for corner in ((x, y), (x + wide, y), (x, y + high), (x + wide, y + high)):
+        assert min(math.dist(corner, p) for p in ring.points) >= pen.REACH + 3, corner
 
 
 def test_the_same_seed_draws_the_same_hand_and_another_does_not() -> None:
@@ -85,6 +121,17 @@ def test_a_circle_among_neighbours_keeps_to_its_half_of_the_way() -> None:
     assert max(p[0] for p in one.points[:400]) < others[0][0] + 6
     (free,) = place.strokes("circle", DAY, [], 1)
     assert max(p[0] for p in free.points) > max(p[0] for p in one.points)
+
+
+def test_the_pointer_and_the_words_rest_off_the_ink_of_a_circle() -> None:
+    area, button = (0, 0, 1280, 720), (480, 470, 180, 44)
+    ring = place.strokes("circle", button, [], 1)
+    spot = place.spot(button, (84, 34), [], area, ink=ring)
+    ink = place.inked(button, ring)
+    assert spot.rest[0] == pytest.approx(ink[0] + ink[2] + place.REST) and spot.arrow is None
+    assert ink[0] + ink[2] >= max(p[0] for p in ring[0].points) + pen.REACH
+    note = (spot.words[0], spot.words[1] - 17, 84, 34)
+    assert not place.touch(note, ink) and not place.touch((spot.rest[0] - 2, spot.rest[1] - 1, 18, 21), ink)
 
 
 def test_the_words_stand_beside_the_thing_and_over_nothing_to_be_read() -> None:

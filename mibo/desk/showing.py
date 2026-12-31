@@ -458,12 +458,14 @@ def sketch(board, step: Step, box: Box, points: list[Point], taken: list[Box], a
         drawn = {"route": pen.route, "line": pen.line}.get(shape, lambda way, n: pen.arrow(way[0], way[-1], 0.16, n))(points, seed)
         ends = points[-1]
         box = (ends[0] - 4, ends[1] - 4, 8, 8)
+        # The pointer rests by where the way ends, not beyond all of its ink.
+        ink = []
     elif shape in ("write", "arrow", "line", "route"):
-        drawn = []
+        drawn = ink = []
     else:
-        drawn = placing.strokes(shape, box, taken, seed, step.thing.role)
+        drawn = ink = placing.strokes(shape, box, taken, seed, step.thing.role)
     size = paint.measured(words, step.thing.scale) if words else None
-    spot = placing.spot(box, size, taken, area, under=shape == "underline", far=shape == "arrow" and not drawn and bool(words))
+    spot = placing.spot(box, size, taken, area, under=shape == "underline", far=shape == "arrow" and not drawn and bool(words), ink=ink)
     note = Words(words, *spot.words, *size) if size else None
     if not drawn and spot.arrow is None:
         # An arrow with nothing to lead from: the stroke that suits the thing.

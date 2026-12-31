@@ -8,9 +8,10 @@ never on a desk in use. `mibo start` opens on a scratch home with a stand-in mod
   Esc give the focus back to the program that had it, and that keys another program has registered stay its own.
 - work: the character works in a page of the installed Edge (a local page, a profile of its own): the pill comes up under
   the browser's toolbar and the app's window goes to the taskbar; the mouse over the page pauses the run and rest lets it
-  go on, a key waits for Continue; what is typed on the pill reaches the run; a question is answered under it; dragged, it
-  stays; Esc twice stops the run from any program; and the window comes back behind the one in front. At 100, 150 and
-  200 % and in a contrast theme, with a picture of the screen for each.
+  go on and says so, a key waits for Continue, Stop beside both; what is typed on the pill reaches the run; a question is
+  answered under it; dragged, it stays; Esc twice stops the run from any program; and the window comes back behind the one in
+  front while the reply's first sentence stands under the pill. At 100, 150 and 200 % and in a contrast theme, with a
+  picture of the screen for each.
 - starts: apps started afresh, whose first act is the shortcut, at once and after a pause: how long from the press until the
   pill's pixels are on the screen, and whether it stays; then the first press after the scale changed, and one as it goes.
 - states: every state over a white page, a dark one and a busy desktop, at 100 and 150 %, as one picture each.
@@ -817,6 +818,9 @@ def work(h: Hand) -> None:
     h.point(700, 600)
     h.point(900, 640)
     d.check("the mouse over the page pauses the run", until(lambda: h.view() == "paused", 3) and run.why == strip.MOVED, run.why)
+    time.sleep(0.3)
+    shown = "[document.getElementById('words').textContent, document.getElementById('go').hidden, document.getElementById('stop').hidden]"
+    d.check("it says it goes on by itself, Stop beside it and no Continue", h.js(shown) == [h.js("paI18n.t('pill.rests')"), True, False], h.js(shown))
     h.shot("work-paused")
     rested = time.monotonic()
     d.check("rest lets it go on", until(lambda: h.view() == "work", 6), {"s": round(time.monotonic() - rested, 1)})
@@ -826,6 +830,7 @@ def work(h: Hand) -> None:
     d.check("a key in the page waits for Continue", until(lambda: h.view() == "paused", 3) and run.why in (strip.CLICKED, strip.TYPED), run.why)
     time.sleep(4)
     d.check("and rest is not enough", h.view() == "paused")
+    d.check("it waits for Continue, Stop beside it", h.js(shown) == [h.js("paI18n.t('pill.paused')"), False, False], h.js(shown))
     h.shot("work-waits")
     h.hit("#go")
     d.check("Continue goes on", until(lambda: h.view() == "work", 5), [h.view(), run.halted, run.why, h.js("document.activeElement.id")])
@@ -927,9 +932,17 @@ def work(h: Hand) -> None:
             if not seen or seen[-1][1:] != now:
                 seen.append((round(time.monotonic() - since, 2), *now))
     threading.Thread(target=watch, daemon=True).start()
+    # A browser is looked at only by a program's run (desk/grants.py), so the stand-in's run changes nothing: its end is told to the
+    # pill as one that did, whose words the pill shows alike.
+    ends, ended = [], pill.ended
+    pill.ended = lambda status, note: (ends.append(status), ended("done" if status == "unchanged" else status, note))[1]
     begin()
     Work.release.set()
-    d.check("how it went stands on the pill", until(lambda: h.view() == "done", 40), h.view())
+    d.check("how it went stands on the pill", until(lambda: h.view() == "done", 40) and ends[-1:] == ["unchanged"], [h.view(), ends])
+    # The reply is in the app's window, behind the page: its first sentence stands here, with the way to the rest.
+    said = until(lambda: h.js("document.getElementById('bubble').innerText"), 5) or ""
+    d.check("and the reply's first sentence under it", said.startswith("报名表已填写完成，上课日期为 1 月 8 日（周五）。")
+            and h.js("paI18n.t('compact.full')") in said and "请核对" not in said, said)
     time.sleep(0.5)
     h.shot("work-done")
     d.check("the app's window is back behind the page, which keeps the keys", until(lambda: not win32.minimized(app._main_hwnd), 5)

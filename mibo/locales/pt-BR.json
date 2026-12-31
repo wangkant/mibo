@@ -3344,7 +3344,7 @@
     "reply": "Responder",
     "working": "Trabalhando",
     "paused": "Pausado",
-    "rests": "Continua quando você parar",
+    "rests": "Retomada automática",
     "busy": "Você está usando o computador",
     "changed": "Você está usando esta janela",
     "got": "Recebido",

@@ -11,7 +11,7 @@ window.paPill = (() => {
     window.paKit;
   const MAIN = "main";
   // [own choices] How often the chat is looked at while something is under way; how long an answer stays, at least and for
-  // each of its words, and the words of a run that is done; how long an empty line stays open at work.
+  // each of its words, and the words of a run that ended with nothing to read; how long an empty line stays open at work.
   const LOOK_MS = 900;
   const STAYS_MS = 4000;
   const WORD_MS = 300;
@@ -27,6 +27,8 @@ window.paPill = (() => {
   const LINES = 4;
   // [own choice] A question stands this long before its yes takes a press.
   const MEANT_MS = 700;
+  // [own choice] The words' room at work, CSS px, where its own words need no more.
+  const ROOM = 160;
   const MARK = '<rect class="visor" x="2.6" y="6" width="18.8" height="12.2" rx="6.1"/><g class="eyes">'
     + '<rect class="eye" x="7.3" y="9.3" width="2.7" height="5.5" rx="1.35"/><rect class="eye" x="14" y="9.3" width="2.7" height="5.5" rx="1.35"/>'
     + '<path class="arc" d="M6.7 13.2q2-3.3 4 0M13.3 13.2q2-3.3 4 0"/></g>';
@@ -111,22 +113,36 @@ window.paPill = (() => {
     body.classList.toggle("line", line);
     words.textContent = {
       type: "", show: "", work: run.doing || say("working"), ask: run.doing || say("working"), turn: doing || paI18n.words("app").now.answering,
-      paused: say("paused"), stopped: paI18n.t("using.stopping"), done: ended && say(ended),
+      paused: say(run.rests ? "rests" : "paused"), stopped: paI18n.t("using.stopping"), done: ended && say(ended),
     }[now];
-    const why = now === "paused" ? say(run.busy ? "busy" : run.rests ? "rests" : "changed") : "";
-    words.title = why || (words.scrollWidth > words.clientWidth ? words.textContent : "");
-    resume.hidden = !["paused", "show"].includes(now) || line;
+    // A pause that goes on by itself says so in place of Continue; why it paused is said on hover and aloud.
+    const why = now === "paused" ? say(run.busy ? "busy" : "changed") : "";
+    resume.hidden = !(now === "show" || (now === "paused" && !run.rests)) || line;
     resume.textContent = now !== "show" ? paI18n.t("using.go") : say(run.drawing ? "wipe" : "finish");
-    end.hidden = !under() || !(resume.hidden || now === "show");
+    // A hand on its way to Stop pauses the run: the words have room for the pause's own in this language and font, and Continue
+    // takes its room from them, so that Stop stays where it was.
+    const room = Math.max(ROOM, across(words, say("rests")), across(words, say("paused")) + across(resume, paI18n.t("using.go")));
+    pill.style.setProperty("--room", `${Math.ceil(room)}px`);
+    pill.style.setProperty("--key", `${resume.getBoundingClientRect().width}px`);
+    words.title = [words.scrollWidth > words.clientWidth ? words.textContent : "", why].filter(Boolean).join("\n");
+    // Stop stands for as long as anything is under way.
+    end.hidden = !under();
     shot.hidden = !held || !line;
     input.placeholder = say(ask ? "reply" : "ask");
     input.setAttribute("aria-label", input.placeholder);
     if (line) pill.style.minWidth = "";
     paintBubble();
     // Not each step of it.
-    tell({ work: say("working"), show: run.doing, paused: `${say("paused")}\n${why}`, stopped: words.textContent, done: words.textContent }[now] || "");
+    tell({ work: say("working"), show: run.doing, paused: `${words.textContent}\n${why}`, stopped: words.textContent, done: words.textContent }[now] || "");
     grow(wide);
     folding();
+  }
+  // How wide `text` stands in `node`, with its padding.
+  const ruler = document.createElement("canvas").getContext("2d");
+  function across(node, text) {
+    const style = getComputedStyle(node);
+    ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return ruler.measureText(text).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
   }
   // From one width to the other; the window is told the wider at once, so that nothing of it is cut off (`shape`).
   let widest = 0;
@@ -224,11 +240,11 @@ window.paPill = (() => {
     look();
   }
 
-  // `node` under the pill until it was read; `stays`: until the person puts it away.
+  // `node` under the pill until its `text` was read; `stays`: until the person puts it away.
   let leaving = 0;
-  function show(node, stays = false) {
+  function show(node, stays = false, text = node.textContent) {
     note = { node, stays };
-    const count = [...new Intl.Segmenter(paI18n.locale, { granularity: "word" }).segment(node.textContent)].filter((one) => one.isWordLike).length;
+    const count = [...new Intl.Segmenter(paI18n.locale, { granularity: "word" }).segment(text)].filter((one) => one.isWordLike).length;
     leave(Math.max(STAYS_MS, count * WORD_MS));
     paint();
     bubble.scrollTop = 0;
@@ -417,7 +433,7 @@ window.paPill = (() => {
     return foot;
   }
   // How the turn ended, from its last words. Asked from here they are read here, whole; else the chat has them, and their first
-  // sentence stands here only where it says what they asked to know or that something is left to them.
+  // sentence stands here, with the way to the rest: the app's window is behind the page they are looking at.
   function answered(status, value) {
     // The message and the run both tell the end of one turn: read under it already, the answer stays.
     if (note && value.last <= shown) return;
@@ -430,12 +446,12 @@ window.paPill = (() => {
     // Asked from here and still here, they can go on at once.
     ended = whole && ok && document.hasFocus() ? "" : ok ? (status === "ended" ? status : "done") : status === "stopped" ? "stopped" : "unfinished";
     [note, mine] = [null, false];
-    if (!said || status === "stopped" || (["done", "ended"].includes(status) && !whole)) return leave(DONE_MS);
+    if (!said || status === "stopped") return leave(DONE_MS);
     const node = window.paChatText.sayNode(said, { chat, api: own, picture, grew() {}, goOn() {}, go: full }, (key) => paI18n.t(`chat.${key}`));
     const [first = ""] = [...new Intl.Segmenter(paI18n.locale, { granularity: "sentence" }).segment(node.textContent.trim())].map((one) => one.segment.trim());
     const all = el("div");
-    all.append(node, footer());
-    show(whole ? all : plain(first), !ok);
+    all.append(whole ? node : plain(first), footer());
+    show(all, !ok, whole ? node.textContent : first);
     voice(first);
   }
 

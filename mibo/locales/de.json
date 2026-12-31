@@ -3332,11 +3332,11 @@
     "showAll_other": "Alle {count} Bilder anzeigen"
   },
   "pill": {
-    "ask": "Was steht an?",
+    "ask": "Was ist zu tun?",
     "reply": "Antworten",
     "working": "In Bearbeitung",
     "paused": "Pausiert",
-    "rests": "Geht weiter, wenn Sie aufhören",
+    "rests": "Weiter bei Inaktivität",
     "busy": "Sie benutzen den Computer",
     "changed": "Sie benutzen dieses Fenster",
     "got": "Verstanden",

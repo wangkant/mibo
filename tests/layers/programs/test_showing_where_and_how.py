@@ -310,6 +310,15 @@ def test_the_pointer_rests_beside_an_arrow_and_not_on_it(at):
     assert not any(-3 < x - tip[0] < 13 and -3 < y - tip[1] < 20 for x, y in ink)
 
 
+@pytest.mark.parametrize("way", [[(900, 600), (300, 120)], [(300, 120), (900, 600)]])
+def test_the_pointer_rests_by_where_a_line_ends_whichever_way_it_goes(at, way):
+    """Measured off the whole line's ink, a line drawn up to the left left the pointer and its words 600 px off its end."""
+    at.show({"draw": "line", "points": [on_picture(*one) for one in way], "say": "Here"}, scale="px")
+    drawn = next(m for m in marks(at) if m.strokes)
+    tip, ends = drawn.gesture.points[-1], way[-1]
+    assert abs(tip[0] - ends[0]) < 40 and abs(tip[1] - ends[1]) < 40, (tip, ends)
+
+
 def test_words_and_marks_leave_the_pill_and_what_is_read_free(at):
     at.show({"ref": 2, "say": "Send the form"})
     note = marks(at)[0].words

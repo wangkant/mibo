@@ -50,7 +50,7 @@ def _box(page, name: str) -> dict:
 
 
 @pytest.mark.parametrize("lang", langs.CODES)
-def test_at_work_it_is_a_few_words_and_stop_and_paused_one_word_goes_on(pill, lang):
+def test_at_work_it_is_a_few_words_and_stop_and_a_pause_says_whether_it_goes_on_by_itself(pill, lang):
     page = pill(lang)
     page.at()
     words, go, stop = (page.page.locator(name) for name in (WORDS, "#go", "#stop"))
@@ -58,9 +58,13 @@ def test_at_work_it_is_a_few_words_and_stop_and_paused_one_word_goes_on(pill, la
     assert _box(page, "#pill")["height"] == 36
     page.at(doing="")
     assert words.inner_text() == page.say("working")
-    for change, why in (({"rests": True}, "rests"), ({"rests": True, "busy": True}, "busy"), ({}, "changed")):
+    for change, why in (({"rests": True}, "changed"), ({"rests": True, "busy": True}, "busy")):
         page.at(halted="paused", **change)
-        assert words.inner_text() == page.say("paused") and words.get_attribute("title") == page.say(why) and stop.is_hidden()
+        assert words.inner_text() == page.say("rests") and why and page.say(why) in words.get_attribute("title")
+        assert go.is_hidden() and stop.is_visible(), "it goes on by itself: nothing to press but Stop"
+    page.at(halted="paused")
+    assert words.inner_text() == page.say("paused") and words.get_attribute("title") == page.say("changed")
+    assert go.is_visible() and stop.is_visible(), "it waits for Continue, and Stop stays"
     go.click()
     assert page.asked("go") == [[]]
     page.at(halted="stopped")
@@ -72,11 +76,14 @@ def test_at_work_it_is_a_few_words_and_stop_and_paused_one_word_goes_on(pill, la
 def test_its_own_words_are_read_whole_and_it_stays_small(pill, lang):
     page = pill(lang)
     cut = "(node) => node.scrollWidth - node.clientWidth"
-    for change in ({"doing": ""}, {"halted": "paused"}, {"halted": "stopped"}):
+    for change in ({"doing": ""}, {"halted": "paused"}, {"halted": "paused", "rests": True}, {"halted": "stopped"}):
         page.at(**change)
         assert _box(page, "#pill")["width"] <= 300 and page.page.locator(WORDS).evaluate(cut) <= 1, change
+    page.at(doing="")
+    fixed = _box(page, "#pill")["width"]
     page.at(doing="A very long description of the step under way")
-    assert _box(page, "#pill")["width"] == 220 and page.page.locator(WORDS).evaluate(cut) > 0
+    # One width at work, as wide as its own pause words need in this language and font (220 where they fit the least).
+    assert _box(page, "#pill")["width"] == fixed and (fixed == 220 or lang != "en") and page.page.locator(WORDS).evaluate(cut) > 0
     page.page.locator(WORDS).click()
     hint = """() => { const pen = document.createElement('canvas').getContext('2d'), box = document.getElementById('input'), style = getComputedStyle(box);
       pen.font = style.font; return [pen.measureText(box.placeholder).width, box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)]; }"""
@@ -152,7 +159,7 @@ def test_a_screen_reader_hears_each_state_once_and_no_step(pill):
     page.at(halted="paused", rests=True, doing="Checking")
     page.at(reply=[1, "The date is now Friday."])
     assert [said for (said,) in page.asked("speak")] == [
-        page.say("working"), f"{page.say('paused')}\n{page.say('rests')}", page.say("working"), "The date is now Friday."]
+        page.say("working"), f"{page.say('rests')}\n{page.say('changed')}", page.say("working"), "The date is now Friday."]
 
 
 def test_stop_and_esc_twice_stop_the_run_and_one_esc_gives_the_keys_back(pill):
@@ -170,15 +177,18 @@ def test_stop_and_esc_twice_stop_the_run_and_one_esc_gives_the_keys_back(pill):
     assert page.asked("stop") == [[], []]
 
 
-def test_stop_does_not_move_away_from_the_pointer_nor_from_a_hand_on_its_way(pill):
-    """The words changed a second after the asking and Stop went 50 px to the right: ten of eighteen clicks missed it (2026-12-26)."""
-    page = pill()
+@pytest.mark.parametrize("lang", langs.CODES)
+def test_stop_does_not_move_away_from_the_pointer_nor_from_a_hand_on_its_way(pill, lang):
+    """The words changed a second after the asking and Stop went 50 px to the right: ten of eighteen clicks missed it (2026-12-26).
+    A hand on its way to Stop pauses the run, so the pause's words fit where the work's did in every language."""
+    page = pill(lang)
     page.at(doing="Filling in the whole form")
     before = _box(page, "#stop")
     for hovers in (False, True):
         if hovers:
             page.page.locator("#stop").hover()
-        for change in ({"doing": "Checking"}, {"doing": ""}, {"on": "turn"}, {"halted": "stopped"}, {"doing": "Filling in the whole form"}):
+        for change in ({"doing": "Checking"}, {"doing": ""}, {"halted": "paused"}, {"halted": "paused", "rests": True}, {"on": "turn"},
+                       {"halted": "stopped"}, {"doing": "Filling in the whole form"}):
             page.at(**change)
             assert _box(page, "#stop") == before, change
 
@@ -308,13 +318,13 @@ def test_it_follows_a_change_of_language_without_starting_again(pill, told):
     page = pill()
     page.page.evaluate("window.kept = true")
     if told == "at":
-        page.at(halted="paused", rests=True)
-        page.at(halted="paused", rests=True, lang="fr")
+        page.at(halted="paused")
+        page.at(halted="paused", lang="fr")
     elif told == "open":
         page.page.evaluate(OPEN)
         page.page.evaluate(OPEN.replace("paI18n.lang", "'fr'"))
     else:
-        page.at(halted="paused", rests=True)
+        page.at(halted="paused")
         page.page.evaluate("new BroadcastChannel('mibo-language').postMessage('fr')")
     if told == "open":
         page.page.locator(f'#input[placeholder="{i18n.t("pill.ask", "fr")}"]').wait_for()
@@ -453,22 +463,32 @@ def test_how_a_run_ended_stands_a_moment_and_what_waits_on_the_person_stays(pill
     page.at(on="over", status="done")
     words, bubble = page.page.locator(WORDS), page.page.locator("#bubble")
     words.get_by_text(page.say("done")).wait_for()
-    assert bubble.is_hidden() and page.page.locator("#stop").is_hidden()
+    # Asked in the app's window, which is behind the page now: the answer's first sentence, and the way to the rest.
+    assert bubble.inner_text() == f"Booked for Friday.\n{i18n.t('compact.full', 'en')}" and page.page.locator("#stop").is_hidden()
     assert page.page.evaluate("document.body.dataset.eyes") == "glad"
+    page.page.mouse.move(5, 500)
+    page.page.wait_for_timeout(3600)
+    assert bubble.is_visible() and page.asked("away") == [], "it stands long enough to be read"
+    page.page.wait_for_function("() => __bridge.some(([name]) => name === 'away')", timeout=9000)
+    page.at()
+    page.at(on="over", status="done")
+    bubble.locator(".pill-more").click()
+    assert page.asked("full")[-1][0]["goto"] == "chat"
+    page.page.wait_for_function("() => __bridge.filter(([name]) => name === 'away').length > 1", timeout=9000)
     page.page.evaluate(OPEN)
     page.page.wait_for_timeout(3600)
-    assert page.page.locator("#input").is_visible() and page.asked("away") == [], "opened again meanwhile it stays"
+    assert page.page.locator("#input").is_visible() and len(page.asked("away")) == 2, "opened again meanwhile it stays"
     page.at()
     page.at(on="over", status="done")
     words.get_by_text(page.say("done")).wait_for()
     words.click()
     assert page.asked("full")[-1][0]["goto"] == "chat"
-    page.page.wait_for_function("() => __bridge.some(([name]) => name === 'away')", timeout=9000)
-    # What they asked to know, and what is left to them, is said here too.
+    page.page.wait_for_function("() => __bridge.filter(([name]) => name === 'away').length > 2", timeout=9000)
+    # Whatever it did on the screen, the answer reads the same.
     page.at()
     page.at(on="over", status="looked")
     bubble.wait_for()
-    assert bubble.inner_text() == "Booked for Friday." and words.inner_text() == page.say("done")
+    assert bubble.inner_text().startswith("Booked for Friday.\n") and words.inner_text() == page.say("done")
     page.at()
     page.at(on="over", status="asked")
     words.get_by_text(page.say("unfinished")).wait_for()

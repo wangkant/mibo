@@ -3344,7 +3344,7 @@
     "reply": "Répondre",
     "working": "En cours",
     "paused": "En pause",
-    "rests": "Reprend quand vous arrêtez",
+    "rests": "Reprise automatique",
     "busy": "Vous utilisez l’ordinateur",
     "changed": "Vous utilisez cette fenêtre",
     "got": "Reçu",

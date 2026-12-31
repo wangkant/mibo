@@ -3333,7 +3333,7 @@
     "reply": "Reply",
     "working": "Working",
     "paused": "Paused",
-    "rests": "Goes on when you stop",
+    "rests": "Resumes when idle",
     "busy": "You're using the computer",
     "changed": "You're using this window",
     "got": "Got it",

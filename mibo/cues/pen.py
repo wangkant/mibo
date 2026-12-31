@@ -8,6 +8,7 @@ from __future__ import annotations
 import itertools
 import math
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 Point = tuple[float, float]
@@ -19,6 +20,13 @@ SECOND = (0xE0, 0x62, 0x2F)
 EDGE = (0xFF, 0xFF, 0xFF)
 # The pen's width, and the white edge on either side that carries the ink on dark and busy grounds.
 WIDTH, RIM = 3.8, 1.6
+# How far the paint reaches from a stroke's middle: half the widest press (`_press`) and the edge.
+REACH = WIDTH * 1.22 / 2 + RIM
+# A ring's middle keeps this far off each corner of what it rounds, so that no paint lies on the control's corners.
+CLEAR = REACH + 3
+# How far a hand's unevenness moves a ring (`_hand`), the squarest it is drawn, as a superellipse's power, and how far its end
+# runs out past its beginning.
+RING_WAVE, SQUAREST, FLICK = 0.6, 6.0, 5.5
 # A stroke across what is there (`strike`) is so much of the width.
 FINE = 0.62
 # A stroke of fewer px is a dot, as wide throughout as the pen.
@@ -183,25 +191,82 @@ def stroke(points: list[Point], end: str = "flick", seed: float = 1, wave: float
     return Stroke(_hand(points, seed, wave), end, fine)
 
 
-def circle(box: Box, seed: int = 1, pad: float | None = None) -> list[Stroke]:
-    """Round something: from the upper left over the top, once about and past its beginning, away to the right."""
+def circle(box: Box, seed: int = 1, room: float = math.inf, fits: Callable[[list[Point]], bool] = lambda way: True) -> list[Stroke]:
+    """Round something: from the upper left over the top, once about and past its beginning, away to the right. Its paint
+    keeps off the box's corners (CLEAR). Past `room`, half the way to a neighbour, or where `fits` finds its paint on one, it
+    hugs the box, squarer; where that cannot keep off the corners either, it is drawn small and round as ever."""
     x, y, w, h = box
-    pad = 6 + 0.05 * min(w, h) if pad is None else pad
     wide = clamp(w / h - 1, 0, 2)
-    rx, ry = w / 2 + pad * (1.15 + 0.35 * wide), h / 2 + pad * (1 + 0.12 * wide)
-    squarer = 2 / (2 + 0.17 * wide)
     begins, turn, tilt = -152 + (seed % 3) * 7, 426 + (seed % 2) * 9, math.radians(-3 + seed % 3)
-    points = []
-    for i in range(161):
-        u = i / 160
-        a = math.radians(begins + turn * u)
-        late, early = max(0, u - 0.82) / 0.18, max(0, 0.2 - u) / 0.2
-        grow = 5.5 * late * late - 2.2 * early
-        c, s = math.cos(a), math.sin(a)
-        px = (rx + grow) * math.copysign(abs(c) ** squarer, c) + 1.2 * math.sin(u * 3.1)
-        py = (ry + grow) * math.copysign(abs(s) ** squarer, s)
-        points.append((x + w / 2 + px * math.cos(tilt) - py * math.sin(tilt), y + h / 2 + px * math.sin(tilt) + py * math.cos(tilt)))
-    return [stroke(points, seed=seed, wave=0.6)]
+    corners = [(x + dx, y + dy) for dx in (0, w) for dy in (0, h)]
+
+    def ring(pad: float, power: float, flick: float = FLICK) -> list[Point]:
+        rx, ry, squarer = w / 2 + pad * (1.15 + 0.35 * wide), h / 2 + pad * (1 + 0.12 * wide), 2 / power
+        points = []
+        for i in range(161):
+            u = i / 160
+            a = math.radians(begins + turn * u)
+            late, early = max(0, u - 0.82) / 0.18, max(0, 0.2 - u) / 0.2
+            grow = flick * late * late - 2.2 * early
+            c, s = math.cos(a), math.sin(a)
+            px = (rx + grow) * math.copysign(abs(c) ** squarer, c) + 1.2 * math.sin(u * 3.1)
+            py = (ry + grow) * math.copysign(abs(s) ** squarer, s)
+            points.append((x + w / 2 + px * math.cos(tilt) - py * math.sin(tilt), y + h / 2 + px * math.sin(tilt) + py * math.cos(tilt)))
+        return points
+
+    def clear(pad: float, power: float, flick: float = FLICK) -> bool:
+        way = ring(pad, power, flick)
+        return all(_inside(corner, way) and _off(corner, way) >= CLEAR + RING_WAVE for corner in corners)
+    power, flick, least = 2 + 0.17 * wide, FLICK, 6 + 0.05 * min(w, h)
+    pad = _least(lambda one: clear(one, power), least, least + 120)
+    if pad > room or not fits(ring(pad, power)):
+        # Hugging, the least ring that keeps off the corners squarest with no end out, which is where it comes nearest them.
+        pad = _least(lambda one: clear(one, SQUAREST, 0), 0, min(pad, room))
+        if clear(pad, SQUAREST, 0) and fits(ring(pad, SQUAREST, 0)):
+            flick = _most(lambda one: fits(ring(pad, SQUAREST, one)), 0, FLICK)
+            power = _least(lambda one: clear(pad, one, flick) and fits(ring(pad, one, flick)), power, SQUAREST)
+        else:
+            pad = min(least, room)
+    return [stroke(ring(pad, power, flick), seed=seed, wave=RING_WAVE)]
+
+
+def _least(holds: Callable[[float], bool], low: float, high: float) -> float:
+    """The least value from `low` to `high` that `holds`, which holds for all above it; `high` when none does. By halving: the
+    ring's turns and tilt leave no closed form."""
+    if holds(low):
+        return low
+    for _ in range(14):
+        middle = (low + high) / 2
+        low, high = (low, middle) if holds(middle) else (middle, high)
+    return high
+
+
+def _most(holds: Callable[[float], bool], low: float, high: float) -> float:
+    """The greatest value from `low` to `high` that `holds`, which holds for all below it; `low` when none does."""
+    if holds(high):
+        return high
+    for _ in range(14):
+        middle = (low + high) / 2
+        low, high = (middle, high) if holds(middle) else (low, middle)
+    return low
+
+
+def _off(p: Point, way: list[Point]) -> float:
+    """How far a point is from a way, to its nearest segment."""
+    i = min(range(len(way)), key=lambda k: math.dist(p, way[k]))
+    best = math.dist(p, way[i])
+    for a, b in itertools.pairwise(way[max(0, i - 1):i + 2]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        u = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1), 0, 1)
+        best = min(best, math.dist(p, (a[0] + dx * u, a[1] + dy * u)))
+    return best
+
+
+def _inside(p: Point, way: list[Point]) -> bool:
+    """Whether a way goes all about a point."""
+    turned = sum(math.remainder(math.atan2(b[1] - p[1], b[0] - p[0]) - math.atan2(a[1] - p[1], a[0] - p[0]), math.tau)
+                 for a, b in itertools.pairwise(way))
+    return abs(turned) > math.tau * 0.98
 
 
 def underline(box: Box, seed: int = 1, whole: bool = False) -> list[Stroke]:
