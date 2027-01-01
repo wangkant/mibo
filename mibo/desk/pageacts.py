@@ -769,8 +769,9 @@ class Acts:
                         f"{' | '.join(offered[:40])}")
                 there, drawn_there = self._says(node, entry), self._on_its_row(node, entry)
                 told, was = self._told(), self._before(node)
-                self._take(entry, front and self.drawn_list, once)
+                # A press the page answered by leaving may come back as an error of the entry gone: it counts as made.
                 self.pressed = True
+                self._take(entry, front and self.drawn_list, once)
                 self.known = set(win32.top_windows())
             end = time.monotonic() + TAKES_S * self.view.waits
             while not (taken := self._shows(node, entry, there, drawn_there, was)) and time.monotonic() < end:

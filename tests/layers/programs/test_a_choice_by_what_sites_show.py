@@ -150,14 +150,25 @@ def test_a_choice_that_takes_the_page_elsewhere_is_made_once_and_said_so(acts, m
     assert made.moved == ARTICLE and [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
 
 
-def test_a_page_that_goes_elsewhere_later_than_a_list_shows_a_choice_is_not_pressed_again(acts, monkeypatch):
-    """Edge left Wikipedia's main page for the article after the list's moment had passed, and the choice was made again."""
+@pytest.mark.parametrize("answers", ["nothing", "that the entry is gone"])
+def test_a_page_that_goes_elsewhere_later_than_a_list_shows_a_choice_is_not_pressed_again(acts, monkeypatch, answers):
+    """Edge left Wikipedia's main page for the article after the list's moment had passed, its press answering that the entry was
+    gone, and the choice was made again."""
     box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
     made = acts(form(box, Element("button", "Search")))
     monkeypatch.setattr(pageacts, "SHOWS_S", 1.5)
     curie, left = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)"), []
     monkeypatch.setattr(made, "_address", lambda: ARTICLE if left and pageacts.time.monotonic() > left[0] else URL)
     _offers(monkeypatch, made, box, [curie], lambda entry: left.append(pageacts.time.monotonic() + 0.6))
+    if answers != "nothing":
+        press = access.press
+
+        def gone(node):
+            if not left:
+                press(node)
+            raise RuntimeError("the element is not there any more")
+        monkeypatch.setattr(access, "choose", gone)
+        monkeypatch.setattr(access, "press", gone)
     assert made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"]) == "Marie Curie" and made.moved == ARTICLE
     assert [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
 
