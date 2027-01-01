@@ -91,7 +91,7 @@ ERRORS = frozenset({
     "model_window_small", "model_context", "model_refused", "model_region", "model_inactive", "model_privacy",
     "model_plan_limit", "model_plan_off", "model_signed_out", "model_rejected", "model_timeout", "model_down",
     "key_malformed", "key_again", "name_required",
-    "invalid_message", "invalid_chat", "stopped",
+    "invalid_message", "invalid_chat", "stopped", "edit_held",
     "activity_unavailable", "activity_changed", "memory_secret", "memory_not_instructions", "memory_paused",
     "memory_health_off", "memory_too_long", "memory_undo_expired", "item_gone", "invalid_title", "attach_too_many",
     "picture_type", "picture_too_large", "file_type", "file_too_large", "file_too_long", "file_unreadable"})

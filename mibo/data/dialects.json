@@ -1,5 +1,5 @@
 {
-  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host (a server on this computer by its host and port), read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch, but for a model the catalogue lists as taking none); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries); cache (the models, as modelprofiles.json matches ids, whose prompt this host caches only where the request marks it: a conversation with tools carries the marks there. By default Claude's, since a relay in front of it passes `cache_control` on: https://docs.litellm.ai/docs/completion/prompt_caching, read 2026-12-22; an address no row names is asked without them once it refuses them).",
+  "about": "What each host's API needs beyond plain OpenAI chat completions, by the endpoint's host (a server on this computer by its host and port), read by mibo/model/dialects.py. Rows only for what each page states; a page silent on a point leaves the generic rule for it, and an address no row names keeps the generic rule, learned from what the service refuses (endpoints.adapt_rejected_payload). Each row: name (the family), hosts (host suffixes), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: off (the fields that turn thinking off; null keeps the generic rule of llm.thinking_off, {} sends nothing but the model's lowest effort); on (the spellings of thinking on the ability check tries, the host's own first; [] keeps the generic order); switch (the `thinking` object that turns thinking on); switch_effort (the effort word goes with the `thinking` switch, but for a model the catalogue lists as taking none); switch_budget (the `thinking` switch carries budget_tokens, and temperature is left out); length (max_completion_tokens where the host retires max_tokens, else empty); forced (which tool choices are asked as auto: empty none; required; thinking, required and a named function while thinking; required+thinking, required, and a named function while thinking; forced, required and a named function; auto, all but auto, with none asked as a request without tools); keeps (fields of a tool round's answer that go back with it to this host and no other); always (fields every request to this host carries); cache (the models, as modelprofiles.json matches ids, whose prompt this host caches only where the request marks it: a conversation with tools carries the marks there. By default Claude's, since a relay in front of it passes `cache_control` on: https://docs.litellm.ai/docs/completion/prompt_caching, read 2026-12-22; an address no row names is asked without them once it refuses them); wire (how the host is spoken to: empty for chat completions, \"messages\" for Anthropic's Messages API, model/messages.py, or \"responses\" for OpenAI's Responses API, model/responses.py); inline_system (the models, matched as cache is, that take a `role: \"system\"` message after the first, kept where it stands; elsewhere it joins the person's side). `paths`: a path segment that makes an address a service's endpoint of another wire whatever its host.",
   "default": {
     "off": null,
     "on": [],
@@ -10,8 +10,19 @@
     "forced": "",
     "keeps": [],
     "always": {},
-    "cache": ["claude-*"]
+    "cache": ["claude-*"],
+    "wire": "",
+    "inline_system": []
   },
+  "paths": [
+    {
+      "segment": "anthropic",
+      "wire": "messages",
+      "source": "https://api-docs.deepseek.com/guides/anthropic_api",
+      "says": "`ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic`: an address with an `anthropic` segment in its path is a service's Anthropic-compatible endpoint, spoken to in Messages whatever its host (MiniMax's at https://api.minimax.io/anthropic/v1, as models.dev lists it); thinking blocks go back \"the assistant's complete `content` array\".",
+      "checked": "2027-01-01"
+    }
+  ],
   "rows": [
     {
       "name": "deepseek",
@@ -28,8 +39,10 @@
       "off": {},
       "on": ["reasoning_effort"],
       "length": "max_completion_tokens",
+      "keeps": ["response_items"],
+      "wire": "responses",
       "source": "https://developers.openai.com/api/reference/resources/chat",
-      "says": "`max_tokens` \"is now deprecated in favor of `max_completion_tokens`\" and not compatible with o-series models; thinking is `reasoning_effort` alone, and off is the model's lowest effort (modelcatalog.lowest_effort).",
+      "says": "`max_tokens` \"is now deprecated in favor of `max_completion_tokens`\" and not compatible with o-series models; thinking is `reasoning_effort` alone, and off is the model's lowest effort (modelcatalog.lowest_effort). Spoken to in the Responses API (model/responses.py), as Codex does (learn.chatgpt.com/docs/config-file/config-reference, `wire_api`: \"`responses` is the only supported value\"): with `store` false a tool round's reasoning goes back encrypted (developers.openai.com/api/docs/guides/reasoning, read 2027-01-01).",
       "checked": "2026-12-04"
     },
     {
@@ -47,11 +60,16 @@
       "name": "anthropic",
       "hosts": ["anthropic.com"],
       "on": ["thinking"],
-      "switch_budget": true,
-      "cache": [],
-      "source": "https://platform.claude.com/docs/en/api/openai-sdk",
-      "says": "Thinking on is `thinking` {\"type\": \"enabled\", \"budget_tokens\"}, the budget below max_tokens; `reasoning_effort` \"Ignored\"; both length fields \"Fully supported\". The page names no off switch. Read 2026-12-22: \"Prompt caching is not supported.\"",
-      "checked": "2026-12-04"
+      "switch": {"type": "adaptive"},
+      "switch_effort": true,
+      "keeps": ["thinking_blocks"],
+      "wire": "messages",
+      "inline_system": ["claude-fable-*", "claude-mythos-*", "claude-opus-5*", "claude-opus-4-8*", "claude-opus-4.8*",
+                        "claude-sonnet-5-5*", "claude-sonnet-5.5*", "claude-sonnet-5-6*", "claude-sonnet-5.6*",
+                        "claude-haiku-5-5*", "claude-haiku-5.5*"],
+      "source": "https://platform.claude.com/docs/en/api/messages",
+      "says": "Spoken to in Messages (model/messages.py): https://platform.claude.com/docs/en/api/openai-sdk calls its compatibility layer \"not considered a long-term or production-ready solution\", where \"Prompt caching is not supported\" and `reasoning_effort` is \"Ignored\". https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration: thinking on is `thinking` {\"type\": \"adaptive\"}, `budget_tokens` refused by Opus 4.7 and later; the effort is `output_config.effort`. Mid-conversation `role: \"system\"` messages are taken by Opus 5.6, 5.5, 5 and 4.8, Fable, Mythos, Sonnet 5.6 and 5.5 and Haiku 5.5, \"not Claude Sonnet 5\".",
+      "checked": "2027-01-01"
     },
     {
       "name": "gemini",

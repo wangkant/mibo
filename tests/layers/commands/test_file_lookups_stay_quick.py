@@ -172,7 +172,7 @@ def test_a_search_cut_at_its_rows_says_how_to_narrow_it(tmp_path, places):
     folder = tmp_path / "hits"
     folder.mkdir()
     (folder / "all.txt").write_text("needle\n" * (files.SEARCH_ROWS + 5), encoding="utf-8")
-    assert files.search(str(folder), "needle", places).endswith("\n[more lines not shown: narrow with path or pattern]")
+    assert files.search(str(folder), "needle", places).endswith("\n[5 more lines not shown: narrow with path or pattern]")
 
 
 # ---------------------------------------------------------------- a long document, a large text file

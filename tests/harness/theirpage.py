@@ -47,10 +47,11 @@ def form(*kids: Element) -> Element:
 
 
 class Hands:
-    """`page`: the hands on a page at `url` of `kids`. `verdict` answers the review, `yes` the question."""
+    """`page`: the hands on a page at `url` of `kids`. `verdict` answers the review, `yes` the question, `judge` the page judge
+    (web/pagejudge.py ASKS), whose questions are kept in `judged`."""
 
     def __init__(self, monkeypatch, tmp_path, url: str, *kids: Element, said: str = "do it", verdict: Verdict | None = None, yes: bool | None = True,
-                 drawn: Callable[[str], object] | None = None, mode: str = "auto", dialogs: tuple = ()):
+                 drawn: Callable[[str], object] | None = None, mode: str = "auto", dialogs: tuple = (), judge: str = "readable"):
         from mibo.desk import page, pagehands
         from mibo.see.drawn import SAME, Drawn
         from mibo.system import win32
@@ -58,6 +59,7 @@ class Hands:
         self.did: list[tuple] = []
         self.reviews: list[dict] = []
         self.cards: list[dict] = []
+        self.judged: list[tuple[dict, dict]] = []
         # What the pill says of the steps, in their order.
         self.told: list[str] = []
         self.doc = Element("document", "Their page", *kids, value=url, rect=(0, 80, 1000, 4000), aria_role="document")
@@ -81,7 +83,7 @@ class Hands:
             held=lambda: "", mode=lambda: mode, review=self._review, ask=self._ask, said=lambda: said, acted=lambda: None,
             saw=lambda card, files=(): self.did.append(("saw", card["kind"])), read_drawn=lambda image: "", busy=lambda: None, doing=self.told.append,
             resumed=lambda: False, rested=lambda hwnd: False, cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0,
-            shown=lambda hwnd, tab: False), gate.Allowed(tmp_path))
+            shown=lambda hwnd, tab: False, judge=lambda seen, hints: self.judged.append((seen, hints)) or judge), gate.Allowed(tmp_path))
         acts = self.page.acts
         monkeypatch.setattr(acts, "shown", lambda node: node)
         monkeypatch.setattr(acts, "covered", lambda node: "")

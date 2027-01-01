@@ -46,7 +46,9 @@ and the usage DeepSeek's cache counts. "deepseek-relay" is the same behind a rel
 shape. A refused request takes no scripted round.
 
 A request to `/responses`, the ChatGPT plan's one endpoint, is held to the plan's rules (harness/plan.py) and answered from the
-same scripts, its events in place of the chunks; the record's `body` is the request said as a chat completion, `raw` as it came."""
+same scripts, its events in place of the chunks; the record's `body` is the request said as a chat completion, `raw` as it came.
+With `dialect` "openai" it is an API key's, held to the Responses API's own rules. A request to `/messages` is Anthropic's
+Messages API (harness/messages_wire.py), answered the same way."""
 from __future__ import annotations
 
 import hashlib
@@ -58,10 +60,10 @@ import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from harness import plan
+from harness import messages_wire, plan
 from harness.vendors import FAMILIES
 from mibo.feed import foryou, labels, suggest
-from mibo.model import context
+from mibo.model import context, responses
 from mibo.recall import consolidate
 from mibo.safety import answered, earlier, review
 from mibo.skills import market
@@ -240,6 +242,12 @@ def purpose_of(body: dict) -> str:
         return "compact"
     # The plan takes no limit on an answer: its probe is known by its words (setup_wizard._probe_plan).
     if (body.get("max_tokens") or body.get("max_completion_tokens")) == 1 or messages[-1].get("content") == "Reply with OK.":
+        return "probe"
+    # The same one-token probe over the Responses API, which takes no fewer than 16 (responses._LEAST_ROOM).
+    said = messages[-1].get("content")
+    if isinstance(said, list):
+        said = "".join(str(part.get("text") or "") for part in said)
+    if body.get("max_completion_tokens") == responses._LEAST_ROOM and len(messages) == 1 and said == "hi":
         return "probe"
     return "reply"
 
@@ -498,6 +506,17 @@ class ScriptedModel:
                     self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
                     self.wfile.flush()
 
+            def _messages(self, answer: dict, asked: dict) -> None:
+                """The same answer as the events of the Messages API."""
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                for event in messages_wire.events(answer, asked, _halves):
+                    self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.flush()
+
             def do_GET(self) -> None:
                 # What only Ollama and LM Studio answer (abilities._served_window).
                 if self.path in ("/api/ps", "/api/v1/models"):
@@ -528,14 +547,15 @@ class ScriptedModel:
                     self._send(200, {"object": "list", "model": MODEL, "data": [
                         {"object": "embedding", "index": n, "embedding": _vector(str(v))} for n, v in enumerate(inputs)]})
                     return
-                on_plan = self.path.endswith("/responses")
-                if on_plan:
-                    record["raw"], broken = body, plan.refusal(body)
+                on_plan, on_messages = self.path.endswith("/responses"), self.path.endswith("/messages")
+                if on_plan or on_messages:
+                    record["raw"] = body
+                    broken = messages_wire.refusal(body) if on_messages else plan.refusal(body, model.dialect != "openai")
                     if broken:
                         record["purpose"] = "refused"
                         self._send(400, broken)
                         return
-                    body = record["body"] = plan.as_chat(body)
+                    body = record["body"] = (messages_wire.as_chat if on_messages else plan.as_chat)(body)
                 status, answer, headers = model._answer(body, record)
                 if answer == "hang":
                     # Held until the test ends or the asker closes the connection, which the record notes.
@@ -550,6 +570,8 @@ class ScriptedModel:
                     self.close_connection = True
                 elif on_plan and status == 200 and answer.get("choices"):
                     self._respond(answer)
+                elif on_messages and status == 200 and answer.get("choices"):
+                    self._messages(answer, record["raw"])
                 else:
                     told = {name: answer.pop(name, None) for name in STREAMED} if isinstance(
                         answer, dict) else {}

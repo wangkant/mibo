@@ -95,7 +95,7 @@ def test_macos_adds_codexs_network_rules_and_shuts_local_sockets_after_the_close
     closed, scratch, work = (str(tmp_path / name) for name in ("closed", "scratch", "work"))
     offline = wall._sandboxed([closed], scratch, [work])
     online = wall._sandboxed([closed], scratch, [work], network=True)
-    added = wall.NETWORK + "\n" + wall.UNIX_SOCKETS + "\n"
+    added = "\n".join([wall.OPEN, wall.NETWORK, wall.UNIX_SOCKETS]) + "\n"
     # The same rules and places besides, the network's after every closed place: the last rule that fits decides.
     assert online[3:] == offline[3:] and online[2].replace(added, "") == offline[2]
     assert online[2].index(wall.NETWORK) > online[2].rindex("(deny file-read-data")

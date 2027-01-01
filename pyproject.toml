@@ -102,6 +102,11 @@ dependencies = [
     "fonttools>=4.55,<5",
     # A PDF's text, page by page, for read_file (shell/files.py).
     "pypdf>=6,<7",
+    # Reads .gitignore files as git does, for the folders search_files and list_files pass over (shell/files.py Ignored);
+    # 0.12 brought check_file, which tells a negated pattern from no match.
+    "pathspec>=0.12,<2",
+    # search_files' regular expressions, bounded in time and without holding the GIL (shell/files.py matcher).
+    "regex>=2024.11.6",
     # The person's MCP servers, through the official SDK (connectors/mcp_client.py); jsonschema checks a call's
     # arguments against the tool's schema before the card (connectors/mcp_schema.py).
     "mcp>=2.3,<3",

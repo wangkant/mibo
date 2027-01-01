@@ -76,6 +76,9 @@ def press(node, main: bool, folder_item: bool | None = None, do: str = "invoke",
     return "press", f"pressing {name!r} may change or send something: its structure does not show what it does"
 
 
+# Keys that open the selected item of a file view: Enter, and Enter with Ctrl or Shift, which File Explorer also takes
+# as opening it (the runners started a selected program so, run 53097832770).
+SHELL_OPENS = frozenset({"enter", "ctrl+enter", "shift+enter", "ctrl+shift+enter"})
 # Keys that only move about: in a money or agent program every other key may act at once (hands.Hands._key).
 NAVIGATION = frozenset({"arrowup", "arrowdown", "arrowleft", "arrowright", "tab", "shift+tab", "pageup", "pagedown",
                         "home", "end", "escape"})
@@ -92,6 +95,8 @@ def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
     role = focused.role if focused is not None else ""
     name = " ".join(str(getattr(focused, "name", "") or "").split())[:120]
     editing = role in ("textbox", "document")
+    if focused is not None and in_shell_view(focused) and role != "textbox" and k in SHELL_OPENS:
+        return "open", f"{keys} opens the selected item"
     if k in ("ctrl+enter", "alt+s", "ctrl+shift+enter"):
         return "send", f"{keys} sends in most programs"
     if k == "ctrl+s":
@@ -107,8 +112,6 @@ def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
             return "file", f"{keys} in a file view pastes, moves back or redoes files"
         if k == "enter" and role == "textbox":
             return "file", "Enter renames the file"
-        if k == "enter":
-            return "open", "Enter opens the selected item"
     if k in ("delete", "shift+delete") and not editing:
         return "delete", f"{keys} deletes {name or 'the selected item'!r}"
     if k in ("enter", "space"):

@@ -53,7 +53,7 @@ from mibo.safety import acting, cardwait, crossing, review, standing, watched
 from mibo.safety.cardwait import RULE, TICK_S, UNREAD, Card, reviewed_risk, risk_of
 from mibo.safety.opcarry import listed
 from mibo.safety.reviewfloor import carries_secret
-from mibo.shell import confine, guards, run
+from mibo.shell import confine, guards, netproxy, run
 from mibo.store import secretstore
 from mibo.store.appfiles import json_known
 from mibo.store.situation import site_of
@@ -404,7 +404,8 @@ class Hub:
             if runner.local and sys.platform == "win32":
                 await asyncio.to_thread(self._limits, runner.name)
             runner.conn = Connection(spec, folder=mt.server_folder(self.home, runner.name), auth=auth,
-                                     elicit=lambda request, runner=runner: self._elicit(runner, request))
+                                     elicit=lambda request, runner=runner: self._elicit(runner, request),
+                                     rows=netproxy.site_rows(self.home / "runtime" / "desktop") if runner.local else None)
             await runner.conn.open(SIGNIN_S if attempt else START_TIMEOUT_S)
             if attempt:
                 store.keep_revocation(auth)

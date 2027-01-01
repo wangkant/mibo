@@ -42,10 +42,16 @@ def _openai_refusal(body: dict) -> str:
 
 
 def _anthropic_refusal(body: dict) -> str:
-    # platform.claude.com openai-sdk: forced tool use is a 400 on the named models; `adaptive` thinking is a 400.
-    if _forced(body) and re.match(r"claude-(?:fable|mythos)-5[-.][12]|claude-(?:opus|sonnet)-5[-.]5", _model(body)):
+    # Its Messages API (harness/messages_wire.py): forced tool use is a 400 on the named models (agents-and-tools/tool-use/
+    # define-tools); `budget_tokens` is refused by Opus 4.7 and later (build-with-claude/thinking/reference/configuration).
+    if _forced(body) and re.match(r"claude-(?:fable|mythos)-5[-.][12]|claude-(?:opus|sonnet)-5[-.][56]", _model(body)):
         return "tool_choice forcing tool use is not supported for this model; use auto."
-    return "thinking type adaptive is not supported." if _type(body) == "adaptive" else ""
+    if _type(body) == "enabled" and re.match(r"claude-(?:fable|mythos|opus-5|sonnet-5|opus-4[-.][78])", _model(body)):
+        return "thinking.type.enabled is not supported for this model. Use thinking.type.adaptive."
+    # Opus 4.5 and Haiku 4.5 think only to a budget (the same page).
+    if _type(body) == "adaptive" and re.match(r"claude-(?:opus|haiku)-4[-.]5", _model(body)):
+        return "thinking.type.adaptive is not supported for this model. Use thinking.type.enabled."
+    return ""
 
 
 def _gemini_refusal(body: dict) -> str:
@@ -162,8 +168,8 @@ def _never(body: dict) -> str:
 
 
 FAMILIES: dict[str, Family] = {
-    # The answer carries no reasoning on OpenAI's chat completions and none on Claude's ("The response doesn't
-    # include Claude's thinking"); Gemini returns thoughts only when asked to include them.
+    # The answer carries no reasoning on OpenAI's chat completions; Claude's thinking comes as a block of the Messages
+    # answer (harness/messages_wire.py); Gemini returns thoughts only when asked to include them.
     "openai": Family(lambda body: False, _openai_refusal),
     "anthropic": Family(lambda body: False, _anthropic_refusal),
     "gemini": Family(lambda body: False, _gemini_refusal),

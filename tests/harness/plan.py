@@ -21,6 +21,8 @@ REFUSED_FIELDS = ("background", "conversation", "max_output_tokens", "max_tool_c
 # The body fields of the Responses API; anything else is a field the service does not know.
 FIELDS = frozenset({"model", "input", "instructions", "store", "stream", "tools", "tool_choice", "reasoning", "text",
                     "parallel_tool_calls", "prompt_cache_key", "include", "stream_options", "service_tier"})
+# What the Responses API takes of an API key's request beside those (developers.openai.com/api/reference/resources/responses).
+KEYED_FIELDS = frozenset({"max_output_tokens", "temperature", "top_p", "metadata"})
 MODELS = [
     {"slug": "scripted", "display_name": "Scripted", "visibility": "list", "supported_in_api": True,
      "context_window": 272_000, "input_modalities": ["text", "image"],
@@ -34,16 +36,24 @@ def error(code: str, param: str = "", message: str = "") -> dict:
                       "code": code}}
 
 
-def refusal(body: dict) -> dict | None:
-    """The 400 of a request that breaks a rule of the plan or of the Responses API, or None."""
+def refusal(body: dict, plan: bool = True) -> dict | None:
+    """The 400 of a request that breaks a rule of the plan or of the Responses API, or None; with `plan` false, of the
+    Responses API alone, as an API key is held to it."""
     broken = lambda param: error("subscription_sharing_unsupported_capability", param)  # noqa: E731
-    if field := next((f for f in (*REFUSED_FIELDS, *body) if f in body and (f in REFUSED_FIELDS or f not in FIELDS)), ""):
+    if not plan:
+        if field := next((f for f in body if f not in FIELDS | KEYED_FIELDS), ""):
+            return error("unknown_parameter", field)
+        # "minimum: 16" (the reference's max_output_tokens).
+        if body.get("max_output_tokens", 16) < 16:
+            return error("integer_below_min_value", "max_output_tokens", "Invalid 'max_output_tokens': integer below "
+                         f"minimum value. Expected a value >= 16, but got {body['max_output_tokens']} instead.")
+    elif field := next((f for f in (*REFUSED_FIELDS, *body) if f in body and (f in REFUSED_FIELDS or f not in FIELDS)), ""):
         return broken(field)
     # "Set `store: false` and `stream: true`. Send `input` as an array".
     if body.get("store") is not False or body.get("stream") is not True or not isinstance(body.get("input"), list):
         return broken("store" if body.get("store") is not False else "stream" if body.get("stream") is not True else "input")
     # "Group function/custom tools in namespaces or supply them through `additional_tools` input items".
-    if any(tool.get("type") != "namespace" for tool in body.get("tools") or []):
+    if plan and any(tool.get("type") != "namespace" for tool in body.get("tools") or []):
         return broken("tools")
     called: set[str] = set()
     answered: set[str] = set()
@@ -107,6 +117,12 @@ def as_chat(body: dict) -> dict:
                 "name": item["name"], "arguments": item["arguments"]}})
         elif kind == "function_call_output":
             messages.append({"role": "tool", "tool_call_id": item["call_id"], "content": _parts(item["output"])})
+    if body.get("tools"):
+        chat["tools"] = [{"type": "function", "function": {k: v for k, v in t.items() if k not in ("type", "strict")}}
+                         for t in body["tools"]]
+        chat["tool_choice"] = "auto"
+    if "max_output_tokens" in body:
+        chat["max_completion_tokens"] = body["max_output_tokens"]
     if "tool_choice" in body:
         choice = body["tool_choice"]
         chat["tool_choice"] = choice if isinstance(choice, str) else {"type": "function", "function": {"name": choice["name"]}}

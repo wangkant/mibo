@@ -6,6 +6,7 @@ with the app. The run is a stand-in that moves at its limit as the runners do (r
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import itertools
 import json
 import re
@@ -191,6 +192,51 @@ def test_undo_stops_the_turns_job_first_and_takes_back_all_it_did(app, turn, pla
     turned = next(one["what"] for one in done.trace if one["tool"] == "changes")
     assert app.post("/api/shell/undo", {"turn": turned}, own_page=True).json()["left"] == []
     assert listed(app)[0]["state"] == "stopped" and (place / "photos" / "a.txt").read_text(encoding="utf-8") == "mine"
+
+
+def test_the_network_filter_holds_a_job_past_its_reply_and_lets_go_with_its_end(app, turn, place, ran, monkeypatch):
+    leases, handed = [], []
+
+    @contextlib.contextmanager
+    def lease(self, command, context):
+        given = SimpleNamespace(refused=[], open=True)
+        leases.append(given)
+        try:
+            yield given
+        finally:
+            given.open = False
+    monkeypatch.setattr(panel.Shell, "_filter", lease)
+    run = panel.running.run
+    monkeypatch.setattr(panel.running, "run", lambda command, cwd, **more: handed.append(more["lease"]) or run(
+        command, cwd, **more))
+    app.model.script(passes(), purpose="reviewer")
+    turn("Resize my photos", step(place), say("It goes on."))
+    (given,) = leases
+    assert handed == [given] and given.open and listed(app)[0]["state"] == "running"
+    given.refused.append("closed.test:443 (blocked-by-denylist)")
+    ran.finish.set()
+    until(lambda: listed(app)[0]["state"] == "ended", what="the job's end listed")
+    assert not given.open
+    told = last_words(turn("Is it done?", say("Yes.")))
+    assert "network filter refused" in told and "closed.test:443" in told, told
+
+
+@pytest.mark.parametrize("command", [COMMAND, "Get-ChildItem photos" if sys.platform == "win32" else "ls photos"],
+                         ids=["changes", "reads"])
+def test_an_edited_request_ends_the_jobs_its_reply_left_untold(app, turn, place, ran, command):
+    app.model.script(passes(), purpose="reviewer")
+    turn("Resize my photos", call("use_computer", command=command, folder=str(place)), say("It goes on."))
+    (job,) = ran.jobs
+    assert listed(app)[0]["state"] == "running"
+    (first,) = [m for m in app.get("/api/chat/history").json()["messages"] if m["role"] == "user"]
+    app.model.script(say("Understood."))
+    edited = app.post("/api/chat", {"text": "Only count my photos", "chat": "main", "attachments": [],
+                                    "edit": first["seq"]})
+    assert edited.status_code == 200, edited.text
+    assert job.stop.is_set() and listed(app)[0]["state"] == "stopped"
+    assert (place / "photos" / "a.txt").read_text(encoding="utf-8") == "mine"
+    # The turn it came of is gone from what the model reads, and so is its end.
+    assert "Background job" not in json.dumps(app.model.asked()[-1]["body"]["messages"], ensure_ascii=False)
 
 
 def test_a_command_given_the_longest_run_is_ended_at_it_as_before(app, turn, place, ran):

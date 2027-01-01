@@ -33,6 +33,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 from mibo import guards
+from mibo.home import PACKAGE_DIR
 from mibo.model import context
 from mibo.shell import answers, loose, office, trash
 from mibo.shell.acts import LOADER, Act
@@ -77,6 +78,18 @@ _FFMPEG_S = 30
 LIST_ROWS = 300
 SEARCH_ROWS = 250
 WALK_MOST = 50000
+# Characters of a capped listing or search kept whole in the spill folder for read_file (dsh's fs-search
+# RAW_OUTPUT_MAX_BYTES, 20,000,000).
+SPILL_MOST = 20_000_000
+# How search_files matches: every word in any order, any of them, or a regular expression (Claude Code's Grep takes
+# ripgrep's); and what it gives back (Grep's output modes content, files_with_matches and count).
+MATCHES = ("words", "any", "regex")
+OUTPUTS = ("lines", "files", "count")
+# Pages of a PDF or an Office file drawn as pictures by one read (Claude Code's Read: "up to 20 pages at a time"), and
+# what the read says of them.
+PAGES_MOST = 20
+PAGES_DRAWN = "\n[Pictures of the pages asked for follow, in order]"
+PAGES_UNDRAWN = "\n[The pages asked for could not be drawn as pictures here; their text is above]"
 # Seconds a search may take, and seconds a listing may spend on its subfolders' totals: past them the answer says
 # so, and the model narrows the call [own choice: a search the person waits on; a listing is a quick look].
 SEARCH_S = 20
@@ -709,6 +722,62 @@ def video(path: str) -> tuple[str, list[str]] | None:
             "its sound is not included.", frames)
 
 
+_PART = re.compile(r"\[(?:page|slide|sheet) (\d+)[\]:,]")
+_UNREAD_PAGES = re.compile(r"\[(\d+) more pages not read\]")
+
+
+def page_span(path: str, pages: list[int]) -> tuple[int, int] | str:
+    """(offset, limit) of the lines `read` shows of a PDF's pages, a deck's slides or a workbook's sheets numbered in
+    `pages`, from the [page n] line of the first to the last line of the last; all of a document whose lines are not in
+    pages. A sentence for the model when one is past the last."""
+    lines = _document_text(path, os.stat(path))
+    if isinstance(lines, str):
+        # A scanned PDF, read a line a page (`_scanned`).
+        return min(pages), max(pages) - min(pages) + 1
+    at = {int(found[1]): n for n, line in enumerate(lines or [], 1) if (found := _PART.match(line))}
+    if not at:
+        return 1, READ_LINES
+    # A PDF past PDF_PAGES has its text read that far only (`pdf_lines`); its later pages are still there to draw.
+    past = _UNREAD_PAGES.fullmatch(lines[-1])
+    last = max(at) + (int(past[1]) if past else 0)
+    if max(pages) > last:
+        return f"{os.path.basename(path)} has {last} pages, slides or sheets: ask for numbers from 1 to {last}."
+    if min(pages) not in at:
+        return len(lines), 1
+    return at[min(pages)], at.get(max(pages) + 1, len(lines) + 1) - at[min(pages)]
+
+
+def _pdftoppm(program: str, path: str, page: int) -> bytes | None:
+    """One page of a PDF as a JPEG drawn by poppler's pdftoppm, its long edge PICTURE_EDGE, in no window (consoles.hush);
+    None when it failed or took too long."""
+    try:
+        done = subprocess.run([program, "-f", str(page), "-l", str(page), "-singlefile", "-jpeg", "-jpegopt", "quality=80",
+                               "-scale-to", str(PICTURE_EDGE), path], stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=_FFMPEG_S)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 and done.stdout else None
+
+
+def page_pictures(path: str, pages: list[int]) -> tuple[list[str], str]:
+    """The `pages` of a PDF as pictures for the model, JPEG in base64 in order, drawn by poppler's pdftoppm as Claude Code's
+    Read draws a page range; and a line on what was not drawn. Without pdftoppm only pages that are pictures are drawn
+    (`_scanned`), and the line says so."""
+    program = shutil.which("pdftoppm")
+    if not program:
+        return [], ("\n[Pages that hold text are not drawn as pictures: pdftoppm (poppler) is not installed on this computer, "
+                    "so their text is given]")
+    drawn, missed = [], []
+    for n in pages:
+        shot = _pdftoppm(program, path, n)
+        shown = _shown_bytes(shot) if shot else None
+        if shown:
+            drawn.append(shown)
+        else:
+            missed.append(n)
+    return drawn, (f"\n[Not drawn: page{'s' * (len(missed) != 1)} {', '.join(map(str, missed))}]" if missed else "")
+
+
 def read(path: str, offset: int = 1, limit: int = READ_LINES) -> str:
     """A file for the model: numbered lines of text in any common encoding, a document's text, a notebook's cells,
     or a sentence saying what a binary file is."""
@@ -892,12 +961,84 @@ class Held:
             "needs what is in it)" if ask else ""))) + ". Say so when it matters to the answer]"
 
 
+@functools.cache
+def _ignored_names() -> frozenset[str]:
+    data = json.loads((PACKAGE_DIR / "data" / "ignored_folders.json").read_text(encoding="utf-8"))
+    return frozenset(name.casefold() for name in data["folders"])
+
+
+class Ignored:
+    """What a recursive search or listing under `root` passes over (data/ignored_folders.json): version-control and
+    dependency folders by name, and inside a Git repository what its .gitignore files name, read with pathspec as git
+    reads them. `root` itself is always looked into, and so is all of it when the .gitignore above it names it."""
+
+    def __init__(self, root: str):
+        from pathspec import GitIgnoreSpec  # noqa: PLC0415 start
+        self._spec = GitIgnoreSpec
+        self.folders: list[str] = []
+        self.files = 0
+        top, above = root, []
+        while not os.path.exists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
+            above.append(top := os.path.dirname(top))
+        repo = os.path.exists(os.path.join(top, ".git"))
+        chain = [pair for folder in reversed(above) if (pair := self._read(folder))] if repo else []
+        if chain and self._matched(root, True, chain):
+            chain = []
+        # {folder: (whether it is inside a repository, the (folder, spec) of each .gitignore from the top down)}
+        self.at = {root: (repo, chain)}
+
+    def _read(self, folder: str):
+        try:
+            with open(os.path.join(folder, ".gitignore"), encoding="utf-8", errors="replace") as f:
+                return folder, self._spec.from_lines(f.read().splitlines())
+        except OSError:
+            return None
+
+    @staticmethod
+    def _matched(path: str, folder: bool, chain) -> bool:
+        # The deepest .gitignore that says anything of the path decides, as git's own precedence goes.
+        for base, spec in reversed(chain):
+            said = spec.check_file(os.path.relpath(path, base).replace(os.sep, "/") + ("/" if folder else "")).include
+            if said is not None:
+                return said
+        return False
+
+    def enter(self, folder: str, names: set[str]) -> None:
+        """Reads what `folder`, whose entries are `names`, adds: a repository starts there, its .gitignore counts."""
+        repo, chain = self.at.get(folder) or self.at.get(os.path.dirname(folder), (False, []))
+        repo = repo or ".git" in names
+        own = self._read(folder) if repo and ".gitignore" in names else None
+        self.at[folder] = (repo, [*chain, own] if own else chain)
+
+    def passes(self, entry) -> bool:
+        """Whether `entry` is passed over; a folder passed over is named in `told`."""
+        folder = entry.is_dir(follow_symlinks=False)
+        chain = self.at.get(os.path.dirname(entry.path), (False, []))[1]
+        if not ((folder and entry.name.casefold() in _ignored_names()) or (chain and self._matched(entry.path, folder, chain))):
+            return False
+        if folder:
+            self.folders.append(entry.path)
+        else:
+            self.files += 1
+        return True
+
+    def told(self, root: str) -> str:
+        """What was passed over, for the head of a listing or a search; "" for nothing."""
+        if not self.folders and not self.files:
+            return ""
+        names = [composed(os.path.relpath(path, root)) for path in self.folders[:5]]
+        return "; passed over as version-control, dependency or gitignored: " + ", ".join(filter(None, (
+            ", ".join(names) + (f" and {len(self.folders) - 5} more folders" if len(self.folders) > 5 else ""),
+            f"{self.files} gitignored file{'s' * (self.files != 1)}" if self.files else ""))) + " (give one as the path to look inside)"
+
+
 def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = False, until: float | None = None,
-          shut: list[str] | None = None, held: Held | None = None):
+          shut: list[str] | None = None, held: Held | None = None, ignored: Ignored | None = None):
     """(entry, is a link) under `root`: links and junctions are named but never followed, protected places
-    skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents), and the folders of
-    `held` named but not gone into; (None, False) last when it stopped at `most` entries or, given `until`, when that time
-    (time.monotonic) had passed. Folders that could not be opened are added to `shut`."""
+    skipped, but for a key file's own entry when `keys` (a name, a size and dates, never its contents), the folders of
+    `held` named but not gone into, and what `ignored` passes over left out, its folders named; (None, False) last when it
+    stopped at `most` entries or, given `until`, when that time (time.monotonic) had passed. Folders that could not be
+    opened are added to `shut`."""
     stack, seen = [root], 0
     while stack and seen < most and (until is None or time.monotonic() <= until):
         folder = stack.pop()
@@ -908,6 +1049,8 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
             if shut is not None:
                 shut.append(folder)
             continue
+        if ignored is not None:
+            ignored.enter(folder, {entry.name for entry in entries})
         for entry in entries:
             seen += 1
             place = norm(entry.path)
@@ -916,6 +1059,8 @@ def _walk(root: str, places, deep: bool, most: int = WALK_MOST, keys: bool = Fal
                     yield entry, False
                 continue
             link = entry.is_symlink() or (entry.is_dir(follow_symlinks=False) and _junction(entry.path))
+            if ignored is not None and not link and ignored.passes(entry):
+                continue
             kept_out = held is not None and not link and held.holds(entry.path, place)
             yield entry, link
             if deep and not link and not kept_out and entry.is_dir(follow_symlinks=False):
@@ -964,11 +1109,31 @@ def _listed_file(path: str, places, keys: bool, found: list[str]) -> str:
             f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(info.st_mtime))}  {size(info.st_size):>9}  {name}")
 
 
+def _kept_whole(head: str, lines: list[str], shown: int, spill, what: str, narrow: str) -> str:
+    """What follows the first `shown` of `lines`: where all of them are kept (engine/spill.py, by `spill`) for read_file, as dsh's
+    capped glob and grep keep theirs; how to narrow it when they could not be kept."""
+    if len(lines) <= shown:
+        return ""
+    whole, used = [head], len(head)
+    for line in lines:
+        used += len(line) + 1
+        if used > SPILL_MOST:
+            whole.append(f"[the rest not kept: past {SPILL_MOST:,} characters]")
+            break
+        whole.append(line)
+    kept = spill("\n".join(whole)) if spill else ""
+    if not kept:
+        return f"\n[{len(lines) - shown} more{what} not shown: {narrow}]"
+    return (f"\n[{len(lines) - shown} more{what} not shown. The whole list is in the file {kept}: read it with read_file, by "
+            f"offset and limit, or {narrow}]")
+
+
 def listing(path: str, places, pattern: str = "", recursive: bool = False, sort: str = "name",
-            found: list[str] | None = None, held: Held | None = None) -> str:
-    """Files and folders under `path` with sizes and dates; a folder's own total when not recursive. A file at
-    `path` is listed alone (`_listed_file`). The full path of each file shown is added to `found`; of the folders of `held`
-    only the name is shown."""
+            found: list[str] | None = None, held: Held | None = None, spill=None) -> str:
+    """Files and folders under `path` with sizes and dates; a folder's own total when not recursive, and what `Ignored`
+    passes over left out when recursive. A file at `path` is listed alone (`_listed_file`). The full path of each file
+    shown is added to `found`; of the folders of `held` only the name is shown. A list past LIST_ROWS is kept whole by
+    `spill` (`_kept_whole`)."""
     found, held = [] if found is None else found, held or Held()
     if os.path.isfile(path):
         return _listed_file(path, places, not guards.older("shell").key_names(), found)
@@ -982,7 +1147,8 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
     until = time.monotonic() + TOTALS_S
     # The lean set names key files in a listing (design 3.4, L9); the full set leaves them out (shell/older.py).
     keys = not guards.older("shell").key_names()
-    for entry, link in _walk(path, places, recursive, keys=keys, shut=shut, held=held):
+    ignored = Ignored(path) if recursive else None
+    for entry, link in _walk(path, places, recursive, keys=keys, shut=shut, held=held, ignored=ignored):
         if entry is None:
             cut = True
             break
@@ -1024,17 +1190,17 @@ def listing(path: str, places, pattern: str = "", recursive: bool = False, sort:
             + f", sorted by {sort if sort in ('size', 'date') else 'name'}"
             + (f"; stopped after {WALK_MOST} entries" if cut else "")
             + (f"; {_shut(shut)}" if shut else "")
-            + (f"; totals stopped early: {short}" if short else ""))
+            + (f"; totals stopped early: {short}" if short else "")
+            + (ignored.told(path) if ignored else ""))
     lines = []
     found += [full for full, _, _, what in rows[:LIST_ROWS] if not what and _givable(full)]
-    for full, n, mtime, what in rows[:LIST_ROWS]:
+    for full, n, mtime, what in rows:
         rel = composed(os.path.relpath(full, path))
         shown = "" if what == "link" or n is None else size(n) if (not what or not recursive) else ""
         lines.append(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(mtime))}  {shown:>9}  {rel}"
                      + (f"  [{what}]" if what else ""))
-    more = (f"\n[{len(rows) - LIST_ROWS} more not shown: narrow with pattern, or list a subfolder]"
-            if len(rows) > LIST_ROWS else "")
-    return head + "\n" + ("\n".join(lines) or EMPTY) + more + held.told()
+    more = _kept_whole(head, lines, LIST_ROWS, spill, "", "narrow with pattern, or list a subfolder")
+    return head + "\n" + ("\n".join(lines[:LIST_ROWS]) or EMPTY) + more + held.told()
 
 
 def nothing(out: str) -> bool:
@@ -1080,46 +1246,96 @@ def _too_large(path: str) -> bool:
         return False
 
 
+def matcher(text: str, how: str = "words", until: float | None = None):
+    """A test of a line or a name for `text`, matched `how` (MATCHES), in any case. ValueError for a regular expression
+    Python cannot read, for the model to fix. A regular expression stops at `until` (time.monotonic), matching nothing
+    from then on."""
+    if how == "regex":
+        import regex  # noqa: PLC0415 start
+        try:
+            found = regex.compile(text, regex.IGNORECASE | regex.VERSION0).search
+        except regex.error as e:
+            raise ValueError(f"{text!r} is not a regular expression Python can read ({e}). Fix it, or search with match "
+                             "words.") from e
+
+        # Python's re backtracks with the GIL held, so a pattern such as (a+)+b could stop the whole app for hours;
+        # ripgrep's engine never backtracks. regex is bounded by the search's time and lets other threads run.
+        def hit(line: str) -> bool:
+            try:
+                left = max(0.001, until - time.monotonic()) if until else None
+                return found(line, concurrent=True, timeout=left) is not None
+            except TimeoutError:
+                hit.late = True
+                return False
+        hit.late = False
+        return hit
+    words = [one_name(word) for word in text.split()] or [one_name(text)]
+    test = any if how == "any" else all
+
+    def holds(line: str) -> bool:
+        plain = one_name(line)
+        return test(word in plain for word in words)
+    return holds
+
+
+def _how_said(text: str, how: str) -> str:
+    """How the head of a search names what it looked for."""
+    if how == "words" and len(text.split()) > 1:
+        return f"all of {text!r}, in any order"
+    return {"any": f"any of {text!r}", "regex": f"the pattern {text!r}"}.get(how, repr(text))
+
+
 def search(path: str, text: str, places, pattern: str = "", only: str = "", found: list[str] | None = None,
-           took: list[str] | None = None, held: Held | None = None) -> str:
-    """Lines holding `text` (any case) in the files under `path`: text in every common encoding, a document's and a
-    PDF's as `read` shows it, the PDFs last, as each takes longest; what could not be read is said beside the hits.
-    With `only`, in the one file of that name in `path` itself, and when that file cannot be searched the answer says
-    why rather than that nothing holds the text. A file kept online only is matched by its name and never opened. The
-    full path of each file shown is added to `found`, and of each whose words were to `took`. The folders of `held` are
-    passed over and named after the hits."""
+           took: list[str] | None = None, held: Held | None = None, how: str = "words", output: str = "lines",
+           around: int = 0, spill=None) -> str:
+    """Lines holding `text` (any case, matched `how`: MATCHES) in the files under `path`: text in every common encoding, a
+    document's and a PDF's as `read` shows it, the PDFs last, as each takes longest; what could not be read is said beside
+    the hits, and what `Ignored` passes over in the head. `output` "files" gives the files alone, "count" each file's lines
+    that hold it; `around` lines before and after each line shown. With `only`, in the one file of that name in `path`
+    itself, and when that file cannot be searched the answer says why rather than that nothing holds the text. A file kept
+    online only is matched by its name and never opened. The full path of each file shown is added to `found`, and of each
+    whose words were to `took`. The folders of `held` are passed over and named after the hits. Rows past SEARCH_ROWS are
+    kept whole by `spill` (`_kept_whole`)."""
     if not os.path.isdir(path):
         return f"{MISSING}folder {path}."
     refused = closed(path)
     if refused:
         return refused
     found, took, held = [] if found is None else found, [] if took is None else took, held or Held()
-    rows, files, hits, away, unsearched, shut = [], 0, set(), 0, "", []
+    ignored = None if only else Ignored(path)
+    until = time.monotonic() + SEARCH_S
+    holds = matcher(text, how, until)
+    # Per file in the order met: its relative path, whether its name holds it, and the lines shown of it.
+    met: dict[str, list] = {}
+    rows: list[tuple[str, str]] = []
+    files, away, unsearched, shut, stopped = 0, 0, "", [], ""
     pdfs, unread, large, late, part = [], 0, 0, 0, 0
-
-    def show(entry, line: str) -> None:
-        hits.add(entry.path)
-        if len(rows) < SEARCH_ROWS:
-            rows.append(line)
-            if entry.path not in found and _givable(entry.path):
-                found.append(entry.path)
 
     def look(entry, rel: str, lines: list[str]) -> None:
         nonlocal part
         part += lines[-1:] != [] and lines[-1].endswith(" more pages not read]")
-        for n, line in enumerate(lines, 1):
-            if needle in one_name(_MARKS.sub("", line)):
-                show(entry, f"{rel}:{n}: {line.strip()[:300]}")
-                if entry.path not in took:
-                    took.append(entry.path)
-    needle = one_name(text)
-    until = time.monotonic() + SEARCH_S
-    for entry, link in _walk(path, places, not only, shut=shut, held=held):
+        at = {n for n, line in enumerate(lines) if holds(_MARKS.sub("", line))}
+        if not at:
+            return
+        met.setdefault(entry.path, [rel, False, 0])[2] = len(at)
+        took.append(entry.path)
+        last = -1
+        # As grep -C shows them: a line that holds it after a colon, one around it after a dash, "--" between groups.
+        for n in sorted(at):
+            first, end = max(n - around, last + 1), min(n + around, len(lines) - 1)
+            if around and rows and first <= end and (last < 0 or first > last + 1):
+                rows.append((entry.path, "--"))
+            for k in range(first, end + 1):
+                mark = ":" if k in at else "-"
+                rows.append((entry.path, f"{rel}{mark}{k + 1}{mark} {lines[k].strip()[:300]}"))
+            last = max(last, end)
+
+    for entry, link in _walk(path, places, not only, shut=shut, held=held, ignored=ignored):
         if entry is None:
-            rows.append(f"[stopped after {WALK_MOST} entries]")
+            stopped = f"[stopped after {WALK_MOST} entries]"
             break
         if time.monotonic() > until:
-            rows.append(f"[stopped after {SEARCH_S} s: narrow with path or pattern]")
+            stopped = f"[stopped after {SEARCH_S} s: narrow with path or pattern]"
             break
         if link or not entry.is_file(follow_symlinks=False):
             continue
@@ -1129,8 +1345,9 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             continue
         # The name is matched first, so a binary or a large file is found by it too.
         rel = composed(os.path.relpath(entry.path, path))
-        if needle in one_name(entry.name):
-            show(entry, f"{rel}: (the name holds it)")
+        if holds(entry.name):
+            met[entry.path] = [rel, True, 0]
+            rows.append((entry.path, f"{rel}: (the name holds it)"))
         answers.at(entry.path)
         info = entry.stat(follow_symlinks=False)
         if only:
@@ -1173,14 +1390,27 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
             continue
         files += 1
         look(entry, rel, lines)
+    if getattr(holds, "late", False) and not stopped:
+        stopped = f"[stopped after {SEARCH_S} s: narrow with path or pattern]"
+    if output == "files":
+        rows = [(full, rel) for full, (rel, _, _) in met.items()]
+    elif output == "count":
+        rows = [(full, f"{rel}: " + (f"{count} line{'s' * (count != 1)}" if count else "the name holds it"))
+                for full, (rel, _, count) in met.items()]
+    lines_shown = [line for _, line in rows]
+    for full in dict.fromkeys(full for full, _ in rows[:SEARCH_ROWS]):
+        if full not in found and _givable(full):
+            found.append(full)
     if unsearched:
         # Not a search that found nothing (`nothing`): the text may well be in it.
         return (f"{os.path.join(path, only)} was not searched for {text!r}: {unsearched}"
-                + ("\n" + "\n".join(rows) if rows else ""))
+                + ("\n" + "\n".join(lines_shown[:SEARCH_ROWS]) if rows else ""))
     # What was not opened is said inside the head, which still ends as `nothing` reads a search with no hits.
-    aside = "; ".join(filter(None, (f"{away} online-only files by name only" if away else "", _shut(shut))))
+    aside = "; ".join(filter(None, (f"{away} online-only files by name only" if away else "", _shut(shut),
+                                    ignored.told(path)[2:] if ignored else "")))
     head = (f"Searched {files} files under {path}" + (f" ({aside})" if aside else "")
-            + f" for {text!r}: {len(hits)} files hold it")
+            + f" for {_how_said(text, how)}: {len(met)} files hold it"
+            + (f", in {sum(count for _, _, count in met.values())} lines" if output == "count" else ""))
     # After the hits, so that an answer with something left unread does not end as one that found nothing (`nothing`).
     left = ", ".join(filter(None, (
         f"{unread} PDF{'s' * (unread != 1)} with no text that can be read" if unread else "",
@@ -1188,8 +1418,10 @@ def search(path: str, text: str, places, pattern: str = "", only: str = "", foun
         f"{large} file{'s' * (large != 1)} over 10 MB" if large else "")))
     head += f"; looked at by name only: {left}" if left else ""
     head += f"; read to page {PDF_PAGES} only: {part} PDF{'s' * (part != 1)}" if part else ""
-    return head + ("\n" + "\n".join(rows) if rows else "") + (
-        "\n[more lines not shown: narrow with path or pattern]" if len(rows) >= SEARCH_ROWS else "") + held.told()
+    more = _kept_whole(head, lines_shown, SEARCH_ROWS, spill, " files" if output != "lines" else " lines",
+                       "narrow with path or pattern")
+    return (head + ("\n" + "\n".join(lines_shown[:SEARCH_ROWS]) if rows else "") + more
+            + ("\n" + stopped if stopped else "") + held.told())
 
 
 # ---------------------------------------------------------------- changes

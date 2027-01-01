@@ -37,6 +37,7 @@ from mibo.shell import (
     jobs,
     library,
     netguard,
+    netproxy,
     office,
     older,
     patch,
@@ -155,6 +156,11 @@ GIT_MORE = ("--amend", "--output", "--ext-diff", "--textconv", "--no-index", "--
 ADDRESS = re.compile(r"\w://|\w@[\w.-]+:")
 # git's push, which sends with the person's sign-ins.
 PUSH = re.compile(r"git\s.*\bpush\b")
+# git's connections to another computer (pstables.GIT_NET), whose SSH goes by no proxy.
+GIT_REMOTE = re.compile(r"git\s")
+# What the model is told when the network filter refused a command a host (shell/netproxy.py).
+FILTERED = ("The app's network filter refused this command a connection to: {hosts}: a site set to Never allow, a private "
+            "address or a host the review did not pass. Do not try to reach them another way.")
 
 
 def _git(act) -> bool:
@@ -498,6 +504,24 @@ def _hosts(read_: reading.Reading) -> tuple[list[str], list[str]]:
     # A file named for a host (collect.example.py) gives none.
     given = {host for host in hosts if re.search(rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.\w)", read_.command, re.I)}
     return sorted(hosts - given), sorted(given)
+
+
+# A command that only prints one file whole, which counts as its read before a change (Claude Code's Edit tool: cat and
+# the like "run on one file with no pipes or redirects"): cat, or Get-Content and its aliases with -Raw, -Encoding, -Path or
+# -LiteralPath alone beside the file (-Encoding Byte prints numbers, not the text).
+_ONE_FILE = r"""("[^"`$\\]*"|'[^']*'|[^\s"'`$\\|;&<>(){}@,*?\[\]]+)"""
+_PRINTS_WHOLE = re.compile(
+    rf"(?i)(?:get-content|gc|cat|type)(?:\s+-(?:raw|encoding\s+(?!byte\b)[\w-]+))*"
+    rf"\s+(?:-(?:literalpath|path|lp)\s+)?{_ONE_FILE}"
+    r"(?:\s+-(?:raw|encoding\s+(?!byte\b)[\w-]+))*" if sys.platform == "win32" else rf"cat\s+{_ONE_FILE}")
+
+
+def _printed_whole(read_: reading.Reading) -> str:
+    """The one file a command read as `_PRINTS_WHOLE` printed whole; "" for any other command."""
+    acts = read_.acts
+    if len(acts) != 1 or acts[0].kind != "read" or len(acts[0].paths) != 1 or acts[0].wild or acts[0].recurse:
+        return ""
+    return acts[0].paths[0] if _PRINTS_WHOLE.fullmatch(read_.command.strip()) and os.path.isfile(acts[0].paths[0]) else ""
 
 
 def _files_read(read_: reading.Reading) -> list[str]:
@@ -1494,6 +1518,32 @@ class Shell:
             j.risk, j.cost_read = passed.costly, True
         return None
 
+    def _filter(self, command: str, context: dict) -> contextlib.AbstractContextManager[netproxy.Lease | None]:
+        """A lease of the network filter (netproxy.py) for a command that reaches the network held by the system: on Windows one
+        online or an install, but one of git's to another computer, a pull as much as a push, whose sign-in goes by SSH as often
+        as not and which the filter's port would hold; on macOS and Linux one behind the wall with the network open. A host no site row names goes to the reviewer in automatic review, and passes otherwise, as the person
+        answered for the command."""
+        reads = context["read"].acts
+        if not (context.get("walled_online") or (sys.platform == "win32" and (context["tier"] == "install" or (
+                context["tier"] == "change" and context["online"])) and not any(
+                a.kind == "network" and GIT_REMOTE.match(a.name) for a in reads))):
+            return contextlib.nullcontext()
+        return netproxy.app().lease(command, netproxy.site_rows(self.desktop),
+                                    self._host_review(command, context["cwd"]) if self.mode() == "auto" else None)
+
+    def _host_review(self, command: str, cwd: str) -> netproxy.Review:
+        """The reviewer's word on a host no site row names, asked while the command runs: only a "go" connects."""
+        async def judged(host: str, port: int) -> bool:
+            request = await asyncio.to_thread(acting.asked, self.workspace)
+            passed = await review.decide("commands", request, {
+                "kind": "command", "where": cwd, "text": command, "host": host, "reaches": [host], "undo": False,
+                "effects": [f"while it runs, it connects to {host} on port {port}, which no site rule of the person's names"]},
+                ask=acting.reviewer(self.workspace), attended=True, lang=i18n.lang(self.workspace.config()),
+                read=crossing.turn_read(self.workspace), rules=await asyncio.to_thread(standing.rules, self.workspace),
+                turn=await asyncio.to_thread(cardwait.turn_of, self.workspace))
+            return review.settled(passed, given_back=False) == "go"
+        return judged
+
     def _installs_there(self, j: _Judging) -> bool:
         """An install that names no package, by the package manager and in a project of the turn's yes to an install, whose
         files nothing else changed since."""
@@ -1837,24 +1887,28 @@ class Shell:
             job = jobs.Job(command, context["cwd"], conversation, turn, "powershell" if sys.platform == "win32" else "bash",
                            self.running["live"], stop, longest, lambda: loop.call_soon_threadsafe(moved.set),
                            _clipboard(context["read"])) if limit_s < longest and jobs.room() else None
+            # The filter's lease lasts as long as the command, in the background too (`_job_ended`).
+            leased = contextlib.ExitStack()
+            lease = leased.enter_context(self._filter(command, context))
 
             def ran() -> dict:
                 try:
                     return running.run(command, context["cwd"], tier=context["tier"], online=context["online"], home=self.home,
                                        limit_s=limit_s, stop=stop, progress=self.running, scratch_folder=here,
                                        read_=context["read"], closed=closed, work=[walled] if walled else [],
-                                       shut=SHUT if walled else (), job=job, network=bool(context.get("walled_online")))
+                                       shut=SHUT if walled else (), job=job, network=bool(context.get("walled_online")),
+                                       lease=lease)
                 finally:
                     if job is not None:
                         job.exited.set()
             runner = asyncio.ensure_future(asyncio.to_thread(ran))
             tail = {"command": command, "conversation": conversation, "turn": turn, "before": before, "closed": closed,
-                    "installs": installs, "stood": stood, "large": large, "moves": moves}
+                    "installs": installs, "stood": stood, "large": large, "moves": moves, "lease": lease}
             waiter = asyncio.ensure_future(moved.wait())
             try:
                 await asyncio.wait([runner, waiter], return_when=asyncio.FIRST_COMPLETED)
                 if not runner.done():
-                    return await self._moved(job, runner, context, kept, limit_s=limit_s, **tail)
+                    return await self._moved(job, runner, context, kept, leased.pop_all(), limit_s=limit_s, **tail)
                 done = runner.result()
             except confine.Unconfined as e:
                 # Never run without the system's limits.
@@ -1871,17 +1925,18 @@ class Shell:
                 ended = time.time()
                 watcher.cancel()
                 waiter.cancel()
+                leased.close()
                 self.running = None
             return await self._after(done, context, kept, ended, **tail)
 
-    async def _moved(self, job: jobs.Job, runner: asyncio.Future, context: dict, kept: checkpoint.Turn, *, limit_s: float,
-                     **tail) -> dict:
+    async def _moved(self, job: jobs.Job, runner: asyncio.Future, context: dict, kept: checkpoint.Turn,
+                     leased: contextlib.ExitStack, *, limit_s: float, **tail) -> dict:
         """A command still running at its limit, now a job in the background: what it printed so far, as dsh's promoted result
         gives it, and the job's id. Its record of changes waits aside (checkpoint.Turn.aside) while the turn goes on; once
         it ends, what came of it is listed as any command's (`_after`) and told to the model then (shell/tool.py)."""
         jobs.add(job)
         await asyncio.to_thread(kept.aside, job.id)
-        task = asyncio.create_task(self._job_ended(job, runner, context, tail))
+        task = asyncio.create_task(self._job_ended(job, runner, context, leased, tail))
         self.jobs[job.id] = task
         task.add_done_callback(lambda _: self.jobs.pop(job.id, None))
         here, walled = context.get("scratch", ""), context.get("walled")
@@ -1894,12 +1949,13 @@ class Shell:
                 **({"scratch": True} if here else {}), **({"walled": True} if walled else {}),
                 **({"clipboard": True} if job.clipboard else {})}
 
-    async def _job_ended(self, job: jobs.Job, runner: asyncio.Future, context: dict, tail: dict) -> None:
+    async def _job_ended(self, job: jobs.Job, runner: asyncio.Future, context: dict, leased: contextlib.ExitStack,
+                         tail: dict) -> None:
         """A job's end, listed with the turn's other changes once no other step is at work."""
         outcome = {"status": "error", "message": "what it did could not be listed"}
         try:
             # Still work under way once the reply that started it has finished: the computer stays awake (system/awake.py).
-            with awake.held(awake.wanted(self.desktop)):
+            with awake.held(awake.wanted(self.desktop)), leased:
                 done = await runner
             ended = time.time()
             if job.gone:
@@ -1924,7 +1980,8 @@ class Shell:
         await asyncio.gather(*waiting)
 
     async def _after(self, done: dict, context: dict, kept: checkpoint.Turn, ended: float, *, command: str, conversation: str,
-                     turn: str, before, closed: list, installs: str, stood: dict, large: dict, moves: list) -> dict:
+                     turn: str, before, closed: list, installs: str, stood: dict, large: dict, moves: list,
+                     lease: netproxy.Lease | None) -> dict:
         """What came of a command that ran: what it left that would run by itself put back, what the bin did not take asked
         about, its changes listed for undo, and the outcome the model is told."""
         seen, walled, here = context.get("seen"), context.get("walled"), context.get("scratch", "")
@@ -1966,12 +2023,18 @@ class Shell:
         # What did its work and failed with no word on it failed by itself.
         if done.pop("unsaid", False) and not (changes or back or out or changed):
             done["limit"] = done["limit"] or (posixrun.LIMIT_ONLINE if context.get("walled_online") else posixrun.LIMIT)
-        if walled and (done["limit"] or back or out or changed):
+        if lease is not None and lease.refused:
+            # Not tried outside the wall next time: that would go around the filter.
+            done["limit"] = FILTERED.format(hosts=", ".join(dict.fromkeys(lease.refused)))
+        elif walled and (done["limit"] or back or out or changed):
             self._leave_wall(turn, context["step"])
         # What it was read to do is not said as done when it met an error: the list below says what the look found. One that
         # only looks says with a 1 that it found nothing.
         looks = done["code"] == 1 and all(a.kind == "read" and not a.write for a in context["read"].acts)
         failed = done.pop("failed", False) or (bool(done["code"]) and not looks and not done["timed_out"] and not done["stopped"])
+        whole = "" if done["code"] or done.get("clipped") or done["timed_out"] or done["stopped"] else _printed_whole(context["read"])
+        if whole:
+            await asyncio.to_thread(self._saw, conversation, whole)
         said = words.each(lambda lang: words.t("withErrors", lang, what=words.summary(context["read"], lang, "card"))) if (
             failed) else context["said"]
         said = _added(said, *(["keptCopy"] if past and past["kept"] else []))
@@ -2216,6 +2279,9 @@ class Shell:
             uncopied = await self._kept_first(kept, written, moves)
             if uncopied:
                 return {**uncopied, "took": took}
+            # A capped list kept whole is named after a temporary chat, so it goes with it (spill.private).
+            if job["op"] in ("list", "search") and channels.private_chat(conversation):
+                job["kept_as"] = channels.file_name(conversation)
             try:
                 reach = Passed(self.grants, self._turn_marks(turn)[2])
                 theirs = await looked(library.theirs_since, self.home, job["path"]) if job["op"] in ("read", "write") and any(
@@ -2272,6 +2338,11 @@ class Shell:
                 out += (" Pictures of it as the app shows it follow: look at each before you give it to them, and fix "
                         "what is off." if job["pictures"] else f" It could not be drawn to look at{_fault(job['path'])}.")
                 mark("drawn")
+            if job["op"] == "read" and job.get("pages") and os.path.splitext(job["path"])[1].lower() in office.KINDS:
+                # The slides, pages or sheets asked for, as the panel draws them (look.py); a PDF's were drawn with its text.
+                job["pictures"] = await look.pictures(self.home, job["path"], job["pages"]) if look_at else []
+                mark("drawn")
+                out += files.PAGES_DRAWN if job["pictures"] else files.PAGES_UNDRAWN
             return {"status": "done", "out": out, "said": said, "took": took, **_view(job),
                     "asked": context["how"] in PRESSED, "how": context["how"], "cwd": context["cwd"], "changes": changes,
                     "came_in": await asyncio.to_thread(_came_in, context["read"], job.get("took") or ()),

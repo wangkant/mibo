@@ -40,7 +40,8 @@ NEVER_EXE = {
         "secpol.exe", "wf.exe", "netplwiz.exe", "lusrmgr.exe", "sysdm.cpl", "optionalfeatures.exe", "msinfo32.exe",
         "perfmon.exe", "resmon.exe", "eventvwr.exe", "services.exe", "winver.exe", "bcdedit.exe", "diskmgmt.exe",
         "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellexperiencehost.exe",
-        "applicationframehost.exe", "textinputhost.exe", "explorer_run.exe", "pickerhost.exe"), "system"),
+        "applicationframehost.exe", "textinputhost.exe", "explorer_run.exe", "pickerhost.exe", "chxsmartscreen.exe",
+        "smartscreen.exe"), "system"),
     # Installers and stores.
     **dict.fromkeys((
         "msiexec.exe", "appinstaller.exe", "winstore.app.exe", "setup.exe", "install.exe", "uninstall.exe",
@@ -56,6 +57,14 @@ NEVER_EXE = {
     # This app, in any copy of it.
     "mibo.exe": "listed",
 }
+# Windows' question whether to run a file from the web (Microsoft Defender SmartScreen's "Windows protected your PC",
+# drawn by CHXSmartScreen.exe as the runners showed): its answer is the person's alone, so a task it comes up in is
+# handed to them (learn.microsoft.com/windows/security/operating-system-security/virus-and-threat-protection/
+# microsoft-defender-smartscreen).
+PROMPT_EXE = frozenset({"chxsmartscreen.exe", "smartscreen.exe"})
+# The shell's own warning before it opens a file from the web, where SmartScreen does not ask (Attachment Manager): a
+# dialog of this class that File Explorer raises just after a confirmed open of such a file.
+WARNING_CLASS = "#32770"
 # The kind a catalogued reason stands for, where the lean set operates such a program (kind.py's names).
 CATALOGUE_KINDS = {"agents": "agent", "installers": "installer"}
 # Window classes never read or touched, whatever process draws them.
@@ -172,6 +181,24 @@ def kind_of(program: dict, kinds: Kinds) -> str:
     """A program's kind (kind.py): the catalogue's for a program it names, else the one its file is read as."""
     return CATALOGUE_KINDS.get(NEVER_EXE.get(Path(program.get("exe", "")).name.lower(), "")) or kinds.of(
         program["exe"], program.get("start", ()))
+
+
+def prompt_up(before: set[int] | None = None, pids: frozenset[int] = frozenset()) -> int:
+    """A window on the desktop now that asks the person whether to run a file: SmartScreen's (PROMPT_EXE, by the program
+    inside its frame, `program_pid`), or, when `before` holds the windows before an open that `pids` did, a shell warning
+    (WARNING_CLASS) one of them raised since; 0 when none shows."""
+    exes: dict[int, str] = {}
+    for hwnd in win32.top_windows():
+        if not win32.shown(hwnd):
+            continue
+        if before is not None and hwnd not in before and win32.pid_of(hwnd) in pids and win32.class_of(hwnd) == WARNING_CLASS:
+            return hwnd
+        pid = program_pid(hwnd)
+        if pid not in exes:
+            exes[pid] = Path(win32.exe_of(pid)).name.lower()
+        if exes[pid] in PROMPT_EXE:
+            return hwnd
+    return 0
 
 
 def window_never(base: str, hwnd: int) -> str:

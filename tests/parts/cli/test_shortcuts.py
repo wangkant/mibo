@@ -4,6 +4,7 @@ removal that fails says so."""
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -73,8 +74,14 @@ def test_the_folders_looked_in_first_are_the_ones_a_link_is_written_to(monkeypat
     monkeypatch.delenv(grants.DIRS_ENV)
     named, failed = shortcut._powershell("\n".join(f"[Environment]::GetFolderPath('{name}')" for name in shortcut.SPECIAL.values()))
     assert failed == ""
-    assert [Path(line) for line in named.splitlines()] == [
-        Path(grants.known_folder(shortcut.PLACES[kind])) for kind in shortcut.SPECIAL]
+    # Asked of a new process: Windows keeps a process's known folders as USERPROFILE was when it first looked them up
+    # (conftest._own_folders_of_the_test), and an earlier test of this worker may have moved it.
+    known = subprocess.run(
+        [sys.executable, "-c", "from mibo.shell import grants\nfrom mibo.window import shortcut\n"
+         "print('\\n'.join(grants.known_folder(shortcut.PLACES[kind]) for kind in shortcut.SPECIAL))"],
+        capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, check=True,
+        creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    assert [Path(line) for line in named.splitlines()] == [Path(line) for line in known.splitlines()]
 
 
 @on_windows

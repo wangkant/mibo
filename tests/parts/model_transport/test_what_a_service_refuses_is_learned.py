@@ -115,7 +115,7 @@ def test_claudes_compatible_endpoint_is_measured_to_think_by_the_field_it_took(m
     found = asyncio.run(abilities._measure_thinking(
         caller, "https://api.anthropic.com/v1/chat/completions", KEY, "claude-sonnet-5-5", None))
     assert found == {"reasons": True, "off": True, "param": "thinking"}
-    assert sent[0]["thinking"]["type"] == "enabled" and sent[0]["thinking"]["budget_tokens"]
+    assert sent[0]["thinking"] == {"type": "adaptive"}
     elsewhere = asyncio.run(abilities._measure_thinking(
         caller, "https://relay.example/v1/chat/completions", KEY, "claude-sonnet-5-5", None))
     assert elsewhere == {"reasons": False, "off": True, "param": ""}

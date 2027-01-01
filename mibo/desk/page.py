@@ -5,10 +5,12 @@ Everything here is what the page says of itself. What a press relies on is held 
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from mibo.desk import shape
@@ -18,13 +20,20 @@ from mibo.system.browser import PROFILE_BUTTON
 from mibo.text.money import SUM
 from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
 from mibo.text.viewpart import STATE_MAX
-from mibo.web import gate
+from mibo.web import gate, signin
 
-# Frames the person fills in themselves, beside gate.secret's sign-in and payment addresses: card fields of the
-# payment services and bot checks, by host or path.
-PERSON_FRAME = re.compile(r"(^|\.)(stripe\.com|stripe\.network|braintreegateway\.com|braintree-api\.com|adyen\.com|"
-                          r"checkout\.com|klarna\.com|paypalobjects\.com|hcaptcha\.com|recaptcha\.net|"
-                          r"challenges\.cloudflare\.com|arkoselabs\.com|geetest\.com)(/|$)|/recaptcha/", re.I)
+# Frames and pages the person fills in themselves beside gate.secret's sign-in addresses: payment services' card fields and
+# checks for people; and what makes a page one whose lines cannot tell what it asks of them (the page judge's to read).
+FRAMES = json.loads((Path(__file__).resolve().parents[1] / "data" / "person_frames.json").read_text(encoding="utf-8"))
+CHECK_PATH = re.compile("|".join(FRAMES["check"]["paths"]), re.I)
+DOUBT_ADDRESS, DOUBT_TEXT = re.compile(FRAMES["doubt"]["address"], re.I), FRAMES["doubt"]["text_max"]
+# What stands between the person and a page, the strongest first: "box" is a sign-in box over a page that reads.
+WALLS = ("check", "sign in", "payment", "box")
+# The page judge's answers (web/pagejudge.py) as walls.
+JUDGED = {"readable": "", "account": "sign in", "check": "check", "box": "box"}
+# How a frame of the person's is headed; a sign-in's words name their accounts and are not read.
+FRAME_SAYS = {"check": "a check for people, theirs to do", "payment": "a payment form, theirs to fill in: its words, none of its controls",
+              "sign in": "a sign-in, theirs to do: not read"}
 # A page is read again until it stands still, this long at most, and is taken as standing after this pause.
 SETTLE_S, STILL_S = 8.0, 0.25
 # How long after a step a tab that comes up is still the step's [own choice].
@@ -223,8 +232,35 @@ class Sight:
 
 def for_person(url: str) -> bool:
     """A frame never read or acted in: payment, sign-in or a bot check."""
+    return bool(person_kind(url))
+
+
+def person_kind(url: str, top: bool = False) -> str:
+    """What a frame (or with `top`, a page) the person fills in themselves is: "check", "payment" or "sign in"; "" for any
+    other. A page is told by its address as a check or a sign-in alone: at an account's own they are in already, and a shop's
+    checkout address names no form of the person's until a payment frame stands on it."""
     parts = urlsplit(url)
-    return gate.secret(url) or bool(PERSON_FRAME.search(f"{parts.hostname or ''}{parts.path}"))
+    host = (parts.hostname or "").lower()
+
+    def hosted(kind: str) -> bool:
+        return any(host == known or host.endswith("." + known) for known in FRAMES[kind]["hosts"])
+    if hosted("check") or CHECK_PATH.search(parts.path):
+        return "check"
+    if hosted("payment"):
+        return "payment"
+    kind = gate.secret_kind(url)
+    if top:
+        return "sign in" if kind == "sign in" else ""
+    return "sign in" if kind == "account" else kind
+
+
+def stronger(*walls: str) -> str:
+    return min(filter(None, walls), key=WALLS.index, default="")
+
+
+def frame_host(node: Node) -> bool:
+    """A frame's own element: Chromium tells some as a group whose value is the frame's address (reCAPTCHA's anchor)."""
+    return node.role == "document" or (node.role in ("group", "custom", "pane") and gate.web(node.value))
 
 
 class PageView:
@@ -275,6 +311,10 @@ class PageView:
         # Firefox tells what changed in a window that others cover about once a second.
         self.waits = 2.5 if win32.class_of(hwnd) == GECKO_WINDOW else 1
         self.wall = self.asks = ""
+        # The wall the page's frames and fields make, and the page's own where it is one ("check" or "sign in"); what the page
+        # judge answered, by address and title.
+        self.framed = self.walled = ""
+        self.judged: dict[tuple[str, str], str] = {}
         self.left = 0
         # Where the last picture was taken from, and how much it was made smaller.
         self.taken = (0, 0, 1.0)
@@ -306,8 +346,33 @@ class PageView:
                     node.off = False
             one.page(doc)
         self.nodes, self.roles, self.where, self.texts, self.whole = one.nodes, one.roles, one.where, one.texts, one.whole
-        self.lines, self.spans, self.wall, self.dialogs, self.tabs = one.lines, one.spans, one.wall, one.dialogs, one.tabbed
+        self.lines, self.spans, self.framed, self.dialogs, self.tabs = one.lines, one.spans, one.wall, one.dialogs, one.tabbed
+        self.walls()
         return self.url
+
+    def walls(self) -> None:
+        """What stands between the person and the page: its frames and fields, its own address and the page judge's answer."""
+        top = person_kind(self.url, top=True) if gate.web(self.url) else ""
+        # A consent page at an authorization request is the grant's, asked every time (gate.authorizes), no sign-in.
+        top = "" if top == "sign in" and gate.authorizes(self.url) else top
+        judged = JUDGED[self.judged.get((self.url, self.title), "readable")]
+        self.wall = stronger(self.framed, top, judged)
+        self.walled = "check" if "check" in (top, judged) else "sign in" if top == "sign in" else ""
+
+    def doubt(self) -> dict:
+        """What the page judge is asked about a page whose lines cannot tell what it asks of the person, as reader.js marks one
+        `suspect`: an address that may be a check's, a sign-in frame over it, or little text with no field to fill or with a way
+        into a sign-in. {} for a page told already."""
+        if self.walled or self.wall in ("sign in", "payment") or not gate.web(self.url) or (self.url, self.title) in self.judged:
+            return {}
+        signs_in = any(self.roles[i] == "link" and signin.in_flow(n.value) for i, n in self.nodes.items())
+        short = len(" ".join(self.whole)) < DOUBT_TEXT and (signs_in or not any(role in FIELDS for role in self.roles.values()))
+        if not (short or self.wall == "box" or DOUBT_ADDRESS.search(urlsplit(self.url).path)):
+            return {}
+        check = self.wall == "check"
+        hints = {"kind": "verification" if check else "", "evidence": "a frame of a check for people" if check else "",
+                 "prompt": "a sign-in frame" if self.wall == "box" else "", "account": "out" if signs_in else "", "flow": signin.in_flow(self.url)}
+        return {"url": self.url, "title": self.title, "text": "\n".join(self.lines), "hints": hints}
 
     def _tabs_told(self) -> list[Node]:
         """The tabs the character may know of. A browser that brought back the person's last session has the page in their window,
@@ -543,7 +608,7 @@ class PageView:
 
     def shut(self, node: Node) -> bool:
         """A frame that is neither read nor worked: the person's own to fill in, or of a site they closed."""
-        return node.role == "document" and gate.web(node.value) and bool(for_person(node.value) or self.closed(node.value))
+        return frame_host(node) and gate.web(node.value) and bool(for_person(node.value) or self.closed(node.value))
 
     def open_parts(self, top: Node | None = None):
         """The elements of the page in their order, a frame that is shut without what is in it."""
@@ -697,8 +762,8 @@ class _Print:
         role = node.role
         if role in ("button", "link", "checkbox", "radio", "combobox", "menuitem", "tab", "treeitem", "slider"):
             return role
-        if role == "document":
-            return role
+        if frame_host(node):
+            return "document"
         if parts_of_date(node):
             return "date"
         if role in ("textbox", "spinbutton"):
@@ -806,10 +871,15 @@ class _Print:
         if not gate.web(node.value):
             # Chromium puts the frame round its document.
             inner = next((k for k in node.kids if k.role == "document"), node)
-        host = urlsplit(inner.value).hostname or ""
-        if for_person(inner.value):
-            self.wall = self.wall or ("a check for people or a payment" if host else "")
-            self.lines.append(f"--- frame of {host}: for the person to fill in ---")
+        host, kind = urlsplit(inner.value).hostname or "", person_kind(inner.value)
+        if kind:
+            # A sign-in frame is a box over the page until the page judge says the page is a wall.
+            self.wall = stronger(self.wall, "box" if kind == "sign in" else kind)
+            self.lines.append(f"--- frame of {host}: {FRAME_SAYS[kind]} ---")
+            if kind != "sign in":
+                self.words_in(inner)
+                self.flush()
+            self.lines.append("--- end of frame ---")
             return
         if self.view.shut(inner):
             self.lines.append(f"--- frame of {host}: a site they closed, neither read nor worked ---")
@@ -817,7 +887,7 @@ class _Print:
         other = host and gate.site_of(inner.value) != gate.site_of(self.frame)
         self.lines.append(f"--- frame {quote(clip(node.name, 60))}" + (f" of {host}" if other else "") + " ---")
         outer, self.frame = self.frame, inner.value or self.frame
-        if inner is node and inner.read(access.READONLY) is False and inner.read(access.FOCUSABLE):
+        if inner is node and inner.role == "document" and inner.read(access.READONLY) is False and inner.read(access.FOCUSABLE):
             # Firefox tells a frame that is an editor as a document that can be written in.
             self.control(inner, "editor")
         else:
@@ -827,13 +897,23 @@ class _Print:
         self.frame = outer
         self.lines.append("--- end of frame ---")
 
+    def words_in(self, node: Node) -> None:
+        """The words of a frame of the person's, with no control of it: what a field holds and a secret are left out."""
+        for kid in node.kids:
+            if kid.role in FIELDS or kid.secret:
+                continue
+            if kid.role == "text" and kid.name and not kid.kids:
+                self.words(kid)
+            else:
+                self.words_in(kid)
+
     def control(self, node: Node, role: str) -> None:
         self.flush()
         if not node.name and role in ("clickable", "button", "link", "listitem", "menuitem"):
             named(node)
         i = self.ident(node, role)
         if self.view.secret(node) and node.secret and node.enabled:
-            self.wall = "sign in"
+            self.wall = stronger(self.wall, "sign in")
         if role == "clickable" and self.holds_more(node):
             # A card or a panel: what is in it stands under it as everywhere, whole and in its order.
             self.line(i, node, CARD_NAME_MAX)

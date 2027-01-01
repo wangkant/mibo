@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ from mibo.model import chatgpt, modelcatalog, modelprofile
 # The families code names: DeepSeek's needs hold on any host, OpenRouter's `provider` rule, Gemini's signatures and
 # Anthropic's unshown reasoning (abilities.py), and the plan's own address.
 DEEPSEEK, OPENROUTER, GEMINI, ANTHROPIC, CHATGPT = "deepseek", "openrouter", "gemini", "anthropic", "chatgpt"
+# How a host is spoken to (`Dialect.wire`): Anthropic's Messages API (messages.py) or OpenAI's Responses API (responses.py).
+MESSAGES, RESPONSES = "messages", "responses"
 PATH = PACKAGE_DIR / "data" / "dialects.json"
 # What a row says of where its facts are stated: not part of the rule.
 _ABOUT = frozenset({"source", "says", "checked"})
@@ -40,6 +43,8 @@ class Dialect:
     keeps: tuple[str, ...]
     always: dict
     cache: tuple[str, ...]
+    wire: str
+    inline_system: tuple[str, ...]
 
 
 def _rows(path: Path) -> tuple[Dialect, tuple[Dialect, ...]]:
@@ -48,15 +53,19 @@ def _rows(path: Path) -> tuple[Dialect, tuple[Dialect, ...]]:
     def one(row: dict) -> Dialect:
         # A misspelt field must not pass for the default: Dialect refuses a name it does not have.
         merged = {**data["default"], **{k: v for k, v in row.items() if k not in _ABOUT}}
-        return Dialect(**{**merged, "hosts": tuple(merged["hosts"]), "on": tuple(merged["on"]),
-                          "keeps": tuple(merged["keeps"]), "cache": tuple(merged["cache"])})
+        return Dialect(**{**merged, **{k: tuple(merged[k]) for k in ("hosts", "on", "keeps", "cache", "inline_system")}})
     return one({"name": "", "hosts": []}), tuple(one(row) for row in data["rows"])
 
 
 _GENERIC, _ROWS = _rows(PATH)
+# Path segment -> the wire an address holding it is spoken to in, whatever its host.
+_PATHS = {p["segment"]: p["wire"] for p in json.loads(PATH.read_text(encoding="utf-8"))["paths"]}
 # Host suffix -> family name; a test points a family at its stand-in's address here.
 HOSTS: dict[str, str] = {h: row.name for row in _ROWS for h in row.hosts}
 _BY_NAME = {row.name: row for row in _ROWS}
+# What a wire keeps of a tool round's answer at any host spoken to in it: the Messages API's thinking blocks, the
+# Responses API's items.
+_WIRE_KEEPS = {w: next(row.keeps for row in _ROWS if row.wire == w) for w in (MESSAGES, RESPONSES)}
 # Every field some host keeps (`Dialect.keeps`): kept on a tool round's message (loop._round), taken off a request
 # to any other host.
 KEPT = frozenset(k for row in _ROWS for k in row.keeps)
@@ -78,10 +87,15 @@ def switch_on(payload: dict, url: str, word: str, budget: int) -> None:
     """Thinking on in the `thinking` spelling as the host's row has it, at effort `word` and `budget` tokens, in
     place."""
     row = host(url) or _GENERIC
+    model = str(payload.get("model") or "")
     payload["thinking"] = dict(row.switch)
-    if row.switch_effort and modelcatalog.takes_effort(url, str(payload.get("model") or "")) is not False:
+    if row.switch_effort and modelcatalog.takes_effort(url, model) is not False:
         payload["reasoning_effort"] = word
-    if row.switch_budget:
+    # A model older than its host's adaptive switch thinks to a budget (modelprofiles.json budget_thinking).
+    older = payload["thinking"].get("type") == "adaptive" and model_profile(url, model)["budget_thinking"]
+    if older:
+        payload["thinking"]["type"] = "enabled"
+    if row.switch_budget or older:
         payload["thinking"]["budget_tokens"] = budget
         payload.pop("temperature", None)
 
@@ -109,6 +123,25 @@ def host(url: str) -> Dialect | None:
         if suffix in (name, f"{name}:{parts.port}") or name.endswith("." + suffix):
             return _BY_NAME[family_name]
     return None
+
+
+def wire(url: str) -> str:
+    """How the endpoint is spoken to: "" for chat completions, MESSAGES or RESPONSES (`Dialect.wire`); an address whose
+    path holds a segment of data/dialects.json `paths` is spoken to in its wire whatever its host."""
+    if chatgpt.serves(url):
+        return RESPONSES
+    path = (urlsplit(url or "").path or "").lower()
+    found = next((w for segment, w in _PATHS.items() if re.search(rf"/{re.escape(segment)}(?:/|$)", path)), None)
+    if found is not None:
+        return found
+    row = host(url)
+    return row.wire if row is not None else ""
+
+
+def inline_system(url: str, model: str) -> bool:
+    """Whether this model at this address takes a `role: "system"` message after the first where it stands."""
+    row = host(url)
+    return row is not None and wire(url) == row.wire and any(modelcatalog.fits(one, model) for one in row.inline_system)
 
 
 def model_profile(url: str, model: str) -> dict:
@@ -195,7 +228,7 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
         if row.name == OPENROUTER:
             _router(payload)
     _choose(payload, _forced(url, model), thinking)
-    kept = KEPT - set(row.keeps if row is not None else ())
+    kept = KEPT - set(row.keeps if row is not None else ()) - set(_WIRE_KEEPS.get(wire(url), ()))
     if any(k in m for m in payload.get("messages") or [] for k in kept):
         payload["messages"] = [{k: v for k, v in m.items() if k not in kept} for m in payload["messages"]]
     if row is not None and row.name == GEMINI and model_profile(url, model)["signs_calls"]:

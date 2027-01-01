@@ -18,7 +18,17 @@ from mibo.cues.layer import Layer
 from mibo.desk import gate, names
 from mibo.desk import grants as g
 from mibo.desk.kind import Kinds
-from mibo.desk.outside import LEAVE_KEYS, SAID_MAX, Folders, Outward, address_bar, composer, is_folder, thumbnail
+from mibo.desk.outside import (
+    LEAVE_KEYS,
+    SAID_MAX,
+    Folders,
+    Outward,
+    address_bar,
+    composer,
+    is_folder,
+    prompt_result,
+    thumbnail,
+)
 from mibo.desk.strip import Strip
 from mibo.desk.surface import WindowSurface
 from mibo.desk.view import View
@@ -182,7 +192,8 @@ class Hands:
         # The readers are looked up on each call: they are where a stand-in for UI Automation replaces them. `ask`
         # and `lang` are kept there only, so every card of the task goes through the same ones.
         self.outward = Outward(grants=self.grants, modes=self.modes, review=review, ask=ask, held=self.held, lang=lang,
-                               said=lambda node: self._said(node), went=went)
+                               said=lambda node: self._said(node), went=went,
+                               came=lambda view, node, files: self.folders.came(view, node, files))
         self.folders = Folders(self.grants.desktop, said=lambda node: self._said(node),
                                selected=lambda node: self._selected(node), selected_in=lambda box: self._selected_in(box))
         # The windows where this task typed into a one-line field: their buttons may send it.
@@ -286,6 +297,10 @@ class Hands:
                 guards.mark(REFUSED_BY[key], "refused")
             self.grants.log({"do": "use", "program": prog.get("name", ""), "exe": prog.get("exe", ""),
                              "status": "refused", "line": why})
+            if Path(prog.get("exe", "")).name.lower() in g.PROMPT_EXE:
+                asked = prompt_result()
+                return {}, {**asked, "status": "refused", "line": f"[refused] {prog['name']} is never operated: "
+                                                                  f"{why}. {asked['line'].removeprefix('[handover] ')}"}
             return {}, {"status": "refused", "line": f"[refused] {prog.get('name') or 'this program'} is never "
                                                      f"operated: {why}",
                         **({"why": {code: i18n.t(f"desk.never.{key}", code) for code in i18n.CODES}} if key else {})}
@@ -378,6 +393,8 @@ class Hands:
             return {"status": self.held(), "line": f"[{self.held()}] {self.strip.why if self.strip else ''}".strip()}
         if not self.view:
             return {"status": "failed", "line": "[failed] no program in use: use one first"}
+        if g.prompt_up():
+            return prompt_result()
         try:
             state = self._read()
         except uia.Refused as e:
@@ -484,6 +501,11 @@ class Hands:
         if barred:
             self._log(do, "", "refused", barred, named=str(action.get("name") or "")[:80])
             return {"status": "refused", "line": barred, "proved": False}
+        if do not in ("wait", "switch") and g.prompt_up():
+            # A key or a press now may land on Windows' question whether to run a file; before the window is read again,
+            # as the question may show as a window of the program.
+            self._log(do, "", "handover", "a run prompt shows", named=str(action.get("name") or "")[:80])
+            return {**prompt_result(), "proved": False}
         if do not in ("look", "wait", "switch") and self.view.seen and self.view.moved():
             # A dialog that came up by itself, or a window that went: nothing is pressed or typed into a
             # window the model has not seen, and a key least of all (it would answer the dialog).
@@ -508,6 +530,9 @@ class Hands:
             result = {"status": "failed", "line": f"[failed] {do}: {e}"}
         if result.get("status") == "ok" and result["line"].startswith("[failed]"):
             result["status"] = "failed"
+        if result.get("status") == "ok" and do not in READS and g.prompt_up():
+            asked = prompt_result()
+            result = {**result, **asked, "line": f"{result['line']}; {asked['line']}"}
         if self.strip:
             self.strip.own_until = time.monotonic() + 0.3
         if self.target is not None:

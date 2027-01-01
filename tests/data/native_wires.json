@@ -1,0 +1,61 @@
+{
+  "about": "Answers as Anthropic's Messages API and OpenAI's Responses API stream them, in the shapes their pages give (platform.claude.com/docs/en/build-with-claude/streaming, developers.openai.com/api/reference/resources/responses, read 2027-01-01), for tests/parts/model_transport/test_the_native_wires.py.",
+  "messages": {
+    "thought_and_called": [
+      {"type": "message_start", "message": {"id": "msg_01", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 40, "cache_creation_input_tokens": 1200, "cache_read_input_tokens": 3000, "output_tokens": 1}}},
+      {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+      {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "The file holds "}},
+      {"type": "ping"},
+      {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "the answer."}},
+      {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "EqQBCgIYAhIM1gbc"}},
+      {"type": "content_block_stop", "index": 0},
+      {"type": "content_block_start", "index": 1, "content_block": {"type": "redacted_thinking", "data": "EmwKAhgBEgy3va"}},
+      {"type": "content_block_stop", "index": 1},
+      {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+      {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "I will read it."}},
+      {"type": "content_block_stop", "index": 2},
+      {"type": "content_block_start", "index": 3, "content_block": {"type": "tool_use", "id": "toolu_01", "name": "read_file", "input": {}}},
+      {"type": "content_block_delta", "index": 3, "delta": {"type": "input_json_delta", "partial_json": ""}},
+      {"type": "content_block_delta", "index": 3, "delta": {"type": "input_json_delta", "partial_json": "{\"path\":"}},
+      {"type": "content_block_delta", "index": 3, "delta": {"type": "input_json_delta", "partial_json": " \"a.txt\"}"}},
+      {"type": "content_block_stop", "index": 3},
+      {"type": "content_block_start", "index": 4, "content_block": {"type": "tool_use", "id": "toolu_02", "name": "list_files", "input": {}}},
+      {"type": "content_block_stop", "index": 4},
+      {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null}, "usage": {"output_tokens": 89}},
+      {"type": "message_stop"}
+    ],
+    "said": [
+      {"type": "message_start", "message": {"id": "msg_02", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 25, "cache_read_input_tokens": 4200, "output_tokens": 1}}},
+      {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+      {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "It says "}},
+      {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "hello."}},
+      {"type": "content_block_stop", "index": 0},
+      {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"output_tokens": 15}},
+      {"type": "message_stop"}
+    ],
+    "overloaded": [
+      {"type": "message_start", "message": {"id": "msg_03", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 25, "output_tokens": 1}}},
+      {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+    ],
+    "unbound": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: This thinking block is bound to a different conversation."}}
+  },
+  "responses": {
+    "reasoned_and_called": [
+      {"type": "response.created", "sequence_number": 0, "response": {"id": "resp_01", "object": "response", "model": "gpt-6-luna", "status": "in_progress", "output": [], "error": null, "incomplete_details": null, "usage": null}},
+      {"type": "response.output_item.added", "sequence_number": 1, "output_index": 0, "item": {"id": "rs_01", "type": "reasoning", "summary": []}},
+      {"type": "response.reasoning_summary_text.delta", "sequence_number": 2, "item_id": "rs_01", "output_index": 0, "summary_index": 0, "delta": "Read the file first."},
+      {"type": "response.output_item.done", "sequence_number": 3, "output_index": 0, "item": {"id": "rs_01", "type": "reasoning", "summary": [{"type": "summary_text", "text": "Read the file first."}], "encrypted_content": "gAAAAsealed"}},
+      {"type": "response.output_item.added", "sequence_number": 4, "output_index": 1, "item": {"id": "fc_01", "type": "function_call", "call_id": "call_01", "name": "read_file", "arguments": "", "status": "in_progress"}},
+      {"type": "response.function_call_arguments.delta", "sequence_number": 5, "item_id": "fc_01", "output_index": 1, "delta": "{\"path\": \"a.txt\"}"},
+      {"type": "response.output_item.done", "sequence_number": 6, "output_index": 1, "item": {"id": "fc_01", "type": "function_call", "call_id": "call_01", "name": "read_file", "arguments": "{\"path\": \"a.txt\"}", "status": "completed"}},
+      {"type": "response.completed", "sequence_number": 7, "response": {"id": "resp_01", "object": "response", "model": "gpt-6-luna", "status": "completed", "output": [], "error": null, "incomplete_details": null, "usage": {"input_tokens": 900, "input_tokens_details": {"cached_tokens": 512}, "output_tokens": 60, "output_tokens_details": {"reasoning_tokens": 40}, "total_tokens": 960}}}
+    ],
+    "said": [
+      {"type": "response.created", "sequence_number": 0, "response": {"id": "resp_02", "object": "response", "model": "gpt-6-luna", "status": "in_progress", "output": [], "error": null, "incomplete_details": null, "usage": null}},
+      {"type": "response.output_item.added", "sequence_number": 1, "output_index": 0, "item": {"id": "msg_01", "type": "message", "role": "assistant", "status": "in_progress", "content": []}},
+      {"type": "response.output_text.delta", "sequence_number": 2, "item_id": "msg_01", "output_index": 0, "content_index": 0, "delta": "It says hello."},
+      {"type": "response.output_item.done", "sequence_number": 3, "output_index": 0, "item": {"id": "msg_01", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "It says hello.", "annotations": []}]}},
+      {"type": "response.completed", "sequence_number": 4, "response": {"id": "resp_02", "object": "response", "model": "gpt-6-luna", "status": "completed", "output": [], "error": null, "incomplete_details": null, "usage": {"input_tokens": 980, "input_tokens_details": {"cached_tokens": 896}, "output_tokens": 6, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 986}}}
+    ]
+  }
+}

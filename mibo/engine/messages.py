@@ -7,6 +7,7 @@ import itertools
 import re
 from contextvars import ContextVar
 
+from mibo.engine.prompt import referenced_chat
 from mibo.model.turns import current_turn
 from mibo.store.media import ATTACH_MAX
 from mibo.text.textproc import (
@@ -21,7 +22,7 @@ from mibo.web.ingestion import fetch_image_bytes
 turn_pictures: ContextVar[list | None] = ContextVar("turn_pictures", default=None)
 # The parts of a message the person did not type (crossing.UNTYPED); a scheduled task's own line quoted ("task") is
 # the app's.
-UNTYPED_PARTS = ("quote", "aside", "picture", "video", "file")
+UNTYPED_PARTS = ("quote", "aside", "picture", "video", "file", "snapshot")
 
 # Punctuation that ends a sentence around a link, not the link.
 _URL_TAIL = re.compile(r"[).,;:!?。，；：！？)』」\]>]+$")
@@ -71,7 +72,8 @@ class MessageParsing:
     async def _read_message(self, parts: list[dict]) -> str:
         """One message as the text the model reads, from `parts`: {"type": "text"|"quote", "text"}, {"type": "aside",
         "text", "at" HH:MM}, {"type": "picture", "b64"}, {"type": "video", "name", "seconds", "frames" (base64)},
-        {"type": "file", "name", "text", "path", "pages", "frames"}; of a check of a scheduled task its frame, whose links
+        {"type": "file", "name", "text", "path", "pages", "frames"}, {"type": "path", "path", "dir"} and {"type": "snapshot",
+        "title", "text"} they pointed at (workspace._referred); of a check of a scheduled task its frame, whose links
         it reads itself ("links": False), and {"type": "last", "text"}, what the check before saw. What they did not type is
         fenced as material and can run no command."""
         out: list[str] = []
@@ -100,6 +102,12 @@ class MessageParsing:
                 out.append(fence(f"[reply {self.persona_name}: {quoted}]") if quoted else "[reply]")
             elif kind == "last":
                 out.append(fence(part["text"]))
+            elif kind == "path":
+                # Pointed at, not attached: the reply reaches it with its file tools, under the grants it has.
+                what = "folder" if part.get("dir") else "file"
+                out.append(f"\n[{what} they pointed at, not attached: {clean_prompt_source(part['path'])}]")
+            elif kind == "snapshot":
+                out.append(fence(f"\n{referenced_chat(part['title'], part['text'])}"))
             elif kind == "aside":
                 quoted = " ".join(clean_prompt_source(part.get("text")).split())
                 out.append(fence(f"[aside {part['at']}: {self.persona_name} brought this on its own, apart from "

@@ -371,7 +371,8 @@
     "onSite": "在 {where} {what}",
     "keepSkill": "要儲存技能「{name}」嗎？",
     "addCharacter": "要新增角色「{name}」嗎？",
-    "picture": "網頁螢幕擷取畫面"
+    "picture": "網頁螢幕擷取畫面",
+    "fromWeb": "此檔案來自網際網路，其作用未經核實。本次核准僅對這一次有效。"
   },
   "using": {
     "stopping": "正在停止…",
@@ -478,6 +479,17 @@
     "default": "小夏"
   },
   "chat": {
+    "edit": "編輯",
+    "editing": "正在編輯上一則訊息。傳送後將取代原回覆，並復原此回覆對檔案所做的變更。",
+    "editingFiles": "隨附附件：{n} 個。",
+    "cancelEdit": "取消編輯",
+    "edit_held": "未傳送。此回覆變更的檔案正在使用中、無法存取，或磁碟空間不足，因此未能還原。解決後請重新傳送。",
+    "referList": "可提及的檔案、資料夾和對話",
+    "referFolder": "資料夾",
+    "referFile": "檔案",
+    "referTalk": "對話",
+    "referAgent": "代理程式",
+    "referChat": "聊天",
     "someone": "你的角色",
     "placeholder": "回覆 {name}",
     "placeholderEmpty": "傳訊息給 {name}",
@@ -2630,7 +2642,8 @@
     },
     "snipHint": "拖曳以選取區域，或按一下以選取視窗 · Esc 取消",
     "field": "{name}：{value}",
-    "nameless": "未命名控制項"
+    "nameless": "未命名控制項",
+    "securityPrompt": "Windows 正在詢問是否執行此程式。此決定須由你本人在 Windows 提示中作出。"
   },
   "connectors": {
     "startReach": "在 Windows 上，此程式不能存取 Mibo 的資料。命令沙箱為「標準」或「強化」時，也不能存取瀏覽器、密碼管理程式、錢包和聊天軟體的資料，以及 SSH 和雲端服務金鑰，也不能新增開機啟動項目。此程式可以連網，也可以存取你的其他檔案。在其他系統上，權限與你相同。",

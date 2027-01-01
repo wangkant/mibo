@@ -364,17 +364,30 @@ def changes(routes, workspace, shell, body) -> None:
             raise ValueError("generic")
         if shell().checkpoints.turn(turn).state["undone"] or shell().checkpoints.turn(turn).state.get("expired"):
             raise ValueError("generic")
-        # What the turn's jobs in the background did is part of the turn: they end first, and it is listed.
-        await shell().stop_jobs(turn)
-        kept = shell().checkpoints.turn(turn)
-        async with shell().busy:
-            done = await asyncio.to_thread(kept.undo)
-            for move in kept.moved:
-                await asyncio.to_thread(shell().grants.carry, [move])
-        await asyncio.to_thread(shell().grants.log, {"outcome": "undone", "turn": turn, **done})
-        # The developers' tool record says the turn's changes were taken back (recall/tooltrace.py).
-        await asyncio.to_thread(tooltrace.undone, workspace.runtime(), turn)
+        done = await undo(shell(), workspace, turn)
         return {**done, **(await seen(told, turn))}
+
+    async def undo_left(turn: str) -> dict:
+        # A request edited and sent again (workspace._take_edited): what its reply changed that is still there to undo.
+        made = await seen(shell)
+        kept = made.checkpoints.turn(turn) if made.checkpoints.has(turn) else None
+        if kept is None or kept.state["undone"] or kept.state.get("expired"):
+            return {}
+        return await undo(made, workspace, turn)
+
+    workspace.undo_turn = undo_left
+
+    async def jobs_left(conversation: str, ids: list[str]) -> None:
+        made = await seen(shell)
+        turns = {job.turn for job in jobs.listed(conversation) if job.id in ids}
+        for turn in turns:
+            await made.stop_jobs(turn)
+        # The turn is gone from what the model reads: so is the notice of how its jobs ended.
+        for job in jobs.listed(conversation):
+            if job.turn in turns:
+                job.told = True
+
+    workspace.end_jobs = jobs_left
 
     @routes.post("/api/shell/reveal")
     async def shell_reveal(request: Request):
@@ -394,6 +407,21 @@ def changes(routes, workspace, shell, body) -> None:
             return error_response("gone", 404)
         await _reveal(place)
         return {"ok": True}
+
+
+async def undo(shell: Shell, workspace, turn: str) -> dict:
+    """A turn's files put back, not while a command or a file tool is at work."""
+    # What the turn's jobs in the background did is part of the turn: they end first, and it is listed.
+    await shell.stop_jobs(turn)
+    kept = shell.checkpoints.turn(turn)
+    async with shell.busy:
+        done = await asyncio.to_thread(kept.undo)
+        for move in kept.moved:
+            await asyncio.to_thread(shell.grants.carry, [move])
+    await asyncio.to_thread(shell.grants.log, {"outcome": "undone", "turn": turn, **done})
+    # The developers' tool record says the turn's changes were taken back (recall/tooltrace.py).
+    await asyncio.to_thread(tooltrace.undone, workspace.runtime(), turn)
+    return done
 
 
 def made_files(app, routes, shell, body) -> None:

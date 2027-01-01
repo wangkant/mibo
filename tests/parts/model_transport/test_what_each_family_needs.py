@@ -89,7 +89,9 @@ def test_a_two_turn_chat_with_tools_goes_through_in_each_familys_spelling(opened
     if family == "openai":
         assert not any("thinking" in b for b in sent)
     elif family == "anthropic" and thinking:
-        assert all(b["thinking"]["type"] == "enabled" and b["thinking"]["budget_tokens"] for b in sent)
+        # Its Messages API: adaptive thinking, the level as the effort.
+        assert all(b["thinking"]["type"] == "adaptive" and "budget_tokens" not in b["thinking"] for b in sent)
+        assert all(b["output_config"]["effort"] for b in sent)
     elif family == "gemini":
         # Gemini 3 cannot be turned off: no off switch is sent.
         assert not any(b.get("reasoning_effort") == "none" for b in sent)

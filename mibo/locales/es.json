@@ -396,7 +396,8 @@
     "onSite": "{what} en {where}",
     "keepSkill": "¿Guardar la habilidad «{name}»?",
     "addCharacter": "¿Añadir el personaje «{name}»?",
-    "picture": "Captura de pantalla de la página"
+    "picture": "Captura de pantalla de la página",
+    "fromWeb": "Este archivo procede de internet y no se ha comprobado lo que hace. Esta aprobación solo es válida para esta vez."
   },
   "using": {
     "stopping": "Deteniendo…",
@@ -503,6 +504,17 @@
     "default": "Nova"
   },
   "chat": {
+    "edit": "Editar",
+    "editing": "Está editando su último mensaje. Al enviarlo, se sustituirá la respuesta y se desharán sus cambios en los archivos.",
+    "editingFiles": "Adjuntos que se enviarán con él: {n}.",
+    "cancelEdit": "Cancelar edición",
+    "edit_held": "No enviado. Un archivo modificado por la respuesta está en uso, no es accesible o el disco está lleno, por lo que no se pudo restaurar. Soluciónelo y vuelva a enviar.",
+    "referList": "Archivos, carpetas y chats que mencionar",
+    "referFolder": "Carpeta",
+    "referFile": "Archivo",
+    "referTalk": "Conversación",
+    "referAgent": "Agente",
+    "referChat": "Chat",
     "someone": "su personaje",
     "placeholder": "Responder a {name}",
     "placeholderEmpty": "Mensaje para {name}",
@@ -2679,7 +2691,8 @@
     },
     "snipHint": "Arrastre para seleccionar un área o haga clic en una ventana · Esc para cancelar",
     "field": "{name}: {value}",
-    "nameless": "control sin nombre"
+    "nameless": "control sin nombre",
+    "securityPrompt": "Windows pregunta si se debe ejecutar este programa. Esa decisión le corresponde a usted; responda en el aviso de Windows."
   },
   "connectors": {
     "startReach": "En Windows, este programa no puede acceder a los datos de Mibo. Con el espacio aislado en Estándar o Mejorado, tampoco a datos del navegador, gestores de contraseñas, monederos, aplicaciones de chat ni claves SSH o de la nube, ni añadir programas de inicio. Puede usar la red y sus demás archivos. En otros sistemas, puede acceder a lo mismo que usted.",

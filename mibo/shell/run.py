@@ -30,6 +30,9 @@ from mibo.shell.jobs import Job
 from mibo.shell.output import HIDDEN as HIDDEN  # re-export: floors read run.HIDDEN
 from mibo.shell.output import TIME_LIMIT_S, Kept, clipped, hide_secret_names
 
+if typing.TYPE_CHECKING:
+    from mibo.shell import netproxy
+
 
 def _windows() -> str:
     """Windows' own folder, as the computer names it."""
@@ -386,28 +389,31 @@ class Spare:
     its job from its first instruction. The two most commands use wait from the start; the others are started
     when first needed and then kept waiting too."""
 
-    # (tier, read as using the network) of each token: confine.sids gives what it carries.
-    KINDS: typing.ClassVar[dict] = {"read": ("read", False), "scratch": ("scratch", False), "change": ("change", False),
-                                    "online": ("change", True), "install": ("install", True),
-                                    "program": ("program", True)}
+    # (tier, read as using the network, through the network filter) of each token: confine.sids gives what it carries.
+    KINDS: typing.ClassVar[dict] = {"read": ("read", False, False), "scratch": ("scratch", False, False),
+                                    "change": ("change", False, False), "online": ("change", True, False),
+                                    "install": ("install", True, False), "program": ("program", True, False),
+                                    "online-proxied": ("change", True, True), "install-proxied": ("install", True, True)}
 
     def __init__(self):
         self.lock = threading.Lock()
         self.waiting: dict[str, tuple[confine.Process, confine.Job]] = {}
 
     @staticmethod
-    def kind(tier: str, online: bool) -> str:
-        if tier in ("read", "scratch", "install", "program"):
+    def kind(tier: str, online: bool, proxied: bool = False) -> str:
+        if tier in ("read", "scratch", "program"):
             return tier
-        return "online" if online else "change"
+        if tier == "install" or online:
+            return ("install" if tier == "install" else "online") + ("-proxied" if proxied else "")
+        return "change"
 
     @classmethod
     def _start(cls, kind: str) -> tuple[confine.Process, confine.Job]:
-        tier, online = cls.KINDS[kind]
+        tier, online, proxied = cls.KINDS[kind]
         env = scratch.offline(environment()) if tier == "scratch" else environment()
         try:
             # It waits in Windows' own folder, so it holds no granted folder open.
-            return _booting(*confine.start(_waiting_powershell(), _windows(), env, tier, online=online))
+            return _booting(*confine.start(_waiting_powershell(), _windows(), env, tier, online=online, proxied=proxied))
         except confine.Unconfined:
             raise
         except OSError as e:
@@ -422,11 +428,11 @@ class Spare:
                     with contextlib.suppress(confine.Unconfined):
                         self.waiting[kind] = self._start(kind)
 
-    def take(self, tier: str, online: bool = False) -> tuple[confine.Process, confine.Job]:
+    def take(self, tier: str, online: bool = False, proxied: bool = False) -> tuple[confine.Process, confine.Job]:
         """The one waiting under the token of `tier` and `online`, or a new one when none is. The one to wait in
         its place is started by `run` once this one runs its command (`warm`): started here, the two would load
         PowerShell at the same time and the command would wait for both. Unconfined when none can be."""
-        kind = self.kind(tier, online)
+        kind = self.kind(tier, online, proxied)
         with self.lock:
             taken = self.waiting.pop(kind, None)
         if taken is not None and taken[0].poll() is not None:
@@ -475,7 +481,8 @@ def errors_of(raw: bytes, warnings: bool = True) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
         scratch_folder: str = "", read_: Reading | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = (), job: Job | None = None, network: bool = False) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None, network: bool = False,
+        lease: netproxy.Lease | None = None) -> dict:
     """Runs `command` in `cwd` under `tier`'s and `online`'s limits: {"code", "out", "err", "native", "clipped",
     "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and `seconds` count from the
     script's first line, start-up capped apart (START_TIMEOUT_S); `stop`, from another thread, ends the whole tree.
@@ -483,18 +490,21 @@ def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path |
     a `job`, one still running at `limit_s` moves to the background (jobs.py) and this returns once it ends.
     Off Windows posixrun.py runs it by its reading `read_`, which may not open `closed` when the system holds it. `work`: the
     folders alone it may change, but for the places `shut` in them, on a system that holds a command so (wall.holds_work);
-    `network`: with the network open (macOS and Linux, wall.holds_online)."""
+    `network`: with the network open (macOS and Linux, wall.holds_online); `lease`: through the network filter, a command
+    online or an install (netproxy.py), its variables given and on Windows its token held to the proxy (confine.PROXIED_SID)."""
     if sys.platform != "win32":
         return posixrun.run(command, cwd, read_, limit_s=limit_s, stop=stop, progress=progress, closed=closed, work=work,
-                            shut=shut, job=job, network=network)
+                            shut=shut, job=job, network=network, lease=lease)
     if home is not None:
         guards.keeper(home).ready()
     more = {"limit_s": limit_s, "stop": stop, "progress": progress, "background": job}
     if work:
         return _held(command, cwd, read_, closed, work, shut, **more)
-    kind = SPARE.kind(tier, online)
-    return _ran(*SPARE.take(tier, online), command, cwd, bins=confine.low_folder() if tier in confine.LOW_TIERS else None,
-                scratch_folder=scratch_folder if tier == "scratch" else "", warm=lambda: SPARE.warm((kind,)), **more)
+    proxied = lease is not None and SPARE.kind(tier, online, True).endswith("-proxied")
+    kind = SPARE.kind(tier, online, proxied)
+    return _ran(*SPARE.take(tier, online, proxied), command, cwd, bins=confine.low_folder() if tier in confine.LOW_TIERS else None,
+                scratch_folder=scratch_folder if tier == "scratch" else "", warm=lambda: SPARE.warm((kind,)),
+                lease=lease if proxied else None, **more)
 
 
 # The commands behind the wall now.
@@ -552,12 +562,24 @@ def _refused(done: dict) -> bool:
                 or (done["code"] or 0) >= 0xC0000000)
 
 
+def _leased(lease: netproxy.Lease) -> str:
+    """The lines that point a command at the network filter. Windows' variables have one name whatever its case, and an
+    empty value takes one away, which $env: refuses. Windows PowerShell's Invoke-WebRequest and WebClient read no variable,
+    only .NET's default proxy, and sign in when the filter asks (netproxy._refusal); .NET goes around a proxy for loopback."""
+    return ("".join(f"[Environment]::SetEnvironmentVariable({_quoted(name)}, {_quoted(value)})\n"
+                    for name, value in {k.upper(): v for k, v in lease.env().items()}.items())
+            + f"$__proxy = New-Object System.Net.WebProxy({_quoted(f'http://127.0.0.1:{lease.port}')}, $false)\n"
+            + f"$__proxy.Credentials = New-Object System.Net.NetworkCredential({_quoted(lease.user)}, {_quoted(lease.token)})\n"
+            + "[System.Net.WebRequest]::DefaultWebProxy = $__proxy\n")
+
+
 def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, limit_s: float, stop: threading.Event | None,
          progress: dict | None, bins: str | None = None, scratch_folder: str = "", warm: Callable[[], None] = lambda: None,
-         background: Job | None = None) -> dict:
+         background: Job | None = None, lease: netproxy.Lease | None = None) -> dict:
     """`command` run by a PowerShell that waits for it: `run`'s dictionary. `bins`: the folder the lists of what went to
     the Recycle Bin are kept in; `warm`: called once the PowerShell runs it; `background`: the job it becomes at
-    `limit_s`."""
+    `limit_s`; `lease`: the network filter's, whose variables are set for this command alone and whose proxy its own web
+    cmdlets use."""
     logs = []
     for prefix in ("mibo-bin-", "mibo-nobin-"):
         # Where a command at low integrity may write them too.
@@ -573,7 +595,8 @@ def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, 
     script = (f"$__out.WriteLine('{mark}')\n$__bin = {_quoted(bin_log)}\n$__nobin = {_quoted(nobin_log)}\n"
               f"$__scratch = {_quoted(scratch_folder.rstrip(chr(92)))}\n"
               f"try {{ Set-Location -LiteralPath {quoted} -ErrorAction Stop }} catch {{ $__err.WriteLine($_); exit 1 }}\n"
-              f"[Environment]::CurrentDirectory = {quoted}\n" + WRAP.format(command=command, native=native_mark))
+              f"[Environment]::CurrentDirectory = {quoted}\n"
+              + (_leased(lease) if lease else "") + WRAP.format(command=command, native=native_mark))
     taken = time.monotonic()
     kept = Kept()
     # Read here: the threads below do not carry the set under way (guardrails.now). The lean set prints key files' names.

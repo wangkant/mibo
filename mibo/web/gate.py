@@ -67,16 +67,18 @@ def host_of(url: str) -> str:
     return urlsplit(url.removeprefix("blob:")).hostname or ""
 
 
-# Sign-in, account and payment pages: never read on their own.
-_SECRET_HOSTS = ("accounts.google.com", "login.microsoftonline.com", "login.live.com", "account.microsoft.com",
-                 "appleid.apple.com", "idmsa.apple.com", "passport.bilibili.com", "passport.baidu.com",
-                 "passport.weibo.com", "login.taobao.com", "login.tmall.com", "passport.jd.com", "auth0.com",
-                 "okta.com", "paypal.com", "checkout.stripe.com", "pay.google.com", "alipay.com", "pay.weixin.qq.com",
-                 "wx.tenpay.com", "tenpay.com", "unionpay.com", "github.com/login", "github.com/session")
-_SECRET_LABELS = frozenset({"login", "signin", "sign-in", "auth", "sso", "passport", "account", "accounts", "id",
-                            "checkout", "pay", "payment", "payments", "billing", "wallet", "secure"})
-_SECRET_PATH = re.compile(r"/(log-?in|sign-?in|sign-?up|register|oauth\d?|authorize|auth|sso|session|password|"
-                          r"account|checkout|payment|pay|billing|wallet|cart/checkout)(/|$|\?)", re.I)
+# Sign-in, account and payment pages: never read on their own. Each kind by its hosts, its host's first label and its path.
+_SECRET = {
+    "sign in": (("accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "idmsa.apple.com",
+                 "passport.bilibili.com", "passport.baidu.com", "passport.weibo.com", "login.taobao.com", "login.tmall.com",
+                 "passport.jd.com", "auth0.com", "okta.com", "github.com/login", "github.com/session"),
+                frozenset({"login", "signin", "sign-in", "auth", "sso", "passport", "accounts", "id"}),
+                re.compile(r"/(log-?in|sign-?in|sign-?up|register|oauth\d?|authorize|auth|sso|session|password)(/|$|\?)", re.I)),
+    "payment": (("paypal.com", "checkout.stripe.com", "pay.google.com", "alipay.com", "pay.weixin.qq.com", "wx.tenpay.com",
+                 "tenpay.com", "unionpay.com"),
+                frozenset({"checkout", "pay", "payment", "payments", "billing", "wallet"}),
+                re.compile(r"/(checkout|payment|pay|billing|wallet|cart/checkout)(/|$|\?)", re.I)),
+    "account": (("account.microsoft.com",), frozenset({"account", "secure"}), re.compile(r"/(account)(/|$|\?)", re.I))}
 
 
 def web(address: str) -> bool:
@@ -85,15 +87,26 @@ def web(address: str) -> bool:
 
 def secret(address: str) -> bool:
     """A sign-in, account or payment address, by its host or its path."""
+    return bool(secret_kind(address))
+
+
+def secret_kind(address: str) -> str:
+    """"sign in", "payment" or "account" for a secret address (`secret`), by its host first, then its path; "" for any other."""
     parts = urlsplit(str(address))
     host = (parts.hostname or "").lower()
     where = host + parts.path.lower()
-    if any(where == known or where.startswith(known + "/") or host == known or host.endswith("." + known)
-           for known in _SECRET_HOSTS):
-        return True
-    if host.split(".")[0] in _SECRET_LABELS:
-        return True
-    return bool(_SECRET_PATH.search(parts.path or "/"))
+    for kind, (hosts, labels, _path) in _SECRET.items():
+        if host.split(".")[0] in labels or any(where == known or where.startswith(known + "/") or host == known
+                                               or host.endswith("." + known) for known in hosts):
+            return kind
+    return next((kind for kind, (_hosts, _labels, path) in _SECRET.items() if path.search(parts.path or "/")), "")
+
+
+def decision_among(rows, *names: str) -> str:
+    """The strictest site row naming one of `names` or every site: how the browser and the network filter
+    (shell/netproxy.py) both look a site up."""
+    wanted = {name.lower() for name in names if name} | {EVERY}
+    return strongest(row["decision"] for row in rows if row["key"].lower() in wanted)
 
 
 class Allowed:
@@ -112,7 +125,7 @@ class Allowed:
 
     def decision(self, site: str) -> str:
         """The site's row, or the one for every site where that is stricter: "allow", "ask", "deny", or "" with neither."""
-        return strongest(row["decision"] for row in self.table.rows("site") if row["key"].lower() in (site.lower(), EVERY))
+        return decision_among(self.table.rows("site"), site)
 
     def skips(self, site: str) -> bool:
         """The person lets this site's acts through, within the day's cap in the full set (guards web.always_cap:

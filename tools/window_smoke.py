@@ -266,11 +266,13 @@ def main(argv: list[str] | None = None) -> int:
                 from qtpy.QtTest import QTest
                 app, end = seen["app"], time.time() + 40
                 view, sizes = app._window.native.webview, []
-                # In front: with no window manager here, nothing else gives it the keys.
-                app.show()
                 for key in (Qt.Key.Key_Equal, Qt.Key.Key_Equal, Qt.Key.Key_Minus, Qt.Key.Key_0):
                     was, soon = app._zoom._size, time.time() + 10
-                    app._on_ui(lambda key=key: QTest.keyClick(view.focusProxy() or view, key, Qt.KeyboardModifier.ControlModifier))
+                    # In front before each key: with no window manager here, nothing else gives it the keys back once
+                    # the tray or the page's own frames took them.
+                    app.show()
+                    app._on_ui(lambda key=key: (view.window().activateWindow(), QTest.keyClick(
+                        view.focusProxy() or view, key, Qt.KeyboardModifier.ControlModifier)))
                     while time.time() < soon and app._zoom._size == was:
                         time.sleep(0.1)
                     sizes.append(app._zoom._size)

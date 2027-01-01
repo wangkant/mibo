@@ -38,6 +38,9 @@ LINE_CHARS = 200
 BEST_CHARS = 2000
 # Chats the step under the reply links to.
 LINKED = 4
+# What a snapshot of one conversation carries at most (`snapshot`): dsh session-reference's budget per source where the model's
+# window is not asked, 64 KiB of serialized text.
+SNAPSHOT_BYTES = 65536
 # Ahead of lines found past what the search asked (`_lines`): {where} is the time they named.
 WIDER = {"": "",
          "time": "Nothing said{where} matches that; these lines are from other times. Do not present them as said "
@@ -56,6 +59,35 @@ def _quote(row: dict, terms=(), most: int = LINE_CHARS) -> str:
     # A number or a code said in it never comes back, whenever the line was logged (secretwords.mask).
     said = secretwords.mask(clean_prompt_source(row["text"]))[0]
     return f"{who} said: {json.dumps(ranking.excerpt(said, terms, most), ensure_ascii=False)}"
+
+
+def snapshot(messages: list[dict], reply: str = "you", most: int = SNAPSHOT_BYTES) -> str:
+    """One conversation they pointed at (workspace._referred) as the model reads it, within `most` bytes: their words and the
+    replies, masked, one line each; the oldest go first, then the newest left is cut, as dsh session-reference keeps the
+    newest (packages/context/session-reference). `reply`: who wrote the replies, from where the model stands."""
+    lines = []
+    for m in messages:
+        said = str(m.get("text") or "").strip()
+        if m.get("role") not in ("user", "assistant") or m.get("failed") or not said:
+            continue
+        said = secretwords.mask(clean_prompt_source(said))[0]
+        lines.append(f"{'they' if m['role'] == 'user' else reply} said: {json.dumps(said, ensure_ascii=False)}")
+    whole = "\n".join(lines)
+    if len(whole.encode()) <= most:
+        return whole
+    # Room for the line that says how many went, at its longest.
+    room = most - len(_left(len(lines)).encode()) - 1
+    start, size = len(lines), 0
+    while start and size + len(lines[start - 1].encode()) + 1 <= room:
+        start -= 1
+        size += len(lines[start].encode()) + 1
+    if start == len(lines):
+        return "\n".join([_left(start - 1), lines[-1]]).encode()[:most].decode(errors="ignore")
+    return "\n".join([_left(start), *lines[start:]])
+
+
+def _left(count: int) -> str:
+    return f"({count} earlier messages left out)"
 
 
 def scope(agent, here: str) -> dict:

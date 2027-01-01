@@ -33,6 +33,7 @@ from mibo.model.llm import ModelClient, UsageTally
 from mibo.model.usage import USAGE_FILE
 from mibo.recall.consolidate import Consolidation
 from mibo.recall.memory import Memory
+from mibo.shell import instructions
 from mibo.skills import tool as skill_tool
 from mibo.store import paths
 from mibo.store.paths import resolve_runtime_state_file, resolve_seed_lang_file
@@ -43,7 +44,7 @@ from mibo.web.ingestion import ContentIngestion
 logger = logging.getLogger("agent")
 
 # What a turn's context adds after the prompt's own, in this order (model/turnctx.py).
-TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, skill_tool.turn_lines)
+TURN_LINES = (mcp_offer.turn_lines, places.turn_lines, instructions.turn_lines, skill_tool.turn_lines)
 
 
 def add_turn_lines() -> None:

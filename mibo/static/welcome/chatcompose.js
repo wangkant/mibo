@@ -1,6 +1,7 @@
 "use strict";
 // A chat's composer: over the box a notice; the box, which grows with the text; over the text in it a question
-// (chatask.js), the messages that wait for the reply on its way, the thing being answered and what is attached; below it
+// (chatask.js), the messages that wait for the reply on its way, the message being edited, the thing being answered and
+// what is attached; below it
 // "+", the model's control and the button that sends or stops; under the box the hint. The chat (chat.js) makes one of
 // these per chat view and gives its keys their work; what is typed is sent by chatsend.js.
 window.paChatCompose = (() => {
@@ -40,6 +41,9 @@ window.paChatCompose = (() => {
     parts.form = el("form", "chat-composer");
     parts.quote = el("div", "chat-composer-quote");
     parts.quote.hidden = true;
+    // Their latest message being edited, to send again in its place.
+    parts.editing = el("div", "chat-composer-edit");
+    parts.editing.hidden = true;
     // What is attached, above the text.
     parts.tray = el("div", "chat-tray");
     parts.tray.hidden = true;
@@ -114,8 +118,11 @@ window.paChatCompose = (() => {
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
     tools.append(parts.plus, parts.newTalk, bar.node, plus.chips, parts.picker, parts.send);
-    parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, commands.node, parts.quote, parts.tray,
+    parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, commands.node, parts.editing, parts.quote, parts.tray,
       parts.input, tools);
+    // "@": what the message can point at (chatrefer.js).
+    const refer = window.paChatRefer.create({ input: parts.input, form: parts.form, ctx, id, say, pick: attached.refer,
+      grow: () => grow() });
     // Said by a screen reader too.
     parts.hint = el("p", "chat-hint");
     parts.hint.setAttribute("role", "status");
@@ -153,8 +160,8 @@ window.paChatCompose = (() => {
       // Only while a file is being read: with nothing to send, a press gives the box the keys (chatsend.js submit).
       parts.send.disabled = !stopping && !view.question && !attached.ready();
       parts.send.classList.toggle("idle", !stopping && !sends());
-      // A message is sent again only between replies: which place in the chat it takes is not kept by the queue.
-      for (const again of parts.messages.querySelectorAll(".msg-again")) again.disabled = view.sending;
+      // A message is sent again or edited only between replies: which place in the chat it takes is not kept by the queue.
+      for (const again of parts.messages.querySelectorAll(".msg-again, .msg-edit")) again.disabled = view.sending;
       // Nor is a topic begun while a reply is on its way.
       parts.newTalk.disabled = view.sending;
       changed();
@@ -213,6 +220,52 @@ window.paChatCompose = (() => {
       return true;
     }
 
+    // ---- Editing their latest message (chat.js edit): its words, what was pasted, the thing answered, its choices and what it
+    // pointed at go in the box in place of what was there, which comes back if the edit is let go. Sent, it takes the place
+    // of the message and its reply (workspace._take_edited); its attachments go with it.
+    function edit(item) {
+      const kept = view.editing?.draft || { text: parts.input.value, spans: pasted.spans(), quote: view.replying };
+      view.editing = { seq: item.seq, files: item.attachments?.length || 0, draft: kept };
+      parts.input.value = item.text || "";
+      pasted.put(item.pasted || []);
+      plus.put(item.choices || []);
+      attached.put([...attached.take().filter((one) => one.kind !== "ref"), ...(item.refs || []).map(window.paAttach.asRef)]);
+      view.replying = item.quote || null;
+      paintQuote();
+      paintEdit();
+      grow();
+      parts.input.focus();
+      parts.input.setSelectionRange(parts.input.value.length, parts.input.value.length);
+    }
+    function cancelEdit() {
+      const draft = view.editing.draft;
+      view.editing = null;
+      parts.input.value = draft.text;
+      pasted.put(draft.spans);
+      attached.put(attached.take().filter((one) => one.kind !== "ref"));
+      view.replying = draft.quote;
+      paintQuote();
+      paintEdit();
+      grow();
+      parts.input.focus();
+    }
+    // The number of the message being edited, as it is sent; the box is no longer editing it.
+    function takeEdit() {
+      const seq = view.editing?.seq ?? null;
+      view.editing = null;
+      paintEdit();
+      return seq;
+    }
+    function paintEdit() {
+      changed();
+      parts.editing.hidden = !view.editing;
+      if (!view.editing) return parts.editing.replaceChildren();
+      const line = el("div", "quote");
+      const files = view.editing.files;
+      line.append(svg(I.pencil), el("span", "quote-title", files ? `${say("editing")} ${fill(say("editingFiles"), { n: files })}` : say("editing")));
+      parts.editing.replaceChildren(line, iconButton("chat-quote-x", I.x, say("cancelEdit"), cancelEdit));
+    }
+
     let flashTimer = null;
     function flash(text) {
       parts.hint.textContent = text;
@@ -224,7 +277,8 @@ window.paChatCompose = (() => {
       }, FLASH_MS);
     }
 
-    return { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore, quote };
+    return { suggestion, attached, pasted, plus, bar, refer, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote,
+      restore, quote, edit, cancelEdit, takeEdit };
   }
 
   return { create };

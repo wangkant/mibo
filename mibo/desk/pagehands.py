@@ -63,9 +63,23 @@ ELSEWHERE = ("they are in another tab of theirs in that window now, which is nei
 CHOSEN_BY_KEYS = {"combobox", "radio", "slider", "tab", "listitem", "treeitem"}
 WITHIN = {"home", "end", "pageup", "pagedown", "arrowup", "arrowdown", "arrowleft", "arrowright"}
 STEPS = {"pageup", "pagedown", "arrowup", "arrowdown"}
+# The keys that only move about a page, all a sign-in page's form lets pass.
+MOVES = {"tab", "escape", "esc", "home", "end", "arrowleft", "arrowright", *STEPS}
 # The steps that may open a tab of the page's.
 OPENS = {"click", "key", "type"}
 READS = {"scroll_to", "wait_for", "read", "go", "back", "hover"}
+# What the model is told of each wall (page.WALLS); and of a page that is a check for people itself.
+WALL_SAYS = {
+    "sign in": "the page asks them to sign in: they do it themselves in that window, with their own password manager; say so, and go on "
+               "once they have",
+    "check": "a frame of the page is a check for people: that is theirs to do in that window, and its frame is never clicked or dragged "
+             "for them; the page's own controls are worked as any",
+    "payment": "the page holds a payment form: card details and paying are theirs to do in that window; tell them what it shows, and go "
+               "on once they have",
+    "box": "an optional sign-in box of another site lies over the page: signing in there is theirs to do; the page's own content and "
+           "controls are read and worked as any"}
+CHECK_PAGE = ("the page is a check for people: proving they are human is theirs to do in that window, and nothing on it is clicked, "
+              "dragged or typed for them; say so, and go on once they have")
 
 
 class PageHands:
@@ -128,6 +142,8 @@ class PageHands:
             left = [part] if part else []
         if view.left:
             left.append(f"{view.left} other tabs of theirs in this window are not read (private)")
+        if not before:
+            self._judged()
         noticed = self.noticed()
         if before:
             noticed.insert(0, "this is the page as read before: its tab stands behind the page the person is looking at, which is not "
@@ -141,13 +157,20 @@ class PageHands:
                 found["picture"] = view.picture()
         return found
 
+    def _judged(self) -> None:
+        """A page whose lines cannot tell what it asks of the person goes to the page judge once (page.PageView.doubt). Not left to
+        the full set's helpers alone: a check for people is never done for them."""
+        seen = self.view.doubt()
+        if seen:
+            self.view.judged[(self.view.url, self.view.title)] = self.desk.judge(seen, seen.pop("hints"))
+            self.view.walls()
+
     def noticed(self) -> list[str]:
         view, out = self.view, []
-        if view.wall == "sign in":
-            out.append("the page asks them to sign in: they do it themselves in that window, with their own password manager; "
-                       "say so, and go on once they have")
-        elif view.wall:
-            out.append(f"the page holds {view.wall}: theirs to do in that window")
+        if view.wall:
+            out.append(CHECK_PAGE if view.walled == "check" else WALL_SAYS[view.wall])
+        if view.walled == "sign in" and view.wall != "sign in":
+            out.append(WALL_SAYS["sign in"])
         if view.shell.doc is not None and not view.url and not view.taken_over:
             out.append("the page tells no address of its own, so it is not read or worked")
         if view.asks:
@@ -248,7 +271,7 @@ class PageHands:
         unsent = [quote(clip(t["field"], 60)) if t["field"] else "a field" for t in self.typed]
         if unsent:
             said.append(f"typed into {', '.join(dict.fromkeys(unsent))} and not sent or saved yet")
-        said += [line for line in self.noticed() if "sign in" in line or "theirs to do" in line]
+        said += [line for line in self.noticed() if line in (CHECK_PAGE, *WALL_SAYS.values())]
         return {"status": status, "lines": lines, "noticed": "; ".join(said), "url": view.url, "title": view.title, "texts": texts, "left": undone}
 
     def _beside_them(self, step: dict) -> dict:
@@ -309,6 +332,8 @@ class PageHands:
         url = url.doc.value if url.doc is not None else ""
         if do == "go" or (not url and self.view.shell.dialogs):
             return ""
+        if self.view.walled == "check" and do not in READS:
+            return f"[handover] {CHECK_PAGE}; nothing was done"
         if not url and self.view.shell.doc is not None:
             return "[refused] the page tells no address of its own: nothing is done in it"
         if url and not gate.web(url):
@@ -643,6 +668,8 @@ class PageHands:
         writes in a field, or fills a form its button sends. What a page merely calls a part it shows or hides, or a place on itself, is
         read like any press: its script may do anything. `held`: `_filled`."""
         view = self.view
+        if self._signs_in(ident, role, keys, typed):
+            return "account", "a field or a button of a sign-in page: the account's name and all that goes with it are theirs to give"
         if keys:
             return self._kind_of_key(node, role, keys)
         if chooses or (typed is not None and (role == "slider" or (role == "combobox" and not self._writes(node, role)))):
@@ -667,6 +694,17 @@ class PageHands:
             return "", "a box of a form, sent by its button"
         fields, said, _others = self._filled(node, held)
         return "submit" if fields or said else "press", "what it sends cannot be seen from outside"
+
+    def _signs_in(self, ident: int | None, role: str, keys: str, typed: str | None) -> bool:
+        """Whether an act writes into or sends the page's own form on a sign-in page, as its address tells it: text, a key that is not a
+        move (letters write the account's name as surely as `type`), or a button."""
+        view = self.view
+        if view.walled != "sign in" or view.where.get(ident, view.url) != view.url:
+            return False
+        if keys:
+            *held, last = (part.lower() for part in re.split(r"\+(?=.)", keys))
+            return not (last in MOVES and set(held) <= {"shift"})
+        return (typed is not None and role in FIELDS) or (typed is None and role == "button")
 
     def _kind_of_key(self, node: Node | None, role: str, keys: str) -> tuple[str, str]:
         *held, last = (part.lower() for part in re.split(r"\+(?=.)", keys))
@@ -1138,6 +1176,10 @@ class PageHands:
         if empty and card["kind"] == "account":
             return {"status": "refused", "kind": kind, "line": "[handover] the form asks for their password or code, which is never typed "
                                                                "for them: they fill it in and press the button themselves in that window"}
+        if card["kind"] == "account" and view.walled == "sign in":
+            return {"status": "refused", "kind": kind, "line": "[handover] this is a sign-in page: the account's name, password and code "
+                                                               "are theirs to give and never typed or sent for them; they sign in "
+                                                               "themselves in that window, tell them"}
         if self._grants(card):
             card["kind"], card["skippable"] = "grant", False
         about = self._about(card, seen, why, chosen)

@@ -40,7 +40,7 @@ window.paThread = (() => {
   // picture(path) giving a blob address, attachedText(path), links (what the link cards and the steps
   // take from the chat), findCard(card), choices(list) for a message's choices, ask(text) to send a message from
   // under a reply, confirm(question) to ask before something goes for good, more() whether messages older than the first drawn are left to read, grew() when something grew
-  // after it was drawn.
+  // after it was drawn, edit(item) to edit one of theirs and send it again.
   function create(env) {
     const { say, links } = env;
     // Where a message is drawn: the thread's box, or beside it while older ones are (`before`).
@@ -235,6 +235,16 @@ window.paThread = (() => {
       // What their side of the page says to the eye.
       node.append(el("h2", "chat-sr", say("youSaid").replace("{time}", timeOf(when(item.at) || Date.now()))));
       if (item.attachments?.length) node.append(attachedNode(item.attachments));
+      // What it pointed at (chatrefer.js).
+      if (item.refs?.length) {
+        const refs = el("div", "me-att me-refs");
+        refs.append(...item.refs.map(window.paAttach.refChip));
+        node.append(refs);
+      }
+      // Edit, on their latest message once answered (chat.css), as Claude Code's rewind and Codex's backtrack offer;
+      // drawn under the words, it comes before them, as the words are read last.
+      if (item.seq && !item.answers && !item.assigned && !item.pending)
+        node.append(iconButton("icon-btn msg-edit", I.pencil, say("edit"), () => env.edit(item)));
       const bubble = el("div", "bubble");
       if (item.quote) {
         bubble.classList.add("has-quote");

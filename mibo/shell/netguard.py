@@ -1,7 +1,10 @@
 """The optional hardening, set up once with administrator rights: commands not read as using the network cannot
-reach it, and no command can register a scheduled task.
+reach it, those that go through the network filter reach only its port on loopback (netproxy.py), and no command can
+register a scheduled task.
 
-A WFP sublayer blocks tokens with OFFLINE_SID, loopback too; DNS through Windows' resolver is not held. The only
+A WFP sublayer blocks tokens with OFFLINE_SID, loopback too, and lets those with PROXIED_SID reach the account's port of
+the filter alone (netproxy.port_for), as Codex's sandbox account reaches only its proxy's ports
+(codex-rs/windows-sandbox-rs/src/wfp.rs); DNS through Windows' resolver is not held. The only
 elevated part of the app (`on|off <record> <SID>`): idempotent, and `off` removes exactly what `on` added for that
 account; what every account shares, the sublayer and the task folders' denial, goes with the last of them. The
 uninstaller gives "-" for the account (packaging/windows/mibo.iss): the one the record names."""
@@ -20,7 +23,8 @@ import uuid
 
 from mibo.home import CHECKOUT
 from mibo.shell import confine
-from mibo.shell.confine import GUARD_SID, OFFLINE_SID
+from mibo.shell.confine import GUARD_SID, OFFLINE_SID, PROXIED_SID
+from mibo.shell.netproxy import port_for
 
 # Fixed keys, so that `on` again finds what is there and `off` takes exactly it away.
 SUBLAYER = uuid.UUID("6f0b1a52-8d3e-4b7e-9a51-2f6c1e0d7a10")
@@ -31,11 +35,20 @@ LAYERS = {  # FWPM_LAYER_ALE_AUTH_CONNECT_V4/V6, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT
     "accept6": uuid.UUID("a3b42c97-9f04-4672-b87e-cee9c483257f"),
 }
 CONDITION_ALE_USER_ID = uuid.UUID("af043a0a-b34d-4f86-979c-c90371af6e66")
+# fwpmu.h: FWPM_CONDITION_IP_REMOTE_ADDRESS and FWPM_CONDITION_IP_REMOTE_PORT.
+CONDITION_REMOTE_ADDRESS = uuid.UUID("b235ae9a-1d64-49b8-a44c-5ff3d9095045")
+CONDITION_REMOTE_PORT = uuid.UUID("c35a604d-d22b-4e1a-91b4-68f674ee674b")
+# 127.0.0.1 as WFP takes an IPv4 address, in host order: the network filter listens there alone.
+LOOPBACK = 0x7F000001
+# The filter that lets a token with PROXIED_SID reach the network filter: IPv4 alone.
+PROXY = ("connect4", "proxy")
+
 
 def keys(user_sid: str) -> dict[tuple[str, str], uuid.UUID]:
     """One account's filters: a key for each (layer, action), made from the sublayer's and the account's SID."""
     return {(name, action): uuid.uuid5(SUBLAYER, "-".join(part for part in (name, action, user_sid) if part))
-            for name in LAYERS for action in ("permit", "block")}
+            for name, action in [*((name, action) for name in LAYERS for action in ("permit", "block")),
+                                 *((PROXY,) if user_sid else ())]}
 
 
 # The keys of versions up to 0.5.0, one set for the whole computer: they hold the account that turned it on first.
@@ -44,7 +57,7 @@ FIRST = keys("")
 RPC_C_AUTHN_WINNT = 10
 FWP_ACTION_BLOCK, FWP_ACTION_PERMIT = 0x1001, 0x1002
 FWP_MATCH_EQUAL = 0
-FWP_UINT8, FWP_SECURITY_DESCRIPTOR_TYPE = 1, 14
+FWP_UINT8, FWP_UINT16, FWP_UINT32, FWP_SECURITY_DESCRIPTOR_TYPE = 1, 2, 3, 14
 FWPM_FILTER_FLAG_PERSISTENT, FWPM_SUBLAYER_FLAG_PERSISTENT = 0x1, 0x1
 FWP_E_ALREADY_EXISTS, FWP_E_FILTER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND = 0x80320009, 0x80320003, 0x80320007
 FWP_E_IN_USE = 0x8032000A
@@ -138,8 +151,22 @@ def _descriptor(sddl: str) -> ctypes.Array:
 
 
 def descriptors(user_sid: str) -> dict:
-    """The two filters' descriptors, as SDDL."""
-    return {"permit": f"D:(D;;CC;;;{OFFLINE_SID})(A;;CC;;;{user_sid})", "block": f"D:(A;;CC;;;{user_sid})"}
+    """The filters' descriptors, as SDDL: permit passes the account's tokens but those offline or held to the network
+    filter, proxy those but the ones offline, block every one."""
+    return {"permit": f"D:(D;;CC;;;{OFFLINE_SID})(D;;CC;;;{PROXIED_SID})(A;;CC;;;{user_sid})",
+            "proxy": f"D:(D;;CC;;;{OFFLINE_SID})(A;;CC;;;{user_sid})", "block": f"D:(A;;CC;;;{user_sid})"}
+
+
+def specs(user_sid: str) -> dict[tuple[str, str], dict]:
+    """Each filter of the account, by (layer, action): its action, weight, descriptor and further conditions. Highest weight
+    first, the first that matches decides: permit, then proxy to the filter's port on loopback, then block."""
+    said = descriptors(user_sid)
+    return {(name, action): {"permit": action != "block", "weight": {"permit": 15, "proxy": 14, "block": 1}[action],
+                             "sddl": said[action],
+                             "conditions": [(CONDITION_REMOTE_ADDRESS, FWP_UINT32, LOOPBACK),
+                                            (CONDITION_REMOTE_PORT, FWP_UINT16, port_for(user_sid))]
+                             if action == "proxy" else []}
+            for name, action in keys(user_sid)}
 
 
 class Engine:
@@ -176,10 +203,16 @@ class Engine:
         return rows
 
     def on(self, user_sid: str) -> list[str]:
-        """Adds the sublayer and the filters that are not there yet; what it added."""
+        """Adds the sublayer and the filters that are not there yet, the permits written anew, as an earlier version's let
+        a token held to the network filter through; what it added."""
         added, keep = [], []
+        stale = [key for (_, action), key in keys(user_sid).items() if action == "permit"]
+        stale += list(FIRST.values()) if self._holds(FIRST, user_sid) else []
         _check(self.dll.FwpmTransactionBegin0(self.handle, 0), "FwpmTransactionBegin0")
         try:
+            for key in stale:
+                _check(self.dll.FwpmFilterDeleteByKey0(self.handle, ctypes.byref(GUID.of(key))), "FwpmFilterDeleteByKey0",
+                       (FWP_E_FILTER_NOT_FOUND,))
             sub = SUBLAYER_(GUID.of(SUBLAYER), DISPLAY_DATA("Mibo commands", "Commands not read as using the network"),
                             FWPM_SUBLAYER_FLAG_PERSISTENT, None, BYTE_BLOB(0, None), 0x100)
             status = self.dll.FwpmSubLayerAdd0(self.handle, ctypes.byref(sub), None)
@@ -187,18 +220,21 @@ class Engine:
             if not status:
                 added.append(f"sublayer {SUBLAYER}")
             for (name, action), key in keys(user_sid).items():
-                sd = _descriptor(descriptors(user_sid)[action])
+                spec = specs(user_sid)[name, action]
+                sd = _descriptor(spec["sddl"])
                 blob = BYTE_BLOB(len(sd), ctypes.addressof(sd))
-                condition = CONDITION(GUID.of(CONDITION_ALE_USER_ID), FWP_MATCH_EQUAL,
-                                      VALUE(FWP_SECURITY_DESCRIPTOR_TYPE, ctypes.addressof(blob)))
+                conditions = (CONDITION * (1 + len(spec["conditions"])))(
+                    CONDITION(GUID.of(CONDITION_ALE_USER_ID), FWP_MATCH_EQUAL,
+                              VALUE(FWP_SECURITY_DESCRIPTOR_TYPE, ctypes.addressof(blob))),
+                    *(CONDITION(GUID.of(field), FWP_MATCH_EQUAL, VALUE(kind, value)) for field, kind, value in spec["conditions"]))
                 f = FILTER()
                 f.filterKey, f.subLayerKey, f.layerKey = GUID.of(key), GUID.of(SUBLAYER), GUID.of(LAYERS[name])
                 f.displayData = DISPLAY_DATA(f"Mibo commands: {action} ({name})", None)
                 f.flags = FWPM_FILTER_FLAG_PERSISTENT
-                f.weight = VALUE(FWP_UINT8, 15 if action == "permit" else 1)
-                f.numFilterConditions, f.filterCondition = 1, ctypes.addressof(condition)
-                f.action.type = FWP_ACTION_PERMIT if action == "permit" else FWP_ACTION_BLOCK
-                keep += [sd, blob, condition]
+                f.weight = VALUE(FWP_UINT8, spec["weight"])
+                f.numFilterConditions, f.filterCondition = len(conditions), ctypes.addressof(conditions)
+                f.action.type = FWP_ACTION_PERMIT if spec["permit"] else FWP_ACTION_BLOCK
+                keep += [sd, blob, conditions]
                 filter_id = ctypes.c_uint64()
                 status = self.dll.FwpmFilterAdd0(self.handle, ctypes.byref(f), None, ctypes.byref(filter_id))
                 _check(status, f"FwpmFilterAdd0 {name} {action}", (FWP_E_ALREADY_EXISTS,))

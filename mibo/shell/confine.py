@@ -31,6 +31,9 @@ COMMANDS_SID = "S-1-9-1-2405443489-874036122-4286035555-1823921565"
 GUARD_SID = "S-1-9-1-929109962-2780505523-494882048-4200935409"
 OFFLINE_SID = "S-1-9-1-2648098937-1802418873-3666617143-1379462614"
 KEYS_SID = "S-1-9-1-2945071550-3376611351-1921828703-5346698"
+# Carried by a command given a lease of the network filter (netproxy.py): with the hardening on, Windows' filter lets it
+# reach the proxy's port on loopback and nothing else (netguard.py).
+PROXIED_SID = "S-1-9-1-384607657-2961751516-2114615505-3020721073"
 # Carried by a local connector program's token alone, so that a folder of the home lent to such programs (`lend`)
 # opens to them and to no command.
 SERVER_SID = "S-1-9-1-1076829004-630812972-2398142374-3289338460"
@@ -253,19 +256,20 @@ def _token_info(token, cls: int) -> ctypes.Array:
     return buf
 
 
-def sids(tier: str, online: bool, server: bool = False) -> list[str]:
+def sids(tier: str, online: bool, server: bool = False, proxied: bool = False) -> list[str]:
     """The app's SIDs for a command's token: COMMANDS_SID alone for a program's run, else GUARD_SID too; OFFLINE_SID
-    when offline (scratch always); KEYS_SID when offline, an install or a connector program (`server`, + SERVER_SID)."""
+    when offline (scratch always); KEYS_SID when offline, an install or a connector program (`server`, + SERVER_SID);
+    PROXIED_SID for an install or a command online that goes through the network filter (`proxied`)."""
     if tier == "program":
         return [COMMANDS_SID]
     if tier == "install":
-        return [COMMANDS_SID, GUARD_SID, KEYS_SID]
+        return [COMMANDS_SID, GUARD_SID, KEYS_SID] + ([PROXIED_SID] if proxied else [])
     offline = tier == "scratch" or not (online or server)
     return ([COMMANDS_SID, GUARD_SID] + ([OFFLINE_SID] if offline else []) + ([KEYS_SID] if offline or server else [])
-            + ([SERVER_SID] if server else []))
+            + ([SERVER_SID] if server else []) + ([PROXIED_SID] if proxied and not offline else []))
 
 
-def _token(tier: str, online: bool = False, server: bool = False):
+def _token(tier: str, online: bool = False, server: bool = False, proxied: bool = False):
     """The restricted token a command of `tier` runs under (its handle, to close)."""
     k32, adv = _api()
     own = ctypes.c_void_p()
@@ -281,7 +285,7 @@ def _token(tier: str, online: bool = False, server: bool = False):
         restricting = [SID_AND_ATTRIBUTES.from_buffer(user_buf).Sid]
         restricting += [g.Sid for g in groups if g.Attributes & SE_GROUP_ENABLED
                         and not g.Attributes & (SE_GROUP_USE_FOR_DENY_ONLY | SE_GROUP_INTEGRITY)]
-        ours = [_Sid(s) for s in (*sids(tier, online, server), COPY_SID)]
+        ours = [_Sid(s) for s in (*sids(tier, online, server, proxied), COPY_SID)]
         made = [_Sid(ADMINISTRATORS), _Sid(LOCAL_ADMIN)]
         restricting += [s.value for s in ours]
         deny = (SID_AND_ATTRIBUTES * 2)(*(SID_AND_ATTRIBUTES(s.value, 0) for s in made))
@@ -508,12 +512,13 @@ def _environment_block(env: dict) -> ctypes.Array:
 
 
 def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = False, *, server: bool = False,
-          errors: int | None = None, wall: tuple[int, str] | None = None) -> tuple[Process, Job]:
+          errors: int | None = None, wall: tuple[int, str] | None = None, proxied: bool = False) -> tuple[Process, Job]:
     """Starts `command_line` under the token of `tier` (and `online`: read as using the network, see `sids`), in a
     job of its own before it runs a single instruction, on the app's desktop unless it runs a program (`desktop`),
     with pipes for its standard streams and no other handle of this app's. `server`: a local connector program, whose
     token carries SERVER_SID as well; `errors`: an open file's descriptor its standard error goes to in place of a
-    pipe; `wall`: the environment and the desktop of winwall.py it runs in. Unconfined when any of it fails."""
+    pipe; `wall`: the environment and the desktop of winwall.py it runs in; `proxied`: see `sids`. Unconfined when any of
+    it fails."""
     if tier not in TIERS:
         raise Unconfined(0, f"no such tier: {tier}")
     k32, _ = _api()
@@ -561,7 +566,8 @@ def start(command_line: str, cwd: str, env: dict, tier: str, online: bool = Fals
         # manager on a push) opens a window they must see, as guards.py keeps its credentials reachable. [own choice]
         if tier in DESKTOP_TIERS and not (online and tier == "change"):
             startup.StartupInfo.lpDesktop = desktop() if wall is None else wall[1]
-        token = _token(tier, online, server=True) if server else _token(tier, online)
+        token = (_token(tier, online, server=True) if server else _token(tier, online, proxied=True) if proxied
+                 else _token(tier, online))
         line = ctypes.create_unicode_buffer(command_line)
         # Made and put in its job under the lock `strays` holds, which would end it in between.
         with _JOBS_LOCK:

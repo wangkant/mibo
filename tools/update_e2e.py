@@ -555,7 +555,8 @@ def run(old: Path, new: Path, version: str, rounds: int = 1) -> int:
             raise SystemExit("FAILED: the installer that went on did not install the program whole")
         without = _limits(work)
         _harden(program, home, env)
-        if _limits(work) != (8, without[1] + 1) or without[0]:
+        # A permit and a block at each of four layers, and the network filter's port (netguard.keys).
+        if _limits(work) != (9, without[1] + 1) or without[0]:
             raise SystemExit(f"FAILED: Windows held {without} before the stronger limits and {_limits(work)} with them")
         started, url = _open(program, home, env, said)
         _uninstall(folder, env)

@@ -358,3 +358,51 @@ def test_a_page_picture_is_capped_on_its_long_edge_and_a_point_on_it_lands_where
     assert picture.size == sent
     # A tall page goes no longer than see/frame.py's long edge (dsh caps each side after tall pictures were refused).
     assert view.on_screen(sent[0], sent[1]) == pytest.approx((200 + size[0], 100 + size[1]), abs=2)
+
+
+def test_a_payment_frame_tells_its_words_and_no_control_and_ends_where_it_ends(monkeypatch, tmp_path):
+    """(2026-12-31: Stripe's checkout printed as one line with no end, the total unread and the page's own buttons read as the frame's.)"""
+    from mibo.desk import pagehands
+    card = Element("document", "Checkout", *_text("Pure Glow Cream", "$28.80", "Total due $28.80"), Element("textbox", "Card number", value="4242 4242 4242 4242"),
+                   Element("button", "Pay", Element("text", "Pay")), value="https://js.stripe.com/v3/checkout", aria_role="document")
+    hands = Hands(monkeypatch, tmp_path, URL, card, Element("button", "Back to the shop"))
+    lines = _lines(hands)
+    head = lines.index("--- frame of js.stripe.com: a payment form, theirs to fill in: its words, none of its controls ---")
+    assert lines[head + 1:head + 5] == ["Pure Glow Cream", "$28.80", "Total due $28.80", "Pay"] and lines[head + 5] == "--- end of frame ---"
+    assert lines[head + 6] == '[1] button "Back to the shop"' and "4242" not in hands.look["state"] and "Card number" not in hands.look["state"]
+    assert pagehands.WALL_SAYS["payment"] in hands.look["noticed"] and list(hands.page.view.nodes) == [1]
+
+
+@pytest.mark.parametrize("judge, said", [("readable", "box"), ("account", "sign in")])
+def test_a_sign_in_frame_over_a_page_is_an_optional_box_until_the_judge_reads_it_as_a_wall(monkeypatch, tmp_path, judge, said):
+    """(2026-12-31: Google's One Tap frame made a hotel search page "a check for people or a payment".)"""
+    from mibo.desk import pagehands
+    one_tap = Element("document", "Sign in with Google", *_text("Ann Lee", "ann@example.com"), value="https://accounts.google.com/gsi/iframe/select", aria_role="document")
+    hands = Hands(monkeypatch, tmp_path, "https://www.booking.com/", form(Element("textbox", "Where are you going?"), Element("button", "Search")), one_tap, judge=judge)
+    assert "ann@example.com" not in hands.look["state"] and "--- frame of accounts.google.com: a sign-in, theirs to do: not read ---" in hands.look["state"]
+    assert hands.look["noticed"] == pagehands.WALL_SAYS[said] and hands.judged[0][1]["prompt"]
+    assert hands.step("type", "Where are you going?", text="Lisbon")["status"] == "ok"
+
+
+def test_a_wall_of_words_that_offers_a_sign_in_is_read_by_the_judge(monkeypatch, tmp_path):
+    """(2026-12-31: YouTube's "Sign in to confirm you're not a bot" stood where the video was, and nothing was noticed.)"""
+    from mibo.desk import pagehands
+    hands = Hands(monkeypatch, tmp_path, "https://www.youtube.com/watch?v=1", Element("textbox", "Search"), Element("button", "Search videos"),
+                  Element("link", "Sign in", value="https://accounts.google.com/ServiceLogin?service=youtube"),
+                  *_text("Sign in to confirm you're not a bot"), judge="account")
+    (seen, hints), = hands.judged
+    assert hints["account"] == "out" and "not a bot" in seen["text"] and pagehands.WALL_SAYS["sign in"] in hands.look["noticed"]
+    # Only the page's own address makes its fields a sign-in's.
+    assert hands.step("type", "Search", text="kettles")["status"] == "ok"
+
+
+def test_a_long_page_and_a_short_form_are_not_asked_about(monkeypatch, tmp_path):
+    long = Hands(monkeypatch, tmp_path, URL, *_text(*(f"Paragraph {n} " + "word " * 80 for n in range(10))))
+    short = Hands(monkeypatch, tmp_path, URL, form(Element("textbox", "Name"), Element("button", "Save")))
+    assert long.judged == short.judged == []
+
+
+@pytest.mark.parametrize("url", ["https://checkout.stripe.dev/", "https://shop.example.com/cart/checkout", "https://x.example/account/orders"])
+def test_an_address_alone_makes_no_payment_or_account_page_a_wall(monkeypatch, tmp_path, url):
+    hands = Hands(monkeypatch, tmp_path, url, form(Element("textbox", "Name"), Element("button", "Save")))
+    assert hands.look["noticed"] == "" and hands.step("type", "Name", text="Ann")["status"] == "ok"

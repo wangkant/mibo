@@ -16,7 +16,7 @@ import httpx2
 
 from mibo import home as homes
 from mibo.config.prompts import render_persona_template
-from mibo.model import chatgpt, transport
+from mibo.model import chatgpt, dialects, transport
 from mibo.model.endpoints import chat_completions_url as completions_url
 from mibo.store import proxies, situation
 from mibo.store.storage import atomic_write_text
@@ -334,7 +334,8 @@ def _post(url: str, api_key: str, payload: dict, timeout: float) -> tuple[int, s
 def probe_key(base_url: str, api_key: str, model: str, timeout: float = 30) -> Probe:
     """One tiny chat completion at the URL the agent will use."""
     url = completions_url(base_url)
-    if chatgpt.serves(url):
+    if dialects.wire(url):
+        # Spoken to in another wire than chat completions: asked through its adapter (transport.completions).
         return asyncio.run(_probe_plan(url, api_key, model, timeout))
     messages = [{"role": "user", "content": "Reply with OK."}]
     status, detail = _post(url, api_key, {"model": model, "max_tokens": 1,

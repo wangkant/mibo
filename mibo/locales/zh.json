@@ -371,7 +371,8 @@
     "onSite": "在 {where} {what}",
     "keepSkill": "保存技能“{name}”？",
     "addCharacter": "添加角色“{name}”？",
-    "picture": "网页截图"
+    "picture": "网页截图",
+    "fromWeb": "此文件来自互联网，其作用未经核实。本次批准仅对这一次有效。"
   },
   "using": {
     "stopping": "正在停止…",
@@ -478,6 +479,17 @@
     "default": "小夏"
   },
   "chat": {
+    "edit": "编辑",
+    "editing": "正在编辑上一条消息。发送后将替换原回复，并撤销此回复对文件所做的更改。",
+    "editingFiles": "随附附件：{n} 个。",
+    "cancelEdit": "取消编辑",
+    "edit_held": "未发送。此回复更改的文件正被占用、无法访问，或磁盘空间不足，因此未能还原。解决后请重新发送。",
+    "referList": "可提及的文件、文件夹和对话",
+    "referFolder": "文件夹",
+    "referFile": "文件",
+    "referTalk": "对话",
+    "referAgent": "智能体",
+    "referChat": "聊天",
     "someone": "你的角色",
     "placeholder": "回复 {name}",
     "placeholderEmpty": "发消息给 {name}",
@@ -2630,7 +2642,8 @@
     },
     "snipHint": "拖动选择区域，或单击选择窗口 · Esc 取消",
     "field": "{name}：{value}",
-    "nameless": "未命名控件"
+    "nameless": "未命名控件",
+    "securityPrompt": "Windows 正在询问是否运行此程序。此决定须由你本人在 Windows 提示中作出。"
   },
   "connectors": {
     "startReach": "在 Windows 上，此程序不能访问 Mibo 的数据。命令沙盒为“标准”或“增强”时，也不能访问浏览器、密码管理器、钱包和聊天软件的数据，以及 SSH 和云服务密钥，也不能添加开机启动项。此程序可以联网，也可以访问你的其他文件。在其他系统上，它的权限与你相同。",

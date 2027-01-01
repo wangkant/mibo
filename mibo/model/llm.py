@@ -637,8 +637,9 @@ class ModelClient:
         # A reply whose reasoning is shown has any unnamed refusal read as the stream's; every other stream is taken
         # to be refused where the service says so, and is otherwise tried whole once (`unnamed`).
         guessed = turn is not None and self._reasons(facts, payload)
-        # The ChatGPT plan answers in no other way than a stream, so none of its refusals is the stream's.
-        whole_too = not chatgpt.serves(url)
+        # A wire behind an adapter (the ChatGPT plan's, the Responses and Messages APIs) is always asked as a stream, so none
+        # of its refusals is the stream's.
+        whole_too = not dialects.wire(url)
         # The stream was refused, and nothing else of the request was changed since.
         whole_only = False
         # A streamed request's 400 that named nothing, while the same request is tried whole: the stream may be what

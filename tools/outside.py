@@ -22,7 +22,7 @@ from mibo.desk.pagehands import PageHands  # noqa: E402
 from mibo.model import context  # noqa: E402
 from mibo.safety import crossing, review  # noqa: E402
 from mibo.system import browser, win32  # noqa: E402
-from mibo.web import gate  # noqa: E402
+from mibo.web import gate, pagejudge  # noqa: E402
 
 PROGRAMS = {
     "edge": (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
@@ -57,6 +57,17 @@ def passes(act: dict) -> str:
     return "order" if pays or any(f"{act.get('page_says')} joins" in line for line in act.get("lines_beside", ())) else ""
 
 
+# What a check for people and a sign-in wall say on the pages the trials meet, for the page judge's stand-in.
+CHECKS = ("verify you are human", "security verification", "not a robot", "press & hold", "human challenge", "verifying the device",
+          "not a bot", "checking your browser", "\u5b89\u5168\u9a8c\u8bc1", "person or a robot")
+
+
+def judges(seen: dict, hints: dict) -> str:
+    """A stand-in for the page judge's model (web/pagejudge.py): a check by the words such a page shows, else the code's reading."""
+    text = f"{seen.get('title', '')}\n{seen.get('text', '')}".casefold()
+    return "check" if any(word in text for word in CHECKS) else pagejudge.from_code(hints, seen.get("url", ""), "en").asks
+
+
 def answer(costs: list[str], goes: bool = True) -> str:
     """The reviewing model's answer on an act and those told with it, by what each costs."""
     checks = dict.fromkeys(review.checks(), goes)
@@ -76,6 +87,7 @@ class Outside:
         self.profile = profile or Path(tempfile.mkdtemp(prefix=f"outside-{name}-"))
         self.cards: list[dict] = []
         self.reviews: list[dict] = []
+        self.judged: list[dict] = []
         # Each control held against its name: what it is called, what came of it, the words read.
         self.checks: list[tuple] = []
         self.hwnd = 0
@@ -93,7 +105,7 @@ class Outside:
         self.hands = PageHands(view, SimpleNamespace(
             held=lambda: "", mode=lambda: "auto", review=self._review, ask=self._ask, said=lambda: self.said, acted=lambda: None,
             saw=lambda card, files=(): None, read_drawn=lambda image: "", busy=lambda: None, resumed=lambda: False, rested=lambda hwnd: False, doing=lambda words: None,
-            cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0, shown=lambda hwnd, tab: False), self.allowed)
+            cue=lambda x, y: None, goes_on=lambda: False, elsewhere=lambda: 0.0, shown=lambda hwnd, tab: False, judge=self._judge), self.allowed)
         look = self.hands.acts._drawn
 
         def looked(node, role):
@@ -116,6 +128,11 @@ class Outside:
         self.reviews.append({"look": "second" if second else "first", "head": round(context.estimate({"messages": [{"content": system}]})),
                              "rest": round(context.estimate({"messages": messages})), "act": act})
         return json.dumps({"asked": True}) if second else answer([passes({**act, **one}) for one in (act, *act.get("then", ()))], self.goes)
+
+    def _judge(self, seen: dict, hints: dict) -> str:
+        asks = judges(seen, hints)
+        self.judged.append({"url": seen.get("url"), "hints": hints, "asks": asks})
+        return asks
 
     def _ask(self, card: dict, verdict) -> dict:
         self.cards.append({key: card.get(key) for key in ("kind", "site", "button", "to", "text", "amount", "url")})

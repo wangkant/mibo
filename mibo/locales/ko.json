@@ -371,7 +371,8 @@
     "onSite": "{where}에서 {what}",
     "keepSkill": "'{name}' 스킬을 저장할까요?",
     "addCharacter": "'{name}' 캐릭터를 추가할까요?",
-    "picture": "페이지 스크린샷"
+    "picture": "페이지 스크린샷",
+    "fromWeb": "이 파일은 인터넷에서 받은 파일로, 어떤 동작을 하는지 확인되지 않았습니다. 이 승인은 이번 한 번에만 적용됩니다."
   },
   "using": {
     "stopping": "중지하는 중…",
@@ -478,6 +479,17 @@
     "default": "노바"
   },
   "chat": {
+    "edit": "편집",
+    "editing": "마지막 메시지를 편집하고 있습니다. 보내면 답장이 대체되고 해당 답장의 파일 변경 사항이 취소됩니다.",
+    "editingFiles": "함께 보낼 첨부 파일: {n}개",
+    "cancelEdit": "편집 취소",
+    "edit_held": "보내지 않았습니다. 답장이 변경한 파일이 사용 중이거나 접근할 수 없거나 디스크가 가득 차서 복원하지 못했습니다. 해결한 뒤 다시 보내세요.",
+    "referList": "언급할 수 있는 파일, 폴더 및 채팅",
+    "referFolder": "폴더",
+    "referFile": "파일",
+    "referTalk": "대화",
+    "referAgent": "에이전트",
+    "referChat": "채팅",
     "someone": "내 캐릭터",
     "placeholder": "{name}에게 답장",
     "placeholderEmpty": "{name}에게 메시지",
@@ -2630,7 +2642,8 @@
     },
     "snipHint": "드래그하여 영역을 선택하거나 창을 클릭하여 선택 · Esc로 취소",
     "field": "{name}: {value}",
-    "nameless": "이름 없는 컨트롤"
+    "nameless": "이름 없는 컨트롤",
+    "securityPrompt": "Windows에서 이 프로그램을 실행할지 묻고 있습니다. 이 결정은 Windows 확인 창에서 직접 내려 주세요."
   },
   "connectors": {
     "startReach": "Windows에서는 이 프로그램이 Mibo의 데이터에 접근할 수 없습니다. 명령 샌드박스가 '표준'이나 '강화'이면 브라우저 데이터, 암호 관리자, 지갑, 채팅 앱, SSH 및 클라우드 키에도 접근할 수 없고 시작 프로그램도 추가할 수 없습니다. 네트워크와 다른 파일은 사용할 수 있습니다. 다른 시스템에서는 나와 같은 권한을 가집니다.",

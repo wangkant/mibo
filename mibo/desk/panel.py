@@ -25,6 +25,7 @@ from mibo.desk.guide import Guide
 from mibo.desk.kind import NEVER, Kinds, never_key
 from mibo.desk.names import SEVERAL
 from mibo.desk.operate import ACTIONS_A_CALL, UNANSWERED
+from mibo.desk.outside import prompt_result
 from mibo.desk.strip import BY_ITSELF, CLOSED
 from mibo.model import abilities
 from mibo.model.answer import one_object
@@ -39,8 +40,9 @@ from mibo.shell.tool import NAME as SHELL_TOOL
 from mibo.system import heldkeys, quiet, uia, win32
 from mibo.text import i18n
 from mibo.text.langs import normalize
-from mibo.text.pagewords import clip
+from mibo.text.pagewords import clip, quote
 from mibo.text.viewpart import view_of
+from mibo.web import pagejudge
 from mibo.web.gate import Allowed, site_of, web
 
 # [own choice] How long a program started from Start has to show its window.
@@ -548,6 +550,11 @@ class Desk:
         end = time.monotonic() + LAUNCH_S
         while time.monotonic() < end:
             time.sleep(0.3)
+            if came and g.prompt_up():
+                # Windows asks them whether to run what came from the web: theirs to answer, never pressed for them.
+                self.grants.log({"do": "open", "program": app.name, "exe": app.file or app.target, "status": "handover",
+                                 "line": "Windows asks whether to run it"})
+                return prompt_result(quote(Path(came[0]).name))
             # Its window: a new one, or one it had hidden or minimised and brings back.
             hwnd = next((w.hwnd for w in names.open_windows() if w.hwnd not in before and its(w)
                          and not win32.minimized(w.hwnd)), 0)
@@ -1056,7 +1063,7 @@ class Desk:
             held=self._held, mode=Modes(self.desktop).mode, review=self.review_page, cue=cue,
             ask=lambda card, verdict: self._goes_on(self.ask_page(card, verdict)),
             said=lambda: " ".join(map(crossing.by_hand, acting.asked(self.workspace))),
-            acted=lambda: acting.did(self.workspace), saw=self.saw_page, read_drawn=self.read_drawn,
+            acted=lambda: acting.did(self.workspace), saw=self.saw_page, read_drawn=self.read_drawn, judge=self.judge_page,
             busy=lambda: strip() and strip().busy(), doing=self._doing, resumed=lambda: self.hands is not None and self.hands._resumed(),
             rested=lambda hwnd: strip() is not None and strip().rested(hwnd),
             shown=lambda hwnd, tab: (hwnd, tab) in self.kept,
@@ -1141,6 +1148,10 @@ class Desk:
         each = card["kind"] in guardrails.costly() or any(card.get(mark) for mark in ("limited", "unread")) or (
             self.sites.decision(card["site"]) == "ask")
         acting.saw(self.workspace, watched.asked_each([deed]) if each else [deed])
+
+    def judge_page(self, seen: dict, hints: dict) -> str:
+        """What a page its lines cannot tell asks of the person (web/pagejudge.py), on the reviewer's model: one call a page."""
+        return asyncio.run(pagejudge.judge(seen, hints, acting.reviewer(self.workspace), self.lang)).asks
 
     def read_drawn(self, image) -> str:
         """The words on the cut-out of a control as the person's model reads them, where it was measured to take pictures; ""

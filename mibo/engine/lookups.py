@@ -155,6 +155,8 @@ class ChatLookups:
         # The files this turn's own write_file calls wrote, by the full path the app wrote them at: what a kept fact
         # may point to (recall/memtool.py). The app's record of the call, never what a call returned.
         self.files: list[str] = []
+        # The instruction files given to the model this turn, by path, with a digest of each (shell/instructions.py).
+        self.instructions: dict[str, str] = {}
         # What the turn made or changed in this chat's own folder, by name and by path there, and the Desktop
         # destinations it was not asked for with where each went instead (shell/tool.py); a helper's are the turn's.
         # `presenting`: present_files drew a card, so the app adds none of its own. `desktop_read`: the turn took

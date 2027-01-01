@@ -1,0 +1,11 @@
+{
+  "about": "Folders a recursive search_files or list_files passes over unless given as the path itself (mibo/shell/files.py Ignored): version-control folders, as VS Code's files.exclude leaves them out, and dependency folders, as its search.exclude does. Gitignored folders and files are passed over as well, read from the .gitignore files of a Git repository with the pathspec library, as Claude Code's Grep respects .gitignore.",
+  "source": [
+    "https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/src/vs/workbench/contrib/files/browser/files.contribution.ts",
+    "https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/src/vs/workbench/contrib/search/browser/search.common.contribution.ts",
+    "https://code.claude.com/docs/en/tools-reference"
+  ],
+  "says": "files.exclude defaults to **/.git, **/.svn, **/.hg, **/.jj, **/.DS_Store and **/Thumbs.db (the last two are files); search.exclude adds **/node_modules, **/bower_components and **/*.code-search. Claude Code: 'Grep respects .gitignore, so gitignored files are skipped. To search a gitignored file, Claude passes its path directly.'",
+  "checked": "2027-01-01",
+  "folders": [".git", ".svn", ".hg", ".jj", "node_modules", "bower_components"]
+}

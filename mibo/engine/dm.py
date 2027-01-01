@@ -32,6 +32,7 @@ from mibo.model.turns import (
 )
 from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing, earlier, given
+from mibo.shell import instructions
 from mibo.shell import tool as shell_tool
 from mibo.store.library import Library
 from mibo.store.storage import disk_full
@@ -856,7 +857,7 @@ class DirectMessages:
         lookups.brought = pictures or READS_OPEN in prompt.listed or any(web_desc(m["content"]) for m in prompt.messages)
         lookups.outside = "\n".join(filter(None, [
             web_desc(prompt.listed), *(m["content"] for m in history if m["role"] == context.CHECKPOINT),
-            *places.listing(lookups.conversation),
+            *places.listing(lookups.conversation), *instructions.blocks(prompt.turn_context),
             *(step for m in history for step in m.get("steps") or [] if step.startswith(_TITLED))]))
 
     async def _turn_setup(self, tools: bool) -> Setup:

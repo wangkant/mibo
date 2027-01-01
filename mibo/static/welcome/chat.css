@@ -664,6 +664,34 @@ button.att-file:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a message pointed at (chatrefer.js): chips as files are, on the pale ground. */
+.me-refs .att-ref {
+  background: var(--pa-pale);
+}
+/* Edit, under their latest message alone, on hover as the copy of a reply is (activity.css); not under one sent again
+   from its notice. It sits in the gap below and moves nothing. */
+.me > .msg-edit {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: var(--pa-s6);
+  height: var(--pa-s6);
+  opacity: 0;
+  transition: opacity var(--pa-t-fast);
+}
+.me:hover > .msg-edit,
+.me > .msg-edit:focus-visible {
+  opacity: 1;
+}
+.me:is(:has(~ .me), :has(~ .chat-talk), .unanswered, [hidden]) > .msg-edit,
+.me > .msg-edit:disabled {
+  display: none;
+}
+@media (hover: none) {
+  .me > .msg-edit {
+    opacity: 1;
+  }
+}
 /* Longer than the model reads at once. */
 .msg-mark {
   color: var(--pa-muted);
@@ -1364,15 +1392,43 @@ button.find-why:hover,
   box-shadow: var(--pa-shadow-composer);
   cursor: text;
 }
-.chat-composer-quote {
+.chat-composer-quote,
+.chat-composer-edit {
   display: flex;
   align-items: center;
   gap: var(--pa-s2);
   padding: 12px 12px 0 18px;
 }
-.chat-composer-quote .quote {
+:is(.chat-composer-quote, .chat-composer-edit) .quote {
   flex: 1;
   margin: 0;
+}
+.chat-composer-edit .quote > .i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--pa-muted);
+}
+/* The @ picker (chatrefer.js): the sidebar's menu, over the box as the "+" menu opens. */
+.side-menu.chat-refer {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 12px;
+  z-index: var(--pa-z30);
+  width: 320px;
+  max-width: calc(100% - 24px);
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  cursor: default;
+}
+.chat-refer-row[aria-selected="true"] {
+  background: var(--pa-hover);
+}
+.chat-refer-row .mb-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-quote-x {
   width: 24px;

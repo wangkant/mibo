@@ -44,6 +44,8 @@ window.paChat = (() => {
   const DAY_LINE = 72;
   // Over the first of what is new, as it is brought to the top [own choice].
   const NEW_GAP = 16;
+  // [own choice] How long a drop in the app's window waits for the paths of what was dropped (window/app.py _dropped).
+  const PATHS_MS = 500;
 
   function create(id, ctx, hooks) {
     const main = id === MAIN;
@@ -82,6 +84,8 @@ window.paChat = (() => {
       pollTimer: null,
       title: "",
       replying: null,
+      // Their latest message being edited ({seq, files, draft}: chatcompose.js edit).
+      editing: null,
       // A temporary chat: it reads no memory and leaves none (app/welcome.py PageChat.private).
       privateChat: false,
     };
@@ -95,7 +99,9 @@ window.paChat = (() => {
       // they scroll or send.
       last = null,
       from = null,
-      dragDepth = 0;
+      dragDepth = 0,
+      // What was dropped on the app's window while its paths are on their way ({files, timer}).
+      dropped = null;
     // What a request can do here, as the model's check (modelbar.js) and the permission mode (plus.js) have it; until
     // they are known nothing is held against it.
     let can = { tools: "", computer: true };
@@ -213,7 +219,8 @@ window.paChat = (() => {
 
     // The composer (chatcompose.js), its nodes named in `parts` with the page's. The thread and the looks are made
     // after it: what it takes of them is called through here.
-    const { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore, quote } =
+    const { suggestion, attached, pasted, plus, bar, refer, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote,
+      restore, quote, edit, cancelEdit, takeEdit } =
       window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName,
         begins, quoteNode: (card) => thread.quoteNode(card),
         keepEnd: () => keepEnd(), poll: () => poll(), setPrivate, learned, limited: () => paintBanner(),
@@ -249,7 +256,10 @@ window.paChat = (() => {
       act: (code) => bar.act(code),
       face: (cls) => (agent() ? mark(agent(), el("span", `agent-mark ${cls}`)) : ctx.face(cls)),
       picture: blob, attachedText: ctx.attachedText, links, findCard: finds.card,
-      choices: (list) => plus.sent(list), ask: (text) => ask(text), confirm: ctx.confirm, more: () => view.more, grew: () => keepEnd() });
+      choices: (list) => plus.sent(list), ask: (text) => ask(text), confirm: ctx.confirm, more: () => view.more, grew: () => keepEnd(),
+      edit: (item) => {
+        if (!view.sending && view.state?.configured) edit(item);
+      } });
 
     // Words selected in a reply, quoted into the box or copied (chatquote.js).
     window.paChatQuote.attach({ scroll: parts.scroll, messages: parts.messages, quote, say });
@@ -276,8 +286,27 @@ window.paChat = (() => {
       event.preventDefault();
       dragDepth = 0;
       root.classList.remove("dropping");
-      attached.add([...event.dataTransfer.files]);
+      const files = [...event.dataTransfer.files];
+      // In the app's window the paths come after ("pa-dropped"): what cannot be attached is pointed at by its path.
+      if (!window.pywebview) return attached.add(files);
+      if (dropped) landed([]);
+      dropped = { files, timer: setTimeout(() => landed([]), PATHS_MS) };
     });
+    // The files dropped, with the paths told for them: one that could not go as it is (a folder, one too large or of a kind
+    // not read) goes as its path; the rest as they are.
+    function landed(pairs) {
+      const { files, timer } = dropped;
+      dropped = null;
+      clearTimeout(timer);
+      const paths = new Map(pairs);
+      const fit = [];
+      for (const file of files) {
+        const path = paths.get(file.name);
+        if (path && !attached.fits(file)) attached.refer({ kind: "path", path, ...(file.type || /\.[^.]+$/.test(file.name) ? {} : { dir: true }) });
+        else fit.push(file);
+      }
+      if (fit.length) attached.add(fit);
+    }
     // A picture pasted from the clipboard; text that comes with it is pasted as text instead, and text that takes the
     // message past what one can hold is attached as a file, as the "+" menu's clipboard entry does (plus.js).
     parts.input.addEventListener("paste", (event) => {
@@ -296,8 +325,16 @@ window.paChat = (() => {
     parts.input.addEventListener("input", grow);
     parts.input.addEventListener("keydown", (event) => {
       // A key an input method took picks or drops the word: it neither sends nor stops a reply.
-      if (composing(event)) return;
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (composing(event) || refer.key(event)) return;
+      const bare = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+      if (event.key === "ArrowUp" && bare && !parts.input.value && !attached.count && !view.sending && !view.question) {
+        // Up in an empty box edits their latest message, as Up in Slack's does, where it has Edit (chatthread.js).
+        const latest = [...parts.messages.querySelectorAll(":scope > .me > .msg-edit")].at(-1);
+        if (latest?.checkVisibility()) {
+          event.preventDefault();
+          latest.click();
+        }
+      } else if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         submit();
       } else if (["PageUp", "PageDown"].includes(event.key) && !event.shiftKey && parts.input.scrollHeight <= parts.input.clientHeight + 1) {
@@ -311,6 +348,9 @@ window.paChat = (() => {
       } else if (event.key === "Escape" && view.sending) {
         event.stopPropagation();
         stopReply("stopped");
+      } else if (event.key === "Escape" && view.editing) {
+        event.stopPropagation();
+        cancelEdit();
       } else if (event.key === "Escape" && view.replying) {
         event.stopPropagation();
         setReply(null);
@@ -325,6 +365,8 @@ window.paChat = (() => {
     });
     // The page's own listeners, taken off again when the chat is deleted.
     const listeners = {
+      // The paths of what was dropped, as [name, path] pairs the app's window tells, for the chat the drop landed on.
+      "pa-dropped": (event) => dropped && landed(event.detail),
       visibilitychange: () => {
         // One back while a reply is on its way sees it come.
         away = document.hidden || (away && !view.sending);
@@ -600,7 +642,8 @@ window.paChat = (() => {
       // answered where it stands when sent again.
       const lapsed = !sent && (item.failed || (kept && item.answers && item.pending && "interrupted"));
       if (item.role === "user" && lapsed)
-        failed(node, lapsed, item.text, item.answers ? null : item.seq, item.quote, item.attachments || [],
+        failed(node, lapsed, item.text, item.answers ? null : item.seq, item.quote,
+          [...item.attachments || [], ...(item.refs || []).map(window.paAttach.asRef)],
           item.choices || [], item.answers ? { seq: item.seq, node } : { pasted: item.pasted }, item.why);
       node.dataset.seq = item.seq || "";
       return node;
@@ -813,7 +856,7 @@ window.paChat = (() => {
     const { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf } = window.paChatSend.create({
       view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
       keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll: () => poll(),
+      suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, takeEdit, answer, asked, stand, poll: () => poll(),
       changed: () => draft.changed() });
     const draft = window.paChatDraft.create({ view, id, ctx, parts, attached, pasted, plus, restore, paintQueue });
     const { poll } = window.paChatPoll.create({ view, id, parts, ctx, hooks, thread, history, asking, turnMs,

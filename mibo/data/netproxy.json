@@ -1,0 +1,25 @@
+{
+  "about": "The network filter's values (mibo/shell/netproxy.py): a proxy on this computer's loopback that commands held with the network open and local connector programs reach the network through, each host checked against the person's site rows. Its rules follow Codex's network proxy (codex-rs/network-proxy/README.md): denials win, private and loopback addresses are refused unless a row names that very address, and a host no row names goes to a policy hook, here auto-review.",
+  "sources": {
+    "codex": "github.com/openai/codex, codex-rs/network-proxy/README.md (Apache-2.0): HTTP and SOCKS5 on 127.0.0.1; 403 with x-proxy-error; the client variables under 'Point a client at it'; a policy check that times out denies.",
+    "node": "nodejs.org/api/cli.html, NODE_USE_ENV_PROXY: Node's own fetch and http honour HTTP_PROXY, HTTPS_PROXY and NO_PROXY only with it set (Node 24 and later)."
+  },
+  "port_first": 47310,
+  "port_count": 64,
+  "port_why": "[own choice] A range of its own, away from Codex's preferred 3128-3159 and 8081-8112, so that both run on one computer. Each account of the computer gets a port of the range from its own identifier, the one Windows' filter names (shell/netguard.py); HTTP and SOCKS5 share it, told apart by the first byte, so the filter names one port.",
+  "review_s": 90,
+  "review_why": "[own choice] Two of the reviewer's 45-second tries (safety/review.py TIMEOUT_S); Codex denies after 30 s. No answer by then refuses the connection.",
+  "head_bytes": 65536,
+  "head_why": "[own choice] The most a request's head may hold before the proxy gives up on it.",
+  "errors": {
+    "deny": "blocked-by-denylist",
+    "unknown": "blocked-by-allowlist",
+    "local": "blocked-by-policy",
+    "ask": "blocked-by-policy",
+    "unresolved": "blocked-by-policy"
+  },
+  "errors_why": "Codex's x-proxy-error values, by why the connection was refused.",
+  "http_variables": ["HTTP_PROXY", "HTTPS_PROXY", "WS_PROXY", "WSS_PROXY", "http_proxy", "https_proxy"],
+  "socks_variables": ["ALL_PROXY", "all_proxy"],
+  "more_variables": {"NO_PROXY": "", "no_proxy": "", "NODE_USE_ENV_PROXY": "1"}
+}

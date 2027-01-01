@@ -1,7 +1,7 @@
 """The optional hardening (shell/netguard.py): with it on, a command not read as using the network cannot connect
 anywhere, loopback included, over TCP or UDP, IPv4 or IPv6, while one read as using it, a program's run and a local
-connector program can (the owner's decision of 2026-12-09); no command but a program's run can register a scheduled
-task; and turning it off leaves Windows' filters and the Task Scheduler's folders as they were. Setting it up needs
+connector program can (the owner's decision of 2026-12-09), and one held to the network filter only at its port on
+loopback (shell/netproxy.py); no command but a program's run can register a scheduled task; and turning it off leaves Windows' filters and the Task Scheduler's folders as they were. Setting it up needs
 administrator rights and changes the machine, so these run only in a step of their own on CI's Windows runner, which
 is elevated: elsewhere they skip and say so."""
 from __future__ import annotations
@@ -17,7 +17,7 @@ import threading
 
 import pytest
 
-from mibo.shell import confine, netguard
+from mibo.shell import confine, netguard, netproxy
 from mibo.shell import run as running
 
 pytestmark = [
@@ -43,12 +43,12 @@ def hardened(tmp_path_factory):
 
 
 @contextlib.contextmanager
-def _listener(family, kind):
+def _listener(family, kind, port=0):
     """A listener of the test's own (which the hardening leaves alone) on loopback: the port, and whether anything
     reached it."""
     host = "::1" if family == socket.AF_INET6 else "127.0.0.1"
     sock = socket.socket(family, kind)
-    sock.bind((host, 0))
+    sock.bind((host, port))
     reached = threading.Event()
     if kind == socket.SOCK_STREAM:
         sock.listen(1)
@@ -125,6 +125,29 @@ def test_a_local_connector_program_reaches_the_network(hardened, tmp_path):
                 pipe.close()
         reached.wait(5)
     assert reached.is_set() or out.strip() == "connected", out
+
+
+@pytest.mark.parametrize("tier", ["change", "install"])
+def test_a_command_held_to_the_network_filter_reaches_its_port_and_nothing_else(hardened, tmp_path, tier):
+    # A stand-in listens on the account's port of the filter, as the app's own proxy would.
+    with _listener(socket.AF_INET, socket.SOCK_STREAM, netproxy.port_for(hardened["sid"])) as (host, port, at_filter), \
+            _listener(socket.AF_INET, socket.SOCK_STREAM) as (_, other, elsewhere):
+        code = f"import socket; print([socket.socket().connect_ex(('{host}', p)) for p in ({port}, {other})])"
+        env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "TEMP", "TMP", "PATH")}
+        process, job = confine.start(f'"{sys.executable}" -c "{code}"', str(tmp_path), env, tier, online=True, proxied=True)
+        try:
+            out = process.stdout.read().decode("utf-8", "replace")
+            process.wait()
+        finally:
+            job.end()
+            job.close()
+            for pipe in (process.stdin, process.stdout, process.stderr):
+                pipe.close()
+        at_filter.wait(5)
+        elsewhere.wait(2)
+    first, second = (int(code) for code in out.strip().strip("[]").split(","))
+    assert first == 0 and at_filter.is_set(), out
+    assert second != 0 and not elsewhere.is_set(), out
 
 
 def test_no_command_but_a_programs_run_registers_a_scheduled_task(hardened, tmp_path):

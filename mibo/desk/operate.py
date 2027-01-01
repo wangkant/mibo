@@ -305,7 +305,7 @@ class Errand:
         look = await self.hands.look()
         while True:
             if look.get("status") != "ok":
-                return self.finish(look.get("status", "failed"), look.get("line", ""))
+                return self.finish(look.get("status", "failed"), look.get("line", ""), why=look.get("why"))
             if look.get("named", 99) < when.FEW:
                 # Almost nothing to read: by picture, or back to the person.
                 return await self.by_sight(look)
@@ -415,7 +415,7 @@ class Errand:
             logger.info("[Agent] desk %s", line.replace("\n", " | ")[:300])
             status = result.get("status")
             if status in HELD:
-                return look, False, self.finish(status, line, result.get("kind", ""))
+                return look, False, self.finish(status, line, result.get("kind", ""), why=result.get("why"))
             self.actions_used += status != "skipped"
             if status == "ok" and a.get("id") is not None:
                 self.tried.add(str(a["id"]))

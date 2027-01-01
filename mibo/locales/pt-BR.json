@@ -396,7 +396,8 @@
     "onSite": "{what} em {where}",
     "keepSkill": "Salvar a habilidade “{name}”?",
     "addCharacter": "Adicionar o personagem “{name}”?",
-    "picture": "Captura de tela da página"
+    "picture": "Captura de tela da página",
+    "fromWeb": "Este arquivo veio da internet e o que ele faz não foi verificado. Esta aprovação vale somente para esta vez."
   },
   "using": {
     "stopping": "Parando…",
@@ -503,6 +504,17 @@
     "default": "Nova"
   },
   "chat": {
+    "edit": "Editar",
+    "editing": "Você está editando sua última mensagem. Ao enviá-la, a resposta será substituída e as alterações dela em arquivos serão desfeitas.",
+    "editingFiles": "Anexos enviados com ela: {n}.",
+    "cancelEdit": "Cancelar edição",
+    "edit_held": "Não enviado. Um arquivo alterado pela resposta está em uso, inacessível ou o disco está cheio, por isso não pôde ser restaurado. Resolva e envie de novo.",
+    "referList": "Arquivos, pastas e chats para mencionar",
+    "referFolder": "Pasta",
+    "referFile": "Arquivo",
+    "referTalk": "Conversa",
+    "referAgent": "Agente",
+    "referChat": "Chat",
     "someone": "seu personagem",
     "placeholder": "Responder a {name}",
     "placeholderEmpty": "Mensagem para {name}",
@@ -2679,7 +2691,8 @@
     },
     "snipHint": "Arraste para selecionar uma área ou clique em uma janela · Esc para cancelar",
     "field": "{name}: {value}",
-    "nameless": "controle sem nome"
+    "nameless": "controle sem nome",
+    "securityPrompt": "O Windows está perguntando se este programa deve ser executado. Essa decisão é sua; responda no aviso do Windows."
   },
   "connectors": {
     "startReach": "No Windows, este programa não acessa os dados do Mibo. Com a área restrita em “Padrão” ou “Reforçado”, também não acessa dados do navegador, gerenciadores de senhas, carteiras, aplicativos de conversa nem chaves SSH e de nuvem, e não adiciona itens de inicialização. Ele pode usar a rede e seus outros arquivos. Em outros sistemas, acessa tudo o que você acessa.",

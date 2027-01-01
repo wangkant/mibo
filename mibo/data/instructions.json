@@ -1,0 +1,19 @@
+{
+  "about": "The instruction files for agents that the folders a chat works in may hold, read by mibo/shell/instructions.py. Each value names where it comes from.",
+  "candidates": ["AGENTS.md", "CLAUDE.md"],
+  "local_candidates": ["AGENTS.local.md", "CLAUDE.local.md"],
+  "root_markers": [".git"],
+  "max_bytes": 32768,
+  "max_source_bytes": 1048576,
+  "window_part": 16,
+  "fade_s": 10800,
+  "sources": {
+    "candidates": "dsh packages/context/agent-instructions/src/config.ts DEFAULT_INSTRUCTION_FILE_CANDIDATES (MIT), read 2027-01-01",
+    "local_candidates": "dsh config.ts DEFAULT_LOCAL_INSTRUCTION_FILE_CANDIDATES: local overlays loaded after the base files of their folder",
+    "root_markers": "dsh config.ts DEFAULT_PROJECT_ROOT_MARKERS; with no marker the folder alone, as dsh files.ts findProjectRoot and Codex codex-rs/core/src/agents_md.rs",
+    "max_bytes": "Codex codex-rs/config/src/config_toml.rs DEFAULT_PROJECT_DOC_MAX_BYTES (32 KiB), read 2027-01-01; dsh allows 65,536, but here the block is sent again on every turn",
+    "max_source_bytes": "dsh config.ts DEFAULT_MAX_SOURCE_BYTES: a larger file is left out",
+    "window_part": "[own choice] at most a sixteenth of the model's window, the upper share of the skills listing (mibo/skills/tool.py listing)",
+    "fade_s": "[own choice] a folder not reached for as long as the pause that ends a conversation of the main chat (mibo/engine/pagechat.py TALK_GAP_S) leaves the turn's context"
+  }
+}

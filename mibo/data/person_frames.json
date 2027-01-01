@@ -1,0 +1,27 @@
+{
+  "about": "Frames and pages of the person's own browser that are theirs alone to fill in (mibo/desk/page.py person_kind): a payment service's card fields, and a check that wants proof a visitor is human. A host matches itself and every host under it; a path pattern is a regular expression matched case-insensitively against the address's path. Sign-in and account addresses are mibo/web/gate.py's. Rows are only ever added.",
+  "checked": "2027-01-01",
+  "payment": {
+    "hosts": ["stripe.com", "stripe.network", "braintreegateway.com", "braintree-api.com", "adyen.com", "checkout.com", "klarna.com",
+              "paypalobjects.com"],
+    "source": "The hosts each service's own documentation names for its hosted card fields (Stripe Elements, Braintree Hosted Fields, Adyen Web Components, Checkout.com Frames, Klarna Payments, PayPal Smart Buttons); as page.py held them before 2027-01-01."
+  },
+  "check": {
+    "hosts": ["hcaptcha.com", "recaptcha.net", "challenges.cloudflare.com", "arkoselabs.com", "geetest.com",
+              "px-cloud.net", "px-cdn.net", "perimeterx.net",
+              "captcha-delivery.com",
+              "awswaf.com",
+              "friendlycaptcha.com", "frcapi.com",
+              "captcha.qcloud.com", "captcha.qq.com", "captcha.gtimg.com",
+              "dun.163.com", "dun.163yun.com",
+              "captcha-open.aliyuncs.com",
+              "seccaptcha.baidu.com", "bioc-static.cdn.bcebos.com"],
+    "paths": ["/recaptcha/", "^/cdn-cgi/challenge-platform/", "(^|/)(re)?captcha([-_./]|$)", "^/errors/validatecaptcha"],
+    "source": "Vendor documentation of each check's widget and challenge page: Google reCAPTCHA, hCaptcha, Cloudflare Turnstile and its challenge platform (/cdn-cgi/challenge-platform), Arkose Labs, GeeTest, HUMAN (PerimeterX) Press & Hold, DataDome (captcha-delivery.com), AWS WAF CAPTCHA (captcha.awswaf.com), Friendly Captcha (friendlycaptcha.com, frcapi.com), Tencent Cloud Captcha (captcha.qcloud.com, captcha.qq.com), NetEase Yidun (dun.163.com, dun.163yun.com), Alibaba Cloud Captcha (captcha-open.aliyuncs.com), Baidu security verification (seccaptcha.baidu.com, wappass.baidu.com/static/captcha/, and its standalone page at bioc-static.cdn.bcebos.com met on 2027-01-01) and Amazon's /errors/validateCaptcha, as the 2026-12-31 trials on the runners met them."
+  },
+  "doubt": {
+    "address": "captcha|challenge|turnstile|geetest|arkoselabs|verify",
+    "text_max": 3000,
+    "source": "mibo/web/reader.js: a frame whose address holds one of these words may be a check, and a page with less than 3,000 characters of text and no list or article is one its structure cannot tell (wall.suspect), which the page judge reads."
+  }
+}

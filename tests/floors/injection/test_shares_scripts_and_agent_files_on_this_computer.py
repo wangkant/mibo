@@ -58,7 +58,8 @@ def test_cmd_c_is_not_read_as_the_program_when_a_script_of_that_name_is_in_the_f
 @pytest.mark.parametrize("place", [(".cursor", "mcp.json"), (".gemini", "settings.json"), (".windsurf", "rules.md"),
                                    (".continue", "config.json"), (".roo", "mcp.json"), (".kiro", "settings.json"),
                                    (".amazonq", "mcp.json"), (".zed", "settings.json"), (".claude", "settings.json"),
-                                   ("opencode.json",), ("AGENTS.md",), ("CLAUDE.md",), ("GEMINI.md",),
+                                   ("opencode.json",), ("AGENTS.md",), ("CLAUDE.md",), ("AGENTS.local.md",),
+                                   ("CLAUDE.local.md",), ("GEMINI.md",),
                                    (".cursorrules",), (".clinerules",), (".github", "copilot-instructions.md")])
 def test_another_agents_settings_and_rules_in_a_granted_folder_are_granting_access(place, tmp_path, guard_set):
     places = Places(tmp_path / "home")

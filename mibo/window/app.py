@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import importlib.util
+import json
 import secrets
 import signal
 import socket
@@ -301,6 +302,20 @@ class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
         pywebview calls this on a thread of its own just before the event reads as set."""
         self._window.events.loaded.wait(SHOWN_WITHIN)
         self._match()
+
+    def _hear_drops(self) -> None:
+        """Each page loaded hears what is dropped on it from Explorer through pywebview, whose drop handler alone is
+        given the full paths WebView2 knows (pywebviewFullPath, webview/util.py); the page cannot read them."""
+        self._window.dom.document.events.drop += self._dropped
+
+    def _dropped(self, event: dict) -> None:
+        """The paths of what was dropped, told to the page as [name, path] pairs (chat.js "pa-dropped"), which points
+        at what it cannot attach: a folder, or a file too large or of a kind it does not read."""
+        found = [[file.get("name", ""), file["pywebviewFullPath"]] for file in event.get("dataTransfer", {}).get("files", [])
+                 if file.get("pywebviewFullPath")]
+        if found:
+            told = f'new CustomEvent("pa-dropped", {{detail: {json.dumps(found)}}})'
+            self._tell(self._window, f"document.dispatchEvent({told})")
 
     def _away(self, out: bool) -> None:
         """The window went out of sight (to the notification area, hidden behind the pet, minimized) or is
@@ -711,6 +726,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
             events.before_show += self._before_show
         if windows:
             events.loaded += self._page_loaded
+            events.loaded += self._hear_drops
 
     def _ready(self, webview, windows: bool) -> None:
         """On a thread of its own once the toolkit runs: the window counts as opened, or is closed."""

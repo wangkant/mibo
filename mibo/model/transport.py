@@ -1,7 +1,8 @@
 """The one client every model call goes through: the official OpenAI SDK (AsyncOpenAI) on the person's own endpoint,
 one per event loop. Only the key and standard headers leave the computer: the SDK's X-Stainless-* and environment
-account headers are removed, and a keyless endpoint gets no Authorization header. A 429 for a spent balance is never
-retried."""
+account headers are removed, and a keyless endpoint gets no Authorization header. An endpoint spoken to in Anthropic's
+Messages API gets its key as `x-api-key` with `anthropic-version` in its place (platform.claude.com/docs/en/api/overview).
+A 429 for a spent balance is never retried."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +14,7 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import httpx2
 
-from mibo.model import chatgpt
+from mibo.model import chatgpt, dialects
 from mibo.model.endpoints import model_problem
 from mibo.store import paths, proxies
 
@@ -58,10 +59,10 @@ async def loaded() -> None:
     await asyncio.to_thread(_sdk)
 
 
-def _quiet(keyless: bool):
+def _quiet(unauthorized: bool):
     async def hook(request: httpx2.Request) -> None:
         for name in [n for n in request.headers if n.lower().startswith("x-stainless") or n.lower() in _OWN
-                     or (keyless and n.lower() == "authorization")]:
+                     or (unauthorized and n.lower() == "authorization")]:
             del request.headers[name]
     return hook
 
@@ -91,22 +92,34 @@ def client(url: str, key: str, retries: int = 0) -> openai.AsyncOpenAI:
             parts = urlsplit(url)
             path = parts.path.removesuffix("/chat/completions").removesuffix("/embeddings").removesuffix("/responses")
             root = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+            native, headers = dialects.wire(url) == dialects.MESSAGES, None
+            if native:
+                from mibo.model import messages  # noqa: PLC0415 cycle
+
+                headers = {"anthropic-version": messages.VERSION, **({"x-api-key": key} if key else {})}
             base = kept[(url, key, 0, way)] = _sdk()[0](
                 base_url=root, api_key=key or _KEYLESS, max_retries=0,
                 default_query=dict(parse_qsl(parts.query)) or None,
+                default_headers=headers,
                 http_client=openai.DefaultAsyncHttpxClient(limits=_LIMITS, trust_env=not here,
-                                                           event_hooks={"request": [_quiet(not key)],
+                                                           event_hooks={"request": [_quiet(not key or native)],
                                                                         "response": [_account]}))
         kept[slot] = base if retries == 0 else base.with_options(max_retries=retries)
     return kept[slot]
 
 
 def completions(url: str, key: str, retries: int = 0):
-    """What answers `create()` at `url`: the SDK's chat completions, or the ChatGPT plan's endpoint behind the same call."""
-    if chatgpt.serves(url):
+    """What answers `create()` at `url`: the SDK's chat completions, or the wire the host is spoken to in (dialects.wire)
+    behind the same call: OpenAI's Responses API, the ChatGPT plan's among them, or Anthropic's Messages API."""
+    spoken = dialects.wire(url)
+    if spoken == dialects.RESPONSES:
         from mibo.model import responses  # noqa: PLC0415 cycle
 
-        return responses.Completions(client(url, key, retries), paths.ROOT)
+        return responses.Completions(client(url, key, retries), paths.ROOT, plan=chatgpt.serves(url))
+    if spoken == dialects.MESSAGES:
+        from mibo.model import messages  # noqa: PLC0415 cycle
+
+        return messages.Completions(client(url, key, retries), url)
     return client(url, key, retries).chat.completions
 
 

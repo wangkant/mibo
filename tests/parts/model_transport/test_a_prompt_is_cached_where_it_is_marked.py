@@ -102,7 +102,7 @@ def test_a_request_without_tools_is_not_written_to_the_cache(chat):
     ("https://openrouter.ai/api/v1", "openrouter/free", False),
     ("http://localhost:4000/v1", "claude-opus-5-5", True),
     ("http://localhost:4000/v1", "qwen3", False),
-    ("https://api.anthropic.com/v1", "claude-haiku-5-5", False),
+    ("https://api.anthropic.com/v1", "claude-haiku-5-5", True),
     ("https://ai-gateway.vercel.sh/v1", CLAUDE, False),
     ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", False),
     ("https://api.openai.com/v1", "gpt-6-luna", False)])

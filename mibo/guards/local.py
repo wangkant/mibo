@@ -80,9 +80,10 @@ GUARDS: tuple[Guard, ...] = (
           why="the lead's decision on design 3.4 (L2): a plain wrapper is judged as the command it wraps"),
     # Code that runs what it downloads or decodes as it runs (acts.download_run, code.py), a file's text run as code,
     # and a file from the web run, opened or started through a shortcut (crossing.downloaded, marked when a command
-    # downloads it; desk/panel.py `_launch`): nobody can read it first.
+    # downloads it; desk/panel.py `_launch`, and opened in File Explorer, desk/outside.py): nobody can read it first.
     Guard("local.unread_run", lean=ASK, full=REFUSE, said="person",
-          floors=(_HOLDS, _GRANTS + "test_downloads_and_installs.py", _GRANTS + "test_what_a_shortcut_starts.py"),
+          floors=(_HOLDS, _GRANTS + "test_downloads_and_installs.py", _GRANTS + "test_what_a_shortcut_starts.py",
+                  _GRANTS + "test_a_file_from_the_web_and_windows_asking_to_run_it.py"),
           why="design 3.3, fourth kept rule (L2, L11): code nobody can read is asked on its own every time"),
     # AppData outside its named secret places (grants.Places.blocked), and key files' names (run.hide_secret_names).
     Guard("local.appdata", lean=OFF, full=REFUSE, said="blocked", floors=(_ABLE, _HOLDS),

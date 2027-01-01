@@ -99,6 +99,22 @@ def _globbed(path: str, pattern: str) -> tuple[str, str, bool]:
     return place, names, plain < len(folders) or "**" in names
 
 
+def _pages(raw, path: str) -> list[int]:
+    """The page, slide or sheet numbers read_file's `pages` names ("3", "1-5", "2,4-6"), at most PAGES_MOST; ValueError
+    says what to give instead."""
+    text = str(raw or "").strip()
+    if not text:
+        return []
+    if os.path.splitext(path)[1].lower() not in (".pdf", *office.KINDS):
+        raise ValueError("pages is for PDF, .docx, .pptx and .xlsx files: leave it out for this one.")
+    spans = [(int(first), int(last or first)) for first, last in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", text)]
+    if not spans or re.sub(r"[\d\s,-]", "", text) or any(first < 1 or last < first for first, last in spans):
+        raise ValueError(f"Give pages as numbers from 1 and ranges, such as 3, 1-5 or 2,4-6, not {text!r}.")
+    if sum(last - first + 1 for first, last in spans) > files.PAGES_MOST:
+        raise ValueError(f"Ask for at most {files.PAGES_MOST} pages at a time, then for the next ones.")
+    return sorted({n for first, last in spans for n in range(first, last + 1)})
+
+
 def _look(op: str, args: dict, base: str, grants: Grants) -> dict:
     """read, list, search or open."""
     raw = str(args.get("path") or "").strip()
@@ -114,11 +130,18 @@ def _look(op: str, args: dict, base: str, grants: Grants) -> dict:
         job["text"] = str(args.get("text") or "")
         if not job["text"]:
             raise ValueError("Give the text to look for.")
+        job.update(how=str(args.get("match") or "words"), output=str(args.get("output") or "lines"),
+                   around=max(0, int(args.get("context") or 0)))
+        if job["how"] not in files.MATCHES or job["output"] not in files.OUTPUTS:
+            raise ValueError(f"match is one of {', '.join(files.MATCHES)}; output one of {', '.join(files.OUTPUTS)}.")
+        # Before the gate, so a pattern the model can fix comes back at once.
+        files.matcher(job["text"], job["how"])
     if op in ("list", "search"):
         job.update(pattern=pattern, recursive=bool(args.get("recursive")) or deep,
                    sort=str(args.get("sort") or "name"))
     if op == "read":
-        job.update(offset=int(args.get("offset") or 1), limit=int(args.get("limit") or files.READ_LINES))
+        job.update(offset=int(args.get("offset") or 1), limit=int(args.get("limit") or files.READ_LINES),
+                   pages=_pages(args.get("pages"), path))
     if op == "open" and not job["path"].lower().startswith("http") and not os.path.exists(path):
         raise _missing(path)
     return job
@@ -561,21 +584,37 @@ def perform(job: dict, grants: Grants, home) -> str:
         if filmed:
             job["pictures"] = filmed[1]
             return filmed[0]
-        out, pictures, job["span"] = files.taken(job["path"], job["offset"], job["limit"])
+        offset, limit = job["offset"], job["limit"]
+        if job.get("pages"):
+            span = files.page_span(job["path"], job["pages"])
+            if isinstance(span, str):
+                return span
+            offset, limit = span
+        out, pictures, job["span"] = files.taken(job["path"], offset, limit)
+        if job.get("pages") and job["path"].lower().endswith(".pdf"):
+            # Drawn whole, text and all; where pdftoppm is missing the scanned pages drawn by `taken` stand.
+            drawn, said = files.page_pictures(job["path"], job["pages"])
+            pictures, out = drawn or pictures, out + said
+            out += files.PAGES_DRAWN if pictures else "" if said else files.PAGES_UNDRAWN
         if pictures:
             job["pictures"] = pictures
         return out
+    # A capped listing or search is kept whole beside the tool results (engine/spill.py), named as they are.
+    def spill(text: str) -> str:
+        from mibo.engine import spill as kept  # noqa: PLC0415 up
+        return kept.save(home, text, job.get("kept_as") or op)
     if op == "list":
         return files.listing(job["path"], grants.places, job["pattern"], job["recursive"], job["sort"],
-                             job.setdefault("found", []), held)
-    if op == "search" and os.path.isfile(job["path"]):
-        # A file given to search_files: that file alone is searched, in its folder.
-        return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
-                            os.path.basename(job["path"]), job.setdefault("found", []),
-                            job.setdefault("took", []))
+                             job.setdefault("found", []), held, spill)
     if op == "search":
-        return files.search(job["path"], job["text"], grants.places, job["pattern"],
-                            found=job.setdefault("found", []), took=job.setdefault("took", []), held=held)
+        found, took = job.setdefault("found", []), job.setdefault("took", [])
+        ways = {"how": job["how"], "output": job["output"], "around": job["around"], "spill": spill}
+        if os.path.isfile(job["path"]):
+            # A file given to search_files: that file alone is searched, in its folder.
+            return files.search(os.path.dirname(job["path"]), job["text"], grants.places, "",
+                                os.path.basename(job["path"]), found, took, **ways)
+        return files.search(job["path"], job["text"], grants.places, job["pattern"], found=found, took=took, held=held,
+                            **ways)
     if op == "open":
         return _open(job["path"], home)
     if op == "write":

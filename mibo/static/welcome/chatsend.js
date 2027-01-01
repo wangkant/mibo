@@ -17,11 +17,13 @@ window.paChatSend = (() => {
   // tell(line), visible(), atBox(), history(after, mark, reach), turnMs(), settingsButton(className), keepEnd(),
   // keepPlace(by), toBottom(), showMessage(item), reveal(items), stopReveal(), showHistory(value), renderSetup(),
   // refreshState(), lost(error); of the composer: suggestion, attached, pasted, plus, bar, typed(), grow(), syncSend(),
-  // setReply(card), restore(message); of the questions: answer(text), asked(ask), stand; poll(); and changed(): what waits did.
+  // setReply(card), restore(message), takeEdit(); of the questions: answer(text), asked(ask), stand; poll(); and changed(): what
+  // waits did.
   function create(env) {
     const { view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
       keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
-      suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, answer, asked, stand, poll, changed } = env;
+      suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, takeEdit, answer, asked, stand, poll,
+      changed } = env;
     // Ends the wait for the reply (the stop button, or past turnMs), and the stop's own request.
     let cut = null,
       stopping = null,
@@ -238,13 +240,14 @@ window.paChatSend = (() => {
       if (!bar.allow(submit)) return;
       const message = { text, pasted: pasted.spans(), quote: view.replying, files: attached.take(),
         choices: plus.take() };
-      message.retry = placeOf(message);
+      const edit = takeEdit();
+      message.retry = edit ? null : placeOf(message);
       parts.input.value = "";
       setReply(null);
       grow();
       // While a reply is on its way it waits in a row of the box.
       if (view.sending) queue(message);
-      else send(message.text, message.retry, message.quote, message.files, message.choices, { pasted: message.pasted });
+      else send(message.text, message.retry, message.quote, message.files, message.choices, { pasted: message.pasted, edit });
     }
     function queue(message) {
       view.queue.push(message);
@@ -300,7 +303,8 @@ window.paChatSend = (() => {
       paintQueue();
       parts.input.focus();
     }
-    // `held`: the stretches of it that were `pasted`; words drawn already, {node}; with `seq`, an answer that was not a yes, answered where it stands
+    // `held`: the stretches of it that were `pasted`; `edit`, the number of their latest message it takes the place of, with
+    // its reply; words drawn already, {node}; with `seq`, an answer that was not a yes, answered where it stands
     // (workspace.chat `answering`); with `mark`, a message sent before (onWay), which the chat may hold already as
     // number `own`.
     async function send(text, retrySeq = null, quote = null, files = [], choices = [], held = {}) {
@@ -309,7 +313,17 @@ window.paChatSend = (() => {
       syncSend();
       // What the character was sending on its own comes back in order with the answer.
       stopReveal();
-      view.said = { role: "user", text, quote, attachments: files, choices, at: new Date().toISOString() };
+      // What an edit takes the place of leaves the thread at once.
+      for (let node = held.edit && parts.messages.querySelector(`:scope > .me[data-seq="${held.edit}"]`); node;) {
+        const next = node.nextElementSibling;
+        node.remove();
+        node = next;
+      }
+      // What it points at goes apart from what it carries (attach.js refer).
+      const refs = files.filter((item) => item.kind === "ref");
+      const carried = files.filter((item) => item.kind !== "ref");
+      view.said = { role: "user", text, quote, attachments: carried, refs: refs.map((item) => item.ref), choices,
+        at: new Date().toISOString() };
       view.mine = held.node || showMessage(view.said);
       renderSetup();
       // The looks for what it sends on its own say meanwhile what it is looking up.
@@ -331,10 +345,12 @@ window.paChatSend = (() => {
       const outcome = () => ctx.api(`chat/answer?mark=${view.mark}`, undefined, { signal: cut.signal });
       try {
         // A message sent again after a reload has only its stored attachments: the chat sends those again.
-        const attachments = files.filter((item) => item.data).map(({ kind, file, data, seconds, frames }) =>
+        const attachments = carried.filter((item) => item.data).map(({ kind, file, data, seconds, frames }) =>
           kind === "video" ? { kind, name: file, seconds, frames } : { kind, name: file, data });
         let value = await (held.mark ? outcome() : ctx.api("chat", { text, pasted: held.pasted, after: view.seen, retry: retrySeq, chat: id, reply_to: quote?.id || "", attachments, choices, mark: view.mark,
-          wait: false, ...(held.seq ? { answering: held.seq } : {}) }, { signal: cut.signal }));
+          wait: false, ...(held.seq ? { answering: held.seq } : {}), ...(held.edit ? { edit: held.edit } : {}),
+          ...(refs.length ? { refs: refs.map(({ ref }) => ({ kind: ref.kind, ...(ref.path ? { path: ref.path } : { id: ref.id }) })) } : {}) },
+        { signal: cut.signal }));
         // In line behind another turn, it holds no connection: its answer is asked for once its turn has come.
         while (value.waiting) {
           waits(value.waiting);
@@ -383,8 +399,9 @@ window.paChatSend = (() => {
           ended = as === "answered" && why !== "stopped";
         } else {
           settle(() => kept && reveal(kept.messages));
+          // An edit the chat did not take goes again as the edit.
           failed(view.mine, as === "pending" ? "timeout" : why || (error instanceof TypeError ? "network" : error.message),
-            text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : { pasted: held.pasted });
+            text, retrySeq, quote, files, choices, held.seq ? { seq: held.seq, node: held.node } : { pasted: held.pasted, edit: held.edit });
           toBottom();
         }
         if (why === "stopped") takenBack();

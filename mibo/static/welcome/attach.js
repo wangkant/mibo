@@ -1,6 +1,7 @@
 "use strict";
 // What rides on the next message of a chat: pictures, a video, documents and text files picked with +, pasted or dropped
-// on the chat, shown in a tray above the text until sent. A file that cannot go says why in one line. The composer (chatcompose.js) makes one of these per chat view.
+// on the chat, shown in a tray above the text until sent, and what it points at (chatrefer.js): a file or folder by its
+// path, a conversation. A file that cannot go says why in one line. The composer (chatcompose.js) makes one of these per chat view.
 window.paAttach = (() => {
   const { I, el, svg, iconButton } = window.paKit;
   const { LIMITS, PICTURES, DOCUMENT_KINDS, TEXT_KINDS, extOf, sizeOf, base64Of, sendable } = window.paKit.files;
@@ -73,6 +74,21 @@ window.paAttach = (() => {
     const taken = { kind, file: name, size: bytes.length, url: kind === "file" ? "" : URL.createObjectURL(new Blob([bytes])), data };
     return kind === "video" ? { ...taken, seconds, frames, data: kind } : taken;
   }
+  // What a message points at as it is sent and kept (app/chatrefer.py): {kind: "path", path, dir} or {kind: "talk"|"chat",
+  // id, title}; as the tray holds it, and as a chip with its name that says the whole of it on hover.
+  const REF_ICONS = { path: "file", talk: "talk", chat: "talk" };
+  const asRef = (ref) => ({ key: 0, kind: "ref", ref, file: refName(ref), data: "ref" });
+  const refName = (ref) => ref.title || ref.path.split(/[\\/]/).filter(Boolean).pop() || ref.path;
+  function refChip(ref) {
+    const chip = el("div", "att att-file att-ref");
+    const icon = el("span", "att-icon");
+    icon.append(svg(I[ref.dir ? "folder" : REF_ICONS[ref.kind]]));
+    const words = el("span", "att-words");
+    words.append(el("span", "att-name", refName(ref)));
+    chip.append(icon, words);
+    chip.title = ref.path || ref.title;
+    return chip;
+  }
   // A file's icon, name and size, as the tray and a sent message show it.
   function fileWords(item, say) {
     const icon = el("span", "att-icon");
@@ -97,27 +113,37 @@ window.paAttach = (() => {
     let items = [];
     let lastKey = 0;
 
+    // Files alone count towards how many can go: a message points at as many things as it likes.
+    const files = () => items.filter((item) => item.kind !== "ref");
+    const kindOf = (file) => (PICTURES.has(file.type) ? "picture" : file.type.startsWith("video/") ? "video" : "file");
+    // Why `file` cannot go, a word of the chat's, or "" (`most`: the largest a document or text file may be).
+    function refusal(file, most) {
+      const kind = kindOf(file);
+      const paper = kind === "file" && DOCUMENT_KINDS.has(extOf(file.name));
+      return kind === "picture"
+        ? file.size > LIMITS.picked && "refusedPictureSize"
+        : kind === "video"
+          ? items.some((other) => other.kind === "video") && "refusedVideoMany"
+          : !paper && !TEXT_KINDS.has(extOf(file.name))
+            ? "refusedType"
+            : file.size > most && "refusedFileSize";
+    }
+    const largest = (file) => (DOCUMENT_KINDS.has(extOf(file.name)) ? LIMITS.document : LIMITS.file);
+
     function add(files) {
       if (!env.configured() || !files.length) return;
       refuse("");
       for (const file of files) {
-        if (items.length >= LIMITS.most) {
+        if (filesNow() >= LIMITS.most) {
           refuse(say("refusedMany"));
           break;
         }
-        const kind = PICTURES.has(file.type) ? "picture" : file.type.startsWith("video/") ? "video" : "file";
+        const kind = kindOf(file);
         const item = { key: ++lastKey, kind, file: file.name || "image.png", size: file.size, url: "", data: "" };
         // A document is read by the service (engine/chatmedia.py), a text file is known here for one.
         const paper = kind === "file" && DOCUMENT_KINDS.has(extOf(item.file));
-        const most = paper ? LIMITS.document : LIMITS.file;
-        const why =
-          kind === "picture"
-            ? file.size > LIMITS.picked && "refusedPictureSize"
-            : kind === "video"
-              ? items.some((other) => other.kind === "video") && "refusedVideoMany"
-              : !paper && !TEXT_KINDS.has(extOf(item.file))
-                ? "refusedType"
-                : file.size > most && "refusedFileSize";
+        const most = largest(file);
+        const why = refusal(file, most);
         if (why) {
           refuse(say(why).replace("{file}", item.file).replace("{size}", sizeOf(most)));
           continue;
@@ -153,6 +179,15 @@ window.paAttach = (() => {
       paint();
       env.input.focus();
     }
+    const filesNow = () => files().length;
+    // What the message will point at (chatrefer.js, a drop from Explorer), as the tray holds it.
+    function refer(ref) {
+      if (!env.configured()) return;
+      refuse("");
+      items.push({ ...asRef(ref), key: ++lastKey });
+      paint();
+      env.input.focus();
+    }
     function remove(item) {
       items = items.filter((other) => other !== item);
       if (item.url) URL.revokeObjectURL(item.url);
@@ -164,6 +199,14 @@ window.paAttach = (() => {
       const chips = items.map((item) => {
         const chip = el("div", `att att-${item.kind}${item.data ? "" : " pa-shimmer"}`);
         chip.title = item.file;
+        if (item.kind === "ref") {
+          const node = refChip(item.ref);
+          node.append(iconButton("att-x", I.x, say("remove").replace("{file}", item.file), () => {
+            remove(item);
+            env.input.focus();
+          }));
+          return node;
+        }
         if (item.kind === "picture" || item.kind === "video") {
           chip.classList.add("att-picture");
           if (item.url) {
@@ -195,6 +238,9 @@ window.paAttach = (() => {
 
     return {
       add,
+      refer,
+      // Whether `file` could go as it is, read here and sent whole.
+      fits: (file) => filesNow() < LIMITS.most && !refusal(file, largest(file)),
       refuse,
       paint,
       get count() {
@@ -224,5 +270,5 @@ window.paAttach = (() => {
     };
   }
 
-  return { create, asTaken, fileWords, lengthOf, ACCEPT };
+  return { create, asTaken, asRef, refChip, fileWords, lengthOf, ACCEPT };
 })();

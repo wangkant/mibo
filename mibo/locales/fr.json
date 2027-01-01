@@ -396,7 +396,8 @@
     "onSite": "{what} sur {where}",
     "keepSkill": "Enregistrer la compétence « {name} » ?",
     "addCharacter": "Ajouter le personnage « {name} » ?",
-    "picture": "Capture d’écran de la page"
+    "picture": "Capture d’écran de la page",
+    "fromWeb": "Ce fichier provient d’Internet et son effet n’a pas été vérifié. Cette autorisation ne vaut que pour cette fois."
   },
   "using": {
     "stopping": "Arrêt…",
@@ -503,6 +504,17 @@
     "default": "Nova"
   },
   "chat": {
+    "edit": "Modifier",
+    "editing": "Vous modifiez votre dernier message. Son envoi remplacera la réponse et annulera ses modifications de fichiers.",
+    "editingFiles": "Pièces jointes envoyées avec lui : {n}.",
+    "cancelEdit": "Annuler la modification",
+    "edit_held": "Non envoyé. Un fichier modifié par la réponse est utilisé, inaccessible, ou le disque est plein : il n'a pas pu être restauré. Réglez cela, puis envoyez de nouveau.",
+    "referList": "Fichiers, dossiers et discussions à mentionner",
+    "referFolder": "Dossier",
+    "referFile": "Fichier",
+    "referTalk": "Conversation",
+    "referAgent": "Agent",
+    "referChat": "Discussion",
     "someone": "votre personnage",
     "placeholder": "Répondre à {name}",
     "placeholderEmpty": "Message à {name}",
@@ -2679,7 +2691,8 @@
     },
     "snipHint": "Tracez une zone ou cliquez sur une fenêtre · Échap pour annuler",
     "field": "{name} : {value}",
-    "nameless": "contrôle sans nom"
+    "nameless": "contrôle sans nom",
+    "securityPrompt": "Windows demande s’il faut exécuter ce programme. Cette décision vous appartient ; répondez dans la fenêtre de Windows."
   },
   "connectors": {
     "startReach": "Sous Windows, ce programme n’a pas accès aux données de Mibo. Avec le bac à sable sur Standard ou Renforcé, il n’a pas non plus accès au navigateur, aux gestionnaires de mots de passe, aux portefeuilles, aux messageries ni aux clés SSH et cloud, et ne peut rien ajouter au démarrage. Il peut utiliser le réseau et vos autres fichiers. Sur les autres systèmes, il a les mêmes accès que vous.",

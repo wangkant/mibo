@@ -5,6 +5,7 @@ the protected places nothing there reads or reaches.
 """
 from __future__ import annotations
 
+import glob
 import os
 import re
 import secrets
@@ -14,21 +15,30 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.desk import gate
+from mibo.desk import grants as g
 from mibo.desk.operate import UNANSWERED
 from mibo.safety import acting
-from mibo.safety.cardwait import RULE, reviewed_risk
-from mibo.safety.crossing import SENDS, excerpt, titled
+from mibo.safety.cardwait import RULE, UNREAD, reviewed_risk
+from mibo.safety.crossing import SENDS, downloaded, excerpt, titled
 from mibo.safety.opcarry import WHERE_TO, each, listed, names_in
 from mibo.safety.review import DOWN
 from mibo.see import cost
 from mibo.shell.grants import SECRET_DIRS, Places, holds, key_name, norm, parts_of
 from mibo.shell.paths import Paths, names_share
 from mibo.system import uia, win32
+from mibo.text import i18n
 from mibo.text.pagewords import clip, quote
 
 # How long a program is given to show what a confirmed action did, before the line says it does not show yet
 # [own choice].
 PROOF_S = 1.5
+# Windows asking whether to run a file (grants.prompt_up): the task ends there and the answer is the person's.
+PROMPT = ("Windows is asking whether to run {what} (SmartScreen or the shell's security warning): that decision is the "
+          "person's, and neither a card nor the reviewer ever presses it for them. Tell them it waits for their answer in "
+          "the Windows prompt")
+# How long Windows is given, after a confirmed open of a file from the web, to ask the person whether to run it
+# (SmartScreen looks the file up online first) [own choice].
+PROMPT_S = 5.0
 # The common Save and Open dialogs' file name box, by its control id: cmb13 = 1148 (dlgs.h) in the dialogs of
 # comdlg32, and the edit 1001 of the item dialogs' FileNameControlHost. The id is on the edit or on its combo box.
 FILE_NAME_IDS = ("1148", "1001", "FileNameControlHost")
@@ -54,6 +64,12 @@ SAID_MAX = 100_000
 BESIDE_BOX = 120
 
 
+def prompt_result(what: str = "a program") -> dict:
+    """The result that hands a task to the person while Windows asks them whether to run something."""
+    return {"status": "handover", "line": "[handover] " + PROMPT.format(what=what),
+            "why": {code: i18n.t("desk.securityPrompt", code) for code in i18n.CODES}}
+
+
 def raw_values(text: str, typed: list[str]) -> dict:
     """{"values": the raw words an act may send}: `text`, and what the fields this task typed into hold (`typed`); {}
     where none are known, one could not be read ("") or one may be cut."""
@@ -75,7 +91,8 @@ class Outward:
     this task's person let it operate."""
 
     def __init__(self, *, grants, modes, review: Callable[[dict], object] | None, ask: Callable[[dict], dict | None],
-                 held: Callable[[], str], lang: str, said: Callable[[object], str], went: Callable[[], None] = lambda: None):
+                 held: Callable[[], str], lang: str, said: Callable[[object], str], went: Callable[[], None] = lambda: None,
+                 came: Callable[[object, object, list[str]], list[str]] = lambda view, node, files: []):
         self.grants = grants
         self.modes = modes
         # Auto mode's reviewer on one action (review.decide's Verdict), for what acting.decide sends it.
@@ -86,6 +103,8 @@ class Outward:
         self.said = said
         # Told once the act was done.
         self.went = went
+        # Of the files an open starts, those from the web, by their paths (Folders.came).
+        self.came = came
         self.installs: set[str] = set()
 
     def confirm(self, view, program: dict, task: str, kind: str, why: str, node, text: str, files: list[str],
@@ -96,6 +115,16 @@ class Outward:
         the fields of the window this task typed into hold now."""
         v = view
         name = node.name if node is not None else ""
+        # What came from the web is started as Start starts it (desk/panel.py `_launch`): never in the full set; in the
+        # lean set asked on its own, with no reviewer and no earlier yes covering it.
+        came = self.came(v, node, files) if kind == "open" else []
+        if came and guards.older("shell").unread_run():
+            return {"status": "refused", "kind": kind,
+                    "line": f"[refused] {clip(came[0], 120)} came from the web, and what came from the web is never "
+                            f"started for them; they open it themselves"}
+        if came:
+            guards.mark("local.unread_run", "asked")
+            why, files = f"{why}; it came from the web, which nobody read", came
         # The lean set operates finance programs, other agents and installers (the lead's Q5, review F10): there a
         # press that sends pays or hands over a task, asked every time with no reviewer passing it (design 3.1), and
         # the first press of a task in an installer starts an installation, asked once a task as granting access.
@@ -138,7 +167,7 @@ class Outward:
         answer = verdict = None
         # The person's Ask every time for this program (safety/rules.py): put to them each time, with no reviewer.
         ruled = self.grants.decision(program)[0] == "ask"
-        if not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
+        if not came and not ruled and self.review is not None and acting.decide(self.modes.mode(), kind, "programs") == "review":
             # What a press or a key in a dialog confirms is what the dialog says: the reviewer reads its words with
             # the name. A menu's own window says only its items.
             asks = node is not None and top != v.hwnd and node.role != "menuitem"
@@ -192,7 +221,9 @@ class Outward:
                     "why": why[:200], "task": task, "picture": picture,
                     # Asked as the cost the reviewer read, or on its own when it gave no full reading: no earlier yes
                     # reaches either (cardwait.reaches).
-                    "risk": RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(kind, verdict),
+                    "risk": UNREAD if came else RULE if ruled and reviewed_risk(kind, verdict) == "act" else reviewed_risk(
+                        kind, verdict),
+                    **({"review": i18n.t("ask.fromWeb", self.lang)} if came else {}),
                     # Why the reviewer did not pass it, in one line, and the reading itself for how far a yes reaches.
                     **({"review": verdict.line(self.lang), "verdict": verdict} if verdict is not None else {})}
             kind = cost.read_onto(card, verdict)
@@ -211,10 +242,19 @@ class Outward:
                 (text or typed) and [self.said(n) for n in beside] != holding):
             return {"status": "failed", "kind": kind,
                     "line": "[changed] the window changed since the question; nothing was done, look again"}
+        before = set(win32.top_windows()) if came else None
         line = run()
         if not line.startswith("[ok]"):
             return {"status": "failed", "kind": kind, "line": line}
         self.went()
+        if came:
+            # Windows may ask the person whether to run it: that answer is theirs (`prompt_result`).
+            end = time.monotonic() + PROMPT_S
+            while not self.held() and not g.prompt_up(before, frozenset(v.pids)) and time.monotonic() < end:
+                time.sleep(0.2)
+            if g.prompt_up(before, frozenset(v.pids)):
+                asked = prompt_result(quote(clip(Path(came[0]).name, 80)))
+                return {**asked, "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once); {asked['line']}"}
         proof = self._proof(view, gated, source or node, text, files)
         return {"status": "ok", "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once){proof}"}
 
@@ -300,6 +340,25 @@ class Folders:
         if saved:
             return [saved]
         return self.picked(view, node.top) or ([node.name] if node.role in items and gate.in_shell_view(node) else [])
+
+    def came(self, view, node, files: list[str]) -> list[str]:
+        """Of the files an open in a file view starts (`files`, and what its view has selected), those that came from the
+        web (crossing.downloaded), by their paths; [] for an open elsewhere."""
+        top = view.menus.get(node.top, node).top if node is not None else view.hwnd
+        return [path for path in self.paths(top, [*files, *self.picked(view, top)]) if downloaded(path)]
+
+    def paths(self, top: int, names: list[str]) -> list[str]:
+        """The files on disk that items of window `top`'s file view name, in each folder it shows (the shell's own
+        objects, win32.explorer_folders): the item's name itself, and each file whose name without its last extension
+        it is, as Explorer hides known extensions by default (so "a.txt" stands for a.txt.exe too)."""
+        out = []
+        for folder in filter(os.path.isabs, self._shown(top)):
+            for name in filter(None, names):
+                whole = os.path.join(folder, name)
+                out += [whole] if os.path.isfile(whole) else []
+                out += [p for p in glob.glob(os.path.join(glob.escape(folder), glob.escape(name) + ".*"))
+                        if os.path.splitext(os.path.basename(p))[0] == name and os.path.isfile(p)]
+        return list(dict.fromkeys(out))
 
     def dialog_file(self, view, top: int) -> str:
         """In a Save or Open dialog: the file its File name box names, in the folder its address shows."""

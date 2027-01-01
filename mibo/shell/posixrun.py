@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import typing
 from collections.abc import Iterator, Sequence
 from typing import IO
 
@@ -28,6 +29,9 @@ from mibo.shell.confine import Unconfined
 from mibo.shell.jobs import Job
 from mibo.shell.output import CUT, LINE_KEPT, TIME_LIMIT_S, Kept, hide_secret_names
 from mibo.system import bash
+
+if typing.TYPE_CHECKING:
+    from mibo.shell import netproxy
 
 # The sh around the command: it leaves a watcher in the command's group, which ends the group once the app's end of
 # standard input is gone (the app died), then becomes the command's bash, with nothing on its own standard input. bash
@@ -68,6 +72,10 @@ LIMIT = ("The system held this command: it could change only its own folder and 
 LIMIT_ONLINE = ("The system held this command: it could change only its own folder, and the person's keys and other programs' "
                 "data were closed to it, though it could connect. That it failed, or what it printed, may come from that and not "
                 "from a mistake in the command.")
+LIMIT_FILTERED = ("The system held this command: it could change only its own folder, and the person's keys and other programs' "
+                  "data were closed to it. It could connect only through the app's network filter, which refuses a site set to "
+                  "Never allow, a private address and a host the review did not pass. That it failed, or what it printed, may "
+                  "come from that and not from a mistake in the command.")
 # One every system of the two has.
 UTF8 = "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8"
 # One of the names Apple's stand-in for its developer tools has in /usr/bin.
@@ -226,25 +234,31 @@ def folder() -> Iterator[str]:
 
 
 def _start(script: str, command: str, cwd: str, closed: Sequence[str], scratch: str | None, work: Sequence[str],
-           shut: Sequence[str], network: bool = False) -> subprocess.Popen:
+           shut: Sequence[str], network: bool = False, lease: netproxy.Lease | None = None) -> subprocess.Popen:
     """The command's bash inside WATCHED; Unconfined when it, or the wall it runs behind (`scratch`: its folder for its own
-    files, or ""; None for no wall), cannot be set up, and nothing has run."""
+    files, or ""; None for no wall), cannot be set up, and nothing has run. With a `lease` and the network open, it is
+    pointed at the network filter, and held to its port where the wall can (wall.holds_proxied)."""
     argv = ["/bin/sh", "-c", WATCHED, "sh", bash.found(), "--noprofile", "--norc", "-c", "--", script or command]
     keywords = {"cwd": cwd, "env": environment(not (script or work), scratch if work else ""), "stdin": subprocess.PIPE,
                 "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "start_new_session": True}
+    proxy = lease.port if lease and network and wall.holds_proxied() else 0
+    if lease and network:
+        keywords["env"] |= lease.env()
     try:
         if scratch is None:
             return subprocess.Popen(argv, **keywords)
         if scratch:
             keywords["env"]["TMPDIR"] = scratch
-        return wall.popen(argv, closed, scratch, work, shut, network=network, **keywords)
+        return wall.popen(argv, closed, scratch, work, shut, network=network, **({"proxy": proxy} if proxy else {}),
+                          **keywords)
     except OSError as e:
         raise Unconfined(e.errno, e.strerror or str(e)) from e
 
 
 def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None,
         progress: dict | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = (), job: Job | None = None, network: bool = False) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None, network: bool = False,
+        lease: netproxy.Lease | None = None) -> dict:
     """Runs `command` in `cwd`, or what `reading` rebuilt it to in the folder it was read for (after its `cd`): the same
     dictionary as run.run, with "held": whether it ran behind the wall. `closed`: what such a one may not open; `work`: the
     folders a command that changes files runs behind it in (wall.holds_work), but for the places `shut` in them, with the
@@ -259,7 +273,7 @@ def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT
             raise Unconfined(errno.ENOSPC, os.strerror(errno.ENOSPC))
         with _STARTING:
             process = _start(reading.script, command, reading.cwd if reading.script else cwd, closed, scratch, work, shut,
-                             network)
+                             network, lease)
             _RUNNING[process] = not reading.script
         reached_out = getattr(process, "reached_out", ())
         try:
@@ -269,7 +283,8 @@ def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT
             if work:
                 wall.sweep(scratch)
     return {**done, "held": held, "shut": wall.changed(before, wall.standing(work, shut)),
-            "limit": (LIMIT_ONLINE if network else LIMIT) if work and _refused(done, bool(reached_out)) else "", "unsaid": bool(work) and unsaid(done, reading)}
+            "limit": (LIMIT if not network else LIMIT_FILTERED if lease and wall.holds_proxied() else LIMIT_ONLINE) if work and _refused(
+                done, bool(reached_out)) else "", "unsaid": bool(work) and unsaid(done, reading)}
 
 
 def _refused(done: dict, reached_out: bool) -> bool:

@@ -159,6 +159,7 @@
  ],
  "mibo.desk.grants": [
   "Grants",
+  "PROMPT_EXE",
   "key_of",
   "never",
   "program_pid",
@@ -187,7 +188,11 @@
   "UNANSWERED",
   "run"
  ],
+ "mibo.desk.outside": [
+  "PROMPT_S"
+ ],
  "mibo.desk.page": [
+  "for_person",
   "shell"
  ],
  "mibo.desk.pageacts": [
@@ -198,6 +203,10 @@
   "uia",
   "user32",
   "win32"
+ ],
+ "mibo.desk.pagehands": [
+  "CHECK_PAGE",
+  "WALL_SAYS"
  ],
  "mibo.desk.panel": [
   "Desk",
@@ -642,6 +651,7 @@
   "beside_of",
   "by_hand",
   "computer_named",
+  "mark_from_web",
   "marked",
   "place_of",
   "read_as_them",
@@ -887,6 +897,9 @@
   "own_sid",
   "tasks_on"
  ],
+ "mibo.shell.netproxy": [
+  "port_for"
+ ],
  "mibo.shell.older": [
   "Older",
   "pushes_to",
@@ -1032,6 +1045,25 @@
   "tell",
   "told_when_away"
  ],
+ "mibo.system.uia": [
+  "Node"
+ ],
+ "mibo.system.win32": [
+  "band_path",
+  "capture",
+  "class_of",
+  "elevated",
+  "exe_of",
+  "explorer_folders",
+  "folder_type",
+  "own_tree",
+  "package_of",
+  "pid_of",
+  "shown",
+  "signer",
+  "title_of",
+  "top_windows"
+ ],
  "mibo.taste": [
   "fit"
  ],
@@ -1039,6 +1071,7 @@
   "CODES"
  ],
  "mibo.text.i18n": [
+  "CODES",
   "catalog",
   "step_lang",
   "t"
@@ -1096,7 +1129,8 @@
   "ALLOW_FILE",
   "Allowed",
   "authorizes",
-  "hands_over"
+  "hands_over",
+  "secret"
  ],
  "mibo.web.pagefacts": [
   "_seconds",

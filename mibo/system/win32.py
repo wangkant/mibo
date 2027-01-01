@@ -13,6 +13,7 @@ import itertools
 import locale
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -769,11 +770,17 @@ def open_app(aumid: str) -> bool:
     return shell32.ShellExecuteW(None, "open", "shell:AppsFolder\\" + aumid, None, None, 1) > 32
 
 
-def open_file(path: str) -> bool:
+def open_file(path: str) -> None:
     """Open a shortcut or a program file itself, as a double-click on it does: a program in its own folder, a
-    shortcut in the folder it names."""
+    shortcut in the folder it names. On a thread of its own: for a file from the web, Windows holds the call until the
+    person answers SmartScreen, and ShellExecute wants COM on its thread (shellapi.h: ShellExecuteW)."""
     folder = os.path.dirname(path) if path.lower().endswith(".exe") else None
-    return shell32.ShellExecuteW(None, "open", path, None, folder, 1) > 32
+
+    def run() -> None:
+        # COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE, as the ShellExecute documentation asks.
+        ctypes.WinDLL("ole32").CoInitializeEx(None, 0x2 | 0x4)
+        shell32.ShellExecuteW(None, "open", path, None, folder, 1)
+    threading.Thread(target=run, name="open-file", daemon=True).start()
 
 
 def ui_language() -> str:

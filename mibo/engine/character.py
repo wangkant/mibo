@@ -13,6 +13,7 @@ from mibo.model import abilities, spend
 from mibo.recall import person, personview
 from mibo.recall.memstore import MemoryFileDamaged
 from mibo.safety import acting, answered, crossing
+from mibo.shell import instructions
 from mibo.store import paths, settingsfile
 from mibo.store.library import KEPT, Library
 from mibo.system import quiet
@@ -259,6 +260,7 @@ class Character:
     async def clear_context(self, conversation: str) -> dict:
         """“Clear context” in a chat (dm.DirectMessages.clear_context): the mark it leaves."""
         agent = await self._ready()
+        instructions.clear(conversation)
         return await agent.clear_context(conversation)
 
     def busy(self) -> bool:

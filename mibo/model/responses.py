@@ -1,7 +1,9 @@
-"""The ChatGPT plan's one endpoint, OpenAI's Responses API, behind the chat completions client's own `create()`: a request's
-messages, pictures and tools are said as input items, and the events that come back as the chunks of a chat completion, so
-llmstream.py and everything after it reads one shape. What the plan refuses is left out (developers.openai.com/siwc/
-token-sharing-open-source/preview-limitations and /errors-and-recovery, read 2026-12-24)."""
+"""OpenAI's Responses API behind the chat completions client's own `create()`, for an OpenAI API key (as Codex speaks to
+OpenAI: learn.chatgpt.com/docs/config-file/config-reference, `wire_api`) and for the ChatGPT plan's one endpoint: a
+request's messages, pictures and tools are said as input items, and the events that come back as the chunks of a chat
+completion, so llmstream.py and everything after it reads one shape. What the plan refuses is left out of the plan's
+requests alone (developers.openai.com/siwc/token-sharing-open-source/preview-limitations and /errors-and-recovery, read
+2026-12-24)."""
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +17,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from mibo.model import chatgpt, llmstream
+from mibo.model import chatgpt, llmstream, modelcatalog
 from mibo.model.endpoints import PLAN_PROBLEMS, model_problem
 
 if TYPE_CHECKING:
@@ -31,8 +33,15 @@ KEPT = "response_items"
 _REFUSED = {401: chatgpt.SIGNED_OUT, 403: chatgpt.NOT_ALLOWED}
 #: The fields a refusal names as the Responses API spells them -> as the request was made (endpoints.adapt_rejected_payload).
 _SPELLED = {"reasoning.effort": "reasoning_effort", "text.format": "response_format"}
-#: What a request does as well without, by the names a refusal gives it: the reasoning in words, and the name of the cache.
-_SPARED = ("reasoning.summary", "prompt_cache_key")
+#: What a request does as well without, by the names a refusal gives it: the reasoning in words, the name of the cache,
+#: and the sealed reasoning a model that reasons none has not.
+_SPARED = ("reasoning.summary", "prompt_cache_key", "reasoning.encrypted_content")
+#: What an API key's request asks back with `store` false: each round's reasoning, sealed, to send with its calls
+#: (developers.openai.com/api/docs/guides/reasoning, "Encrypted reasoning items"; Codex's client.rs asks the same).
+_SEALED = ["reasoning.encrypted_content"]
+#: The least `max_output_tokens` the API takes ("minimum: 16", developers.openai.com/api/reference/resources/responses/
+#: methods/create, read 2027-01-01); below it the request is refused (integer_below_min_value).
+_LEAST_ROOM = 16
 #: {(model, one of those)} the plan refused, left out for as long as the app runs.
 _UNTAKEN: set[tuple[str, str]] = set()
 #: How long the end of an answer's body is waited for, which the SDK allows a chat completion's too (_streaming_cleanup).
@@ -87,17 +96,21 @@ def _format(asked: dict) -> dict:
     return {**{k: v for k, v in asked.items() if k != "json_schema"}, **(asked.get("json_schema") or {})}
 
 
-def request(payload: dict, shown: bool) -> dict:
+def request(payload: dict, shown: bool, plan: bool = True) -> dict:
     """The Responses request of a chat completion's `payload`: only the fields named here have a place in it. `shown`
-    asks for the reasoning in words, for a reply that is read as it comes."""
+    asks for the reasoning in words, for a reply that is read as it comes. An API key's request (`plan` false) also
+    carries the answer's room, the temperature and the tools as the API takes them, and asks its reasoning back sealed."""
     messages = payload["messages"]
     items = _items(messages)
     sent = {"model": payload["model"], "store": False, "stream": True}
     if payload.get("tools"):
-        # "Group function/custom tools in namespaces or supply them through `additional_tools` input items": the second
-        # keeps each tool's name as the prompts say it.
-        items.insert(0, {"type": "additional_tools", "role": "developer", "tools": [
-            {"strict": False, **tool["function"], "type": "function"} for tool in payload["tools"]]})
+        tools = [{"strict": False, **tool["function"], "type": "function"} for tool in payload["tools"]]
+        if plan:
+            # "Group function/custom tools in namespaces or supply them through `additional_tools` input items": the
+            # second keeps each tool's name as the prompts say it.
+            items.insert(0, {"type": "additional_tools", "role": "developer", "tools": tools})
+        else:
+            sent["tools"] = tools
         # "auto" is what a request with no choice means.
         if (choice := payload.get("tool_choice") or "auto") != "auto":
             sent["tool_choice"] = {"type": "function", "name": choice["function"]["name"]} if isinstance(choice, dict) else choice
@@ -107,6 +120,14 @@ def request(payload: dict, shown: bool) -> dict:
         sent["reasoning"] = reasoning
     if payload.get("response_format"):
         sent["text"] = {"format": _format(payload["response_format"])}
+    if not plan:
+        room = payload.get("max_completion_tokens") or payload.get("max_tokens")
+        sent.update({**({"max_output_tokens": max(room, _LEAST_ROOM)} if room else {}),
+                     **({"temperature": payload["temperature"]} if "temperature" in payload else {}),
+                     **({"parallel_tool_calls": payload["parallel_tool_calls"]} if "parallel_tool_calls" in payload else {}),
+                     # Asked of a model that reasons: one that does not has nothing sealed to give.
+                     **({"include": _SEALED} if "reasoning" in sent or (modelcatalog.named(sent["model"]) or {}).get(
+                         "reasoning") else {})})
     # Requests with one beginning meet the same cache; a name made of that beginning says nothing new of the person.
     sent["prompt_cache_key"] = hashlib.sha256(json.dumps(messages[0], sort_keys=True).encode()).hexdigest()
     return {**sent, "input": items}
@@ -149,7 +170,7 @@ class Answer:
         import openai  # noqa: PLC0415 heavy
 
         code, said = str(error.get("code") or "unknown_error"), str(error.get("message") or "")
-        logger.warning("[Agent] the ChatGPT plan's answer failed: %s", code)
+        logger.warning("[Agent] the Responses answer failed: %s", code)
         return openai.APIError(said or code, self.response.request, body={"code": code, "message": said})
 
     async def __aiter__(self) -> AsyncIterator[Chunk]:
@@ -218,10 +239,11 @@ def _refusal(status: int, code: str, asked: httpx2.Request) -> dict:
 
 
 class Completions:
-    """`client.chat.completions` for the plan: the same `create()`."""
+    """`client.chat.completions` for the Responses API, by the plan's sign-in (`plan`) or by the client's own key: the same
+    `create()`."""
 
-    def __init__(self, client: openai.AsyncOpenAI, home: Path) -> None:
-        self._client, self._home = client, home
+    def __init__(self, client: openai.AsyncOpenAI, home: Path, plan: bool = True) -> None:
+        self._client, self._home, self._plan = client, home, plan
 
     async def create(self, *, timeout: float, stream: bool = False, extra_body: dict | None = None, **payload):
         import openai  # noqa: PLC0415 heavy
@@ -232,13 +254,18 @@ class Completions:
         model = payload["model"]
         # A reply read as it comes asks for its usage at the end (llmstream.ASK); a whole answer is read by nobody meanwhile.
         shown = "stream_options" in payload and (model, "reasoning.summary") not in _UNTAKEN
-        sent = request({**(extra_body or {}), **payload}, shown)
+        sent = request({**(extra_body or {}), **payload}, shown, self._plan)
         if (model, "prompt_cache_key") in _UNTAKEN:
             del sent["prompt_cache_key"]
+        if (model, "reasoning.encrypted_content") in _UNTAKEN:
+            sent.pop("include", None)
         try:
             return Answer(await self._sent(sent, timeout))
         except openai.BadRequestError as error:
-            refused = {(model, name) for name in _SPARED if name in error.response.text} - _UNTAKEN
+            named = {name for name in _SPARED if name in error.response.text}
+            if isinstance(error.body, dict) and error.body.get("param") == "include":
+                named.add("reasoning.encrypted_content")
+            refused = {(model, name) for name in named} - _UNTAKEN
             if not refused:
                 raise
             _UNTAKEN.update(refused)
@@ -249,6 +276,13 @@ class Completions:
 
         # Loaded at its first use: on the loop, the page's server would stand still for as long.
         endpoint = await asyncio.to_thread(lambda: self._client.responses)
+        if not self._plan:
+            try:
+                return await endpoint.create(**sent, timeout=timeout)
+            except openai.APIStatusError as error:
+                if not isinstance(error.body, dict):
+                    raise
+                raise _respelled(error, error.body) from None
 
         async def send(token: str):
             return await endpoint.create(**sent, timeout=timeout, extra_headers={"Authorization": f"Bearer {token}"})
@@ -297,9 +331,14 @@ class Completions:
             return error
         elif code == "subscription_sharing_unsupported_capability" and body.get("param") == "model":
             body = {**body, "code": "model_not_found"}
-        said = json.dumps({"error": body})
-        for theirs, ours in _SPELLED.items():
-            said = said.replace(theirs, ours)
-        kept = {name: value for name, value in error.response.headers.items() if name in ("retry-after", "x-request-id")}
-        return type(error)(error.message, body=json.loads(said)["error"], response=httpx2.Response(
-            error.status_code, content=said, headers=kept, request=error.request))
+        return _respelled(error, body)
+
+
+def _respelled(error: openai.APIStatusError, body: dict) -> openai.APIStatusError:
+    """`error` with `body` as its error object, the fields it names by the names the request was made with."""
+    said = json.dumps({"error": body})
+    for theirs, ours in _SPELLED.items():
+        said = said.replace(theirs, ours)
+    kept = {name: value for name, value in error.response.headers.items() if name in ("retry-after", "x-request-id")}
+    return type(error)(error.message, body=json.loads(said)["error"], response=httpx2.Response(
+        error.status_code, content=said, headers=kept, request=error.request))

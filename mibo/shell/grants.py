@@ -88,7 +88,9 @@ CODE_PROTECTED_NAMES = (".gitconfig", ".bash_aliases", ".bash_logout", ".zlogout
                         "lefthook-local.yml", "lefthook-local.yaml", ".lefthook-local.yml", ".lefthook-local.yaml",
                         "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".ripgreprc",
                         "pyrightconfig.json", ".mcp.json", ".claude.json", "opencode.json", "agents.md", "claude.md",
-                        "gemini.md", ".cursorrules", ".clinerules", ".windsurfrules")
+                        "gemini.md", ".cursorrules", ".clinerules", ".windsurfrules",
+                        # Their local overlays, read with them (shell/instructions.py, from dsh config.ts).
+                        "agents.local.md", "claude.local.md")
 RUNS_PLACES = (*TREES, ("profile.d",), (".git", "hooks"), (".git", "config"), (".git", "info", "attributes"),
                (".git", "config.worktree"), (".git", "modules"),
                ("start menu", "programs", "startup"), ("system32", "tasks"), ("windowspowershell",), (".vscode",),

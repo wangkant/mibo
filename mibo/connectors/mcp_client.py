@@ -31,7 +31,7 @@ import httpx
 from PIL import Image
 
 from mibo import __version__
-from mibo.shell import confine
+from mibo.shell import confine, netproxy
 from mibo.store import secretstore, settingsfile
 from mibo.store.media import OUTSIDE_FORMATS
 from mibo.system.waits import within
@@ -383,9 +383,11 @@ class Connection:
     """One server, held open by a task of its own: a program (`command`, `args`, `env`, `cwd`) or an address
     (`url`, `headers`). `closed` is set when it ends for any reason; `changed` when it says its tools changed."""
 
-    def __init__(self, spec: dict, *, folder: Path, auth=None, elicit=None) -> None:
+    def __init__(self, spec: dict, *, folder: Path, auth=None, elicit=None, rows=None) -> None:
         self.spec = spec
         self.folder = Path(folder)
+        #: The person's site rows, for a program's lease of the network filter (shell/netproxy.py), or None.
+        self.rows = rows
         #: The OAuth client of a remote server that signs in (oauth_client), or None.
         self.auth = auth
         #: Answers what the server asks the person during a call: async (the request as a dict) -> the
@@ -445,6 +447,10 @@ class Connection:
 
         if self.spec.get("command"):
             env = program_env(self.spec.get("env"))
+            if self.rows:
+                # A proxy their own settings or the server's name is kept: theirs may be the only way out.
+                lease = stack.enter_context(netproxy.app().lease(self.spec["command"], self.rows, only_denials=True))
+                env = {**lease.env(), **env}
             cwd = self.spec.get("cwd") or str(self.folder)
             program = find_program(self.spec["command"], env, cwd)
             if not program:

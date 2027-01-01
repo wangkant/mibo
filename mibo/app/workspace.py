@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import contextvars
 import json
+import math
 import os
 import secrets
 import sqlite3
@@ -15,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mibo import __version__, updates
+from mibo.app import chatrefer
 from mibo.config import setup_wizard as sw
 from mibo.config import setupform
 from mibo.engine import agentchats, kepthelpers, spill
@@ -674,7 +676,7 @@ class Workspace(ChatFinds):
             if not waiting.turn.done():
                 if sent is not None:
                     sent.in_line.set()
-                if shown.get("text") is not None and shown["retry"] is None:
+                if shown.get("text") is not None and shown["retry"] is None and "edit" not in shown:
                     keeping = asyncio.ensure_future(self._keep_waiting(waiting))
             await asyncio.wait({waiting.turn})
         except asyncio.CancelledError:
@@ -1446,25 +1448,31 @@ class Workspace(ChatFinds):
                    chat: str = MAIN_CHAT, reply_to: str = "", attachments: list | None = None,
                    choices: list | None = None, answering: int | None = None,
                    approved_agent: dict | None = None, mark: str = "", pasted: list | None = None,
-                   own: bool = False) -> dict:
+                   own: bool = False, edit: int | None = None, refs: list | None = None) -> dict:
         """Send `text` in one chat; returns the reply and every message since `after`. `pasted`: the stretches of it
         the page saw pasted (crossing.PASTED).
-        `own`: sent from the app's own page, where alone an agent is begun or told how to work (`_begun`).
-        `retry` resends an unanswered message; with `answering`, that "no"
+        `own`: sent from the app's own page, where alone an agent is begun or told how to work (`_begun`) and a message
+        edited.
+        `retry` resends an unanswered message; `edit` sends their latest message again as edited (`_take_edited`); `refs`:
+        what it points at (chatrefer.py); with `answering`, that "no"
         message's own words are answered and `text` is unread. ValueError "key_required" with no model, "generic" when
         empty, "invalid_message" past 8000 characters, "stopped" when it was stopped before its turn came (`mark`,
         stop_chat)."""
         picked = [c for c in TURN_CHOICES if c in (choices if isinstance(choices, list) else [])]
         if not settingsfile.connected(self.config()):
             raise ValueError("key_required")
-        if not text.strip() and not attachments and retry is None and answering is None:
+        if not text.strip() and not attachments and not refs and retry is None and edit is None and answering is None:
             raise ValueError("generic")
+        refs = chatrefer.taken(refs)
+        # An edit puts files back, which only a press on the app's own page does (panels/shell.py shell_undo).
+        if edit is not None and not own:
+            raise ValueError("local_only")
         if len(text) > 8000:
             raise ValueError("invalid_message")
         room = self.room(chat)
         shown = {"seq": answering} if answering is not None else {
             "text": text, **crossing.marked(text, pasted), "attachments": attachments or [], "choices": picked,
-            "retry": retry,
+            "retry": retry, **({"edit": edit} if edit is not None else {}),
             "quote": self._quoted(self._shared(room, reply_to))}
         async with self._turn(room, approved_agent is None, mark, answering, shown) as line:
             began = time.monotonic()
@@ -1481,15 +1489,21 @@ class Workspace(ChatFinds):
             elif not self.agent_pending(ident := channels.agent_of(room.conversation)):
                 # The chat goes on from what became of its last assignment.
                 self.agent_runs.pop(ident, None)
-            again, picked, marks = self._take_retried(room, retry, picked)
+            if edit is not None:
+                again, picked, marks, gone = await self._take_edited(room, edit, picked)
+            else:
+                (again, picked, marks), gone = self._take_retried(room, retry, picked), []
+            shown_refs, referred = await self._referred(room, refs)
+            if shown_refs:
+                marks["refs"] = shown_refs
             if approved_agent is not None:
                 marks["assigned"] = True
             answer = None if answering is None else self._take_answer(room, answering)
             if answer is not None:
                 text = answer["text"]
             # Stored and recorded with no wait between, so no save in between finds them unshown.
-            records = self.media.keep(taken) if taken else read or again
-            if not text.strip() and not records:
+            records = [*(again if edit is not None else []), *self.media.keep(taken)] if taken else read or again
+            if not text.strip() and not records and not refs:
                 raise ValueError("generic")
             room.titled(text, records)
             if answer is None:
@@ -1503,7 +1517,7 @@ class Workspace(ChatFinds):
             # A conversation of the main chat with no name yet: the reply gives it one (`_reply`).
             untitled = room is self._main and TALK not in talk_of(room.history, said["seq"])[0]
             items = await self._reply(room, said, quotes, text, records, picked, again=retry is not None,
-                                      assigned=bool(marks.get("assigned")), untitled=untitled)
+                                      assigned=bool(marks.get("assigned")), untitled=untitled, referred=referred)
             if title := next((item.pop("title") for item in items if item.get("title")), ""):
                 head = talk_of(room.history, said["seq"])[0]
                 head.setdefault(TALK, {"title": room.masked(clip(one_line(title), TITLE_MAX))})
@@ -1539,9 +1553,9 @@ class Workspace(ChatFinds):
                 await self._chat_finds(items, entries, said.get("quote"))
             reply = "\n".join(str(i.get("text", "")) for i in items if i.get("type") == "text")
             done = {"reply": reply, **({"stopped": True} if stopped else {})}
-            if dropped:
-                # Earlier messages went: the page draws the chat afresh.
-                return {**done, "forgotLines": dropped, **room.view()}
+            if dropped or gone:
+                # Earlier messages went, or the turn edited: the page draws the chat afresh.
+                return {**done, "forgotLines": dropped + len(gone), **room.view()}
             return {**done, **room.view(said["seq"] - 1 if after is None else after)}
 
     def _read(self, room: PageChat, raw: list) -> list:
@@ -1584,6 +1598,93 @@ class Workspace(ChatFinds):
         return (failed.get("attachments") or [], picked or failed.get("choices") or [],
                 {**crossing.marked(str(failed.get("text") or ""), failed.get(crossing.PASTED)),
                  **({"assigned": True} if failed.get("assigned") else {}), **named})
+
+    async def _take_edited(self, room: PageChat, seq: int, picked: list) -> tuple[list, list, dict, list]:
+        """Their latest message `seq` taken back to be sent again as edited, as Claude Code's /rewind restores code and
+        conversation (code.claude.com/docs/en/checkpointing) and Codex's backtrack reverts before the turn
+        (codex-rs/tui/src/app_backtrack.rs): the model no longer reads the turn, the files its reply changed are put back
+        (`undo_turn`), and the turn leaves the chat. What `_take_retried` gives of the message, and the messages after it
+        that went. ValueError "generic" for a message that is not their latest of this conversation, "edit_held" while a
+        file its reply changed cannot be put back yet."""
+        at = next((n for n, m in enumerate(room.history) if m.get("seq") == seq), None)
+        said = room.history[at] if at is not None else {}
+        later = room.history[at + 1:] if at is not None else []
+        if said.get("role") != "user" or said.get("answers") or said.get("assigned") or said.get("pending") or any(
+                m.get("role") in ("user", TALK) or m.get("task") for m in later):
+            raise ValueError("generic")
+        since = datetime.fromisoformat(said["at"]).timestamp()
+        steps = [step for m in later for step in m.get("trace") or ()]
+        # Files first: one still held keeps the turn, whose undo copies would go with it, and its Undo stays to press again.
+        held = [await self.undo_turn(turn) for turn in dict.fromkeys(
+            step["what"] for step in steps if step.get("tool") == "changes")]
+        if any(done.get("held") for done in held):
+            raise ValueError("edit_held")
+        # A job the reply left running, one that only reads too, ends with the turn, and the model is not told of it.
+        await self.end_jobs(room.conversation,
+                            [step["job"] for step in steps if step.get("tool") == "shell" and step.get("job")])
+        try:
+            await self.character.forget_span(room.conversation, since, math.inf, True)
+        except NotReady:
+            raise ValueError("activity_unavailable") from None
+        # A question of the turn left for a later message goes with it, as with a deleted conversation (`_hold_talk`).
+        for ident, (where, entry) in list(self._asked.items()):
+            if where is room and any(entry is m for m in later):
+                del self._asked[ident]
+        room.history = room.history[:at + 1]
+        said["failed"] = "edited"
+        # The name the reply gave the conversation goes with it; one they gave stays.
+        if not (said.get(TALK) or {}).get("own"):
+            said.pop(TALK, None)
+        await asyncio.to_thread(tooltrace.forget_span, self.runtime(), room.conversation, since, math.inf)
+        if made := frozenset(step["what"] for step in steps if step.get("tool") in TOKEN_STEPS):
+            for kept in (library, checkpoint):
+                await asyncio.to_thread(kept.forget, self.home, lambda conversation: False, made)
+        return (*self._take_retried(room, seq, picked), later)
+
+    async def undo_turn(self, turn: str) -> dict:
+        """The files a turn changed put back, as its Undo does; the shell's routes replace this (panels/shell.py)."""
+        return {}
+
+    async def end_jobs(self, conversation: str, ids: list[str]) -> None:
+        """The background jobs `ids` of an edited turn ended and left untold; the shell's routes replace this (panels/shell.py)."""
+
+    async def _referred(self, room: PageChat, refs: list[dict]) -> tuple[list[dict], list[dict]]:
+        """What a message points at (chatrefer.taken) as it shows and as the model reads it. A temporary chat reads no
+        other conversation, and none reads a temporary one or itself."""
+        shown, parts = [], []
+        for ref in refs:
+            if ref["kind"] == "path":
+                one = await asyncio.to_thread(chatrefer.pointed, ref)
+            elif room.private:
+                raise ValueError("generic")
+            elif ref["kind"] == "talk":
+                title = next((talk["title"] for talk in talks(self._main.history) if talk["id"] == ref["id"]), "")
+                one = chatrefer.snapshot(ref, title, self._talk(ref["id"])[0], self._main.conversation)
+            else:
+                other = self.room(ref["id"])
+                if other is room or other.private or other is self._main:
+                    raise ValueError("generic")
+                one = chatrefer.snapshot(ref, self._chat_title(other), other.history, other.conversation)
+            shown.append(one[0])
+            parts.append(one[1])
+        return shown, parts
+
+    def refer(self, words: str, chat: str, roots: list[str]) -> dict:
+        """The rows of the @ picker in `chat` for `words` (chatrefer.py): files and folders under the granted `roots`, and
+        the conversations and chats it may point at."""
+        room = self.room(chat)
+        rows = chatrefer.paths(words, roots)
+        if not room.private:
+            others = [{"id": c.id, "title": self._chat_title(c), "agent": bool(channels.agent_of(c.conversation))}
+                      for c in self._chats.values() if c is not room and not c.private]
+            rows += chatrefer.chats(words, talks(self._main.history), others)
+        return {"rows": rows}
+
+    def _chat_title(self, room: PageChat) -> str:
+        """A chat's name as the sidebar shows it: an agent's chat by the agent's name."""
+        ident = channels.agent_of(room.conversation)
+        return next((h["name"] for h in kepthelpers.load(self.helpers_folder())["kept"] if h["id"] == ident), "") \
+            if ident else room.title
 
     @staticmethod
     def _take_answer(room: PageChat, seq: int) -> dict:
@@ -1712,10 +1813,12 @@ class Workspace(ChatFinds):
         return turns.budget_s(timeout, acting.guardrails(self)["set"]) + REPLY_MARGIN_S
 
     async def _reply(self, room: PageChat, said: dict, quotes: list[dict], text: str, records: list[dict],
-                     picked: list, again: bool = False, assigned: bool = False, untitled: bool = False) -> list:
+                     picked: list, again: bool = False, assigned: bool = False, untitled: bool = False,
+                     referred: tuple = ()) -> list:
         """The character's reply to `said`, which the stop button may cancel; a failure leaves it unanswered.
         `again`: the words are an unanswered message sent again, which the character holds once (dm._answer);
-        `assigned`: an agent's assignment, which the model wrote; `untitled`: the reply names the conversation too."""
+        `assigned`: an agent's assignment, which the model wrote; `untitled`: the reply names the conversation too;
+        `referred`: the parts of what the message points at (`_referred`)."""
         self._replying = (room, said, asyncio.Event())
         self._replying_at = time.time()
         named = turns.untitled.set(untitled)
@@ -1725,7 +1828,7 @@ class Workspace(ChatFinds):
                        **({"assigned": True} if assigned else {})}] if text.strip() else [])
             # Within the turn's limit and a margin, the time it waits on the person aside, as the turn counts it.
             return await turns.within(self.character.reply(
-                room.conversation, [*quotes, *words, *self.media.parts(
+                room.conversation, [*quotes, *words, *referred, *self.media.parts(
                     records, scratch.folder(self.home, room.conversation))], choices=picked),
                 lambda: self.turn_s() + self.character.away(room.conversation))
         except BaseException as error:

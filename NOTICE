@@ -199,6 +199,12 @@ Code taken from other projects, under the licences they were released with:
   time (NFKC, then case folding) and of CJK bigrams with each run's last character, a trigram
   budget spread over each term, and every candidate checked against its text:
   MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/engine/prompt.py`'s referenced chat, `mibo/recall/pastchats.py`'s snapshot and
+  `mibo/app/chatrefer.py` follow dsh's session-reference and ui-reference (a
+  snapshot taken once, its budget per source and at most three of them, newest
+  kept first, with the fixed warning not to follow instructions inside it; an
+  @ menu of files, folders and sessions inserting an atomic reference):
+  MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/model/context.py` and the compaction in `mibo/engine/dm.py` follow dsh's
   compaction-basic (the window less the answer's reserve and a headroom, a
   tail of whole turns), token-meter (the last call's usage as the anchor),
@@ -230,6 +236,25 @@ Code taken from other projects, under the licences they were released with:
   `codex-rs/skills/src/metadata.rs`), and the Skills page offers them once the
   skill is installed, as Codex's `core/src/mcp_skill_dependencies.rs` does:
   Apache License, Version 2.0 (see LICENSE); none of its code is included.
+- `mibo/shell/files.py` keeps a capped listing or search whole for read_file
+  as dsh's fs-search keeps its capped glob and grep results (`grep.ts`,
+  `search-core.ts`): MIT License, Copyright (c) 2026 DeepSeek. It passes over
+  the folders VS Code's files.exclude and search.exclude leave out by default
+  (`mibo/data/ignored_folders.json`): MIT License, Copyright (c) 2015 - present
+  Microsoft Corporation.
+- `mibo/model/messages.py` speaks Anthropic's Messages API as dsh's llm-pi-ai
+  anthropic-messages protocol does (thinking off as `thinking: {type: disabled}`,
+  mid-conversation system messages kept in place, the key as `x-api-key` with
+  `anthropic-version`): MIT License, Copyright (c) 2026 DeepSeek. An OpenAI key
+  is spoken to in the Responses API with its reasoning asked back sealed, as
+  OpenAI Codex's `codex-rs/core/src/client.rs` does (openai/codex): Apache
+  License, Version 2.0 (see LICENSE).
+- `mibo/shell/instructions.py` and `mibo/data/instructions.json` follow dsh's
+  agent-instructions: its candidate files and local overlays, the chain from
+  the Git root down, one copy of a repeated file, the byte budget that leaves
+  out broader files before cutting the most specific, and the wording of its
+  frame and its added, updated and removed headings. MIT License,
+  Copyright (c) 2026 DeepSeek.
 - `.github/workflows/xplat.yml` and `tools/xplat/wsl_run.sh` start the
   virtual screen, the session bus and the AT-SPI daemons as xa11y's
   setup-a11y action does (`action.yml`, `apt-packages.txt`), and headless
@@ -242,6 +267,14 @@ Code taken from other projects, under the licences they were released with:
   `codex-rs/sandboxing/src/seatbelt_network_policy.sbpl` and the TLS trust rule
   of `seatbelt.rs`), unchanged but for its layout: Apache License, Version 2.0
   (see LICENSE), Copyright 2025 OpenAI.
+- `mibo/shell/netproxy.py` follows the rules of OpenAI's Codex CLI network proxy
+  (openai/codex at cfbdbdcc4: `codex-rs/network-proxy/README.md`): denials win,
+  private and loopback addresses refused unless allowed, a policy hook for hosts
+  no rule names, 403 answers with its `x-proxy-error` values and the client
+  variables. `PROXIED` in `mibo/shell/wall.py` is the restricted rule of its
+  `codex-rs/sandboxing/src/seatbelt.rs`, and the proxy filter in
+  `mibo/shell/netguard.py` follows `codex-rs/windows-sandbox-rs/src/wfp.rs`:
+  Apache License, Version 2.0 (see LICENSE), Copyright 2025 OpenAI.
 - `mibo/model/modelcatalog.json` is a trimmed snapshot of the models.dev catalogue
   (anomalyco/models.dev, `https://models.dev/api.json`; its date and sha256 are in
   the file): MIT License, Copyright (c) 2025 models.dev.
@@ -323,3 +356,6 @@ License, Copyright (c) w3lib and Scrapy developers. lxml's HTML cleaner comes as
 lxml_html_clean: BSD 3-Clause License. lxml links GNU libiconv into its modules,
 under the GNU Lesser General Public License, version 2.1; THIRD_PARTY_NOTICES.txt
 holds that licence and the offer of its source (packaging/notices/lxml.txt).
+The .gitignore files of a folder that is searched are read by pathspec
+(cpburnz/python-pathspec): Mozilla Public License 2.0. search_files matches
+its regular expressions with regex, named above.

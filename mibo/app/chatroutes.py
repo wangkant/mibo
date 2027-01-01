@@ -10,6 +10,7 @@ import secrets
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from mibo.app.chatrefer import PATH_LONGEST
 from mibo.app.workspace import Workspace, chat_failure
 from mibo.engine.chatmedia import ATTACH_ROOM
 from mibo.engine.pagechat import MAIN_CHAT
@@ -64,7 +65,8 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
                                                 _number(payload.get("retry")), room,
                                                 str(payload.get("reply_to") or ""), payload.get("attachments"),
                                                 **{key: payload[key] for key in ("choices", "pasted") if payload.get(key)},
-                                                answering=_number(payload.get("answering")), mark=mark, own=own)
+                                                answering=_number(payload.get("answering")), mark=mark, own=own,
+                                                edit=_number(payload.get("edit")), refs=payload.get("refs"))
             finally:
                 workspace.busy("")
             # The switch as it stands when the reply finishes, not when the notification's thread gets to it.
@@ -160,6 +162,12 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         # With the newest message of the main chat they have read, in whichever window, for what is new since (chat.js).
         read = page_left(workspace.desktop).get("read") if chat == MAIN_CHAT else None
         return {**workspace.history(after, chat, mark, before, most, reach, read), **({} if read is None else {"read": read})}
+
+    @app.get("/api/chat/refer")
+    async def refer(words: str = "", chat: str = MAIN_CHAT):
+        # The @ picker's rows (chatrefer.js): the granted folders are the shell's (panels/shell.py), which may not answer.
+        roots = await asyncio.to_thread(lambda: app.state.open_shell().grants.folders())
+        return await asyncio.to_thread(workspace.refer, words[:PATH_LONGEST], chat, roots)
 
     @app.get("/api/chat/draft")
     async def draft(chat: str = MAIN_CHAT, box: str = "window"):

@@ -388,7 +388,8 @@
     "onSite": "{what} on {where}",
     "keepSkill": "Save the skill “{name}”?",
     "addCharacter": "Add the character “{name}”?",
-    "picture": "Page screenshot"
+    "picture": "Page screenshot",
+    "fromWeb": "This file came from the internet, and what it does has not been checked. This approval covers this one time only."
   },
   "using": {
     "stopping": "Stopping…",
@@ -495,6 +496,17 @@
     "default": "Nova"
   },
   "chat": {
+    "edit": "Edit",
+    "editing": "Editing your last message. Sending it replaces the reply and undoes its file changes.",
+    "editingFiles": "Attachments sent with it: {n}.",
+    "cancelEdit": "Cancel editing",
+    "edit_held": "Not sent. A file the reply changed is in use, can't be accessed, or the drive is full, so it couldn't be restored. Fix that, then send again.",
+    "referList": "Files, folders and chats to mention",
+    "referFolder": "Folder",
+    "referFile": "File",
+    "referTalk": "Conversation",
+    "referAgent": "Agent",
+    "referChat": "Chat",
     "someone": "your character",
     "placeholder": "Reply to {name}",
     "placeholderEmpty": "Message {name}",
@@ -2668,7 +2680,8 @@
     },
     "snipHint": "Drag to select an area, or click a window · Esc to cancel",
     "field": "{name}: {value}",
-    "nameless": "unnamed control"
+    "nameless": "unnamed control",
+    "securityPrompt": "Windows is asking whether to run this program. This decision is yours; respond in the Windows prompt."
   },
   "connectors": {
     "startReach": "On Windows, this program can't reach Mibo's data. With the command sandbox at Standard or Enhanced, it also can't reach browser data, password managers, wallets, chat apps, or SSH and cloud keys, or add startup items. It can use the network and your other files. On other systems, it can reach everything you can.",

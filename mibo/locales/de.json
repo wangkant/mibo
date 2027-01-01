@@ -388,7 +388,8 @@
     "onSite": "{what} auf {where}",
     "keepSkill": "Den Skill „{name}“ speichern?",
     "addCharacter": "Die Figur „{name}“ hinzufügen?",
-    "picture": "Screenshot der Seite"
+    "picture": "Screenshot der Seite",
+    "fromWeb": "Diese Datei stammt aus dem Internet; ihre Wirkung wurde nicht geprüft. Diese Freigabe gilt nur für dieses eine Mal."
   },
   "using": {
     "stopping": "Wird gestoppt…",
@@ -495,6 +496,17 @@
     "default": "Nova"
   },
   "chat": {
+    "edit": "Bearbeiten",
+    "editing": "Sie bearbeiten Ihre letzte Nachricht. Beim Senden wird die Antwort ersetzt, und ihre Dateiänderungen werden rückgängig gemacht.",
+    "editingFiles": "Mitgesendete Anhänge: {n}.",
+    "cancelEdit": "Bearbeitung abbrechen",
+    "edit_held": "Nicht gesendet. Eine von der Antwort geänderte Datei wird verwendet, ist nicht zugänglich oder das Laufwerk ist voll, daher konnte sie nicht wiederhergestellt werden. Beheben Sie dies und senden Sie erneut.",
+    "referList": "Dateien, Ordner und Chats zum Erwähnen",
+    "referFolder": "Ordner",
+    "referFile": "Datei",
+    "referTalk": "Unterhaltung",
+    "referAgent": "Agent",
+    "referChat": "Chat",
     "someone": "Ihre Figur",
     "placeholder": "{name} antworten",
     "placeholderEmpty": "Nachricht an {name}",
@@ -2671,7 +2683,8 @@
     },
     "snipHint": "Ziehen Sie, um einen Bereich auszuwählen, oder klicken Sie auf ein Fenster · Esc zum Abbrechen",
     "field": "{name}: {value}",
-    "nameless": "unbenanntes Steuerelement"
+    "nameless": "unbenanntes Steuerelement",
+    "securityPrompt": "Windows fragt, ob dieses Programm ausgeführt werden soll. Diese Entscheidung treffen Sie selbst in der Windows-Abfrage."
   },
   "connectors": {
     "startReach": "Unter Windows hat dieses Programm keinen Zugriff auf Mibos Daten. Steht die Befehls-Sandbox auf „Standard“ oder „Erweitert“, sind auch Browserdaten, Passwortmanager, Wallets, Chat-Apps sowie SSH- und Cloud-Schlüssel gesperrt, ebenso neue Autostart-Einträge. Es kann das Netz und Ihre übrigen Dateien nutzen. Auf anderen Systemen hat es dieselben Rechte wie Sie.",
