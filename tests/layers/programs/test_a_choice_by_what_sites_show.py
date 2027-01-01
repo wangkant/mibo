@@ -150,6 +150,39 @@ def test_a_choice_that_takes_the_page_elsewhere_is_made_once_and_said_so(acts, m
     assert made.moved == ARTICLE and [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
 
 
+def test_a_choice_whose_entry_says_it_is_chosen_and_takes_the_page_elsewhere_is_said_so(acts, monkeypatch):
+    """Firefox: Wikipedia's search entry told itself selected, and the page went to the results; the move went untold."""
+    box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Search")))
+    curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+
+    def goes(entry):
+        entry.said = {**entry.said, access.SELECTED: 1}
+        made.doc.value, made.hands.shell.doc = ARTICLE, made.doc
+    _offers(monkeypatch, made, box, [curie], goes)
+    got = made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"])
+    assert got == "Marie Curie" and made.moved == ARTICLE
+    assert [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
+
+
+def test_a_choice_the_pointer_makes_in_front_that_takes_the_page_elsewhere_is_said_so(acts, monkeypatch):
+    """A list that takes nothing but the pointer: the page went to the article at its press with the window in front."""
+    box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Search")))
+    curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+
+    def goes(entry):
+        made.doc.value, made.hands.shell.doc = ARTICLE, made.doc
+    _offers(monkeypatch, made, box, [curie], goes)
+
+    def takes_no_other_way(node):
+        raise RuntimeError("the entry offers no such way")
+    monkeypatch.setattr(access, "choose", takes_no_other_way)
+    monkeypatch.setattr(access, "press", takes_no_other_way)
+    assert made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"]) == "Marie Curie" and made.moved == ARTICLE
+    assert [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
+
+
 @pytest.mark.parametrize("answers", ["nothing", "that the entry is gone"])
 def test_a_page_that_goes_elsewhere_later_than_a_list_shows_a_choice_is_not_pressed_again(acts, monkeypatch, answers):
     """Edge left Wikipedia's main page for the article after the list's moment had passed, its press answering that the entry was
@@ -173,7 +206,9 @@ def test_a_page_that_goes_elsewhere_later_than_a_list_shows_a_choice_is_not_pres
     assert [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
 
 
-def test_a_choice_that_leads_the_keyboard_to_the_next_field_took(acts, monkeypatch):
+@pytest.mark.parametrize("writes", [True, False], ids=["and writes the field", "and leaves the field as typed"])
+def test_a_choice_that_leads_the_keyboard_to_the_next_field_took(acts, monkeypatch, writes):
+    """Only beside a field that changed: a press that missed the list may land on a field below it and move the keyboard alone."""
     box = Element("combobox", "Where from?", value="New Y", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
     to = Element("combobox", "Where to?", text_edit=1, rect=(20, 260, 300, 32))
     made = acts(form(box, to, Element("button", "Search")))
@@ -181,7 +216,13 @@ def test_a_choice_that_leads_the_keyboard_to_the_next_field_took(acts, monkeypat
 
     def moves_on(entry):
         box.focused, to.focused = False, True
+        if writes:
+            box.value = "New York (NYC)"
     _offers(monkeypatch, made, box, [_entry("New York", "City in New York State")], moves_on)
+    if not writes:
+        with pytest.raises(pageacts.uia.Refused, match="does not show"):
+            made.choose(made.ident("Where from?"), box, ["New York"])
+        return
     made.choose(made.ident("Where from?"), box, ["New York"])
     assert made.took and [one for one in made.done if one[0] == "chosen"] == [("chosen", "New York City in New York State")]
 

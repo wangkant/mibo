@@ -671,6 +671,13 @@ class Acts:
             # One that was just closed stands there empty where it is opened again at once (Radix).
             time.sleep(0 if pointed else SLIDES_S * self.view.waits)
             self.in_one_go(lambda: self._chosen(ident, node, wanted, written, before, True, once))
+        if not self.moved:
+            # An entry that says it is chosen may send the page on as well, or the page leaves as its list is closed (Wikipedia's
+            # search in Firefox, 2027-01-02).
+            with contextlib.suppress(Exception):
+                url = self._address()
+                if url and start and url != start:
+                    self.moved = url
         if self.moved:
             return wanted[-1]
         self.view.nodes[ident] = fresh = self._box(node) or node
@@ -899,8 +906,9 @@ class Acts:
         if now is None:
             return False
         if was is not None and not self._is_open(now):
-            held, keys = page.value_of(now, "combobox"), self._keys_in()
-            if (held != was[1] and _within(held, entry)) or (keys and keys not in (was[2], now.key())):
+            held = page.value_of(now, "combobox")
+            # The keyboard gone on counts only beside a field that changed: a press that missed the closed list lands on what lies below.
+            if held != was[1] and (_within(held, entry) or ((keys := self._keys_in()) and keys not in (was[2], now.key()))):
                 return True
         x, _y, wide, _high = now.rect
         slip = round(30 * win32.scale_of(self.view.hwnd))
