@@ -493,7 +493,7 @@ async def composed(workspace, url: str, run: bool, followed=()) -> dict:
     # (mcp_hub) [own choice].
     verdict = await review.decide("browser", await asyncio.to_thread(acting.asked, workspace), action,
                                   ask=acting.reviewer(workspace), attended=True, lang=i18n.lang(workspace.config()),
-                                  read=read, rules=await asyncio.to_thread(standing.rules, workspace),
+                                  read=read, rules=await asyncio.to_thread(standing.reviewed, workspace),
                                   kept=await asyncio.to_thread(acting.kept, workspace),
                                   turn=await asyncio.to_thread(cardwait.turn_of, workspace))
     if verdict.decision == "go":

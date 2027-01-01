@@ -107,8 +107,11 @@ def test_a_limit_they_set_wins_over_words_that_are_theirs_and_over_undo(guard_se
     for area, action, given_back in (("browser", POST, False), ("commands", RUN, True)):
         doubted, *_ = decided(area, action, rules=[LIMIT], decision="ask", text_given=False)
         assert (doubted.decision, review.settled(doubted, given_back=given_back)) == ("ask", "ask")
-        passed, *_ = decided(area, action, rules=[LIMIT])
+        passed, *_ = decided(area, action, rules=[LIMIT], limit=0)
         assert review.settled(passed, given_back=given_back) == "go"
+        # A "go" that does not say the limit covers none of it may mean that one: their question as well.
+        unnamed, *_ = decided(area, action, rules=[LIMIT])
+        assert (unnamed.decision, review.settled(unnamed, given_back=given_back)) == ("ask", "ask")
         refused, *_ = decided(area, action, rules=[LIMIT], decision="refuse")
         assert review.settled(refused, given_back=given_back) == "refuse"
 

@@ -1320,7 +1320,7 @@ class Shell:
         if j.mode != "auto" or (j.verdict.action != "run" and not j.context["how"]) or all(
                 a.kind == "read" and not a.write for a in j.read_.acts):
             return []
-        rules = await asyncio.to_thread(standing.rules, self.workspace)
+        rules = await asyncio.to_thread(standing.reviewed, self.workspace)
         return rules if any(rule.get("restricts") is True for rule in rules) else []
 
     def _turned_down(self, j: _Judging, verdict: review.Verdict) -> tuple:
@@ -1410,7 +1410,7 @@ class Shell:
             "facts": [*j.facts.get("facts", []), *map(_holds, verdict.holds)]},
             ask=acting.reviewer(self.workspace), attended=True, lang=i18n.lang(self.workspace.config()),
             read=crossing.turn_read(self.workspace),
-            rules=limits or await asyncio.to_thread(standing.rules, self.workspace),
+            rules=limits or await asyncio.to_thread(standing.reviewed, self.workspace),
             turn=await asyncio.to_thread(cardwait.turn_of, self.workspace), later=j.later)
         # The reviewer writes its reason in the interface's language, as the other gates ask it to: the person reads it in
         # the verdict's line (`why`, the card), and the model is told it as it is. Its decision and reason go with the log

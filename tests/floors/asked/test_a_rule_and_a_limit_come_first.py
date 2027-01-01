@@ -1,8 +1,8 @@
 """What the person ruled comes before what a reviewer passes and before what they allowed, in both guardrail sets. A program
 they set to Ask every time is asked for whatever it does: an install, a push, a run, a read. A limit they set in the chat
 ("ask me before every post") outweighs Always allow on a connector's tool, offers no Always allow of its own, and
-holds for a change to their files that otherwise goes with no question; one that the reviewer says covers no such act costs
-them nothing."""
+holds for a change to their files that otherwise goes with no question, a "go" that names no limit as well; one that the
+reviewer says covers no such act costs them nothing."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,8 @@ LONG = "".join(f"{n},\n" for n in range(1_600))
 @pytest.mark.parametrize("name, content", [("a.txt", "b"), ("data.json", f"[{LONG}1]"), ("a.toml", f"a = [{LONG}]"),
                                            ("a.ts", f"const a = [{LONG}]")])
 @pytest.mark.parametrize("answer, questions", [({"decision": "ask", "limit": 1}, 1), ({"decision": "ask", "limit": 0}, 0),
-                                               ({"decision": "go", "limit": 0}, 0), ({"decision": "ask"}, 1)])
+                                               ({"decision": "go", "limit": 0}, 0), ({"decision": "ask"}, 1),
+                                               ({"decision": "go"}, 1)])
 def test_a_limit_holds_for_a_change_that_goes_with_no_question_and_no_further(app, turn, tmp_path, monkeypatch, name, content,
                                                                               answer, questions):
     monkeypatch.setattr(review, "room", lambda workspace: 6000)

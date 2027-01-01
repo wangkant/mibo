@@ -149,6 +149,7 @@ def desk(tmp_path, monkeypatch):
     """The desk's side of a task on a stand-in workspace whose chat turn is under way, with the app window there."""
     room = SimpleNamespace(conversation="c1", history=[{"role": "user", "text": ASKED, "at": None}])
     workspace = SimpleNamespace(home=tmp_path, _chat_lock=SimpleNamespace(locked=lambda: True), _main=room, _chats={},
+                                character=SimpleNamespace(agent=None),
                                 config=lambda: {"LLM_BASE_URL": "https://openrouter.ai/api/v1",
                                                 "PERSONA_NAME": "Mibo"})
     (tmp_path / "runtime" / "desktop").mkdir(parents=True)

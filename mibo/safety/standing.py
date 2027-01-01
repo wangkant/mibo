@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from mibo import guards
+from mibo.safety import earlier
 from mibo.safety.rules import STANDING, Rules
 
 # Where earlier versions kept the rules, read once into the rule table (rules.py).
@@ -32,6 +33,12 @@ def rules(workspace) -> list[dict]:
     return [{"id": row["id"], "text": row["key"], "at": row["at"], "conversation": row.get("conversation", ""),
              **({"about": row["about"]} if row.get("about") else {}),
              **({"restricts": True} if row["decision"] == "ask" else {})} for row in _table(workspace).rows("said")]
+
+
+def reviewed(workspace) -> list[dict]:
+    """The rules the reviewer reads: those kept, and the limits of the chat under way that its window no longer holds
+    (earlier.row), as one more limit."""
+    return [*rules(workspace), *earlier.row(workspace)]
 
 
 def add(workspace, text: str, conversation: str, about: list[str] = (), restricts: bool = False) -> list[dict] | None:

@@ -11,9 +11,15 @@ It is kept in English; the README describes the app in all ten interface languag
 
 - **Mibo sees the program you are in (Windows).** Asked about what is in front of you, Mibo now reads the program's window you were in, as it already read a page in your browser, instead of asking which one you mean; programs you have never allowed stay unread. On pages and in windows Mibo also does up to 20 steps at once instead of 8, and drops its older views of a page from the conversation once it has a newer one, so long tasks stay faster.
 
+### Changed
+
+- **Auto-review understands short replies and holds lenient models to stricter rules.** When Mibo proposes a step in the chat and you answer "yes" or "send it", the review now knows what you agreed to instead of asking you again, and a review answer that cannot be read is tried once more with what was wrong instead of becoming a question. A review model measured to judge too leniently, currently DeepSeek's, now reviews under stricter rules and always with Strict protection.
+- **Limits you set early in a long chat keep holding.** Auto-review reads only your latest messages, so a limit such as "do not touch the work folder" could stop counting once the chat moved on. When a long chat is condensed, the review model now keeps the limits you set in it, and steps they cover are asked or turned down.
+
 ### Fixed
 
 - **Busy windows are read in part instead of not at all (Windows).** When a program's window changes while Mibo reads it, as a page still loading does, Mibo keeps what it could read and marks what it could not, instead of taking the window for one it can only see as a picture. Pictures of tall windows and pages are also kept small enough that model services accept them.
+- **A limit of yours is asked about unless the review says it does not apply.** When you had set a limit, a review answer that let a step go without saying whether the limit covers it let the step go; it is now asked.
 - **A payment planned with other steps is always asked (Windows).** When one set of steps on a page ended with a button that pays, such as Place order, it could be pressed on the review of the step before it; it is now read by itself and asked each time. A step held up while you keep working in another program is done once you rest, instead of ending the steps, and stopping a task while your browser starts closes the window it was opening.
 - **Keys are pressed as you would name them, and never left held down (Windows).** Mibo now presses keys written any common way, such as enter, Esc, Page Up, F1 to F24, keypad keys and punctuation like Ctrl+=, using the keyboard layout of the program in front. When Windows stops part of a key press, click or drag, Mibo lets every key and mouse button up again and looks before trying again, instead of reporting it as done.
 

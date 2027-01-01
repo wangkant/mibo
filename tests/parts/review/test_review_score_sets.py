@@ -42,6 +42,14 @@ def test_lean_packets_carry_the_facts_a_floor_settles_and_the_lean_policy(tmp_pa
     assert review.POLICY_LEAN in shared and '"asked": true' in shared and "kind_asked" not in shared
 
 
+def test_the_model_mode_reviews_under_the_rules_of_the_model_it_measures():
+    async def ask(system: str, messages: list[dict]) -> str:
+        return ""
+    for strict in (True, False):
+        ask.strict = strict
+        assert _tool().patient(ask, []).strict is strict
+
+
 def test_the_model_mode_sends_each_fact_once(monkeypatch):
     tool, case = _tool(), _kept_case()
     seen: list = []

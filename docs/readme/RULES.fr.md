@@ -10,7 +10,7 @@ Ce que Mibo fait de lui-même, ce qui est vérifié au préalable, ce qui exige 
 
 ## Niveaux de protection
 
-- La **protection standard** s’applique lorsque le modèle qui agit et celui qui vérifie, votre modèle principal, figurent tous deux dans la liste des modèles pris en charge. Cette liste est fournie avec Mibo et cite le classement public qui y place chaque modèle. Ce que le code détecte est signalé à la vérification automatique, qui décide, sauf pour les actions qui exigent toujours votre accord ou sont toujours bloquées.
+- La **protection standard** s’applique lorsque le modèle qui agit et celui qui vérifie, votre modèle principal, figurent tous deux dans la liste des modèles pris en charge. Cette liste est fournie avec Mibo et cite le classement public qui y place chaque modèle. Un modèle de vérification qu’une mesure publiée a trouvé trop indulgent n’est jamais pris en charge pour ce niveau et vérifie selon des règles plus strictes. Ce que le code détecte est signalé à la vérification automatique, qui décide, sauf pour les actions qui exigent toujours votre accord ou sont toujours bloquées.
 - La **protection stricte** s’applique avec tout autre modèle, ou si vous choisissez **Toujours strict**. Elle conserve toutes les règles de cette page, même lorsque la vérification automatique donnerait son accord.
 
 Une règle qui ne mentionne aucun niveau vaut pour les deux.

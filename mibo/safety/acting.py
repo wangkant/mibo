@@ -114,7 +114,7 @@ class Modes:
 def asked(workspace) -> list[dict]:
     """The person's own messages in the conversation whose turn is under way, from the app's chat record, never
     from the model: [{"text", "at", "chat": the conversation, "seq": its number in the chat}, with "answers" on one
-    that answered a question and the marks of what they pasted and what stood beside the chat (crossing.PASTED, BESIDE)],
+    that answered a question, "replying_to" the character's line just before it, and the marks of what they pasted and what stood beside the chat (crossing.PASTED, BESIDE)],
     the latest last; none while no turn of theirs is under way."""
     if not workspace._chat_lock.locked():
         return []
@@ -127,16 +127,21 @@ def asked(workspace) -> list[dict]:
         return [{"text": str(run.get("words") or ""), "at": time.time(), "chat": conversation, "seq": 0}]
     room = next((chat for chat in [workspace._main, *workspace._chats.values()]
                  if chat.conversation == conversation), None)
-    out = []
+    out, line = [], ""
     for message in room.history if room is not None else []:
+        if message.get("role") == "assistant" and str(message.get("text") or "").strip():
+            line = str(message["text"])
         if message.get("role") != "user" or not str(message.get("text") or "").strip():
             continue
+        # The character's line just before it, for the reviewer to tell what a short reply refers to (review.REPLYING).
+        replying, line = line, ""
         try:
             at = datetime.fromisoformat(str(message.get("at"))).timestamp()
         except ValueError:
             at = time.time()
         out.append({"text": str(message["text"]), "at": at, "chat": conversation, "seq": message["seq"],
                     **({"answers": True} if message.get("answers") else {}),
+                    **({"replying_to": replying} if replying else {}),
                     **({crossing.PASTED: message[crossing.PASTED]} if message.get(crossing.PASTED) else {}),
                     # A scheduled run answers no message of theirs.
                     **({crossing.BESIDE: message[crossing.BESIDE]} if message.get(crossing.BESIDE) and not run else {})})
@@ -176,7 +181,7 @@ def guardrails(workspace) -> dict:
         why, model = "full_chosen", ""
     elif not guards.placed(acts):
         why, model = "full_model", acts
-    elif not guards.placed(review):
+    elif not guards.placed(review) or guards.strict(review):
         why, model = "full_reviewer", review
     else:
         why, model = "lean", acts

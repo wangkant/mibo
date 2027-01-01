@@ -30,7 +30,7 @@ def test_the_shells_reviewer_is_given_the_turns_reading_and_turn_through_their_m
     monkeypatch.setattr(review, "decide", decide)
     monkeypatch.setattr(acting, "asked", lambda workspace: ["Run the build"])
     monkeypatch.setattr(acting, "reviewer", lambda workspace: None)
-    monkeypatch.setattr(standing, "rules", lambda workspace: [])
+    monkeypatch.setattr(standing, "reviewed", lambda workspace: [])
     monkeypatch.setattr(review, "room", lambda workspace: 6000)
     step = _Judging(command="build.exe", conversation="chat", cwd=str(tmp_path), card=None, job=None, turn="t1",
                     from_outside=False, batch=0, mode="auto", facts={}, later=[], no=set(), down={}, passes={}, grants=None,

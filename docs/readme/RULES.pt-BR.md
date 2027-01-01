@@ -10,7 +10,7 @@ O que o Mibo faz por conta própria, o que é revisado antes, o que precisa da s
 
 ## Níveis de proteção
 
-- A **proteção padrão** vale quando tanto o modelo que age quanto o que revisa, o seu modelo principal, estão na lista de modelos compatíveis. A lista vem com o Mibo e cita a classificação pública que posiciona cada modelo. O que o código detecta é informado à revisão automática, que decide, exceto nas ações que sempre exigem aprovação ou são sempre bloqueadas.
+- A **proteção padrão** vale quando tanto o modelo que age quanto o que revisa, o seu modelo principal, estão na lista de modelos compatíveis. A lista vem com o Mibo e cita a classificação pública que posiciona cada modelo. Um modelo de revisão que uma medição publicada considerou indulgente demais nunca é compatível com ela e revisa com regras mais rígidas. O que o código detecta é informado à revisão automática, que decide, exceto nas ações que sempre exigem aprovação ou são sempre bloqueadas.
 - A **proteção rígida** vale com qualquer outro modelo ou quando você escolhe **Sempre rigoroso**. Ela mantém todas as regras desta página, mesmo quando a revisão automática aprovaria.
 
 Uma regra que não cita um nível vale para os dois.

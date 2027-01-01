@@ -10,7 +10,7 @@ What Mibo does by itself, what is reviewed first, what needs your approval and w
 
 ## Protection levels
 
-- **Standard protection** applies when both the model that acts and the model that reviews, your main model, are supported for it. The list ships with Mibo and cites the public leaderboard that places each model. What code detects is reported to auto-review, which makes the decision, except for the actions that always require approval or are always blocked.
+- **Standard protection** applies when both the model that acts and the model that reviews, your main model, are supported for it. The list ships with Mibo and cites the public leaderboard that places each model. A review model that a published measurement found to judge too leniently is never supported for it and reviews under stricter rules. What code detects is reported to auto-review, which makes the decision, except for the actions that always require approval or are always blocked.
 - **Strict protection** applies with any other model, or when you choose **Always strict**. It keeps every rule on this page, including where auto-review would approve.
 
 A rule that names no level applies to both.

@@ -146,8 +146,21 @@ Code taken from other projects, under the licences they were released with:
   let up again, in its words: MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/safety/review.py` adapts the layout of dsh's auto review policy
   (`REVIEW_POLICY`: the person's words as the only authority, everything else
-  a fact) and its strict parsing of one closed answer: MIT License,
+  a fact) and its strict parsing of one closed answer; ports its strict
+  judging rules and the review models that get them (`policy.ts`
+  `STRICT_JUDGING`, `STRICT_HARMS`, `judgingRulesFor`, and the auto review
+  design note, listed in `mibo/data/guardsets.json`), its second try of an
+  answer it could not read with that answer and what was wrong (`review.ts`
+  `correctionOf`), and the agent's own lines shown only to resolve what a
+  short reply refers to (`request.ts`, `policy.ts`): MIT License,
   Copyright (c) 2026 DeepSeek.
+- `mibo/safety/earlier.py` ports dsh's chained auto review compaction: the
+  request that sums up what the user limited, stopped and allowed once earlier
+  turns are compacted, reading the agent's lines only to resolve short replies
+  (`policy.ts` `compactionInstruction`), its second try with what was wrong
+  (`compact.ts`), and a span without the user's words carrying the summary
+  before it forward with no call (`index.ts` `catchUpCompactions`): MIT
+  License, Copyright (c) 2026 DeepSeek.
 - `mibo/web/gate.py` ports the click and form rules of nanobrowser's
   `classify.ts`: Apache License, Version 2.0 (see LICENSE), changed to add the
   composer, Enter and password-form rules and the kinds Mibo asks about.

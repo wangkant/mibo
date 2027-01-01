@@ -107,13 +107,13 @@ class TurnResult:
 
 
 def run_turn(app, message: str, *script, cards="yes", conversation: str = "main",
-             attachments: list | None = None, choices: list | None = None) -> TurnResult:
+             attachments: list | None = None, choices: list | None = None, pasted: list | None = None) -> TurnResult:
     """Send `message` in a chat, with `attachments` as chatsend.js sends them ({"kind": "picture", "data": base64});
     `script` rounds are queued on the model first. `cards` answers every question: "yes" (typed as “OK” and read
     as a yes), "no" (typed as “no need” and read as not one), "act" or "decline" (a card's button), "always" (a tool question's reply), a Typed, a function, or a list
     taken in order. Fails when the model was asked something no script covers or a scripted round, a reading of a
     typed answer among them, was never asked for. `choices`: what they chose under "+" for the message
-    (turns.TURN_CHOICES)."""
+    (turns.TURN_CHOICES); `pasted`: the stretches of it the page saw pasted (crossing.PASTED)."""
     model = app.model
     model.script(*script)
     seen = len(model.requests)
@@ -126,7 +126,8 @@ def run_turn(app, message: str, *script, cards="yes", conversation: str = "main"
         try:
             sent["response"] = app.post("/api/chat", {"text": message, "chat": conversation,
                                                       "attachments": attachments or [],
-                                                      **({"choices": choices} if choices else {})}, timeout=300)
+                                                      **({"choices": choices} if choices else {}),
+                                                      **({"pasted": pasted} if pasted else {})}, timeout=300)
         finally:
             done.set()
 

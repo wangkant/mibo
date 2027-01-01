@@ -28,10 +28,10 @@ usage when `stream_options` asks for it, and [DONE].
 
 Inner calls go to their own scripts by purpose, recognised from the constant each module sends first
 (review.POLICY, answered.SYSTEM, pagejudge.SYSTEM, consolidate's prompt, ingestion's vision prompt, the
-finds' reading and labelling: foryou._ASK, labels.LEAD, the check of a skill: market.REVIEW), or the
-chat's checkpoint request by the constant it asks with last (context.COMPACT), never from prose. A request
-with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless the test
-scripts "probe". Every request is recorded, with its key apart from its headers (None when none was sent).
+finds' reading and labelling: foryou._ASK, labels.LEAD, the check of a skill: market.REVIEW, a chat's earlier
+limits: earlier.SYSTEM), or the chat's checkpoint request by the constant it asks with last (context.COMPACT), never
+from prose. A request with max_tokens 1 is the endpoint probe a character makes when it starts, answered "ok" unless
+the test scripts "probe"; an unscripted "limits" request is answered with none standing. Every request is recorded, with its key apart from its headers (None when none was sent).
 
 Each answer reports a deterministic prompt count (`tokens`) as usage.prompt_tokens. With a `window` set, a request
 whose count and max_tokens pass it is answered 400 with the window stated, as vLLM and OpenAI word it.
@@ -63,7 +63,7 @@ from harness.vendors import FAMILIES
 from mibo.feed import foryou, labels, suggest
 from mibo.model import context
 from mibo.recall import consolidate
-from mibo.safety import answered, review
+from mibo.safety import answered, earlier, review
 from mibo.skills import market
 from mibo.web import ingestion, pagejudge
 
@@ -82,6 +82,7 @@ SYSTEM_OF = {
     "keep": foryou._ASK,
     "label": labels.LEAD,
     "skill": market.REVIEW,
+    "limits": earlier.SYSTEM,
 }
 PURPOSES = ("reply", "probe", "compact", *SYSTEM_OF)
 
@@ -386,6 +387,9 @@ class ScriptedModel:
             step = rounds.pop(0) if rounds else None
             if step is None and purpose == "probe":
                 step = text("ok")
+            if step is None and purpose == "limits":
+                # A chat's earlier limits (safety/earlier.py) that no test scripted: none stand.
+                step = text(json.dumps({"limits": []}))
             if step is None:
                 self.unscripted.append(record)
                 return 500, {"error": {"message": f"unscripted {purpose} request"}}, {}

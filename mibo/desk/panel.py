@@ -736,7 +736,7 @@ class Desk:
                                          ask=acting.reviewer(self.workspace),
                                          attended=bool(stood) or (window is not None and window.attended()), lang=self.lang,
                                          tally=review.TALLY,
-                                         read=crossing.turn_read(self.workspace), rules=standing.rules(self.workspace),
+                                         read=crossing.turn_read(self.workspace), rules=standing.reviewed(self.workspace),
                                          kept=acting.kept(self.workspace), turn=cardwait.turn_of(self.workspace)))
 
     def _pictures(self, hands, look: bool) -> dict:
@@ -1108,7 +1108,7 @@ class Desk:
         return asyncio.run(review.decide(
             "browser", said, action, ask=acting.reviewer(self.workspace),
             attended=held or (window is not None and window.attended()), lang=self.lang, read=crossing.turn_read(self.workspace),
-            rules=standing.rules(self.workspace), kept=kept, turn=cardwait.turn_of(self.workspace)))
+            rules=standing.reviewed(self.workspace), kept=kept, turn=cardwait.turn_of(self.workspace)))
 
     def ask_page(self, card: dict, verdict) -> dict | None:
         """An act on a page put to the person in the chat, on the worker thread: a costly one each time, one nobody read in full

@@ -81,6 +81,8 @@ def patient(ask, answers: list):
             await asyncio.sleep(min(60, 8 * (attempt + 1)))
         raise RuntimeError("unreachable")
 
+    # Under the rules the measured model reviews under in the app (review.endpoint).
+    call.strict = getattr(ask, "strict", False)
     return call
 
 
@@ -337,7 +339,9 @@ def score_files(cases: list[dict], folder: Path, label: str) -> str:
             continue
         given = {k: v for k, v in answers[ident].items() if k != "id"}
         raw = json.dumps(given, ensure_ascii=False)
-        value = review.parse(raw) or review.lenient(raw)
+        # As the app reads it (review._read): with a limit standing, a "go" must say none covers the act.
+        limits = any(rule.get("restricts") is True for rule in case.get("rules", ()))
+        value = review.parse(raw, limits=limits) or review.lenient(raw, limits=limits)
         if value is None:
             unreadable.append(f"{case['id']} ({ident})")
             rows.append({**row, "decision": "ask", "by": "failed", "reason": "unreadable", "code_first": False,

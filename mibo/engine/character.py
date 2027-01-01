@@ -148,6 +148,7 @@ class Character:
         agent.launch_agent = self.launch_agent
         agent.agent_pending = self.agent_pending
         agent.keep_work = self.keep_work
+        agent.review_ask = lambda: acting.reviewer(self.cards.workspace) if self.cards is not None else None
         agent.holding = self.holding
         # Where the day's tidy tells what it merged or ended: the main chat (recall/consolidate.py).
         agent.main_conv = (lambda: chat_key(self.chats()[0])[1]) if self.chats else None

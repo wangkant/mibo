@@ -14,6 +14,7 @@ from mibo.model import context, dialects
 from mibo.model.answer import answer_text
 from mibo.model.llm import ModelClient, ProviderError, purpose
 from mibo.recall.pastchats import NAME as PAST_CHATS
+from mibo.safety import crossing, earlier
 from mibo.store import db
 from mibo.text import secretwords
 from mibo.text.textproc import scrub_third_party_text
@@ -109,8 +110,25 @@ def page_turns(runtime, conversation: str) -> list[dict]:
     # The words still waiting for this answer are the turn being answered.
     while turns and turns[-1]["role"] == "user":
         turns.pop()
-    head = [{"role": context.CHECKPOINT, "content": mark["text"], "t": since}] if mark.get("text") else []
+    head = [{"role": context.CHECKPOINT, "content": mark["text"], "t": since, **_limits(mark)}] if mark.get("text") else []
     return head + turns
+
+
+def page_pasted(runtime, conversation: str) -> list[str]:
+    """The stretches the person pasted into their messages on the page's copy of the chat `conversation`
+    (crossing.PASTED), which the summary of their limits sets apart (earlier.spoken); the chat's turns do not mark them."""
+    out = []
+    for (body,) in db.at(runtime).read(f"SELECT body FROM page_messages WHERE kind = 'message' AND chat IN ({_OF_CHAT}) "
+                                       "AND body LIKE '%\"pasted\"%'", (conversation,)):
+        message = json.loads(body)
+        if message.get("role") == "user":
+            out += [words for words, pasted in crossing.stretches(message) if pasted]
+    return out
+
+
+def _limits(row: dict) -> dict:
+    """What a checkpoint keeps for the reviewer (earlier.carried)."""
+    return {key: row[key] for key in (earlier.LIMITS, earlier.AT, earlier.UNSUMMARIZED) if row.get(key)}
 
 
 def checked(text: str) -> str:
@@ -182,18 +200,19 @@ class Compaction:
         return text
 
     def checkpoint(self, reader: str, span: list[dict], first: dict, summary: str | None, *, now: bool,
-                   tz: tzinfo) -> dict | None:
-        """The checkpoint row that takes the place of `span` before the turn `first`, kept as the page's summary
-        row; None when the summary failed and the turns can wait. A failed summary, the second in a row or with
-        `now`, leaves a cut without one: the turns go, and the old checkpoint says which days went and that
-        past-chat search finds them (the chat's record keeps them)."""
+                   tz: tzinfo, limits: dict | None = None) -> dict | None:
+        """The checkpoint row that takes the place of `span` before the turn `first`, with the person's earlier limits
+        (`limits`, earlier.carried), kept as the page's summary row; None when the summary failed and the turns can
+        wait. A failed summary, the second in a row or with `now`, leaves a cut without one: the turns go, and the old
+        checkpoint says which days went and that past-chat search finds them (the chat's record keeps them)."""
         if summary is None:
             self.fails[reader] = self.fails.get(reader, 0) + 1
             if self.fails[reader] < _FAILS_BEFORE_CUT and not now:
                 return None
             summary = cut_without_summary(span, tz)
         self.fails.pop(reader, None)
-        head = {"role": context.CHECKPOINT, "content": summary, "t": float(first.get("t") or time.time()), "seq": 0}
+        head = {"role": context.CHECKPOINT, "content": summary, "t": float(first.get("t") or time.time()), "seq": 0,
+                **(limits or {})}
         self.keep(reader, head)
         logger.info("[Agent] %d older turns of the chat condensed into its checkpoint",
                     sum(r.get("role") != context.CHECKPOINT for r in span))
@@ -206,7 +225,7 @@ class Compaction:
         conversation = reader.split(":", 1)[-1]
         floor = page_mark(self.runtime, conversation).get("floor")
         write_page_mark(self.runtime, conversation, {"text": head["content"], "from": head["t"], "at": time.time(),
-                                                     **({"floor": floor} if floor else {})})
+                                                     **({"floor": floor} if floor else {}), **_limits(head)})
 
     def clear(self, reader: str, conversation: str, now: float) -> dict:
         """“Clear context”: the page's summary row of the chat `conversation` becomes the clear's mark, so the turns

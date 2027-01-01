@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 
 from mibo.model.context import CHECKPOINT
 from mibo.recall import chatlog, memgate, memstate, memtool, pastchats, person, personview, tooltrace
+from mibo.safety import earlier
 from mibo.store import db
 from mibo.store.paths import runtime_of
 from mibo.text import channels, i18n, secretwords
@@ -32,6 +33,17 @@ def _without_sentences(text: str, hit: Callable[[str], bool]) -> str:
             lines.append(kept)
     left = "\n".join(lines).strip()
     return "" if hit(left) else left
+
+
+def _limits_changed(row: dict, change: Callable[[str], str]) -> dict:
+    """A checkpoint or the page's summary row with each earlier limit it keeps (safety/earlier.py) as change() leaves it,
+    those left empty gone."""
+    kept = (earlier.LIMITS, earlier.UNSUMMARIZED)
+    out = {key: value for key, value in row.items() if key not in kept}
+    for key in kept:
+        if left := [one for one in map(change, row.get(key) or []) if one]:
+            out[key] = left
+    return out
 
 
 def today_runtime(agent):
@@ -209,6 +221,10 @@ class Memory:
             nonlocal removed
             out = []
             for row in rows:
+                if row.get("role") == CHECKPOINT and (limited := _limits_changed(row, lambda text: _without_sentences(
+                        text, hit) if hit(text) else text)) != row:
+                    removed += 1
+                    row = limited
                 if keep(row):
                     out.append(row)
                     continue
@@ -346,9 +362,9 @@ class Memory:
                           (conversation,) if conversation else ())
         changed = []
         for ident, body in rows:
-            mark = json.loads(body)
-            text = change(mark["text"])
-            if text == mark["text"]:
+            old = json.loads(body)
+            mark, text = _limits_changed(old, change), change(old["text"])
+            if text == old["text"] and mark == old:
                 continue
             if text:
                 mark = {**mark, "text": text, "at": time.time()}

@@ -134,6 +134,8 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self.launch_agent = None
         self.agent_pending = None
         self.keep_work = None
+        # review_ask(): the reviewer's model call (acting.reviewer), which sums up the person's limits at a compaction.
+        self.review_ask = None
         self.main_conv = None
         # Whether a conversation deleted on the page waits for its undo to end (character.Character.holding).
         self.holding = lambda: False

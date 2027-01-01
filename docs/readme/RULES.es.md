@@ -10,7 +10,7 @@ Lo que Mibo hace por sí mismo, lo que se revisa antes, lo que necesita su aprob
 
 ## Niveles de protección
 
-- La **protección estándar** se aplica cuando tanto el modelo que actúa como el que revisa, su modelo principal, figuran en la lista de modelos admitidos. La lista viene con Mibo y cita la clasificación pública en la que se basa cada modelo. Lo que detecta el código se comunica a la revisión automática, que decide, salvo en las acciones que siempre requieren aprobación o siempre están bloqueadas.
+- La **protección estándar** se aplica cuando tanto el modelo que actúa como el que revisa, su modelo principal, figuran en la lista de modelos admitidos. La lista viene con Mibo y cita la clasificación pública en la que se basa cada modelo. Un modelo de revisión que, según una medición publicada, juzga con demasiada indulgencia nunca se admite para ella y revisa con reglas más estrictas. Lo que detecta el código se comunica a la revisión automática, que decide, salvo en las acciones que siempre requieren aprobación o siempre están bloqueadas.
 - La **protección estricta** se aplica con cualquier otro modelo o si elige **Siempre estricto**. Mantiene todas las reglas de esta página, también cuando la revisión automática daría su aprobación.
 
 Una regla que no menciona ningún nivel vale para ambos.

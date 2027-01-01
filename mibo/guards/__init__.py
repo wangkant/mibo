@@ -1,5 +1,6 @@
 """Which guardrails hold for the act under way: the lean set only when a strong model wrote the call, a strong model
-reviews it and the person chose "by model"; the full set otherwise, and whenever anything is unknown.
+that judges as written reviews it and the person chose "by model"; the full set otherwise, and whenever anything is
+unknown.
 The strong models are listed in mibo/data/guardsets.json, changed by commit only (after Aider's model-settings.yml).
 Each area's rows (web.py, local.py, mind.py) hold a guardrail's lean and full cells side by side. The tool record's
 marks say what a guardrail or the reviewer did, never content."""
@@ -138,8 +139,8 @@ def matches(pattern: str, model: str) -> bool:
 
 
 @functools.cache
-def rows(path: Path) -> tuple[dict, ...]:
-    return tuple(json.loads(Path(path).read_text(encoding="utf-8"))["strong"])
+def rows(path: Path, which: str = "strong") -> tuple[dict, ...]:
+    return tuple(json.loads(Path(path).read_text(encoding="utf-8"))[which])
 
 
 def placed(model: str) -> bool:
@@ -151,8 +152,21 @@ def _placed(path: Path, model: str) -> bool:
     return bool(model) and any(matches(row["match"], model) for row in rows(path))
 
 
+def strict(model: str) -> bool:
+    """Whether `model` reviews under the strict rules (review.STRICT): its id holds the name of a row of the list's
+    "strict", review models measured to judge leniently, in any letter case and anywhere, as dsh's judgingRulesFor reads
+    it (providers prefix ids differently: us.deepseek.r1-v1:0)."""
+    return _strict(PATH, model)
+
+
+@functools.cache
+def _strict(path: Path, model: str) -> bool:
+    return any(row["match"].lower() in model.lower() for row in rows(path, "strict"))
+
+
 def resolve(acting: str, reviewer: str, choice: str = BY_MODEL) -> str:
-    return LEAN if choice == BY_MODEL and placed(acting) and placed(reviewer) else FULL
+    """The lean set needs a reviewer that judges as written: a strict one reviews under the full set."""
+    return LEAN if choice == BY_MODEL and placed(acting) and placed(reviewer) and not strict(reviewer) else FULL
 
 
 def chosen(desktop: Path) -> str:

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from mibo import guards
 from mibo.engine import agentchats, catalog, places, schedule_tool
-from mibo.engine.compaction import foldable, page_turns
+from mibo.engine.compaction import foldable, page_pasted, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
 from mibo.engine.loop import ChatLookups, stopped_reply, words_so_far, worked
 from mibo.engine.messages import UNTYPED_PARTS, turn_pictures
@@ -31,7 +31,7 @@ from mibo.model.turns import (
     within_turn_budget,
 )
 from mibo.recall import tooltrace
-from mibo.safety import cardwait, crossing, given
+from mibo.safety import cardwait, crossing, earlier, given
 from mibo.shell import tool as shell_tool
 from mibo.store.library import Library
 from mibo.store.storage import disk_full
@@ -363,7 +363,12 @@ class DirectMessages:
         pkey = channels.dm_routing_key(user_id)
         held, forgets = self.dm_history.get(user_id), self._memory_gen(pkey)
         size = len(held or ())
-        summary = await self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang)
+        # The person's limits of the span are summed up beside it by the review model, with a page (earlier.py).
+        ask = self.review_ask() if self.review_ask is not None else None
+        pasted = page_pasted(self.memory_file.parent, user_id.split(":", 1)[-1]) if ask is not None else []
+        summary, limits = await asyncio.gather(
+            self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang),
+            earlier.carried(ask, span, pasted) if ask is not None else asyncio.sleep(0, {}))
         after = self.dm_history.get(user_id)
         # Each reply commits a new list of the same rows, so what the summary read is still there when they are.
         same = (len(after or ()) >= len(rows) and all(a is b for a, b in zip(after, rows[:start + 1])) if grown
@@ -371,7 +376,7 @@ class DirectMessages:
         if not same or self._memory_gen(pkey) != forgets:
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
-        head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz())
+        head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz(), limits=limits)
         if head is None:
             return None
         return [head, *(after if grown else rows)[start:]], summary is None

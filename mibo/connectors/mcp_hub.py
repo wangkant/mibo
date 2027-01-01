@@ -852,7 +852,7 @@ class Hub:
         return await review.decide(
             "tools", said, action, ask=acting.reviewer(self.workspace), attended=True,
             lang=i18n.lang(self.workspace.config()), read=crossing.turn_read(self.workspace),
-            rules=await asyncio.to_thread(standing.rules, self.workspace),
+            rules=await asyncio.to_thread(standing.reviewed, self.workspace),
             kept=await asyncio.to_thread(acting.kept, self.workspace),
             turn=turn, tally=self.readings if plain else review.TALLY, now=latest, later=later)
 

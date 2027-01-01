@@ -10,7 +10,7 @@ Was Mibo von sich aus tut, was vorher geprüft wird, was Ihre Zustimmung braucht
 
 ## Schutzebenen
 
-- Der **Standardschutz** gilt, wenn sowohl das handelnde als auch das prüfende Modell, Ihr Hauptmodell, auf der Liste der unterstützten Modelle stehen. Die Liste wird mit Mibo geliefert und nennt die öffentliche Rangliste, nach der jedes Modell eingeordnet ist. Was der Code erkennt, wird der automatischen Prüfung gemeldet. Sie entscheidet, außer bei Aktionen, die immer Ihre Zustimmung brauchen oder immer blockiert sind.
+- Der **Standardschutz** gilt, wenn sowohl das handelnde als auch das prüfende Modell, Ihr Hauptmodell, auf der Liste der unterstützten Modelle stehen. Die Liste wird mit Mibo geliefert und nennt die öffentliche Rangliste, nach der jedes Modell eingeordnet ist. Ein Prüfmodell, das laut einer veröffentlichten Messung zu nachsichtig urteilt, gilt dafür nie als unterstützt und prüft nach strengeren Regeln. Was der Code erkennt, wird der automatischen Prüfung gemeldet. Sie entscheidet, außer bei Aktionen, die immer Ihre Zustimmung brauchen oder immer blockiert sind.
 - Der **strenge Schutz** gilt bei jedem anderen Modell oder wenn Sie **Immer streng** wählen. Er behält jede Regel dieser Seite bei, auch wenn die automatische Prüfung zustimmen würde.
 
 Eine Regel ohne Angabe einer Ebene gilt für beide.
