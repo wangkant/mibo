@@ -97,7 +97,9 @@
       "binGone_one": "{count} item couldn't go to the Recycle Bin and was permanently deleted.",
       "binGone_other": "{count} items couldn't go to the Recycle Bin and were permanently deleted.",
       "binLeft_one": "{count} item couldn't go to the Recycle Bin and is still in place.",
-      "binLeft_other": "{count} items couldn't go to the Recycle Bin and are still in place."
+      "binLeft_other": "{count} items couldn't go to the Recycle Bin and are still in place.",
+      "moved": "In the background",
+      "job": "Show the job"
     },
     "reveal": "Show in folder",
     "undoTurn": "Undo",
@@ -181,6 +183,7 @@
     "searchNone": "No messages with “{words}”",
     "searchMost": "Showing the latest {n}",
     "searchYou": "You",
+    "searchStep": "Activity",
     "today": "Today",
     "week": "Past 7 days",
     "earlier": "Earlier",
@@ -529,6 +532,8 @@
     "modelFailed": "The model didn't reply. Try again later.",
     "copy": "Copy",
     "copied": "Copied",
+    "quote": "Quote",
+    "selection": "Selected text",
     "picture": "Image from {name}",
     "pictureGone": "This image is gone",
     "queue": "Queue",
@@ -3067,7 +3072,7 @@
       "hidden": "it is obfuscated",
       "shutdown": "it shuts down, restarts or signs out",
       "downloaded": "it runs a program or script downloaded from the internet (Mark of the Web)",
-      "background": "it would keep running after the reply ends",
+      "background": "it would keep running where the app can neither see nor stop it",
       "loader": "it runs whatever another file contains, which can't be determined in advance",
       "trash": "it reads or empties the Trash",
       "unreadable": "it runs code that Mibo can't analyze in advance"
@@ -3080,7 +3085,7 @@
       "hidden": "Run an obfuscated command",
       "shutdown": "Shut down, restart or sign out",
       "downloaded": "Run a program or script downloaded from the internet (Mark of the Web)",
-      "background": "Leave a program running after the reply",
+      "background": "Leave a program running where the app cannot see or stop it",
       "loader": "Run the contents of another file",
       "trash": "Read or empty the Trash",
       "unreadable": "Run code that can't be analyzed in advance"
@@ -3365,5 +3370,18 @@
     "delete": "Delete",
     "deleted": "Deleted",
     "failed": "Some of it couldn't be deleted. Restart Mibo and try again."
+  },
+  "jobs": {
+    "line_one": "{count} command running in the background",
+    "line_other": "{count} commands running in the background",
+    "title": "In the background",
+    "running": "Running",
+    "stopped": "Stopped",
+    "limit": "Ended at the time limit",
+    "ended": "Ended, exit code {code}",
+    "stop": "Stop",
+    "stopping": "Stopping…",
+    "stopOne": "Stop {command}",
+    "none": "Nothing is running in the background."
   }
 }

@@ -3,7 +3,7 @@ and presses under it, and a row for each other file, with its first page or the 
 name gives and its size, with two presses at its end, Download and Show in folder. A press on the rest, or Enter on a focused
 card, opens the file in the panel beside the chat (replypanel.js),
 a column of its own on a wide chat and over the chat on a narrow one, with its text (a page's markup as text), its
-picture, or a line saying it cannot be shown here; Markdown is drawn as it reads with its source a press away, and a
+picture, a PDF's pages in the browser's own viewer (its words where there is none), or a line saying it cannot be shown here; Markdown is drawn as it reads with its source a press away, and a
 deck, a Word document or a sheet as it looks, from the file alone (fileview.js); nothing of any file is ever an
 element of the page. The panel's header holds the same two, the program it opens in by its name, and the rest in a menu;
 a program is never opened from there. A file moved or deleted keeps its row, which says so. Esc closes the panel and gives the card back the focus, and a second press of the card shuts it."""
@@ -242,6 +242,64 @@ def test_a_deck_a_word_document_and_a_sheet_are_drawn_as_they_look_from_their_ow
     assert cells[-2:] == ["Total", "400"] and "Rent" in cells
     assert "Save as PDF" not in _menu(page, panel)
     assert page.errors == [] and page.refused == []
+
+
+def _pdf(words: str) -> bytes:
+    """A PDF of one page that carries `words`."""
+    stream = f"BT /F1 24 Tf 72 700 Td ({words}) Tj ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
+               "/Contents 5 0 R >>", f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream"]
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    return out + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode()
+
+
+def _pdf_panel(app, turn, browser, folder, **opened):
+    """The panel beside the chat showing report.pdf, which the turn gave."""
+    (folder / "report.pdf").write_bytes(_pdf("Quarterly report"))
+    app.post("/api/look/toured")
+    measured(app)
+    turn("Give me the report", call("present_files", paths=["report.pdf"], folder=str(folder)), say("Here it is."))
+    page = browser.open(app, **opened)
+    page.page.locator(".made-card").first.click()
+    return page, page.page.get_by_role("complementary", name="File")
+
+
+def test_a_pdf_shows_its_pages_in_the_webviews_own_viewer(app, turn, browser, folder):
+    # Whether the viewer draws it is the window's own (tools/window_smoke.py): here, that it is given the file whole.
+    page, panel = _pdf_panel(app, turn, browser, folder, before=(
+        "Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => true });"
+        "const make = URL.createObjectURL; URL.createObjectURL = (blob) => { const url = make(blob);"
+        " (window.blobs ||= {})[url] = blob; return url; };"))
+    assert panel.locator(".reply-panel-name").inner_text() == "report.pdf"
+    frame = panel.locator("iframe.fv-pdf")
+    frame.wait_for()
+    # A blob of the bytes the page fetched with its token, as wide as the panel at first.
+    assert frame.get_attribute("src").startswith("blob:http://127.0.0.1") and frame.get_attribute("src").endswith("#view=FitH")
+    assert frame.get_attribute("title") == "report.pdf"
+    given = page.page.evaluate("""async (frame) => { const blob = window.blobs[frame.src.split("#")[0]];
+        return [blob.type, Array.from(new Uint8Array(await blob.arrayBuffer()))]; }""", frame.element_handle())
+    assert given == ["application/pdf", list((folder / "report.pdf").read_bytes())]
+    # It fills the panel under its header, the viewer's own scrolling in it.
+    body, whole = panel.locator(".reply-panel-body").bounding_box(), frame.bounding_box()
+    assert abs(whole["height"] - body["height"]) <= 1 and abs(whole["width"] - body["width"]) <= 1
+    assert panel.locator(".made-text, .made-cut").count() == 0
+    # Where the test browser has a viewer, its own chrome:// files are the only others asked for.
+    assert page.errors == [] and [url for url in page.refused if not url.startswith("chrome://")] == []
+
+
+def test_where_the_webview_has_no_pdf_viewer_a_pdf_shows_its_words(app, turn, browser, folder):
+    page, panel = _pdf_panel(app, turn, browser, folder,
+                             before="Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false });")
+    assert panel.locator(".made-text").inner_text() == "[page 1]\nQuarterly report"
+    assert panel.locator("iframe").count() == 0 and page.errors == []
 
 
 def test_a_row_takes_its_file_further_without_opening_it_and_says_what_it_did(app, turn, browser, folder):

@@ -93,7 +93,9 @@
       "showLess": "收合",
       "newFile": "新檔案",
       "binGone_other": "{count} 個項目無法放入資源回收筒，已永久刪除。",
-      "binLeft_other": "{count} 個項目無法放入資源回收筒，仍在原處。"
+      "binLeft_other": "{count} 個項目無法放入資源回收筒，仍在原處。",
+      "moved": "已轉入背景",
+      "job": "檢視工作"
     },
     "reveal": "開啟所在資料夾",
     "undoTurn": "復原",
@@ -170,6 +172,7 @@
     "searchNone": "沒有包含「{words}」的訊息",
     "searchMost": "只顯示最近 {n} 則",
     "searchYou": "你",
+    "searchStep": "操作記錄",
     "today": "今天",
     "week": "過去 7 天",
     "earlier": "更早",
@@ -512,6 +515,8 @@
     "modelFailed": "模型沒有回覆，請稍後重試。",
     "copy": "複製",
     "copied": "已複製",
+    "quote": "引用",
+    "selection": "所選文字",
     "picture": "來自 {name} 的圖片",
     "pictureGone": "圖片已不存在",
     "queue": "排隊傳送",
@@ -3022,7 +3027,7 @@
       "hidden": "命令經過混淆",
       "shutdown": "會關機、重新啟動或登出",
       "downloaded": "會執行從網際網路下載（帶有 Web 標記）的程式或指令碼",
-      "background": "會在回覆結束後繼續執行",
+      "background": "會在應用程式無法檢視或停止的情況下繼續執行",
       "loader": "會執行其他檔案中的內容，無法預先判斷",
       "trash": "會讀取或清空垃圾桶",
       "unreadable": "會執行 Mibo 無法預先分析的程式碼"
@@ -3035,7 +3040,7 @@
       "hidden": "執行經過混淆的命令",
       "shutdown": "關機、重新啟動或登出",
       "downloaded": "執行從網際網路下載（帶有 Web 標記）的程式或指令碼",
-      "background": "讓程式在回覆結束後繼續執行",
+      "background": "讓程式在應用程式無法檢視或停止的情況下繼續執行",
       "loader": "執行其他檔案中的內容",
       "trash": "讀取或清空垃圾桶",
       "unreadable": "執行無法預先分析的程式碼"
@@ -3305,5 +3310,17 @@
     "delete": "刪除",
     "deleted": "已刪除",
     "failed": "未能全部刪除，請重新啟動 Mibo 後再試一次。"
+  },
+  "jobs": {
+    "line_other": "{count} 個命令正在背景執行",
+    "title": "背景執行",
+    "running": "執行中",
+    "stopped": "已停止",
+    "limit": "已達時間上限並結束",
+    "ended": "已結束，結束代碼 {code}",
+    "stop": "停止",
+    "stopping": "正在停止…",
+    "stopOne": "停止 {command}",
+    "none": "背景沒有正在執行的命令。"
   }
 }

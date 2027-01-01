@@ -135,6 +135,18 @@ def test_the_window_opens_whole_on_its_screen(monkeypatch, area, box):
     assert shown.box == box
 
 
+def test_the_page_draws_a_pdf_with_chromiums_own_viewer(monkeypatch):
+    # Qt WebEngine loads its PDF viewer only with plugins on, which pywebview leaves off.
+    turned = {}
+    settings = types.SimpleNamespace(setAttribute=lambda what, on: turned.update({what: on}))
+    page = types.SimpleNamespace(settings=lambda: settings)
+    named = types.SimpleNamespace(WebAttribute=types.SimpleNamespace(PluginsEnabled="plugins"))
+    monkeypatch.setitem(sys.modules, "qtpy", types.ModuleType("qtpy"))
+    monkeypatch.setitem(sys.modules, "qtpy.QtWebEngineWidgets", types.SimpleNamespace(QWebEngineSettings=named))
+    qtwindow.pdf_viewer(types.SimpleNamespace(webview=types.SimpleNamespace(page=lambda: page)))
+    assert turned == {"plugins": True}
+
+
 @pytest.mark.parametrize(("editable", "selected", "offered"), [
     (True, "", True), (False, "a reply", True), (False, "", False)])
 def test_a_right_click_offers_what_text_needs_in_the_apps_words(monkeypatch, editable, selected, offered):

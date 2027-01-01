@@ -179,12 +179,21 @@ def test_stop_ends_the_command_and_the_chat_goes_on(app, turn, documents, comman
     assert "a 1" in told(after)[0] and after.questions == []
 
 
-def test_a_command_past_its_time_is_said_to_be_unfinished(app, turn, documents):
-    os.mkfifo(documents / "pipe")
-    done = turn("Read it", run("cat names.txt pipe", documents, seconds=5), say("It took too long."))
+def test_a_command_past_its_time_goes_on_in_the_background_and_its_end_is_told(app, turn, documents):
+    app.model.script(PASSES, purpose="reviewer")
+    done = turn("Count them", run("cat names.txt; sleep 8; echo counted", documents, seconds=5), say("It goes on."))
     said, = told(done)
-    assert "(timed out)" in said and "a 1" in said and "it again with a larger `seconds`" in said
-    assert [step["ended"] for step in done.trace if step["tool"] == "shell"] == ["timed_out"]
+    ident = re.search(r"Still running after 5 s: it goes on in the background as job (\d+)\.", said)[1]
+    printed = said.split("What it printed so far:")[1]
+    assert "a 1" in printed and "counted" not in printed and "timed out" not in said, said
+    assert [step["ended"] for step in done.trace if step["tool"] == "shell"] == ["moved"]
+
+    def state() -> str:
+        return next(job["state"] for job in app.get("/api/shell/jobs").json()["jobs"] if job["id"] == ident)
+    until(lambda: state() == "ended", 30, what="the job's end")
+    after = turn("Is it counted?", say("Yes."))
+    news = json.dumps(after.asked()[0]["messages"][-1]["content"])
+    assert f"Background job {ident} (ended, exit code 0" in news and "counted" in news, news
 
 
 def test_closing_the_app_ends_the_command_and_the_next_start_works(app, documents):

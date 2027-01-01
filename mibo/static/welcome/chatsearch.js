@@ -1,6 +1,6 @@
 "use strict";
-// Search in the chats: what was said in any of them, theirs and the character's, by the words typed, the newest first, as
-// messaging apps have it; one chosen opens its chat at that message. Before a word is typed, what was talked about last and
+// Search in the chats: what was said in any of them, theirs and the character's, and what the replies did, by the words
+// typed, the newest first, as messaging apps have it; one chosen opens its chat at that message. Before a word is typed, what was talked about last and
 // the agents. Opened from the top of the sidebar or by Ctrl K
 // (⌘ K on a Mac), as ChatGPT opens its own. The search is the app's (engine/pagechat.py messages_with): a temporary chat is in
 // none. app.js mounts it. `nameOf(chat)`: what a chat is called; `agentOf(chat)`: whose own chat it is, if an agent's;
@@ -75,7 +75,9 @@ window.paChatSearch = ({ api, nameOf, agentOf, open }) => {
       const about = el("span", "chat-search-about");
       const name = row.name || nameOf(row);
       const who = el("strong");
-      about.append(row.text ? who : marked(who, name, terms), row.mine ? el("span", "", name) : "",
+      // Theirs says in which chat; a step of a reply says it is one.
+      about.append(row.text ? who : marked(who, name, terms),
+        row.mine ? el("span", "", name) : row.step ? el("span", "", say("searchStep")) : "",
         el("time", "", row.at ? dayLabel(new Date(row.at).getTime(), paI18n.words("chat")).split(" · ")[0] : ""));
       const agent = agentOf(row.chat);
       if (agent) about.prepend(mark(agent));

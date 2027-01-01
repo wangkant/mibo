@@ -742,11 +742,18 @@ class Turn:
         self.save()
 
     def recover(self) -> None:
-        """A change the app never saw the end of (it stopped, or the disk was full) listed by what stands there now."""
-        left = self.state.get("open")
-        if left is None or str(self.dir) in _UNDER_WAY:
-            return
+        """Changes the app never saw the end of (it stopped, or the disk was full), the one under way and those set `aside`
+        for a command in the background, listed by what stands there now."""
+        if self.state.get("open") is not None and str(self.dir) not in _UNDER_WAY:
+            self._restore(self.state["open"])
+            self.after(destroyed=[path for path in self.ended if not os.path.lexists(path)])
+        for key in list(self.state.get("aside", {})):
+            if "open" not in self.state and f"{self.dir}#{key}" not in _UNDER_WAY:
+                self.rejoin(key)
+                self.after(destroyed=[path for path in self.ended if not os.path.lexists(path)])
 
+    def _restore(self, left: dict) -> None:
+        """The change under way as `_open` wrote it down."""
         def read(was: list) -> Was:
             return Was(was[0], tuple(was[1]), *was[2:])
         self.began, self.absent, self.told, self.moves = left["began"], left["absent"], set(left["told"]), left["moves"]
@@ -755,7 +762,23 @@ class Turn:
         if left["held"]:
             roots, whole, names, out = left["held"]
             self.held = Survey(roots, whole, names, left_out=out)
-        self.after(destroyed=[path for path in self.ended if not os.path.lexists(path)])
+
+    def aside(self, key: str) -> None:
+        """The change under way goes on in the background (jobs.py): its record waits under `key` for `rejoin`, and the
+        turn's next change opens its own meanwhile."""
+        self.state.setdefault("aside", {})[key] = self.state.pop("open")
+        self.save()
+        _UNDER_WAY.discard(str(self.dir))
+        _UNDER_WAY.add(f"{self.dir}#{key}")
+
+    def rejoin(self, key: str) -> None:
+        """The change set `aside` under `key`, whose command has ended, under way again here: put_back and after come next."""
+        left = self.state["aside"].pop(key)
+        if not self.state["aside"]:
+            del self.state["aside"]
+        _UNDER_WAY.discard(f"{self.dir}#{key}")
+        self._restore(left)
+        self._open()
 
     def _copy(self, path: str, tag: str, most: int | None = None) -> str:
         """A copy of the file at `path` in the turn's folder, or "" when it is too large to keep (`most`, else KEEP_MAX).
@@ -1606,7 +1629,7 @@ class Checkpoints:
         those with a change under way and of `cut`, the turns that were cut off."""
         found = []
         for folder, state, _ in self._states():
-            stopped = state is not None and ("open" in state or folder.name in cut)
+            stopped = state is not None and ("open" in state or "aside" in state or folder.name in cut)
             if stopped or (state is not None and "spare" in state):
                 turn = self.turn(folder.name)
                 turn.recover()

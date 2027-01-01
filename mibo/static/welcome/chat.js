@@ -213,7 +213,7 @@ window.paChat = (() => {
 
     // The composer (chatcompose.js), its nodes named in `parts` with the page's. The thread and the looks are made
     // after it: what it takes of them is called through here.
-    const { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore } =
+    const { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore, quote } =
       window.paChatCompose.create({ view, parts, ctx, main, id, say, displayName,
         begins, quoteNode: (card) => thread.quoteNode(card),
         keepEnd: () => keepEnd(), poll: () => poll(), setPrivate, learned, limited: () => paintBanner(),
@@ -236,7 +236,8 @@ window.paChat = (() => {
     parts.off.append(parts.offText);
     parts.off.hidden = true;
     parts.dock.append(parts.latest, dockCol);
-    dockCol.append(parts.off, parts.compose);
+    // The commands running in the background, over the box while any does (jobs.js).
+    dockCol.append(parts.off, window.paJobs.line(ctx.api), parts.compose);
     // Files dragged over the chat: a frame saying they can be let go here.
     parts.dropZone = el("div", "chat-drop");
     root.append(parts.scroll, parts.status, parts.empty, parts.dock, parts.dropZone);
@@ -249,6 +250,9 @@ window.paChat = (() => {
       face: (cls) => (agent() ? mark(agent(), el("span", `agent-mark ${cls}`)) : ctx.face(cls)),
       picture: blob, attachedText: ctx.attachedText, links, findCard: finds.card,
       choices: (list) => plus.sent(list), ask: (text) => ask(text), confirm: ctx.confirm, more: () => view.more, grew: () => keepEnd() });
+
+    // Words selected in a reply, quoted into the box or copied (chatquote.js).
+    window.paChatQuote.attach({ scroll: parts.scroll, messages: parts.messages, quote, say });
 
     const carriesFiles = (event) => Boolean(view.state?.configured) && [...(event.dataTransfer?.types || [])].includes("Files");
     root.addEventListener("dragenter", (event) => {

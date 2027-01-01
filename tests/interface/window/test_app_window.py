@@ -595,7 +595,8 @@ def linux(webview, monkeypatch):
         return made
     webview.create_window = creating
     for name, stand_in in (("tray", tray), ("front", front), ("before_start", lambda: None), ("speak", lambda lang: None),
-                           ("fit_screen", lambda shown: None), ("text_menu", lambda shown, words: None),
+                           ("fit_screen", lambda shown: None), ("pdf_viewer", lambda shown: None),
+                           ("text_menu", lambda shown, words: None),
                            ("size_keys", lambda shown, size: None), ("on_thread", lambda shown, action: action()),
                            ("later", lambda ms, action: webview.waits.append(action))):
         monkeypatch.setattr(qtwindow, name, stand_in)

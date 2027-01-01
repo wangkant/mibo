@@ -11,7 +11,8 @@ from datetime import datetime
 
 from mibo.feed import life
 from mibo.safety import crossing
-from mibo.store import db
+from mibo.store import chatindex, db
+from mibo.store.chatindex import TOKEN_STEPS
 from mibo.text import channels, ranking, secretwords
 from mibo.text.textproc import clip, one_line, unmarked, without_end
 
@@ -19,12 +20,11 @@ from mibo.text.textproc import clip, one_line, unmarked, without_end
 MAIN_CHAT = "main"
 # A step's texts that are masked in the page's copy: its words, and what the code view draws of it (workspace._trace).
 MASKED_STEP = ("what", "out", "task", "cmd", "log", "err", "text", "diff")
-# Steps whose "what" is the turn's random token (shell/tool.py), which names its checkpoints and cards: one of all
-# digits read as a card number once masked, and the fold and the cards lost their turn.
-TOKEN_STEPS = frozenset({"changes", "presented"})
 
 
 def _masked_keys(step: dict) -> tuple:
+    # A turn's token (chatindex.TOKEN_STEPS) stays: one of all digits read as a card number once masked, and the fold and
+    # the cards lost their turn.
     return tuple(k for k in MASKED_STEP if k != "what") if step.get("tool") in TOKEN_STEPS else MASKED_STEP
 # A plain chat is named by the first message sent in it, cut to TITLE_FIRST; a name given may be longer.
 TITLE_FIRST, TITLE_MAX = 40, 60
@@ -74,24 +74,35 @@ FOUND_MOST, FOUND_CHARS = 50, 160
 _MARKS = re.compile(r"\*\*|`+|^#{1,6} ", re.MULTILINE)
 
 
-def messages_with(rooms: list[tuple[str, str, str, list[dict]]], words: str) -> dict:
-    """The person's own search of the chats `rooms` (id, title, when last written in, messages): {"found": the names of
-    chats and the messages that hold every one of `words`, whatever their case, the newest first, as {"chat", "title",
-    "at"} and for a message its "seq", "text" and, for theirs, "mine"; "more": whether there were more}."""
-    terms = words.casefold().split()
-    rows = []
+def messages_with(store: db.Db, rooms: dict[str, tuple[str, str, list[dict]]], words: str) -> dict:
+    """The person's own search of the chats `rooms` ({id: (title, when last written in, messages)}), from the chats'
+    index (store/chatindex.py): {"found": the names of chats, the messages and the steps of replies that hold every one of
+    `words`, whatever their case, the newest first, as {"chat", "title", "at"} and for a message its "seq", "text" and, for
+    theirs, "mine", for a step the "seq" of its reply, its "text" and its "step" (tool); "more": whether there were more}.
+    A message held out of its chat is in none."""
+    terms = list(dict.fromkeys(filter(None, map(chatindex.fold, words.split()))))
+    by_seq = {ident: {m["seq"]: m for m in history} for ident, (_title, _at, history) in rooms.items()}
+    found: dict[tuple[str, int], tuple[dict, str]] = {}
 
-    def holds(text: str) -> bool:
-        low = text.casefold()
-        return bool(terms) and all(term in low for term in terms)
-    for ident, title, at, history in rooms:
-        if holds(title):
-            rows.append(({"chat": ident, "title": title, "at": at, "seq": 0, "text": ""}, ""))
-        rows += [({"chat": ident, "title": title, "at": m.get("at") or "", "seq": m["seq"],
-                   **({"mine": True} if m.get("role") == "user" else {})}, m["text"]) for m in history
-                 if m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str) and holds(m["text"])]
-    rows.sort(key=lambda row: (datetime.fromisoformat(row[0]["at"]).timestamp() if row[0]["at"] else 0.0, row[0]["seq"]),
-              reverse=True)
+    def holds(text) -> bool:
+        low = chatindex.fold(text) if isinstance(text, str) else ""
+        return all(term in low for term in terms)
+    for kind, ident, seq, part in chatindex.find(store, chatindex.PAGE, list(rooms), terms, every=True) if terms else ():
+        title, at, _history = rooms[ident]
+        message = by_seq[ident].get(seq) or {}
+        row = {"chat": ident, "title": title, "at": at if kind == chatindex.TITLE else message.get("at") or "", "seq": seq}
+        if kind == chatindex.TITLE and holds(title):
+            found[ident, 0] = ({**row, "text": ""}, "")
+        elif message.get("role") == "user" and kind == chatindex.MESSAGE and holds(message.get("text")):
+            found[ident, seq] = ({**row, "mine": True}, message["text"])
+        elif message.get("role") == "assistant" and kind == chatindex.MESSAGE and holds(message.get("text")):
+            found[ident, seq] = (row, message["text"])
+        elif message.get("role") == "assistant" and kind == chatindex.STEP and (ident, seq) not in found:
+            step = (message.get("trace") or [])[part:part + 1]
+            said = chatindex.step_words(step[0]) if step and isinstance(step[0], dict) else ""
+            if said and holds(said):
+                found[ident, seq] = ({**row, "step": str(step[0].get("tool") or "")}, said)
+    rows = sorted(found.values(), key=lambda row: (chatindex.stamp(row[0]["at"]), row[0]["seq"]), reverse=True)
     return {"found": [{**row, "text": ranking.excerpt(one_line(_MARKS.sub("", text)), terms, FOUND_CHARS)} if text else row
                       for row, text in rows[:FOUND_MOST]], "more": len(rows) > FOUND_MOST}
 
@@ -200,6 +211,8 @@ class PageChat:
         self.held: dict[str, dict] = {}
         self._cuts = 0
         self.history = [json.loads(body) for body in self._stored.values()]
+        # The name the chats' index holds (`save`).
+        self._indexed_title: str | None = self.title
         # The tool records a build of 10 December 2026 kept on replies are the developers' alone (recall/tooltrace.py).
         if [m.pop("diagnostics") for m in self.history if "diagnostics" in m]:
             self.save()
@@ -473,11 +486,21 @@ class PageChat:
         with self.store.write() as conn:
             if self._wipe:
                 conn.execute("DELETE FROM page_messages WHERE chat = ?", (self.id,))
+                chatindex.drop(conn, self.id, chatindex.PAGE)
+                self._indexed_title = None
             conn.execute("INSERT OR REPLACE INTO page_chats VALUES (?,?,?,?,?)",
                          (self.id, self.conversation, self.title, self.at, self.seq))
             conn.executemany("DELETE FROM page_messages WHERE chat = ? AND seq = ?", [(self.id, s) for s in left])
             conn.executemany("INSERT OR REPLACE INTO page_messages(chat, seq, body) VALUES (?,?,?)",
                              [(self.id, m["seq"], json.dumps(m, ensure_ascii=False)) for m in changed])
+            # The chats' index holds what the rows hold.
+            if self.title != self._indexed_title:
+                at = chatindex.stamp(self.at)
+                chatindex.put(conn, chatindex.TITLE, self.id, 0, at, at, [self.title])
+                self._indexed_title = self.title
+            chatindex.drop(conn, self.id, (chatindex.MESSAGE, chatindex.STEP), left)
+            for m in changed:
+                chatindex.put_message(conn, self.id, m, chatindex.stamp(m.get("at")))
         gone = set().union(*(stored_names(self._kept(s)) for s in left))
         self._stored, self._wipe = stored, False
         return gone
@@ -487,6 +510,7 @@ class PageChat:
         with self.store.write() as conn:
             conn.execute("DELETE FROM page_messages WHERE chat = ?", (self.id,))
             conn.execute("DELETE FROM page_chats WHERE id = ?", (self.id,))
+            chatindex.drop(conn, self.id, chatindex.PAGE)
         self.store.scrubbed()
         return set().union(*map(stored_names, self.history))
 

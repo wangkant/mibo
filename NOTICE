@@ -168,16 +168,35 @@ Code taken from other projects, under the licences they were released with:
   pwsh-local and its way of running each command in a fresh `-NoProfile`
   PowerShell with capped output and the whole process tree ended on stop:
   MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/shell/jobs.py`, with the job tools and notices in `mibo/shell/tool.py`,
+  follows dsh's tool-pwsh and tool-bash, which move a command still running at
+  its timeout into the job roster (promoteOnTimeout), and its tool-jobs: a
+  consuming read of a job's new output, a stop, and a completion notice that
+  carries the output not read yet when it fits 2,048 bytes and says to read it
+  otherwise, with the wording of the promoted result and of the notice:
+  MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/engine/loop.py` follows dsh's agent loop: its ceilings on rounds and calls,
   read calls run side by side and every other call in order, the wording of
   the loop's own errors, the reminder on a repeated call, pruning the middle
   of older results, and the outcome-unknown result of a call stopped in
   flight. `tests/harness/model.py` answers from scripts as dsh's
   llm-mock-server does. MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/store/chatindex.py` follows dsh's session-search-sqlite: one SQLite
+  FTS5 index of trigrams over text composed (NFC) and folded a character at a
+  time (NFKC, then case folding) and of CJK bigrams with each run's last character, a trigram
+  budget spread over each term, and every candidate checked against its text:
+  MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/model/context.py` and the compaction in `mibo/engine/dm.py` follow dsh's
   compaction-basic (the window less the answer's reserve and a headroom, a
   tail of whole turns), token-meter (the last call's usage as the anchor),
   spill-policy and tool-result pruner, and the request of its summarizer:
+  MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/static/welcome/chatquote.js` follows dsh's message-quotes
+  (`QuoteSelection.tsx`: Quote on a bar placed over the end of a selection in
+  a reply) and writes the selection back as Markdown as dsh's
+  `range-to-markdown.ts` does; the typesetting of replies in
+  `mibo/static/welcome/chat.css` takes the CJK rules and the numbering of
+  nested ordered lists of dsh's `MarkdownText.module.css` and `base.css`:
   MIT License, Copyright (c) 2026 DeepSeek.
 - `.github/workflows/xplat.yml` and `tools/xplat/wsl_run.sh` start the
   virtual screen, the session bus and the AT-SPI daemons as xa11y's

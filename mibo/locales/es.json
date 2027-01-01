@@ -99,7 +99,9 @@
       "binGone_other": "{count} elementos no pudieron ir a la Papelera y se eliminaron de forma permanente.",
       "binLeft_one": "{count} elemento no pudo ir a la Papelera y sigue en su sitio.",
       "binLeft_many": "{count} elementos no pudieron ir a la Papelera y siguen en su sitio.",
-      "binLeft_other": "{count} elementos no pudieron ir a la Papelera y siguen en su sitio."
+      "binLeft_other": "{count} elementos no pudieron ir a la Papelera y siguen en su sitio.",
+      "moved": "En segundo plano",
+      "job": "Mostrar la tarea"
     },
     "reveal": "Mostrar en la carpeta",
     "undoTurn": "Deshacer",
@@ -183,6 +185,7 @@
     "searchNone": "No hay mensajes con «{words}»",
     "searchMost": "Solo los {n} más recientes",
     "searchYou": "Usted",
+    "searchStep": "Actividad",
     "today": "Hoy",
     "week": "Últimos 7 días",
     "earlier": "Anteriores",
@@ -537,6 +540,8 @@
     "modelFailed": "El modelo no respondió. Inténtelo más tarde.",
     "copy": "Copiar",
     "copied": "Copiado",
+    "quote": "Citar",
+    "selection": "Texto seleccionado",
     "picture": "Imagen enviada por {name}",
     "pictureGone": "Esta imagen ya no existe",
     "queue": "Poner en cola",
@@ -3078,7 +3083,7 @@
       "hidden": "está ofuscado",
       "shutdown": "apaga o reinicia el equipo, o cierra la sesión",
       "downloaded": "ejecuta un programa o script descargado de Internet (marca de la web)",
-      "background": "seguiría ejecutándose después de la respuesta",
+      "background": "seguiría ejecutándose sin que la aplicación pueda verlo ni detenerlo",
       "loader": "ejecuta lo que contenga otro archivo, lo que no se puede determinar de antemano",
       "trash": "lee o vacía la Papelera",
       "unreadable": "ejecuta código que Mibo no puede analizar de antemano"
@@ -3091,7 +3096,7 @@
       "hidden": "Ejecutar un comando ofuscado",
       "shutdown": "Apagar, reiniciar o cerrar sesión",
       "downloaded": "Ejecutar un programa o script descargado de Internet (marca de la web)",
-      "background": "Dejar un programa en ejecución después de la respuesta",
+      "background": "Dejar un programa en ejecución sin que la aplicación pueda verlo ni detenerlo",
       "loader": "Ejecutar el contenido de otro archivo",
       "trash": "Leer o vaciar la Papelera",
       "unreadable": "Ejecutar código que no se puede analizar de antemano"
@@ -3376,5 +3381,18 @@
     "delete": "Eliminar",
     "deleted": "Eliminado",
     "failed": "No se pudo eliminar todo. Reinicie Mibo e inténtelo de nuevo."
+  },
+  "jobs": {
+    "line_one": "{count} comando en ejecución en segundo plano",
+    "line_other": "{count} comandos en ejecución en segundo plano",
+    "title": "En segundo plano",
+    "running": "En ejecución",
+    "stopped": "Detenido",
+    "limit": "Finalizado al alcanzar el límite de tiempo",
+    "ended": "Finalizado, código de salida {code}",
+    "stop": "Detener",
+    "stopping": "Deteniendo…",
+    "stopOne": "Detener {command}",
+    "none": "No hay nada en ejecución en segundo plano."
   }
 }

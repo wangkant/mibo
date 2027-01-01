@@ -148,7 +148,8 @@ def test_an_end_with_no_word_on_it_is_the_walls_only_where_nothing_was_done(app,
     monkeypatch.setattr(wall, "popen", lambda argv, closed, scratch, work, shut, **more: subprocess.Popen(argv, **more))
     monkeypatch.setattr(winfit, "fits", lambda *_: True)
     monkeypatch.setattr(winwall, "start", lambda line, cwd, env, *_: confine.start(line, cwd, env, "change"))
-    monkeypatch.setattr(panel.running, "run", lambda *given, **more: held.append(bool(more["work"])) or run(*given, **more))
+    # One that runs out of time is ended at its limit, not moved to the background (jobs.py).
+    monkeypatch.setattr(panel.running, "run", lambda *given, **more: held.append(bool(more["work"])) or run(*given, **{**more, "job": None}))
     name, command, writes, fails, wait = QUIET
     (place / name).write_text((writes if works else "") + (wait if waits else fails), encoding="utf-8")
     app.model.script(GO, GO, purpose="reviewer")

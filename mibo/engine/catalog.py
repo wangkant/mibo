@@ -55,11 +55,18 @@ class Module:
             return mcp_offer.owns(name) or bool(mcp_offer.direct(name)[0])
         if self.definitions is _schedule_tools:
             return schedule_tool.owns(name)
+        if self.definitions is _job_tools:
+            return name in shell_tool.JOB_NAMES
         return any(t["function"]["name"] == name for t in self.definitions())
 
 
 def _schedule_tools() -> list:
     return schedule_tool.TOOLS
+
+
+def _job_tools() -> list:
+    # read_job and stop_job join a turn once a job has moved (shell/tool.py), never up front or through find_tools.
+    return []
 
 
 def _loader() -> list:
@@ -157,6 +164,8 @@ MODULES = (
     # run_python: a script of the model's own (shell/workshop.py). A module of its own, after what every turn may need: where
     # it does not fit up front, a document's skill brings it along (loop._document_tools).
     Module("computer", lambda: [shell_tool.MAKE_TOOL], _shell, "computer"),
+    # read_job and stop_job: a command in the background (shell/jobs.py), offered once one has moved there.
+    Module("computer", _job_tools, _shell, "computer"),
     # subagent: a helper that does one task in a context of its own and reports back (subagent.py).
     Module("helper", lambda: [subagent.TOOL], _helper),
     # show: marks and drawings on the person's screen (showtool.py). After what works for them: where it does not fit up front

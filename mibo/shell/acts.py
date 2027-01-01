@@ -39,7 +39,8 @@ FOR_NOW = re.compile(
     r"Remove-ItemProperty, which takes away what starts|"
     r"systemctl (?:start|stop|restart|reload|try-restart|disable|mask|reset-failed)\b|launchctl (?:unload|bootout|disable|kill|stop|remove)\b|"
     r"gsettings (?:set|reset) (?!.*(?:command|keybinding|exec|autostart)))", re.I)
-# Refused for more than how it is written: it goes on after the reply, or runs whatever another file holds.
+# Refused for more than how it is written: it goes on on its own, where the app can neither see nor stop it (a command
+# still running at its time limit is a job the app keeps, jobs.py), or runs whatever another file holds.
 BACKGROUND, LOADER = "background", "loader"
 # Code nobody can read before it runs: what a command fetches or decodes and runs, and a file from the web it runs.
 UNREAD_RUNS = ("download_run", "downloaded")

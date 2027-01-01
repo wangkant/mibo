@@ -52,9 +52,11 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
 class Lexicon:
     """BM25 over one pool for one query. Terms match as substrings (CJK
     bigrams need no segmenter); IDF is rescaled to average 1.0 over the
-    query's matching terms."""
+    query's matching terms. `pool`: (how many docs, their length per field) of the whole pool `docs` were taken from,
+    when they are only those an index found to hold a term."""
 
-    def __init__(self, tokens: Iterable[str], docs: Sequence[Sequence[str]]):
+    def __init__(self, tokens: Iterable[str], docs: Sequence[Sequence[str]],
+                 pool: tuple[int, Sequence[int]] | None = None):
         df = dict.fromkeys(tokens, 0)
         n = len(docs)
         totals = [0] * (len(docs[0]) if docs else 0)
@@ -71,6 +73,8 @@ class Lexicon:
                 df[tok] += 1
             if there:
                 self.held.append(at)
+        if pool is not None:
+            n, totals = max(n, pool[0]), list(pool[1])
         self.avg_len = [max(1.0, total / n) for total in totals]
         idf = {tok: math.log(1.0 + (n - d + 0.5) / (d + 0.5))
                for tok, d in df.items() if d}
@@ -99,10 +103,11 @@ SMALL_SHARE, SMALL_FEW = 0.1, 2
 
 
 def search_terms(words: str, lang: str, texts: Sequence[str],
-                 asked: bool = True) -> tuple[set[str], list[tuple[str]]]:
+                 asked: bool = True, pool: int | None = None) -> tuple[set[str], list[tuple[str]]]:
     """(the terms of a search for `words` in `texts`, `texts` as Lexicon reads them): the focus tokens, and the small
     ones (_SMALL, matched as whole words; _ALONE) that the lines do not all hold. Not `asked`: `words` is a message, not
-    a search, and its small words ("ok", "is it on?") name nothing."""
+    a search, and its small words ("ok", "is it on?") name nothing. `pool`: how many lines there are, when `texts` are
+    only those that hold some term."""
     terms, texts = focus_tokens(words, lang), [text.lower() for text in texts]
     if not asked:
         return terms, [(t,) for t in texts]
@@ -112,7 +117,7 @@ def search_terms(words: str, lang: str, texts: Sequence[str],
         texts = [f"{text}\n {'  '.join(_SMALL.findall(text))} " if any(w.strip() in text for w in small) else text
                  for text in texts]
     small |= set(_ALONE.findall(words)) - terms
-    few = max(SMALL_FEW, SMALL_SHARE * len(texts))
+    few = max(SMALL_FEW, SMALL_SHARE * (len(texts) if pool is None else pool))
     return terms | {w for w in small if not terms or sum(w in text for text in texts) <= few}, [(t,) for t in texts]
 
 

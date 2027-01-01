@@ -261,10 +261,11 @@ def create_app(home: Path, token: str, *, workspace: Workspace | None = None) ->
         # media-src: the page plays only a video the person picked, from the blob it made of it, to take its
         # pictures (attach.js); nothing from the network.
         # script-src: the page's own scripts, and the one inline import map by its hash (IMPORT_MAP).
+        # frame-src blob:: a PDF the page fetched with its token, drawn by the webview's own viewer (madefiles.js).
         # An SVG a reply gave brings its own, which allows less (shell/pictures.py).
         response.headers.setdefault("Content-Security-Policy", DECK_FRAME if path == DECK_FILES[0] else (
             f"default-src 'self'; script-src 'self' '{IMPORT_MAP_HASH}'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; "
-            f"connect-src 'self'; frame-src http://{request.headers.get('host', '')}{DECK_FILES[0]} " + " ".join(
+            f"connect-src 'self'; frame-src http://{request.headers.get('host', '')}{DECK_FILES[0]} blob: " + " ".join(
                 f"https://{host}" for host in life.PLAYER_HOSTS) + "; "
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"))
         return response

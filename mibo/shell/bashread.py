@@ -420,7 +420,7 @@ class Sorter(Files, Programs):
         """One statement and all it holds; `upstream`: the acts of the pipeline stages before it."""
         kind = node.type
         if kind == "&":
-            self.add("hidden", BACKGROUND, "leaves a command running in the background after the reply")
+            self.add("hidden", BACKGROUND, "leaves a command running in the background on its own")
         elif kind == "command":
             self.command(node, upstream, [])
         elif kind == "redirected_statement":
@@ -728,7 +728,7 @@ class Sorter(Files, Programs):
         texts = _texts(words)
         never = NEVER.get(low) or NEVER.get(low.split(".")[0])
         if low in LEAVES:
-            self.add("hidden", BACKGROUND, f"leaves a program running after the reply, with {base}")
+            self.add("hidden", BACKGROUND, f"leaves a program running on its own, with {base}")
         elif low in ("scp", "sftp") and self.copies(low, texts):
             pass
         elif low == "trash-empty" or (low == "gio" and texts[:2] == ["trash", "--empty"]):

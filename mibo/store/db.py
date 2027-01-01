@@ -1,7 +1,7 @@
 """The runtime database (runtime/mibo.db): one SQLite file for the chats, the embedding cache, the finds, the feed,
 the sources and the situation. One connection per file, shared by threads under one lock; WAL, one transaction a write.
-secure_delete and `scrubbed` leave no copy of forgotten words in mibo.db or its WAL. Search is the app's own BM25:
-FTS5's trigram tokenizer matches no word under three characters, which is most Chinese words."""
+secure_delete and `scrubbed` leave no copy of forgotten words in mibo.db or its WAL. The chats' full-text index is
+chatindex.py's."""
 from __future__ import annotations
 
 import contextlib
@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from mibo.store import chatindex
 from mibo.store.appfiles import was_damaged
 from mibo.store.storage import remove, replace
 
@@ -103,6 +104,8 @@ class Db:
                        f"journal_size_limit={JOURNAL_MAX}"):
             self._conn.execute(f"PRAGMA {pragma}")
         self._conn.executescript(SCHEMA)
+        for statement in chatindex.SCHEMA:
+            self._conn.execute(statement)
         for table, columns in ADDED.items():
             have = {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}
             for column in columns:
@@ -156,8 +159,10 @@ class Db:
             self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def scrubbed(self) -> None:
-        """After a forget or a delete: no copy of the words is left in the WAL. A database set aside as damaged, whose
-        words cannot be told apart, goes with any."""
+        """After a forget or a delete: no copy of the words is left in the chats' index or the WAL. A database set aside as
+        damaged, whose words cannot be told apart, goes with any."""
+        with self.write() as conn:
+            chatindex.compact(conn)
         self.cut_back()
         remove(self.path.parent.glob(self.path.name + DAMAGED + "*"), 1)
 
@@ -197,6 +202,8 @@ def at(runtime: Path) -> Db:
         if db is None:
             db = _open[key] = _opened(Path(key))
             move_in(db, Path(runtime))
+            with db.write() as conn:
+                chatindex.build(conn)
         return db
 
 
@@ -221,6 +228,9 @@ def snapshot(runtime: Path, target: Path) -> bool:
         # One file in the archive, no -wal beside it.
         copy.execute("PRAGMA journal_mode=DELETE")
         copy.execute("DELETE FROM chatlog")
+        # The index holds the record's words too; a restore builds it again.
+        for table in chatindex.TABLES:
+            copy.execute(f"DROP TABLE {table}")
         copy.execute("VACUUM")
     finally:
         copy.close()
@@ -229,7 +239,7 @@ def snapshot(runtime: Path, target: Path) -> bool:
 
 def take_back(runtime: Path, archived: Path | None) -> None:
     """A restore: what a backup carries, from the database `archived` (None: an archive with none), in place of
-    the runtime's own; the chat record stays as it is, and the next start takes in what it lacks of the chats brought
+    the runtime's own; the chat record stays as it is, the chats' index is built again, and the next start takes in what it lacks of the chats brought
     (BACKFILLED). A table an older backup does not have is left empty, and a column it does not have takes its default."""
     db = at(runtime)
     with db._lock:
@@ -248,6 +258,8 @@ def take_back(runtime: Path, archived: Path | None) -> None:
                         columns = ", ".join(name for name in own if name in kept)
                         conn.execute(f"INSERT INTO {table} ({columns}) SELECT {columns} FROM archived.{table}")
                 conn.execute("DELETE FROM meta WHERE key = ?", (BACKFILLED,))
+                chatindex.clear(conn)
+                chatindex.build(conn)
         finally:
             if archived is not None:
                 db._conn.execute("DETACH DATABASE archived")
@@ -260,6 +272,7 @@ def empty(runtime: Path) -> None:
     with db.write() as conn:
         for table in ("meta", "chatlog", *BACKED_UP):
             conn.execute(f"DELETE FROM {table}")
+        chatindex.build(conn)
     db.scrubbed()
 
 

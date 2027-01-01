@@ -162,6 +162,63 @@ def test_a_picture_is_served_by_its_bytes_and_a_documents_words_are_its_lines(cl
     assert {k: v for k, v in _shown(client, "t1", 4).items() if k in ("kind", "lines")} == {"kind": "other"}
 
 
+def _pdf(words: str, pages: int = 1) -> bytes:
+    """A PDF whose every page carries `words`."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({words}) Tj ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{'4 0 R ' * pages}] /Count {pages} >>",
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
+               "/Contents 5 0 R >>", f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream"]
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    return out + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode()
+
+
+def test_a_pdf_is_drawn_as_its_pages_from_its_own_bytes_unless_its_words_hold_what_the_chat_masks(client, workspace,
+                                                                                                tmp_path, monkeypatch):
+    blank = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.write(blank)
+    report = _pdf("Quarterly report")
+    _turn(workspace, "t1", (tmp_path / "report.pdf", report), (tmp_path / "keys.pdf", _pdf(PASSWORD)),
+          (tmp_path / "scan.pdf", blank.getvalue()), (tmp_path / "long.pdf", _pdf("Chapter", pages=3)))
+    shown = _shown(client, "t1", 0)
+    assert shown["shows"] == "pdf" and shown["lines"] == ["[page 1]", "Quarterly report"]
+    drawn = client.get("/api/shell/made/pages?turn=t1&n=0", headers=HEADERS)
+    assert drawn.content == report and drawn.headers["content-type"] == "application/pdf"
+    assert client.get("/api/shell/made/pages?turn=t1&n=0").status_code == 403
+    # Only its words can be masked: its bytes are never given, and its words show masked.
+    keys = _shown(client, "t1", 1)
+    assert "shows" not in keys and "hunter22" not in str(keys) and keys["lines"][0] == "[page 1]"
+    assert client.get("/api/shell/made/pages?turn=t1&n=1", headers=HEADERS).status_code == 404
+    # A scan has no words to mask.
+    assert _shown(client, "t1", 2)["shows"] == "pdf"
+    # Pages past those read are not known to hold nothing masked, nor where those read were all pictures; a file that
+    # could not be read, whatever its name says, is not known at all.
+    later = io.BytesIO()
+    writer.add_blank_page(width=72, height=72)
+    writer.append(io.BytesIO(_pdf(PASSWORD)))
+    writer.write(later)
+    # Windows allows no colon in a name.
+    named = "damaged.pdf" if sys.platform == "win32" else "x is a PDF of 1 page with no text in it: .pdf"
+    _turn(workspace, "t3", (tmp_path / "later.pdf", later.getvalue()), (tmp_path / named, b"%PDF-1.4\nnot a PDF\n"))
+    monkeypatch.setattr(files, "PDF_PAGES", 2)
+    assert "shows" not in _shown(client, "t1", 3)
+    assert client.get("/api/shell/made/pages?turn=t1&n=3", headers=HEADERS).status_code == 404
+    for n in (0, 1):
+        assert "shows" not in _shown(client, "t3", n)
+        assert client.get(f"/api/shell/made/pages?turn=t3&n={n}", headers=HEADERS).status_code == 404
+    # Nor is any file but a PDF given this way.
+    _turn(workspace, "t2", (tmp_path / "notes.txt", b"Quarterly report\n"))
+    assert client.get("/api/shell/made/pages?turn=t2&n=0", headers=HEADERS).status_code == 404
+
+
 def test_nothing_but_the_turns_own_rows_is_reached(client, workspace, tmp_path, saves):
     settings = workspace.home / "settings-copy.txt"
     settings.write_text(SECRET, encoding="utf-8")

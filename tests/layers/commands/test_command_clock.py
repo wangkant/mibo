@@ -15,9 +15,11 @@ import pytest
 from harness.folders import granted
 from harness.model import call, say
 
+from mibo.shell import jobs
 from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.grants import Grants
+from mibo.shell.output import Live
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="a command's PowerShell is Windows' own")
 
@@ -62,6 +64,14 @@ def test_a_command_past_its_limit_is_ended_counted_from_its_own_first_line(slow,
     assert time.monotonic() - at >= 4
     assert done["timed_out"] and not done["unready"] and done["out"] == "before", done
     assert 1 <= done["seconds"] < 3
+
+
+def test_a_command_past_its_limit_moves_to_its_job_and_runs_on_to_its_end(place):
+    moves: list = []
+    job = jobs.Job("count", str(place), "main", "t1", "powershell", Live(), threading.Event(), 60, lambda: moves.append(1))
+    done = running.run("'one'; Start-Sleep -Seconds 3; 'two'", str(place), tier="read", limit_s=1, job=job)
+    assert moves == [1] and done["moved"] and not done["timed_out"], done
+    assert (done["code"], done["out"]) == (0, "one\ntwo") and done["seconds"] >= 3
 
 
 def test_a_powershell_that_does_not_get_ready_is_given_up_and_nothing_of_the_command_ran(slow, place, monkeypatch):

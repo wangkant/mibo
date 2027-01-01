@@ -41,6 +41,30 @@ SET = ("((selector, value) => { const e = document.querySelector(selector); e.va
 PRESS = "(s => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return false; e.click(); return true; })"
 START = "#chat-view .chat-start .mp-services"
 BOX = "#chat-view .chat-empty .chat-input"
+# A PDF of one page, framed over the page as the panel beside the chat frames one (fileview.js pdf): true once the
+# webview's own viewer took it. Chromium's viewer is an embed in the frame; WebKit opens a PDF as a sandboxed document of
+# its own, out of the page's reach, where a refused file would leave the frame's blank document behind.
+PDF_OBJECTS = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"]
+
+
+def pdf_text() -> str:
+    out, offsets = "%PDF-1.4\n", []
+    for n, body in enumerate(PDF_OBJECTS, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(PDF_OBJECTS) + 1}\n0000000000 65535 f \n" + "".join(f"{at:010d} 00000 n \n" for at in offsets)
+    return out + f"trailer\n<< /Size {len(PDF_OBJECTS) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n"
+
+
+TOOK_PDF = ("f.contentDocument === null && (() => { try { return f.contentWindow.location.href && false; }"
+            " catch (e) { return /sandbox/i.test(e.message); } })()" if sys.platform == "darwin"
+            else "Boolean(f.contentDocument?.querySelector('embed[type=\"application/pdf\"]'))")
+FRAMED_PDF = ("(() => { let f = document.getElementById('smoke-pdf'); if (!f) { f = window.paFileView.pdf("
+              f"new TextEncoder().encode({json.dumps(pdf_text())}).buffer, 'smoke.pdf'); f.id = 'smoke-pdf';"
+              " Object.assign(f.style, { position: 'fixed', left: '0', top: '0', width: '400px', height: '400px',"
+              f" zIndex: '99999' }}); document.body.append(f); }} return navigator.pdfViewerEnabled === true && {TOOK_PDF}; }})()")
 
 
 def connecting(model_url: str, model: str = "fake-model", key: str = "fake-local-key") -> list[str]:
@@ -228,6 +252,12 @@ def main(argv: list[str] | None = None) -> int:
             messages = "document.querySelector('#chat-view .chat-messages').innerText"
             answered = until(f"{messages}.includes({json.dumps(REPLY)})", 90)
             check("the character answers in the window", answered is True, js(f"{messages}.slice(-300)"))
+            framed = until(FRAMED_PDF, 30)
+            check("the window's own viewer draws a PDF's pages in a frame", framed is True, js(
+                "(() => { const f = document.getElementById('smoke-pdf'); let at;"
+                " try { at = f.contentWindow.location.href; } catch (e) { at = e.message; }"
+                " return [navigator.pdfViewerEnabled, at, f.contentDocument?.documentElement?.outerHTML.slice(0, 300)]; })()"))
+            js("document.getElementById('smoke-pdf')?.remove()")
             js("document.getElementById('side-settings').click()")
             check("Settings opens", until(f"{VISIBLE}('setup-view')", 20) is True)
             check("nothing was sent to the system browser", not sent_to_browser, sent_to_browser)

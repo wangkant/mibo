@@ -4,7 +4,7 @@
 // page or the sign of its kind (filetile.js), its name, and its pages, or its type and size. A press opens the
 // file in the panel beside the chat (replypanel.js), as chat apps open a file beside the conversation; at the line's end
 // two more put it into the Downloads folder and show it in its folder. The panel shows the file's text (a page's markup
-// as its text), a document's or a PDF's words, or a picture; its header holds the same two, opens the file in its own
+// as its text), a document's words, a PDF's pages where the webview has a PDF viewer and its words where not, or a picture; its header holds the same two, opens the file in its own
 // program, and has the rest in a menu. A file made here is in no folder of theirs until one of these takes it there: it
 // is put into Downloads first, so that what they change in a program is never a copy they cannot find. What a press did
 // is said for a moment beside the file's name. Nothing of a file goes into the page as markup.
@@ -21,6 +21,7 @@ window.paMade = (() => {
   const query = (turn, n) => `turn=${encodeURIComponent(turn)}&n=${n}`;
   const picturePath = (turn, file) => `/api/shell/made/picture?${query(turn, file.n)}`;
   const deckBytes = (turn, file) => fetched(`/api/shell/made/deck?${query(turn, file.n)}`, "arrayBuffer");
+  const pdfBytes = (turn, file) => fetched(`/api/shell/made/pages?${query(turn, file.n)}`, "arrayBuffer");
   // What the ways to a file's bytes say of one that is no longer there (app.js picture, kit.js file).
   const GONE = /^(picture|file)_gone$/;
   const inFinder = /Mac/.test(navigator.platform);
@@ -159,7 +160,10 @@ window.paMade = (() => {
     Object.assign(file, { place: view.folder, name: view.name });
     told("");
     const drawn = view.preview && window.paFileView;
-    let cut = view.cut;
+    // A PDF's pages are drawn by the webview's own viewer (HTML's navigator.pdfViewerEnabled): Qt's on Linux has it once
+    // plugins are on (qtwindow.pdf_viewer).
+    const pages = view.shows === "pdf" && navigator.pdfViewerEnabled;
+    let cut = view.cut && !pages;
     if (drawn) cut = view.preview.cut;
     if (drawn && view.shows === "deck") {
       const words = () => panel.body.replaceChildren(el("pre", "made-text", (view.lines || []).join("\n")));
@@ -175,6 +179,12 @@ window.paMade = (() => {
       panel.body.replaceChildren();
       window.paFileView.pages(view.preview, panel.body, (count) => facts(paI18n.t("made.pages", { count })));
     } else if (drawn && view.shows === "sheets") panel.body.replaceChildren(window.paFileView.sheets(view.preview));
+    else if (pages) {
+      const words = () => panel.body.replaceChildren(view.lines ? el("pre", "made-text", view.lines.join("\n")) : el("p", "made-note", w.noPreview));
+      panel.body.replaceChildren();
+      pdfBytes(turn, file).then((bytes) => panel.showing(mine) && panel.body.replaceChildren(window.paFileView.pdf(bytes, file.name)))
+        .catch(() => panel.showing(mine) && words());
+    }
     // Drawn as it reads or looks, and its source a press away, as editors show a Markdown file.
     function twoWays(drawing) {
       const shown = el("div");
@@ -204,8 +214,8 @@ window.paMade = (() => {
       if (view.lines) twoWays(picture);
       else panel.body.replaceChildren(picture());
     } else if (view.shows === "markdown" && view.lines) twoWays(() => window.paFileView.markdown(view.lines.join("\n")));
-    else if (!drawn && view.lines) panel.body.replaceChildren(el("pre", "made-text", view.lines.join("\n")));
-    else if (!drawn) note(view.kind === "picture" ? paI18n.words("pictures").large : w.noPreview);
+    else if (!drawn && !pages && view.lines) panel.body.replaceChildren(el("pre", "made-text", view.lines.join("\n")));
+    else if (!drawn && !pages) note(view.kind === "picture" ? paI18n.words("pictures").large : w.noPreview);
     if (cut) panel.body.append(el("p", "made-cut", w.cut));
     const ends = { told, gone };
     // A dialog or a printing takes a while: the panel says so meanwhile.

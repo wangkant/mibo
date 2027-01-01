@@ -99,7 +99,9 @@
       "binGone_other": "{count} éléments n’ont pas pu aller à la Corbeille et ont été supprimés définitivement.",
       "binLeft_one": "{count} élément n’a pas pu aller à la Corbeille et est resté en place.",
       "binLeft_many": "{count} éléments n’ont pas pu aller à la Corbeille et sont restés en place.",
-      "binLeft_other": "{count} éléments n’ont pas pu aller à la Corbeille et sont restés en place."
+      "binLeft_other": "{count} éléments n’ont pas pu aller à la Corbeille et sont restés en place.",
+      "moved": "En arrière-plan",
+      "job": "Afficher la tâche"
     },
     "reveal": "Afficher dans le dossier",
     "undoTurn": "Annuler",
@@ -183,6 +185,7 @@
     "searchNone": "Aucun message avec « {words} »",
     "searchMost": "Les {n} plus récents",
     "searchYou": "Vous",
+    "searchStep": "Activité",
     "today": "Aujourd’hui",
     "week": "7 derniers jours",
     "earlier": "Plus ancien",
@@ -537,6 +540,8 @@
     "modelFailed": "Le modèle n’a pas répondu. Réessayez plus tard.",
     "copy": "Copier",
     "copied": "Copié",
+    "quote": "Citer",
+    "selection": "Texte sélectionné",
     "picture": "Image envoyée par {name}",
     "pictureGone": "Cette image n’existe plus",
     "queue": "Mettre en file d’attente",
@@ -3078,7 +3083,7 @@
       "hidden": "elle est obscurcie",
       "shutdown": "elle éteint ou redémarre l’ordinateur, ou ferme la session",
       "downloaded": "elle exécute un programme ou un script téléchargé depuis Internet (marque du web)",
-      "background": "elle continuerait de s’exécuter après la réponse",
+      "background": "elle continuerait de s’exécuter sans que l’application puisse la voir ni l’arrêter",
       "loader": "elle exécute le contenu d’un autre fichier, ce qui ne peut pas être déterminé à l’avance",
       "trash": "elle lit ou vide la Corbeille",
       "unreadable": "elle exécute du code que Mibo ne peut pas analyser à l’avance"
@@ -3091,7 +3096,7 @@
       "hidden": "Exécuter une commande obscurcie",
       "shutdown": "Éteindre ou redémarrer l’ordinateur, ou fermer la session",
       "downloaded": "Exécuter un programme ou un script téléchargé depuis Internet (marque du web)",
-      "background": "Laisser un programme s’exécuter après la réponse",
+      "background": "Laisser un programme s’exécuter sans que l’application puisse le voir ni l’arrêter",
       "loader": "Exécuter le contenu d’un autre fichier",
       "trash": "Lire ou vider la Corbeille",
       "unreadable": "Exécuter du code impossible à analyser à l’avance"
@@ -3376,5 +3381,18 @@
     "delete": "Supprimer",
     "deleted": "Supprimé",
     "failed": "Certaines données n'ont pas pu être supprimées. Redémarrez Mibo et réessayez."
+  },
+  "jobs": {
+    "line_one": "{count} commande en cours en arrière-plan",
+    "line_other": "{count} commandes en cours en arrière-plan",
+    "title": "En arrière-plan",
+    "running": "En cours",
+    "stopped": "Arrêtée",
+    "limit": "Arrêtée à la limite de temps",
+    "ended": "Terminée, code de sortie {code}",
+    "stop": "Arrêter",
+    "stopping": "Arrêt en cours…",
+    "stopOne": "Arrêter {command}",
+    "none": "Rien ne s’exécute en arrière-plan."
   }
 }

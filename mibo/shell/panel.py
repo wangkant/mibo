@@ -34,6 +34,7 @@ from mibo.shell import (
     filejob,
     files,
     guards,
+    jobs,
     library,
     netguard,
     office,
@@ -486,6 +487,11 @@ def _files_read(read_: reading.Reading) -> list[str]:
     return list(dict.fromkeys(p for a in read_.acts if a.kind == "read" and a.what in ("read", "search") for p in a.paths))[:20]
 
 
+def _clipboard(read_: reading.Reading) -> bool:
+    """Whether it reads the clipboard, which anything may have put there (design 3.4, L12)."""
+    return any((a.kind, a.what) == ("outside", "clipboard") for a in read_.acts)
+
+
 def mark_fetched(read_: reading.Reading) -> None:
     """What a command's network act wrote takes the web's mark (crossing.mark_from_web), so a later step that runs it
     is read as running what came from the web, as a fetch piped into a run is (crossing.downloaded)."""
@@ -642,6 +648,8 @@ class Shell:
         self.uncopied: set[str] = set()
         self.spared = ""
         self.running: dict | None = None
+        # The jobs in the background, each with the task that lists what it did once it ends (jobs.py).
+        self.jobs: dict[str, asyncio.Task] = {}
         # (command, folder, when, reading) of the last /api/shell/read, which the /api/shell/do after it takes.
         self.kept_read: tuple | None = None
         # What they said no to, per turn: the same step (a write or an edit with the same text) or folder asked for
@@ -1625,7 +1633,9 @@ class Shell:
                 # Refused for how it is written (another shell, Invoke-Expression, an alias, -WhatIf): the same step
                 # as one plain PowerShell command is read and judged anew.
                 "unplain": bool(verdict.reasons) and all(
-                    a.kind == "hidden" and a.what not in ("download_run", BACKGROUND, LOADER, UNREADABLE) for a in verdict.reasons)}
+                    a.kind == "hidden" and a.what not in ("download_run", BACKGROUND, LOADER, UNREADABLE) for a in verdict.reasons),
+                # Refused only for leaving a program running out of the app's sight: the same command runs as a job (jobs.py).
+                "background": bool(verdict.reasons) and all(a.what == BACKGROUND for a in verdict.reasons)}
 
     def _code(self, read_: reading.Reading, verdict: reading.Verdict, cwd: str, turn: str,
               facts: dict | None = None) -> list:
@@ -1787,12 +1797,31 @@ class Shell:
             # The code view follows it as it runs (/api/shell/running): the command, its folder and each line.
             self.running = {"started": time.monotonic(), "last": "", "turn": turn, "command": command,
                             "conversation": conversation, "cwd": context["cwd"], "live": Live(), "run": os.urandom(4).hex()}
+            loop, moved = asyncio.get_running_loop(), asyncio.Event()
+            # Still running at its limit, it goes on in the background up to the set's longest run (jobs.py).
+            longest = guardrails.limits("local").time_max_s
+            job = jobs.Job(command, context["cwd"], conversation, turn, "powershell" if sys.platform == "win32" else "bash",
+                           self.running["live"], stop, longest, lambda: loop.call_soon_threadsafe(moved.set),
+                           _clipboard(context["read"])) if limit_s < longest and jobs.room() else None
+
+            def ran() -> dict:
+                try:
+                    return running.run(command, context["cwd"], tier=context["tier"], online=context["online"], home=self.home,
+                                       limit_s=limit_s, stop=stop, progress=self.running, scratch_folder=here,
+                                       read_=context["read"], closed=closed, work=[walled] if walled else [],
+                                       shut=SHUT if walled else (), job=job)
+                finally:
+                    if job is not None:
+                        job.exited.set()
+            runner = asyncio.ensure_future(asyncio.to_thread(ran))
+            tail = {"command": command, "conversation": conversation, "turn": turn, "before": before, "closed": closed,
+                    "installs": installs, "stood": stood, "large": large, "moves": moves}
+            waiter = asyncio.ensure_future(moved.wait())
             try:
-                done = await asyncio.to_thread(running.run, command, context["cwd"], tier=context["tier"],
-                                               online=context["online"], home=self.home, limit_s=limit_s, stop=stop,
-                                               progress=self.running, scratch_folder=here, read_=context["read"],
-                                               closed=closed, work=[walled] if walled else [],
-                                               shut=SHUT if walled else ())
+                await asyncio.wait([runner, waiter], return_when=asyncio.FIRST_COMPLETED)
+                if not runner.done():
+                    return await self._moved(job, runner, context, kept, limit_s=limit_s, **tail)
+                done = runner.result()
             except confine.Unconfined as e:
                 # Never run without the system's limits.
                 await asyncio.to_thread(kept.after)
@@ -1807,81 +1836,135 @@ class Shell:
             finally:
                 ended = time.time()
                 watcher.cancel()
+                waiter.cancel()
                 self.running = None
-            if done["unready"]:
-                # Its PowerShell never got as far as the command: nothing of it ran, and that is no result of it.
-                await asyncio.to_thread(kept.after)
-                if walled:
-                    self._leave_wall(turn, context["step"])
-                    return {"status": "unheld"}
-                self.log(command, context["cwd"], context["read"], context["verdict"], "unready", said=context["said"])
-                return {"status": "unready"}
-            await asyncio.to_thread(mark_fetched, context["read"])
-            if installs:
-                await asyncio.to_thread(self._filled, turn, installs, context["cwd"], stood)
-            # When Windows' limits stopped it: which one and why, in one line for the model.
-            done["limit"] = done.get("limit") or (guards.refused_line(
-                done["err"] + "\n" + done.get("native", ""), context["tier"], context["online"],
-                self.home) if sys.platform == "win32" else "")
-            # What it left where it would run by itself is put back; what the copy does not hold there is only told.
-            back, out = await asyncio.to_thread(kept.put_back, self._by_itself, context.get("unpacks", ())) if not (
-                context.get("alone")) else ([], [])
-            changed = [path for path in done.pop("shut", ()) if path not in back + out]
-            # The list of what the bin could not take comes from a file the command itself could write: only what
-            # the gate read this command as deleting is asked about. Compared as written, never through a link: a
-            # link deleted as itself does not stand for what it points to.
-            listed = [_plain(d["path"]) for d in context["verdict"].deletes]
-            past = await self._past_bin(
-                [p for p in done["unbinned"] if "\0" not in p and any(
-                    _plain(p) == d or _plain(p).startswith(d + os.sep) for d in listed)],
-                conversation, kept, context, confined=True)
-            if past and past["answer"] is False:
-                self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
-            after = await asyncio.to_thread(scratch.survey, here) if before is not None else None
-            if after is not None:
-                kept.noticed(*scratch.changes(before, after))
-            await asyncio.to_thread(self._moved_out, moves)
-            changes = await asyncio.to_thread(lambda: kept.after(
-                recycled=done["recycled"], destroyed=(past or {}).get("destroyed", []), ended=ended))
-            # What did its work and failed with no word on it failed by itself.
-            if done.pop("unsaid", False) and not (changes or back or out or changed):
-                done["limit"] = done["limit"] or posixrun.LIMIT
-            if walled and (done["limit"] or back or out or changed):
+            return await self._after(done, context, kept, ended, **tail)
+
+    async def _moved(self, job: jobs.Job, runner: asyncio.Future, context: dict, kept: checkpoint.Turn, *, limit_s: float,
+                     **tail) -> dict:
+        """A command still running at its limit, now a job in the background: what it printed so far, as dsh's promoted result
+        gives it, and the job's id. Its record of changes waits aside (checkpoint.Turn.aside) while the turn goes on; once
+        it ends, what came of it is listed as any command's (`_after`) and told to the model then (shell/tool.py)."""
+        jobs.add(job)
+        await asyncio.to_thread(kept.aside, job.id)
+        task = asyncio.create_task(self._job_ended(job, runner, context, tail))
+        self.jobs[job.id] = task
+        task.add_done_callback(lambda _: self.jobs.pop(job.id, None))
+        here, walled = context.get("scratch", ""), context.get("walled")
+        return {"status": "done", "moved": job.id, "said": context["said"], "asked": context["how"] in PRESSED,
+                "how": context["how"], "cwd": context["cwd"], "code": None, "out": job.new_output(), "err": "", "native": "",
+                "clipped": False, "timed_out": False, "stopped": False, "seconds": round(limit_s),
+                "came_in": [], "reads": _files_read(context["read"]),
+                # Undo takes back what it changes once it has ended: the reply that started it keeps the button.
+                **({"later_changes": True} if context["tier"] != "read" else {}),
+                **({"scratch": True} if here else {}), **({"walled": True} if walled else {}),
+                **({"clipboard": True} if job.clipboard else {})}
+
+    async def _job_ended(self, job: jobs.Job, runner: asyncio.Future, context: dict, tail: dict) -> None:
+        """A job's end, listed with the turn's other changes once no other step is at work."""
+        outcome = {"status": "error", "message": "what it did could not be listed"}
+        try:
+            done = await runner
+            ended = time.time()
+            if job.gone:
+                # Its chat or conversation was deleted, and its record of changes with it.
+                return
+            async with self.busy:
+                kept = self.checkpoints.turn(job.turn, job.conversation)
+                await asyncio.to_thread(kept.rejoin, job.id)
+                outcome = await self._after(done, context, kept, ended, **tail)
+        except Exception:
+            # Its record waits aside for the next start (checkpoint.recover); the job is told as ended all the same.
+            logger.exception("a background job's end could not be listed")
+        finally:
+            jobs.ended(job, outcome)
+
+    async def stop_jobs(self, turn: str) -> None:
+        """Ends the turn's jobs and waits until what they did is listed: undo takes back the turn whole."""
+        waiting = [self.jobs[job.id] for job in jobs.listed() if job.turn == turn and job.id in self.jobs]
+        for job in jobs.listed():
+            if job.turn == turn:
+                jobs.stop(job, "person")
+        await asyncio.gather(*waiting)
+
+    async def _after(self, done: dict, context: dict, kept: checkpoint.Turn, ended: float, *, command: str, conversation: str,
+                     turn: str, before, closed: list, installs: str, stood: dict, large: dict, moves: list) -> dict:
+        """What came of a command that ran: what it left that would run by itself put back, what the bin did not take asked
+        about, its changes listed for undo, and the outcome the model is told."""
+        seen, walled, here = context.get("seen"), context.get("walled"), context.get("scratch", "")
+        if done["unready"]:
+            # Its PowerShell never got as far as the command: nothing of it ran, and that is no result of it.
+            await asyncio.to_thread(kept.after)
+            if walled:
                 self._leave_wall(turn, context["step"])
-            # What it was read to do is not said as done when it met an error: the list below says what the look found. One that
-            # only looks says with a 1 that it found nothing.
-            looks = done["code"] == 1 and all(a.kind == "read" and not a.write for a in context["read"].acts)
-            failed = done.pop("failed", False) or (bool(done["code"]) and not looks and not done["timed_out"] and not done["stopped"])
-            said = words.each(lambda lang: words.t("withErrors", lang, what=words.summary(context["read"], lang, "card"))) if (
-                failed) else context["said"]
-            said = _added(said, *(["keptCopy"] if past and past["kept"] else []))
-            # Said only where something there changed, or where that cannot be told.
-            loose = [path for path, was in large.items() if was is None or await asyncio.to_thread(checkpoint.glance, path) != was]
-            if loose:
-                said = {lang: _added({lang: line}, "notHeld", names=words.t("listSep", lang).join(
-                    words.quote(words.folder_name(path, lang), lang) for path in loose[:3]))[lang] for lang, line in said.items()}
-            for key, paths in (("putBack", back), ("tookOut", out)):
-                if paths:
-                    said = _added(said, key, names=", ".join(
-                        words.visible(os.path.relpath(path, context["cwd"])) for path in paths[:10]))
-            await asyncio.to_thread(self.grants.carry, kept.moved)
-            self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
-                     _for_log(done, conversation), said=said, how=context["how"],
-                     reviewed=context.get("review"))
-            acting.saw(self.workspace, context.get("deeds", []))
-            return {"status": "done", "said": said, "asked": context["how"] in PRESSED, "how": context["how"],
-                    "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
-                        _came_in, context["read"]), "reads": _files_read(context["read"]), **done, **({"past_bin": past} if past else {}),
-                    "left_out": await asyncio.to_thread(_left_out, context["read"], closed) if done.get("held") else [],
-                    **({"scratch": True} if here else {}), **({"walled": True} if walled else {}),
-                    **({"put_back": back} if back else {}), **({"took_out": out} if out else {}),
-                    **({"by_itself": changed} if changed else {}),
-                    # What of the folders it may have changed undo does not hold.
-                    **({"uncovered": seen.left_out} if seen is not None and seen.left_out and changes else {}),
-                    **({"loose": loose} if loose else {}), **({"handed": True} if context.get("handed") else {}),
-                    # What it printed holds the clipboard, which anything may have put there (design 3.4, L12).
-                    **({"clipboard": True} if any(
-                        (a.kind, a.what) == ("outside", "clipboard") for a in context["read"].acts) else {})}
+                return {"status": "unheld"}
+            self.log(command, context["cwd"], context["read"], context["verdict"], "unready", said=context["said"])
+            return {"status": "unready"}
+        await asyncio.to_thread(mark_fetched, context["read"])
+        if installs:
+            await asyncio.to_thread(self._filled, turn, installs, context["cwd"], stood)
+        # When Windows' limits stopped it: which one and why, in one line for the model.
+        done["limit"] = done.get("limit") or (guards.refused_line(
+            done["err"] + "\n" + done.get("native", ""), context["tier"], context["online"],
+            self.home) if sys.platform == "win32" else "")
+        # What it left where it would run by itself is put back; what the copy does not hold there is only told.
+        back, out = await asyncio.to_thread(kept.put_back, self._by_itself, context.get("unpacks", ())) if not (
+            context.get("alone")) else ([], [])
+        changed = [path for path in done.pop("shut", ()) if path not in back + out]
+        # The list of what the bin could not take comes from a file the command itself could write: only what
+        # the gate read this command as deleting is asked about. Compared as written, never through a link: a
+        # link deleted as itself does not stand for what it points to.
+        listed = [_plain(d["path"]) for d in context["verdict"].deletes]
+        past = await self._past_bin(
+            [p for p in done["unbinned"] if "\0" not in p and any(
+                _plain(p) == d or _plain(p).startswith(d + os.sep) for d in listed)],
+            conversation, kept, context, confined=True)
+        if past and past["answer"] is False:
+            self.said_no.setdefault(turn, set()).add(("step", command, context["cwd"], ""))
+        after = await asyncio.to_thread(scratch.survey, here) if before is not None else None
+        if after is not None:
+            kept.noticed(*scratch.changes(before, after))
+        await asyncio.to_thread(self._moved_out, moves)
+        changes = await asyncio.to_thread(lambda: kept.after(
+            recycled=done["recycled"], destroyed=(past or {}).get("destroyed", []), ended=ended))
+        # What did its work and failed with no word on it failed by itself.
+        if done.pop("unsaid", False) and not (changes or back or out or changed):
+            done["limit"] = done["limit"] or posixrun.LIMIT
+        if walled and (done["limit"] or back or out or changed):
+            self._leave_wall(turn, context["step"])
+        # What it was read to do is not said as done when it met an error: the list below says what the look found. One that
+        # only looks says with a 1 that it found nothing.
+        looks = done["code"] == 1 and all(a.kind == "read" and not a.write for a in context["read"].acts)
+        failed = done.pop("failed", False) or (bool(done["code"]) and not looks and not done["timed_out"] and not done["stopped"])
+        said = words.each(lambda lang: words.t("withErrors", lang, what=words.summary(context["read"], lang, "card"))) if (
+            failed) else context["said"]
+        said = _added(said, *(["keptCopy"] if past and past["kept"] else []))
+        # Said only where something there changed, or where that cannot be told.
+        loose = [path for path, was in large.items() if was is None or await asyncio.to_thread(checkpoint.glance, path) != was]
+        if loose:
+            said = {lang: _added({lang: line}, "notHeld", names=words.t("listSep", lang).join(
+                words.quote(words.folder_name(path, lang), lang) for path in loose[:3]))[lang] for lang, line in said.items()}
+        for key, paths in (("putBack", back), ("tookOut", out)):
+            if paths:
+                said = _added(said, key, names=", ".join(
+                    words.visible(os.path.relpath(path, context["cwd"])) for path in paths[:10]))
+        await asyncio.to_thread(self.grants.carry, kept.moved)
+        self.log(command, context["cwd"], context["read"], context["verdict"], "ran",
+                 _for_log(done, conversation), said=said, how=context["how"],
+                 reviewed=context.get("review"))
+        acting.saw(self.workspace, context.get("deeds", []))
+        return {"status": "done", "said": said, "asked": context["how"] in PRESSED, "how": context["how"],
+                "cwd": context["cwd"], "changes": changes, "came_in": await asyncio.to_thread(
+                    _came_in, context["read"]), "reads": _files_read(context["read"]), **done, **({"past_bin": past} if past else {}),
+                "left_out": await asyncio.to_thread(_left_out, context["read"], closed) if done.get("held") else [],
+                **({"scratch": True} if here else {}), **({"walled": True} if walled else {}),
+                **({"put_back": back} if back else {}), **({"took_out": out} if out else {}),
+                **({"by_itself": changed} if changed else {}),
+                # What of the folders it may have changed undo does not hold.
+                **({"uncovered": seen.left_out} if seen is not None and seen.left_out and changes else {}),
+                **({"loose": loose} if loose else {}), **({"handed": True} if context.get("handed") else {}),
+                # What it printed holds the clipboard, which anything may have put there (design 3.4, L12).
+                **({"clipboard": True} if _clipboard(context["read"]) else {})}
 
     @staticmethod
     def _uncopied(e: OSError) -> dict:

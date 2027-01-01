@@ -28,6 +28,17 @@
   margin: 0;
   pointer-events: none;
 }
+/* A PDF fills the panel's body, the viewer's own scrolling and toolbar in it. */
+.reply-panel-body:has(> .fv-pdf) {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.fv-pdf {
+  flex: 1;
+  min-height: 60vh;
+  border: 0;
+}
 .fv-blank {
   background: var(--pa-sunken);
 }

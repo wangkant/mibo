@@ -592,6 +592,7 @@ class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
         if self._qt:
             qtwindow.speak(i18n.lang())
             qtwindow.fit_screen(self._window.native)
+            qtwindow.pdf_viewer(self._window.native)
             return
         with contextlib.suppress(Exception):
             self._frame = native.strip_title_bar(self._window)

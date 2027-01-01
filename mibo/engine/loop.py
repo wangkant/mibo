@@ -50,6 +50,7 @@ from mibo.model.turns import turn_choices
 from mibo.recall import tooltrace
 from mibo.safety import cardwait, crossing, given, review
 from mibo.shell import office
+from mibo.shell import tool as shell_tool
 from mibo.shell import written as _written
 from mibo.shell.office import guide
 from mibo.text import channels, i18n
@@ -438,6 +439,14 @@ def _with_calls(message: dict, calls: list[dict]) -> dict:
             **{k: message[k] for k in dialects.KEPT if message.get(k)}}
 
 
+def _with_news(message: dict, news: str) -> dict:
+    """The person's message with news of the chat's jobs after it (shell/tool.py job_news)."""
+    content = message.get("content")
+    if isinstance(content, list):
+        return {**message, "content": [*content, {"type": "text", "text": news}]}
+    return {**message, "content": f"{content or ''}\n\n{news}"}
+
+
 def _results_given(convo: list, calls: list[dict], results: dict[str, str], lookups: ChatLookups) -> None:
     """Every call of the round answered in `convo`, in the model's order, then the pictures its tools returned."""
     missing = STOPPED if lookups.stopped else RAN_OUT
@@ -717,6 +726,9 @@ class _Rounds:
         await agent._round(message, calls, convo, self.schemas, self.made, lookups)
         if lookups.ended is None and (told := await surface.heard(agent, lookups)):
             convo.append({"role": "user", "content": told})
+        # A job in the background that ended meanwhile, told at the next step as dsh tells a busy agent.
+        if lookups.ended is None and (news := await shell_tool.job_news(agent, lookups)):
+            convo.append({"role": "user", "content": news})
         return lookups.ended
 
     def go_on(self, written: str) -> None:
@@ -838,6 +850,11 @@ class ToolLoop:
         lookups.system = system
         convo = list(messages)
         offer = self._offer(url, model, lookups)
+        # Jobs of the chat that ended since its last turn, told with the person's message, as dsh tells an agent at rest
+        # when nothing wakes it (completionDelivery quiet).
+        news = await shell_tool.job_news(self, lookups)
+        if news:
+            convo.append(_with_news(convo.pop(), news) if convo and convo[-1].get("role") == "user" else {"role": "user", "content": news})
         rounds = _Rounds(self, system, convo, model, url, lookups, offer)
         lookups.said = said
         token = review.turn_verdicts.set(lookups.verdicts)

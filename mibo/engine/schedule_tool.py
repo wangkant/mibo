@@ -34,7 +34,7 @@ UNATTENDED = ("web_search", "read_page", "read_file", "list_files", "search_file
 # The tools each allowed act kind adds to a run, and in the lean set each area a scope may act in (`_allowed`).
 ACT_TOOLS = {"browser": ("open", "look", "act"),
              "commands": ("use_computer", "run_python", "write_file", "edit_file", "move_files", "delete_files", "present_files",
-                          "update_plan"),
+                          "update_plan", "read_job", "stop_job"),
              "programs": ("use_program",), "tools": ("find_tools", "use_tool")}
 
 _RULE = {"type": "object", "description": (

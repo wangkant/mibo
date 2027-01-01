@@ -33,6 +33,10 @@ FIRST_BLOCKS = 60
 # a sheet's or a CSV file's table, Markdown rendered. Any other text is shown as its text.
 SHOWS = {".pptx": "deck", ".docx": "pages", ".xlsx": "sheets", ".csv": "sheets", ".tsv": "sheets",
          ".md": "markdown", ".markdown": "markdown"}
+# How files.pdf_lines ends the text of a PDF it did not read to its last page, and how it tells, after the file's name,
+# of one whose pages it read hold no words: also said of a longer PDF whose first pages alone were read.
+UNREAD = re.compile(r"\[\d+ more pages not read\]")
+PICTURES = re.compile(r" is a PDF of (\d+) pages? with no text in it: ")
 # The clipboard's list of files (CF_HDROP), and the copy Explorer marks it as ("Preferred DropEffect").
 CF_HDROP = 15
 DROPEFFECT_COPY = 1
@@ -151,12 +155,34 @@ def deck(real: str) -> bytes | None:
     return office.patched(data, parts) if parts else data
 
 
+def _pdf_read(real: str, size: int) -> tuple[list[str] | None, bool]:
+    """A PDF's lines (None where it has no words to give) and whether its pages may be drawn from its own bytes by the
+    webview's PDF viewer (madefiles.js): not past TEXT_MAX, nor where its words hold what the chat masks, which only its
+    text can hide, or were not all read."""
+    if size > files.TEXT_MAX:
+        return None, False
+    lines = files._document_text(real, os.stat(real))
+    if not isinstance(lines, list):
+        # Only a scan read to its last page: a damaged or locked file was not read at all.
+        scan = PICTURES.match(lines, len(os.path.basename(real)))
+        return None, bool(scan) and int(scan[1]) <= files.PDF_PAGES
+    return lines, not (UNREAD.fullmatch(lines[-1]) or secretwords.mask("\n".join(lines))[1])
+
+
+def pdf(real: str) -> bytes | None:
+    """A PDF's own bytes for the panel's frame, where its pages may be drawn (_pdf_read); None otherwise."""
+    if os.path.splitext(real)[1].lower() != ".pdf" or not _pdf_read(real, os.path.getsize(real))[1]:
+        return None
+    with open(real, "rb") as f:
+        return f.read()
+
+
 def view(real: str, name: str, kept: bool = False) -> dict:
     """What the panel shows of a file: {"name", "kind", "size", "opens", "program", "copies", "folder", "modified"}, with
     "lines" (and "cut") for text, a document's or a PDF's words, or "picture" (pictures.measured) for a picture the page
     can draw, an SVG's with its "lines" too; and with
-    "shows" and "preview" for a kind the page draws as it looks (SHOWS). A kind with nothing to show has neither. The
-    library's copy (`kept`) has no folder of theirs: "folder" is empty."""
+    "shows" and "preview" for a kind the page draws as it looks (SHOWS), "shows": "pdf" for a PDF drawn as its pages. A
+    kind with nothing to show has neither. The library's copy (`kept`) has no folder of theirs: "folder" is empty."""
     info = os.stat(real)
     size = info.st_size
     ext = os.path.splitext(name)[1].lower()
@@ -171,8 +197,8 @@ def view(real: str, name: str, kept: bool = False) -> dict:
         shown |= seen
     # A PDF or a document is read whole to find its words: past files.TEXT_MAX its kind is shown and nothing of it.
     if ext == ".pdf":
-        lines = files.pdf_lines(real) if size <= files.TEXT_MAX else None
-        return {**shown, "kind": "pdf", **_text(lines if isinstance(lines, list) else None)}
+        lines, pages = _pdf_read(real, size)
+        return {**shown, "kind": "pdf", **_text(lines), **({"shows": "pdf"} if pages else {})}
     if ext in office.KINDS:
         if size > files.TEXT_MAX:
             return {**shown, "kind": "document"}

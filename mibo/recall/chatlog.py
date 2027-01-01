@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 
-from mibo.store import db
+from mibo.store import chatindex, db
 from mibo.store.db import BACKFILLED
 from mibo.text import channels, ranking
 from mibo.text.textproc import brief_web_desc
@@ -127,8 +127,22 @@ class ChatLog:
             f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND gone = 0 ORDER BY seq", (conv,))]
 
     def lines(self, conv: str, seqs: Iterable[int]) -> list[dict]:
-        want = {_num(s, int) for s in seqs}
-        return [row for row in self.read(conv) if row["seq"] in want]
+        return [_row(r) for r in self.db.read(
+            f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND gone = 0 AND seq IN (SELECT value FROM json_each(?)) "
+            "ORDER BY seq", (conv, json.dumps(sorted({_num(s, int) for s in seqs}))))]
+
+    def beside(self, conv: str, seq: int, after: bool) -> dict | None:
+        """The chat's line just after number `seq` (else just before it); None at an end."""
+        rows = self.db.read(f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND gone = 0 AND seq {'>' if after else '<'} ? "
+                            f"ORDER BY seq {'' if after else 'DESC'} LIMIT 1", (conv, seq))
+        return _row(rows[0]) if rows else None
+
+    def said_at(self, conv: str, t: float) -> dict | None:
+        """The character's line of the chat that was being said at `t` (a page reply's time, to _SKEW_S); None for one
+        forgotten or never logged."""
+        rows = self.db.read(f"SELECT {COLUMNS} FROM chatlog WHERE conv = ? AND gone = 0 AND self = 1 AND t <= ? "
+                            "AND coalesce(t1, t) >= ? ORDER BY t DESC LIMIT 1", (conv, t + _SKEW_S, t - _SKEW_S))
+        return _row(rows[0]) if rows else None
 
     def last_seq(self, conv: str) -> int:
         return self.db.read("SELECT max(seq) FROM chatlog WHERE conv = ?", (conv,))[0][0] or 0
@@ -198,8 +212,11 @@ class ChatLog:
                         fresh.append(row)
                         seq, size = row["seq"], len(row["text"])
                 # A line without a time (a page chat read back) cannot be dated.
+                dated = [r for r in fresh if r["t"] > 0]
                 conn.executemany("INSERT OR REPLACE INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                 [row_args(conv, r) for r in fresh if r["t"] > 0])
+                                 [row_args(conv, r) for r in dated])
+                for row in dated:
+                    chatindex.put_line(conn, conv, row)
             return len(fresh)
         except sqlite3.Error as e:
             logger.warning("[Agent] chat log append failed: %s", e)
@@ -220,7 +237,10 @@ class ChatLog:
                 if isinstance(verdict, str):
                     conn.execute("UPDATE chatlog SET text = ? WHERE conv = ? AND seq = ?",
                                  (verdict, conv, row["seq"]))
-                elif row is rows[-1]:
+                    chatindex.put_line(conn, conv, {**row, "text": verdict})
+                    continue
+                chatindex.drop(conn, conv, (chatindex.LINE,), (row["seq"],))
+                if row is rows[-1]:
                     # A gone newest line leaves its place.
                     conn.execute("UPDATE chatlog SET t1 = NULL, user_id = '', name = '', text = '', self = 0, "
                                  "gone = 1, mid = NULL WHERE conv = ? AND seq = ?", (conv, row["seq"]))
@@ -234,6 +254,7 @@ class ChatLog:
         """Forget this chat: its lines go."""
         with self.db.write() as conn:
             gone = conn.execute("DELETE FROM chatlog WHERE conv = ?", (conv,)).rowcount
+            chatindex.drop(conn, conv, (chatindex.LINE,))
         self.db.scrubbed()
         return gone > 0
 
@@ -249,10 +270,12 @@ class ChatLog:
     def clear(self) -> int:
         """Every chat's log goes (the log turned off, a reset); how many chats had one."""
         with self.db.write() as conn:
-            chats = conn.execute("SELECT count(DISTINCT conv) FROM chatlog").fetchone()[0]
+            chats = conn.execute("SELECT DISTINCT conv FROM chatlog").fetchall()
             conn.execute("DELETE FROM chatlog")
+            for conv, in chats:
+                chatindex.drop(conn, conv, (chatindex.LINE,))
         self.db.scrubbed()
-        return chats
+        return len(chats)
 
     def backfill(self, name: str, them: str) -> int:
         """Once, and once more after a restore (db.take_back), in one transaction: each listed chat gets the page's copy of
@@ -292,8 +315,11 @@ class ChatLog:
                 written += len(rows)
                 rows = before + sorted(rows, key=lambda r: r["t"])
                 conn.execute("DELETE FROM chatlog WHERE conv = ? AND seq < 0", (conv,))
-                conn.executemany("INSERT INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                 [row_args(conv, {**r, "seq": n - len(rows)}) for n, r in enumerate(rows)])
+                chatindex.drop(conn, conv, (chatindex.LINE,), [r["seq"] for r in before])
+                numbered = [{**r, "seq": n - len(rows)} for n, r in enumerate(rows)]
+                conn.executemany("INSERT INTO chatlog VALUES (?,?,?,?,?,?,?,?,?,?)", [row_args(conv, r) for r in numbered])
+                for row in numbered:
+                    chatindex.put_line(conn, conv, row)
             conn.execute("INSERT INTO meta VALUES (?, '1')", (BACKFILLED,))
         if written:
             logger.info("[Agent] chat record: %d earlier line(s) taken from the page's copy", written)
@@ -305,16 +331,19 @@ class ChatLog:
         with self.db.write() as conn:
             if conn.execute("SELECT 1 FROM meta WHERE key = ?", (_WHOLE,)).fetchone():
                 return 0
-            cut = conn.execute("SELECT conv, seq, text FROM chatlog WHERE length(text) = ?", (_CUT_AT,)).fetchall()
+            cut = conn.execute("SELECT conv, seq, text, t, t1 FROM chatlog WHERE length(text) = ?", (_CUT_AT,)).fetchall()
             whole = {}
-            for conv in {conv for conv, _seq, _text in cut}:
+            for conv in {conv for conv, *_ in cut}:
                 for (body,) in conn.execute("SELECT body FROM page_messages WHERE kind = 'message' AND chat IN (SELECT id "
                                             "FROM page_chats WHERE conversation = ?)", (conv.rsplit(":", 1)[-1],)):
                     text = json.loads(body).get("text")
                     if isinstance(text, str) and len(text) > _CUT_AT:
                         whole[conv, text[:_CUT_AT]] = recorded(text)
-            rows = [(whole[conv, text], conv, seq) for conv, seq, text in cut if (conv, text) in whole]
+            rows = [(whole[conv, text], conv, seq) for conv, seq, text, *_ in cut if (conv, text) in whole]
             conn.executemany("UPDATE chatlog SET text = ? WHERE conv = ? AND seq = ?", rows)
+            for conv, seq, text, t, t1 in cut:
+                if (conv, text) in whole:
+                    chatindex.put_line(conn, conv, {"seq": seq, "t": t, "t1": t1, "text": whole[conv, text]})
             conn.execute("INSERT INTO meta VALUES (?, '1')", (_WHOLE,))
         if rows:
             logger.info("[Agent] chat record: %d cut line(s) made whole from the page's copy", len(rows))

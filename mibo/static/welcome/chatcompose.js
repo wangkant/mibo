@@ -62,6 +62,16 @@ window.paChatCompose = (() => {
       attached.add([...parts.picker.files]);
       parts.picker.value = "";
     });
+    // Words put into the box as a Markdown quote where the caret is, material they did not type (pasted.js): the
+    // clipboard's (plus.js) or a reply's selected (chatquote.js).
+    function quote(text) {
+      const block = `${text.trim().split(/\r?\n/).map((line) => `> ${line}`).join("\n")}\n\n`;
+      const at = parts.input.selectionStart ?? parts.input.value.length;
+      parts.input.setRangeText(block, at, parts.input.selectionEnd ?? at, "end");
+      pasted.follow("quote");
+      grow();
+      parts.input.focus();
+    }
     // "+": a menu of what can go with a message and what to ask for (plus.js).
     const plus = window.paPlus.create({
       ctx, main, input: parts.input,
@@ -73,14 +83,7 @@ window.paChatCompose = (() => {
       private: () => view.privateChat,
       setPrivate,
       told: (facts) => learned({ computer: facts.files }),
-      quote(text) {
-        const block = `${text.trim().split(/\r?\n/).map((line) => `> ${line}`).join("\n")}\n\n`;
-        const at = parts.input.selectionStart ?? parts.input.value.length;
-        parts.input.setRangeText(block, at, parts.input.selectionEnd ?? at, "end");
-        pasted.follow("quote");
-        grow();
-        parts.input.focus();
-      },
+      quote,
     });
     parts.plus = plus.button;
     // “New topic”, in the main chat alone: the model begins again and the chat goes on, the next conversation in the
@@ -218,7 +221,7 @@ window.paChatCompose = (() => {
       }, FLASH_MS);
     }
 
-    return { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore };
+    return { suggestion, attached, pasted, plus, bar, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote, restore, quote };
   }
 
   return { create };

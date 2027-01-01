@@ -93,7 +93,9 @@
       "showLess": "收起",
       "newFile": "新文件",
       "binGone_other": "{count} 项无法放入回收站，已永久删除。",
-      "binLeft_other": "{count} 项无法放入回收站，仍在原处。"
+      "binLeft_other": "{count} 项无法放入回收站，仍在原处。",
+      "moved": "已转入后台",
+      "job": "查看任务"
     },
     "reveal": "打开所在文件夹",
     "undoTurn": "撤销",
@@ -170,6 +172,7 @@
     "searchNone": "没有包含“{words}”的消息",
     "searchMost": "只显示最近 {n} 条",
     "searchYou": "你",
+    "searchStep": "操作记录",
     "today": "今天",
     "week": "过去 7 天",
     "earlier": "更早",
@@ -512,6 +515,8 @@
     "modelFailed": "模型没有回复，请稍后重试。",
     "copy": "复制",
     "copied": "已复制",
+    "quote": "引用",
+    "selection": "所选文字",
     "picture": "{name}发来的图片",
     "pictureGone": "图片已不存在",
     "queue": "排队发送",
@@ -3022,7 +3027,7 @@
       "hidden": "命令经过混淆",
       "shutdown": "会关机、重启或注销",
       "downloaded": "会运行从互联网下载（带有 Web 标记）的程序或脚本",
-      "background": "会在回复结束后继续运行",
+      "background": "会在应用无法查看或停止的情况下继续运行",
       "loader": "会运行其他文件中的内容，无法预先判断",
       "trash": "会读取或清空废纸篓",
       "unreadable": "会运行 Mibo 无法预先分析的代码"
@@ -3035,7 +3040,7 @@
       "hidden": "运行经过混淆的命令",
       "shutdown": "关机、重启或注销",
       "downloaded": "运行从互联网下载（带有 Web 标记）的程序或脚本",
-      "background": "让程序在回复结束后继续运行",
+      "background": "让程序在应用无法查看或停止的情况下继续运行",
       "loader": "运行其他文件中的内容",
       "trash": "读取或清空废纸篓",
       "unreadable": "运行无法预先分析的代码"
@@ -3305,5 +3310,17 @@
     "delete": "删除",
     "deleted": "已删除",
     "failed": "未能全部删除，请重启 Mibo 后重试。"
+  },
+  "jobs": {
+    "line_other": "{count} 条命令正在后台运行",
+    "title": "后台运行",
+    "running": "运行中",
+    "stopped": "已停止",
+    "limit": "已达时间上限并结束",
+    "ended": "已结束，退出代码 {code}",
+    "stop": "停止",
+    "stopping": "正在停止…",
+    "stopOne": "停止 {command}",
+    "none": "后台没有正在运行的命令。"
   }
 }

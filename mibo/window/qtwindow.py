@@ -1,5 +1,5 @@
 """pywebview's Qt window on Linux as the desktop's own: its name and icon, a size the screen has room for, the tray icon
-the app stays behind, the page's right-click menu and size keys, and Qt's own words in the app's language."""
+the app stays behind, the page's right-click menu and size keys, its PDF viewer, and Qt's own words in the app's language."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -55,6 +55,13 @@ def fit_screen(native) -> None:
                                    (area.x(), area.y(), area.width(), area.height()))
     native.resize(wide, high - TITLE_BAR)
     native.move(left, top)
+
+
+def pdf_viewer(native) -> None:
+    """On Qt's thread: Chromium's PDF viewer for a PDF in the page's frames (madefiles.js), which Qt WebEngine loads only
+    with plugins on (Qt WebEngine Features, "PDF File Viewing"); Qt 6 has no other plugin."""
+    from qtpy.QtWebEngineWidgets import QWebEngineSettings  # noqa: PLC0415 platform
+    native.webview.page().settings().setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, True)
 
 
 def front(native) -> None:

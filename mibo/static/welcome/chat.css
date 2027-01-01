@@ -151,7 +151,9 @@
 .line > * + .line-note {
   margin-top: var(--pa-s3);
 }
-/* Words keep a line one can read; tables, code and rows take the column. */
+/* Words keep a line one can read; tables, code and rows take the column. Chinese and Japanese are set as dsh sets them
+   (MarkdownText.module.css, base.css): a space's width between ideographs and Latin letters or digits, an opening
+   bracket's blank trimmed at a line's start, and the strict rules of what may not begin or end a line. */
 .say {
   max-width: 656px;
   margin: 0;
@@ -161,12 +163,50 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  text-autospace: normal;
+  text-spacing-trim: trim-start;
+  line-break: strict;
+}
+.say :is(code, pre) {
+  text-autospace: no-autospace;
 }
 .say.rich {
   max-width: none;
 }
 .say.rich > :not(.code, .say-table) {
   max-width: 656px;
+}
+/* Over words selected in a reply: Quote and Copy (chatquote.js), drawn as the page's menus are. */
+.say-pick {
+  position: fixed;
+  z-index: var(--pa-z30);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--pa-r-md);
+  background: var(--pa-surface);
+  box-shadow: var(--pa-shadow-dialog);
+  user-select: none;
+}
+.say-pick[hidden] {
+  display: none;
+}
+.say-pick-do {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--pa-r-sm);
+  background: transparent;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.say-pick-do:hover,
+.say-pick-do:focus-visible {
+  background: var(--pa-hover);
+  outline-offset: -2px;
 }
 .say ~ .find {
   margin-top: var(--pa-s3);
@@ -318,6 +358,13 @@
 .say.rich li::marker {
   font-variant-numeric: tabular-nums;
 }
+/* A list numbered inside another counts by its level: 1, a, i. */
+.say.rich ol ol {
+  list-style-type: lower-alpha;
+}
+.say.rich ol ol ol {
+  list-style-type: lower-roman;
+}
 .say.rich h3,
 .say.rich h4,
 .say.rich h5,
@@ -430,6 +477,8 @@
   padding: 8px 8px 0 16px;
   color: var(--pa-muted);
   font-size: var(--pa-fs-xs);
+  /* Not part of what is selected and copied, as dsh's code banner (CodeBlock.module.css). */
+  user-select: none;
 }
 .code-copy {
   min-height: 24px;

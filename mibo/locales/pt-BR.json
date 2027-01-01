@@ -99,7 +99,9 @@
       "binGone_other": "{count} itens não puderam ir para a Lixeira e foram excluídos permanentemente.",
       "binLeft_one": "{count} item não pôde ir para a Lixeira e continua no lugar.",
       "binLeft_many": "{count} itens não puderam ir para a Lixeira e continuam no lugar.",
-      "binLeft_other": "{count} itens não puderam ir para a Lixeira e continuam no lugar."
+      "binLeft_other": "{count} itens não puderam ir para a Lixeira e continuam no lugar.",
+      "moved": "Em segundo plano",
+      "job": "Mostrar a tarefa"
     },
     "reveal": "Mostrar na pasta",
     "undoTurn": "Desfazer",
@@ -183,6 +185,7 @@
     "searchNone": "Nenhuma mensagem com “{words}”",
     "searchMost": "Só os {n} mais recentes",
     "searchYou": "Você",
+    "searchStep": "Atividade",
     "today": "Hoje",
     "week": "Últimos 7 dias",
     "earlier": "Anteriores",
@@ -537,6 +540,8 @@
     "modelFailed": "O modelo não respondeu. Tente mais tarde.",
     "copy": "Copiar",
     "copied": "Copiado",
+    "quote": "Citar",
+    "selection": "Texto selecionado",
     "picture": "Uma imagem de {name}",
     "pictureGone": "Esta imagem não existe mais",
     "queue": "Colocar na fila",
@@ -3078,7 +3083,7 @@
       "hidden": "está ofuscado",
       "shutdown": "desliga, reinicia ou encerra a sessão",
       "downloaded": "executa um programa ou script baixado da internet (Marca da Web)",
-      "background": "continuaria em execução após o término da resposta",
+      "background": "continuaria em execução sem que o aplicativo possa vê-lo ou interrompê-lo",
       "loader": "executa o conteúdo de outro arquivo, o que não pode ser determinado antecipadamente",
       "trash": "lê ou esvazia a Lixeira",
       "unreadable": "ele executa código que o Mibo não pode analisar antecipadamente"
@@ -3091,7 +3096,7 @@
       "hidden": "Executar um comando ofuscado",
       "shutdown": "Desligar, reiniciar ou encerrar a sessão",
       "downloaded": "Executar um programa ou script baixado da internet (Marca da Web)",
-      "background": "Deixar um programa em execução após a resposta",
+      "background": "Deixar um programa em execução sem que o aplicativo possa vê-lo ou interrompê-lo",
       "loader": "Executar o conteúdo de outro arquivo",
       "trash": "Ler ou esvaziar a Lixeira",
       "unreadable": "Executar código que não pode ser analisado antecipadamente"
@@ -3376,5 +3381,18 @@
     "delete": "Excluir",
     "deleted": "Excluído",
     "failed": "Não foi possível excluir tudo. Reinicie o Mibo e tente de novo."
+  },
+  "jobs": {
+    "line_one": "{count} comando em execução em segundo plano",
+    "line_other": "{count} comandos em execução em segundo plano",
+    "title": "Em segundo plano",
+    "running": "Em execução",
+    "stopped": "Interrompido",
+    "limit": "Encerrado no limite de tempo",
+    "ended": "Encerrado, código de saída {code}",
+    "stop": "Interromper",
+    "stopping": "Interrompendo…",
+    "stopOne": "Interromper {command}",
+    "none": "Nada está em execução em segundo plano."
   }
 }

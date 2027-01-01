@@ -1,6 +1,6 @@
 "use strict";
 // A file drawn as it looks in the panel beside the chat (madefiles.js), from what shell/made.py read of it: a deck's
-// slides in a frame of their own (deckview.js), a Word document's pages (office/preview_doc.py), a workbook's or a CSV
+// slides in a frame of their own (deckview.js), a PDF's pages in the webview's own viewer, a Word document's pages (office/preview_doc.py), a workbook's or a CSV
 // file's sheets as a grid (preview_sheet.py), and Markdown rendered. Every size on a page is in container query units of
 // its own width (cqw), so it scales with the panel and keeps its proportions. Nothing of a file goes into the page as
 // markup: text is textContent, looks are set through element.style, a picture is a data: URL the app made, and Markdown
@@ -210,6 +210,22 @@ window.paFileView = (() => {
       return undefined;
     };
     addEventListener("message", heard);
+    return frame;
+  }
+
+  // ---------------------------------------------------------------- a PDF
+
+  // The blob of the PDF shown last, given back once its frame is gone.
+  let shownPdf = null;
+  // The PDF `bytes` (an ArrayBuffer) of the file `name` drawn by the webview's own viewer, its pages as wide as the panel
+  // (Adobe's PDF Open Parameters, view=FitH): a frame of a blob the page made, as the frame reaches no file of the API.
+  function pdf(bytes, name) {
+    if (shownPdf && !shownPdf.frame.isConnected) URL.revokeObjectURL(shownPdf.url);
+    const frame = el("iframe", "fv-pdf");
+    frame.title = name;
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    frame.src = `${url}#view=FitH`;
+    shownPdf = { frame, url };
     return frame;
   }
 
@@ -686,5 +702,5 @@ window.paFileView = (() => {
     return root;
   }
 
-  return { deck, pages, sheets, grid, overlay, markdown };
+  return { deck, pdf, pages, sheets, grid, overlay, markdown };
 })();

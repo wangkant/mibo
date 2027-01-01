@@ -26,6 +26,7 @@ from pathlib import Path
 from mibo import guards as guardrails
 from mibo.shell import confine, guards, posixrun, scratch, wall
 from mibo.shell.acts import Reading
+from mibo.shell.jobs import Job
 from mibo.shell.output import HIDDEN as HIDDEN  # re-export: floors read run.HIDDEN
 from mibo.shell.output import TIME_LIMIT_S, Kept, clipped, hide_secret_names
 
@@ -474,19 +475,20 @@ def errors_of(raw: bytes, warnings: bool = True) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
         scratch_folder: str = "", read_: Reading | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = ()) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None) -> dict:
     """Runs `command` in `cwd` under `tier`'s and `online`'s limits: {"code", "out", "err", "native", "clipped",
     "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and `seconds` count from the
     script's first line, start-up capped apart (START_TIMEOUT_S); `stop`, from another thread, ends the whole tree.
-    Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail.
+    Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail. With
+    a `job`, one still running at `limit_s` moves to the background (jobs.py) and this returns once it ends.
     Off Windows posixrun.py runs it by its reading `read_`, which may not open `closed` when the system holds it. `work`: the
     folders alone it may change, but for the places `shut` in them, on a system that holds a command so (wall.holds_work)."""
     if sys.platform != "win32":
         return posixrun.run(command, cwd, read_, limit_s=limit_s, stop=stop, progress=progress, closed=closed, work=work,
-                            shut=shut)
+                            shut=shut, job=job)
     if home is not None:
         guards.keeper(home).ready()
-    more = {"limit_s": limit_s, "stop": stop, "progress": progress}
+    more = {"limit_s": limit_s, "stop": stop, "progress": progress, "background": job}
     if work:
         return _held(command, cwd, read_, closed, work, shut, **more)
     kind = SPARE.kind(tier, online)
@@ -550,9 +552,11 @@ def _refused(done: dict) -> bool:
 
 
 def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, limit_s: float, stop: threading.Event | None,
-         progress: dict | None, bins: str | None = None, scratch_folder: str = "", warm: Callable[[], None] = lambda: None) -> dict:
+         progress: dict | None, bins: str | None = None, scratch_folder: str = "", warm: Callable[[], None] = lambda: None,
+         background: Job | None = None) -> dict:
     """`command` run by a PowerShell that waits for it: `run`'s dictionary. `bins`: the folder the lists of what went to
-    the Recycle Bin are kept in; `warm`: called once the PowerShell runs it."""
+    the Recycle Bin are kept in; `warm`: called once the PowerShell runs it; `background`: the job it becomes at
+    `limit_s`."""
     logs = []
     for prefix in ("mibo-bin-", "mibo-nobin-"):
         # Where a command at low integrity may write them too.
@@ -619,10 +623,12 @@ def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, 
     reader.start()
     err_reader = threading.Thread(target=drain_err, daemon=True)
     err_reader.start()
-    timed_out = unready = stopped = False
+    timed_out = unready = stopped = moved = False
     swept = taken
     while process.poll() is None:
         now = time.monotonic()
+        if began and now - began[0] > limit_s and background is not None and not moved:
+            limit_s, moved = background.move(), True
         if began and now - began[0] > limit_s:
             timed_out = True
         elif not began and now - taken > START_TIMEOUT_S:
@@ -661,7 +667,7 @@ def _ran(process: confine.Process, job: confine.Job, command: str, cwd: str, *, 
             "native": clipped("\n".join(line for line in native if line.strip())),
             "clipped": bool(kept.dropped), "timed_out": timed_out, "unready": unready,
             "stopped": stopped or any(unhanded), "seconds": round(max(ended - began[0], 0.0), 1) if began else 0.0,
-            "recycled": recycled, "unbinned": unbinned}
+            "recycled": recycled, "unbinned": unbinned, "moved": moved}
 
 
 def listing(path: str, most: int = 2000) -> dict:

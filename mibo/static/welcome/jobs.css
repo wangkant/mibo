@@ -1,0 +1,74 @@
+/* Commands in the background (jobs.js): a quiet line over the box, and their list in the panel beside the chat, a row
+   each with plain rules between and no fill. */
+.jobs-line {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+.jobs-line[hidden],
+.jobs-stop[hidden] {
+  display: none;
+}
+.jobs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jobs-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--pa-line);
+}
+.jobs-job {
+  flex: 1;
+  min-width: 0;
+}
+.jobs-head {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.jobs-head::-webkit-details-marker {
+  display: none;
+}
+.jobs-cmd {
+  overflow: hidden;
+  font-family: var(--pa-font-mono);
+  font-size: var(--pa-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jobs-state {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.jobs-full,
+.jobs-out {
+  margin: 0;
+  font-family: var(--pa-font-mono);
+  font-size: var(--pa-fs-xs);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.jobs-full {
+  padding: 4px 0 8px;
+  color: var(--pa-ink);
+}
+.jobs-out {
+  max-height: 420px;
+  overflow: auto;
+  color: var(--pa-muted);
+}
+.jobs-out:empty {
+  display: none;
+}
+.jobs-none {
+  margin: 0;
+  color: var(--pa-muted);
+}

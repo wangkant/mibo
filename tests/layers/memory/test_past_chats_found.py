@@ -1,18 +1,20 @@
 """What was said in earlier chats is found whatever word names it and wherever in a line it stands: a word of two letters,
 a lone character, a run of hiragana; the end of a long answer, shown round the words searched for, the best line in
-full. A search whose words nothing holds says so and never lists all that is kept. What came with a message (a file, a
+full; a reply by what it did and the files it made, while its own line is in the record. A search whose words nothing
+holds says so and never lists all that is kept. What came with a message (a file, a
 page) is no word of theirs: the record keeps a little of it, framed, and the fold reads none of it as theirs, nor of a
 line an earlier version cut inside such a frame."""
 from __future__ import annotations
 
 import asyncio
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from harness.character import character
 
-from mibo.engine import dm
+from mibo.engine import dm, pagechat
 from mibo.engine.agent import Agent
 from mibo.recall import chatlog, pastchats
 from mibo.store import db
@@ -45,6 +47,23 @@ def test_a_small_word_finds_its_line_and_no_other(tmp_path, lang, query, line):
     agent = _agent(tmp_path, lang, (False, line), (True, "I said it again, about nobody"), (False, "Good night"))
     found = _search(agent, query)
     assert line in found and "best match first" in found and "Works in a bakery" not in found
+
+
+def test_a_reply_is_found_by_what_it_did_while_its_line_is_in_the_record(tmp_path):
+    agent = _agent(tmp_path, "en", (False, "Make me the budget"), (True, "Here it is."), (False, "Thanks"))
+    conv = dm.chat_key(CHAT)[1]
+    said = agent.chat_log.read(conv)[1]["t"]
+    # The page's copy of that reply, with the steps it took.
+    chat = pagechat.PageChat(db.at(tmp_path), "main", (CHAT, "", "", 0))
+    chat.append([{"role": "assistant", "text": "Here it is.", "at": datetime.fromtimestamp(said).astimezone().isoformat(),
+                  "trace": [{"tool": "shell", "what": "Wrote the sheet", "cmd": "write_file", "out": "Made the sheet.",
+                             "status": "done", "code": "0", "file": "D:/work/quokka-budget.xlsx"}]}])
+    chat.save()
+    found = _search(agent, "quokka")
+    assert 'you did (shell): "Wrote the sheet · D:/work/quokka-budget.xlsx" / you said: "Here it is."' in found
+    # Forgotten from the record, the reply's steps are found no more.
+    agent.chat_log.forget(conv, lambda row: row.get("self"))
+    assert "quokka" not in _search(agent, "quokka")
 
 
 def test_a_small_word_most_lines_hold_is_no_term_beside_a_longer_one():

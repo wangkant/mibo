@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from harness.wait import until
 
-from mibo.shell import bashfree, bashread, posixrun, tool, wall
+from mibo.shell import bashfree, bashread, jobs, posixrun, tool, wall
 from mibo.shell import run as running
 from mibo.shell.acts import Reading
 from mibo.shell.confine import Unconfined
@@ -58,6 +58,18 @@ def alive(pid: int) -> bool:
 
 def pids(path: Path) -> list[int]:
     return [int(line) for line in path.read_text(encoding="utf-8").split()] if path.exists() else []
+
+
+def test_a_command_past_its_limit_moves_to_its_job_and_runs_on_until_the_jobs_own_limit(place):
+    moves: list = []
+    job = jobs.Job("count", str(place), "main", "t1", "bash", Live(), threading.Event(), 30, lambda: moves.append(1))
+    done = approved("echo one; sleep 2; echo two", place, limit_s=0.5, job=job)
+    assert moves == [1] and done["moved"] and not done["timed_out"], done
+    assert (done["code"], done["out"]) == (0, "one\ntwo") and done["seconds"] >= 2
+    # At the longest run it is ended as any command at its limit, counted from its start.
+    job = jobs.Job("wait", str(place), "main", "t1", "bash", Live(), threading.Event(), 1.5, lambda: None)
+    done = approved("sleep 30", place, limit_s=0.5, job=job)
+    assert done["moved"] and done["timed_out"] and 1.5 <= done["seconds"] < 10, done
 
 
 def test_what_it_printed_comes_back_in_order_with_its_exit_code(place):

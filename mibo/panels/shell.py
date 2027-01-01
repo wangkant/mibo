@@ -22,7 +22,7 @@ from mibo.panels import desk as desk_panel
 from mibo.panels.page import error_response, own_page, seen
 from mibo.recall import tooltrace
 from mibo.safety.acting import MODES, Modes
-from mibo.shell import checkpoint, library, made, pictures, posixrun, scratch, words
+from mibo.shell import checkpoint, jobs, library, made, pictures, posixrun, scratch, words
 from mibo.shell import read as reading
 from mibo.shell import run as running
 from mibo.shell.answers import Unanswered, looked
@@ -115,8 +115,9 @@ def mount(app, workspace, body) -> None:
         if getattr(app.state, "shell", None) is None:
             await seen(shell)
 
-    # The command under way ends with the app, and the PowerShells kept for reading and for running commands.
-    app.state.closers += [posixrun.close, running.close, reading.PARSER.close]
+    # The jobs in the background and the command under way end with the app, and the PowerShells kept for reading and for
+    # running commands.
+    app.state.closers += [jobs.close, posixrun.close, running.close, reading.PARSER.close]
     routes = APIRouter(dependencies=[Depends(made)])
     settings(app, routes, shell, body)
     commands(routes, shell, body)
@@ -265,6 +266,57 @@ def commands(routes, shell, body) -> None:
         return await shell().make(name, code, show, conversation, turn, max(5.0, min(float(limit), guardrails.limits("local").time_max_s)),
                                   payload.get("look") is not False)
 
+    async def waited(job: jobs.Job, seconds: float, model: bool) -> dict:
+        """The job once what it did is listed or `seconds` have passed, with what it printed since the model's last read and,
+        once it ended, what came of it; given to the `model`, its end is told so."""
+        until = time.monotonic() + seconds
+        while job.outcome is None and time.monotonic() < until:
+            await asyncio.sleep(0.25)
+        job.told = job.told or (model and job.outcome is not None)
+        return {**job.row(), "out": job.new_output() if model else "", "outcome": job.outcome}
+
+    @routes.post("/api/shell/job/read")
+    async def shell_job_read(request: Request):
+        """read_job: one of the chat's jobs (jobs.py), waited for up to `wait` seconds; with no job, the chat's list."""
+        payload = await body(request)
+        conversation, wait = payload.get("conversation"), payload.get("wait")
+        if not isinstance(conversation, str):
+            raise ValueError("generic")
+        if not payload.get("job"):
+            return {"jobs": [job.row() for job in jobs.listed(conversation)]}
+        job = jobs.get(str(payload["job"]), conversation)
+        seconds = min(max(float(wait), 0.0), jobs.WAIT_MAX_S) if isinstance(wait, (int, float)) else 0.0
+        return await waited(job, seconds, True) if job else {}
+
+    @routes.post("/api/shell/job/stop")
+    async def shell_job_stop(request: Request):
+        """stop_job, or the person's Stop in the panel beside the chat: the job and all it started end. Stopping takes nothing
+        the person allowed, so it needs no more than this computer, as turning off does."""
+        payload = await body(request)
+        by, conversation = payload.get("by"), payload.get("conversation")
+        if by not in ("model", "person") or not isinstance(payload.get("job"), str) or (
+                not own_page(request) if by == "person" else not isinstance(conversation, str)):
+            raise ValueError("generic")
+        job = jobs.get(payload["job"], conversation if by == "model" else None)
+        if job is None:
+            return {}
+        jobs.stop(job, by)
+        return await waited(job, jobs.STOP_WAIT_S, by == "model")
+
+    @routes.post("/api/shell/job/untold")
+    async def shell_job_untold(request: Request):
+        """The chat's jobs that ended and whose end the model was not given yet, each with the output it has not read when
+        that fits a notice (jobs.INLINE_CHARS, else None); and how many still run."""
+        conversation = (await body(request)).get("conversation")
+        if not isinstance(conversation, str):
+            raise ValueError("generic")
+
+        def told(job: jobs.Job) -> dict:
+            unread = "\n".join(job.live.since(job.read)[1])
+            return {**job.row(), "outcome": job.outcome, "out": job.new_output() if len(unread) <= jobs.INLINE_CHARS else None}
+        return {"ended": [told(job) for job in jobs.untold(conversation)],
+                "running": sum(job.running() for job in jobs.listed(conversation))}
+
     @routes.post("/api/shell/present")
     async def shell_present(request: Request):
         """present_files from the character's turn: the files it gives the person, a card each under its reply."""
@@ -310,9 +362,11 @@ def changes(routes, workspace, shell, body) -> None:
         turn = (await body(request)).get("turn")
         if not isinstance(turn, str) or not TURN.fullmatch(turn) or not shell().checkpoints.has(turn):
             raise ValueError("generic")
-        kept = shell().checkpoints.turn(turn)
-        if kept.state["undone"] or kept.state.get("expired"):
+        if shell().checkpoints.turn(turn).state["undone"] or shell().checkpoints.turn(turn).state.get("expired"):
             raise ValueError("generic")
+        # What the turn's jobs in the background did is part of the turn: they end first, and it is listed.
+        await shell().stop_jobs(turn)
+        kept = shell().checkpoints.turn(turn)
         async with shell().busy:
             done = await asyncio.to_thread(kept.undo)
             for move in kept.moved:
@@ -439,6 +493,16 @@ def made_files(app, routes, shell, body) -> None:
             data = None
         return Response(data, media_type="application/octet-stream") if data else error_response("gone", 404)
 
+    @routes.get("/api/shell/made/pages")
+    async def shell_made_pages(turn: str = "", n: int = -1):
+        """A PDF among them, for the frame the webview draws its pages in (made.pdf)."""
+        found = await seen(made_place, turn, n)
+        try:
+            data = found and await asyncio.to_thread(made.pdf, found[0])
+        except OSError:
+            data = None
+        return Response(data, media_type="application/pdf") if data else error_response("gone", 404)
+
     @routes.post("/api/shell/made/save")
     async def shell_made_save(request: Request):
         """“Save as”: the system's Save As dialog over the app window, the file's name in it (pywebview's
@@ -533,6 +597,23 @@ def under_way(routes, workspace, shell) -> None:
         return {**said, "run": now["run"], "command": shown(now["command"][:CMD_KEPT]), "cwd": words.visible(now["cwd"]),
                 "lang": now.get("lang") or ("powershell" if sys.platform == "win32" else "bash"), "count": count,
                 "lines": [shown(words.printed(line)) for line in lines]}
+
+    @routes.get("/api/shell/jobs")
+    async def shell_jobs(job: str = "", after: int = 0):
+        """The jobs in the background (jobs.py), for the panel beside the chat, newest first; with `job`, that one and the lines
+        it printed after line `after`, as the code view follows a command running."""
+        def shown(found: jobs.Job, text: str) -> str:
+            return words.visible(workspace.page_text(found.conversation, text))
+
+        def row(found: jobs.Job) -> dict:
+            return {**found.row(), "command": shown(found, found.command[:CMD_KEPT]), "cwd": words.visible(found.cwd)}
+        if not job:
+            return {"jobs": [row(found) for found in reversed(jobs.listed())]}
+        found = jobs.get(job)
+        if found is None:
+            return error_response("gone", 404)
+        count, lines = found.live.since(max(after, 0))
+        return {**row(found), "count": count, "lines": [shown(found, words.printed(line)) for line in lines]}
 
     @routes.get("/api/shell/card")
     async def shell_card():

@@ -97,7 +97,9 @@
       "binGone_one": "{count} Element konnte nicht in den Papierkorb und wurde endgültig gelöscht.",
       "binGone_other": "{count} Elemente konnten nicht in den Papierkorb und wurden endgültig gelöscht.",
       "binLeft_one": "{count} Element konnte nicht in den Papierkorb und ist noch da.",
-      "binLeft_other": "{count} Elemente konnten nicht in den Papierkorb und sind noch da."
+      "binLeft_other": "{count} Elemente konnten nicht in den Papierkorb und sind noch da.",
+      "moved": "Im Hintergrund",
+      "job": "Auftrag anzeigen"
     },
     "reveal": "Im Ordner anzeigen",
     "undoTurn": "Rückgängig",
@@ -181,6 +183,7 @@
     "searchNone": "Keine Nachrichten mit „{words}“",
     "searchMost": "Nur die letzten {n}",
     "searchYou": "Sie",
+    "searchStep": "Aktivität",
     "today": "Heute",
     "week": "Letzte 7 Tage",
     "earlier": "Früher",
@@ -529,6 +532,8 @@
     "modelFailed": "Das Modell hat nicht geantwortet. Später erneut versuchen.",
     "copy": "Kopieren",
     "copied": "Kopiert",
+    "quote": "Zitieren",
+    "selection": "Ausgewählter Text",
     "picture": "Von {name} gesendetes Bild",
     "pictureGone": "Bild nicht mehr vorhanden",
     "queue": "Einreihen",
@@ -3070,7 +3075,7 @@
       "hidden": "ist verschleiert",
       "shutdown": "würde den Computer herunterfahren, neu starten oder Sie abmelden",
       "downloaded": "führt ein aus dem Internet heruntergeladenes Programm oder Skript aus (Mark of the Web)",
-      "background": "würde nach der Antwort weiterlaufen",
+      "background": "würde weiterlaufen, ohne dass die App es sehen oder stoppen kann",
       "loader": "führt den Inhalt einer anderen Datei aus, der sich nicht im Voraus bestimmen lässt",
       "trash": "liest oder leert den Papierkorb",
       "unreadable": "er führt Code aus, den Mibo nicht vorab analysieren kann"
@@ -3083,7 +3088,7 @@
       "hidden": "Verschleierten Befehl ausführen",
       "shutdown": "Herunterfahren, neu starten oder abmelden",
       "downloaded": "Aus dem Internet heruntergeladenes Programm oder Skript ausführen (Mark of the Web)",
-      "background": "Ein Programm nach der Antwort weiterlaufen lassen",
+      "background": "Ein Programm weiterlaufen lassen, ohne dass die App es sehen oder stoppen kann",
       "loader": "Den Inhalt einer anderen Datei ausführen",
       "trash": "Papierkorb lesen oder leeren",
       "unreadable": "Nicht vorab analysierbaren Code ausführen"
@@ -3368,5 +3373,18 @@
     "delete": "Löschen",
     "deleted": "Gelöscht",
     "failed": "Einiges konnte nicht gelöscht werden. Starten Sie Mibo neu und versuchen Sie es noch einmal."
+  },
+  "jobs": {
+    "line_one": "{count} Befehl läuft im Hintergrund",
+    "line_other": "{count} Befehle laufen im Hintergrund",
+    "title": "Im Hintergrund",
+    "running": "Läuft",
+    "stopped": "Gestoppt",
+    "limit": "Am Zeitlimit beendet",
+    "ended": "Beendet, Exitcode {code}",
+    "stop": "Stoppen",
+    "stopping": "Wird gestoppt …",
+    "stopOne": "{command} stoppen",
+    "none": "Im Hintergrund läuft nichts."
   }
 }

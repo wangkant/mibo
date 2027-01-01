@@ -246,10 +246,12 @@ window.paCode = (() => {
     if (!file && (lang || record.cwd)) marks.push(toldOf(lang, record.cwd));
     // How it ended: not run, stopped by them or at its time limit (said instead of the exit code that came of it), or
     // failed, in the quiet colour whichever it was: a step that failed is often mended by the next.
+    // One still running at its limit went on in the background (shell/jobs.py): said, and no failure.
+    const moved = ran && record.ended === "moved";
     const ended = !ran ? words.status[status] || words.status.other : record.ended === "stopped" ? words.status.stopped
-      : record.ended ? words.status.timeout : failed ? w.failed : "";
+      : moved ? w.moved : record.ended ? words.status.timeout : failed ? w.failed : "";
     if (ended) marks.push(el("span", "act-status", ended));
-    const head = [svg(ended ? I.skip : I.seen), said, ...marks];
+    const head = [svg(ended && !moved ? I.skip : I.seen), said, ...marks];
     const time = took(record.secs);
     if (time) head.push(el("span", "run-took", time));
     const parts = [];
@@ -275,6 +277,11 @@ window.paCode = (() => {
     if (log) parts.push(output(log, "", grew));
     if (err) parts.push(output(err, "cv-err", grew));
     if (failed && !record.ended) parts.push(el("div", "cv-note cv-exit", fill(w.exit, { code: record.code })));
+    if (moved && opts.api) {
+      // The job in the panel beside the chat, where it is followed and stopped.
+      const job = button("act-word cv-job", w.job, () => window.paJobs.list(job, opts.api, String(record.job)));
+      parts.push(job);
+    }
     if (!ran && out && out !== record.what) parts.push(el("div", "cv-note", out));
     else if (ran && !file && !lang && out) {
       const { found, more = 0 } = call ? foundBy(call, out) : { found: out };

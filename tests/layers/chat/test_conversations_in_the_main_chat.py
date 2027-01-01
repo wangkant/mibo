@@ -1,8 +1,8 @@
 """The conversations of the main chat, which goes on as one (engine/pagechat.py talks): the model names one in the reply
 that begins it, in the same request, and a name they give stays; “New topic” begins the next at once, the model reading
 nothing said before it; a deletion takes one out of the chat at once and, once its undo has passed, out of every place its
-words were kept (the page's copy, the model's turns and checkpoint, the chat's record, the developers' record of its tool
-calls), what was saved to memory aside; while its undo lasts no model reads it (a scheduled run, a fold of memory), and
+words were kept (the page's copy, the chats' index, the model's turns and checkpoint, the chat's record, the developers'
+record of its tool calls), what was saved to memory aside; while its undo lasts no model reads it (a scheduled run, a fold of memory), and
 the character's memory held by another program keeps it out of sight until it can go; the newest deleted while its reply
 is under way stops that reply; one the app ended on before its undo passed goes at the next start."""
 from __future__ import annotations
@@ -21,6 +21,7 @@ from mibo.app import workspace
 from mibo.engine.character import NotReady
 from mibo.feed import suggest
 from mibo.recall import consolidate, pastchats, tooltrace
+from mibo.store import chatindex
 from mibo.text.channels import chat_key
 
 PLACE = "Moonbay pier"  # copy: voice
@@ -124,7 +125,9 @@ def test_a_deleted_conversation_goes_from_every_place_its_words_were_kept_once_i
     assert [row["title"] for row in _talks(app)] == ["Dinner", "Pier"] and PLACE in str(app.get("/api/chat/history").json())
     monkeypatch.setattr(workspace, "UNDO_S", 0.1)
     told = app.post("/api/talks/delete", {"id": pier["id"]}).json()
-    until(lambda: not _holding(app, PLACE), what="every copy of the deleted conversation gone")
+    # The chats' index keeps its words folded.
+    until(lambda: not _holding(app, PLACE) and not _holding(app, chatindex.fold(PLACE)),
+          what="every copy of the deleted conversation gone")
     assert app.post("/api/talks/undo", {"token": told["token"]}).status_code == 400
     # The other conversation stays everywhere, and the model goes on from it.
     history = app.get("/api/chat/history").json()["messages"]
@@ -224,7 +227,9 @@ def test_a_deletion_whose_memory_another_program_holds_stays_out_of_sight_and_go
     ready.append(True)
     after = run_turn(app, "Where do we meet?", say("I don't know."))
     assert PLACE not in str(after.asked()[0]["messages"]) and not app.workspace.main_chat.held
-    until(lambda: not _holding(app, PLACE), what="every copy of the deleted conversation gone")
+    # The chats' index keeps its words folded.
+    until(lambda: not _holding(app, PLACE) and not _holding(app, chatindex.fold(PLACE)),
+          what="every copy of the deleted conversation gone")
 
 
 def test_a_conversation_whose_first_message_is_sent_again_keeps_the_name_they_gave_it(app):

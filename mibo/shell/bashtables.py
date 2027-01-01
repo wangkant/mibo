@@ -141,7 +141,7 @@ FACT_CHANGES = {"journalctl": ("--vacuum", "--rotate", "--flush", "--sync", "--r
                 "dmesg": ("-C", "-c", "-D", "-E", "-n", "--clear", "--read-clear", "--console"), "ss": ("-K", "--kill")}
 # The options that say what `date` reads, whose value may be worked out as it runs.
 DATE_READS = {"-r", "--reference", "-d", "--date", "-v", "-j", "-f", "-u", "--utc", "-R", "-I"}
-# What leaves a program running after the reply (acts.BACKGROUND).
+# What leaves a program running on its own, out of the app's sight (acts.BACKGROUND).
 LEAVES = {"nohup", "setsid", "disown", "screen", "tmux", "byobu", "daemonize", "systemd-run"}
 # Those that only read when given no words at all.
 SYSTEM_BARE = {"systemctl", "loginctl", "timedatectl", "hostnamectl", "localectl", "nmcli", "ip", "ifconfig",

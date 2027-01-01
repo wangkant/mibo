@@ -30,6 +30,8 @@ MATERIAL = {
     "subagent": OUTSIDE,
     "search_past_chats": LOCAL, "memory": LOCAL, "read_file": LOCAL, "list_files": LOCAL,
     "search_files": LOCAL, "use_computer": LOCAL, "run_python": LOCAL, "use_program": LOCAL,
+    # What a command in the background printed (shell/jobs.py).
+    "read_job": LOCAL, "stop_job": LOCAL,
     # A skill is a file on this computer, often one fetched from the skills market: its commands are material too.
     "use_skill": LOCAL,
 }
@@ -69,7 +71,7 @@ PASTED = "pasted"
 BESIDE = "beside"
 # The tools whose results are UNTYPED as well as local material: a command's output, another program's window (a
 # mail, a chat).
-UNTYPED_TOOLS = frozenset({"use_computer", "run_python", "use_program"})
+UNTYPED_TOOLS = frozenset({"use_computer", "run_python", "use_program", "read_job", "stop_job"})
 # Where, under the person's profile, browsers save downloads and mail programs and messengers save what they receive.
 CAME_IN_PLACES = re.compile(r"^/downloads(?:/|$)|/inetcache/content\.outlook/|/olk/attachments/|"
                             r"/microsoft/windows/temporary internet files/|/(?:wechat files|xwechat_files)/.+/(?:filestorage|"

@@ -87,8 +87,9 @@ def test_the_page_may_frame_the_listed_players_only(client):
     policy = client.get("/", headers=HEADERS).headers["content-security-policy"]
     frames = next(part for part in policy.split(";") if part.strip().startswith("frame-src")).split()[1:]
     # The page's own frame is the one that draws a deck, and it has none of the page's rights: no origin, so neither its
-    # token nor its API, no address to reach, and the page's frame alone around it.
-    assert frames == ["http://127.0.0.1/deck", *(f"https://{source}" for source in players.frame_sources())]
+    # token nor its API, no address to reach, and the page's frame alone around it. A blob is a PDF the page fetched with
+    # its token, for the webview's own viewer: nothing from the network.
+    assert frames == ["http://127.0.0.1/deck", "blob:", *(f"https://{source}" for source in players.frame_sources())]
     drawn = client.get("/deck", headers=HEADERS).headers["content-security-policy"]
     assert drawn.startswith("sandbox allow-scripts; default-src 'none'; ") and "connect-src" not in drawn and "'unsafe-eval'" not in drawn
     script = next(part for part in drawn.split(";") if part.strip().startswith("script-src"))

@@ -46,9 +46,9 @@ from mibo.model.turns import TURN_CHOICES
 from mibo.panels.appsettings import Changed
 from mibo.recall import person, tooltrace
 from mibo.safety import acting, cardwait, crossing, given
-from mibo.shell import checkpoint, files, library, scratch, winfit
+from mibo.shell import checkpoint, files, jobs, library, scratch, winfit
 from mibo.skills import characters
-from mibo.store import db, settingsfile
+from mibo.store import chatindex, db, settingsfile
 from mibo.store.appfiles import read_json
 from mibo.store.storage import disk_full, remove
 from mibo.text import channels, i18n, langs
@@ -169,8 +169,8 @@ def chat_failure(error: BaseException) -> str:
 
 
 # The most a step's record keeps of each text the code view draws (shell/tool.py CMD_KEPT, LOG_KEPT; panel.VIEW_CHARS).
-CODE_VIEW = {"cmd": 4000, "lang": 16, "cwd": 400, "ended": 16, "log": 6000, "err": 6000, "file": 400, "text": 8200,
-             "diff": 8200}
+CODE_VIEW = {"cmd": 4000, "lang": 16, "cwd": 400, "ended": 16, "job": 16, "log": 6000, "err": 6000, "file": 400,
+             "text": 8200, "diff": 8200}
 # A reply keeps these texts whole for its last CODE_STEPS commands and file steps, to CODE_BUDGET characters in all;
 # an earlier one keeps its command as the step log did before the code view, and the marks of its fold [own choice].
 CODE_TEXTS = ("cmd", "log", "err", "text", "diff")
@@ -275,6 +275,15 @@ def _quotes(room: PageChat) -> list[dict]:
             shared.append({"type": "quote", "of": message["seq"], "task": True,
                            "text": f"[{message['task']['title']}] {message.get('text', '')}"})
     return shared[:SHARE_QUOTED][::-1]
+
+
+def _step_scrubbed(step, hit, mark: str):
+    """A step of a reply with each of its texts the chats' search reads (chatindex.step_keys) that holds forgotten words put
+    as `person.scrub` puts a message's."""
+    if not isinstance(step, dict):
+        return step
+    return {**step, **{key: person.scrub(step[key], hit, mark) for key in chatindex.step_keys(step)
+                       if isinstance(step.get(key), str) and hit(step[key])}}
 
 
 class Workspace(ChatFinds):
@@ -916,10 +925,10 @@ class Workspace(ChatFinds):
         return {"ok": True}
 
     async def search_chats(self, words: str) -> dict:
-        """The messages and the chats' names that hold every one of `words`, the newest first (pagechat.messages_with); no
-        “Temporary chat” is searched."""
-        rooms = [(chat.id, chat.title, chat.at, chat.history) for chat in self._all_chats() if not chat.private]
-        return await asyncio.to_thread(messages_with, rooms, words[:SEARCH_WORDS])
+        """The messages, the steps of replies and the chats' names that hold every one of `words`, the newest first
+        (pagechat.messages_with); no “Temporary chat” is searched."""
+        rooms = {chat.id: (chat.title, chat.at, chat.history) for chat in self._all_chats() if not chat.private}
+        return await asyncio.to_thread(messages_with, self.db, rooms, words[:SEARCH_WORDS])
 
     async def delete_chat(self, payload: dict) -> dict:
         """The chat and all that was kept of it; a message or an agent's assignment there still waiting for its turn goes
@@ -944,6 +953,8 @@ class Workspace(ChatFinds):
             # And the developers' record of its turns' tool calls.
             await asyncio.to_thread(tooltrace.forget, self.runtime(), [chat.conversation])
             await asyncio.to_thread(winfit.forget, chat.conversation)
+            # Its commands in the background end first, untold (shell/jobs.py), so none writes to what goes below.
+            await asyncio.to_thread(jobs.forget, lambda job: job.conversation == chat.conversation)
             if chat.private:
                 await asyncio.to_thread(self.forget_private)
                 return {"ok": True}
@@ -1053,10 +1064,10 @@ class Workspace(ChatFinds):
         await asyncio.gather(*self._purges)
 
     async def _purge_talk(self, token: str) -> None:
-        """All that was kept of a deleted conversation goes: its messages with their pictures and files, its files in the
-        chat's scratch folder, what its turns gave the person and the copies their undo keeps, the developers' record of
-        its tool calls, and what the character keeps of it (memory.Memory.forget_span); no older copy stays in the
-        database. Nothing for one taken back or gone already."""
+        """All that was kept of a deleted conversation goes: its commands in the background, its messages with their
+        pictures and files, its files in the chat's scratch folder, what its turns gave the person and the copies their
+        undo keeps, the developers' record of its tool calls, and what the character keeps of it
+        (memory.Memory.forget_span); no older copy stays in the database. Nothing for one taken back or gone already."""
         if (timer := self._talk_timers.pop(token, None)) is not None:
             timer.cancel()
         main = self._main
@@ -1072,6 +1083,8 @@ class Workspace(ChatFinds):
         if main.release(token) is None:
             return
         self._save_chat()
+        # Its commands still in the background end, untold in the conversations after it (shell/jobs.py).
+        await asyncio.to_thread(jobs.forget, lambda job: job.conversation == main.conversation and since <= job.began <= until)
         folder = scratch.folder(self.home, main.conversation)
         remove([folder / Path(a["at"]).name for m in messages for a in m.get("attachments") or () if a.get("at")])
         made = frozenset(step["what"] for m in messages for step in m.get("trace") or () if step.get("tool") in TOKEN_STEPS)
@@ -1801,6 +1814,11 @@ class Workspace(ChatFinds):
                     changed += 1
                     left = [row for row in changed_there if not hit(row["about"])]
                     m = {**{k: v for k, v in m.items() if k != "settings"}, **({"settings": left} if left else {})}
+                trace = m.get("trace") or []
+                if mark and not stays and (lost := [_step_scrubbed(step, hit, mark) for step in trace]) != trace:
+                    # What the chats' search finds a step by loses the words too, or the model's search would bring them back.
+                    changed += 1
+                    m = {**m, "trace": lost}
                 saved = m.get("saved") or []
                 if any(map(went, saved)):
                     changed += 1

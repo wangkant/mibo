@@ -25,6 +25,7 @@ from mibo.shell import wall
 from mibo.shell.acts import Reading
 from mibo.shell.bashtables import OPENERS
 from mibo.shell.confine import Unconfined
+from mibo.shell.jobs import Job
 from mibo.shell.output import CUT, LINE_KEPT, TIME_LIMIT_S, Kept, hide_secret_names
 from mibo.system import bash
 
@@ -236,12 +237,13 @@ def _start(script: str, command: str, cwd: str, closed: Sequence[str], scratch: 
 
 def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None,
         progress: dict | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = ()) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None) -> dict:
     """Runs `command` in `cwd`, or what `reading` rebuilt it to in the folder it was read for (after its `cd`): the same
     dictionary as run.run, with "held": whether it ran behind the wall. `closed`: what such a one may not open; `work`: the
     folders a command that changes files runs behind it in (wall.holds_work), but for the places `shut` in them. "shut":
     the files changed there all the same; "limit": for the model, when it was refused by the wall; "unsaid": it ended as one
-    that the wall refused may, and as many another does: the wall's doing only where it changed nothing either."""
+    that the wall refused may, and as many another does: the wall's doing only where it changed nothing either. With a `job`,
+    one still running at `limit_s` moves to the background (jobs.py) and this returns once it ends."""
     held = bool(work) or (bool(reading.script) and wall.proven())
     before = wall.standing(work, shut)
     with folder() if held else contextlib.nullcontext() as scratch:
@@ -251,7 +253,7 @@ def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT
         reached_out = getattr(process, "reached_out", ())
         _RUNNING[process] = not reading.script
         try:
-            done = _followed(process, reading, limit_s, stop, progress)
+            done = _followed(process, reading, limit_s, stop, progress, job)
         finally:
             del _RUNNING[process]
             if work:
@@ -273,7 +275,7 @@ def unsaid(done: dict, reading: Reading) -> bool:
 
 
 def _followed(process: subprocess.Popen, reading: Reading, limit_s: float, stop: threading.Event | None,
-              progress: dict | None) -> dict:
+              progress: dict | None, job: Job | None = None) -> dict:
     began, kept = time.monotonic(), Kept()
     # Read here: the thread below does not carry the set under way (guardrails.now).
     hide = hide_secret_names if guardrails.older("shell").key_names() else str
@@ -288,8 +290,10 @@ def _followed(process: subprocess.Popen, reading: Reading, limit_s: float, stop:
 
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
-    timed_out = stopped = False
+    timed_out = stopped = moved = False
     while process.poll() is None and not (timed_out or stopped):
+        if time.monotonic() - began > limit_s and job is not None and not moved:
+            limit_s, moved = job.move(), True
         timed_out = time.monotonic() - began > limit_s
         stopped = not timed_out and stop is not None and stop.is_set()
         if timed_out or stopped:
@@ -321,4 +325,4 @@ def _followed(process: subprocess.Popen, reading: Reading, limit_s: float, stop:
         process.stdout.close()
     return {"code": code, "out": kept.text(), "err": "", "native": "", "clipped": bool(kept.dropped),
             "timed_out": timed_out, "unready": False, "stopped": stopped, "seconds": round(seconds, 1), "recycled": [],
-            "unbinned": []}
+            "unbinned": [], "moved": moved}

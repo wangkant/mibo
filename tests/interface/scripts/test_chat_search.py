@@ -1,5 +1,5 @@
 """The search of the chats in the sidebar (chatsearch.js): its button or Ctrl K opens it on what was talked about last, what is
-typed is looked for in every chat, the arrows and Enter or a press choose a message, and its chat opens there with the message marked. Escape
+typed is looked for in every chat, a reply found by what it did says so, the arrows and Enter or a press choose a message, and its chat opens there with the message marked. Escape
 closes it. A very small window and the small chat beside the pet have no button for it."""
 from __future__ import annotations
 
@@ -104,6 +104,23 @@ def test_enter_right_after_the_words_opens_what_they_find(app, searched):
     _until_in_view(p, 1)
     p.locator(".chat-search").wait_for(state="detached")
     assert searched.errors == []
+
+
+def test_a_reply_found_by_what_it_did_says_so_and_marks_the_words(app, searched):
+    main = app.workspace.main_chat
+    main.append([{"role": "assistant", "text": "Done.", "at": "2026-03-01T09:00:00+00:00",
+                  "trace": [{"tool": "shell", "what": "Edited the sheet", "cmd": "edit_file", "out": "Changed the sheet.",
+                             "status": "done", "code": "0", "file": "D:/work/budget-2026.xlsx"}]}])
+    main.save()
+    p = searched.page
+    p.locator("#side-search").click()
+    p.locator(".chat-search-field").fill("Budget-2026")
+    row = p.locator(".chat-search-row")
+    # Its rows come in place of what was talked about last.
+    row.locator(".chat-search-about > span").get_by_text(i18n.t("app.searchStep", "en")).wait_for()
+    assert row.count() == 1
+    assert row.locator(".chat-search-text").inner_text() == "Edited the sheet · D:/work/budget-2026.xlsx"
+    assert row.locator("mark").inner_text() == "budget-2026" and searched.errors == []
 
 
 def test_words_nothing_holds_are_said_and_escape_closes_the_search(searched):
