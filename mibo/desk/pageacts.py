@@ -81,8 +81,9 @@ class Acts:
         self.stood: tuple[Held, tuple[int, int]] | None = None
         # The words of the page before a list was opened; None where it stood open.
         self.words: set[str] | None = None
-        # Whether the list shows what was chosen in it last; the address the page went to for it, "" where it stayed.
-        self.took, self.moved = True, ""
+        # Whether the list shows what was chosen in it last; the address the page went to for it, "" where it stayed; whether an entry
+        # was pressed in the choice under way.
+        self.took, self.moved, self.pressed = True, "", False
         # Refuses once what was judged is no longer what stands there: asked again where the person was waited for.
         self.holds: Callable[[], object] = lambda: None
         # Acts begun with the pointer or keys and quiet ones done: a step paused after one is not done again (pagehands._beside_them).
@@ -653,7 +654,7 @@ class Acts:
         the choice, so an entry is pressed one single time, by the pointer in a list the page draws, which every such list takes; "" where
         the list does not show it then."""
         self.cue(*self.point(node))
-        self.moved = ""
+        self.moved, self.pressed, start = "", False, self._address()
         pointed = once and "haspopup=menu" not in str(node.read(access.ARIA_STATES) or "")
         # What the page tells before the list opens: what is new then is the list. None where it stands open already.
         open_ = self._is_open(node)
@@ -663,6 +664,8 @@ class Acts:
                 raise Missed("")
             self.quietly(lambda: self._chosen(ident, node, wanted, written, before, False, once))
         except Missed:
+            if self.pressed and self._left(start):
+                return wanted[-1]
             # A browser closes a list again that opens in a window behind another of its own; a list a page draws itself may take
             # nothing but the pointer; and letters need the window in front.
             # One that was just closed stands there empty where it is opened again at once (Radix).
@@ -680,12 +683,25 @@ class Acts:
     def _page(self) -> list[Node]:
         """What the page's own document tells now: the browser's menus and toolbars are no entries of a list of the page's (Firefox
         tells its menu bar and its system menu in the window)."""
-        doc = page.shell(self.view.hwnd).doc
+        doc = page.shell_now(self.view.hwnd).doc
         return list(access.again(doc).under()) if doc is not None else []
+
+    def _left(self, start: str) -> bool:
+        """Whether the page goes on to another address within a moment after an entry was pressed: it is not pressed again (Edge took
+        longer than a list takes to show a choice to leave Wikipedia's main page for the article chosen, 2027-01-01)."""
+        end = time.monotonic() + SHOWS_S * self.view.waits
+        while time.monotonic() < end:
+            with contextlib.suppress(Exception):
+                url = self._address()
+                if url and start and url != start:
+                    self.moved = url
+                    return True
+            time.sleep(0.1)
+        return False
 
     def _address(self) -> str:
         """The page's address now."""
-        doc = page.shell(self.view.hwnd).doc
+        doc = page.shell_now(self.view.hwnd).doc
         return doc.value if doc is not None else ""
 
     def _box(self, node: Node) -> Node | None:
@@ -754,9 +770,10 @@ class Acts:
                 there, drawn_there = self._says(node, entry), self._on_its_row(node, entry)
                 told, was = self._told(), self._before(node)
                 self._take(entry, front and self.drawn_list, once)
+                self.pressed = True
                 self.known = set(win32.top_windows())
             end = time.monotonic() + TAKES_S * self.view.waits
-            while not (taken := self._stands(node, entry, there, drawn_there, was)) and time.monotonic() < end:
+            while not (taken := self._shows(node, entry, there, drawn_there, was)) and time.monotonic() < end:
                 time.sleep(0.08)
             self.took = taken
             if once and not taken and (native or not self._is_open(node)):
@@ -853,6 +870,13 @@ class Acts:
     def _keys_in(self) -> str:
         """The field of the page that has the keyboard, by its key; "" for none."""
         return next((n.key() for n in self._page() if n.focused and n.role in FIELDS), "")
+
+    def _shows(self, node: Node, entry: Node, there: bool, before: dict[str, tuple], was: tuple[str, str, str]) -> bool:
+        """`_stands`, asked again where the page answers nothing for a moment as it is replaced by the one the choice leads to (Edge,
+        Wikipedia's search, 2027-01-01)."""
+        with contextlib.suppress(Exception):
+            return self._stands(node, entry, there, before, was)
+        return False
 
     def _stands(self, node: Node, entry: Node, there: bool, before: dict[str, tuple], was: tuple[str, str, str] | None = None) -> bool:
         """The list shows the entry: as what it holds, or as words drawn in its box, or new on its row (`before`: those there
@@ -1161,7 +1185,8 @@ def _offer(entry: Node) -> str:
 def _within(held: str, entry: Node) -> bool:
     """A field holds words of the entry only, as a page writes "London Euston" for "London Euston (EUS)"."""
     words = set(re.findall(r"\w+", held.casefold()))
-    return bool(words) and words <= set(re.findall(r"\w+", _bare(entry)))
+    # By the name the browser reads out: the pieces a page marks the typed letters with are no words ("Marie Cur" "ie").
+    return bool(words) and words <= set(re.findall(r"\w+", (entry.name or _bare(entry)).casefold()))
 
 
 def _matching(entries: list[Node], want: str) -> list[Node]:

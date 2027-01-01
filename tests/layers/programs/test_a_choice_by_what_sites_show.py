@@ -111,6 +111,12 @@ def test_a_field_that_keeps_the_entrys_name_without_its_code_took_it(acts, monke
     assert [one for one in made.done if one[0] == "chosen"] == [("chosen", "London Euston (EUS)")]
 
 
+def test_the_letters_typed_are_no_words_of_an_entry_that_marks_them():
+    """Wikipedia marks "Marie Cur" in "Marie Curie": Edge's field still held the letters and the choice was said to be made."""
+    curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+    assert not pageacts._within("Marie Cur", curie) and pageacts._within("Marie Curie", curie)
+
+
 def test_a_list_that_only_closed_on_what_was_typed_took_nothing(acts, monkeypatch):
     box = Element("combobox", "Departing from", value="London", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
     made = acts(form(box, Element("button", "Show live trains")))
@@ -119,19 +125,41 @@ def test_a_list_that_only_closed_on_what_was_typed_took_nothing(acts, monkeypatc
         made.choose(made.ident("Departing from"), box, ["London Euston"])
 
 
-def test_a_choice_that_takes_the_page_elsewhere_is_made_once_and_said_so(acts, monkeypatch):
-    """Wikipedia's search goes to the article, and SNCF to its search, at the choice."""
+@pytest.mark.parametrize("still", [False, True], ids=["at once", "answering nothing for a moment"])
+def test_a_choice_that_takes_the_page_elsewhere_is_made_once_and_said_so(acts, monkeypatch, still):
+    """Wikipedia's search goes to the article, and SNCF to its search, at the choice; Edge answered nothing for a moment as the
+    article came, and the choice was said to have failed."""
     box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
     made = acts(form(box, Element("button", "Search")))
     curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+    shell, busy = pageacts.page.shell_now, []
+
+    def shell_now(hwnd):
+        if busy:
+            raise OSError(busy.pop())
+        return shell(hwnd)
+    monkeypatch.setattr(pageacts.page, "shell_now", shell_now)
 
     def goes(entry):
         made.doc.value, made.doc.kids = ARTICLE, [Element("text", "Marie Curie", rect=(20, 100, 200, 30))]
         # The browser tells its document anew, with its new address.
         made.hands.shell.doc = made.doc
+        busy.extend(["the element is not there any more"] if still else [])
     _offers(monkeypatch, made, box, [_entry(("Pierre and Marie Cur", "ie"), "Physicists", top=340), curie], goes)
     assert made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"], "", True) == "Marie Curie"
     assert made.moved == ARTICLE and [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
+
+
+def test_a_page_that_goes_elsewhere_later_than_a_list_shows_a_choice_is_not_pressed_again(acts, monkeypatch):
+    """Edge left Wikipedia's main page for the article after the list's moment had passed, and the choice was made again."""
+    box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Search")))
+    monkeypatch.setattr(pageacts, "SHOWS_S", 1.5)
+    curie, left = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)"), []
+    monkeypatch.setattr(made, "_address", lambda: ARTICLE if left and pageacts.time.monotonic() > left[0] else URL)
+    _offers(monkeypatch, made, box, [curie], lambda entry: left.append(pageacts.time.monotonic() + 0.6))
+    assert made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"]) == "Marie Curie" and made.moved == ARTICLE
+    assert [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
 
 
 def test_a_choice_that_leads_the_keyboard_to_the_next_field_took(acts, monkeypatch):
