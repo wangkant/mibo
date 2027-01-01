@@ -758,7 +758,7 @@ class PageHands:
         line = f"[ok] type into {view.describe(ident)} = {quote(clip(held, 120))}, read back and it holds that"
         offered = self.acts.offered(ident) if step.get("submit") is not True else []
         if offered:
-            line += f"; it offers: {' | '.join(clip(one, 60) for one in offered)}. select_option with one of these takes it"
+            line += f"; it offers: {' | '.join(offered)}. select_option with one of these takes it"
         if step.get("submit") is True:
             sent = self._key({"do": "key", "keys": "Enter", "ref": ident, "what": step.get("what")})
             return {**sent, "line": f"{line}\n{sent['line']}"}
@@ -798,6 +798,8 @@ class PageHands:
             seen = drawn.Drawn(drawn.SAME, node.name) if node.name else self.seen(node, "combobox")
             return self._outside(kind, why, ident, node, seen, choose, chosen=", ".join(values))
         self._unread(ident, choose)
+        if self.acts.moved:
+            return self._after(f"[ok] select {view.describe(ident)} = {quote(clip(self.held, 80))}, and the page moved on for it", tell=True, moved=True)
         self.typed = [t for t in self.typed if t["ident"] != ident] + [
             {"ident": ident, "field": node.name, "text": self.held, "before": before, "url": view.url, "chosen": True}]
         return {"status": "ok", "line": f"[ok] select {view.describe(ident)} = {quote(clip(self.held, 80))}, read back and it is chosen"}

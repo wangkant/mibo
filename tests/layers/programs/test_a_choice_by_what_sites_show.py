@@ -1,0 +1,178 @@
+"""A choice in a list a site offers while a field is written in (desk/pageacts.py), judged by the signs sites give for it: the page goes
+on to another address, the field holds some of the entry's words, or the keyboard goes on to the next field. Entries are found by their
+name before what is said under it, and told with both; the browser's own menus are no entries. (2027-01-01, on real sites in Edge
+and Firefox: National Rail, Wikipedia, Booking and SNCF choices were said to have failed where they had been made.)"""
+from __future__ import annotations
+
+import sys
+
+import pytest
+
+if sys.platform != "win32":
+    pytest.skip("pages of their browser are worked on Windows only", allow_module_level=True)
+
+from harness.theirpage import Element, Hands, form
+
+from mibo.desk import pageacts
+from mibo.system import access
+
+URL = "https://trains.example.com/"
+ARTICLE = "https://trains.example.com/wiki/Marie_Curie"
+
+
+def _entry(*lines: str | tuple[str, ...], top: int = 300) -> Element:
+    """An option whose words stand in lines, a line given in pieces where a page writes it so."""
+    kids, name = [], []
+    for row, line in enumerate(lines):
+        pieces, left = (line,) if isinstance(line, str) else line, 24
+        for piece in pieces:
+            kids.append(Element("text", piece, rect=(left, top + 4 + 18 * row, 8 * len(piece), 16)))
+            left += 8 * len(piece)
+        name.append("".join(pieces))
+    return Element("listitem", " ".join(name), *kids, aria_role="option", rect=(20, top, 400, 18 * len(lines) + 8))
+
+
+@pytest.fixture
+def acts(monkeypatch, tmp_path):
+    """The real acts on a page of plain elements, whose window is in front for the pointer and keys: `done` is what was done."""
+    def make(*kids: Element):
+        hands = Hands(monkeypatch, tmp_path, URL, *kids)
+        made = pageacts.Acts(hands.page.view)
+        made.done, made.doc, made.hands = [], hands.doc, hands
+        monkeypatch.setattr(made, "quietly", lambda act, watch=0: act())
+        monkeypatch.setattr(made, "in_one_go", lambda act, stays=False: act())
+        monkeypatch.setattr(made, "shown", lambda node: node)
+        monkeypatch.setattr(made, "covered", lambda node: "")
+        monkeypatch.setattr(made, "focused", lambda node: made.done.append(("focus", node.name)))
+        for name in ("OPENS_S", "TAKES_S", "SHOWS_S", "SLIDES_S"):
+            monkeypatch.setattr(pageacts, name, 0.2)
+        for name, does in {"top_windows": list, "scale_of": lambda hwnd: 1.0, "chord": lambda keys: None,
+                           "type_text": lambda text: made.done.append(("typed", text)), "click_at": lambda *at: None}.items():
+            monkeypatch.setattr(pageacts.win32, name, does)
+        made.ident = lambda name: next(i for i, node in hands.page.view.nodes.items() if node.name == name)
+        return made
+    return make
+
+
+def _offers(monkeypatch, made, box: Element, entries: list[Element], took) -> None:
+    """`box` stands open on `entries`; a press on one calls `took(entry)`, and the list closes."""
+    def unfold(node, on=True):
+        box.said[access.EXPANDED] = int(on)
+        made.doc.kids = [kid for kid in made.doc.kids if kid not in entries] + (list(entries) if on else [])
+        for entry in entries:
+            entry.parent = made.doc
+
+    def press(node):
+        made.done.append(("chosen", node.name))
+        took(node.real)
+        unfold(box, False)
+    def click(x, y, *how):
+        hit = next((e for e in entries if e.parent is made.doc and e.rect[0] <= x < e.rect[0] + e.rect[2] and e.rect[1] <= y < e.rect[1] + e.rect[3]), None)
+        if hit is not None:
+            press(hit)
+    monkeypatch.setattr(access, "unfold", unfold)
+    monkeypatch.setattr(access, "choose", press)
+    monkeypatch.setattr(access, "press", press)
+    monkeypatch.setattr(pageacts.win32, "click_at", click)
+    unfold(box)
+
+
+def test_an_entry_is_found_by_its_name_before_what_is_said_under_it_and_told_with_both():
+    curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+    film = _entry(("Marie Cur", "ie (film)"), "2016 film")
+    pierre = _entry(("Pierre and Marie Cur", "ie"), "Physicists")
+    assert pageacts._matching([pierre, film, curie], "Marie Curie") == [curie]
+    assert pageacts._offer(curie) == "Marie Curie — Polish-French physicist and chemist (1867-1934)"
+    lisbon, airport = _entry("Lisbon", "Lisbon Region, Portugal"), _entry("Lisbon Airport", "Lisbon, Portugal")
+    assert pageacts._matching([airport, lisbon], "Lisbon") == [lisbon]
+
+
+def test_two_entries_of_one_name_are_told_apart_by_what_is_said_under_them():
+    england, canada = _entry("London", "England, United Kingdom"), _entry("London", "Ontario, Canada", top=340)
+    assert pageacts._matching([england, canada], "London") == [england, canada]
+    assert pageacts._matching([england, canada], pageacts._offer(canada)) == [canada]
+    assert pageacts._matching([england, canada], "London Ontario, Canada") == [canada]
+
+
+def test_a_long_offer_is_told_whole_up_to_its_length_and_taken_as_it_was_told():
+    long_ = _entry("Marie Curie", "Polish and naturalised-French physicist and chemist who conducted pioneering research")
+    told = pageacts._offer(long_)
+    assert told.startswith("Marie Curie — Polish") and len(told) == pageacts.OFFER_CHARS + 1 and told.endswith("…")
+    assert pageacts._matching([_entry("Marie Curie", "A charity", top=340), long_], told) == [long_]
+
+
+def test_a_field_that_keeps_the_entrys_name_without_its_code_took_it(acts, monkeypatch):
+    """National Rail writes "London Euston" for the entry "London Euston (EUS)"."""
+    box = Element("combobox", "Departing from", value="London Eus", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Show live trains")))
+    _offers(monkeypatch, made, box, [_entry("London Euston (EUS)"), _entry("London Bridge (LBG)", top=330)],
+            lambda entry: setattr(box, "value", entry.name.rpartition(" (")[0]))
+    assert made.choose(made.ident("Departing from"), box, ["London Euston"]) == "London Euston"
+    assert [one for one in made.done if one[0] == "chosen"] == [("chosen", "London Euston (EUS)")]
+
+
+def test_a_list_that_only_closed_on_what_was_typed_took_nothing(acts, monkeypatch):
+    box = Element("combobox", "Departing from", value="London", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Show live trains")))
+    _offers(monkeypatch, made, box, [_entry("London Euston (EUS)"), _entry("Manchester Piccadilly (MAN)", top=330)], lambda entry: None)
+    with pytest.raises(pageacts.uia.Refused, match="does not show"):
+        made.choose(made.ident("Departing from"), box, ["London Euston"])
+
+
+def test_a_choice_that_takes_the_page_elsewhere_is_made_once_and_said_so(acts, monkeypatch):
+    """Wikipedia's search goes to the article, and SNCF to its search, at the choice."""
+    box = Element("combobox", "Search Wikipedia", value="Marie Cur", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Search")))
+    curie = _entry(("Marie Cur", "ie"), "Polish-French physicist and chemist (1867-1934)")
+
+    def goes(entry):
+        made.doc.value, made.doc.kids = ARTICLE, [Element("text", "Marie Curie", rect=(20, 100, 200, 30))]
+        # The browser tells its document anew, with its new address.
+        made.hands.shell.doc = made.doc
+    _offers(monkeypatch, made, box, [_entry(("Pierre and Marie Cur", "ie"), "Physicists", top=340), curie], goes)
+    assert made.choose(made.ident("Search Wikipedia"), box, ["Marie Curie"], "", True) == "Marie Curie"
+    assert made.moved == ARTICLE and [one for one in made.done if one[0] == "chosen"] == [("chosen", curie.name)]
+
+
+def test_a_choice_that_leads_the_keyboard_to_the_next_field_took(acts, monkeypatch):
+    box = Element("combobox", "Where from?", value="New Y", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    to = Element("combobox", "Where to?", text_edit=1, rect=(20, 260, 300, 32))
+    made = acts(form(box, to, Element("button", "Search")))
+    box.focused = True
+
+    def moves_on(entry):
+        box.focused, to.focused = False, True
+    _offers(monkeypatch, made, box, [_entry("New York", "City in New York State")], moves_on)
+    made.choose(made.ident("Where from?"), box, ["New York"])
+    assert made.took and [one for one in made.done if one[0] == "chosen"] == [("chosen", "New York City in New York State")]
+
+
+def test_the_browsers_own_menus_are_never_offered(acts, monkeypatch):
+    """Firefox tells its menu bar and its system menu in the window, beside the page."""
+    box = Element("combobox", "Departing from", value="Man", expanded=0, text_edit=1, rect=(20, 200, 300, 32))
+    made = acts(form(box, Element("button", "Show live trains")))
+    doc = made.doc
+
+    def window(hwnd, scope=0):
+        # Firefox gives its menus new keys as the page changes.
+        menus = Element("group", "", *(Element("menuitem", name) for name in ("System", "File", "Edit", "View")), aria_role="menubar")
+        return Element("window", "Firefox", menus, doc.taken(None)).taken(None)
+    monkeypatch.setattr(access, "window", window)
+    _offers(monkeypatch, made, box, [_entry("Manchester Piccadilly (MAN)"), _entry("Manchester Airport (MIA)", top=330)], lambda entry: None)
+    with pytest.raises(pageacts.uia.Refused) as failed:
+        made.choose(made.ident("Departing from"), box, ["Manchester"])
+    told = str(failed.value).partition("It offers: ")[2]
+    assert told == "Manchester Piccadilly (MAN) | Manchester Airport (MIA)"
+
+
+def test_a_choice_that_took_the_page_elsewhere_is_told_with_where(monkeypatch, tmp_path):
+    box = Element("combobox", "Search Wikipedia", text_edit=1)
+    hands = Hands(monkeypatch, tmp_path, URL, form(box, Element("button", "Search")))
+
+    def choose(ident, node, values, written, once):
+        hands.doc.value, hands.page.acts.moved = ARTICLE, ARTICLE
+        return values[0]
+    monkeypatch.setattr(hands.page.acts, "choose", choose)
+    done = hands.step("select_option", "Search Wikipedia", values=["Marie Curie"])
+    line = done["lines"][0]
+    assert done["status"] == "ok" and "moved on" in line and ARTICLE in line
