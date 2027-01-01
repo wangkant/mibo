@@ -2,7 +2,8 @@
 
 `## ` heads groups, `*` marks ids new since the last look, `[secret]` a password field, whose value is never asked.
 Which windows are the program's is decided by its process, never a title. The grammar and RuntimeId handles follow
-dsh's cua-windows AccessibilityText.cs and Accessibility.cs (MIT, see NOTICE)."""
+dsh's cua-windows AccessibilityText.cs and Accessibility.cs, and a window that will not be read whole is read a level
+at a time as its AccessibilityTraversal.cs reads one (MIT, see NOTICE)."""
 from __future__ import annotations
 
 import os
@@ -74,6 +75,8 @@ class Looking:
         self.cut: list[tuple[int, int]] = []
         # The windows the last look read.
         self.seen: tuple = ()
+        # Whether the last look was read in part, and then the ids the next look marks new against.
+        self.partly, self.baseline = False, set()
         self.named = 0
         self.drawn = 0.0
         # The menus `menu` opened, each with the control it was opened on, read with the window while they show.
@@ -159,7 +162,8 @@ class Looking:
 
     def look(self, limit: int = STATE_MAX) -> str:
         cache = uia.cache_request()
-        previous = set(self.nodes)
+        # A look read in part is never what the next marks new against (dsh: a partial tree is never a diff's baseline).
+        previous = self.baseline if self.partly else set(self.nodes)
         self.nodes, self.grid, self.interactive, self.words, self.placed, self.shown = {}, {}, 0, {}, {}, {}
         self.spans, self.cut = {}, []
         self.serial += 1
@@ -186,6 +190,9 @@ class Looking:
         self.drawn = one.drawn()
         asked = ", even after its page was asked for it" if self.asleep else ""
         body = one.lines or [f"(nothing in the accessibility tree{asked}: the window draws itself)"]
+        self.partly, self.baseline = one.partly, previous
+        if one.partly:
+            body.append("(part of the window changed while it was read and is marked above: picture shows it)")
         if one.count >= uia.NODES_MAX:
             body.append(f"... stopped reading at {uia.NODES_MAX} elements")
         # Uncut, for a look at a part of it (viewpart.view_of).
@@ -321,10 +328,12 @@ class Looking:
 
     # --- the picture, for a model that takes pictures when the tree gives almost nothing
 
-    def picture(self, width: int = 1024) -> tuple[str, dict]:
+    def picture(self, long_edge: int = 1024) -> tuple[str, dict]:
         """The target window as a JPEG (base64) with each id of the last look marked at its centre, and, when
         the look had fewer than FEW controls, a grid of numbered points `g1`... the model can click."""
         from PIL import ImageDraw  # noqa: PLC0415 heavy
+
+        from mibo.see.frame import fit  # noqa: PLC0415 start
         image, (left, top) = win32.capture(self.hwnd)
         draw = ImageDraw.Draw(image)
         marks: dict = {}
@@ -348,10 +357,8 @@ class Looking:
                     self.grid[key] = (left + x, top + y)
                     marks[key] = self.grid[key]
                     _mark(draw, x, y, key, (40, 110, 230))
-        scale = min(1.0, width / max(image.size[0], 1))
-        if scale < 1:
-            image = image.resize((int(image.size[0] * scale), int(image.size[1] * scale)))
-        return win32.jpeg64(image, 70), marks
+        # The long edge, not the width: a portrait window's tall picture is refused by some services (dsh 3a35a9249d).
+        return win32.jpeg64(fit(image, long_edge)[0], 70), marks
 
     # --- what an action changed
 
@@ -428,6 +435,7 @@ class Pass:
         self.nameless: list[tuple[int, str, tuple, str]] = []
         # The surface Chromium draws a page on is not a drawn area.
         self.pages: list[tuple] = []
+        self.partly = False
 
     def drawn(self) -> float:
         """The share of the target window its biggest nameless area covers, less the small named controls in it."""
@@ -438,6 +446,10 @@ class Pass:
 
     def read(self, el, top: int, inside: str, parent: uia.Node | None, where: str = "") -> None:
         """One element and what is under it; a big nameless one with nothing named inside is a drawn area."""
+        if isinstance(el, uia.Unreadable):
+            self.lines.append(el.row)
+            self.partly = True
+            return
         printed, seen = len(self.lines), []
         self._walk(el, top, inside, parent, where, seen)
         if seen and top == self.view.hwnd:
@@ -500,7 +512,8 @@ class Pass:
         auto = str(uia.cached(el, E.AutomationIdProperty) or "")
         secret = bool(uia.cached(el, E.IsPasswordProperty)) or (
             role in ("textbox", "custom") and bool(SECRET_LABEL.search(f"{name} {auto}")))
-        return uia.Node(el=el, role=role, name=name, auto=auto, cls=str(uia.cached(el, E.ClassNameProperty) or ""),
+        return uia.Node(el=uia.live(el), role=role, name=name, auto=auto,
+                        cls=str(uia.cached(el, E.ClassNameProperty) or ""),
                         pid=pid, enabled=bool(uia.cached(el, E.IsEnabledProperty)),
                         focused=bool(uia.cached(el, E.HasKeyboardFocusProperty)), secret=secret, rect=box,
                         hwnd=int(uia.cached(el, E.NativeWindowHandleProperty) or 0),
@@ -643,14 +656,18 @@ class Pass:
 
 
 def _cached_root(hwnd: int, cache):
-    """A window's element with what a look reads of it, or None. A window in the middle of drawing itself again
-    can fail to answer: asked again before it is taken to have nothing to read."""
+    """A window's element with what a look reads of it, or None when the window itself does not answer. One in the
+    middle of drawing itself again can fail to be read whole: asked again, then read a level at a time (uia.Stepped)."""
     for _again in range(3):
         try:
             return uia.element(hwnd).GetUpdatedCache(cache)
         except Exception:
             time.sleep(0.25)
-    return None
+    alone = uia.cache_request(alone=True)
+    try:
+        return uia.Stepped(uia.element(hwnd).GetUpdatedCache(alone), alone)
+    except Exception:
+        return None
 
 
 def _fit(lines: list[str], budget: float) -> int:

@@ -118,7 +118,7 @@ def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
             return "", "a new line in a document"
         if role == "textbox" and k == "enter":
             return "submit", f"Enter in {name or 'a field'!r} submits or sends what it holds"
-    if not main and not editing and (k == "enter" or re.fullmatch(r"(?:alt\+)?[a-z0-9]", k)):
+    if not main and not editing and (k == "enter" or re.fullmatch(r"(?:alt\+)?(?:.|numpad\d)", k)):
         # In a dialog Enter presses its default button, and a letter one by its access key (DM_GETDEFID and
         # mnemonics: learn.microsoft.com/windows/win32/dlgbox/dlgbox-programming-considerations): which one, and
         # what it confirms, is not read here.

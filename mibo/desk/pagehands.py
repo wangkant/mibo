@@ -24,7 +24,7 @@ from mibo.safety import acting, cardwait, watched
 from mibo.safety.opcarry import MAIL, WHERE_TO, each, listed, names_in
 from mibo.safety.review import DOWN
 from mibo.see import drawn
-from mibo.system import access, browser, uia, win32
+from mibo.system import access, browser, keynames, uia, win32
 from mibo.system.access import Node
 from mibo.text import i18n
 from mibo.text.money import SIGNS, SUM
@@ -827,7 +827,11 @@ class PageHands:
         return not any(role == "button" for role in self.view.roles.values())
 
     def _key(self, step: dict) -> dict:
-        view, keys = self.view, str(step.get("keys") or "")
+        try:
+            # One spelling of the key from here on, so that every rule below reads "return" as Enter.
+            view, keys = self.view, keynames.name(str(step.get("keys") or ""))
+        except keynames.Unknown as e:
+            raise uia.Refused(str(e)) from None
         ident = self._target(step)
         node = view.live(ident) if ident is not None else next((n for i, n in view.nodes.items() if n.focused), None)
         here = ident if ident is not None else next((i for i, n in view.nodes.items() if n.focused), None)

@@ -46,8 +46,6 @@ IDOK, FILE_NAME = 1, 1148
 FILE_WINDOW = "#32770"
 # UIA_E_ELEMENTNOTENABLED, by which Chromium turns down whatever is asked of a page it holds for covered.
 NOT_DRAWN = -2147220992
-# Keys as Playwright and the model name them, by the names of win32.VK.
-KEYS = {"Control": "Ctrl", "Meta": "Ctrl", "Return": "Enter", "Esc": "Escape", " ": "Space"}
 DATE = re.compile(r"(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?(?!\d*:)")
 TIME = re.compile(r"(\d{1,2}):(\d{2})\s*([ap])?", re.I)
 # What a control shows beside it is looked for this far round it, in pixels at 100 %.
@@ -191,7 +189,9 @@ class Acts:
             if stays:
                 self.stood = (held, where)
             else:
-                win32.put_pointer(*where)
+                # The pointer back where they left it is a courtesy: the act itself went through.
+                with contextlib.suppress(win32.Blocked):
+                    win32.put_pointer(*where)
         finally:
             if self.stood is None:
                 held.__exit__()
@@ -200,7 +200,8 @@ class Acts:
         """The pointer and the front back where the person left them, after a hover that stood."""
         if self.stood is not None:
             (held, where), self.stood = self.stood, None
-            win32.put_pointer(*where)
+            with contextlib.suppress(win32.Blocked):
+                win32.put_pointer(*where)
             held.__exit__()
 
     def _still(self) -> bool:
@@ -755,12 +756,17 @@ class Acts:
                         "takes them in their order" if now else "; look again"))
         finally:
             with contextlib.suppress(Exception):
-                if self._is_open(node):
-                    with contextlib.suppress(Exception):
-                        access.unfold(node, False)
-                    if not self._opens(node, False) and front:
-                        # One that takes several stays open under a press, over what stands below it.
-                        win32.chord([win32.VK["Escape"]])
+                self._closed(node, front)
+
+    def _closed(self, node: Node, front: bool) -> None:
+        """A list left open closed again; not by Escape where the choice brought up the page's own question, as the page stands still
+        while it asks, its list saying it is open, and Escape would answer it Cancel before anyone read it."""
+        if self._is_open(node):
+            with contextlib.suppress(Exception):
+                access.unfold(node, False)
+            if not self._opens(node, False) and front and not page.shell(self.view.hwnd).dialogs:
+                # One that takes several stays open under a press, over what stands below it.
+                win32.chord([win32.VK["Escape"]])
 
     def _told(self) -> set[str]:
         """The words the page tells now."""
@@ -891,8 +897,7 @@ class Acts:
 
     def key(self, keys: str, node: Node | None) -> None:
         """One keystroke with its modifiers, in the control given or where the page has its focus."""
-        parts = [KEYS.get(part, part) for part in re.split(r"\+(?=.)", keys)]
-        vks = uia.parse_key("+".join(parts))
+        vks = uia.parse_key(keys, self.view.hwnd)
 
         def press() -> None:
             if node is not None:

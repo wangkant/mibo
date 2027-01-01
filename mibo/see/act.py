@@ -242,7 +242,7 @@ class Sight:
                 return {"status": "failed", "line": f"[changed] {moved}; nothing was done, look again"}
         refused = await self._send(a, real, before)
         if refused:
-            return {"status": "refused", "line": refused}
+            return {"status": "failed" if refused.startswith("[failed]") else "refused", "line": refused}
         return await self._after(a, before, real, hit)
 
     async def _moved(self, a: dict, before: Frame, real: tuple[float, float] | None, hit: dict | None) -> str:
@@ -264,29 +264,32 @@ class Sight:
         return "the picture changed at that point since the question"
 
     async def _send(self, a: dict, real: tuple[float, float] | None, before: Frame) -> str:
-        """The action itself, through the surface: a refusal line when the keyboard focus forbids it, else ""."""
+        """The action itself, through the surface: a refusal line when the keyboard focus forbids it or the line the surface
+        failed with (input Windows did not take), else ""."""
         do = a["do"]
         if do in ("click", "double_click"):
-            await self.surface.click(*real, count=2 if do == "double_click" else 1)
-        elif do == "drag":
-            await self.surface.drag(*real, *before.to_real(*a["to"]))
-        elif do == "scroll":
-            await self.surface.scroll(*real, a["amount"] if a["direction"] == "up" else -a["amount"])
-        elif do == "type":
+            return await self.surface.click(*real, count=2 if do == "double_click" else 1) or ""
+        if do == "drag":
+            return await self.surface.drag(*real, *before.to_real(*a["to"])) or ""
+        if do == "scroll":
+            return await self.surface.scroll(*real, a["amount"] if a["direction"] == "up" else -a["amount"]) or ""
+        if do == "type":
             if real:
-                await self.surface.click(*real)
+                failed = await self.surface.click(*real)
+                if failed:
+                    return failed
                 await asyncio.sleep(0.15)
             focus = await self.surface.focused()
             if focus.get("secret"):
                 return "[refused] the focus is in a password field: that is for the person to type; nothing was typed"
             if focus.get("elsewhere"):
                 return "[refused] the keyboard focus is not in this window; nothing was typed"
-            await self.surface.type(a["text"])
-        elif do == "key":
+            return await self.surface.type(a["text"]) or ""
+        if do == "key":
             focus = await self.surface.focused()
             if focus.get("elsewhere"):
                 return "[refused] the keyboard focus is not in this window"
-            await self.surface.key(a["key"])
+            return await self.surface.key(a["key"]) or ""
         return ""
 
     async def _after(self, a: dict, before: Frame, real: tuple[float, float] | None, hit: dict | None) -> dict:

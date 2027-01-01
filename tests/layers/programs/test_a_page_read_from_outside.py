@@ -342,3 +342,19 @@ def test_a_box_the_page_hides_under_its_own_drawing_stands_where_that_is(monkeyp
                                                                                                                   switch, Element("button", "Book"), rect=(20, 390, 700, 40)))
     where = {node.name: node.rect for node in hands.page.view.nodes.values()}
     assert where["1 litre"] == (300, 190, 100, 40) and where["Projector"] == (20, 400, 80, 20)
+
+
+@pytest.mark.parametrize("size, sent", [((1000, 3000), (427, 1280)), ((2560, 1000), (1280, 500)), ((900, 600), (900, 600))])
+def test_a_page_picture_is_capped_on_its_long_edge_and_a_point_on_it_lands_where_it_was_drawn(monkeypatch, tmp_path, size, sent):
+    import base64
+    import io
+
+    from PIL import Image
+    hands = Hands(monkeypatch, tmp_path, URL, form(Element("button", "Buy")))
+    view = hands.page.view
+    view.pictured = lambda: (Image.new("RGB", size, "white"), (200, 100))
+    view.shell.doc.rect = (200, 100, *size)
+    picture = Image.open(io.BytesIO(base64.b64decode(view.picture())))
+    assert picture.size == sent
+    # A tall page goes no longer than see/frame.py's long edge (dsh caps each side after tall pictures were refused).
+    assert view.on_screen(sent[0], sent[1]) == pytest.approx((200 + size[0], 100 + size[1]), abs=2)

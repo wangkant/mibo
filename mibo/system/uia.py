@@ -7,7 +7,7 @@ import re
 import time
 from collections.abc import Callable
 
-from mibo.system import win32
+from mibo.system import keynames, win32
 from mibo.text.pagewords import clip
 from mibo.text.pagewords import norm as _norm
 
@@ -35,12 +35,11 @@ ROLES = {
 SKIPPED = {"titlebar", "scrollbar", "thumb", "tooltip", "separator"}
 CONTROLS = {"button", "textbox", "document", "link", "checkbox", "radio", "combobox", "listitem", "menuitem",
             "tab", "treeitem", "slider", "spinbutton", "row", "columnheader"}
-KEY_NAMES = set(win32.VK) - {"Ctrl", "Shift", "Alt", "Apps"}
 BIDI = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
-class Refused(Exception):
-    """An action this layer will not do; its text goes back to the loop as is."""
+# An action this layer will not do; the input layer's own, so that input Windows did not take (win32.Blocked) is one too.
+Refused = win32.Refused
 
 
 class Missed(Exception):
@@ -82,11 +81,11 @@ def element(hwnd: int):
     return automation().AutomationElement.FromHandle(IntPtr(hwnd))
 
 
-def cache_request():
-    """What one look reads of every element of a window, in one round trip."""
+def cache_request(alone: bool = False):
+    """What one look reads of every element of a window, in one round trip; `alone`: of one element only."""
     A = automation()
     c = A.CacheRequest()
-    c.TreeScope = A.TreeScope.Subtree
+    c.TreeScope = A.TreeScope.Element if alone else A.TreeScope.Subtree
     c.TreeFilter = A.Automation.ControlViewCondition
     E = A.AutomationElement
     for p in (E.RuntimeIdProperty, A.ScrollPattern.VerticallyScrollableProperty,
@@ -104,6 +103,79 @@ def cache_request():
               A.RangeValuePattern.ValueProperty):
         c.Add(p)
     return c
+
+
+# dsh's marker rows (cua-windows AccessibilityText.cs, MIT): an element that went before it was read, and a child
+# list that could not be stepped through to its end.
+UNREADABLE = "[One child could not be read.]"
+INCOMPLETE = "[Child list incomplete.]"
+
+
+class Kids(list):
+    """Children as a list, with the Count of the collection a cached element gives."""
+
+    @property
+    def Count(self) -> int:
+        return len(self)
+
+
+class Unreadable:
+    """A marker row in place of what could not be read; it holds nothing and has no properties."""
+    CachedChildren = Kids()
+
+    def __init__(self, row: str):
+        self.row = row
+
+    def GetCachedPropertyValue(self, *_):
+        return None
+
+
+class Stepped:
+    """An element read on its own, its children read one sibling at a time when first asked for, as dsh's
+    AccessibilityTraversal.cs walks a window: what went mid-read becomes a marker row and the rest is kept."""
+
+    def __init__(self, el, request, seen: set | None = None):
+        self.raw, self.request, self.kids = el, request, None
+        # The RuntimeIds read in this window so far, shared by the whole tree (dsh's visited set).
+        self.seen = {runtime_id(el)} if seen is None else seen
+
+    def __getattr__(self, name: str):
+        return getattr(self.raw, name)
+
+    @property
+    def CachedChildren(self) -> Kids:
+        if self.kids is None:
+            self.kids = _steps(self.raw, self.request, self.seen)
+        return self.kids
+
+
+def _steps(el, request, seen: set) -> Kids:
+    walker = automation().TreeWalker.ControlViewWalker
+    out = Kids()
+    try:
+        child = walker.GetFirstChild(el)
+        # Never past what one look reads, and an element a provider hands back again is skipped: dsh's element limit
+        # and visited set, without which a provider going round in circles keeps the read going for ever.
+        for _step in range(NODES_MAX):
+            if child is None:
+                break
+            try:
+                read = child.GetUpdatedCache(request)
+                key = runtime_id(read)
+                if key not in seen:
+                    seen.add(key)
+                    out.append(Stepped(read, request, seen))
+            except Exception:
+                out.append(Unreadable(UNREADABLE))
+            child = walker.GetNextSibling(child)
+    except Exception:
+        out.append(Unreadable(INCOMPLETE))
+    return out
+
+
+def live(el):
+    """The automation element itself, for the calls that take one (Compare, a walker)."""
+    return el.raw if isinstance(el, Stepped) else el
 
 
 class Node:
@@ -236,23 +308,19 @@ def climb(rungs: list[tuple[str, Callable[[], None]]], read: Callable[[], str] |
 
 # --- keys
 
-def parse_key(keys: str) -> list[int]:
-    """Virtual keys of "Ctrl+Shift+S"; the Windows key, Alt+Tab, Ctrl+Esc and Ctrl+Alt+Delete are never sent:
-    they reach other programs and the system, not this one."""
-    parts = [p.strip() for p in str(keys).split("+") if p.strip()]
-    if not parts:
-        raise Refused("[failed] no key given")
-    *mods, last = parts
-    mods = [m.capitalize() if m.lower() != "ctrl" else "Ctrl" for m in mods]
-    if any(m not in ("Ctrl", "Shift", "Alt") for m in mods):
-        raise Refused(f"[refused] {keys!r}: only Ctrl, Shift and Alt go with a key (never the Windows key)")
-    if len(last) == 1 and last.isalnum():
-        vk = ord(last.upper())
-    elif last in KEY_NAMES:
-        vk = win32.VK[last]
+def parse_key(keys: str, hwnd: int) -> list[int]:
+    """Virtual keys of "Ctrl+Shift+S" as keynames reads it, a character's in the keyboard layout of window `hwnd` (the
+    modifiers it needs there too); the Windows key and the shortcuts of the system are never sent."""
+    try:
+        *held, last = keynames.parse(keys)
+    except keynames.Unknown as e:
+        raise Refused(str(e)) from None
+    if keynames.vk(last) is not None:
+        vk, needs = keynames.vk(last), []
+    elif last.isascii() and last.isalnum():
+        # VK_0-VK_9 and VK_A-VK_Z name the same keys in every layout, Cyrillic or Greek ones included, where dsh's lookup
+        # finds no Latin letter: "Ctrl+C" copies, and "A" is not Shift+A.
+        vk, needs = ord(last.upper()), []
     else:
-        raise Refused(f"[failed] no key {last!r}; keys: {', '.join(sorted(KEY_NAMES))}, letters and digits")
-    if ("Alt" in mods and last in ("Tab", "Escape", "F4")) or ("Ctrl" in mods and last == "Escape") or (
-            {"Ctrl", "Alt"} <= set(mods) and last == "Delete"):
-        raise Refused(f"[refused] {keys!r} switches or closes programs; it is never sent")
-    return [win32.VK[m] for m in mods] + [vk]
+        vk, needs = win32.char_key(last, hwnd)
+    return [*dict.fromkeys([*(win32.VK[m] for m in held), *needs]), vk]

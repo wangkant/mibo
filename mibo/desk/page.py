@@ -506,10 +506,12 @@ class PageView:
 
     # --- the picture
 
-    def picture(self, width: int = 1280, ring: tuple | None = None) -> str:
+    def picture(self, long_edge: int = 0, ring: tuple | None = None) -> str:
         """The page as the window draws it, secret fields and the person's own frames painted over, as a JPEG in base64: for the
         model with each id of the last look at its control, for the person with a line round `ring` alone, what they are asked about."""
         from PIL import ImageDraw  # noqa: PLC0415 heavy
+
+        from mibo.see.frame import LONG_EDGE, fit  # noqa: PLC0415 start
         image, (left, top) = (self.pictured or (lambda: win32.capture(self.hwnd)))()
         x, y, wide, high = self.shell.doc.rect if self.shell.doc is not None else (left, top, *image.size)
         draw = ImageDraw.Draw(image)
@@ -528,10 +530,10 @@ class PageView:
             rx, ry, rw, rh = ring
             draw.rectangle((rx - left - 5, ry - top - 5, rx - left + rw + 5, ry - top + rh + 5), outline=ASKED_ABOUT, width=4)
         image = image.crop((max(0, x - left), max(0, y - top), min(image.width, x - left + wide), min(image.height, y - top + high)))
+        # The long edge, not the width: a tall page's picture is refused by some services (dsh 3a35a9249d).
+        image, k = fit(image, long_edge or LONG_EDGE)
         if ring is None:
-            self.taken = (max(x, left), max(y, top), max(1.0, image.width / width))
-        if image.width > width:
-            image = image.resize((width, max(1, round(image.height * width / image.width))))
+            self.taken = (max(x, left), max(y, top), 1 / k)
         return win32.jpeg64(image, 80)
 
     def on_screen(self, x: float, y: float) -> tuple[int, int]:

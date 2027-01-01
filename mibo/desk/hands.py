@@ -28,7 +28,7 @@ from mibo.safety.cardwait import RULE, WAIT_S
 from mibo.see import act as see_act
 from mibo.see import capture, profile, remote
 from mibo.see.act import _point_type
-from mibo.system import uia, win32
+from mibo.system import keynames, uia, win32
 from mibo.text import i18n
 from mibo.text.pagewords import clip, quote
 
@@ -156,7 +156,10 @@ def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
         elif do == "select_option":
             out += [{"do": "select", **named, "option": str(value)} for value in step.get("values") or []]
         elif do == "key":
-            out.append({"do": "key", "key": str(step.get("keys") or "").replace("Control", "Ctrl"), **named})
+            try:
+                out.append({"do": "key", "key": keynames.name(str(step.get("keys") or "")), **named})
+            except keynames.Unknown as e:
+                return out, f"{e}. What came after it was not done"
         elif do == "scroll_to":
             out.append({"do": "scroll", **named, "direction": "up" if step.get("up") is True else "down"})
         elif do == "wait_for":
@@ -465,6 +468,12 @@ class Hands:
         if not self.view:
             return {"status": "failed", "line": "[failed] no program in use"}
         do = str(action.get("do") or "")
+        if do == "key":
+            # One spelling of the key from here on, so that every rule below reads "return" as Enter.
+            try:
+                action = {**action, "key": keynames.name(str(action.get("key") or ""))}
+            except keynames.Unknown as e:
+                return {"status": "refused" if str(e).startswith("[refused]") else "failed", "line": str(e), "proved": False}
         self.target = None
         limit = self._limit(do)
         if limit:
@@ -665,7 +674,7 @@ class Hands:
         """One keystroke, judged where it lands: as the press of the button it presses, else by the gate's rules
         for keys."""
         v = self.view
-        uia.parse_key(keys)
+        uia.parse_key(keys, v.hwnd)
         if isinstance(ident, str):
             return {"status": "failed", "line": f"[failed] key: {ident} is a point of the picture; name a field"}
         # A key lands where the program's own focus is once it is in front, or in the field it names: judge

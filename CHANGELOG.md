@@ -13,7 +13,9 @@ It is kept in English; the README describes the app in all ten interface languag
 
 ### Fixed
 
+- **Busy windows are read in part instead of not at all (Windows).** When a program's window changes while Mibo reads it, as a page still loading does, Mibo keeps what it could read and marks what it could not, instead of taking the window for one it can only see as a picture. Pictures of tall windows and pages are also kept small enough that model services accept them.
 - **A payment planned with other steps is always asked (Windows).** When one set of steps on a page ended with a button that pays, such as Place order, it could be pressed on the review of the step before it; it is now read by itself and asked each time. A step held up while you keep working in another program is done once you rest, instead of ending the steps, and stopping a task while your browser starts closes the window it was opening.
+- **Keys are pressed as you would name them, and never left held down (Windows).** Mibo now presses keys written any common way, such as enter, Esc, Page Up, F1 to F24, keypad keys and punctuation like Ctrl+=, using the keyboard layout of the program in front. When Windows stops part of a key press, click or drag, Mibo lets every key and mouse button up again and looks before trying again, instead of reporting it as done.
 
 ## [0.6.1] - 2026-12-31
 

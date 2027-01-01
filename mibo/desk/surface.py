@@ -169,35 +169,39 @@ class WindowSurface:
     async def ready(self, x: float | None, y: float | None) -> str:
         return await _answer(self._ready, x, y)
 
-    def _run(self, body: Callable[[], None]) -> None:
+    def _run(self, body: Callable[[], None]) -> str:
+        """The input sent: "" once Windows took all of it, else the line on why (a key the layout lacks, or input that
+        was blocked and let up again)."""
         with capture.aware():
-            body()
+            try:
+                body()
+            except win32.Refused as e:
+                return str(e)
+        return ""
 
-    async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> None:
+    async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> str:
         if self.cues is not None:
             self.cues.point(x, y, win32.scale_of(self.hwnd))
-        await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
+        return await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
 
-    async def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:
+    async def drag(self, x0: float, y0: float, x1: float, y1: float) -> str:
         def body() -> None:
-            _mouse(0x0001, x0, y0)
-            _mouse(0x0002, x0, y0)
-            for i in range(1, DRAG_STEPS + 1):
-                t = i / DRAG_STEPS
-                time.sleep(0.015)
-                _mouse(0x0001, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
-            _mouse(0x0004, x1, y1)
-        await asyncio.to_thread(self._run, body)
+            win32.put_pointer(round(x0), round(y0))
+            with win32.left_held():
+                for i in range(1, DRAG_STEPS + 1):
+                    t = i / DRAG_STEPS
+                    time.sleep(0.015)
+                    win32.put_pointer(round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t))
+        return await asyncio.to_thread(self._run, body)
 
-    async def scroll(self, x: float, y: float, notches: int) -> None:
-        await asyncio.to_thread(self._run, lambda: win32.wheel_at(round(x), round(y), notches))
+    async def scroll(self, x: float, y: float, notches: int) -> str:
+        return await asyncio.to_thread(self._run, lambda: win32.wheel_at(round(x), round(y), notches))
 
-    async def type(self, text: str) -> None:
-        await asyncio.to_thread(self._run, lambda: win32.type_text(text))
+    async def type(self, text: str) -> str:
+        return await asyncio.to_thread(self._run, lambda: win32.type_text(text))
 
-    async def key(self, keys: str) -> None:
-        vks = uia.parse_key(keys)
-        await asyncio.to_thread(self._run, lambda: win32.chord(vks))
+    async def key(self, keys: str) -> str:
+        return await asyncio.to_thread(self._run, lambda: win32.chord(uia.parse_key(keys, self.hwnd)))
 
 
 def _role(current) -> str:
@@ -230,12 +234,3 @@ def _activate(hwnd: int) -> None:
             u.AttachThreadInput(mine, theirs, False)
     time.sleep(0.2)
 
-
-def _mouse(flags: int, x: float, y: float) -> None:
-    """One absolute mouse event at a physical screen point (inside capture.aware())."""
-    u = win32.user32
-    left, top, wide, high = (u.GetSystemMetrics(i) for i in (76, 77, 78, 79))
-    nx = int(((round(x) - left) * 65535) / max(wide - 1, 1))
-    ny = int(((round(y) - top) * 65535) / max(high - 1, 1))
-    win32._send([win32.INPUT(type=0, u=win32._INPUTUNION(mi=win32.MOUSEINPUT(
-        dx=nx, dy=ny, dwFlags=flags | 0x8000 | 0x4000, dwExtraInfo=win32.MARK)))])

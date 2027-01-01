@@ -16,6 +16,8 @@ import re
 import time
 from pathlib import Path
 
+from mibo.system import keynames
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -992,11 +994,22 @@ user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(INPUT), ctypes.c_int]
 # Marks the input this layer sends, so the watch on the person's own keys and mouse can tell it apart.
 MARK = 0x4D69626F
 KEYUP, UNICODE, EXTENDED = 0x2, 0x4, 0x1
-VK = {"Enter": 0x0D, "Escape": 0x1B, "Tab": 0x09, "Backspace": 0x08, "Delete": 0x2E, "Space": 0x20,
-      "ArrowDown": 0x28, "ArrowUp": 0x26, "ArrowLeft": 0x25, "ArrowRight": 0x27, "PageDown": 0x22,
-      "PageUp": 0x21, "Home": 0x24, "End": 0x23, "F2": 0x71, "F5": 0x74, "F10": 0x79,
-      "Ctrl": 0x11, "Shift": 0x10, "Alt": 0x12, "Apps": 0x5D}
-EXTENDED_KEYS = {0x28, 0x26, 0x25, 0x27, 0x22, 0x21, 0x24, 0x23, 0x2E, 0x5D}
+VK = {name: keynames.vk(name) for group in ("modifiers", "keys") for name in keynames.table()[group]}
+EXTENDED_KEYS = keynames.extended()
+# MOUSEEVENTF_LEFTDOWN, RIGHTDOWN and MIDDLEDOWN, each with its up.
+BUTTON_UPS = {0x0002: 0x0004, 0x0008: 0x0010, 0x0020: 0x0040}
+
+
+class Refused(Exception):
+    """An action this layer will not do; its text goes back to the loop as is."""
+
+
+class Blocked(Refused):
+    """SendInput took only part of a batch, as dsh's INPUT_BLOCKED: what went down of it was let up again."""
+
+    def __init__(self) -> None:
+        super().__init__("[failed] Windows did not dispatch all input; privileges or the person's own input may have "
+                         "intervened. Look again before retrying")
 
 
 class LASTINPUTINFO(ctypes.Structure):
@@ -1077,7 +1090,8 @@ def _key(vk: int, up: bool) -> INPUT:
     return INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wVk=vk, dwFlags=flags, dwExtraInfo=MARK)))
 
 
-def _send(inputs: list[INPUT]) -> int:
+def _dispatch(inputs: list[INPUT]) -> int:
+    """How many of the inputs Windows took."""
     global _sent
     arr = (INPUT * len(inputs))(*inputs)
     before = kernel32.GetTickCount()
@@ -1086,9 +1100,50 @@ def _send(inputs: list[INPUT]) -> int:
     return sent
 
 
+def _send(inputs: list[INPUT]) -> None:
+    """The inputs, all of them or Blocked, as dsh's SendSequence: a prefix taken leaves nothing held down."""
+    sent = _dispatch(inputs)
+    if sent != len(inputs):
+        _let_up(inputs[:sent])
+        raise Blocked
+
+
+def _let_up(taken: list[INPUT]) -> None:
+    """As dsh's Release: the up of each key and button that went down in `taken` and did not come up, the last first, one
+    at a time and whatever Windows answers."""
+    held: dict[tuple, INPUT] = {}
+    for one in taken:
+        if one.type == 1:
+            k = one.u.ki
+            ident = (k.wVk, k.wScan, k.dwFlags & ~KEYUP)
+            if k.dwFlags & KEYUP:
+                held.pop(ident, None)
+            else:
+                held[ident] = INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wVk=k.wVk, wScan=k.wScan, dwFlags=k.dwFlags | KEYUP,
+                                                                        dwExtraInfo=MARK)))
+            continue
+        for down, up in BUTTON_UPS.items():
+            if one.u.mi.dwFlags & down:
+                held[up] = INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwFlags=up, dwExtraInfo=MARK)))
+            if one.u.mi.dwFlags & up:
+                held.pop(up, None)
+    for up in reversed(held.values()):
+        _dispatch([up])
+
+
 def mouse_nowhere() -> None:
-    """Input of this program's that moves and presses nothing."""
-    _send([INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwExtraInfo=MARK)))])
+    """Input of this program's that moves and presses nothing; whether Windows took it changes nothing."""
+    _dispatch([INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwExtraInfo=MARK)))])
+
+
+def char_key(ch: str, hwnd: int) -> tuple[int, list[int]]:
+    """The virtual key of a character in the keyboard layout of window `hwnd`'s thread, with the modifiers it needs there
+    (VkKeyScanExW, as dsh's ResolveKey); Refused where the layout has no key for it."""
+    layout = user32.GetKeyboardLayout(thread_of(hwnd))
+    scanned = user32.VkKeyScanExW(ch, layout) if ord(ch) <= 0xFFFF else -1
+    if scanned == -1:
+        raise Refused(f"[failed] {ch!r} has no key in the window's keyboard layout; type it as text")
+    return scanned & 0xFF, [VK[name] for bit, name in ((0x100, "Shift"), (0x200, "Ctrl"), (0x400, "Alt")) if scanned & bit]
 
 
 def chord(vks: list[int]) -> None:
@@ -1099,26 +1154,33 @@ def chord(vks: list[int]) -> None:
 def type_text(text: str) -> None:
     """Each character as a Unicode keystroke; a line break as Shift+Enter, a new line in editors that never
     sends in a chat program."""
-    seq: list[INPUT] = []
+    batch: list[INPUT] = []
     for ch in text.replace("\r\n", "\n"):
         if ch == "\n":
-            seq += [_key(0x10, False), _key(0x0D, False), _key(0x0D, True), _key(0x10, True)]
-            continue
-        for unit in ch.encode("utf-16-le").hex(" ", 2).split():
-            code = int(unit[2:4] + unit[0:2], 16)
-            seq += [INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wScan=code, dwFlags=UNICODE, dwExtraInfo=MARK))),
-                    INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wScan=code, dwFlags=UNICODE | KEYUP,
-                                                               dwExtraInfo=MARK)))]
-    for i in range(0, len(seq), 64):
-        _send(seq[i:i + 64])
+            one = [_key(0x10, False), _key(0x0D, False), _key(0x0D, True), _key(0x10, True)]
+        else:
+            one = []
+            for unit in ch.encode("utf-16-le").hex(" ", 2).split():
+                code = int(unit[2:4] + unit[0:2], 16)
+                one += [INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wScan=code, dwFlags=UNICODE, dwExtraInfo=MARK))),
+                        INPUT(type=1, u=_INPUTUNION(ki=KEYBDINPUT(wScan=code, dwFlags=UNICODE | KEYUP,
+                                                                   dwExtraInfo=MARK)))]
+        # A character never split across batches: a Shift that went down in one must come up in the same one.
+        if len(batch) + len(one) > 64:
+            _send(batch)
+            batch = []
+        batch += one
+    if batch:
+        _send(batch)
 
 
 def _move_to(x: int, y: int) -> INPUT:
     """The pointer moved to a screen point (physical pixels), across the whole virtual desktop."""
     left, top = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
     wide, high = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
-    nx = int(((x - left) * 65535) / max(wide - 1, 1))
-    ny = int(((y - top) * 65535) / max(high - 1, 1))
+    # Rounded, not cut, as dsh's Move: a cut put the pointer a pixel short at some widths.
+    nx = round((x - left) * 65535 / max(wide - 1, 1))
+    ny = round((y - top) * 65535 / max(high - 1, 1))
     # MOUSEEVENTF_MOVE | ABSOLUTE | VIRTUALDESK
     return INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dx=nx, dy=ny, dwFlags=0x0001 | 0x8000 | 0x4000, dwExtraInfo=MARK)))
 
@@ -1144,20 +1206,30 @@ def put_pointer(x: int, y: int) -> None:
     _send([_move_to(x, y)])
 
 
+@contextlib.contextmanager
+def left_held():
+    """The left button down for the body and up after it, whatever ends it: never left down in the person's session."""
+    _send([INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwFlags=0x0002, dwExtraInfo=MARK)))])
+    up = INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwFlags=0x0004, dwExtraInfo=MARK)))
+    try:
+        yield
+    except BaseException:
+        _dispatch([up])
+        raise
+    _send([up])
+
+
 def drag(points: list[tuple[int, int]]) -> None:
     """The left button held from the first point to the last, a step at a time as a hand moves."""
-    def button(flag: int) -> INPUT:
-        return INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(dwFlags=flag, dwExtraInfo=MARK)))
     _send([_move_to(*points[0])])
     time.sleep(0.05)
-    _send([button(0x0002)])
-    for (x, y), (to_x, to_y) in itertools.pairwise(points):
-        steps = max(4, int(max(abs(to_x - x), abs(to_y - y)) / 12))
-        for n in range(1, steps + 1):
-            _send([_move_to(round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps))])
-            time.sleep(0.008)
-    time.sleep(0.08)
-    _send([button(0x0004)])
+    with left_held():
+        for (x, y), (to_x, to_y) in itertools.pairwise(points):
+            steps = max(4, int(max(abs(to_x - x), abs(to_y - y)) / 12))
+            for n in range(1, steps + 1):
+                _send([_move_to(round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps))])
+                time.sleep(0.008)
+        time.sleep(0.08)
 
 
 def wheel_at(x: int, y: int, notches: int) -> None:

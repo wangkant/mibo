@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from mibo import guards  # noqa: E402
 from mibo.desk.page import PageView  # noqa: E402
+from mibo.desk.pageacts import NO_KEY  # noqa: E402
 from mibo.desk.pagehands import PageHands  # noqa: E402
 from mibo.model import context  # noqa: E402
 from mibo.safety import crossing, review  # noqa: E402
@@ -123,6 +124,20 @@ class Outside:
     def close(self) -> None:
         if win32.alive(self.hwnd):
             win32.close(self.hwnd)
+
+
+def aside(name: str) -> None:
+    """The front off the browser's windows, as when the person is in another program. A Chromium browser answers a page's own
+    confirm() and prompt() itself with Cancel unless the page is in its window activated last (javascript_dialogs/
+    tab_modal_dialog_manager.cc), and a window of it in front, such as the test's own blank one, is given the front back."""
+    def browsers() -> bool:
+        return os.path.normcase(win32.exe_of(win32.pid_of(win32.foreground()))) == os.path.normcase(program(name))
+    if browsers():
+        win32.give_back(win32.user32.GetShellWindow())
+    if browsers():
+        # Windows lets the program change the front whose input came last: a key that means nothing.
+        win32.chord([NO_KEY])
+        win32.give_back(win32.user32.GetShellWindow())
 
 
 def ended(name: str) -> None:

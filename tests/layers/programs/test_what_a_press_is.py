@@ -192,7 +192,7 @@ def test_enter_or_a_letter_in_a_dialog_may_press_one_of_its_buttons():
     """Enter presses a dialog's default button and a letter one by its access key: with the focus on nothing that
     says more, the key is a press for the reviewer, in a dialog only, and never while a field is being edited."""
     pane, field = control("pane", ""), control("textbox", "Name", patterns=["value"])
-    for keys in ("Enter", "y", "Alt+N", "7"):
+    for keys in ("Enter", "y", "Alt+N", "7", "&", "Numpad7"):
         assert gate.key(keys, pane, "Lumen", False)[0] == "press", keys
         assert gate.key(keys, None, "Lumen", False)[0] == "press", keys
     for keys in ("y", "Alt+N", "Escape", "Tab", "ArrowDown"):

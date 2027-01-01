@@ -162,7 +162,7 @@ def electron(monkeypatch):
         v.nodes = {46: uia.Node(el=Element(box), role=role, name=PLACEHOLDER, auto="", cls="", pid=1, enabled=True,
                                 focused=False, secret=False, rect=(0, 0, 300, 40), hwnd=0, patterns=["value"],
                                 readonly=False, top=7, parent=None, cells=[])}
-        v.grid, v.forwarded, v.clicks = {}, False, []
+        v.grid, v.forwarded, v.clicks, v.hwnd = {}, False, [], 7
         v.live = lambda i: i
         v.text_of = lambda i: box.read()
         v.forward = lambda: setattr(v, "forwarded", True)

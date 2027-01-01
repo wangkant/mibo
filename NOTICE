@@ -135,9 +135,15 @@ Code taken from other projects, under the licences they were released with:
   Copyright (c) 2026 Lucide Icons and Contributors, some of them from Feather
   under the MIT License, Copyright (c) 2013-present Cole Bemis; the licence is
   `mibo/shell/bench/icons.LICENSE.txt`.
-- `mibo/system/uia.py` follows the drop rule for nameless groups and
-  the RuntimeId handles of dsh's cua-windows (`AccessibilityText.cs`,
-  `Accessibility.cs`): MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/system/uia.py` follows the drop rule for nameless groups,
+  the RuntimeId handles and the marker rows of dsh's cua-windows
+  (`AccessibilityText.cs`, `Accessibility.cs`), and its way of reading a
+  window one sibling at a time when elements go mid-read
+  (`AccessibilityTraversal.cs`): MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/system/keynames.py`, `mibo/data/keys.json` and the input of `mibo/system/win32.py` follow dsh's cua-windows
+  `Input.cs` and `KeyChord.cs`: its key names and aliases, a character's key in the target window's keyboard
+  layout, the shortcuts it never sends, and input Windows took only in part failed with every key and button
+  let up again, in its words: MIT License, Copyright (c) 2026 DeepSeek.
 - `mibo/safety/review.py` adapts the layout of dsh's auto review policy
   (`REVIEW_POLICY`: the person's words as the only authority, everything else
   a fact) and its strict parsing of one closed answer: MIT License,

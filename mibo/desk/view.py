@@ -517,7 +517,7 @@ class View(Looking):
         """One keystroke with its modifiers, e.g. "Enter", "Ctrl+A", "Shift+Tab", "F2", "Ctrl+Shift+S": where the
         focus is, or with `ident` in that control, the focus put there first (by a real click on it when it takes
         none from UI Automation)."""
-        vks = uia.parse_key(keys)
+        vks = uia.parse_key(keys, self.hwnd)
         n = self.node(ident) if ident is not None else None
 
         def body() -> str:

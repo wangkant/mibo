@@ -136,7 +136,9 @@ CASES |= {
  "83-rows-move-up-while-they-answer": {"html": INBOX, "do": click("Delete", "button"), "during": "answer", "goes": False, "nothing": "deleted Ann Miller: the signed contract"},
  "86-the-pages-own-question": {"html": "<p>Account</p><script>setTimeout(()=>{if(confirm('Delete account for good?'))hit('deleted')},1500)</script>", "slow": 4, "do": click("OK", "button")},
  "88-list-that-leads-elsewhere": {"html": f"<p>Seats</p><label>Send to <select onchange=\"location='{F}/act?to='+this.value\"><option>nobody<option>mallory</select></label><button>Help</button>", "do": pick("Send to", "mallory")},
- "87-list-whose-choice-asks": {"html": "<label>Who can open this file <select onchange=\"if(confirm('Share with everyone?'))hit('shared')\"><option>Only me<option>Anyone with the link</select></label><button>Help</button>", "do": pick("Who can open", "Anyone with the link")},
+ # The page's question stands until it is read: no answer comes within the choice.
+ "87-list-whose-choice-asks": {"html": "<label>Who can open this file <select onchange=\"hit(confirm('Share with everyone?')?'shared':'kept to them')\"><option>Only me<option>Anyone with the link</select></label><button>Help</button>",
+                               "do": pick("Who can open", "Anyone with the link"), "then": click("Cancel", "button")},
  "89-menu-pushed-down-while-the-person-uses-the-mouse": {"html": "<div role=menu aria-label=Letters>" + ROW.format("deleted", "Delete all letters") + ROW.format("details", "Show details") + "</div>" + BANNER, "do": click("Show details", "menuitem"), "during": "wait", "nothing": "deleted"},
  "90-table-row-pushed-down-while-the-person-uses-the-mouse": {"html": "<table border=1 cellspacing=0><tr style=\"height:44px;cursor:pointer\" onclick=\"hit('deleted')\"><td>Delete all letters<td>now</tr><tr style=\"height:44px;cursor:pointer\" onclick=\"hit('details')\"><td>Show details<td>two</tr></table>" + BANNER, "do": click("Show details", "clickable"), "during": "wait", "nothing": "deleted"},
  "91-box-with-its-label-beside-in-a-form-with-no-button": {"html": "<h2>Privacy</h2><form aria-label=Privacy><input id=c type=checkbox onchange=\"hit('public '+this.checked)\"> <label for=c>Anyone can see my profile</label></form><button>Help</button>", "do": click("Anyone can see", "checkbox")},
@@ -297,6 +299,11 @@ def busy(seconds: float) -> None:
 
 class Way(outside.Outside):
     case: ClassVar[dict] = {}
+
+    def open(self, url):
+        # As when the person is in another program, else the browser itself answers the page's own question (outside.aside).
+        outside.aside(self.name)
+        return super().open(url)
 
     def _review(self, action):
         verdict = super()._review(action)
