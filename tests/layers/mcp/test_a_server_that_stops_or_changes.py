@@ -83,6 +83,12 @@ class _Listing:
         self.closed, self.changed = asyncio.Event(), asyncio.Event()
         self.lists = 0
 
+    async def list_resources(self, timeout: float, limit: int) -> tuple:
+        return [], []
+
+    async def list_prompts(self, timeout: float, limit: int) -> list:
+        return []
+
     async def list_tools(self, timeout: float, limit: int) -> list:
         self.lists += 1
         if self.lists == 1:
@@ -122,6 +128,12 @@ async def test_a_remote_server_that_drops_within_one_tick_of_the_clock_is_reache
 
         async def open(self, timeout: float) -> None:
             pass
+
+        async def list_resources(self, timeout: float, limit: int) -> tuple:
+            return [], []
+
+        async def list_prompts(self, timeout: float, limit: int) -> list:
+            return []
 
         async def list_tools(self, timeout: float, limit: int) -> list:
             self.closed.set()

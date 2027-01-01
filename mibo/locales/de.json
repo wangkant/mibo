@@ -648,7 +648,9 @@
     "model_inactive": "Dieses Modell ist für Ihr Konto nicht freigeschaltet. Aktivieren Sie es in der Konsole des Anbieters.",
     "model_privacy": "Ihre Datenschutzeinstellungen beim Anbieter schließen dieses Modell aus. Ändern Sie sie oder wechseln Sie das Modell.",
     "pastBrowser": "Der integrierte Browser ist entfernt. Seiten öffnen sich im Standardbrowser. Seine Passwörter, Anmeldungen und sein Verlauf liegen noch auf diesem Gerät und lassen sich löschen.",
-    "pastTabs": "Der integrierte Browser ist entfernt. Seiten öffnen sich im Standardbrowser. Seine Passwörter, Anmeldungen und sein Verlauf liegen noch auf diesem Gerät und lassen sich löschen. Zuletzt dort geöffnet:"
+    "pastTabs": "Der integrierte Browser ist entfernt. Seiten öffnen sich im Standardbrowser. Seine Passwörter, Anmeldungen und sein Verlauf liegen noch auf diesem Gerät und lassen sich löschen. Zuletzt dort geöffnet:",
+    "commands": "Befehle",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "Im Hauptfenster öffnen",
@@ -1113,6 +1115,10 @@
     "summonPress": "Neues Tastenkürzel drücken",
     "bgTitle": "Nach dem Schließen weiterlaufen",
     "bgOnlyWindow": "Nur im App-Fenster; unter Linux braucht der Desktop einen Systemtray",
+    "doneTitle": "Benachrichtigen, wenn eine Antwort fertig ist",
+    "doneText": "Nur wenn das Mibo-Fenster nicht im Vordergrund ist",
+    "awakeTitle": "Computer während der Arbeit wach halten",
+    "awakeText": "Während einer Antwort, einer geplanten Aufgabe oder eines Befehls im Hintergrund; der Bildschirm kann sich weiterhin ausschalten",
     "petTitle": "Desktop-Haustier anzeigen",
     "join": " ",
     "dataTitle": "Daten",
@@ -1831,6 +1837,9 @@
     "connector": "Benötigter Connector",
     "connectorGet": "{name} installieren",
     "connectorHave": "{name} ist installiert",
+    "serverAsk": "Den Connector dieses Skills einrichten?",
+    "serverText": "{skill} arbeitet mit {name}, einem MCP-Server, den sein Herausgeber angibt. Der Skill ist in jedem Fall installiert; den Connector können Sie auch später auf der Seite des Skills einrichten.",
+    "serverOk": "Connector einrichten",
     "licence": "Lizenz",
     "licenceNone": "Keine Lizenz angegeben",
     "licenceCustom": "Eigene Lizenz",
@@ -1987,7 +1996,7 @@
       "denied": "Zugriff auf der Seite des Dienstes nicht genehmigt.",
       "cancelled": "Die Anmeldung wurde abgebrochen.",
       "timeout": "Die Anmeldung dauerte über zehn Minuten und ist abgelaufen.",
-      "registration": "Dieser Server unterstützt diese Anmeldung nicht. Haben Sie ein Zugriffstoken, geben Sie es als Authorization-Header ein.",
+      "registration": "Dieser Server registriert Apps nicht automatisch. Registrieren Sie beim Dienst eine App und geben Sie deren Client-ID unter „Registrierte App“ ein, oder geben Sie ein Zugriffstoken als Authorization-Header ein.",
       "failed": "Der Dienst hat die Anmeldung nicht abgeschlossen."
     },
     "signin": "Anmelden",
@@ -2067,7 +2076,8 @@
       "asked_decline": "Serveranfrage abgelehnt",
       "asked_cancel": "Serveranfrage: keine Antwort",
       "refused": "Von der automatischen Prüfung abgelehnt",
-      "review_down": "Automatische Prüfung nicht verfügbar: nicht aufgerufen"
+      "review_down": "Automatische Prüfung nicht verfügbar: nicht aufgerufen",
+      "prompt": "Prompt geladen"
     },
     "how": {
       "always": "immer erlaubt",
@@ -2100,6 +2110,7 @@
     "noMatch": "Keine Connectoren zu „{q}“",
     "registryTitle": "Offizielle MCP Registry",
     "registryNote": "Treffer nach Name, nicht von Mibo ausgewählt. Prüfen Sie den Herausgeber vor der Installation.",
+    "skillNote": "Vom Herausgeber eines Skills angegeben, nicht von Mibo ausgewählt. Prüfen Sie den Herausgeber vor der Installation.",
     "registryLoading": "Suche läuft…",
     "registryNone": "Nichts mit „{q}“ in der offiziellen MCP Registry",
     "installed": "Installiert",
@@ -2146,7 +2157,9 @@
       "market_gone": "Dieser Connector ist nicht mehr gelistet.",
       "market_search_failed": "Suche fehlgeschlagen. Verbindung prüfen und erneut versuchen.",
       "market_sync_failed": "Synchronisierung fehlgeschlagen. Token und Verbindung prüfen, dann erneut versuchen.",
-      "file_too_large": "Die Datei ist zu groß."
+      "file_too_large": "Die Datei ist zu groß.",
+      "tools_port_taken": "Ein anderes Programm verwendet diesen Callback-Port. Schließen Sie es oder ändern Sie den Port.",
+      "tools_bad_port": "Der Port muss eine ganze Zahl von 1 bis 65535 sein."
     },
     "fieldNeed": "{name} ({need})",
     "sentenceSep": " ",
@@ -2155,7 +2168,14 @@
     "needsRuntime": "{title}, noch nicht installiert. Wird mit dem Connector geladen ({title} {version}, etwa {size} MB, von {source}), nur für Mibo",
     "install": "Installieren",
     "installing": "Wird installiert…",
-    "available": "Verfügbar"
+    "available": "Verfügbar",
+    "appTitle": "Registrierte App",
+    "appText": "Wenn dieser Dienst Apps nicht automatisch registriert, registrieren Sie dort eine App und geben Sie hier deren Client-ID ein. Lassen Sie den Port leer, sofern die App nicht mit einer festen Weiterleitungs-URI registriert wurde.",
+    "appClient": "Client-ID",
+    "appSecret": "Clientschlüssel",
+    "appPort": "Callback-Port",
+    "appPortHelp": "Zu registrierende Weiterleitungs-URI: {url}",
+    "appOptional": "Optional"
   },
   "signin": {
     "page": {
@@ -3127,6 +3147,14 @@
         "ing": "Wird geändert: {name}",
         "ed": "Geändert: {name}",
         "ask": "{name} ändern"
+      },
+      "patch": {
+        "ing_one": "{count} Datei wird geändert",
+        "ing_other": "{count} Dateien werden geändert",
+        "ed_one": "{count} Datei geändert",
+        "ed_other": "{count} Dateien geändert",
+        "ask_one": "{count} Datei ändern",
+        "ask_other": "{count} Dateien ändern"
       },
       "open": {
         "ing": "Wird geöffnet: {name}",

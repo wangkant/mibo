@@ -656,7 +656,9 @@
     "model_inactive": "Ce modèle n’est pas activé pour votre compte. Activez-le dans la console du fournisseur.",
     "model_privacy": "Vos paramètres de confidentialité chez le fournisseur excluent ce modèle. Modifiez-les ou changez de modèle.",
     "pastBrowser": "Le navigateur intégré a été retiré. Les pages s’ouvrent dans votre navigateur par défaut. Ses mots de passe, connexions et historique restent sur cet appareil et peuvent être supprimés.",
-    "pastTabs": "Le navigateur intégré a été retiré. Les pages s’ouvrent dans votre navigateur par défaut. Ses mots de passe, connexions et historique restent sur cet appareil et peuvent être supprimés. Ouvert en dernier :"
+    "pastTabs": "Le navigateur intégré a été retiré. Les pages s’ouvrent dans votre navigateur par défaut. Ses mots de passe, connexions et historique restent sur cet appareil et peuvent être supprimés. Ouvert en dernier :",
+    "commands": "Commandes",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "Ouvrir dans la fenêtre principale",
@@ -1121,6 +1123,10 @@
     "summonPress": "Appuyez sur le nouveau raccourci",
     "bgTitle": "Rester actif après la fermeture",
     "bgOnlyWindow": "Fenêtre de l’application uniquement ; sous Linux, le bureau doit avoir une barre système",
+    "doneTitle": "Notifier lorsqu’une réponse est prête",
+    "doneText": "Uniquement lorsque la fenêtre de Mibo n’est pas au premier plan",
+    "awakeTitle": "Empêcher la mise en veille pendant le travail",
+    "awakeText": "Pendant une réponse, une tâche planifiée ou une commande en arrière-plan ; l’écran peut tout de même s’éteindre",
     "petTitle": "Afficher le compagnon de bureau",
     "join": " ",
     "dataTitle": "Données",
@@ -1839,6 +1845,9 @@
     "connector": "Connecteur nécessaire",
     "connectorGet": "Installer {name}",
     "connectorHave": "{name} est installé",
+    "serverAsk": "Configurer le connecteur utilisé par cette compétence ?",
+    "serverText": "{skill} fonctionne avec {name}, un serveur MCP désigné par son éditeur. La compétence est installée dans tous les cas ; le connecteur peut aussi être configuré plus tard depuis la page de la compétence.",
+    "serverOk": "Configurer le connecteur",
     "licence": "Licence",
     "licenceNone": "Aucune licence indiquée",
     "licenceCustom": "Licence personnalisée",
@@ -1995,7 +2004,7 @@
       "denied": "Vous n’avez pas approuvé l’accès sur la page du service.",
       "cancelled": "La connexion a été annulée.",
       "timeout": "La connexion a pris plus de dix minutes et a expiré.",
-      "registration": "Ce serveur ne prend pas en charge cette connexion. Si vous avez un jeton d’accès, saisissez-le dans l’en-tête Authorization.",
+      "registration": "Ce serveur n’enregistre pas les applications automatiquement. Enregistrez une application auprès du service et saisissez son ID client sous « Application enregistrée », ou saisissez un jeton d’accès comme en-tête Authorization.",
       "failed": "Le service n’a pas terminé la connexion."
     },
     "signin": "Se connecter",
@@ -2075,7 +2084,8 @@
       "asked_decline": "Demande du serveur refusée",
       "asked_cancel": "Demande du serveur : aucune réponse",
       "refused": "Refusé par la vérification automatique",
-      "review_down": "Vérification automatique indisponible : non appelé"
+      "review_down": "Vérification automatique indisponible : non appelé",
+      "prompt": "Prompt chargé"
     },
     "how": {
       "always": "toujours autorisé",
@@ -2108,6 +2118,7 @@
     "noMatch": "Aucun connecteur pour « {q} »",
     "registryTitle": "Registre MCP officiel",
     "registryNote": "Résultats par nom, non sélectionnés par Mibo. Vérifiez l’éditeur avant d’installer.",
+    "skillNote": "Désigné par l’éditeur d’une compétence, non sélectionné par Mibo. Vérifiez l’éditeur avant d’installer.",
     "registryLoading": "Recherche…",
     "registryNone": "Rien au nom de « {q} » dans le registre MCP officiel",
     "installed": "Installé",
@@ -2154,7 +2165,9 @@
       "market_gone": "Ce connecteur n’est plus dans la liste.",
       "market_search_failed": "Échec de la recherche. Vérifiez la connexion et réessayez.",
       "market_sync_failed": "Échec de la synchronisation. Vérifiez le jeton et la connexion, puis réessayez.",
-      "file_too_large": "Le fichier est trop volumineux."
+      "file_too_large": "Le fichier est trop volumineux.",
+      "tools_port_taken": "Un autre programme utilise ce port de rappel. Fermez-le ou changez de port.",
+      "tools_bad_port": "Le port doit être un nombre entier compris entre 1 et 65535."
     },
     "fieldNeed": "{name} ({need})",
     "sentenceSep": " ",
@@ -2163,7 +2176,14 @@
     "needsRuntime": "{title}, pas encore installé. Téléchargé avec le connecteur ({title} {version}, environ {size} Mo, depuis {source}), pour Mibo seul",
     "install": "Installer",
     "installing": "Installation…",
-    "available": "Disponibles"
+    "available": "Disponibles",
+    "appTitle": "Application enregistrée",
+    "appText": "Si ce service n’enregistre pas les applications automatiquement, enregistrez-en une auprès de lui, puis saisissez ici son ID client. Laissez le port vide, sauf si l’application a été enregistrée avec un URI de redirection fixe.",
+    "appClient": "ID client",
+    "appSecret": "Secret client",
+    "appPort": "Port de rappel",
+    "appPortHelp": "URI de redirection à enregistrer : {url}",
+    "appOptional": "Facultatif"
   },
   "signin": {
     "page": {
@@ -3135,6 +3155,14 @@
         "ing": "Modification de {name}",
         "ed": "A modifié {name}",
         "ask": "Modifier {name}"
+      },
+      "patch": {
+        "ing_one": "Modification de {count} fichier",
+        "ing_other": "Modification de {count} fichiers",
+        "ed_one": "A modifié {count} fichier",
+        "ed_other": "A modifié {count} fichiers",
+        "ask_one": "Modifier {count} fichier",
+        "ask_other": "Modifier {count} fichiers"
       },
       "open": {
         "ing": "Ouverture de {name}",

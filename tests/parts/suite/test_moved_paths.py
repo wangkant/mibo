@@ -27,7 +27,7 @@ PACKAGE = ROOT / "mibo"
 FLOOR_NAMES: dict[str, list[str]] = json.loads(floorfiles.NAMES.read_text(encoding="utf-8"))
 # The logger names in mibo/ as they are: names, never paths, so a move leaves every one alone.
 LOGGERS = frozenset({
-    "agent", "agent.db", "agent.quiet", "agent.sources", "agent.storage", "agent.taste", "agent.tools",
+    "agent", "agent.awake", "agent.db", "agent.quiet", "agent.sources", "agent.storage", "agent.taste", "agent.tools",
     "mibo.cues", "mibo.desk", "mibo.desk.kind", "mibo.foryou", "mibo.installed_browser",
     "mibo.labels", "mibo.profile", "mibo.recommend", "mibo.rules", "mibo.see", "mibo.shell",
     "mibo.skills", "mibo.sources", "mibo.web",

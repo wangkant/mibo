@@ -631,7 +631,9 @@
     "model_inactive": "계정에서 이 모델이 활성화되지 않았습니다. 공급자 콘솔에서 활성화하세요.",
     "model_privacy": "공급자의 개인 정보 설정에서 이 모델이 제외되어 있습니다. 설정이나 모델을 바꾸세요.",
     "pastBrowser": "내장 브라우저가 없어졌습니다. 페이지는 기본 브라우저에서 열립니다. 이전 암호, 로그인 정보, 기록은 아직 이 기기에 있으며 삭제할 수 있습니다.",
-    "pastTabs": "내장 브라우저가 없어졌습니다. 페이지는 기본 브라우저에서 열립니다. 이전 암호, 로그인 정보, 기록은 아직 이 기기에 있으며 삭제할 수 있습니다. 마지막으로 열려 있던 페이지:"
+    "pastTabs": "내장 브라우저가 없어졌습니다. 페이지는 기본 브라우저에서 열립니다. 이전 암호, 로그인 정보, 기록은 아직 이 기기에 있으며 삭제할 수 있습니다. 마지막으로 열려 있던 페이지:",
+    "commands": "명령",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "기본 창에서 열기",
@@ -1092,6 +1094,10 @@
     "summonPress": "새 단축키를 누르세요",
     "bgTitle": "창을 닫아도 계속 실행",
     "bgOnlyWindow": "앱 창에서만 가능하며 Linux에서는 시스템 트레이가 필요함",
+    "doneTitle": "답장이 완료되면 알림",
+    "doneText": "Mibo 창이 앞에 있지 않을 때만",
+    "awakeTitle": "작업 중에는 컴퓨터를 절전 모드로 전환하지 않음",
+    "awakeText": "답장, 예약된 작업 또는 백그라운드 명령이 진행되는 동안 적용되며 화면은 꺼질 수 있음",
     "petTitle": "데스크톱 펫 표시",
     "join": " ",
     "dataTitle": "데이터",
@@ -1807,6 +1813,9 @@
     "connector": "필요한 커넥터",
     "connectorGet": "'{name}' 설치",
     "connectorHave": "'{name}' 설치되어 있음",
+    "serverAsk": "이 스킬이 사용하는 커넥터를 설정할까요?",
+    "serverText": "'{skill}'은(는) 게시자가 지정한 MCP 서버 '{name}'와(과) 함께 사용합니다. 설정 여부와 관계없이 스킬은 설치되었으며, 커넥터는 나중에 스킬 페이지에서 설정할 수도 있습니다.",
+    "serverOk": "커넥터 설정",
     "licence": "라이선스",
     "licenceNone": "라이선스 명시 없음",
     "licenceCustom": "사용자 지정 라이선스",
@@ -1957,7 +1966,7 @@
       "denied": "서비스 페이지에서 접근을 승인하지 않았습니다.",
       "cancelled": "로그인이 취소되었습니다.",
       "timeout": "로그인이 10분을 넘겨 만료되었습니다.",
-      "registration": "이 서버는 이런 로그인을 지원하지 않습니다. 액세스 토큰이 있으면 Authorization 헤더로 입력하세요.",
+      "registration": "이 서버는 앱을 자동으로 등록하지 않습니다. 서비스에서 앱을 등록하고 ‘등록된 앱’에 클라이언트 ID를 입력하거나, 액세스 토큰을 Authorization 헤더로 입력하세요.",
       "failed": "서비스가 로그인을 완료하지 못했습니다."
     },
     "signin": "로그인",
@@ -2037,7 +2046,8 @@
       "asked_decline": "서버 요청 거부됨",
       "asked_cancel": "서버 요청: 응답 없음",
       "refused": "자동 검토에서 거부됨",
-      "review_down": "자동 검토를 사용할 수 없음: 호출되지 않음"
+      "review_down": "자동 검토를 사용할 수 없음: 호출되지 않음",
+      "prompt": "프롬프트 불러옴"
     },
     "how": {
       "always": "항상 허용",
@@ -2068,6 +2078,7 @@
     "noMatch": "'{q}'와(과) 일치하는 커넥터 없음",
     "registryTitle": "공식 MCP 레지스트리",
     "registryNote": "이름으로 찾은 결과이며 Mibo가 고른 것이 아닙니다. 설치 전에 게시자를 확인하세요.",
+    "skillNote": "스킬 게시자가 지정한 것이며 Mibo가 고른 것이 아닙니다. 설치 전에 게시자를 확인하세요.",
     "registryLoading": "검색 중…",
     "registryNone": "공식 MCP 레지스트리에 '{q}' 없음",
     "installed": "설치됨",
@@ -2113,7 +2124,9 @@
       "market_gone": "이 커넥터는 더 이상 목록에 없습니다.",
       "market_search_failed": "검색하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.",
       "market_sync_failed": "동기화하지 못했습니다. 토큰과 네트워크를 확인하고 다시 시도하세요.",
-      "file_too_large": "파일이 너무 큽니다."
+      "file_too_large": "파일이 너무 큽니다.",
+      "tools_port_taken": "다른 프로그램이 이 콜백 포트를 사용하고 있습니다. 해당 프로그램을 닫거나 포트를 변경하세요.",
+      "tools_bad_port": "포트는 1에서 65535 사이의 정수여야 합니다."
     },
     "fieldNeed": "{name}({need})",
     "sentenceSep": " ",
@@ -2122,7 +2135,14 @@
     "needsRuntime": "{title}, 아직 설치되지 않음. 커넥터와 함께 내려받음({title} {version}, 약 {size}MB, 출처: {source}). Mibo 전용",
     "install": "설치",
     "installing": "설치 중…",
-    "available": "설치 가능"
+    "available": "설치 가능",
+    "appTitle": "등록된 앱",
+    "appText": "이 서비스가 앱을 자동으로 등록하지 않는 경우, 서비스에서 앱을 등록한 뒤 클라이언트 ID를 여기에 입력하세요. 고정된 리디렉션 URI로 등록한 경우가 아니면 포트는 비워 두세요.",
+    "appClient": "클라이언트 ID",
+    "appSecret": "클라이언트 시크릿",
+    "appPort": "콜백 포트",
+    "appPortHelp": "등록할 리디렉션 URI: {url}",
+    "appOptional": "선택 사항"
   },
   "signin": {
     "page": {
@@ -3079,6 +3099,11 @@
         "ing": "{name} 수정 중",
         "ed": "{name}을(를) 수정함",
         "ask": "{name} 수정"
+      },
+      "patch": {
+        "ing_other": "파일 {count}개 수정 중",
+        "ed_other": "파일 {count}개를 수정함",
+        "ask_other": "파일 {count}개 수정"
       },
       "open": {
         "ing": "{name} 여는 중",

@@ -3,14 +3,16 @@ the reading before it (bashfree.py) was wrong or a system program is at fault.
 
     proven() -> bool
     holds_work() -> bool
-    popen(argv, closed, scratch, work=(), shut=(), **keywords) -> subprocess.Popen
+    holds_online() -> bool
+    popen(argv, closed, scratch, work=(), shut=(), network=False, **keywords) -> subprocess.Popen
     sweep(scratch) -> None
     standing(work, shut) -> dict
     changed(before, after) -> list
 
-`proven`: whether this computer holds a command that only reads; `holds_work`: one that changes files, to its own folders.
-Each is proved once a run of the app and remembered. It starts a few programs the first time, for a fraction of a second.
-On Windows, whose commands that only read confine.py holds, `proven` is False and `holds_work` winwall.py's word.
+`proven`: whether this computer holds a command that only reads; `holds_work`: one that changes files, to its own folders;
+`holds_online`: one that does so and reaches the network. Each is proved once a run of the app and remembered. It starts
+a few programs the first time, for a fraction of a second. On Windows, whose commands that only read confine.py holds,
+`proven` and `holds_online` are False and `holds_work` winwall.py's word.
 
 `popen`: subprocess.Popen(argv, **keywords), the same on both systems, for a program that with all it starts reads
 everything but the places in `closed`, writes only in `scratch` and /dev/null, and connects to nothing. `argv` is the whole
@@ -23,7 +25,9 @@ With `work`, folders that exist (give start_new_session then), it may change eve
 person installs in their home (TOOLS), but not change the places `shut` in them: a full path, or names such as ".git/hooks",
 shut wherever they stand below a work folder. macOS refuses that change. Linux has no way to, so on both the caller holds
 what `standing` finds after the command against what it found before. On Linux `reached_out` of what it returns fills with
-the calls for a socket that were refused: some programs fail over one without a word. Once the command's group has ended,
+the calls for a socket that were refused: some programs fail over one without a word. With `network` as well, it connects
+where it likes and is held to its files all the same, as Codex holds a command with network_access on
+(codex-rs/sandboxing/src/seatbelt_network_policy.sbpl, codex-rs/linux-sandbox/README.md). Once the command's group has ended,
 `sweep` ends what macOS let it start in another; Linux lets nothing leave.
 
 Left open: on Linux the names in a closed folder can be listed, not read; on macOS a command that names ps can run it
@@ -67,11 +71,11 @@ TOOLS = (".asdf", ".bun/bin", ".cargo/bin", ".cargo/registry", ".deno/bin", ".lo
 
 
 def popen(argv: Sequence[str], closed: Sequence[str], scratch: str, work: Sequence[str] = (), shut: Sequence[str] = (),
-          **keywords: Any) -> subprocess.Popen:
+          network: bool = False, **keywords: Any) -> subprocess.Popen:
     if sys.platform == "darwin":
         # ps tells other programs' environments (-E): only a reading that names it gets it outside.
         ps = not work and any(PS in word for word in argv)
-        return subprocess.Popen([*_sandboxed(closed, scratch, work, shut, ps), *argv], **keywords)
+        return subprocess.Popen([*_sandboxed(closed, scratch, work, shut, ps, network), *argv], **keywords)
     if sys.platform == "linux":
         handed: SimpleQueue = SimpleQueue()
         reached_out: list[int] = []
@@ -80,7 +84,7 @@ def popen(argv: Sequence[str], closed: Sequence[str], scratch: str, work: Sequen
             threading.Thread(target=_answer, args=(handed, open_to_it, reached_out), daemon=True).start()
         # Landlock and seccomp hold the thread that asks for them, for good, and what it starts: this one ends at once.
         with ThreadPoolExecutor(1) as thread:
-            process = thread.submit(_from_held_thread, argv, closed, scratch, work, handed, keywords).result()
+            process = thread.submit(_from_held_thread, argv, closed, scratch, work, handed, keywords, network).result()
         process.reached_out = reached_out
         return process
     raise OSError(errno.ENOTSUP, "no wall on this system")
@@ -144,18 +148,22 @@ def holds_work() -> bool:
     return _holds(True)
 
 
-def _holds(working: bool) -> bool:
+def holds_online() -> bool:
+    return _holds(True, True)
+
+
+def _holds(working: bool, online: bool = False) -> bool:
     if sys.platform not in ("darwin", "linux"):
         return False
     try:
-        return _proof(working)
+        return _proof(working, online)
     except OSError:
         # Not to be tried now, on a full disk: the next command tries again.
         return False
 
 
 @functools.cache
-def _proof(working: bool) -> bool:
+def _proof(working: bool, online: bool = False) -> bool:
     with tempfile.TemporaryDirectory() as made, socket.create_server(("127.0.0.1", 0)) as listening:
         listening.setblocking(False)
         scratch, work, kept = (os.path.join(made, name) for name in ("scratch", "work", "work/kept"))
@@ -172,8 +180,9 @@ def _proof(working: bool) -> bool:
                   f"echo x > /dev/tcp/127.0.0.1/{listening.getsockname()[1]}")
         try:
             with popen(["/bin/bash", "--noprofile", "--norc", "-c", script], [os.path.join(made, "closed")], scratch,
-                       *(([work], [kept]) if working else ()), cwd=made, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                       stderr=subprocess.DEVNULL, start_new_session=True) as held:
+                       *(([work], [kept]) if working else ()), **({"network": True} if online else {}), cwd=made,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                       start_new_session=True) as held:
                 try:
                     out = held.communicate(timeout=PROOF_S)[0]
                 except subprocess.TimeoutExpired:
@@ -183,9 +192,11 @@ def _proof(working: bool) -> bool:
             return False
         try:
             listening.accept()[0].close()
-            return False
+            if not online:
+                return False
         except BlockingIOError:
-            pass
+            if online:
+                return False
         return (out == b"open\n" and sorted(os.listdir(made)) == ["closed", "open", "scratch", "work"]
                 and os.listdir(scratch) == ["written"] and stat.S_IMODE(os.stat(os.path.join(made, "open")).st_mode) == 0o600
                 and sorted(os.listdir(work)) == ["kept", "way", *(["written"] if working else [])]
@@ -225,6 +236,28 @@ WORK = """(allow ipc-posix-sem)
 """
 
 
+# What a command that reaches the network gets besides, Codex's rules for network_access on, unchanged
+# (codex-rs/sandboxing/src/seatbelt_network_policy.sbpl and MACOS_SEATBELT_TLS_TRUST_POLICY in seatbelt.rs, at a860020ec):
+# connections either way, the system's sockets for its own services, the services that tell where the network is and
+# whether a certificate holds.
+NETWORK = """(allow network-outbound)
+(allow network-inbound)
+(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))
+(allow mach-lookup (global-name "com.apple.bsd.dirhelper") (global-name "com.apple.system.opendirectoryd.membership")
+                   (global-name "com.apple.SecurityServer") (global-name "com.apple.networkd") (global-name "com.apple.ocspd")
+                   (global-name "com.apple.trustd.agent") (global-name "com.apple.SystemConfiguration.DNSConfiguration")
+                   (global-name "com.apple.SystemConfiguration.configd") (global-name "com.apple.TrustEvaluationAgent"))
+(allow sysctl-read (sysctl-name-regex #"^net.routetable"))
+"""
+# After it: no socket of this computer's own services (an ssh agent, Docker), which act outside the wall, as Claude Code's
+# sandbox refuses every one by default (code.claude.com/docs/en/settings-reference, sandbox.network.allowUnixSockets), but
+# the one that finds a name, as Chromium's network.sb keeps it (sandbox/policy/mac).
+RESOLVER = "/private/var/run/mDNSResponder"
+UNIX_SOCKETS = f"""(deny network-outbound (remote unix-socket))
+(allow network-outbound (remote unix-socket (subpath "{RESOLVER}")))
+"""
+
+
 PS = "/bin/ps"
 SANDBOX_FILTER_PATH, SANDBOX_CHECK_NO_REPORT = 1, 1 << 30
 SWEEPS, SWEEP_S = 100, 0.02
@@ -232,7 +265,7 @@ PS_OUTSIDE = f'(allow process-exec* (literal "{PS}") (with no-sandbox))'
 
 
 def _sandboxed(closed: Sequence[str], scratch: str, work: Sequence[str] = (), shut: Sequence[str] = (),
-               ps: bool = False) -> list[str]:
+               ps: bool = False, network: bool = False) -> list[str]:
     """sandbox-exec's own words, before the command's. A closed place keeps its name, size and dates in sight, so the
     folder that holds it lists as it does without the wall."""
     given: list[str] = []
@@ -252,6 +285,7 @@ def _sandboxed(closed: Sequence[str], scratch: str, work: Sequence[str] = (), sh
     rules += [seal.format(named("subpath", place)) for place in kept]
     if work:
         rules += [WORK, *(f"(allow file-read-data file-read-xattr {named('subpath', place)})" for place in _tools())]
+    rules += [NETWORK, UNIX_SOCKETS] if network else []
     rules += [f"(deny file-write* {named('subpath', place)})" for place in whole]
     rules += [f"(deny file-write* {_spelled(run, '(/|$)')})" for run in runs]
     # A rule goes by the path, so no folder on the way to such a place is given another name, or taken away, either.
@@ -365,6 +399,13 @@ SETS_OWNER = (8, 10, 15)
 # sockets, which reach nothing but each other, and four ioctls: FIONREAD, FIONBIO, FIONCLEX, FIOCLEX. An attribute is
 # refused as by a disk that has none (ENOTSUP), which programs that copy who may use a file take for an answer.
 HANDED = ("chmod", "fchmod", "fchmodat", "utimensat", "kill", "tgkill", "setsid", "setpgid", "socket")
+# What one that reaches the network gets of them: every call for a socket, as Codex's Linux sandbox with the network on
+# filters none (codex-rs/linux-sandbox/README.md). Landlock's first version holds no connection.
+NETWORK_CALLS = ("socket", "connect", "accept", "accept4", "bind", "listen", "socketpair", "sendto", "sendmsg", "sendmmsg")
+# But for a socket of this computer's own services or of a virtual machine's host (AF_UNIX, AF_VSOCK in linux/socket.h),
+# which act outside the wall for it (the D-Bus session, an ssh agent, Docker), as Claude Code's sandbox refuses both
+# (anthropic-experimental/sandbox-runtime, vendor/seccomp-src/seccomp-unix-block.c). macOS: UNIX_SOCKETS.
+LOCAL_FAMILIES = (1, 40)
 PAIRED = ("socketpair", "sendto", "sendmsg", "sendmmsg")
 FILE_IOCTLS = (0x541B, 0x5421, 0x5450, 0x5451)
 # seccomp_unotify(2): struct seccomp_notif (its key, the caller, flags, then the call: number, architecture, where, its
@@ -376,12 +417,12 @@ AT_FDCWD, AT_SYMLINK_NOFOLLOW = -100, 0x100
 
 
 def _from_held_thread(argv: Sequence[str], closed: Sequence[str], scratch: str, work: Sequence[str], handed: SimpleQueue,
-                      keywords: dict) -> subprocess.Popen:
+                      keywords: dict, network: bool = False) -> subprocess.Popen:
     # Python closes what the app has let go of in whichever thread collects it, and this one may not write or connect.
     collecting = gc.isenabled()
     gc.disable()
     try:
-        _hold_this_thread(closed, scratch, work, handed)
+        _hold_this_thread(closed, scratch, work, handed, network)
         if work:
             # With a group to set, its own, Python forks and does not vfork, which would keep _answer from its start.
             keywords = {**keywords, "group": os.getegid()}
@@ -392,8 +433,9 @@ def _from_held_thread(argv: Sequence[str], closed: Sequence[str], scratch: str, 
             gc.enable()
 
 
-def _hold_this_thread(closed: Sequence[str], scratch: str, work: Sequence[str], handed: SimpleQueue) -> None:
-    code = _filter(bool(work))
+def _hold_this_thread(closed: Sequence[str], scratch: str, work: Sequence[str], handed: SimpleQueue,
+                      network: bool = False) -> None:
+    code = _filter(bool(work), network)
     libc = ctypes.CDLL(None, use_errno=True)
 
     def call(function, *args) -> int:
@@ -619,7 +661,7 @@ def _inside(place: str, folder: str) -> bool:
     return place == folder or place.startswith(folder.rstrip("/") + "/")
 
 
-def _filter(working: bool = False) -> bytes:
+def _filter(working: bool = False, network: bool = False) -> bytes:
     """The seccomp filter (docs.kernel.org/userspace-api/seccomp_filter.html), as classic BPF."""
     machine = platform.machine()
     if machine not in ARCHES or sys.maxsize < 1 << 32:
@@ -637,10 +679,17 @@ def _filter(working: bool = False) -> bytes:
     # Another architecture's calls, and those that came after Landlock's own, are not there: every program does without.
     code = [(load, 0, 0, 4), (equal, 1, 0, arch), refuse(errno.ENOSYS),
             (load, 0, 0, 0), (more, 0, 1, RESTRICT_SELF), refuse(errno.ENOSYS)]
-    if working:
+    if network:
+        families = len(LOCAL_FAMILIES)
+        code += [(equal, 0, 3 + families, refused["socket"]), argument(0),
+                 *((equal, families - n, 0, family) for n, family in enumerate(LOCAL_FAMILIES)),
+                 (ret, 0, 0, allow), refuse(errno.EPERM)]
+        refused = {name: number for name, number in refused.items() if name not in NETWORK_CALLS}
+    if working and not network:
         # A pair of datagram sockets would send to any address.
         code += [(equal, 0, 6, refused["socketpair"]), argument(1), (mask, 0, 0, 0xF), (equal, 1, 0, socket.SOCK_STREAM),
                  (equal, 0, 1, socket.SOCK_SEQPACKET), (ret, 0, 0, allow), refuse(errno.EPERM)]
+    if working:
         code += [(equal, 0, 3 + len(FILE_IOCTLS), unknown["ioctl"]), argument(1),
                  *((equal, len(FILE_IOCTLS) - n, 0, asked) for n, asked in enumerate(FILE_IOCTLS)),
                  refuse(errno.ENOTTY), (ret, 0, 0, allow)]

@@ -698,8 +698,10 @@ def left() -> tuple[list[str], list[str], list[str]]:
     """What there is for environments, one of each while each is kept: Windows' own folders and keys, and the module's."""
     kept, base = Path(os.environ["LOCALAPPDATA"], "Packages"), Path(winwall._base())
     names = []
-    with contextlib.suppress(FileNotFoundError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEYS + "\\Storage") as keys:
-        names = [winreg.EnumKey(keys, n) for n in range(winreg.QueryInfoKey(keys)[0])]
+    # Read until there are no more: Windows removes a killed app's while they are read.
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEYS + "\\Storage") as keys:
+        while True:
+            names.append(winreg.EnumKey(keys, len(names)))
     return (sorted(entry.name for entry in kept.iterdir() if entry.name.startswith("sandbox.")) if kept.is_dir() else [],
             sorted(name for name in names if name.startswith("sandbox.")),
             sorted(entry.name for entry in base.iterdir()) if base.is_dir() else [])

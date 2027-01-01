@@ -134,3 +134,29 @@ a.att-page:hover {
   width: 13px;
   height: 13px;
 }
+
+/* The "/" menu over the box (slashmenu.js): the same menu, as wide as the box, a command and what it does a row. */
+.side-menu.slash-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: var(--pa-z30);
+  max-width: none;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  cursor: default;
+}
+.slash-item[aria-selected="true"] {
+  background: var(--pa-hover);
+}
+.slash-args {
+  color: var(--pa-muted);
+}
+.slash-kind {
+  flex: none;
+  margin-left: auto;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}

@@ -138,3 +138,43 @@ async def test_the_client_id_is_the_document_where_the_server_takes_it(tmp_path:
         await again.close()
     assert mcp_oauth_server.STATS["consented"] == consented + 1
     assert mcp_oauth_server.STATS["registered"] == registered + (0 if documents else 1)
+
+
+async def test_a_sign_in_app_the_person_registered_is_used_with_no_registration(tmp_path: Path, authorization_server,
+                                                                                monkeypatch) -> None:
+    # The service knows the app by the ID and secret it gave the person, and its fixed callback (Claude Code's
+    # --client-id, --client-secret and --callback-port).
+    base, _ = authorization_server
+    callback = f"http://localhost:{_free_port()}/callback"
+    app = OAuthClientInformationFull(client_id="my-app", client_secret="s3cret", redirect_uris=[callback],
+                                     token_endpoint_auth_method="client_secret_basic", scope="tools",
+                                     grant_types=["authorization_code", "refresh_token"], response_types=["code"])
+    known = mcp_oauth_server.Provider.get_client
+
+    async def get_client(self, client_id):
+        return app if client_id == "my-app" else await known(self, client_id)
+    monkeypatch.setattr(mcp_oauth_server.Provider, "get_client", get_client)
+    registered, consented = mcp_oauth_server.STATS["registered"], mcp_oauth_server.STATS["consented"]
+    mine = {"client_id": "my-app", "client_secret": "s3cret"}
+    store, consent = KeptTokens(tmp_path / "home", "cloud", callback, mine), _Consent(base)
+    conn = Connection({"url": f"{base}/mcp"}, folder=tmp_path / "cloud",
+                      auth=oauth_client(f"{base}/mcp", store, consent.open, consent.returned))
+    await conn.open(60)
+    try:
+        assert (await conn.call_tool("whoami", {}, 10)).text == "signed in to oauth-check"
+    finally:
+        await conn.close()
+    asked = parse_qs(urlsplit(consent.opened).query)
+    assert asked["client_id"] == ["my-app"] and asked["redirect_uri"] == [callback]
+    assert mcp_oauth_server.STATS["registered"] == registered
+    assert mcp_oauth_server.STATS["consented"] == consented + 1
+    # Nothing of the app is copied into the sign-in's record; a later start goes on with its tokens and callback.
+    assert "client" not in store.read() and store.read()["redirect"] == callback
+    again = Connection({"url": f"{base}/mcp"}, folder=tmp_path / "cloud",
+                       auth=oauth_client(f"{base}/mcp", KeptTokens(tmp_path / "home", "cloud", client=mine)))
+    await again.open(60)
+    try:
+        assert (await again.call_tool("whoami", {}, 10)).text == "signed in to oauth-check"
+    finally:
+        await again.close()
+    assert mcp_oauth_server.STATS["consented"] == consented + 1

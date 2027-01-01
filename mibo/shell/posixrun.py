@@ -1,8 +1,8 @@
 """Running a command that was read and allowed, on macOS and Linux.
 
 A command that only reads runs as it was rebuilt (bashfree.py), behind the system's wall where there is one (wall.py);
-one that changes files may run behind the wall's second form, with only its folders open to change; any other runs as it
-was shown, with the person's own rights. Each gets a bash of its own with no start-up file and an environment built
+one that changes files may run behind the wall's second form, with only its folders open to change, and one that also
+reaches the network behind that form with the network open; any other runs as it was shown, with the person's own rights. Each gets a bash of its own with no start-up file and an environment built
 here, in a process group that ends with it, at its time limit, on Stop and with the app."""
 from __future__ import annotations
 
@@ -65,6 +65,9 @@ CRASHED = {code for number in (signal.SIGABRT, signal.SIGSEGV, signal.SIGILL, si
 LIMIT = ("The system held this command: it could change only its own folder and connect to nothing, and the person's keys and "
          "other programs' data were closed to it. That it failed, or what it printed, may come from that and not from a mistake in "
          "the command.")
+LIMIT_ONLINE = ("The system held this command: it could change only its own folder, and the person's keys and other programs' "
+                "data were closed to it, though it could connect. That it failed, or what it printed, may come from that and not "
+                "from a mistake in the command.")
 # One every system of the two has.
 UTF8 = "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8"
 # One of the names Apple's stand-in for its developer tools has in /usr/bin.
@@ -195,11 +198,15 @@ def _reap(group: int) -> None:
 
 # The commands running now, each with whether it is asked to end first.
 _RUNNING: dict[subprocess.Popen, bool] = {}
+# Held from a command's start until it is in _RUNNING: one the app closes on while it starts is ended too.
+_STARTING = threading.Lock()
 
 
 def close() -> None:
     """Ends what runs: the app is closing."""
-    for process, gentle in list(_RUNNING.items()):
+    with _STARTING:
+        running = list(_RUNNING.items())
+    for process, gentle in running:
         _end(process, gentle)
 
 
@@ -219,7 +226,7 @@ def folder() -> Iterator[str]:
 
 
 def _start(script: str, command: str, cwd: str, closed: Sequence[str], scratch: str | None, work: Sequence[str],
-           shut: Sequence[str]) -> subprocess.Popen:
+           shut: Sequence[str], network: bool = False) -> subprocess.Popen:
     """The command's bash inside WATCHED; Unconfined when it, or the wall it runs behind (`scratch`: its folder for its own
     files, or ""; None for no wall), cannot be set up, and nothing has run."""
     argv = ["/bin/sh", "-c", WATCHED, "sh", bash.found(), "--noprofile", "--norc", "-c", "--", script or command]
@@ -230,17 +237,18 @@ def _start(script: str, command: str, cwd: str, closed: Sequence[str], scratch: 
             return subprocess.Popen(argv, **keywords)
         if scratch:
             keywords["env"]["TMPDIR"] = scratch
-        return wall.popen(argv, closed, scratch, work, shut, **keywords)
+        return wall.popen(argv, closed, scratch, work, shut, network=network, **keywords)
     except OSError as e:
         raise Unconfined(e.errno, e.strerror or str(e)) from e
 
 
 def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None,
         progress: dict | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = (), job: Job | None = None) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None, network: bool = False) -> dict:
     """Runs `command` in `cwd`, or what `reading` rebuilt it to in the folder it was read for (after its `cd`): the same
     dictionary as run.run, with "held": whether it ran behind the wall. `closed`: what such a one may not open; `work`: the
-    folders a command that changes files runs behind it in (wall.holds_work), but for the places `shut` in them. "shut":
+    folders a command that changes files runs behind it in (wall.holds_work), but for the places `shut` in them, with the
+    network open for one that reaches it (`network`, wall.holds_online). "shut":
     the files changed there all the same; "limit": for the model, when it was refused by the wall; "unsaid": it ended as one
     that the wall refused may, and as many another does: the wall's doing only where it changed nothing either. With a `job`,
     one still running at `limit_s` moves to the background (jobs.py) and this returns once it ends."""
@@ -249,9 +257,11 @@ def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT
     with folder() if held else contextlib.nullcontext() as scratch:
         if work and not scratch:
             raise Unconfined(errno.ENOSPC, os.strerror(errno.ENOSPC))
-        process = _start(reading.script, command, reading.cwd if reading.script else cwd, closed, scratch, work, shut)
+        with _STARTING:
+            process = _start(reading.script, command, reading.cwd if reading.script else cwd, closed, scratch, work, shut,
+                             network)
+            _RUNNING[process] = not reading.script
         reached_out = getattr(process, "reached_out", ())
-        _RUNNING[process] = not reading.script
         try:
             done = _followed(process, reading, limit_s, stop, progress, job)
         finally:
@@ -259,7 +269,7 @@ def run(command: str, cwd: str, reading: Reading, *, limit_s: float = TIME_LIMIT
             if work:
                 wall.sweep(scratch)
     return {**done, "held": held, "shut": wall.changed(before, wall.standing(work, shut)),
-            "limit": LIMIT if work and _refused(done, bool(reached_out)) else "", "unsaid": bool(work) and unsaid(done, reading)}
+            "limit": (LIMIT_ONLINE if network else LIMIT) if work and _refused(done, bool(reached_out)) else "", "unsaid": bool(work) and unsaid(done, reading)}
 
 
 def _refused(done: dict, reached_out: bool) -> bool:

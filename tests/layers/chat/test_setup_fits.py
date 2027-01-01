@@ -39,10 +39,11 @@ def test_hello_at_an_8k_window_is_one_request_and_its_reply(app):
     done = run_turn(app, "你好", say("你好呀。"))
     assert done.status == 200 and done.reply == "你好呀。"
     (body,) = done.asked()
-    # Every tool behind the loader, which names them all.
+    # Every tool behind the loader, which names them all but apply_patch, offered to the models trained on it alone.
     assert _names(body["tools"]) == [mcp_offer.FIND, mcp_offer.USE]
     listed = body["tools"][0]["function"]["description"]
-    assert all(name in listed for name in _names(catalog.definitions()))
+    assert all(name in listed for name in _names(catalog.definitions()) if name != "apply_patch")
+    assert "apply_patch" not in listed
 
 
 # What every set-up holds: the authority of whose words, the honesty rules, the crisis exception, what they ask for,

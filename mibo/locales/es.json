@@ -656,7 +656,9 @@
     "model_inactive": "Este modelo no está activado en su cuenta. Actívelo en la consola del proveedor.",
     "model_privacy": "Su configuración de privacidad en el proveedor excluye este modelo. Cámbiela o elija otro modelo.",
     "pastBrowser": "El navegador integrado ya no está. Las páginas se abren en su navegador predeterminado. Sus contraseñas, sesiones e historial siguen en este dispositivo y puede eliminarlos.",
-    "pastTabs": "El navegador integrado ya no está. Las páginas se abren en su navegador predeterminado. Sus contraseñas, sesiones e historial siguen en este dispositivo y puede eliminarlos. Lo último que tenía abierto:"
+    "pastTabs": "El navegador integrado ya no está. Las páginas se abren en su navegador predeterminado. Sus contraseñas, sesiones e historial siguen en este dispositivo y puede eliminarlos. Lo último que tenía abierto:",
+    "commands": "Comandos",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "Abrir en la ventana principal",
@@ -1121,6 +1123,10 @@
     "summonPress": "Pulse el nuevo atajo",
     "bgTitle": "Seguir activo al cerrar la ventana",
     "bgOnlyWindow": "Solo en la ventana de la aplicación; en Linux, el escritorio necesita bandeja del sistema",
+    "doneTitle": "Notificar cuando una respuesta esté lista",
+    "doneText": "Solo cuando la ventana de Mibo no está en primer plano",
+    "awakeTitle": "Mantener el equipo activo mientras trabaja",
+    "awakeText": "Durante una respuesta, una tarea programada o un comando en segundo plano; la pantalla puede apagarse igualmente",
     "petTitle": "Mostrar la mascota de escritorio",
     "join": " ",
     "dataTitle": "Datos",
@@ -1839,6 +1845,9 @@
     "connector": "Conector necesario",
     "connectorGet": "Instalar {name}",
     "connectorHave": "{name} ya está instalado",
+    "serverAsk": "¿Configurar el conector que usa esta habilidad?",
+    "serverText": "{skill} funciona con {name}, un servidor MCP que indica su editor. La habilidad queda instalada en cualquier caso; el conector también puede configurarse más tarde desde la página de la habilidad.",
+    "serverOk": "Configurar conector",
     "licence": "Licencia",
     "licenceNone": "Sin licencia indicada",
     "licenceCustom": "Licencia personalizada",
@@ -1995,7 +2004,7 @@
       "denied": "No aprobó el acceso en la página del servicio.",
       "cancelled": "Se canceló el inicio de sesión.",
       "timeout": "El inicio de sesión tardó más de diez minutos y caducó.",
-      "registration": "Este servidor no admite este inicio de sesión. Si tiene un token de acceso, introdúzcalo como encabezado Authorization.",
+      "registration": "Este servidor no registra aplicaciones automáticamente. Registre una aplicación en el servicio y escriba su ID de cliente en «Aplicación registrada», o escriba un token de acceso como encabezado Authorization.",
       "failed": "El servicio no completó el inicio de sesión."
     },
     "signin": "Iniciar sesión",
@@ -2075,7 +2084,8 @@
       "asked_decline": "Solicitud del servidor rechazada",
       "asked_cancel": "Solicitud del servidor: sin respuesta",
       "refused": "Denegado por la revisión automática",
-      "review_down": "Revisión automática no disponible: no se ejecutó la llamada"
+      "review_down": "Revisión automática no disponible: no se ejecutó la llamada",
+      "prompt": "Prompt cargado"
     },
     "how": {
       "always": "siempre permitido",
@@ -2108,6 +2118,7 @@
     "noMatch": "Ningún conector coincide con «{q}»",
     "registryTitle": "Registro oficial de MCP",
     "registryNote": "Coincidencias por nombre, sin seleccionar por Mibo. Compruebe el editor antes de instalar.",
+    "skillNote": "Indicado por el editor de una habilidad, sin selección de Mibo. Compruebe el editor antes de instalar.",
     "registryLoading": "Buscando…",
     "registryNone": "No hay nada llamado «{q}» en el registro MCP oficial",
     "installed": "Instalado",
@@ -2154,7 +2165,9 @@
       "market_gone": "Este conector ya no está en la lista.",
       "market_search_failed": "La búsqueda falló. Compruebe la conexión e inténtelo de nuevo.",
       "market_sync_failed": "La sincronización falló. Compruebe el token y la conexión e inténtelo de nuevo.",
-      "file_too_large": "El archivo es demasiado grande."
+      "file_too_large": "El archivo es demasiado grande.",
+      "tools_port_taken": "Otro programa está usando este puerto de devolución. Ciérrelo o cambie el puerto.",
+      "tools_bad_port": "El puerto debe ser un número entero entre 1 y 65535."
     },
     "fieldNeed": "{name} ({need})",
     "sentenceSep": " ",
@@ -2163,7 +2176,14 @@
     "needsRuntime": "{title}, sin instalar. Se descarga con el conector ({title} {version}, unos {size} MB, de {source}), solo para Mibo",
     "install": "Instalar",
     "installing": "Instalando…",
-    "available": "Disponibles"
+    "available": "Disponibles",
+    "appTitle": "Aplicación registrada",
+    "appText": "Si este servicio no registra aplicaciones automáticamente, registre una en él y escriba aquí su ID de cliente. Deje el puerto vacío, salvo que la aplicación se haya registrado con un URI de redirección fijo.",
+    "appClient": "ID de cliente",
+    "appSecret": "Secreto de cliente",
+    "appPort": "Puerto de devolución",
+    "appPortHelp": "URI de redirección que debe registrar: {url}",
+    "appOptional": "Opcional"
   },
   "signin": {
     "page": {
@@ -3135,6 +3155,14 @@
         "ing": "Modificando {name}",
         "ed": "Modificó {name}",
         "ask": "Modificar {name}"
+      },
+      "patch": {
+        "ing_one": "Modificando {count} archivo",
+        "ing_other": "Modificando {count} archivos",
+        "ed_one": "Modificó {count} archivo",
+        "ed_other": "Modificó {count} archivos",
+        "ask_one": "Modificar {count} archivo",
+        "ask_other": "Modificar {count} archivos"
       },
       "open": {
         "ing": "Abriendo {name}",

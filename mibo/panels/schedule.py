@@ -35,7 +35,7 @@ from mibo.safety.rules import Rules
 from mibo.safety.standing import rules
 from mibo.shell.words import folder_name, quote
 from mibo.store.appfiles import read_json, told_damaged
-from mibo.system import phone, quiet
+from mibo.system import awake, phone, quiet
 from mibo.system.waits import woken
 from mibo.text import channels, clock, i18n
 from mibo.text.chatlangs import CODES
@@ -1678,7 +1678,8 @@ class Board:
         """A model run beside the loop, one at a time, so that reminders are told on time meanwhile."""
         self.room = None
         try:
-            await self.run(task, now)
+            with awake.held(awake.wanted(Path(self.ws.home) / "runtime" / "desktop")):
+                await self.run(task, now)
         except Exception:
             traceback.print_exc()
             # What failed before the run kept its time as pending is due again at once.

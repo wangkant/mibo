@@ -16,7 +16,8 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from lxml import etree
 
-from mibo.shell import files, office
+from mibo.shell import filejob, files, office
+from mibo.shell.grants import Grants
 from mibo.shell.office import docx as word
 
 REPORT = """# 2026 年第三季度工作总结
@@ -439,3 +440,19 @@ def test_the_paper_is_the_one_asked_for_or_the_regions(monkeypatch):
     assert round(_doc(office.make(".docx", "---\npaper: A4\n---\n# Memo")).sections[0].page_height.mm) == 297
     assert word.notes("---\npaper: b5\n---\n# x") == [
         "paper: b5 is not one of letter, legal, a3, a4, so the region's paper was used"]
+
+
+def test_words_typed_with_plain_quotes_dashes_and_spaces_change_a_paragraph_word_set_typographically(tmp_path):
+    document = Document()
+    document.add_paragraph("The \u201cspring\u201d plan \u2013 phase\u00a01.")
+    document.add_paragraph("Twice: \u201ca\u201d and \u201ca\u201d.")
+    path = tmp_path / "plan.docx"
+    document.save(path)
+    grants = Grants(tmp_path / "desk", tmp_path / "home")
+    job = filejob.prepare("edit", {"path": str(path), "old_string": 'The "spring" plan - phase 1',
+                                   "new_string": 'The "summer" plan - phase 2'}, str(tmp_path), grants)
+    assert files.document_lines("plan.docx", job["bytes"])[0] == "The \u201csummer\u201d plan - phase 2."
+    with pytest.raises(ValueError, match="2 times"):
+        filejob.prepare("edit", {"path": str(path), "old_string": "\u201ca\u201d", "new_string": "b"}, str(tmp_path), grants)
+    with pytest.raises(ValueError, match="was not found"):
+        filejob.prepare("edit", {"path": str(path), "old_string": '"a"', "new_string": "b"}, str(tmp_path), grants)

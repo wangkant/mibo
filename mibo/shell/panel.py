@@ -39,6 +39,7 @@ from mibo.shell import (
     netguard,
     office,
     older,
+    patch,
     pictures,
     posixrun,
     scratch,
@@ -75,6 +76,7 @@ from mibo.shell.office.studio import Studio
 from mibo.shell.output import Live
 from mibo.shell.paths import names_share
 from mibo.skills.store import FROM_SKILL
+from mibo.system import awake
 from mibo.system.spelling import one_path
 from mibo.text import channels, i18n
 
@@ -151,11 +153,17 @@ GIT_BRANCHES = frozenset({("switch", "-c"), ("switch", "--create"), ("checkout",
 GIT_MORE = ("--amend", "--output", "--ext-diff", "--textconv", "--no-index", "--contents")
 # The address of a site or of a place to copy from or to (user@host:), wherever in a command it is written.
 ADDRESS = re.compile(r"\w://|\w@[\w.-]+:")
+# git's push, which sends with the person's sign-ins.
+PUSH = re.compile(r"git\s.*\bpush\b")
+
+
+def _git(act) -> bool:
+    return bool(act.program) and os.path.splitext(re.split(r"[\\/]", act.program)[-1])[0].lower() == "git"
 
 
 def _gits(acts: list) -> list[list[str]]:
     """The arguments of each git run among `acts`."""
-    return [a.args for a in acts if a.args and os.path.splitext(re.split(r"[\\/]", a.program)[-1])[0].lower() == "git"]
+    return [a.args for a in acts if a.args and _git(a)]
 
 
 def _only_git(acts: list, does: frozenset) -> bool:
@@ -231,6 +239,13 @@ def _reviewable(verdict: reading.Verdict) -> bool:
     """Every reason the step asks for is the reviewer's: none starts something later by itself, is code nobody can read or
     a rule of the person's."""
     return all(_reviewed(a) or _fetch(a) or system_act(a) for a in verdict.reasons)
+
+
+def _reaches(acts: list, command: str) -> bool:
+    """A step reaches the network: by its reading, or as a program with an address in its command, which would reach it."""
+    return any((a.kind == "network" and not a.unresolved)
+               or (a.kind in ("program", "unknown") and a.what not in RUNS_WHEN_STARTED and ADDRESS.search(command))
+               for a in acts)
 
 
 def _given_back(read_: reading.Reading, verdict: reading.Verdict) -> bool:
@@ -401,8 +416,10 @@ def _data(job: dict | None, verdict: reading.Verdict) -> bool:
     """A file tool's write of plain data outside the granted folders, judged by its head and tail when the reviewer cannot
     be shown all of it, as a script is (`_script`) [own choice]: no code (CODE_FILES, grants.RUNS_LATER) and asked for
     only as a change there; a script, a project's file and a place that runs what is written keep the question."""
-    ext = os.path.splitext((job or {}).get("path", ""))[1].lower()
-    return bool(job) and job["op"] == "write" and ext not in (*CODE_FILES, *RUNS_LATER) and all(
+    # A patch's every file, not its first alone.
+    named = [c["to"] or c["path"] for c in (job or {}).get("changes") or ()] or [(job or {}).get("path", "")]
+    return bool(job) and job["op"] == "write" and not any(
+        os.path.splitext(path)[1].lower() in (*CODE_FILES, *RUNS_LATER) for path in named) and all(
         a.kind in ("outside", "overwrite") for a in verdict.reasons)
 
 
@@ -710,6 +727,16 @@ class Shell:
         chat read it). Not done: one never read whole; a whole write, or an edit not of one exact match in plain text
         (filejob.prepare found it once), after it changed since [own choice, from the docs' "In any other case …
         reads the file again"]. A refusal comes first, as in `_made_new`, so a protected place never answers this."""
+        if job.get("changes"):
+            # A patch: every file there that it changes, moves or deletes, each as an edit of it alone, but read anew
+            # after a change on disk, since its hunks matched loosely may have met that change.
+            for change in job["changes"]:
+                if change["before"] is not None:
+                    why, stale = self.unread_first({"op": "write", "kind": "write", "path": change["path"],
+                                                    "before": change["before"]}, {}, conversation)
+                    if why:
+                        return why, stale
+            return "", False
         place = job.get("path", "")
         if job["op"] != "write" or job.get("before") is None or self.mode() == "read" or \
                 self.grants.places.blocked(norm(place), False):
@@ -1213,12 +1240,14 @@ class Shell:
         """The folder the system can hold the step to (wall.holds_work), the one it works in, or for git the top of its
         repository: that folder may be changed, and the step names no network, install, opener, other program, delete to
         the bin, setting of git's or Windows' or place outside it to change. "" for a step it cannot. Code that only may
-        reach the network is held, as nothing in there does."""
+        reach the network is held, as nothing in there does; on macOS and Linux one that reaches it is held to its folder with
+        the network open (`_reaches`), but a push, which needs the sign-ins the wall keeps closed."""
         acts = j.read_.acts + j.verdict.reasons
         if j.job or j.verdict.action != "ask" or j.step in self.outside_wall.get(j.turn, ()) or not wall.holds_work():
             return ""
         gits = _gits(acts)
-        folder = _repository(j.cwd) if gits else j.cwd
+        # git's reading of the network keeps no arguments, and changes the repository's top too.
+        folder = _repository(j.cwd) if gits or any(a.kind == "network" and _git(a) for a in acts) else j.cwd
         here = norm(folder)
         if not under(here, self.grants.places.scratch) and (self.grants.places.grantable(here) or not (
                 j.grants.open(here, True) or self.grants.outside(here))):
@@ -1227,11 +1256,12 @@ class Shell:
             # What only tells of the system asks it over a line the wall shuts, and may then tell what is not so.
             return ""
         if any(GIT_SETS.intersection(args) for args in gits) or any(
-                (a.kind == "network" and not a.unresolved) or a.kind in ("install", "delete")
+                a.kind in ("install", "delete")
                 or a.what in ("open", "stop", "clipboard", "setting", "unread_run", "computer", "applescript", *GRANTS_LATER)
-                # A program with an address in its command would reach it.
-                or (a.kind in ("program", "unknown") and a.what not in RUNS_WHEN_STARTED and ADDRESS.search(j.command))
                 for a in acts):
+            return ""
+        if _reaches(acts, j.command) and (sys.platform == "win32" or not wall.holds_online() or any(
+                a.kind == "network" and (PUSH.match(a.name) or GIT_SETS.intersection(a.name.split())) for a in acts)):
             return ""
         if not all(under(norm(p), here) for a in acts for p in [*(a.paths if a.write else ()), a.dest] if p):
             return ""
@@ -1275,8 +1305,10 @@ class Shell:
         self._weighed_by_copy(j, loose)
         # What code deletes at places nobody can tell first is copied where that can be done, and told where it cannot.
         needed = bool(walled) or any(_computed(a) and a.name != "code_delete" for a in j.verdict.reasons)
-        j.context.update(seen=seen, walled=walled, copied=needed, step=j.step, unpacks=unpacks)
-        j.given_back = not unpacks and ((bool(walled) and not seen.left_out) or (
+        online = bool(walled) and _reaches(j.read_.acts + j.verdict.reasons, j.command)
+        j.context.update(seen=seen, walled=walled, walled_online=online, copied=needed, step=j.step, unpacks=unpacks)
+        # What it sends is not given back, whatever wall holds its files.
+        j.given_back = not unpacks and ((bool(walled) and not online and not seen.left_out) or (
             _given_back(j.read_, j.verdict) and (not merged or seen is not None)))
         if vague and needed and seen is None and self._reviewing(j):
             if not self._doubted(*j.step):
@@ -1359,8 +1391,8 @@ class Shell:
         full = guardrails.now() == guardrails.FULL
         sent = [a for a in verdict.reasons if system_act(a) and (full or a.kind != "unknown")]
         repository = await looked(_repository, cwd)
-        what = await looked(older.unasked, verdict, command, theirs, j.in_material, repository) if not context.get(
-            "walled") and (j.risk == "system" if full else sent) else None
+        what = await looked(older.unasked, verdict, command, theirs, j.in_material, repository) if not (context.get(
+            "walled") and not context.get("walled_online")) and (j.risk == "system" if full else sent) else None
         covered = what == "install" and await looked(self._installs_there, j)
         if covered:
             context["installs"] = _manager(command)
@@ -1372,7 +1404,7 @@ class Shell:
                               [] if covered or held else j.later)
         for act in sent:
             host = (await looked(older.pushes_to, repository, act.name))[0] if (
-                act.kind == "network" and re.match(r"git\s.*\bpush\b", act.name)) else ""
+                act.kind == "network" and PUSH.match(act.name)) else ""
             if host:
                 guardrails.settle(guardrails.Finding("local.remote", {"host": host}), j.facts)
         if any(a.what == "adrift" for a in verdict.reasons) and not context.get("walled"):
@@ -1407,7 +1439,9 @@ class Shell:
             effects.append("the archive holds files that a program runs or reads by itself where they land: "
                            + ", ".join(os.path.relpath(path, cwd) for path in context["unpacks"][:10]))
         if context.get("walled"):
-            effects.append(f"the system lets it change files in {context['walled']} alone and connect to nothing")
+            effects.append(f"the system lets it connect to the network but change files in {context['walled']} alone, with the "
+                           "person's keys and other programs' data closed to it" if context.get("walled_online") else
+                           f"the system lets it change files in {context['walled']} alone and connect to nothing")
         passed = j.passed = await review.decide("commands", request, {
             "kind": "command", "where": cwd, "text": command, "effects": effects, "only_reads": only_reads,
             "undo": j.given_back or only_reads, "weighed": full, "hosts": hosts, "reaches": reaches, "share": shares[0] if shares else "",
@@ -1809,7 +1843,7 @@ class Shell:
                     return running.run(command, context["cwd"], tier=context["tier"], online=context["online"], home=self.home,
                                        limit_s=limit_s, stop=stop, progress=self.running, scratch_folder=here,
                                        read_=context["read"], closed=closed, work=[walled] if walled else [],
-                                       shut=SHUT if walled else (), job=job)
+                                       shut=SHUT if walled else (), job=job, network=bool(context.get("walled_online")))
                 finally:
                     if job is not None:
                         job.exited.set()
@@ -1864,7 +1898,9 @@ class Shell:
         """A job's end, listed with the turn's other changes once no other step is at work."""
         outcome = {"status": "error", "message": "what it did could not be listed"}
         try:
-            done = await runner
+            # Still work under way once the reply that started it has finished: the computer stays awake (system/awake.py).
+            with awake.held(awake.wanted(self.desktop)):
+                done = await runner
             ended = time.time()
             if job.gone:
                 # Its chat or conversation was deleted, and its record of changes with it.
@@ -1929,7 +1965,7 @@ class Shell:
             recycled=done["recycled"], destroyed=(past or {}).get("destroyed", []), ended=ended))
         # What did its work and failed with no word on it failed by itself.
         if done.pop("unsaid", False) and not (changes or back or out or changed):
-            done["limit"] = done["limit"] or posixrun.LIMIT
+            done["limit"] = done["limit"] or (posixrun.LIMIT_ONLINE if context.get("walled_online") else posixrun.LIMIT)
         if walled and (done["limit"] or back or out or changed):
             self._leave_wall(turn, context["step"])
         # What it was read to do is not said as done when it met an error: the list below says what the look found. One that
@@ -2074,6 +2110,19 @@ class Shell:
             job = {"op": op, "paths": named, "folder": base}
         elif op == "open" and filejob._WEB.match(str(args.get("path") or "").strip()):
             return None, True
+        elif op == "patch":
+            # Each file a patch names, as an edit of it alone would be judged first.
+            near = True
+            for raw in patch.paths(str(args.get("patch") or "")):
+                path = place(raw)
+                job = {"op": "read", "path": path, "folder": os.path.dirname(path)}
+                verdict = judged(job)
+                if verdict.action == "folder" and os.path.isfile(path):
+                    return {**job, "op": "write", "kind": "edit"}, False
+                if verdict.action == "refuse":
+                    return job, False
+                near = near and verdict.action == "run"
+            return None, near
         else:
             path = place(args.get("path"), op != "write")
             job = {"op": op if op in ("list", "search", "open") else "read", "path": path, "folder": os.path.dirname(path),
@@ -2158,9 +2207,13 @@ class Shell:
             if job["op"] not in ("read", "list", "search") and not context.get("scratch"):
                 acting.did(self.workspace)
             kept = self.checkpoints.turn(turn, conversation)
-            moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else []
-            uncopied = await self._kept_first(kept, [job["path"]] if job["op"] == "write" else [
-                m["to"] for m in job["moves"]] if job["op"] == "move" else [], moves)
+            moves = [(m["from"], m["to"]) for m in job["moves"]] if job["op"] == "move" and not job["copy"] else [
+                (c["path"], c["to"]) for c in job.get("changes") or () if filejob.moved(c)]
+            if job.get("changes"):
+                written = [one for c in job["changes"] for one in ((c["to"], c["path"]) if c["to"] else (c["path"],))]
+            else:
+                written = [job["path"]] if job["op"] == "write" else [m["to"] for m in job["moves"]] if job["op"] == "move" else []
+            uncopied = await self._kept_first(kept, written, moves)
             if uncopied:
                 return {**uncopied, "took": took}
             try:
@@ -2186,7 +2239,9 @@ class Shell:
             elif job["op"] == "write" and not stale:
                 # Its own write counts as a read [own choice: the docs are silent]; after a stale edit the other
                 # changes are still unseen, so the next change is told again.
-                await asyncio.to_thread(self._saw, conversation, job["path"])
+                for path in [c["to"] or c["path"] for c in job["changes"] if c["bytes"] is not None] if job.get(
+                        "changes") else [job["path"]]:
+                    await asyncio.to_thread(self._saw, conversation, path)
             if stale:
                 out += STALE_EDIT.format(path=job["path"])
             if theirs:

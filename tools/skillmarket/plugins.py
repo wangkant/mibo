@@ -13,6 +13,8 @@ https://code.claude.com/docs/en/plugins/manifest-reference.
   marketplace root lists specific `skills` subdirectories, only those subdirectories load".
 - "A plugin with `SKILL.md` at its root, no `skills/`, and no `skills` key loads as a single skill".
 - "With `strict: false`, an entry that declares any component field is a conflict, and the plugin fails to load."
+- Its MCP servers: `.mcp.json` at the plugin root by default, or `mcpServers`, "MCP config paths or inline
+  configuration" (https://code.claude.com/docs/en/plugins-reference, MCP servers and Component path fields).
 """
 from __future__ import annotations
 
@@ -121,5 +123,15 @@ def plugins_of(found: dict, repo: str, commit: str, folders: list[str]) -> list[
         description = entry.get("description") if isinstance(entry.get("description"), str) else \
             own.get("description") if own and isinstance(own.get("description"), str) else ""
         out.append({"name": entry["name"], "root": root, "manifest": where, "skills": skills,
-                    "description": " ".join(description.split())[:1024]})
+                    "description": " ".join(description.split())[:1024],
+                    "mcp": mcp_of(entry.get("mcpServers", (own or {}).get("mcpServers", "./.mcp.json")), root)})
     return out
+
+
+def mcp_of(declared, root: str) -> dict:
+    """Where a plugin's MCP servers are: {"paths": files below the repository root, "inline": servers written in the
+    manifest itself}."""
+    if isinstance(declared, dict):
+        return {"paths": [], "inline": declared}
+    paths = [inside(p, root) for p in _paths(declared)]
+    return {"paths": [p for p in paths if p], "inline": {}}

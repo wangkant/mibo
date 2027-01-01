@@ -389,7 +389,8 @@
         if (!(await act({ server: row.name, disabled: !box.checked }))) box.checked = !row.disabled;
       });
       on.box.checked = !row.disabled;
-      const first = kit.group("", state, on.row, ...valueRows(row, act), ...toolRows(row, act), ...outputRow(row));
+      const first = kit.group("", state, on.row, ...valueRows(row, act), ...appRows(row, act), ...toolRows(row, act),
+        ...outputRow(row));
       if (row.cut) first.append(el("p", "setup-under", kit.fill(t.cut, { n: row.cut })));
       const runs = asks ? [] : [row.kind === "program"
         ? fact(t.runs, el("code", "setup-command", runsOf(row)), kit.fill(t.folder, { path: row.folder }), row.always_start && t.alwaysStart)
@@ -438,6 +439,30 @@
         line.append(input, save);
         return kit.field(fieldOf(value), line).wrap;
       }));
+      return [fold.node];
+    }
+    // A remote server's own sign-in app, for a service with no automatic registration (Claude Code's --client-id,
+    // --client-secret and --callback-port): the secret goes to the credential store and is never shown again.
+    function appRows(row, act) {
+      if (!row.oauth) return [];
+      const fold = kit.fold(t.appTitle);
+      fold.node.open = Boolean(row.oauth.client_id) || (row.state === "signin" && row.detail === "registration");
+      const client = kit.input();
+      client.value = row.oauth.client_id;
+      const secret = kit.input();
+      secret.type = "password";
+      secret.placeholder = row.oauth.secret ? t.valueSet : t.appOptional;
+      const port = kit.input();
+      port.inputMode = "numeric";
+      port.value = row.oauth.port || "";
+      port.placeholder = t.appOptional;
+      const save = kit.button("setup-button-sm", t.valueSave, () => act({ oauth: { server: row.name,
+        client_id: client.value.trim(), client_secret: secret.value, callback_port: Number(port.value.trim()) || 0 } }, secret));
+      const acts = el("div", "setup-acts");
+      acts.append(save);
+      fold.body.append(el("p", "setup-help", t.appText), kit.field(t.appClient, client).wrap,
+        kit.field(t.appSecret, secret).wrap, kit.field(t.appPort, port, kit.fill(t.appPortHelp, { url: "http://localhost:PORT/callback" })).wrap,
+        acts);
       return [fold.node];
     }
     // Its tools in two groups (Claude's connectors): those marked read-only run without asking, each may be set
@@ -596,7 +621,7 @@
       line().hidden = true;
       kit.busy(press, true, t.installing);
       try {
-        const value = await ctx.api("mcp/market", { install: one.id, way, values, signin: one.ways[way].signin, lang: kit.lang });
+        const value = await ctx.api("mcp/market", { install: one.id, skill: one.skill, way, values, signin: one.ways[way].signin, lang: kit.lang });
         took(value);
         const [name] = value.added;
         heard.textContent = kit.fill(t.installedDone, { name: paI18n.pick(one.title) });
@@ -613,7 +638,7 @@
     function renderEntry(one) {
       if (wayAt >= one.ways.length) wayAt = 0;
       detail.replaceChildren(...kit.entryTop({ back: t.back, leave, mark: markOf(one.reviewed && one), name: paI18n.pick(one.title), by: [one.publisher, one.id] }),
-        detailError, el("p", "skm-lead", paI18n.pick(one.about)), ...(one.reviewed ? [] : [el("p", "setup-help", t.registryNote)]),
+        detailError, el("p", "skm-lead", paI18n.pick(one.about)), ...(one.reviewed ? [] : [el("p", "setup-help", one.skill ? t.skillNote : t.registryNote)]),
         ...(one.sync ? syncForm(one) : installForm(one)));
     }
 
@@ -750,13 +775,25 @@
       }
     }
 
-    // `place`: "market" or "market/<entry id>", as a link into this section names it.
+    // A server a market skill brings (setup/skills.js), by the skill's id and its own.
+    async function carried(skill, id) {
+      try {
+        const one = (await ctx.api(`mcp/market/carried?skill=${encodeURIComponent(skill)}`)).servers.find((entry) => entry.id === id);
+        return one && { ...one, skill };
+      } catch (error) {
+        kit.failed(listError, error, t);
+        return null;
+      }
+    }
+
+    // `place`: "market", "market/<entry id>" or "skill/<skill id>/<entry id>", as a link into this section names it.
     async function show(asked, place = "") {
       const [part, ...rest] = place.split("/");
       load();
       loadLog();
       await loadMarket();
-      const one = part === "market" && market?.servers.find((entry) => entry.id === rest.join("/"));
+      const one = part === "market" ? market?.servers.find((entry) => entry.id === rest.join("/"))
+        : part === "skill" && await carried(rest.slice(0, 2).join("/"), rest.slice(2).join("/"));
       if (one) go(one.installed ? { server: one.installed } : { entry: one });
     }
 

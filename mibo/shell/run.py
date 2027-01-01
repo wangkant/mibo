@@ -475,17 +475,18 @@ def errors_of(raw: bytes, warnings: bool = True) -> str:
 def run(command: str, cwd: str, *, tier: str, online: bool = False, home: Path | None = None,
         limit_s: float = TIME_LIMIT_S, stop: threading.Event | None = None, progress: dict | None = None,
         scratch_folder: str = "", read_: Reading | None = None, closed: Sequence[str] = (), work: Sequence[str] = (),
-        shut: Sequence[str] = (), job: Job | None = None) -> dict:
+        shut: Sequence[str] = (), job: Job | None = None, network: bool = False) -> dict:
     """Runs `command` in `cwd` under `tier`'s and `online`'s limits: {"code", "out", "err", "native", "clipped",
     "timed_out", "unready", "stopped", "seconds", "recycled", "unbinned"}. `limit_s` and `seconds` count from the
     script's first line, start-up capped apart (START_TIMEOUT_S); `stop`, from another thread, ends the whole tree.
     Remove-Item deletes for good in `scratch_folder` (scratch tier). confine.Unconfined, nothing run, if limits fail. With
     a `job`, one still running at `limit_s` moves to the background (jobs.py) and this returns once it ends.
     Off Windows posixrun.py runs it by its reading `read_`, which may not open `closed` when the system holds it. `work`: the
-    folders alone it may change, but for the places `shut` in them, on a system that holds a command so (wall.holds_work)."""
+    folders alone it may change, but for the places `shut` in them, on a system that holds a command so (wall.holds_work);
+    `network`: with the network open (macOS and Linux, wall.holds_online)."""
     if sys.platform != "win32":
         return posixrun.run(command, cwd, read_, limit_s=limit_s, stop=stop, progress=progress, closed=closed, work=work,
-                            shut=shut, job=job)
+                            shut=shut, job=job, network=network)
     if home is not None:
         guards.keeper(home).ready()
     more = {"limit_s": limit_s, "stop": stop, "progress": progress, "background": job}

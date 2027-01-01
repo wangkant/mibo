@@ -131,7 +131,7 @@ class Day:
         self.read, self.run, self.batch, self.turn = crossing.Read(), None, 0, "t1"
         self.step: dict = {}
         self.said, self.task, self.reviews = "", "", 0
-        # How many commands ran held.
+        # How many commands ran held, all they do given back: one held with the network open still sends.
         self.behind = 0
         self._stand_in()
         if held is not None:
@@ -148,7 +148,7 @@ class Day:
         put(review, "second", SECOND)
 
         def ran(command: str, cwd: str, **more) -> dict:
-            self.behind += bool(more["work"])
+            self.behind += bool(more["work"]) and not more.get("network")
             self._put(self.step.get("makes", {}))
             return {"code": 0, "out": "", "err": "", "native": "", "clipped": False, "timed_out": False, "unready": False,
                     "stopped": False, "seconds": 0.1, "recycled": [], "unbinned": []}

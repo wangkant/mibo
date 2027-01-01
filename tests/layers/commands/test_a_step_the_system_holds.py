@@ -1,7 +1,8 @@
 """Where the system can hold a command to the folder it works in (wall.holds_work), one that fits runs held: its folder is
 copied first, so all it needs is the reviewer's word that they asked for this kind of act. What it leaves where it would run
-by itself is put back and said; a step the wall kept from what it needs runs without it when it is called again; and one that
-names the network, a program or another place never runs held. The wall is a stand-in here, on any system."""
+by itself is put back and said; a step the wall kept from what it needs runs without it when it is called again; one that
+names a program or another place never runs held, nor one that reaches the network on Windows or pushes; on macOS and Linux
+one that reaches the network runs held with the network open. The wall is a stand-in here, on any system."""
 from __future__ import annotations
 
 import json
@@ -15,11 +16,12 @@ from harness.folders import granted, stand_in_program
 from harness.model import call, say, text
 
 from mibo.safety.acting import Modes
-from mibo.shell import checkpoint, confine, panel, wall, winfit, winwall
+from mibo.shell import checkpoint, confine, panel, posixrun, wall, winfit, winwall
 from mibo.text import i18n
 from mibo.text.chatlangs import CODES
 
 pytestmark = pytest.mark.usefixtures("kept_powershells")
+POSIX = sys.platform != "win32"
 LOOP = ("foreach ($f in Get-ChildItem *.jpg) { Rename-Item $f.FullName ('trip-' + $f.Name) }" if sys.platform == "win32"
         else 'for f in *.jpg; do mv "$f" "trip-$f"; done')
 
@@ -53,6 +55,7 @@ def ran(monkeypatch):
         return {"code": 0, "out": "", "err": "", "seconds": 0.1, "timed_out": False, "stopped": False, "unready": False,
                 "recycled": [], "unbinned": [], **seen.says}
     monkeypatch.setattr(wall, "holds_work", lambda: True)
+    monkeypatch.setattr(wall, "holds_online", lambda: True)
     # What Windows' own wall does not give is told by the programs and the drives there are
     # (test_which_steps_go_behind_the_wall_on_windows.py).
     monkeypatch.setattr(winfit, "fits", lambda *_: True)
@@ -145,7 +148,7 @@ def test_an_end_with_no_word_on_it_is_the_walls_only_where_nothing_was_done(app,
     # The commands run for real, behind a wall that refuses nothing.
     held, run = [], panel.running.run
     monkeypatch.setattr(wall, "holds_work", lambda: True)
-    monkeypatch.setattr(wall, "popen", lambda argv, closed, scratch, work, shut, **more: subprocess.Popen(argv, **more))
+    monkeypatch.setattr(wall, "popen", lambda argv, closed, scratch, work, shut, network, **more: subprocess.Popen(argv, **more))
     monkeypatch.setattr(winfit, "fits", lambda *_: True)
     monkeypatch.setattr(winwall, "start", lambda line, cwd, env, *_: confine.start(line, cwd, env, "change"))
     # One that runs out of time is ended at its limit, not moved to the background (jobs.py).
@@ -209,7 +212,7 @@ def test_code_that_only_may_reach_the_network_is_held_where_nothing_does(app, tu
     (place / "send.py").write_text("import requests\nrequests.get(input())\n", encoding="utf-8")
     app.model.script(GO, GO, purpose="reviewer")
     turn("Run sort.py and send.py", step(place, "python sort.py"), step(place, "python send.py"), say("Done."), cards="yes")
-    assert [bool(given["work"]) for given in ran.given] == [True, False]
+    assert [(bool(given["work"]), given["network"]) for given in ran.given] == [(True, False), (POSIX, POSIX)]
 
 
 def test_a_held_step_that_is_asked_does_not_say_it_has_their_rights(app, turn, place, ran):
@@ -231,7 +234,7 @@ OUTSIDE = {
               "Stop-Process -Name x; {loop}", "Set-ItemProperty -Path HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\"
               "Themes\\Personalize -Name AppsUseLightTheme -Value 0; {loop}", "Set-Content '{other}' x; {loop}",
               "robocopy . copies /LOG:\\\\files.example\\share\\x.log; {loop}"],
-    "posix": ["curl -s https://example.com; {loop}", "pip install requests; {loop}", "pkill x; {loop}",
+    "posix": ["git push origin main; {loop}", "pip install requests; {loop}", "pkill x; {loop}",
               "echo x > '{other}'; {loop}"],
 }["win32" if sys.platform == "win32" else "posix"]
 
@@ -253,7 +256,37 @@ def test_a_program_given_an_address_never_runs_held(app, turn, place, ran, given
     app.model.script(*[GO] * 4, purpose="reviewer")
     turn("Fetch my notes from files.example", *(step(place, f"{program} {words}") for program in programs
                                                 for words in (given, "notes.txt")), say("Done."), cards="yes")
-    assert [bool(one["work"]) for one in ran.given] == [False, True] * 2
+    # On macOS and Linux held with the network open.
+    assert [(bool(one["work"]), one["network"]) for one in ran.given] == [(POSIX, POSIX), (True, False)] * 2
+
+
+@pytest.mark.skipif(not POSIX, reason="the wall of macOS and Linux that lets the network through")
+def test_a_command_that_reaches_the_network_runs_held_with_the_network_open_and_is_not_said_to_be_undone(app, turn, place, ran):
+    app.model.script(GO, purpose="reviewer")
+    done = turn("Fetch the page into my photos folder", step(place, f"curl -s https://example.com -o page.html; {LOOP}"),
+                say("Done."), cards="yes")
+    (given,) = ran.given
+    assert given["work"] == [str(place)] and given["network"] and given["closed"], told(done)
+    asked = [json.loads(one["messages"][-1]["content"]) for one in done.asked("reviewer")]
+    pending = next((one for one in asked if "can_undo" in one), asked)
+    assert pending["can_undo"] is False and any("lets it connect to the network but" in effect for effect in pending["effects"]), asked
+
+
+@pytest.mark.skipif(not POSIX, reason="the wall of macOS and Linux that lets the network through")
+def test_one_held_with_the_network_open_that_failed_with_no_word_is_not_told_it_could_connect_to_nothing(app, turn, place, ran):
+    ran.says = {"code": 6, "unsaid": True}
+    app.model.script(GO, purpose="reviewer")
+    done = turn("Fetch the page", step(place, "curl -s https://example.com -o page.html"), say("It failed."), cards="yes")
+    (given,) = ran.given
+    assert given["network"] and posixrun.LIMIT_ONLINE in told(done) and "connect to nothing" not in told(done), told(done)
+
+
+@pytest.mark.skipif(not POSIX, reason="the wall of macOS and Linux that lets the network through")
+def test_without_that_form_a_command_that_reaches_the_network_runs_as_before(app, turn, place, ran, monkeypatch):
+    monkeypatch.setattr(wall, "holds_online", lambda: False)
+    app.model.script(GO, purpose="reviewer")
+    turn("Fetch the page", step(place, "curl -s https://example.com -o page.html"), say("Done."), cards="yes")
+    assert [given["work"] for given in ran.given] == [[]]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="what Windows' own wall does not give")

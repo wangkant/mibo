@@ -7,6 +7,7 @@ public documentation (DeepSeek, Alibaba DashScope, Volcengine Ark, SiliconFlow, 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import email.utils
 import os
 import threading
@@ -20,7 +21,7 @@ from harness.turn import run_turn
 from harness.wait import until
 
 from mibo.engine import lookups, loop
-from mibo.model import llm
+from mibo.model import llm, turns
 from mibo.shell import written
 
 RATE_LIMITED = {"error": {"message": "Rate limit reached for requests", "type": "rate_limit_error"}}
@@ -459,3 +460,57 @@ def test_a_written_call_that_cannot_be_read_is_asked_for_once_more_and_then_left
     # Broken twice: the second is not asked for again, and its block is not said to them.
     done = run_turn(app, "and the day after", say(broken), say(broken))
     assert done.reply == "On it." and len(done.asked()) == 2
+
+
+def test_with_no_retry_count_set_the_persons_reply_is_asked_five_times_more_before_the_backup(opened, no_backoff):
+    # dsh's five retries (retry-policy.ts), not the SDK's two: a short outage does not end in a failed reply.
+    app = opened(LLM_FALLBACK_MODEL="backup")
+    done = run_turn(app, "hello", *[fail(503) for _ in range(5)], say("Here I am."))
+    assert done.reply == "Here I am." and replies(done) == ["scripted"] * 6
+    done = run_turn(app, "and now?", *[fail(529) for _ in range(6)], say("From the backup."))
+    assert done.reply == "From the backup." and replies(done) == ["scripted"] * 6 + ["backup"]
+
+
+def _waits(client: llm.ModelClient, label: str, tries: int, run: dict | None = None, left: float = 1000.0,
+           backed: bool = False) -> list:
+    """The waits `client` would take after each of `tries` failures in a row of a call for `label`, in a turn with
+    `left` seconds of its budget, a scheduled task's run when `run` is given, with a backup to go to when `backed`."""
+    def inside() -> list:
+        turns.current_turn.set(turns.Turn(run=run))
+        turns._time_left.set(lambda: left)
+        with llm.purpose(label):
+            return [client._retry_wait(RuntimeError("503"), n, llm._now(), False, backed) for n in range(1, tries + 1)]
+    return contextvars.copy_context().run(inside)
+
+
+@pytest.mark.parametrize("set_count", [None, 1])
+def test_each_call_has_its_own_retries_and_longest_wait_unless_a_count_is_set(tmp_path, set_count):
+    client = llm.ModelClient("http://127.0.0.1:9/v1", KEY, "scripted", fallback_model="", fallback_base_url="",
+                             fallback_api_key="", fallback_thinking=False, timeout_s=10, max_retries=set_count,
+                             rate_limit_cooldown_s=5, fallback_duration_s=5, context_window=0, runtime=tmp_path,
+                             count=lambda *_: None)
+    reply, inner = _waits(client, "reply", 6), _waits(client, "memory", 3)
+    run = _waits(client, "reply", 40, run={"id": "t1", "kind": "task"})
+    if set_count is not None:
+        # LLM_MAX_RETRIES holds for every call.
+        assert all(len([w for w in waits if w is not None]) == set_count for waits in (reply, inner, run))
+        return
+    assert None not in reply[:5] and reply[5] is None
+    assert None not in inner[:2] and inner[2] is None
+    # A scheduled run keeps asking through an outage, at most ten seconds apart, while its time allows a whole answer.
+    assert None not in run and 7.5 <= max(run) <= 10.0
+    assert _waits(client, "reply", 1, run={"id": "t1", "kind": "task"}, left=10.1) == [None]
+    # The SDK's own schedule for the rest: at most eight seconds.
+    assert max(_waits(client, "other", 2)) <= 1.0
+
+
+@pytest.mark.parametrize("backed, run", [(True, {"id": "t1", "kind": "task"}),
+                                         (False, {"id": "t1", "kind": "task", "trial": True})])
+def test_a_run_with_a_backup_or_watched_by_the_person_is_asked_again_as_a_reply_is(tmp_path, backed, run):
+    # dsh's always mode lets downstream recovery go first, and Claude Code's watchdog is for unattended sessions.
+    client = llm.ModelClient("http://127.0.0.1:9/v1", KEY, "scripted", fallback_model="", fallback_base_url="",
+                             fallback_api_key="", fallback_thinking=False, timeout_s=10, max_retries=None,
+                             rate_limit_cooldown_s=5, fallback_duration_s=5, context_window=0, runtime=tmp_path,
+                             count=lambda *_: None)
+    waits = _waits(client, "reply", 6, run=run, backed=backed)
+    assert None not in waits[:5] and waits[5] is None

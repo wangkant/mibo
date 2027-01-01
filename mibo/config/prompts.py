@@ -434,6 +434,8 @@ OWNER_TOOL_GUIDE = (
     f"{_COMMANDS}\n"
     "Web: find_on_site for things on a site they name; web_search for anything "
     "current or unfamiliar; read_page for a link.\n"
+    # After the parallel tool use line of Claude's tool-use docs (platform.claude.com/docs, "Implement tool use").
+    "Make independent calls in one round.\n"
     "Places: open what they name, with show true when they want "
     "to see it (\"open YouTube\", \"open … on my desktop\")" + _PROGRAM_WAY + "\n"
     "A tool switched off is still yours: calling it asks them to turn it on. A step that needs their yes (a "

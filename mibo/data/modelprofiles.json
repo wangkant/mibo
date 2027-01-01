@@ -1,5 +1,5 @@
 {
-  "about": "What each model needs on the wire beyond its host's own rules (mibo/model/dialects.py HOSTS), read by mibo/model/modelprofile.py. After Aider's aider/resources/model-settings.yml: rows keyed by model id carrying only the fields they override, and one default entry merged into every model. Resolution after OpenAI Codex's codex-rs/models-manager/src/manager.rs (find_model_by_longest_prefix) and model_info.rs (model_info_from_slug): the default, then the longest matching prefix row, then an exact row; a model no row matches gets the default and one log line. A row with host applies only at that host (a dialects.HOSTS family) and only to a model named there without a vendor/ prefix, the host's own deployment. Ids are matched as the guardrail list matches them (mibo/guards fits): lower case, no vendor/ prefix, no :suffix, no trailing date; an id, or an id with one trailing *. Each row: match (the ids it holds for), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: always_thinks (the model has no off switch: none is sent, and an inner call asks for the least effort the catalogue lists for it); forced (what a forced tool call becomes, as dialects.Dialect.forced); efforts (the model's own words for the effort levels low, medium, high, where they differ from the nearest the catalogue lists); reasoning_every_turn (with tools and thinking on, every assistant message carries reasoning_content, and a relay's reasoning is read as it); signs_calls (at Google's host, the first call of every assistant message carries a thought signature); thinking_budget (thinking_budget is sent beside enable_thinking); next_message (the model is asked to write the person's likely next message after its reply, mibo/feed/suggest.py; one that writes it badly is also noticed as it answers); markdown_documents (it is told to make a deck, a document or a workbook from Markdown and not by a script of its own: mibo/shell/office/guide.py).",
+  "about": "What each model needs on the wire beyond its host's own rules (mibo/model/dialects.py HOSTS), read by mibo/model/modelprofile.py. After Aider's aider/resources/model-settings.yml: rows keyed by model id carrying only the fields they override, and one default entry merged into every model. Resolution after OpenAI Codex's codex-rs/models-manager/src/manager.rs (find_model_by_longest_prefix) and model_info.rs (model_info_from_slug): the default, then the longest matching prefix row, then an exact row; a model no row matches gets the default and one log line. A row with host applies only at that host (a dialects.HOSTS family) and only to a model named there without a vendor/ prefix, the host's own deployment. Ids are matched as the guardrail list matches them (mibo/guards fits): lower case, no vendor/ prefix, no :suffix, no trailing date; an id, or an id with one trailing *. Each row: match (the ids it holds for), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: always_thinks (the model has no off switch: none is sent, and an inner call asks for the least effort the catalogue lists for it); forced (what a forced tool call becomes, as dialects.Dialect.forced); efforts (the model's own words for the effort levels low, medium, high, where they differ from the nearest the catalogue lists); reasoning_every_turn (with tools and thinking on, every assistant message carries reasoning_content, and a relay's reasoning is read as it); signs_calls (at Google's host, the first call of every assistant message carries a thought signature); thinking_budget (thinking_budget is sent beside enable_thinking); next_message (the model is asked to write the person's likely next message after its reply, mibo/feed/suggest.py; one that writes it badly is also noticed as it answers); markdown_documents (it is told to make a deck, a document or a workbook from Markdown and not by a script of its own: mibo/shell/office/guide.py); default_effort (the effort the person's replies think at, as its maker or a coding agent built for it sets it by default, after Codex's default_reasoning_level in codex-rs/models-manager/models.json; empty is the app's medium; sent as the nearest the catalogue lists, mibo/model/abilities.py reply_effort); parallel_tool_calls (sent as it stands with a request that carries tools, after Codex's supports_parallel_tool_calls in the same file, codex-rs/core/src/client.rs; null sends nothing, and an address that refuses it is asked without it); apply_patch (the model was trained on Codex's apply_patch format and is offered that tool beside edit_file: mibo/shell/tool.py, mibo/recall/memory.py _tools_off).",
   "default": {
     "always_thinks": false,
     "forced": "",
@@ -8,7 +8,10 @@
     "signs_calls": false,
     "thinking_budget": true,
     "next_message": true,
-    "markdown_documents": false
+    "markdown_documents": false,
+    "default_effort": "",
+    "parallel_tool_calls": null,
+    "apply_patch": false
   },
   "rows": [
     {
@@ -118,7 +121,7 @@
       "checked": "2026-12-23"
     },
     {
-      "match": ["claude-fable-5", "claude-mythos-5"],
+      "match": ["claude-mythos-5"],
       "forced": "",
       "source": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration",
       "says": "\"Thinking types by model\": Fable 5 and Mythos 5 answer \"disabled\" with a 400 error. https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools: forced tool use returns a 400 error on Claude Fable 5.2 and 5.1, Mythos 5.2 and 5.1, Opus 5.6 and 5.5, and Sonnet 5.6 and 5.5. Other models accept it.",
@@ -129,8 +132,46 @@
       "always_thinks": false,
       "forced": "",
       "source": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration",
-      "says": "Opus 5 (at `high` effort or lower) and Sonnet 5 take \"disabled\"; forced tool use is accepted.",
-      "checked": "2026-12-23"
+      "says": "Opus 5 (at `high` effort or lower) and Sonnet 5 take \"disabled\"; forced tool use is accepted. https://code.claude.com/docs/en/model-config \"The model's default effort: `medium`: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5; `xhigh`: Opus 4.7; `high`: other models in the effort levels table\", whose rows are Fable models; Opus 4.7 and later, Sonnet 5 and later, and Haiku 5.5; Opus 4.6 and Sonnet 4.6.",
+      "default_effort": "high",
+      "checked": "2027-01-01"
+    },
+    {
+      "match": ["claude-fable-5"],
+      "forced": "",
+      "default_effort": "high",
+      "source": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration",
+      "says": "\"Thinking types by model\": Fable 5 answers \"disabled\" with a 400 error; forced tool use is accepted (https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools). https://code.claude.com/docs/en/model-config \"The model's default effort: `medium`: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5; `xhigh`: Opus 4.7; `high`: other models in the effort levels table\", whose rows are Fable models; Opus 4.7 and later, Sonnet 5 and later, and Haiku 5.5; Opus 4.6 and Sonnet 4.6.",
+      "checked": "2027-01-01"
+    },
+    {
+      "match": ["claude-fable-5.1", "claude-fable-5-1", "claude-opus-4.6", "claude-opus-4-6", "claude-opus-4.8", "claude-opus-4-8", "claude-sonnet-4.6", "claude-sonnet-4-6"],
+      "default_effort": "high",
+      "source": "https://code.claude.com/docs/en/model-config",
+      "says": "\"The model's default effort: `medium`: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5; `xhigh`: Opus 4.7; `high`: other models in the effort levels table\", whose rows are Fable models; Opus 4.7 and later, Sonnet 5 and later, and Haiku 5.5; Opus 4.6 and Sonnet 4.6.",
+      "checked": "2027-01-01"
+    },
+    {
+      "match": ["claude-opus-4.7", "claude-opus-4-7"],
+      "default_effort": "xhigh",
+      "source": "https://code.claude.com/docs/en/model-config",
+      "says": "\"The model's default effort: `medium`: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5; `xhigh`: Opus 4.7; `high`: other models in the effort levels table\", whose rows are Fable models; Opus 4.7 and later, Sonnet 5 and later, and Haiku 5.5; Opus 4.6 and Sonnet 4.6.",
+      "checked": "2027-01-01"
+    },
+    {
+      "match": ["gpt-5.5*", "gpt-5.6*", "gpt-6*", "gpt-daybreak-*"],
+      "parallel_tool_calls": true,
+      "apply_patch": true,
+      "source": "https://github.com/openai/codex/blob/219674a394f68f29af6b2a10225c5bd176c9b74c/codex-rs/models-manager/models.json",
+      "says": "Every model listed (gpt-6.3-astra, gpt-6.2-sol, gpt-6.2-astra, gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-sol, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-daybreak-blue-latest, gpt-daybreak-red-latest, gpt-5.5) has \"supports_parallel_tool_calls\": true, which codex-rs/core/src/client.rs sends as parallel_tool_calls, and \"apply_patch_tool_type\": \"freeform\" (the apply_patch row below holds the same for the other GPT-5 and Codex models).",
+      "checked": "2027-01-01"
+    },
+    {
+      "match": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-5.6-sol", "gpt-daybreak-blue-latest"],
+      "default_effort": "low",
+      "source": "https://github.com/openai/codex/blob/219674a394f68f29af6b2a10225c5bd176c9b74c/codex-rs/models-manager/models.json",
+      "says": "\"default_reasoning_level\": \"low\" for these; \"medium\" for gpt-6-sol, gpt-6-luna, gpt-5.6-terra, gpt-5.6-luna, gpt-daybreak-red-latest and gpt-5.5.",
+      "checked": "2027-01-01"
     },
     {
       "match": ["claude-opus-4*", "claude-sonnet-4*"],
@@ -146,6 +187,13 @@
       "source": "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct",
       "says": "HumanEval pass@1: 8B 72.6, 70B 80.5, so every fourth or fifth short function is wrong; a deck's script is some two hundred lines. That this is too weak for it is the app's own choice.",
       "checked": "2026-12-24"
+    },
+    {
+      "match": ["gpt-5*", "codex-*"],
+      "apply_patch": true,
+      "source": "https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/models-manager/models.json",
+      "says": "Every model Codex lists gives \"apply_patch_tool_type\": \"freeform\" (gpt-5.5, gpt-5.6-sol/terra/luna, gpt-6, gpt-6.1, gpt-6.2, gpt-6.3, gpt-daybreak-*, codex-auto-review); codex-rs/core/src/tools/handlers/apply_patch_spec.rs calls the tool \"Well-suited for GPT-5 models\". The earlier GPT-5 models held to be the same is the app's own choice.",
+      "checked": "2027-01-01"
     }
   ]
 }

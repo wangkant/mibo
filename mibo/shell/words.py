@@ -455,6 +455,11 @@ def file_doing(op: str, args: dict, lang: str, done: bool = False, asked: bool =
     if op in ("move", "delete"):
         return t(f"file.{'copy' if op == 'move' and args.get('copy') else op}.{form}", lang,
                  count=len(args.get("moves") or args.get("paths") or []))
+    if op == "patch":
+        # A patch's files by its headers; a move names two paths for one file.
+        count = args.get("count") or len(re.findall(r"^\*\*\* (?:Add|Update|Delete) File: ", str(args.get("patch") or ""),
+                                                    re.MULTILINE)) or 1
+        return t(f"file.patch.{form}", lang, count=count)
     if op == "write" and os.path.splitext(str(args.get("path") or "").strip())[1].lower() in office.KINDS:
         # A Word, Excel or PowerPoint file is made from the model's text, not written as it is.
         op = "make"

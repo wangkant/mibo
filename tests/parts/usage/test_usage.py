@@ -33,15 +33,34 @@ def test_each_answer_is_counted_under_its_model_day_and_purpose(tmp_path) -> Non
     book.add("fallback", {}, NOW - 2 * 86400, "gate")
     today = book.days[usage.day_of(NOW)]
     assert today["primary"] == {"calls": 2, "prompt_tokens": 200, "completion_tokens": 40, "cached_tokens": 120,
-                                "cost": 0.004, "costed": 2, "purposes": {"reply": 2},
+                                "cache_write_tokens": 0, "cost": 0.004, "costed": 2, "purposes": {"reply": 2},
                                 "in_by": {"reply": 200}, "out_by": {"reply": 40}}
     assert today["fallback"] == {"calls": 1, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
-                                 "purposes": {"other": 1}, "in_by": {"other": 0}, "out_by": {"other": 0}}
+                                 "cache_write_tokens": 0, "purposes": {"other": 1}, "in_by": {"other": 0}, "out_by": {"other": 0}}
     shown = usage.summary(book.days, NOW)
     assert (shown["today"]["calls"], shown["today"]["tokens"]) == (3, 240)
     assert abs(shown["today"]["cost"] - 0.004) < 1e-9 and shown["week"]["calls"] == 4
     assert shown["todayPurposes"] == {"reply": 2, "other": 1}
     assert [(m["model"], m["calls"]) for m in shown["models"]] == [("fallback", 2), ("primary", 2)]
+
+
+def test_cache_writes_and_reads_in_each_spelling_are_counted_and_priced_at_their_own_rates(tmp_path) -> None:
+    book = usage.UsageBook(tmp_path / usage.USAGE_FILE)
+    # OpenRouter's spelling, then Anthropic's as a relay in front of Claude passes it on.
+    book.add("claude", {"prompt_tokens": 1_000_000, "completion_tokens": 0,
+                        "prompt_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 600_000}}, NOW, "reply")
+    book.add("claude", {"prompt_tokens": 1_000_000, "completion_tokens": 0, "cache_read_input_tokens": 600_000,
+                        "cache_creation_input_tokens": 100_000}, NOW, "reply")
+    book.flush(NOW)
+    row = book.days[usage.day_of(NOW)]["claude"]
+    assert (row["cached_tokens"], row["cache_write_tokens"]) == (600_000, 700_000)
+    # Claude Opus 4.7's list price per million: input 5, output 25, cache read 0.5, cache write 6.25.
+    spend.keep_prices(tmp_path, {"claude": (5e-6, 25e-6, 0.5e-6, 6.25e-6)}, {"claude"})
+    assert spend.month_view(tmp_path, now=NOW)["month"]["cost"] == pytest.approx(
+        0.7 * 5 + 0.6 * 0.5 + 0.7 * 6.25)
+    # A price kept before cache writes were priced counts them as input.
+    spend.keep_prices(tmp_path, {"claude": (5e-6, 25e-6, 0.5e-6)}, {"claude"})
+    assert spend.month_view(tmp_path, now=NOW)["month"]["cost"] == pytest.approx(1.4 * 5 + 0.6 * 0.5)
 
 
 def test_the_tally_is_written_at_most_once_a_minute_and_keeps_a_month_of_days(tmp_path) -> None:

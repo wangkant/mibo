@@ -19,7 +19,7 @@ from mibo.connectors import mcp_schema, runtimes
 from mibo.connectors import mcp_tools as mt
 from mibo.connectors.mcp_client import find_program, program_env
 from mibo.home import resource
-from mibo.skills.market import layout
+from mibo.skills import market as skill_market
 from mibo.store import secretstore
 from mibo.store.appfiles import read_json
 from mibo.store.storage import atomic_write_text
@@ -355,7 +355,7 @@ def view(home: Path) -> dict:
     """What the market shows: the shipped list, each entry with the server it is installed as, and the runtimes the
     local ones need."""
     data, config = shipped(), mt.load_config(home)["mcpServers"]
-    return {"built_at": data["built_at"], "categories": layout(), "runtimes": runtimes_here(home),
+    return {"built_at": data["built_at"], "categories": skill_market.layout(), "runtimes": runtimes_here(home),
             "servers": [_with_installed(one, config) for one in data["servers"]],
             "synced": bool(secretstore.get(home, TOKEN_KEY))}
 
@@ -418,6 +418,29 @@ async def by_id(ident: str) -> dict:
     return one
 
 
+def brought(skill: dict) -> list[dict]:
+    """The MCP servers a market skill's entry brings (tools/skillmarket/servers.py), each read as an entry of this
+    market, unreviewed; one this app cannot run is dropped."""
+    return [one for one in (entry(item) for item in skill["servers"]) if one and not one["sync"]]
+
+
+def carried(home: Path, skill: str, ident: str) -> dict:
+    """A server a market skill brings, from the catalog's entry for the skill: as Codex offers the MCP servers a skill
+    depends on (codex-rs/core/src/mcp_skill_dependencies.rs), installed here as any entry is. The page's copy is never
+    trusted."""
+    one = next((s for s in brought(skill_market.by_id(home, skill) or {"servers": []}) if s["id"] == ident), None)
+    if one is None:
+        raise mt.ToolsError("market_gone")
+    return one
+
+
+def connected(home: Path):
+    """An entry with the name of the server it is installed as ("" while it is not), against the servers as they are
+    now written."""
+    config = mt.load_config(home)["mcpServers"]
+    return lambda one: _with_installed(one, config)
+
+
 def _free_name(name: str, config: dict) -> str:
     base = mt._server_name(re.sub(r"[^A-Za-z0-9_.-]", "-", name).strip("-.")[:36] or "server")
     taken = {n.lower() for n in config}
@@ -476,9 +499,10 @@ def build(one: dict, index: int, values: dict, name: str) -> tuple[dict, dict]:
     return {name: mt.normalize(spec)}, kept
 
 
-async def install(home: Path, ident: str, index: int, values: dict, keep) -> str:
-    """Adds one entry as a server; returns its name. `keep` writes values to the credential store."""
-    one = await by_id(ident)
+async def install(home: Path, ident: str, index: int, values: dict, keep, skill: str = "") -> str:
+    """Adds one entry as a server, or one the market skill `skill` brings; returns its name. `keep` writes values to
+    the credential store."""
+    one = await asyncio.to_thread(carried, home, skill, ident) if skill else await by_id(ident)
     config = mt.load_config(home)["mcpServers"]
     name = _free_name(one["name"], config)
     servers, kept = build(one, index, values, name)

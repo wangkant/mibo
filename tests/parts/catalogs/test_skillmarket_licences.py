@@ -38,7 +38,7 @@ def _load():
             spec.loader.exec_module(loaded[name])
     finally:
         sys.path[:] = path
-        for name in ("build", "check", "places", "plugins", "copy_check"):
+        for name in ("build", "check", "places", "plugins", "servers", "copy_check"):
             sys.modules.pop(name, None)
     return loaded["build"], loaded["check"]
 
@@ -221,7 +221,7 @@ def _catalog_case(tmp_path: Path, read_spdx: str) -> tuple[dict, Path]:
              "licence": build.licence_entry({"spdx": read_spdx, "file": "LICENSE"}, REPO, COMMIT),
              "category": category, "sub": (check.PLACES[category] or [""])[0], "tags": [],
              "needs": {"scripts": False, "runtimes": [], "tools": []}, "fit": "ready", "fit_note": "",
-             "popularity": {"stars": None, "installs": None, "as_of": TODAY}, "hash": market.folder_hash(files),
+             "servers": [], "popularity": {"stars": None, "installs": None, "as_of": TODAY}, "hash": market.folder_hash(files),
              "files": listed, "scan": {"risk": "none", "notes": []}, "updated": ""}
     cache = tmp_path / "cache"
     cache.mkdir(parents=True)

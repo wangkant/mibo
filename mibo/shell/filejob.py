@@ -2,6 +2,7 @@
 error a model can fix comes back at once with no question; then done in Python once the gate let it through."""
 from __future__ import annotations
 
+import difflib
 import errno
 import io
 import os
@@ -9,7 +10,7 @@ import re
 import time
 import webbrowser
 
-from mibo.shell import answers, checkpoint, files, office, read, words
+from mibo.shell import answers, checkpoint, files, loose, office, patch, read, words
 from mibo.shell.grants import Grants, held_inside, norm, under
 from mibo.shell.office import deck_media
 from mibo.shell.paths import names_share, opened
@@ -22,6 +23,9 @@ from mibo.text import i18n
 # Items looked at in the granted folders when finding a file the model named badly.
 FIND_MOST = 20000
 _WEB = re.compile(r"^https?://", re.IGNORECASE)
+# What a miss in a notebook adds: it is matched by its cells, as read_file shows them.
+NOTEBOOK = (". In a notebook, match a cell's source as read_file shows it under its [cell n: kind] line, without its "
+            "outputs")
 
 
 def _missing(path: str) -> ValueError:
@@ -126,22 +130,34 @@ def _text_change(op: str, path: str, args: dict, near: bool = True) -> tuple[dic
     if op == "write":
         text = str(args.get("content") if args.get("content") is not None else "")
         before, encoding, data = files.read_for_change(path) if os.path.isfile(path) else ("", "utf-8", None)
-        after = text.replace("\r\n", "\n").replace("\n", "\r\n") if "\r\n" in before else text
+        after = shown = text.replace("\r\n", "\n").replace("\n", "\r\n") if "\r\n" in before else text
     else:
-        before, encoding, data = files.read_for_change(path)
-        after = files.replaced(before, str(args.get("old_string") or ""),
-                               str(args.get("new_string") or ""), bool(args.get("replace_all")), near)
-        if after == before:
+        text, encoding, data = files.read_for_change(path)
+        view = files.cells_view(text) if path.lower().endswith(".ipynb") else None
+        before = text if view is None else view
+        try:
+            shown = files.replaced(before, str(args.get("old_string") or ""), str(args.get("new_string") or ""),
+                                   bool(args.get("replace_all")), near)
+        except ValueError as e:
+            raise ValueError(f"{e}{NOTEBOOK if view is not None else ''}") from None
+        if shown == before:
             raise ValueError("old_string and new_string are the same: nothing would change.")
+        # A notebook is matched and shown by its cells (files.cells_view), and written back as its JSON.
+        after = shown if view is None else files.notebook_changed(text, shown)
+    job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path),
+           "bytes": encoded(path, after, encoding), "before": data}
+    return job, before.splitlines(), shown.splitlines()
+
+
+def encoded(path: str, after: str, encoding: str) -> bytes:
+    """`after` in the file's own encoding (files.written_as); ValueError where it holds a character that encoding does not."""
     written = files.written_as(path, after, encoding)
     try:
-        made = files.encode(after, written)
+        return files.encode(after, written)
     except UnicodeEncodeError as e:
         raise ValueError(f"The new text holds {after[e.start:e.end]!r}, which {os.path.basename(path)}'s encoding "
                          f"({written}) does not hold, so nothing was written: its encoding is never changed this "
                          "way. Leave that character out, or ask them whether to convert the file to UTF-8.") from e
-    job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made, "before": data}
-    return job, before.splitlines(), after.splitlines()
 
 
 def _picture(raw: str, folder: str, grants: Grants) -> tuple[bytes, str]:
@@ -192,7 +208,14 @@ def _document(op: str, path: str, ext: str, args: dict, grants: Grants) -> tuple
         old, new = str(args.get("old_string") or ""), str(args.get("new_string") or "")
         if old == new:
             raise ValueError("old_string and new_string are the same: nothing would change.")
-        made = office.replaced(ext, data, old, new, bool(args.get("replace_all")), name)
+        try:
+            made = office.replaced(ext, data, old, new, bool(args.get("replace_all")), name)
+        except ValueError:
+            # Typed with plain quotes, dashes or spaces where the document has typographic ones (loose.respelled).
+            spelled = loose.respelled(files.document_lines(path, data, results=False) or [], old)
+            if not spelled:
+                raise
+            made = office.replaced(ext, data, spelled, loose.styled(new, spelled), bool(args.get("replace_all")), name)
     job = {"op": "write", "kind": op, "path": path, "folder": os.path.dirname(path), "bytes": made,
            "before": data, "document": office.summary(ext, made),
            "not_made": office.not_made(ext, text) if op == "write" else [],
@@ -236,6 +259,71 @@ def _write(op: str, args: dict, base: str, grants: Grants, near: bool) -> dict:
         job["said"] = words.each(lambda lang: words.t("file.edit.ed", lang, name=words.quote(name, lang)))
     elif ext in office.KINDS:
         job["said"] = words.each(lambda lang: words.t("file.make.ed", lang, name=words.quote(name, lang)))
+    return job
+
+
+def _patch(args: dict, base: str, grants: Grants, near: bool) -> dict:
+    """apply_patch: every file's change made ready, each hunk found, before anything is written (patch.applied), as one
+    write job of several files (`changes`: path, the new bytes or None for a delete, the bytes there or None, where it
+    moves to), with one question, one difference and one undo step."""
+    try:
+        ops = patch.parse(str(args.get("patch") or ""))
+    except patch.PatchError as e:
+        raise ValueError(str(e)) from None
+    if not ops:
+        raise ValueError("The patch changes no file: give at least one Add File, Update File or Delete File.")
+    changes, shown, named = [], [], set()
+    for op in ops:
+        path = _place(op.path, base, grants)
+        to = _place(op.move_to, base, grants) if op.move_to else ""
+        name, ext = os.path.basename(path), os.path.splitext(path)[1].lower()
+        for place in filter(None, (path, to)):
+            if one_path(place) in named:
+                raise ValueError(f"{place} is named twice in the patch: give each file once, with all its hunks.")
+            named.add(one_path(place))
+        if ext in (*office.KINDS, *office.OLD, *office.MACROS, ".pdf", ".ipynb") or (
+                to and os.path.splitext(to)[1].lower() != ext):
+            raise ValueError(f"{name}: apply_patch changes plain text files and keeps their kind; change a Word, Excel, "
+                             "PowerPoint, PDF or notebook file with edit_file or write_file.")
+        if os.path.isdir(path):
+            raise ValueError(f"{path} is a folder.")
+        if op.kind != "add" and not os.path.isfile(path):
+            raise _missing(path)
+        if to and os.path.lexists(to):
+            raise ValueError(f"{to} is already there, and nothing is replaced by a move.")
+        if op.kind == "delete":
+            with open(path, "rb") as f:
+                data = f.read()
+            text = (files.decode(data) or ("",))[0]
+            changes.append({"path": path, "bytes": None, "before": data, "to": ""})
+            shown.append((path, text.splitlines(), []))
+            continue
+        before, encoding, data = files.read_for_change(path) if os.path.isfile(path) else ("", "utf-8", None)
+        crlf = "\r\n" in before and before.count("\n") == before.count("\r\n")
+        if op.kind == "add":
+            after = op.content
+        else:
+            try:
+                after = patch.applied(before.replace("\r\n", "\n"), op.hunks)
+            except patch.Miss as e:
+                first = next((line.strip() for line in e.pattern if line.strip()), "")
+                close = difflib.get_close_matches(first, [line.strip() for line in before.splitlines()], n=2,
+                                                  cutoff=0.5) if near and first else []
+                raise ValueError(f"{op.path}: {e}" + ("; the nearest lines are: " + " | ".join(close) if close else "")
+                                 + ". Nothing was changed.") from None
+        after = after.replace("\n", "\r\n") if crlf else after
+        changes.append({"path": path, "bytes": encoded(to or path, after, encoding), "before": data, "to": to})
+        shown.append((to or path, before.splitlines(), after.splitlines()))
+    whole = "\n".join(f"@@ {path} @@\n{files.diff(was, now, os.path.basename(path), most=1 << 30)}" for path, was, now in shown)
+    count = len(changes)
+    job = {"op": "write", "kind": "patch", "path": changes[0]["to"] or changes[0]["path"],
+           "folder": os.path.dirname(changes[0]["path"]), "changes": changes, "before": b"",
+           "bytes": b"\0".join(c["bytes"] or b"" for c in changes), "shown": whole}
+    job["card"] = words.each(lambda lang: {"title": words.file_doing("patch", {"count": count}, lang, asked=True),
+                                           "lines": [words.visible(c["to"] or c["path"]) for c in changes[:10]]})
+    job["card"]["diff"] = "\n".join(f"@@ {path} @@\n{files.diff(was, now, os.path.basename(path))}"
+                                    for path, was, now in shown)
+    job["said"] = words.each(lambda lang: words.file_doing("patch", {"count": count}, lang, done=True))
     return job
 
 
@@ -306,23 +394,25 @@ def away(op: str, args: dict, folder: str, grants: Grants) -> dict | None:
     what it would do, by its text alone, with nothing there looked up; None when it names none."""
     base = opened(folder)
     moves = [m for m in args.get("moves") or [] if isinstance(m, dict)]
-    raws = [args.get("path"), *(args.get("paths") or []), *(m.get(k) for m in moves for k in ("from", "to"))]
+    raws = [args.get("path"), *(args.get("paths") or []), *(m.get(k) for m in moves for k in ("from", "to")),
+            *(patch.paths(str(args.get("patch") or "")) if op == "patch" else ())]
     places = {raw: os.path.join(base, opened(raw)) for raw in dict.fromkeys(str(r or "") for r in raws)}
     shares = [os.path.normpath(place) for place in (*places.values(), base) if names_share(place)]
     mine = grants.folders() if shares else []
     shares = list(dict.fromkeys(share for share in shares if names_share(share, mine)))
     if not shares:
         return None
-    path = places[str(args.get("path") or "")]
-    job = {"op": "write" if op == "edit" else op, "kind": op, "away": shares, "path": path, "folder": "",
+    named = patch.paths(str(args.get("patch") or "")) if op == "patch" else []
+    path = places[named[0] if named else str(args.get("path") or "")]
+    job = {"op": "write" if op in ("edit", "patch") else op, "kind": op, "away": shares, "path": path, "folder": "",
            "text": str(args.get("text") or ""), "paths": [places[str(p or "")] for p in args.get("paths") or []],
            "moves": [{k: places[str(m.get(k) or "")] for k in ("from", "to")} for m in moves],
            "copy": bool(args.get("copy")),
            "card": words.each(lambda lang: {"title": words.away_title(shares, op, {**args, "path": path}, lang),
                                             "lines": []})}
-    if op in ("write", "edit"):
-        # What the reviewer reads of it (`_write`): the new text, or the change by its two texts.
-        job["shown"] = str(args.get("content") or "") if op == "write" else (
+    if op in ("write", "edit", "patch"):
+        # What the reviewer reads of it (`_write`): the new text, the change by its two texts, or the patch.
+        job["shown"] = str(args.get("content") or "") if op == "write" else str(args.get("patch") or "") if op == "patch" else (
             f"- {args.get('old_string') or ''}\n+ {args.get('new_string') or ''}")
         job["bytes"] = job["shown"].encode("utf-8", "replace")
     return job
@@ -335,6 +425,8 @@ def prepare(op: str, args: dict, base: str, grants: Grants, near: bool = True) -
         return _look(op, args, base, grants)
     if op in ("write", "edit"):
         return _write(op, args, base, grants, near)
+    if op == "patch":
+        return _patch(args, base, grants, near)
     if op == "move":
         return _move(args, base, grants)
     if op == "delete":
@@ -354,7 +446,48 @@ def _open(path: str, home) -> str:
     return f"Opened {path} with its default program."
 
 
+def moved(change: dict) -> bool:
+    """A patch's move that leaves the file's text as it was, and so is a rename. One that changes it is written anew there
+    and taken away here: a file replaced whole is a new one, which the turn's checkpoint would not know for the one moved."""
+    return bool(change["to"]) and change["bytes"] == change["before"]
+
+
+def _patched(job: dict) -> str:
+    """A patch's changes, file by file as it gave them: a move renamed or written anew, a delete to the Recycle Bin.
+    The job then holds what went to the bin (`recycled`) and what it cannot take (`unbinned`), as a delete's does."""
+    lines, bin_ = [], i18n.bin_name()
+    job["recycled"], job["unbinned"] = [], []
+    for change in job["changes"]:
+        path, to = change["path"], change["to"]
+        if change["bytes"] is None:
+            if files.recycle([path]):
+                job["recycled"].append(path)
+                lines.append(f"Moved to the {bin_}: {path}")
+            elif files.bin_refuses(path):
+                job["unbinned"].append(path)
+            else:
+                lines.append(f"Not moved to the {bin_}, and still there (in use, or no access): {path}")
+            continue
+        try:
+            if moved(change):
+                files.relocate(path, to)
+            else:
+                os.makedirs(os.path.dirname(to or path), exist_ok=True)
+                files.write_whole(to or path, io.BytesIO(change["bytes"]))
+            if to and not moved(change):
+                os.remove(path)
+        except PermissionError as e:
+            raise OSError(e.errno, "the file is open in another program or is read-only; ask them to close it there, "
+                                   "then apply the patch again (undo takes back what of it was done)", to or path) from e
+        done = "Changed" if change["before"] is not None else "Made"
+        lines.append(f"Moved {path} to {to}" if moved(change) else f"{done} {to or path}"
+                     + (f" (moved from {path})" if to else "") + f" ({files.size(len(change['bytes']))})")
+    return "\n".join(lines)
+
+
 def _write_file(job: dict) -> str:
+    if job.get("changes"):
+        return _patched(job)
     os.makedirs(os.path.dirname(job["path"]), exist_ok=True)
     try:
         files.write_whole(job["path"], io.BytesIO(job["bytes"]))

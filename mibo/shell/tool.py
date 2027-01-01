@@ -18,7 +18,7 @@ from mibo import guards
 from mibo.model import abilities, context, dialects
 from mibo.safety import crossing, review
 from mibo.safety.cardwait import WAIT_S
-from mibo.shell import bashfree, grants, library, office, pictures, scratch, workshop
+from mibo.shell import bashfree, grants, library, office, patch, pictures, scratch, workshop
 from mibo.shell.answers import Unanswered, looked
 from mibo.shell.office import guide
 from mibo.shell.output import CUT
@@ -69,7 +69,7 @@ TOOL = {"type": "function", "function": {
         "command": {"type": "string", "description": f"the {_SHELL} command, relative paths from `folder`"},
         "folder": _FOLDER,
         "seconds": {"type": "integer", "description": (
-            "seconds before it goes on as a background job, up to 1800; 60 when left out")}},
+            "seconds until it is backgrounded, up to 1800; 60 when left out")}},
         "required": ["command"]}}}
 
 
@@ -106,6 +106,17 @@ FILE_TOOLS = [
                        "B6= when empty. A deck's design line (primary: #1B3A5C) sets its colours and fonts.",
           {"path": _PATH, "old_string": {"type": "string"}, "new_string": {"type": "string"},
            "replace_all": {"type": "boolean"}}, ["path", "old_string", "new_string"]),
+    # Codex's apply_patch, for the models trained on it (data/modelprofiles.json apply_patch); its patch's wording after
+    # dsh's tool-fs apply_patch (MIT, see NOTICE).
+    _tool("apply_patch", "Change text files with one patch: add, update, move or delete several files and places at once. Every "
+                         "hunk must match or nothing is changed; one question and one undo step. Prefer it to several "
+                         "edit_file calls. Office files and notebooks take edit_file.",
+          {"patch": {"type": "string", "description": (
+              "*** Begin Patch, then per file *** Add File: path with every line starting +; *** Update File: path, "
+              "optionally *** Move to: path, then @@ or @@ <a line above the change>, and lines starting ' ' (kept), - "
+              "(removed) or + (added); *** End of File after a hunk that ends the file; *** Delete File: path (to the "
+              f"{'Recycle Bin' if sys.platform == 'win32' else 'Trash'}). End with *** End Patch. Paths in `folder` or full.")}},
+          ["patch"]),
     _tool("move_files", "Move, rename or copy files and folders, each by name, many in one call. A `to` ending in \\ or naming "
                         "an existing folder puts the item inside it; otherwise `to` is the new name. Nothing there is replaced.",
           {"moves": {"type": "array", "items": {"type": "object", "properties": {
@@ -171,11 +182,11 @@ JOB_NAMES = {tool["function"]["name"] for tool in JOB_TOOLS}
 TOOLS = [*FILE_TOOLS, PRESENT_TOOL, *([TOOL] if bash.commands() else []), PLAN_TOOL]
 # File tool name -> the panel's op; open (engine/surface.py) calls the panel's "open" by that name.
 OPS = {"read_file": "read", "list_files": "list", "search_files": "search", "write_file": "write",
-       "edit_file": "edit", "move_files": "move", "delete_files": "delete"}
+       "edit_file": "edit", "apply_patch": "patch", "move_files": "move", "delete_files": "delete"}
 NAMES = {NAME, MAKE_TOOL["function"]["name"], PLAN_TOOL["function"]["name"], PRESENT_TOOL["function"]["name"], *OPS,
          *JOB_NAMES}
 # The file tools that change something, and those that only look.
-CHANGES = ("write", "edit", "move", "delete")
+CHANGES = ("write", "edit", "patch", "move", "delete")
 LOOKS = ("read", "list", "search")
 
 # How a step the app held back is still done when the task needs it: called again, it is theirs to answer
@@ -954,8 +965,8 @@ async def show_output(agent, lookups, reply: str) -> None:
 
 def _call_line(name: str, args: dict) -> str:
     """The call as the step log's details show it."""
-    shown = {k: v for k, v in args.items() if k not in ("content", "new_string", "old_string") and v not in ("", None)}
-    for key in ("content", "old_string", "new_string"):
+    shown = {k: v for k, v in args.items() if k not in ("content", "new_string", "old_string", "patch") and v not in ("", None)}
+    for key in ("content", "old_string", "new_string", "patch"):
         if args.get(key):
             shown[key] = f"({len(str(args[key]))} characters)"
     return f"{name} {json.dumps(shown, ensure_ascii=False)}"
@@ -967,6 +978,8 @@ def _named(op: str, args: dict) -> list[str]:
         return [str(m.get(k) or "") for m in args.get("moves") or [] if isinstance(m, dict) for k in ("from", "to")]
     if op == "delete":
         return [str(p) for p in args.get("paths") or []]
+    if op == "patch":
+        return patch.paths(str(args.get("patch") or ""))
     return [str(args.get("path") or "")]
 
 
@@ -1228,7 +1241,7 @@ async def _use_file(agent, name: str, args: dict, lookups) -> tuple[str, bool]:
     home = runtime_of(agent).parent
     redirected = False
     args = await looked(_canon, args)
-    if op in ("edit", "move", "delete") and not str(args.get("folder") or "").strip():
+    if op in ("edit", "patch", "move", "delete") and not str(args.get("folder") or "").strip():
         args = _in_chat(op, args, lookups, home)
     original = args
     if op == "write":

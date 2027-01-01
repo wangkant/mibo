@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 
 from mibo import guards
-from mibo.engine import agentchats, catalog, places, schedule_tool
+from mibo.engine import agentchats, catalog, mcp_offer, places, schedule_tool
 from mibo.engine.compaction import foldable, page_pasted, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
 from mibo.engine.loop import ChatLookups, stopped_reply, words_so_far, worked
@@ -810,6 +810,9 @@ class DirectMessages:
         wrote; the note says which plan of theirs to ask after (followup.py), and the turn uses no tools.
         `pictures` go with the last turn for the model to see itself."""
         await self._prepare_retrieval(self._last_user_text(history), pkey)
+        if not follow_up:
+            # A server's prompt typed as /mcp__server__prompt, which the turn's context then carries.
+            await mcp_offer.prepare(self._last_user_text(history))
         setup = await self._turn_setup(tools=not follow_up)
         system, plan, ratio = setup.system, setup.plan, setup.ratio
         # In the chat of an agent of theirs, its standing instructions after the system prompt (agentchats.py).

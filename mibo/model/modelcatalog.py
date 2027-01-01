@@ -167,4 +167,6 @@ def price(url: str, model: str):
     cost = None if chatgpt.serves(url) else (entry(url, model) or {}).get("cost")
     if not cost or cost[0] is None or cost[1] is None:
         return None
-    return cost[0] / 1e6, cost[1] / 1e6, (cost[2] / 1e6 if cost[2] is not None else None)
+    # USD per token of input, output, cached input and input written to the cache; a line made before cache writes were
+    # kept (tools/modelcatalog.py COSTS) has three.
+    return tuple(None if one is None else one / 1e6 for one in (*cost, None)[:4])

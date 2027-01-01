@@ -36,7 +36,7 @@ from places import layout  # noqa: E402
 
 HOSTS = ("https://github.com/", "https://gitlab.com/", "https://codeberg.org/", "https://gitee.com/")
 SHAPE = {"id", "name", "title", "about", "publisher", "source", "licence", "category", "sub", "tags", "needs", "fit",
-         "fit_note", "popularity", "hash", "files", "scan", "updated"}
+         "fit_note", "servers", "popularity", "hash", "files", "scan", "updated"}
 PACKAGE_SHAPE = {"id", "name", "title", "about", "publisher", "source", "skills", "held"}
 PACKAGE_SOURCE = {"repo", "path", "commit", "manifest", "url"}
 # Written text may share no longer run than this with the publisher's own description.

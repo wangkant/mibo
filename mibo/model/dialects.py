@@ -165,6 +165,7 @@ def _choose(payload: dict, rule: str, thinking: bool) -> None:
         # `none` is refused).
         payload.pop("tool_choice")
         payload.pop("tools", None)
+        payload.pop("parallel_tool_calls", None)
     elif ((choice == "required" and (rule in ("required", "required+thinking", "forced", "auto") or while_thinking))
           or (isinstance(choice, dict) and (rule in ("forced", "auto") or while_thinking))):
         payload["tool_choice"] = "auto"
@@ -209,6 +210,9 @@ def prepare(payload: dict, url: str, off_honoured: bool | None) -> None:
 
 # https://platform.claude.com/docs/en/build-with-claude/prompt-caching: a prefix is kept five minutes, renewed each time
 # it is read, and is written only at a mark; a write costs 1.25 times the input price, a read a tenth or less.
+# Five minutes for every call, the person's chat too: Claude Code asks the hour (a write at twice the input price) only
+# on a subscription's included usage, and five minutes wherever each token is billed, as here
+# (code.claude.com/docs/en/prompt-caching, "Which TTL each request gets", read 2027-01-01).
 MARK = {"type": "ephemeral"}
 
 

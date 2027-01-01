@@ -1391,3 +1391,27 @@ def clipboard_put(items: list[tuple[int, bytes]]) -> None:
 def clipboard_text(text: str) -> list[tuple[int, bytes]]:
     """`text` as the clipboard's Unicode text, lines ending as Windows' programs expect."""
     return [(CF_UNICODETEXT, (text.replace("\r\n", "\n").replace("\n", "\r\n") + "\0").encode("utf-16-le"))]
+
+
+# --- files
+
+kernel32.ReplaceFileW.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, DWORD, ctypes.c_void_p, ctypes.c_void_p]
+# ReplaceFileW's failures where the file replaced is still whole, as a file another program holds (winerror.h:
+# ERROR_UNABLE_TO_REMOVE_REPLACED), and where it is gone and the replacement keeps its own name
+# (ERROR_UNABLE_TO_MOVE_REPLACEMENT): learn.microsoft.com, ReplaceFileW.
+_UNREMOVED, _UNMOVED = 1175, 1176
+
+
+def replace_file(path: str, ready: str) -> None:
+    """The file at `path` replaced by `ready`, on the same volume, in one step: it keeps its ACL, attributes, creation
+    time and streams (ReplaceFileW, as dsh's fs-local win32.ts replaces a file). PermissionError where a program holds
+    it or it is read-only, with the file as it was."""
+    if kernel32.ReplaceFileW(path, ready, None, 0, None, None):
+        return
+    code = ctypes.get_last_error()
+    if code == _UNMOVED:
+        os.rename(ready, path)
+        return
+    if code == _UNREMOVED:
+        raise PermissionError(13, "the file is in use", path)
+    raise ctypes.WinError(code)

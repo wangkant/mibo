@@ -247,6 +247,24 @@ def test_it_ends_when_the_app_closes(place):
     until(lambda: not alive(pids(place / "kept")[0]))
 
 
+def test_one_the_app_closes_on_as_it_starts_is_ended_too(place, monkeypatch):
+    started, start = threading.Event(), posixrun._start
+
+    def slow(*args, **kwargs):
+        process = start(*args, **kwargs)
+        started.set()
+        threading.Event().wait(0.5)
+        return process
+    monkeypatch.setattr(posixrun, "_start", slow)
+    done = []
+    runner = threading.Thread(target=lambda: done.append(approved("sleep 300", place, limit_s=120)))
+    runner.start()
+    started.wait(30)
+    posixrun.close()
+    runner.join(30)
+    assert done and done[0]["code"] == -signal.SIGTERM
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="a process that is given what others leave behind")
 def test_as_the_first_process_of_a_container_the_app_keeps_nothing_its_commands_left(place):
     # PR_SET_CHILD_SUBREAPER: what process 1 is to a container.
@@ -271,8 +289,8 @@ def test_a_folder_that_is_gone_runs_nothing(place):
 def test_a_reading_runs_behind_the_wall_with_a_folder_of_its_own_to_write_in(place, monkeypatch):
     held = []
 
-    def popen(argv, closed, scratch, work, shut, **keywords):
-        assert not work and os.path.isdir(scratch) and keywords["env"]["TMPDIR"] == scratch and "preexec_fn" not in keywords
+    def popen(argv, closed, scratch, work, shut, network, **keywords):
+        assert not work and not network and os.path.isdir(scratch) and keywords["env"]["TMPDIR"] == scratch and "preexec_fn" not in keywords
         held.append((closed, scratch))
         return subprocess.Popen(argv, **keywords)
 

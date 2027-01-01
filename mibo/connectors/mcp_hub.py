@@ -109,6 +109,8 @@ URL_CHARS = 2000
 PAGE_SAYS_CHARS = 200
 #: How a sign-in the person started can end without one, as the page names it ("failed" otherwise).
 SIGNIN_ENDS = ("denied", "cancelled", "timeout", "registration")
+#: What use_tool gives a resource read, as the model is told when it gave none.
+READ_PARAMETERS = {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}
 
 
 class Runner:
@@ -118,6 +120,12 @@ class Runner:
         self.name, self.spec = name, spec
         self.state, self.error, self.detail = "starting", "", ""
         self.tools: list[dict] = []
+        #: Its resources, resource templates and prompts (mcp_tools.clean_resources, clean_prompts), and its own
+        #: instructions.
+        self.resources: list[dict] = []
+        self.templates: list[dict] = []
+        self.prompts: list[dict] = []
+        self.instructions = ""
         #: The server said its tools changed and the new list could not be read: `tools` are as read before.
         self.stale = False
         self.cut = 0
@@ -389,7 +397,7 @@ class Hub:
         # A sign-in the person started, or tokens kept from one: the SDK's OAuth client goes along.
         attempt, auth, connected = runner.attempt, None, None
         if not runner.local and (attempt or self._signed_in(runner.name, runner.spec)):
-            store = KeptTokens(self.home, runner.name, attempt.callback if attempt else "")
+            store = KeptTokens(self.home, runner.name, attempt.callback if attempt else "", _registered(spec))
             auth = oauth_client(spec["url"], store, attempt and attempt.opened, attempt and attempt.returned)
         self._set(runner, "signing_in" if attempt else "starting")
         try:
@@ -402,10 +410,12 @@ class Hub:
                 store.keep_revocation(auth)
                 self._finish(runner, "")
             runner.about = _about(runner.conn.instructions)
+            runner.instructions = runner.conn.instructions
             await self._list(runner)
             self._set(runner, "connected")
             connected = time.monotonic()
-            logger.info("[Tools] %s is connected with %d tools", runner.name, len(runner.tools))
+            logger.info("[Tools] %s is connected with %d tools, %d resources and %d prompts", runner.name,
+                        len(runner.tools), len(runner.resources) + len(runner.templates), len(runner.prompts))
             await self._follow(runner)
             code, detail = "exited", runner.conn.stderr_tail() if runner.local else ""
         except Exception as e:
@@ -420,7 +430,7 @@ class Hub:
         if runner.conn is not None:
             await runner.conn.close()
             runner.conn = None
-        runner.tools = []
+        runner.tools, runner.resources, runner.templates, runner.prompts = [], [], [], []
         # Whether it connected is not read from the elapsed time: a coarse clock (15.6 ms on Windows) can say 0.
         return code, detail, None if connected is None else time.monotonic() - connected
 
@@ -448,6 +458,9 @@ class Hub:
 
     async def _list(self, runner: Runner) -> None:
         raw = await runner.conn.list_tools(LIST_TIMEOUT_S, mt.MAX_TOOLS + 1)
+        resources, templates = await runner.conn.list_resources(LIST_TIMEOUT_S, mt.MAX_RESOURCES)
+        runner.resources, runner.templates = mt.clean_resources(resources), mt.clean_resources(templates, "uriTemplate")
+        runner.prompts = mt.clean_prompts(await runner.conn.list_prompts(LIST_TIMEOUT_S, mt.MAX_RESOURCES))
         tools = mt.clean_tools(raw)
         # Listing stops past the limit, so how many more is not known: the limit is what the page says.
         runner.cut = mt.MAX_TOOLS if len(tools) > mt.MAX_TOOLS else 0
@@ -526,8 +539,13 @@ class Hub:
     async def forget_sign_in(self, name: str) -> bool:
         """Ends the server's grant (revoked at the server first) and deletes what is kept of it; True when
         the server agreed to the revocation."""
-        store = KeptTokens(self.home, name)
+        runner = self.runners.get(name)
+        spec = mt.expand(runner.spec, self._held(name, runner.spec))[0] if runner is not None else {}
+        store = KeptTokens(self.home, name, client=_registered(spec))
         record = store.read()
+        if store.client and record.get("tokens"):
+            # Tokens an automatic registration got are revoked by that registration.
+            record.setdefault("client", store.registered())
         revoked = await revoke(record)
         store.clear()
         return revoked
@@ -545,17 +563,20 @@ class Hub:
     # ----------------------------------------------------------- the model --
 
     def connected(self) -> list[Runner]:
-        return [r for r in self.runners.values() if r.state == "connected" and r.tools]
+        """The servers the model can use now: with tools, or with resources alone."""
+        return [r for r in self.runners.values() if r.state == "connected" and (r.tools or r.resources or r.templates)]
 
     def offer(self) -> dict:
         """What the reply model is told of the servers: `names`, every server not switched off (fixed while the
         configuration is), and `servers`, how each of them stands now (find_tools' result), a connected one with its
         tools as the model is offered them (`shown`, less those set to never), any other with why it is not (`error`)."""
         lines = []
+        held = set(map(id, self.connected()))
         for runner in self.runners.values():
-            if runner.state == "connected" and runner.tools:
+            if id(runner) in held:
                 lines.append({"name": runner.name, "about": runner.about or _sample(runner.tools),
                               "tools": len(runner.tools), "tool_names": [t["name"] for t in runner.tools],
+                              "resources": len(runner.resources) + len(runner.templates),
                               "shown": [_shown(t) for t in runner.tools
                                         if self.grants.mode(runner.name, t)[0] != mt.NEVER]})
             elif not runner.spec.get("disabled"):
@@ -579,14 +600,23 @@ class Hub:
                 if rank > 0:
                     rows.append((rank, runner.name, tool))
         rows.sort(key=lambda row: -row[0])
-        if words and not rows:
+        # Resources and templates: a named server's all, else those the words fit.
+        found = [(rank, runner.name, one) for runner in pool for one in [*runner.resources, *runner.templates]
+                 if (rank := mcp_schema.score(words, one, runner.name) if words else float(bool(server))) > 0]
+        found.sort(key=lambda row: -row[0])
+        if words and not rows and not found:
             # Words that match no tool's own (another language, say): the whole lists, for the model to read.
             return {**self.find("", server, k), "unmatched": True}
         limit = 30 if not words else k
+        tools = [{"server": name, **_shown(tool, mt.DESCRIPTION_CHARS)} for _, name, tool in rows[:limit]]
+        resources = [{"server": name, **one} for _, name, one in found[:limit]]
+        # What a server says of its own tools goes with them once it is named or its tools are loaded (Claude Code loads
+        # server instructions with tool search, up to 4,096 characters).
+        using = {server} | {row["server"] for row in [*tools, *resources]}
         # A tool a search loads is described with all its kept description (Claude Code allows more for a tool
         # loaded through tool search than for one up front).
-        return {"status": "ok", "tools": [{"server": name, **_shown(tool, mt.DESCRIPTION_CHARS)}
-                                          for _, name, tool in rows[:limit]],
+        return {"status": "ok", "tools": tools, "resources": resources,
+                "instructions": {r.name: r.instructions for r in pool if r.name in using and r.instructions},
                 "servers": [r.name for r in self.connected()],
                 # Not started, so their tools are not known yet: the model names one to start it.
                 "waiting": [r.name for r in self.runners.values()
@@ -633,6 +663,8 @@ class Hub:
             stands = await self._ready(runner, conversation)
             if stands:
                 return stands
+            if tool_name == mt.READ_RESOURCE:
+                return await self._read(runner, arguments, conversation)
             tool = next((t for t in runner.tools if t["name"] == tool_name), None)
             if tool is None:
                 return {"status": "unknown_tool", "tools": [t["name"] for t in runner.tools][:30]}
@@ -786,21 +818,84 @@ class Hub:
         self.ids.setdefault((conversation, server), set()).update(ids_given(result.structure))
         return {"status": "done", "how": how, "is_error": result.is_error, "left_out": result.left_out,
                 "pictures": result.pictures, "text": result.text[: mcp_schema.RESULT_CHARS + 1],
-                "title": tool["title"] or tool["name"], **opened()}
+                "title": tool["title"] or tool["name"], "instructions": runner.instructions, **opened()}
+
+    async def _read(self, runner: Runner, arguments, conversation: str) -> dict:
+        """A resource read: read-only by the protocol, so neither reviewed nor asked (Claude Code's permission rules
+        leave resource reads allowed); what comes back is a third party's, as a call's answer is. The address is a
+        string the server gave, and a password, code, key or card number in it is never sent."""
+        uri = arguments.get("uri") if isinstance(arguments, dict) else None
+        if not isinstance(uri, str) or not uri.strip() or len(uri) > mt.MAX_ARG_CHARS:
+            return {"status": "bad_arguments", "problem": "uri: a resource's address is required",
+                    "parameters": READ_PARAMETERS}
+        if carries_secret(uri):
+            self._log(runner.name, mt.READ_RESOURCE, {"uri": uri}, "secret")
+            return {"status": "secret"}
+        # A scheduled run held to what its person watched reads only the servers' resources it was watched reading.
+        deeds = [watched.tool(runner.name, mt.READ_RESOURCE, "", {}, "", True)] if acting.in_run(self.workspace) else []
+        if deeds and await asyncio.to_thread(acting.stands, self.workspace, deeds) is False:
+            self._log(runner.name, mt.READ_RESOURCE, {"uri": uri}, "refused", "watched")
+            return {"status": "refused", "reason": review.beyond(i18n.lang(self.workspace.config())).reason}
+        try:
+            result = await self._until_stop(runner.conn.read_resource(uri, CALL_TIMEOUT_S), conversation)
+        except McpError as e:
+            self._log(runner.name, mt.READ_RESOURCE, {"uri": uri}, "failed", "read_only", e.code)
+            return {"status": "failed", "error": e.code}
+        self._log(runner.name, mt.READ_RESOURCE, {"uri": uri}, "error" if result.is_error else "done", "read_only",
+                  result.text)
+        if not result.is_error:
+            acting.saw(self.workspace, deeds)
+        turn = cardwait.turn_of(self.workspace)
+        if self.told[0] != turn:
+            self.told = (turn, {})
+        self.told[1][runner.name] = self.told[1].get(runner.name, "") + "\n" + result.text
+        return {"status": "done", "how": "read_only", "is_error": result.is_error, "left_out": result.left_out,
+                "pictures": result.pictures, "text": result.text[: mcp_schema.RESULT_CHARS + 1], "title": uri[:200],
+                "instructions": runner.instructions}
+
+    def prompts(self) -> list[dict]:
+        """Every connected server's prompts, for the '/' menu: as Claude Code lists them, /server:prompt (MCP), and
+        the command that runs one, /mcp__server__prompt."""
+        return [{"server": runner.name, **prompt} for runner in self.runners.values()
+                if runner.state == "connected" for prompt in runner.prompts]
+
+    async def prompt(self, server: str, name: str, words: str, conversation: str) -> dict:
+        """A prompt the person typed as /mcp__server__prompt, its arguments filled from the words after it in the order
+        the prompt declares them, the last taking the rest (Claude Code: "space-separated after the command")."""
+        runner = self.runners.get(server)
+        found = next((p for p in runner.prompts if p["name"] == name), None) if runner and runner.state == "connected" \
+            else None
+        if found is None or not self.turn_on(conversation):
+            return {"status": "unknown"}
+        given = words.split(maxsplit=max(len(found["arguments"]) - 1, 0)) if found["arguments"] else []
+        arguments = {one["name"]: value for one, value in zip(found["arguments"], given, strict=False)}
+        missing = [one["name"] for one in found["arguments"] if one["required"] and one["name"] not in arguments]
+        if missing:
+            return {"status": "missing", "missing": missing, "arguments": found["arguments"]}
+        try:
+            text = await self._until_stop(runner.conn.get_prompt(name, arguments, LIST_TIMEOUT_S), conversation)
+        except McpError as e:
+            return {"status": "failed", "error": e.code, "detail": e.detail}
+        self.grants.log({"server": server, "tool": name, "outcome": "prompt", "args": json.dumps(arguments)[:1500]})
+        return {"status": "done", "text": text[: mcp_schema.RESULT_CHARS], "arguments": arguments}
 
     async def _answer(self, runner: Runner, tool: str, arguments: dict, conversation: str):
         """What the server answers, waited for until the person's turn ends or the call's time does: the `timeout` its
         entry in mcp.json gives, for the whole call as in Claude Code, else CALL_TIMEOUT_S without a sign of life."""
         own = min(runner.spec["timeout"] / 1000, CALL_MOST_S) if runner.spec.get("timeout") else 0
-        call = asyncio.ensure_future(runner.conn.call_tool(
-            tool, arguments, own or CALL_TIMEOUT_S, most=own or CALL_MOST_S))
+        return await self._until_stop(runner.conn.call_tool(tool, arguments, own or CALL_TIMEOUT_S,
+                                                            most=own or CALL_MOST_S), conversation)
+
+    async def _until_stop(self, work, conversation: str):
+        """`work` awaited until it ends or the person's turn does (their Stop): then McpError("closed")."""
+        task = asyncio.ensure_future(work)
         try:
-            while not (await asyncio.wait({call}, timeout=TICK_S))[0]:
+            while not (await asyncio.wait({task}, timeout=TICK_S))[0]:
                 if not self.turn_on(conversation):
                     raise McpError("closed", "the turn ended")
-            return call.result()
+            return task.result()
         finally:
-            call.cancel()
+            task.cancel()
 
     async def _reconnected(self, runner: Runner, dropped: Connection, tool: dict) -> bool:
         """Whether the server is connected again after `dropped` closed, within RECALL_S, with `tool` as it was. Only
@@ -1024,6 +1119,11 @@ class Hub:
                 "folder": str(mt.server_folder(self.home, name)),
                 "signed_in": not runner.local and self._signed_in(name, spec),
                 "signin_url": runner.attempt.url if runner.attempt else "",
+                # Its own sign-in app, for a remote server: the client ID, whether a secret is saved, the fixed port.
+                "oauth": {"client_id": (spec.get("oauth") or {}).get("clientId", ""),
+                          "secret": bool((spec.get("oauth") or {}).get("clientSecret")) and not (
+                              mt.refs({"oauth": spec.get("oauth")}) & missing),
+                          "port": (spec.get("oauth") or {}).get("callbackPort", 0)} if not runner.local else None,
                 "need": need,
             })
         fetch = {}
@@ -1074,6 +1174,13 @@ def _about(instructions: str) -> str:
     # Sentence ends; the ideographic and fullwidth ones (U+3002, U+FF01, U+FF1F) take no space after them.
     first = re.split(r"(?<=[.!?])\s|(?<=[\u3002\uff01\uff1f])", text, maxsplit=1)[0]
     return first[:90]
+
+
+def _registered(spec: dict) -> dict | None:
+    """The sign-in app the person registered for a remote server (its `oauth` clientId), its secret filled; None."""
+    oauth = spec.get("oauth") or {}
+    return {"client_id": oauth["clientId"], "client_secret": oauth.get("clientSecret") or ""} \
+        if oauth.get("clientId") else None
 
 
 def _sample(tools: list[dict]) -> str:

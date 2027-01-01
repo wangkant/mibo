@@ -21,7 +21,7 @@ PAGE_USAGE_FILE = "model_usage.page.json"
 KEEP_DAYS = 32
 WEEK_DAYS = 7
 WRITE_EVERY_S = 60.0
-TOKENS = ("prompt_tokens", "completion_tokens", "cached_tokens")
+TOKENS = ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")
 # What a call was for; anything else counts as "other".
 PURPOSES = ("reply", "gate", "search", "tools", "learning", "memory", "filing", "check", "persona", "operate",
             "recommend", "sorting", "proactive", "other")
@@ -51,11 +51,20 @@ def _count(value) -> float:
 
 
 def cached_tokens(usage: dict) -> float:
-    """Cached prompt tokens, in DeepSeek's or the OpenAI-style spelling."""
+    """Cached prompt tokens, in DeepSeek's, the OpenAI-style or Anthropic's spelling (cache_read_input_tokens, as a
+    relay in front of Claude passes it on: docs.litellm.ai/docs/completion/prompt_caching)."""
     hit = usage.get("prompt_cache_hit_tokens")
     if hit is None and isinstance(usage.get("prompt_tokens_details"), dict):
         hit = usage["prompt_tokens_details"].get("cached_tokens")
-    return _count(hit)
+    return _count(usage.get("cache_read_input_tokens") if hit is None else hit)
+
+
+def cache_write_tokens(usage: dict) -> float:
+    """Prompt tokens written to the cache, in OpenRouter's spelling (prompt_tokens_details.cache_write_tokens:
+    openrouter.ai/docs/guides/best-practices/prompt-caching) or Anthropic's (cache_creation_input_tokens)."""
+    details = usage.get("prompt_tokens_details") if isinstance(usage.get("prompt_tokens_details"), dict) else {}
+    written = details.get("cache_write_tokens")
+    return _count(usage.get("cache_creation_input_tokens") if written is None else written)
 
 
 def load(path: Path) -> dict:
@@ -107,6 +116,7 @@ class UsageBook:
         row["completion_tokens"] = (_count(row.get("completion_tokens"))
                                     + _count(usage.get("completion_tokens")))
         row["cached_tokens"] = _count(row.get("cached_tokens")) + cached_tokens(usage)
+        row["cache_write_tokens"] = _count(row.get("cache_write_tokens")) + cache_write_tokens(usage)
         cost = usage.get("cost")
         if not isinstance(cost, bool) and isinstance(cost, (int, float)) and cost >= 0:
             row["cost"] = _count(row.get("cost")) + cost

@@ -115,12 +115,12 @@ def gestured(said: str, home: Path):
 
 
 def turn_lines(said: str, chat: str, window: int) -> list[str]:
-    """The turn's skills: the list, and a skill the person started with /name. None in a scheduled run, which is
-    not offered use_skill."""
-    if turns.run_of() is not None:
-        return []
+    """The turn's skills: the list, and a skill the person started with /name, which a scheduled run's words never
+    are."""
     shown = offered_to_model(paths.ROOT)
     lines = [listing(shown, window, "lines" in turnctx.cuts.get())] if shown else []
+    if turns.run_of() is not None:
+        return lines
     lookups = chat_lookups.get()
     hit = gestured(said, paths.ROOT) if lookups is not None else None
     if hit is not None:
@@ -160,11 +160,12 @@ def _files(folder: Path) -> list[str]:
 
 
 # The tools coding agents name in their skills (Claude Code, Codex, Gemini CLI, Cursor), by what they do, and the
-# tool of this app that does the same.
+# tools of this app that do the same, the first offered this turn taken.
 _KINDS = (
     (("Read", "read_file", "view_file", "ReadFile", "read_many_files"), "read_file"),
     (("Write", "write_file", "create_file", "WriteFile"), "write_file"),
-    (("Edit", "MultiEdit", "apply_patch", "str_replace", "str_replace_editor", "edit_file", "replace"), "edit_file"),
+    (("apply_patch",), ("apply_patch", "edit_file")),
+    (("Edit", "MultiEdit", "str_replace", "str_replace_editor", "edit_file", "replace"), "edit_file"),
     (("LS", "Glob", "list_dir", "list_directory", "glob"), "list_files"),
     (("Grep", "grep", "search_file_content", "grep_search"), "search_files"),
     (("Bash", "bash", "shell", "run_terminal_cmd", "exec_command", "run_shell_command"), "use_computer"),
@@ -182,12 +183,14 @@ def _their_tools(body: str) -> str:
     """For a skill written for another agent: a line naming the tools it mentions and this app's tools that do the
     same, as offered this turn. A name counts only where it reads as a tool (`Read`, the Read tool, Read(...))."""
     from mibo.engine.catalog import definitions  # noqa: PLC0415 up
-    here = {t["function"]["name"] for t in definitions()}
+    lookups = chat_lookups.get()
+    here = set(lookups.schemas) if lookups is not None and lookups.schemas else {t["function"]["name"] for t in definitions()}
     pairs = []
-    for names, ours in _KINDS:
+    for names, choices in _KINDS:
+        ours = next((one for one in (choices if isinstance(choices, tuple) else (choices,)) if one in here), "")
         named = [n for n in names if n != ours and re.search(rf"`{n}`|\b{n} tool\b|\b{n}\(", body)]
         if named:
-            pairs.append(f"{'/'.join(named)} → {ours if ours in here else 'not available here'}")
+            pairs.append(f"{'/'.join(named)} → {ours or 'not available here'}")
     office = ("Where it asks for a docx, xlsx or pptx skill, none is needed: run_python makes these files (its "
               "`guide` says how) and edit_file changes them.\n") if _OFFICE_SKILL.search(body) else ""
     return (f"This skill was written for another assistant. Where it names a tool, use yours: {'; '.join(pairs)}.\n"

@@ -31,7 +31,7 @@ SOURCE = "https://models.dev/api.json"
 OUT = modelcatalog.PATH.resolve()
 # The fields of a model the app reads (mibo/model/modelcatalog.py).
 FIELDS = ("tool_call", "reasoning", "reasoning_options", "temperature", "structured_output")
-COSTS = ("input", "output", "cache_read")
+COSTS = ("input", "output", "cache_read", "cache_write")
 # The snapshot's name for each models.dev field kept when stated: release_date is YYYY-MM-DD or YYYY-MM, status
 # e.g. "deprecated".
 KEPT_AS = {"released": "release_date", "status": "status"}

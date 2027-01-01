@@ -38,6 +38,7 @@ from packaging.licenses import InvalidLicenseExpression, canonicalize_license_ex
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+import servers  # noqa: E402
 from places import place  # noqa: E402
 from plugins import MARKETPLACE, json_object, manifest_paths, plugins_of  # noqa: E402
 
@@ -56,6 +57,7 @@ HERE = Path(__file__).resolve().parent
 AGENT = "skill-catalog-builder (+https://github.com/wangkant/mibo)"
 # Folders that hold a project's tests or examples, never skills offered to people.
 NOT_SKILLS = re.compile(r"(^|/)(node_modules|tests?|__tests__|fixtures|snapshots|testdata|evals?|\.git)(/|$)")
+OPENAI_YAML = "agents/openai.yaml"
 TEXT = {".md", ".txt", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash", ".zsh", ".ps1",
         ".psm1", ".bat", ".cmd", ".rb", ".pl", ".php", ".go", ".json", ".yaml", ".yml", ".toml", ".html", ".htm",
         ".css", ".xml", ".csv", ".ini", ".cfg", ".sql", ".r", ".lua", ".swift", ".kt", ".java", ".rs", ".mdx", ""}
@@ -376,6 +378,7 @@ def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
     infos = {PurePosixPath(i.filename): i for i in zf.infolist() if not i.is_dir()}
     names = set(infos)
     check_detection(repo, commit, detected, {p: zf.read(i) for p, i in infos.items() if not p.parent.parts}, kept)
+    latest = servers.latest_from(lambda url: net.get(url, "latest", url))
     left_out = [PurePosixPath(x.strip("/")) for x in src.get("exclude", [])]
     roots = [PurePosixPath(r) for r in json.loads(zf.comment.decode("utf-8"))["roots"]]
     roots = [r for r in roots if not any(_under(r, x) for x in left_out)]
@@ -426,6 +429,8 @@ def walk_repo(net: Net, src: dict, commit: str, work: Path) -> dict:
             # The market's own scan, the one it runs again on what arrives before installing.
             "scan": market.offline_scan(files),
             "unusable": unusable,
+            # Codex's agents/openai.yaml; a plugin's servers are added in plugin_servers.
+            "servers": servers.from_openai_yaml(repo, texts[OPENAI_YAML], latest) if OPENAI_YAML in texts else [],
         })
     zf.close()
     dates = folder_dates(net, repo, commit, [s["path"] for s in skills], work)
@@ -607,8 +612,9 @@ def fit_of(s: dict, product: str, cli: str) -> tuple[str, str]:
         return "no", FIT_NOTES["coding"]
     if sig["host"] >= 2:
         return "no", FIT_NOTES["host"]
+    # A skill that brings its MCP server (servers.py) has it once installed.
     for need in ("mcp", "subagents", "image_generation", "api_key"):
-        if need in tools:
+        if need in tools and not (need == "mcp" and s["servers"]):
             return "partial", FIT_NOTES[need]
     if sig["host"] or sig["host_body"] >= 4:
         return "partial", FIT_NOTES["host"]
@@ -649,6 +655,36 @@ def manifests(net: Net, repo: str, commit: str) -> dict[str, dict | None]:
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
     return found
+
+
+def mcp_files(net: Net, repo: str, commit: str, paths: list[str]) -> dict[str, dict | None]:
+    """The plugins' MCP configuration files at `commit`, by path, from the host's raw address, kept in the cache by
+    commit; offline, only what the cache holds."""
+    kept = net.cache / "mcp" / f"{repo.replace('/', '__')}@{commit}.json"
+    found = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+    missing = [p for p in paths if p not in found]
+    if missing and not net.offline:
+        found.update((p, json_object(net.read(f"https://raw.githubusercontent.com/{repo}/{commit}/{quote(p)}")))
+                     for p in missing)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_text(json.dumps(found, ensure_ascii=False), encoding="utf-8")
+    return found
+
+
+def plugin_servers(net: Net, result: dict) -> None:
+    """Each plugin's MCP servers given to every skill it loads, as Claude Code installs a plugin's skills and servers
+    together (plugins.py)."""
+    repo, commit = result["repo"], result["commit"]
+    latest = servers.latest_from(lambda url: net.get(url, "latest", url))
+    files = mcp_files(net, repo, commit, sorted({p for one in result["plugins"] for p in one["mcp"]["paths"]}))
+    by_path = {s["path"]: s for s in result["skills"]}
+    for one in result["plugins"]:
+        found = servers.from_configs(repo, one["mcp"]["inline"], latest) + [
+            s for p in one["mcp"]["paths"] for s in servers.from_configs(repo, files.get(p), latest)]
+        for folder in one["skills"]:
+            have = by_path[folder]["servers"]
+            have += [s for s in found if s["server"]["name"] not in {h["server"]["name"] for h in have}]
+            del have[servers.MOST:]
 
 
 def packages_of(walked: list[tuple], entries: list[dict], texts: dict, pending: dict) -> list[dict]:
@@ -776,6 +812,7 @@ def main(argv: list[str] | None = None) -> int:
             result = walk_repo(net, src, commit, work)
             result["plugins"] = plugins_of(manifests(net, repo, commit), repo, commit,
                                            [s["path"] for s in result["skills"]])
+            plugin_servers(net, result)
         except (subprocess.CalledProcessError, urllib.error.URLError, OSError, zipfile.BadZipFile) as e:
             log("  FAILED", repo, repr(e)[:200])
             failed.append(repo)
@@ -862,6 +899,8 @@ def main(argv: list[str] | None = None) -> int:
                           "tools": [t for t in s["signals"]["tools"] if t not in ("python", "node")]},
                 "fit": fit,
                 "fit_note": fit_note,
+                # The MCP servers it brings, offered when it is installed (mibo/connectors/mcp_market.carried).
+                "servers": s["servers"],
                 "popularity": {"stars": stars, "installs": installs.get(s["name"]), "as_of": today},
                 "hash": s["hash"],
                 # Each file's sha256: the app fetches them one by one from any mirror and checks each.

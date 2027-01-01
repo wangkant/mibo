@@ -301,7 +301,7 @@ def test_the_build_tool_writes_what_the_app_reads(tmp_path, monkeypatch):
             "id": "deepseek-flash", "name": "DeepSeek Flash", "description": "long words", "tool_call": True,
             "reasoning": True, "reasoning_options": [{"type": "toggle"}], "temperature": True,
             "modalities": {"input": ["text", "image"], "output": ["text"]}, "limit": {"context": 1000, "output": 10},
-            "cost": {"input": 2.0, "output": 4.0}, "release_date": "2026-10-17", "family": "deepseek-flash",
+            "cost": {"input": 2.0, "output": 4.0, "cache_write": 2.5}, "release_date": "2026-10-17", "family": "deepseek-flash",
             "status": "deprecated", "knowledge": "2026-06"}}},
         # The catalogue carries no address for a service its AI SDK package knows.
         "openai": {"models": {"gpt-luna": {"tool_call": True, "reasoning": False,
@@ -323,8 +323,8 @@ def test_the_build_tool_writes_what_the_app_reads(tmp_path, monkeypatch):
     assert modelcatalog.entry("https://api.deepseek.com/v1/chat/completions", "DeepSeek-Flash") == {
         "tool_call": True, "reasoning": True, "reasoning_options": [{"type": "toggle"}], "temperature": True,
         "images": True, "name": "DeepSeek Flash", "context": 1000, "output": 10, "released": "2026-10-17", "status": "deprecated",
-        "cost": [2.0, 4.0, None]}
-    assert modelcatalog.price("https://api.deepseek.com", "deepseek-flash") == (2e-6, 4e-6, None)
+        "cost": [2.0, 4.0, None, 2.5]}
+    assert modelcatalog.price("https://api.deepseek.com", "deepseek-flash") == pytest.approx((2e-6, 4e-6, None, 2.5e-6))
     assert modelcatalog.abilities("https://api.openai.com/v1", "gpt-luna")["pictures"] == "no"
     # The output limit by name at a relay too; a model that states none has none.
     assert modelcatalog.abilities("https://relay.example/v1", "router/deepseek-flash")["output_catalogue"] == 10

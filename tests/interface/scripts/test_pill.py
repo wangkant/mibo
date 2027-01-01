@@ -478,6 +478,9 @@ def test_how_a_run_ended_stands_a_moment_and_what_waits_on_the_person_stays(pill
     page.page.evaluate(OPEN)
     page.page.wait_for_timeout(3600)
     assert page.page.locator("#input").is_visible() and len(page.asked("away")) == 2, "opened again meanwhile it stays"
+    # The hand on it before the run ends, as for a press: on a busy machine the words may still be moving when their
+    # four seconds are up, and under the pointer they stay.
+    page.page.locator("#pill").hover()
     page.at()
     page.at(on="over", status="done")
     words.get_by_text(page.say("done")).wait_for()

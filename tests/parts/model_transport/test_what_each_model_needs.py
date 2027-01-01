@@ -8,10 +8,12 @@ import logging
 import re
 
 import pytest
+from harness.model import call, fail
 
 from mibo import guards
 from mibo.model import abilities, dialects, drafting, modelcatalog, modelprofile
 from mibo.model.endpoints import chat_completions_url
+from mibo.model.llm import purpose
 
 GOOGLE = "https://generativelanguage.googleapis.com/v1beta/openai"
 ALIBABA = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -228,3 +230,59 @@ def test_the_profile_and_the_guardrail_list_share_one_reduction_of_an_id():
     assert modelcatalog.fits("deepseek-*", "deepseek-ai/DeepSeek-V4-Flash:free")
     assert not guards.matches("deepseek-*", "deepseek-ai/DeepSeek-V4-Flash")
     assert guards.matches("deepseek-v4-flash", "deepseek-ai/DeepSeek-V4-Flash-20261201")
+
+
+@pytest.mark.parametrize("name, effort, parallel", [
+    # Claude Code's defaults (code.claude.com/docs/en/model-config): medium, the app's own, from Opus 5.5, Sonnet 5.5,
+    # Fable 5.2 and Haiku 5.5 on; xhigh on Opus 4.7; high on the other models that take an effort.
+    ("claude-opus-4-7", "xhigh", None), ("anthropic/claude-opus-4.7", "xhigh", None), ("claude-opus-5", "high", None),
+    ("claude-sonnet-5", "high", None), ("claude-fable-5", "high", None), ("claude-fable-5-1", "high", None),
+    ("claude-sonnet-4-6", "high", None), ("claude-opus-5-5", "", None), ("claude-haiku-5-5", "", None),
+    ("claude-mythos-5", "", None),
+    # Codex's models.json: default_reasoning_level and supports_parallel_tool_calls.
+    ("gpt-6.2-sol", "low", True), ("openai/gpt-6-luna", "", True), ("gpt-5.5", "", True), ("gpt-4o", "", None),
+    ("deepseek-v4.1-flash", "", None)])
+def test_a_models_default_effort_and_parallel_calls_are_as_its_maker_or_its_coding_agent_sets_them(name, effort,
+                                                                                                    parallel):
+    profile = dialects.model_profile(RELAY, name)
+    assert (profile["default_effort"], profile["parallel_tool_calls"]) == (effort, parallel)
+
+
+def test_every_default_effort_is_a_level_a_reply_can_think_at():
+    data = json.loads(modelprofile.PATH.read_text(encoding="utf-8"))
+    assert {row["default_effort"] for row in data["rows"] if "default_effort" in row} <= set(abilities.LEVELS)
+
+
+@pytest.mark.parametrize("default, listed_values, sent, budget", [
+    ("low", ["medium", "high"], "medium", 1024), ("xhigh", ["low", "medium", "high", "xhigh"], "xhigh", 24576),
+    ("", ["low", "medium", "high"], "medium", 4096)])
+def test_a_reply_thinks_at_its_models_own_default_as_the_nearest_level_the_service_lists(
+        listed, table, tmp_path, default, listed_values, sent, budget):
+    url = chat_completions_url("https://api.acme.example/v1")
+    table([{"match": ["acme-3"], "default_effort": default}])
+    listed("https://api.acme.example/v1", "acme-3", listed_values)
+    (tmp_path / abilities.FILE).write_text(json.dumps({"models": {abilities.key_of(url, "acme-3"): {
+        "url": url, "model": "acme-3", "thinking": "yes", "thinking_detail": {"param": "reasoning_effort"}}}}),
+        encoding="utf-8")
+    level, param = abilities.reply_effort(tmp_path, url, "acme-3")
+    payload = {"model": "acme-3", "messages": []}
+    assert abilities.thinking_on(payload, url, level, param) == budget and payload["reasoning_effort"] == sent
+
+
+def test_parallel_calls_go_with_tools_where_the_profile_says_and_stop_where_the_service_refuses_them(model, tmp_path):
+    refused = fail(400, {"error": {"message": "Unrecognized request argument supplied: parallel_tool_calls"}})
+    model.script(refused, call("get_time"), call("get_time"))
+    caller = drafting.client(model.url, "k", "gpt-6-luna", drafting.PageTally(tmp_path / "usage.json"), tmp_path)
+
+    async def rounds():
+        with purpose("other"):
+            for _ in range(2):
+                await caller.tool_round("You help.", [{"role": "user", "content": "Call get_time."}], caller.model,
+                                        [abilities._TOOL], timeout=30)
+    asyncio.run(rounds())
+    assert [r["body"].get("parallel_tool_calls") for r in model.asked()] == [True, None, None]
+    # A request that may call no tool is sent without tools, and without the switch that goes with them.
+    payload = {"model": "MiniMax-M3.1-Flash", "messages": [], "tools": [{}], "tool_choice": "none",
+               "parallel_tool_calls": True}
+    dialects.prepare(payload, RELAY, None)
+    assert not {"tools", "parallel_tool_calls"} & set(payload)

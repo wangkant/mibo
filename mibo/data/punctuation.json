@@ -1,0 +1,12 @@
+{
+  "about": "Typographic characters read as their plain ASCII ones when an exact match of a change fails (mibo/shell/loose.py): each key is the ASCII character, its list the code points that stand for it. A model often retypes curly quotes, dashes and odd spaces as ASCII.",
+  "source": "https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/apply-patch/src/seek_sequence.rs",
+  "says": "normalise(): U+2010-2015 and U+2212 to '-', U+2018-201B to a single quote, U+201C-201F to a double quote, U+00A0, U+2002-200A, U+202F, U+205F and U+3000 to a space. dsh's packages/fs/fs-patch/src/apply.ts (normalizePunctuation) maps the same.",
+  "checked": "2027-01-01",
+  "map": {
+    "-": ["\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015", "\u2212"],
+    "'": ["\u2018", "\u2019", "\u201a", "\u201b"],
+    "\"": ["\u201c", "\u201d", "\u201e", "\u201f"],
+    " ": ["\u00a0", "\u2002", "\u2003", "\u2004", "\u2005", "\u2006", "\u2007", "\u2008", "\u2009", "\u200a", "\u202f", "\u205f", "\u3000"]
+  }
+}

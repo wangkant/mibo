@@ -42,6 +42,9 @@ _GUARD = threading.Lock()
 # Rows as last read, by file and its (file id, mtime, size): every gate asks the table many times a step. A write
 # replaces the file (storage.replace), so the file id changes even within the clock's 15.6 ms tick.
 _READ: dict[Path, tuple[tuple[int, int, int], list[dict]]] = {}
+# Called with the table's folder and its rows after each write: Windows' guards follow the Never allow folders
+# (shell/guards.py).
+CHANGED: list[Callable[[Path, list[dict]], None]] = []
 
 
 def _lock(path: Path) -> threading.RLock:
@@ -200,6 +203,8 @@ class Rules:
         atomic_write_text(self.path, text)
         keep_whole(self.path, text)
         _READ[self.path] = (_stamp(os.stat(self.path)), [dict(row) for row in rows])
+        for hook in CHANGED:
+            hook(self.desktop, rows)
 
     def change(self, fn: Callable[[list[dict]], object]) -> list[dict]:
         """`fn` given the rows to change in place, under the table's lock; the rows after."""

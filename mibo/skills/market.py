@@ -400,6 +400,9 @@ def entry(raw) -> dict | None:
                   "tools": [_text(t, 40) for t in (needs.get("tools") or [])[:12] if _text(t, 40)]
                   if isinstance(needs.get("tools"), list) else []},
         "fit": raw["fit"], "fit_note": _text(raw.get("fit_note", ""), 300),
+        # The MCP servers it brings (tools/skillmarket/servers.py), read by the connector market (mcp_market.brought).
+        "servers": [s for s in (raw.get("servers") if isinstance(raw.get("servers"), list) else [])[:4]
+                    if isinstance(s, dict)],
         "popularity": {"stars": _count(popular.get("stars")), "installs": _count(popular.get("installs")),
                        "as_of": _text(popular.get("as_of", ""), 30)},
         "hash": raw["hash"], "files": dict(listed),

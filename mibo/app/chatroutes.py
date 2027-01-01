@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import secrets
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,7 +19,10 @@ from mibo.recall.memstore import MemoryFileDamaged
 from mibo.safety import acting
 from mibo.safety.cardwait import Card, asking
 from mibo.shell import winwall
+from mibo.store.appfiles import app_settings
 from mibo.store.media import PICTURE_TYPES
+from mibo.system import awake
+from mibo.text.textproc import unmarked
 
 # The largest draft taken, with what waits behind a reply: it is read for secrets at each change [own choice].
 DRAFT_MAX = 100_000
@@ -50,19 +54,34 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
                 winwall.begin()
         own = own_page(request)
 
+        room = str(payload.get("chat") or MAIN_CHAT)
+
         async def work():
             workspace.busy("thinking")
             try:
-                return await workspace.chat(str(payload.get("text") or ""), _number(payload.get("after")),
-                                            _number(payload.get("retry")), str(payload.get("chat") or MAIN_CHAT),
-                                            str(payload.get("reply_to") or ""), payload.get("attachments"),
-                                            **{key: payload[key] for key in ("choices", "pasted") if payload.get(key)},
-                                            answering=_number(payload.get("answering")), mark=mark, own=own)
+                with awake.held(awake.wanted(workspace.desktop)):
+                    done = await workspace.chat(str(payload.get("text") or ""), _number(payload.get("after")),
+                                                _number(payload.get("retry")), room,
+                                                str(payload.get("reply_to") or ""), payload.get("attachments"),
+                                                **{key: payload[key] for key in ("choices", "pasted") if payload.get(key)},
+                                                answering=_number(payload.get("answering")), mark=mark, own=own)
             finally:
                 workspace.busy("")
+            # The switch as it stands when the reply finishes, not when the notification's thread gets to it.
+            if await asyncio.to_thread(lambda: app_settings(workspace.desktop).get("notify_done", True)):
+                asyncio.get_running_loop().run_in_executor(None, functools.partial(tell_done, done, room))
+            return done
         job = workspace.send(mark, work())
         # The page asks to be told when the message has to wait, and asks for the answer itself once it need not.
         return await answered(workspace.answer(mark) if payload.get("wait") is False else job)
+
+    def tell_done(done: dict, room: str) -> None:
+        """A reply that came while the app was not in front, as a system notification a press on which opens its chat:
+        Codex's agent-turn-complete, Claude Code desktop's "Get notified when a session finishes". Switched in Settings."""
+        window = getattr(app.state, "window", None)
+        if done.get("stopped") or not done.get("reply") or not hasattr(window, "notify"):
+            return
+        window.notify(unmarked(done["reply"]), to="chat" if room == MAIN_CHAT else f"chat/{room}", away=True)
 
     async def answered(waiting):
         try:

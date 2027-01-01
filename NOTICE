@@ -144,6 +144,13 @@ Code taken from other projects, under the licences they were released with:
   `Input.cs` and `KeyChord.cs`: its key names and aliases, a character's key in the target window's keyboard
   layout, the shortcuts it never sends, and input Windows took only in part failed with every key and button
   let up again, in its words: MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/shell/patch.py` ports dsh's fs-patch (`parse.ts`, `apply.ts`), and
+  `mibo/shell/loose.py` its line search: MIT License, Copyright (c) 2026
+  DeepSeek. Both carry the patch format and the four passes of OpenAI Codex's
+  apply-patch (`parser.rs`, `seek_sequence.rs`, whose punctuation table
+  `mibo/data/punctuation.json` lists): Apache License, Version 2.0 (see
+  LICENSE), Copyright 2025 OpenAI. `mibo/system/win32.py` replaces a file
+  with ReplaceFileW as dsh's fs-local `win32.ts` does.
 - `mibo/safety/review.py` adapts the layout of dsh's auto review policy
   (`REVIEW_POLICY`: the person's words as the only authority, everything else
   a fact) and its strict parsing of one closed answer; ports its strict
@@ -164,6 +171,12 @@ Code taken from other projects, under the licences they were released with:
 - `mibo/web/gate.py` ports the click and form rules of nanobrowser's
   `classify.ts`: Apache License, Version 2.0 (see LICENSE), changed to add the
   composer, Enter and password-form rules and the kinds Mibo asks about.
+- `mibo/system/awake.py` follows Codex's sleep inhibitor (openai/codex,
+  `codex-rs/utils/sleep-inhibitor`: a power request on Windows, an IOKit
+  assertion on macOS, systemd-inhibit or gnome-session-inhibit on Linux, held
+  while a turn runs), and the notification of a finished reply follows its
+  agent-turn-complete notification (`codex-rs/tui/src/chatwidget/notifications.rs`):
+  Apache License, Version 2.0 (see LICENSE).
 - `mibo/shell/run.py` takes the UTF-8 output lines of dsh's
   pwsh-local and its way of running each command in a fresh `-NoProfile`
   PowerShell with capped output and the whole process tree ended on stop:
@@ -198,6 +211,25 @@ Code taken from other projects, under the licences they were released with:
   `mibo/static/welcome/chat.css` takes the CJK rules and the numbering of
   nested ordered lists of dsh's `MarkdownText.module.css` and `base.css`:
   MIT License, Copyright (c) 2026 DeepSeek.
+- The retries of `mibo/model/llm.py` follow dsh's llm retry policy
+  (`retry-policy.ts`: five retries, 500 ms doubling to 10 s) and the "always"
+  mode of its llm-retry for unattended runs: MIT License, Copyright (c) 2026
+  DeepSeek.
+- The `default_effort` and `parallel_tool_calls` rows of
+  `mibo/data/modelprofiles.json` take the `default_reasoning_level` and
+  `supports_parallel_tool_calls` of OpenAI Codex's
+  `codex-rs/models-manager/models.json` (openai/codex): Apache License,
+  Version 2.0 (see LICENSE).
+- `mibo/engine/mcp_offer.py` reads an MCP server's resources by their URI
+  through one tool, as Codex's `read_mcp_resource` does
+  (`codex-rs/core/src/tools/handlers/mcp_resource_spec.rs`), and adapts its
+  advice to prefer a resource over a web search: Apache License, Version 2.0
+  (see LICENSE), Copyright 2025 OpenAI.
+- `tools/skillmarket/servers.py` reads the MCP servers a skill depends on in
+  the form Codex reads from a skill's `agents/openai.yaml` (openai/codex,
+  `codex-rs/skills/src/metadata.rs`), and the Skills page offers them once the
+  skill is installed, as Codex's `core/src/mcp_skill_dependencies.rs` does:
+  Apache License, Version 2.0 (see LICENSE); none of its code is included.
 - `.github/workflows/xplat.yml` and `tools/xplat/wsl_run.sh` start the
   virtual screen, the session bus and the AT-SPI daemons as xa11y's
   setup-a11y action does (`action.yml`, `apt-packages.txt`), and headless
@@ -205,6 +237,11 @@ Code taken from other projects, under the licences they were released with:
   Copyright (c) 2026 xa11y.
 - `tools/xplat/grant_tcc.sh` is xa11y's `scripts/grant_macos_tcc.sh` with a
   list of services: MIT License, Copyright (c) 2025 Stephen Crowe.
+- `NETWORK` in `mibo/shell/wall.py` is the macOS sandbox profile that OpenAI's
+  Codex CLI adds for a command with network access on (openai/codex at a860020ec:
+  `codex-rs/sandboxing/src/seatbelt_network_policy.sbpl` and the TLS trust rule
+  of `seatbelt.rs`), unchanged but for its layout: Apache License, Version 2.0
+  (see LICENSE), Copyright 2025 OpenAI.
 - `mibo/model/modelcatalog.json` is a trimmed snapshot of the models.dev catalogue
   (anomalyco/models.dev, `https://models.dev/api.json`; its date and sha256 are in
   the file): MIT License, Copyright (c) 2025 models.dev.

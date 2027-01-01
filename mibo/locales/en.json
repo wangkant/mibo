@@ -648,7 +648,9 @@
     "model_inactive": "This model isn't activated for your account. Turn it on in the provider's console.",
     "model_privacy": "Your privacy settings at the provider exclude this model. Change them or switch models.",
     "pastBrowser": "The built-in browser is gone. Pages now open in your default browser. Its passwords, sign-ins and history are still on this device, and you can delete them.",
-    "pastTabs": "The built-in browser is gone. Pages now open in your default browser. Its passwords, sign-ins and history are still on this device, and you can delete them. Last open there:"
+    "pastTabs": "The built-in browser is gone. Pages now open in your default browser. Its passwords, sign-ins and history are still on this device, and you can delete them. Last open there:",
+    "commands": "Commands",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "Open in the main window",
@@ -1113,6 +1115,10 @@
     "summonPress": "Press the new shortcut",
     "bgTitle": "Keep running after the window closes",
     "bgOnlyWindow": "App window only; on Linux, the desktop needs a system tray",
+    "doneTitle": "Notify when a reply is ready",
+    "doneText": "Only while the Mibo window is not in front",
+    "awakeTitle": "Keep the computer awake while working",
+    "awakeText": "During a reply, a scheduled task or a command in the background; the display can still turn off",
     "petTitle": "Show the desktop pet",
     "join": " ",
     "dataTitle": "Data",
@@ -1830,6 +1836,9 @@
     "connector": "Required connector",
     "connectorGet": "Install {name}",
     "connectorHave": "{name} is installed",
+    "serverAsk": "Set up the connector this skill uses?",
+    "serverText": "{skill} works with {name}, an MCP server its publisher names. The skill is installed either way; the connector can also be set up later from the skill's page.",
+    "serverOk": "Set up connector",
     "licence": "License",
     "licenceNone": "No license stated",
     "licenceCustom": "Custom license",
@@ -1985,7 +1994,7 @@
       "denied": "You didn't approve access on the service's page.",
       "cancelled": "The sign-in was canceled.",
       "timeout": "The sign-in took over ten minutes and expired.",
-      "registration": "This server doesn't support this kind of sign-in. If you have an access token, enter it as an Authorization header.",
+      "registration": "This server doesn't register apps automatically. Register an app with the service and enter its client ID under “Registered app”, or enter an access token as an Authorization header.",
       "failed": "The service didn't complete the sign-in."
     },
     "signin": "Sign in",
@@ -2065,7 +2074,8 @@
       "asked_decline": "Server request declined",
       "asked_cancel": "Server request: no response",
       "refused": "Denied by auto-review",
-      "review_down": "Auto-review unavailable: not called"
+      "review_down": "Auto-review unavailable: not called",
+      "prompt": "Prompt loaded"
     },
     "how": {
       "always": "always allowed",
@@ -2097,6 +2107,7 @@
     "noMatch": "No connectors match “{q}”",
     "registryTitle": "Official MCP Registry",
     "registryNote": "Matched by name, not picked by Mibo. Check the publisher before you install.",
+    "skillNote": "Named by a skill's publisher, not picked by Mibo. Check the publisher before you install.",
     "registryLoading": "Searching…",
     "registryNone": "Nothing named “{q}” in the official MCP Registry",
     "installed": "Installed",
@@ -2143,7 +2154,9 @@
       "market_gone": "This connector is no longer listed.",
       "market_search_failed": "Search failed. Check your connection and try again.",
       "market_sync_failed": "Sync failed. Check the token and your connection, then try again.",
-      "file_too_large": "The file is too large."
+      "file_too_large": "The file is too large.",
+      "tools_port_taken": "Another program is using this callback port. Close it, or change the port.",
+      "tools_bad_port": "The port must be a whole number from 1 to 65535."
     },
     "fieldNeed": "{name} ({need})",
     "sentenceSep": " ",
@@ -2152,7 +2165,14 @@
     "needsRuntime": "{title}, not installed yet. It's downloaded with the connector ({title} {version}, about {size} MB, from {source}) for Mibo only",
     "install": "Install",
     "installing": "Installing…",
-    "available": "Available"
+    "available": "Available",
+    "appTitle": "Registered app",
+    "appText": "If this service doesn't register apps automatically, register one with it, then enter its client ID here. Leave the port empty unless the app was registered with a fixed redirect URI.",
+    "appClient": "Client ID",
+    "appSecret": "Client secret",
+    "appPort": "Callback port",
+    "appPortHelp": "Redirect URI to register: {url}",
+    "appOptional": "Optional"
   },
   "signin": {
     "page": {
@@ -3124,6 +3144,14 @@
         "ing": "Changing {name}",
         "ed": "Changed {name}",
         "ask": "Change {name}"
+      },
+      "patch": {
+        "ing_one": "Changing {count} file",
+        "ing_other": "Changing {count} files",
+        "ed_one": "Changed {count} file",
+        "ed_other": "Changed {count} files",
+        "ask_one": "Change {count} file",
+        "ask_other": "Change {count} files"
       },
       "open": {
         "ing": "Opening {name}",

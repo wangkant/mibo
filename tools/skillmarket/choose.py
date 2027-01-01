@@ -3,9 +3,10 @@
     python tools/skillmarket/choose.py
 
 chosen.json names each skill by repository, folder and the commit it was read at, with its licence, group and words in
-the interface's languages. Here its files are listed and fetched at that commit, hashed and scanned as the app does
-before an install; its licence file must be the licence named; and the app must accept the entry. A skill offered
-before and no longer chosen moves to `kept`, which the app reads only for a person who has it installed.
+the interface's languages, and the MCP servers it brings as build.py found them (`servers`). Here its files are listed
+and fetched at that commit, hashed and scanned as the app does before an install; its licence file must be the licence
+named; and the app must accept the entry. A skill offered before and no longer chosen moves to `kept`, which the app
+reads only for a person who has it installed.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 from build import SCRIPT, Net, licence_entry, licence_of  # noqa: E402
 
+from mibo.connectors import mcp_market  # noqa: E402
 from mibo.skills import market  # noqa: E402
 
 OUT = HERE.parents[1] / "data" / "market" / "skills.json"
@@ -51,11 +53,14 @@ def entry_of(net: Net, one: dict, tree: list[dict], stars: int, read: str) -> di
         "licence": licence_entry({"spdx": one["licence"], "file": one["licence_file"]}, repo, commit),
         "category": one["category"], "sub": "", "tags": one["tags"],
         "needs": {"scripts": bool(kinds), "runtimes": sorted(kinds), "tools": one["tools"]},
-        "fit": "ready", "fit_note": "", "popularity": {"stars": stars, "installs": None, "as_of": read},
+        "fit": "ready", "fit_note": "", "servers": one.get("servers", []),
+        "popularity": {"stars": stars, "installs": None, "as_of": read},
         "hash": market.folder_hash(files), "files": {p: hashlib.sha256(files[p]).hexdigest() for p in sorted(files)},
         "scan": market.offline_scan(files), "updated": changed[0]["commit"]["committer"]["date"][:10]}
     if market.entry(entry) is None or market.can_install(market.entry(entry), False):
         raise SystemExit(f"{one['id']}: the app would not offer it")
+    if len(mcp_market.brought(market.entry(entry))) != len(entry["servers"]):
+        raise SystemExit(f"{one['id']}: the app would not read every MCP server it brings")
     return entry
 
 

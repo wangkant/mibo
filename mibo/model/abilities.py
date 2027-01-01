@@ -32,8 +32,12 @@ logger = logging.getLogger("agent")
 
 FILE = "model-abilities.json"
 NAMES = ("tools", "pictures", "json", "thinking")
-# Each level as an effort word and a thinking budget in tokens; "probe" is the check's own.
-LEVELS = {"standard": ("medium", 4096), "deep": ("high", 12288), "probe": ("low", 1024)}
+# Each level as an effort word and a thinking budget in tokens; "probe" is the check's own, and each effort word is the
+# level of a model whose replies think at it by default (modelprofiles.json default_effort). xhigh and max [own choice]:
+# max at 32768, the largest budget Gemini 2.5 Pro takes (ai.google.dev/gemini-api/docs/thinking), xhigh between.
+LEVELS = {"standard": ("medium", 4096), "deep": ("high", 12288), "probe": ("low", 1024),
+          "low": ("low", 1024), "medium": ("medium", 4096), "high": ("high", 12288), "xhigh": ("xhigh", 24576),
+          "max": ("max", 32768)}
 # The spellings a host may take for thinking on, as the check tries them.
 PARAMS = ("reasoning_effort", "reasoning", "thinking", "enable_thinking")
 RECENT_MAX = 8
@@ -189,15 +193,15 @@ def listed(url: str, model: str) -> dict:
 
 
 def reply_effort(runtime, url: str, model: str):
-    """(level, parameter) when replies think: the model was measured to think, at the standard level (the app's
-    choice, not a setting); None for a model that does not."""
+    """(level, parameter) when replies think: the model was measured to think, at its own default effort
+    (modelprofiles.json default_effort), else the standard level; data, not a setting. None for a model that does not."""
     if runtime is None:
         return None
     rec = record(runtime, url, model)
     if (rec or {}).get("thinking") != "yes":
         return None
     param = ((rec or {}).get("thinking_detail") or {}).get("param") or ""
-    return ("standard", param) if param in PARAMS else None
+    return (dialects.model_profile(url, model)["default_effort"] or "standard", param) if param in PARAMS else None
 
 
 def recent(runtime, base: str) -> list[str]:

@@ -46,6 +46,15 @@ DESCRIPTION_CHARS = 1000
 SCHEMA_CHARS = 20_000
 #: Lines of the call log kept once it passes 2 MB. [own choice]
 LOG_KEPT = 500
+#: Resources, resource templates and prompts kept per server. [own choice], as MAX_TOOLS.
+MAX_RESOURCES = 200
+#: The name use_tool reads a resource by: the MCP method's own, which no tool's name can be (TOOL_NAME_RE).
+READ_RESOURCE = "resources/read"
+#: MCP Apps' pages for a host to draw, left out of what the model is offered, as Claude Code leaves them out of its
+#: resource list (code.claude.com/docs/en/mcp, "Use MCP resources").
+UI_SCHEME, UI_TYPE = "ui://", "text/html;profile=mcp-app"
+#: The highest port a fixed sign-in callback may take (RFC 6335).
+PORT_MOST = 65535
 #: A server's mark on a tool that needs the person on every call; Claude Code "shows that tool's permission prompt on
 #: every call ... and doesn't offer a "don't ask again" option for it" (code.claude.com/docs/en/mcp).
 PERSON_META = "anthropic/requiresUserInteraction"
@@ -178,8 +187,28 @@ def normalize(spec) -> dict:
         headers = _pairs(spec.get("headers"), HEADER_NAME_RE)
         if headers:
             out["headers"] = headers
+        oauth = _oauth(spec.get("oauth"))
+        if oauth:
+            out["oauth"] = oauth
         return {**out, **limits}
     raise ToolsError("tools_bad_snippet")
+
+
+def _oauth(value) -> dict:
+    """A remote server's own sign-in app, in Claude Code's `oauth` object (code.claude.com/docs/en/mcp, "Use
+    pre-configured OAuth credentials"): `clientId`, `callbackPort` for a redirect URI of http://localhost:PORT/callback,
+    and here `clientSecret`, kept in the credential store as a value is."""
+    if value in (None, {}):
+        return {}
+    if not isinstance(value, dict):
+        raise ToolsError("tools_bad_snippet")
+    out = {key: _text(value[key], MAX_VALUE_CHARS).strip() for key in ("clientId", "clientSecret") if value.get(key)}
+    port = value.get("callbackPort")
+    if port is not None:
+        if isinstance(port, bool) or not isinstance(port, int) or not 0 < port <= PORT_MOST:
+            raise ToolsError("tools_bad_port")
+        out["callbackPort"] = port
+    return out
 
 
 def _guess_name(spec: dict) -> str:
@@ -227,7 +256,7 @@ def load_json(text: str):
 _ADDING = re.compile(r"^(?:claude|codex|gemini)(?:\.\w+)?$", re.I)
 # Their options that take a value, by what they give a server; one not here takes a value too, but for _BARE.
 _OPTIONS = {"-e": "env", "--env": "env", "-H": "headers", "--header": "headers", "-t": "type", "--transport": "type",
-            "--url": "url", "--bearer-token-env-var": "token"}
+            "--url": "url", "--bearer-token-env-var": "token", "--client-id": "clientId", "--callback-port": "callbackPort"}
 _BARE = frozenset({"--trust", "--client-secret"})
 
 
@@ -246,7 +275,7 @@ def _is_address(word: str) -> bool:
 def _from_add(words: list[str]) -> dict:
     """{name: server} of another agent's add command, `words` what follows "add" or "add-json": its options, the name,
     then the address, the server's JSON, or the program with its own arguments, which are left as they are."""
-    env, headers, kind, plain = {}, {}, "", []
+    env, headers, kind, plain, oauth = {}, {}, "", [], {}
     rest = iter(words)
     for word in rest:
         if word == "--":
@@ -268,12 +297,16 @@ def _from_add(words: list[str]) -> dict:
                 kind = value
             elif what == "url":
                 plain.append(value)
+            elif what == "clientId":
+                oauth[what] = value
+            elif what == "callbackPort":
+                oauth[what] = int(value) if value.isdigit() else value
     if len(plain) < 2:
         raise ToolsError("tools_bad_snippet")
     name, target, *args = plain
     if target.startswith("{"):
         return {name: load_json(target)}
-    return {name: {"url": target, "headers": headers, "type": kind} if _is_address(target)
+    return {name: {"url": target, "headers": headers, "type": kind, "oauth": oauth} if _is_address(target)
             else {"command": target, "args": args, "env": env}}
 
 
@@ -336,6 +369,10 @@ def parse_snippet(text: str, name: str = "") -> dict:
 
 # -------------------------------------------------------------- secrets --
 
+#: The name a sign-in app's client secret is kept under, after its server's (secret_key).
+OAUTH_SECRET = "OAUTH_CLIENT_SECRET"
+
+
 def secret_key(server: str, kind: str, name: str) -> str:
     """The name a server's value is kept under: MIBO_MCP_<SERVER>_<NAME> (H_ before a header's)."""
     server, name = (re.sub(r"[^A-Z0-9]", "_", s.upper()) for s in (server, name))
@@ -359,6 +396,11 @@ def stash(server: str, spec: dict) -> tuple[dict, dict]:
             spec = {**spec, "env": {**named, **(spec.get("env") or {})}}
     else:
         kept["url"] = REF_RE.sub(asked, spec["url"])
+    secret = (spec.get("oauth") or {}).get("clientSecret")
+    if secret and not REF_RE.search(secret):
+        key = secret_key(server, "env", OAUTH_SECRET)
+        values[key] = secret
+        kept["oauth"] = {**spec["oauth"], "clientSecret": "${" + key + "}"}
     for kind in ("env", "headers"):
         pairs = {}
         for name, value in (spec.get(kind) or {}).items():
@@ -399,6 +441,8 @@ def expand(spec: dict, secrets: dict) -> tuple[dict, list[str]]:
         if kind in out:
             out[kind] = {k: fill(v) for k, v in out[kind].items()}
     own.update(out.get("env") or {})
+    if (out.get("oauth") or {}).get("clientSecret"):
+        out["oauth"] = {**out["oauth"], "clientSecret": fill(out["oauth"]["clientSecret"])}
     for key in ("command", "url", "cwd"):
         if key in out:
             out[key] = fill(out[key])
@@ -433,7 +477,7 @@ def write_servers(home: Path, servers: dict, write_env, *, replace: bool = False
         old = have.get(name) if isinstance(have.get(name), dict) else {}
         # Keys this app does not read (another app's own fields) stay as written.
         extra = {k: v for k, v in old.items() if k not in ("command", "args", "env", "cwd", "url", "headers",
-                                                             "type", "transport", "serverUrl", "httpUrl")}
+                                                             "type", "transport", "serverUrl", "httpUrl", "oauth")}
         have[name] = {**extra, **kept, **({"disabled": True} if spec.get("disabled") else {})}
         if not spec.get("disabled"):
             have[name].pop("disabled", None)
@@ -496,9 +540,33 @@ def remove_server(home: Path, server: str) -> list[str]:
     for kind in ("env", "headers"):
         for value in ((entry.get(kind) or {}) if isinstance(entry, dict) else {}).values():
             keys += [m.group(1) for m in REF_RE.finditer(str(value)) if m.group(1).startswith(SECRET_PREFIX)]
-    keys += [m.group(1) for m in REF_RE.finditer(str(entry.get("url") or "") if isinstance(entry, dict) else "")
-             if m.group(1).startswith(SECRET_PREFIX)]
+    for text in (entry.get("url"), (entry.get("oauth") or {}).get("clientSecret")) if isinstance(entry, dict) else ():
+        keys += [m.group(1) for m in REF_RE.finditer(str(text or "")) if m.group(1).startswith(SECRET_PREFIX)]
     return keys
+
+
+def set_oauth(home: Path, server: str, client_id: str, secret: str, port: int, write_env) -> None:
+    """A remote server's own sign-in app from Settings: its client ID, its secret (kept through `write_env`; empty
+    keeps the one saved, and goes with the client ID) and its fixed callback port (0 for none). An empty client ID and
+    port drop it."""
+    raw = _raw_config(home)
+    entry = raw["mcpServers"].get(server)
+    if not isinstance(entry, dict) or not entry.get("url"):
+        raise ToolsError("tools_unknown_server")
+    held = (entry.get("oauth") or {}).get("clientSecret") if client_id else ""
+    oauth = _oauth({"clientId": client_id, "callbackPort": port or None,
+                    "clientSecret": secret if secret and client_id else held})
+    if oauth.get("clientSecret") and not REF_RE.search(oauth["clientSecret"]):
+        key = secret_key(server, "env", OAUTH_SECRET)
+        write_env({key: oauth["clientSecret"]})
+        oauth["clientSecret"] = "${" + key + "}"
+    if not oauth.get("clientSecret"):
+        write_env({secret_key(server, "env", OAUTH_SECRET): ""})
+    if oauth:
+        entry["oauth"] = oauth
+    else:
+        entry.pop("oauth", None)
+    _save_config(home, raw)
 
 
 def start_key(spec: dict) -> str:
@@ -611,6 +679,47 @@ def clean_tool(raw: dict) -> dict | None:
 def needs_person(tool: dict) -> bool:
     """Its server marks it as needing the person on every call (PERSON_META)."""
     return tool["hints"].get("requiresUserInteraction") is True
+
+
+def _said(raw: dict, key: str, limit: int) -> str:
+    return scrub_third_party_text(raw.get(key) if isinstance(raw.get(key), str) else "").strip()[:limit]
+
+
+def clean_resources(raw: list, field: str = "uri") -> list[dict]:
+    """A server's resources (or templates, `field` "uriTemplate") as the model is offered them: address, name, title,
+    description and type, bounded, the pages MCP Apps draw left out; none past MAX_RESOURCES."""
+    out = []
+    for item in raw:
+        uri = item.get(field) if isinstance(item, dict) else None
+        if not isinstance(uri, str) or not uri or len(uri) > MAX_ARG_CHARS or uri.startswith(UI_SCHEME) \
+                or str(item.get("mimeType") or "").startswith(UI_TYPE):
+            continue
+        out.append({field: uri, "name": _said(item, "name", 100), "title": _said(item, "title", 100),
+                    "description": _said(item, "description", DESCRIPTION_CHARS),
+                    **({"mimeType": item["mimeType"][:100]} if isinstance(item.get("mimeType"), str) else {})})
+    return out[:MAX_RESOURCES]
+
+
+def prompt_command(server: str, prompt: str) -> str:
+    """The command that runs a server's prompt, as Claude Code spells it: mcp__server__prompt, a character of the server's
+    name outside A-Z, a-z, 0-9, _ and - made _, the prompt's name as the server declares it."""
+    return f"mcp__{re.sub(r'[^A-Za-z0-9_-]', '_', server)}__{prompt}"
+
+
+def clean_prompts(raw: list) -> list[dict]:
+    """A server's prompts as the '/' menu names them: a name a command can carry, title, description and arguments."""
+    out = []
+    for item in raw:
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not TOOL_NAME_RE.fullmatch(name):
+            continue
+        arguments = [{"name": one["name"][:64], "description": _said(one, "description", 200),
+                      "required": one.get("required") is True}
+                     for one in item.get("arguments") or [] if isinstance(one, dict) and isinstance(one.get("name"), str)
+                     and ENV_NAME_RE.fullmatch(one["name"].replace("-", "_"))]
+        out.append({"name": name, "title": _said(item, "title", 100), "description": _said(item, "description", 300),
+                    "arguments": arguments[:MAX_ARGS]})
+    return out[:MAX_RESOURCES]
 
 
 def clean_tools(raw: list) -> list[dict]:

@@ -200,6 +200,9 @@ def adapt_rejected_payload(payload: dict, error_text: str) -> str:
     if "enable_thinking" in payload and "enable_thinking" in text:
         payload.pop("enable_thinking")
         return "enable_thinking"
+    if "parallel_tool_calls" in payload and "parallel_tool_calls" in text:
+        payload.pop("parallel_tool_calls")
+        return "parallel_tool_calls"
     # A model whose lowest effort is above "none" steps up to "low"; one that takes no effort at all drops it.
     if "reasoning_effort" in payload and "reasoning_effort" in text:
         if payload["reasoning_effort"] == "none":

@@ -1,8 +1,8 @@
 """A command still running at its `seconds` goes on in the background as a job (shell/jobs.py), as Claude Code's
 background tasks, Codex's exec sessions and dsh's promoted jobs do: the model is told so with what it printed, goes on, reads
 and stops it with read_job and stop_job, and is told once when it ends; the person sees and stops it in the panel beside
-the chat; undo takes back what it changed, stopping it first; and it ends with the app. The run is a stand-in that moves at
-its limit as the runners do (run.py, posixrun.py), on every system."""
+the chat; the computer stays awake while it runs; undo takes back what it changed, stopping it first; and it ends
+with the app. The run is a stand-in that moves at its limit as the runners do (run.py, posixrun.py), on every system."""
 from __future__ import annotations
 
 import asyncio
@@ -26,6 +26,7 @@ from mibo.safety import crossing
 from mibo.shell import checkpoint, jobs, panel, wall
 from mibo.shell import tool as shell_tool
 from mibo.shell.output import Live
+from mibo.system import awake
 from mibo.web import apppage
 
 PYTHON = "python" if sys.platform == "win32" else "python3"
@@ -166,6 +167,22 @@ def test_the_person_stops_a_job_in_the_panel_and_the_model_is_told(app, turn, pl
     assert (stopped["state"], stopped["by"]) == ("stopped", "person")
     told = last_words(turn("What happened?", say("You stopped it.")))
     assert "Background job 1 (stopped by them" in told, told
+
+
+def test_the_computer_stays_awake_while_a_job_runs_after_its_reply_unless_the_switch_is_off(app, turn, place, ran):
+    app.model.script(passes(), purpose="reviewer")
+    turn("Resize my photos", step(place), say("It goes on."))
+    until(lambda: awake._count == 1, what="the job's own hold once the reply has given back its own")
+    ran.finish.set()
+    until(lambda: listed(app)[0]["state"] == "ended", what="the job's end listed")
+    until(lambda: awake._count == 0, what="the hold given back with the job's end")
+    app.post("/api/runtime/awake", {"on": False})
+    app.model.script(passes(), purpose="reviewer")
+    ran.finish.clear()
+    turn("Resize them again", step(place), say("It goes on."))
+    until(lambda: len(listed(app)) == 2, what="the second job")
+    assert awake._count == 0
+    ran.finish.set()
 
 
 def test_undo_stops_the_turns_job_first_and_takes_back_all_it_did(app, turn, place, ran):

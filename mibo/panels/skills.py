@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import Request
 
+from mibo.connectors import mcp_market
 from mibo.model.answer import first_object
 from mibo.model.drafting import page_client
 from mibo.model.llm import purpose
@@ -226,6 +227,14 @@ def mount(app, workspace, body) -> None:
         if task is None or task.done():
             app.state.skills_refresh = asyncio.get_running_loop().create_task(market.refresh(home))
 
+    def market_now() -> dict:
+        """The market as the page shows it, each skill with the MCP servers it brings and the name each is installed
+        as ("" while it is not)."""
+        seen, connected = market.view(home), mcp_market.connected(home)
+        for row in seen["skills"]:
+            row["servers"] = [connected(server) for server in mcp_market.brought(row)]
+        return seen
+
     @app.get("/api/skills/market")
     async def market_view(again: bool = False):
         # “Try again” on the page: fetched now and waited for; else in the background once a day.
@@ -233,7 +242,7 @@ def mount(app, workspace, body) -> None:
             await market.refresh(home, force=True)
         else:
             refreshing()
-        return await asyncio.to_thread(market.view, home)
+        return await asyncio.to_thread(market_now)
 
     @app.post("/api/skills/market")
     async def market_change(request: Request):
@@ -255,7 +264,7 @@ def mount(app, workspace, body) -> None:
                 raise ValueError("generic")
         except ValueError as e:
             return error_response(str(e), 400)
-        return {**await asyncio.to_thread(market.view, home), "installed_view": await asyncio.to_thread(view),
+        return {**await asyncio.to_thread(market_now), "installed_view": await asyncio.to_thread(view),
                 **together}
 
     @app.get("/api/skills/market/detail")

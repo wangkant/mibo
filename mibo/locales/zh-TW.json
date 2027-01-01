@@ -631,7 +631,9 @@
     "model_inactive": "帳戶尚未開通此模型，請到供應商的主控台開通。",
     "model_privacy": "你在供應商的隱私權設定排除了此模型。請變更設定或更換模型。",
     "pastBrowser": "內建瀏覽器已移除，網頁改用預設瀏覽器開啟。原有的密碼、登入資訊和記錄仍在本機，可以刪除。",
-    "pastTabs": "內建瀏覽器已移除，網頁改用預設瀏覽器開啟。原有的密碼、登入資訊和記錄仍在本機，可以刪除。最後開啟的網頁："
+    "pastTabs": "內建瀏覽器已移除，網頁改用預設瀏覽器開啟。原有的密碼、登入資訊和記錄仍在本機，可以刪除。最後開啟的網頁：",
+    "commands": "命令",
+    "commandMcp": "MCP"
   },
   "compact": {
     "full": "在主視窗中開啟",
@@ -1092,6 +1094,10 @@
     "summonPress": "按下新的快速鍵",
     "bgTitle": "關閉視窗後繼續執行",
     "bgOnlyWindow": "只在應用程式視窗中可用；Linux 桌面要有系統匣",
+    "doneTitle": "回覆完成時通知",
+    "doneText": "僅在 Mibo 視窗不在前景時",
+    "awakeTitle": "工作期間防止電腦睡眠",
+    "awakeText": "在回覆、排程工作或背景命令執行時生效；螢幕仍可能關閉",
     "petTitle": "顯示桌寵",
     "join": "",
     "dataTitle": "資料",
@@ -1807,6 +1813,9 @@
     "connector": "所需連接器",
     "connectorGet": "安裝「{name}」",
     "connectorHave": "已安裝「{name}」",
+    "serverAsk": "要設定此技能使用的連接器嗎？",
+    "serverText": "「{skill}」要搭配發行者指定的 MCP 伺服器「{name}」使用。不論是否設定，技能都已安裝；之後也可以在技能頁面中設定這個連接器。",
+    "serverOk": "設定連接器",
     "licence": "授權",
     "licenceNone": "未聲明授權",
     "licenceCustom": "自訂授權",
@@ -1957,7 +1966,7 @@
       "denied": "你沒有在服務方頁面上核准存取。",
       "cancelled": "已取消登入。",
       "timeout": "登入超過十分鐘，已失效。",
-      "registration": "此伺服器不支援這種登入方式。如有存取權杖，請填寫為 Authorization 標頭。",
+      "registration": "此伺服器不會自動註冊應用程式。請在該服務中註冊一個應用程式，並在「已註冊的應用程式」中填寫其用戶端 ID；也可以將存取權杖填寫為 Authorization 標頭。",
       "failed": "服務方沒有完成授權。"
     },
     "signin": "登入",
@@ -2037,7 +2046,8 @@
       "asked_decline": "已拒絕伺服器的請求",
       "asked_cancel": "未回應伺服器的請求",
       "refused": "自動審查已拒絕",
-      "review_down": "自動審查無法使用，未呼叫"
+      "review_down": "自動審查無法使用，未呼叫",
+      "prompt": "已載入提示詞"
     },
     "how": {
       "always": "一律允許",
@@ -2068,6 +2078,7 @@
     "noMatch": "沒有符合「{q}」的連接器",
     "registryTitle": "官方 MCP 目錄",
     "registryNote": "按名稱比對，未經 Mibo 篩選。安裝前請確認發行者。",
+    "skillNote": "由技能發行者指定，未經 Mibo 篩選。安裝前請確認發行者。",
     "registryLoading": "正在搜尋…",
     "registryNone": "官方 MCP 目錄中沒有「{q}」",
     "installed": "已安裝",
@@ -2113,7 +2124,9 @@
       "market_gone": "目錄中已沒有此連接器。",
       "market_search_failed": "搜尋失敗，請檢查網路後重試。",
       "market_sync_failed": "同步失敗，請檢查權杖和網路後重試。",
-      "file_too_large": "檔案過大。"
+      "file_too_large": "檔案過大。",
+      "tools_port_taken": "另一個程式正在使用此回呼連接埠。請關閉該程式或更換連接埠。",
+      "tools_bad_port": "連接埠必須是 1 到 65535 之間的整數。"
     },
     "fieldNeed": "{name}（{need}）",
     "sentenceSep": "",
@@ -2122,7 +2135,14 @@
     "needsRuntime": "{title}，本機尚未安裝，會隨連接器一起下載（{title} {version}，約 {size} MB，來自 {source}），只供 Mibo 使用",
     "install": "安裝",
     "installing": "正在安裝…",
-    "available": "可安裝"
+    "available": "可安裝",
+    "appTitle": "已註冊的應用程式",
+    "appText": "如果此服務不會自動註冊應用程式，請先在該服務中註冊一個應用程式，再於此填寫其用戶端 ID。除非註冊時使用了固定的重新導向 URI，否則連接埠請留空。",
+    "appClient": "用戶端 ID",
+    "appSecret": "用戶端密鑰",
+    "appPort": "回呼連接埠",
+    "appPortHelp": "需註冊的重新導向 URI：{url}",
+    "appOptional": "選填"
   },
   "signin": {
     "page": {
@@ -3079,6 +3099,11 @@
         "ing": "正在修改{name}",
         "ed": "已修改{name}",
         "ask": "修改{name}"
+      },
+      "patch": {
+        "ing_other": "正在修改 {count} 個檔案",
+        "ed_other": "已修改 {count} 個檔案",
+        "ask_other": "修改 {count} 個檔案"
       },
       "open": {
         "ing": "正在開啟{name}",

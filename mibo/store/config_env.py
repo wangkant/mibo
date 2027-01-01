@@ -17,7 +17,7 @@ def _env_number(cast, name, default, minimum, maximum, env):
     raw = source.get(name)
     if raw is None or str(raw).strip() == "":
         return default
-    shown = "%d" if cast is int else "%s"
+    shown = "%d" if cast is int and default is not None else "%s"
     try:
         value = cast(str(raw).strip())
     except (TypeError, ValueError):

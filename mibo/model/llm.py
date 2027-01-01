@@ -68,10 +68,18 @@ def purpose(label: str) -> Iterator[None]:
 
 # A failed call is asked again on the same model on the OpenAI Python SDK's schedule (src/openai/_constants.py and
 # `_calculate_retry_timeout` in src/openai/_base_client.py, github.com/openai/openai-python, read 2026-12-04):
-# DEFAULT_MAX_RETRIES = 2 tries more (LLM_MAX_RETRIES, config/settings.py), INITIAL_RETRY_DELAY = 0.5 s doubled for each
-# one up to MAX_RETRY_DELAY = 8.0 s, less a random 0-25 %; a stated Retry-After is waited instead up to
-# MAX_RETRY_AFTER_DELAY = 2 * 60 s, and a longer one is not waited at all (`_should_retry`).
-_RETRY_FIRST_S, _RETRY_MAX_S, _RETRY_AFTER_MAX_S = 0.5, 8.0, 120.0
+# DEFAULT_MAX_RETRIES = 2 tries more (LLM_MAX_RETRIES in config/settings.py sets a count for every call),
+# INITIAL_RETRY_DELAY = 0.5 s doubled for each one up to MAX_RETRY_DELAY = 8.0 s, less a random 0-25 %; a stated
+# Retry-After is waited instead up to MAX_RETRY_AFTER_DELAY = 2 * 60 s, and a longer one is not waited at all
+# (`_should_retry`).
+_RETRY_FIRST_S, _RETRY_MAX_S, _RETRY_AFTER_MAX_S, _SDK_RETRIES = 0.5, 8.0, 120.0, 2
+# The person's reply is asked again on dsh's schedule (packages/llm/llm/src/retry-policy.ts: DEFAULT_MAX_RETRIES = 5,
+# DEFAULT_MAX_DELAY_MS = 10_000), between Codex's request_max_retries 4 and stream_max_retries 5
+# (developers.openai.com/codex/config-reference). A scheduled run nobody waits on keeps asking for as long as its own
+# time allows, as dsh's "always" mode (packages/llm/llm-retry/README.md) and Claude Code's CLAUDE_CODE_RETRY_WATCHDOG
+# (code.claude.com/docs/en/env-vars) do for unattended work, once no backup is left: dsh's always mode lets downstream
+# recovery go first, and Claude Code moves to a set fallback model rather than retrying on; read 2027-01-01.
+_REPLY_RETRIES, _PATIENT_MAX_S = 5, 10.0
 # Limits on requests and tokens are counted by the minute (platform.openai.com/docs/guides/rate-limits: RPM, TPM), and
 # OpenRouter's and DeepSeek's 429s often name no time: a reply with no backup to go to is asked for again until a minute
 # has gone by, the chat saying what it waits for.
@@ -387,7 +395,7 @@ class ModelClient:
     context.py, spend.py), None for none."""
 
     def __init__(self, base_url: str, api_key: str, model: str, *, fallback_model: str, fallback_base_url: str,
-                 fallback_api_key: str, fallback_thinking: bool, timeout_s: float, max_retries: int,
+                 fallback_api_key: str, fallback_thinking: bool, timeout_s: float, max_retries: int | None,
                  rate_limit_cooldown_s: float, fallback_duration_s: float, context_window: int,
                  runtime: Path | None, count) -> None:
         self.base_url, self.api_key, self.model = base_url, api_key, model
@@ -436,12 +444,26 @@ class ModelClient:
         # one did not.
         self.says_end: dict[tuple[str, str], bool] = {}
 
-    def _retry_wait(self, e: BaseException, failed: int, since: float, throttled: bool) -> float | None:
+    def _retries(self, backed: bool) -> tuple[float, float]:
+        """(tries more, the longest wait between them) for the call made now: LLM_MAX_RETRIES where it is set; else a
+        scheduled run nobody watches, with no backup to go to (`backed`), as many as its time allows, the person's reply
+        `_REPLY_RETRIES`, and the SDK's for the rest."""
+        if self.max_retries is not None:
+            return self.max_retries, _RETRY_MAX_S
+        if turns.alone() and not backed and turns.time_left() is not None:
+            return math.inf, _PATIENT_MAX_S
+        if call_purpose.get() == "reply":
+            return _REPLY_RETRIES, _PATIENT_MAX_S
+        return _SDK_RETRIES, _RETRY_MAX_S
+
+    def _retry_wait(self, e: BaseException, failed: int, since: float, throttled: bool, backed: bool) -> float | None:
         """The seconds to wait before asking the same model again after `e`, its `failed`-th failure in a row, on
-        the SDK's schedule (`_RETRY_FIRST_S`); None when it is not asked again: its retries are spent, and for a reply
-        held up by a limit alone (`throttled`) a minute since it was first asked, `since`, too; the answer asks for a
-        longer wait than the SDK keeps; or the turn could no longer wait out a whole answer."""
-        if failed > self.max_retries and not (throttled and self.max_retries and _now() - since < _THROTTLED_S):
+        the SDK's schedule (`_RETRY_FIRST_S`) up to the call's longest wait (`_retries`); None when it is not asked
+        again: its retries are spent, and for a reply held up by a limit alone (`throttled`) a minute since it was first
+        asked, `since`, too; the answer asks for a longer wait than the SDK keeps; or the turn could no longer wait out
+        a whole answer."""
+        retries, longest = self._retries(backed)
+        if failed > retries and not (throttled and retries and _now() - since < _THROTTLED_S):
             return None
         if (getattr(getattr(e, "response", None), "headers", None) or {}).get("x-should-retry") == "false":
             return None
@@ -449,7 +471,7 @@ class ModelClient:
         if stated is not None and stated > _RETRY_AFTER_MAX_S:
             return None
         wait = stated if stated is not None and stated > 0 else (
-            min(_RETRY_FIRST_S * 2 ** (failed - 1), _RETRY_MAX_S) * (1 - 0.25 * random.random()))
+            min(_RETRY_FIRST_S * 2 ** (failed - 1), longest) * (1 - 0.25 * random.random()))
         left = turns.time_left()
         # [own choice] Another try is worth its wait only with a whole answer's time (LLM_TIMEOUT_S) left in the
         # turn after it; else the fallback, or the failure line, comes now rather than when the turn runs out.
@@ -513,6 +535,8 @@ class ModelClient:
             payload["reasoning_effort"] = "low"
         if facts.refused("reasoning_effort"):
             payload.pop("reasoning_effort", None)
+        if facts.refused("parallel_tool_calls"):
+            payload.pop("parallel_tool_calls", None)
 
     def reply_effort(self, url: str, model: str):
         """(level, parameter) when this reply call should think at the level chosen
@@ -737,6 +761,9 @@ class ModelClient:
             payload = {"model": mdl, "max_tokens": room or self.budget(url, mdl, effort).answer, "tools": tools,
                        "tool_choice": "auto" if ("tool_choice", url, mdl) in self.quirks else choice,
                        "messages": ([{"role": "system", "content": system}] if system else []) + list(messages)}
+            parallel = dialects.model_profile(url, mdl)["parallel_tool_calls"]
+            if parallel is not None:
+                payload["parallel_tool_calls"] = parallel
             if effort:
                 abilities.thinking_on(payload, url, *effort)
             else:
@@ -758,6 +785,7 @@ class ModelClient:
                 # dialects._choose, and then the refusal is of something else).
                 payload.pop("tools")
                 payload.pop("tool_choice", None)
+                payload.pop("parallel_tool_calls", None)
                 body, refusal = await post()
             elif refusal and payload.get("tool_choice", "auto") != "auto":
                 # Asked again with "auto", the round's own note saying it in words; taken that way, it is
@@ -928,7 +956,7 @@ class ModelClient:
                           and not self._plan_refused(e, cur_model)
                           and (kind != "fatal_auth" or self._account_apart(cur_model)))
                 throttled = kind == "rate_limit" and replying and not backed and not skipped
-                wait = self._retry_wait(e, failed, began, throttled) if kind in ("transient", "rate_limit") else None
+                wait = self._retry_wait(e, failed, began, throttled, bool(backed)) if kind in ("transient", "rate_limit") else None
                 if wait is not None:
                     logger.warning("[Agent] model=%s failed (%s); asking it again in %.1f s: %s",
                                    cur_model, kind, wait, e)

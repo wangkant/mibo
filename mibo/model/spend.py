@@ -70,10 +70,12 @@ def _row_cost(row: dict, price) -> float | None:
     if calls and usage._count(row.get("costed")) >= calls:
         return float(usage._count(row.get("cost")))
     if price:
-        cached = usage._count(row.get("cached_tokens"))
-        fresh = max(0, usage._count(row.get("prompt_tokens")) - cached)
-        return fresh * price[0] + cached * (price[2] if price[2] is not None else price[0]) \
-            + usage._count(row.get("completion_tokens")) * price[1]
+        # A price kept before cache writes were priced has three parts.
+        given, out, read, write = (*price, None)[:4]
+        cached, written = usage._count(row.get("cached_tokens")), usage._count(row.get("cache_write_tokens"))
+        fresh = max(0, usage._count(row.get("prompt_tokens")) - cached - written)
+        return fresh * given + cached * (given if read is None else read) + written * (given if write is None else write) \
+            + usage._count(row.get("completion_tokens")) * out
     return None
 
 
@@ -142,7 +144,7 @@ def month_view(runtime, prices: dict | None = None, now: float | None = None) ->
 
 
 def prices_of(values: dict, models: set) -> dict:
-    """{model: (input, output, cached input or None)} per token for the models used, at the saved service or the
+    """{model: (input, output, cached input or None, cache write or None)} per token for the models used, at the saved service or the
     fallback's own, as the catalogue lists them."""
     bases = [values.get(k, "").strip() for k in ("LLM_BASE_URL", "LLM_FALLBACK_BASE_URL")]
     found = {}

@@ -1,6 +1,7 @@
 "use strict";
 // Settings › General: start at sign-in (/api/desk/shortcuts), closing the window keeps it running (/api/runtime/background),
-// the desk pet shown (/api/pet), the shortcut that opens the chat over any program (/api/summon) and the phone the results
+// a notification when a reply finishes and the computer kept awake meanwhile (/api/runtime/notify, awake), the desk pet
+// shown (/api/pet), the shortcut that opens the chat over any program (/api/summon) and the phone the results
 // go to (/api/phone); then backing up and restoring, what the browser of earlier versions left (pastbrowser.js), and
 // resetting the home (/api/desk/data, backup, open, restore, reset). The version and updates are in About (about.js).
 (() => {
@@ -25,14 +26,14 @@
     const ctx = kit.ctx;
     // Shown only where the computer has it; "other" is another copy's link.
     const start = { login: "off", saving: false, known: false };
-    const runtime = { info: null, background: false };
+    const runtime = { info: null, background: false, switching: false };
     const node = kit.section("device");
     const pet = { saving: false };
     const summon = { saving: false, listening: false, keys: "" };
     const phone = { now: null, service: PHONE_ORDER[0], topic: newTopic(), posting: false };
     const data = { place: "", backups: [], unread: [], closed: [], working: false };
     const OFF = paI18n.t("setup_privacy.modes.off");
-    node.append(kit.group("", buildStart(), buildBackground(), buildPet(), buildSummon(), buildPhone()), ...buildData());
+    node.append(kit.group("", buildStart(), buildBackground(), ...buildWhileWorking(), buildPet(), buildSummon(), buildPhone()), ...buildData());
 
     // ---- Start at sign-in.
     function buildStart() {
@@ -308,6 +309,46 @@
       }
     }
 
+    // ---- While a reply or a scheduled task runs: a notification when it finishes away from the window, the computer awake.
+    function buildWhileWorking() {
+      const rows = [
+        { route: "notify", key: "notifyDone",
+          ...kit.switchRow("notify-done", t.doneTitle, t.doneText, (node) => setSwitch("notify", node.checked)) },
+        { route: "awake", key: "awake",
+          ...kit.switchRow("awake", t.awakeTitle, t.awakeText, (node) => setSwitch("awake", node.checked)) },
+      ];
+      for (const one of rows) {
+        one.row.hidden = true;
+        one.error = kit.errorLine();
+        one.about.after(one.error);
+      }
+      runtime.switches = rows;
+      return rows.map((one) => one.row);
+    }
+
+    function renderSwitches() {
+      for (const one of runtime.switches) {
+        one.row.hidden = false;
+        one.box.checked = runtime.info[one.key];
+        kit.hold(one.box, runtime.switching);
+      }
+    }
+
+    async function setSwitch(route, on) {
+      const one = runtime.switches.find((each) => each.route === route);
+      runtime.switching = true;
+      one.error.hidden = true;
+      renderSwitches();
+      try {
+        runtime.info = await ctx.api(`runtime/${route}`, { on });
+      } catch (error) {
+        kit.failed(one.error, error, t);
+      } finally {
+        runtime.switching = false;
+        renderSwitches();
+      }
+    }
+
     // ---- Show the desktop pet (/api/pet, window/petoff.py): shown where the app window has the pet, on its own computer.
     function buildPet() {
       const { row, words, box: on } = kit.switchRow("pet-shown", t.petTitle, "", (node) => setPet(node.checked));
@@ -513,7 +554,7 @@
     }
 
     async function loadRuntime() {
-      if (runtime.background) return;
+      if (runtime.background || runtime.switching) return;
       try {
         runtime.info = await ctx.api("runtime");
         runtime.bgError.hidden = true;
@@ -522,6 +563,7 @@
         return;
       }
       renderBackground();
+      renderSwitches();
     }
 
     function show() {

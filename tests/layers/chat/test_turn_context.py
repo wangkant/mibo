@@ -338,6 +338,11 @@ def test_the_guide_says_the_way_to_bring_find_only_where_the_window_leaves_it_be
     assert (prompts.OWNER_TOOL_GUIDE.replace(prompts.RECOMMEND, prompts.RECOMMEND_FOUND) in system) is behind
 
 
+def test_the_guide_asks_for_calls_that_do_not_depend_on_each_other_together(turn):
+    system = turn("hello", say("Hello.")).asked()[0]["messages"][0]["content"]
+    assert "Make independent calls in one round." in system
+
+
 def test_a_model_that_does_not_call_tools_is_brought_the_kept_facts_its_question_names(app, turn):
     app.model.script(fail(500), purpose="fold")
     assert app.post("/api/person/add", {"text": "养了一只叫豆豆的柯基"}).status_code == 200

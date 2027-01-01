@@ -46,8 +46,9 @@ MAX_LIST_PAGES = 20
 STDERR_TAIL = 1500
 #: Bytes read from the end of that log to find them. [own choice]
 STDERR_READ = 16384
-#: Characters of a server's `instructions` kept. [own choice]
-INSTRUCTIONS_CHARS = 600
+#: Characters of a server's `instructions` kept: Claude Code's limit on server instructions (code.claude.com/docs/en/mcp,
+#: "Scale with MCP tool search").
+INSTRUCTIONS_CHARS = 4096
 #: Seconds a local program has to exit once its stdin is closed, and again once its job is ended: the SDK's own
 #: PROCESS_TERMINATION_TIMEOUT (mcp 2.3.0 client/stdio.py), after MCP lifecycle's shutdown of a stdio server (close
 #: its input stream, wait for it to exit, then end it).
@@ -76,6 +77,11 @@ _ENV_KEEP = frozenset({
     "NVM_SYMLINK", "VOLTA_HOME", "PNPM_HOME", "CARGO_HOME", "LD_LIBRARY_PATH"})
 _ENV_KEEP_PREFIXES = ("LC_", "XDG_", "UV_", "NPM_CONFIG_")
 _SECRET_NAME = re.compile(r"(_KEY|_TOKEN|_SECRET)$|PASSWORD|PASSWD|SECRET|_AUTH|APIKEY")
+
+
+#: The notifications that a server's lists changed, each read again (Hub._follow).
+CHANGED = ("notifications/tools/list_changed", "notifications/resources/list_changed",
+           "notifications/prompts/list_changed")
 
 
 class McpError(Exception):
@@ -395,6 +401,8 @@ class Connection:
         self.client = None
         self.instructions = ""
         self.server_name = ""
+        #: What the server offers of tools, resources and prompts, by its declared capabilities.
+        self.offers: frozenset = frozenset()
         self.last_status = 0
         self._stop = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -467,8 +475,7 @@ class Connection:
 
     async def _on_message(self, message) -> None:
         import mcp_types as types  # noqa: PLC0415 heavy
-        if isinstance(message, types.ServerNotification) and getattr(message, "method", "") == \
-                "notifications/tools/list_changed":
+        if isinstance(message, types.ServerNotification) and getattr(message, "method", "") in CHANGED:
             self.changed.set()
 
     async def _on_elicit(self, context, params):
@@ -509,6 +516,9 @@ class Connection:
                 self.client = client
                 self.instructions = str(client.instructions or "")[:INSTRUCTIONS_CHARS]
                 self.server_name = str(getattr(client.server_info, "name", "") or "")[:80]
+                offered = client.server_capabilities
+                self.offers = frozenset(kind for kind in ("tools", "resources", "prompts")
+                                        if getattr(offered, kind, None) is not None)
                 ready.set_result(None)
                 stop = asyncio.ensure_future(self._stop.wait())
                 gone = asyncio.ensure_future(self.closed.wait())
@@ -576,18 +586,65 @@ class Connection:
         logger.debug("[Tools] unexpected failure: %r", error, exc_info=error)
         return McpError("protocol", name)
 
-    async def list_tools(self, timeout: float, limit: int) -> list[dict]:
-        """Every tool the server lists, page by page, up to `limit`; plain dicts as the wire has them."""
-        tools: list[dict] = []
+    async def _pages(self, method: str, field: str, timeout: float, limit: int) -> list[dict]:
+        """Every item a list method gives, page by page, up to `limit`; plain dicts as the wire has them."""
+        items: list[dict] = []
         cursor = None
         for _ in range(MAX_LIST_PAGES):
-            page = await within(self._client().list_tools(cursor=cursor), timeout)
-            tools += [t.model_dump(by_alias=True, mode="json", exclude_none=True) for t in page.tools]
+            page = await within(getattr(self._client(), method)(cursor=cursor), timeout)
+            items += [one.model_dump(by_alias=True, mode="json", exclude_none=True) for one in getattr(page, field)]
             cursor = page.next_cursor
-            if not cursor or len(tools) >= limit:
+            if not cursor or len(items) >= limit:
                 break
+        return items[:limit]
+
+    async def list_tools(self, timeout: float, limit: int) -> list[dict]:
+        """Every tool the server lists, up to `limit`; none from a server that declares no tools."""
+        tools = await self._pages("list_tools", "tools", timeout, limit) if "tools" in self.offers else []
         self.changed.clear()
-        return tools[:limit]
+        return tools
+
+    async def list_resources(self, timeout: float, limit: int) -> tuple[list[dict], list[dict]]:
+        """(its resources, its resource templates), up to `limit` each; none from a server that declares no resources."""
+        if "resources" not in self.offers:
+            return [], []
+        return (await self._pages("list_resources", "resources", timeout, limit),
+                await self._pages("list_resource_templates", "resource_templates", timeout, limit))
+
+    async def list_prompts(self, timeout: float, limit: int) -> list[dict]:
+        if "prompts" not in self.offers:
+            return []
+        return await self._pages("list_prompts", "prompts", timeout, limit)
+
+    async def read_resource(self, uri: str, timeout: float) -> ToolResult:
+        """One resource's contents as a tool's answer is read: its text, and its pictures shrunk."""
+        try:
+            raw = await within(self._client().read_resource(uri), timeout)
+        except asyncio.TimeoutError:
+            raise McpError("timeout", f"{timeout:g} s") from None
+        except Exception as e:
+            from mcp.shared.exceptions import MCPError  # noqa: PLC0415 heavy
+            if isinstance(_flat(e), MCPError) and not self.closed.is_set():
+                return ToolResult(str(_flat(e))[:1000], True)
+            raise self.failure(e) from None
+        contents = [{"type": "resource", "resource": one.model_dump(by_alias=True, mode="json", exclude_none=True)}
+                    for one in raw.contents]
+        return await asyncio.to_thread(result_of, {"content": contents})
+
+    async def get_prompt(self, name: str, arguments: dict, timeout: float) -> str:
+        """A prompt's messages as one text, each after its role; McpError where the server refuses it."""
+        try:
+            raw = await within(self._client().get_prompt(name, arguments), timeout)
+        except asyncio.TimeoutError:
+            raise McpError("timeout", f"{timeout:g} s") from None
+        except Exception as e:
+            from mcp.shared.exceptions import MCPError  # noqa: PLC0415 heavy
+            failure = _flat(e)
+            raise (McpError("protocol", str(failure)[:300]) if isinstance(failure, MCPError) and not self.closed.is_set()
+                   else self.failure(e)) from None
+        said = [(one.role, result_of({"content": [one.content.model_dump(by_alias=True, mode="json", exclude_none=True)]}).text)
+                for one in raw.messages]
+        return "\n\n".join(f"{role}: {text}" for role, text in said if text)
 
     async def call_tool(self, name: str, arguments: dict, timeout: float, most: float = CALL_MOST_S) -> ToolResult:
         """One call, given `timeout` seconds from its start or the server's last progress notice, and `most` in all,
@@ -642,10 +699,11 @@ class Connection:
 
 class KeptTokens:
     """The SDK's TokenStorage for one server, as one entry of the credential store:
-    {"tokens", "expires_at", "client", "revoke"}."""
+    {"tokens", "expires_at", "client", "revoke", "redirect"}. `client` is a sign-in app the person registered with the
+    service ({"client_id", "client_secret"}), used in place of a registration."""
 
-    def __init__(self, home: Path, server: str, redirect: str = "") -> None:
-        self.home, self.key, self.redirect = home, f"MIBO_OAUTH_{server}", redirect
+    def __init__(self, home: Path, server: str, redirect: str = "", client: dict | None = None) -> None:
+        self.home, self.key, self.redirect, self.client = home, f"MIBO_OAUTH_{server}", redirect, client
 
     def read(self) -> dict:
         # A record cut short (the app closed between the parts of a write) reads as signed out: signing in again
@@ -672,10 +730,25 @@ class KeptTokens:
 
     async def set_tokens(self, tokens) -> None:
         self._write(tokens=tokens.model_dump(mode="json", exclude_none=True),
-                    expires_at=time.time() + tokens.expires_in if tokens.expires_in else None)
+                    expires_at=time.time() + tokens.expires_in if tokens.expires_in else None,
+                    **({"redirect": self.redirect} if self.redirect else {}))
+
+    def registered(self) -> dict:
+        """The person's own sign-in app as a client record: a secret is sent with HTTP Basic, which RFC 6749 2.3.1 says
+        every authorization server must take; none makes it a public client."""
+        secret = self.client.get("client_secret") or ""
+        # Tokens kept from an automatic registration, made before the app was entered, carry its callback alone.
+        kept = self.read()
+        redirect = self.redirect or kept.get("redirect") or kept["client"]["redirect_uris"][0]
+        return {"client_id": self.client["client_id"], "redirect_uris": [redirect],
+                "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                "token_endpoint_auth_method": "client_secret_basic" if secret else "none",
+                **({"client_secret": secret} if secret else {})}
 
     async def get_client_info(self):
         from mcp.shared.auth import OAuthClientInformationFull  # noqa: PLC0415 heavy
+        if self.client:
+            return OAuthClientInformationFull.model_validate(self.registered())
         client = self.read().get("client")
         # A registration made for another callback address is made again.
         if not client or (self.redirect and self.redirect not in (client.get("redirect_uris") or [])):
@@ -706,8 +779,9 @@ def oauth_client(url: str, storage: KeptTokens, redirect_handler=None, callback_
             # is sent stale and ends in a new sign-in where a refresh would do.
             self.context.token_expiry_time = storage.read().get("expires_at")
 
-    # Kept tokens always come with the registration they were made for.
-    redirect = storage.redirect or storage.read()["client"]["redirect_uris"][0]
+    # Kept tokens always come with the registration, or the callback, they were made for.
+    kept = storage.read()
+    redirect = storage.redirect or kept.get("redirect") or kept["client"]["redirect_uris"][0]
     # What dynamic registration sends; packaging/oauth/mibo-client.json says the same.
     metadata = OAuthClientMetadata(client_name="Mibo", redirect_uris=[redirect],
                                    grant_types=["authorization_code", "refresh_token"], response_types=["code"])

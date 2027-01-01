@@ -49,7 +49,9 @@ class Settings(BaseModel):
         "The model id as the service names it. While it is blank no model is connected"))
     LLM_TIMEOUT_S: float | None = Field(None, description=(
         "Per-request timeout in seconds; a turn's calls share 1.5 times it. Blank = 120"))
-    LLM_MAX_RETRIES: int | None = Field(None, description="Retries after a transient error. Blank = 2")
+    LLM_MAX_RETRIES: int | None = Field(None, description=(
+        "Retries after a transient error, for every call. Blank = 5 for the chat's reply, as many as its time allows "
+        "for a scheduled task's run with no fallback model left, and 2 for any other call"))
     CONTEXT_WINDOW: int | None = Field(None, description=(
         "The main model's context window in tokens. Blank = what the host lists, else the catalogue, else what "
         "an overflow error named, else 32768"))

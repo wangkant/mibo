@@ -148,6 +148,12 @@ class _Changing:
         self.closed, self.changed = asyncio.Event(), asyncio.Event()
         self.lists = 0
 
+    async def list_resources(self, timeout: float, limit: int) -> tuple:
+        return [], []
+
+    async def list_prompts(self, timeout: float, limit: int) -> list:
+        return []
+
     async def list_tools(self, timeout: float, limit: int) -> list:
         self.lists += 1
         if self.lists == 1:

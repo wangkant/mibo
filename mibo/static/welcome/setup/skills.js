@@ -333,6 +333,7 @@
           took(await ctx.api("skills/market", { install: one.id, unlicensed_ok: ok }));
           heard.textContent = kit.fill(t.installedDone, { name: title(one) });
           onward(view.skills.find((row) => row.market === one.id)?.folder);
+          offerServers([one.id]);
         } catch (error) {
           kit.busy(press, false, t.install);
           kit.failed(line(), error, t);
@@ -386,6 +387,7 @@
         if (done.length) heard.textContent = paI18n.t("setup_skills.packageDone", { name: title(pack), count: done.length });
         notDone(line(), t.packageFailed, failures);
         onward("");
+        offerServers(done);
       } catch (error) {
         kit.busy(press, false, label);
         kit.failed(line(), error, t);
@@ -596,7 +598,18 @@
       kit.group(t.packageSkills, ...members.map(marketRow)), kit.group("", ...facts));
     }
 
-    // A skill that needs an MCP server offers the connector the connector market lists for it (setup/tools.js).
+    // A skill that brings its MCP servers (mibo/skills/market.py) offers the first not installed once it is installed, as Codex
+    // asks to install a skill's servers; declined, the skill stays and its page keeps the offer. Its form is the connectors'.
+    const formOf = (one, server) => `setup/tools/skill/${one.id}/${server.id}`;
+    async function offerServers(ids) {
+      const one = ids.map(skillOf).find((skill) => skill?.servers.some((server) => !server.installed));
+      if (!one) return;
+      const server = one.servers.find((entry) => !entry.installed);
+      const ok = await ctx.confirm({ title: t.serverAsk, ok: t.serverOk,
+        text: kit.fill(t.serverText, { skill: title(one), name: paI18n.pick(server.title) }) });
+      if (ok) ctx.go(formOf(one, server));
+    }
+    // Else a skill that needs an MCP server offers the connector the connector market lists for it (setup/tools.js).
     let connectors = [];
     function connectorOf(one) {
       if (!one.needs.tools.some((name) => name.toLowerCase() === "mcp")) return null;
@@ -632,11 +645,12 @@
         fact(t.cards, asksOf(one).length ? paI18n.list(asksOf(one)) : t.cardsNone),
         fact(t.fit, one.fit === "ready" ? t.fitReady : one.fit_note || t.badgePartial),
       ];
-      const server = connectorOf(one);
-      if (server) {
+      const carried = one.servers.map((server) => [server, () => ctx.go(formOf(one, server))]);
+      const matched = connectorOf(one);
+      for (const [server, open] of carried.length ? carried : matched ? [[matched, () => ctx.go(`setup/tools/market/${matched.id}`)]] : []) {
         const name = paI18n.pick(server.title);
         facts.push(fact(t.connector, server.installed ? kit.fill(t.connectorHave, { name })
-          : kit.button("setup-button-sm", kit.fill(t.connectorGet, { name }), () => ctx.go(`setup/tools/market/${server.id}`))));
+          : kit.button("setup-button-sm", kit.fill(t.connectorGet, { name }), open)));
       }
       const pack = one.package ? packageOf(one.package) : null;
       if (pack) facts.push(fact(t.packageFact, kit.button("setup-button-link", title(pack), () => go({ kind: "pack", id: pack.id, from: null }))));

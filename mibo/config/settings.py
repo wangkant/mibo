@@ -48,9 +48,10 @@ class AgentSettings:
     #: page's summary). Blank = the fallback model.
     llm_judge_model: str = _env(
         lambda env: env_str("LLM_JUDGE_MODEL", "", strip=True, env=env))
-    #: LLM transient-error retry count (jittered backoff; 0 disables).
-    api_max_retries: int = _env(
-        lambda env: env_int("LLM_MAX_RETRIES", 2, minimum=0, env=env))
+    #: LLM transient-error retry count for every call (jittered backoff; 0 disables). None: each call's own
+    #: (llm.ModelClient._retries).
+    api_max_retries: int | None = _env(
+        lambda env: env_int("LLM_MAX_RETRIES", None, minimum=0, env=env))
     #: Main LLM call timeout (seconds); reasoning models can be slow. A turn
     #: as a whole gets one and a half of it (``turns._TURN_BUDGET_CALLS``).
     llm_timeout_s: float = _env(

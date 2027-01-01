@@ -37,6 +37,7 @@ from mibo.shell.office import look as _look
 from mibo.store import db as _db
 from mibo.store import paths as _paths
 from mibo.store import settingsfile as _settingsfile
+from mibo.system import awake as _awake
 from mibo.system import quiet as _quiet
 from mibo.system import shown as _shown
 from mibo.text import i18n as _i18n
@@ -360,6 +361,15 @@ def _nothing_opened_on_the_desk(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_shown, "_run", lambda *command: False)
     # What opens a file differs from one computer to the next.
     monkeypatch.setattr(_shown, "program_for", lambda path: "")
+
+
+@pytest.fixture(autouse=True)
+def _the_computer_sleeps_as_it_would(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test asks this computer to stay awake (system/awake.py): the hold is a stand-in that holds nothing;
+    tests/parts/system/test_kept_awake.py checks the real one against stand-ins of each system's calls."""
+    monkeypatch.setattr(_awake, "_hold", lambda: None)
+    monkeypatch.setattr(_awake, "_count", 0)
+    monkeypatch.setattr(_awake, "_release", None)
 
 
 @pytest.fixture(autouse=True)

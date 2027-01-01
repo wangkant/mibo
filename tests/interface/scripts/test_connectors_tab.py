@@ -269,7 +269,8 @@ def test_a_key_the_server_did_not_take_is_said_and_its_field_opened(app, browser
     _connectors(page)
     row = _server(page, "maps")
     assert row.locator(".setup-option-text").first.inner_text() == i18n.t(f"setup_tools.errors_state.{said}", "en")
-    assert row.locator("input[type=password]").is_visible() is (said != "http")
+    # The saved value's own field, beside the registered app's secret.
+    assert row.get_by_label(i18n.t("setup_tools.addressKey", "en"), exact=True).is_visible() is (said != "http")
 
 
 def test_a_key_being_typed_stays_while_the_connectors_are_asked_for_again(app, browser):

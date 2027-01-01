@@ -19,6 +19,7 @@ from pathlib import Path
 
 from mibo import home as home_mod
 from mibo.home import PACKAGE_DIR
+from mibo.safety import rules
 from mibo.shell import confine, grants
 from mibo.shell.acts import CODE_SIGNS
 from mibo.shell.confine import (
@@ -42,6 +43,8 @@ RECORD = ("runtime", "desktop", "guards.json")
 # place of HKCU. Empty: no place at all, only the home.
 PLACES_ENV = "MIBO_GUARD_PLACES"
 KEYS_ENV = "MIBO_GUARD_KEYS"
+# GetDriveTypeW's answer for a network drive (fileapi.h).
+DRIVE_REMOTE = 4
 # A place with fewer entries than this is walked before each command, for files moved in since.
 SMALL = 400
 
@@ -106,7 +109,7 @@ LATER_KEYS = (r"Software\Microsoft\Windows\CurrentVersion\Run", r"Software\Micro
 
 class Place:
     """One guard: the place (a path, or "HKCU\\..." for a key), its kind, the SID refused, what is refused, whether
-    everything in it inherits the entry, why ("app", "secrets", "keys", "later"), and whether it is made when
+    everything in it inherits the entry, why ("app", "secrets", "keys", "later", "denied"), and whether it is made when
     missing."""
 
     def __init__(self, path: str, why: str, sid: str, mask: int, kind: str = "file", inherit: bool = True,
@@ -198,7 +201,36 @@ def places(home: Path) -> list[Place]:
     found += [Place(os.path.join(profile, name), "later", GUARD_SID, FILE_WRITES, inherit=False) for name in RC_FILES]
     root = _keys_root()
     found += [Place(f"{root}\\{key}", "later", GUARD_SID, KEY_WRITES, kind="key", make=True) for key in LATER_KEYS]
-    return found
+    return found + _denied(home, found, profile)
+
+
+def _denied(home: Path, found: list[Place], profile: str) -> list[Place]:
+    """The folders of the person's Never allow rows, closed to every command as Codex closes its deny-read paths
+    (codex-rs/windows-sandbox-rs/src/deny_read_acl.rs), by the folder the row's path leads to. Left to the reader: a
+    drive's root, which Codex refuses too, a folder holding the profile or the app's own, which would close the scratch
+    folder and the skills, another computer's share, and a place guarded already."""
+    taken = {os.path.normcase(f.path) for f in found}
+    holds = [os.path.normcase(f.path) for f in found if f.why == "app"] + [os.path.normcase(profile)]
+    out = []
+    for row in rules.Rules(Path(home).joinpath(*RECORD[:-1])).rows("folder"):
+        if row["decision"] != "deny" or _remote(row["key"]):
+            continue
+        path = os.path.realpath(row["key"])
+        low = os.path.normcase(path)
+        # A link may lead to a share as well.
+        if low in taken or path.startswith("\\\\") or os.path.dirname(path) == path or any(
+                low == p or p.startswith(low.rstrip(os.sep) + os.sep) for p in holds):
+            continue
+        taken.add(low)
+        out.append(Place(path, "denied", COMMANDS_SID, FILE_ALL))
+    return out
+
+
+def _remote(path: str) -> bool:
+    """Another computer's share, by its name or its drive letter, told before anything opens it: a host that is gone holds
+    up whatever looks, and an entry there would be written on that computer."""
+    return path.startswith("\\\\") or (path[1:2] == ":" and ctypes.windll.kernel32.GetDriveTypeW(
+        path[:2] + "\\") == DRIVE_REMOTE)
 
 
 # ---------------------------------------------------------------- one entry list
@@ -543,7 +575,9 @@ class Keeper:
         with self.lock:
             data = self._to_change()
             on = data["on"]
-            for place in places(self.home):
+            found = places(self.home)
+            self._drop_denied({place.path for place in found}, data)
+            for place in found:
                 if place.why != "app" and not on:
                     continue
                 key = place.path
@@ -556,6 +590,31 @@ class Keeper:
                     data["places"].setdefault(key, {}).update(failed=f"{e.strerror or e}", at=time.time())
                     self.write(data)
             return data
+
+    def _drop_denied(self, listed: set[str], data: dict) -> None:
+        """The entries of Never allow rows taken out since, each before its record: a pass cut short between the two
+        takes it out again."""
+        for path, row in list(data["places"].items()):
+            if row.get("why") != "denied" or path in listed:
+                continue
+            if not row.get("skipped") and os.path.lexists(path):
+                try:
+                    _unguard(path, "file", row["sid"], row["mask"], row.get("inherit", True))
+                except Unconfined:
+                    continue
+            del data["places"][path]
+            self.write(data)
+
+    def soon(self) -> threading.Thread:
+        """A pass in a thread of its own, once the rows have changed: the next command finds it done or waits for it."""
+        def one() -> None:
+            try:
+                self.keep()
+            except Exception as e:  # recorded and shown, as the first pass's; the next command's pass tries again
+                self.error = str(e)
+        thread = threading.Thread(target=one, name="guards-rows", daemon=True)
+        thread.start()
+        return thread
 
     def _one(self, place: Place, row: dict | None, data: dict) -> None:
         made = (row or {}).get("made") or ""
@@ -681,6 +740,26 @@ def keeper(home: Path) -> Keeper:
         return _KEEPERS[real]
 
 
+_DENIED_SEEN: dict[str, frozenset] = {}
+
+
+def _rows_changed(desktop: Path, rows: list[dict]) -> None:
+    """A Never allow folder set or taken out: the running app's keeper places or takes out its entry now, not at the
+    next command."""
+    home = os.path.realpath(Path(desktop).parent.parent)
+    denied = frozenset(row["key"] for row in rows if row["kind"] == "folder" and row["decision"] == "deny")
+    with _KEEPERS_LOCK:
+        if _DENIED_SEEN.get(home) == denied:
+            return
+        _DENIED_SEEN[home] = denied
+        held = _KEEPERS.get(home)
+    if held is not None and held.thread is not None:
+        held.soon()
+
+
+rules.CHANGED.append(_rows_changed)
+
+
 def guarded(path: str, home: Path) -> Place | None:
     """The guard a path is under, if any (for the line that says why a command was refused)."""
     low = os.path.normcase(os.path.abspath(path))
@@ -702,6 +781,7 @@ WHY = {
              "run the step that needs them (a push, a sign-in) as its own command"),
     "later": ("writing there makes something run later (at sign-in, in every shell, by Windows), which only a program "
               "run the person allowed may do"),
+    "denied": "the person set this folder to Never allow, which no command may open",
 }
 
 

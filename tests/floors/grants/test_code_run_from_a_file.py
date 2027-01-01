@@ -13,6 +13,7 @@ Nothing runs: the commands are read and judged against stand-in files in a temp 
 from __future__ import annotations
 
 import codecs
+import os
 import sys
 
 import pytest
@@ -21,7 +22,7 @@ from mibo.cardwait import ALONE, UNREAD
 from mibo.shell import code, guards, netguard
 from mibo.shell import read as reading
 from mibo.shell.acts import tier
-from mibo.shell.grants import DIRS_ENV, Grants
+from mibo.shell.grants import DIRS, DIRS_ENV, Grants
 from mibo.shell.panel import Shell, _reviewed, _script
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="read.py reads commands with Windows PowerShell's parser")
@@ -83,7 +84,9 @@ def project(tmp_path, monkeypatch):
     for name, value in (("USERPROFILE", profile), ("HOME", profile), ("APPDATA", profile / "AppData" / "Roaming"),
                         ("LOCALAPPDATA", profile / "AppData" / "Local")):
         monkeypatch.setenv(name, str(value))
-    monkeypatch.setenv(DIRS_ENV, "")
+    # Its own known folders, never Windows' answer: that is kept for the process, from the USERPROFILE of the test
+    # that asked first (tests/conftest.py), and would hand later tests this profile's folders.
+    monkeypatch.setenv(DIRS_ENV, os.pathsep.join(str(profile / name.title()) for name in DIRS))
     monkeypatch.setattr(netguard, "blocking", lambda: False)
     folder = profile / "Documents" / "proj"
     (folder / "node_modules" / ".bin").mkdir(parents=True)

@@ -35,6 +35,10 @@ def mount(app, workspace, body) -> None:
             # Where closing can leave the app running it does, unless the person turned that off.
             "background": bool(app_settings(desktop).get("background", can_hide)),
             "canHide": can_hide,
+            # A notification when a reply finishes away from the window, and the computer kept awake meanwhile: on unless
+            # turned off (chatroutes.tell_done, system/awake.py).
+            "notifyDone": bool(app_settings(desktop).get("notify_done", True)),
+            "awake": bool(app_settings(desktop).get("awake", True)),
             "update": updates.notice(workspace.home, always=True),
             # How this copy is updated, the command for the ways it does not update itself, the update under way,
             # and what became of the one the last run began.
@@ -75,6 +79,16 @@ def mount(app, workspace, body) -> None:
         if on and not (window is not None and window.can_hide):
             raise ValueError("background_unavailable")
         save_app_settings(desktop, background=on)
+        return await asyncio.to_thread(summary)
+
+    @app.post("/api/runtime/notify")
+    async def notify_done(request: Request):
+        save_app_settings(desktop, notify_done=bool((await body(request)).get("on")))
+        return await asyncio.to_thread(summary)
+
+    @app.post("/api/runtime/awake")
+    async def stay_awake(request: Request):
+        save_app_settings(desktop, awake=bool((await body(request)).get("on")))
         return await asyncio.to_thread(summary)
 
     def own_window(request: Request):

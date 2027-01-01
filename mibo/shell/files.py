@@ -34,7 +34,7 @@ from xml.etree import ElementTree
 
 from mibo import guards
 from mibo.model import context
-from mibo.shell import answers, office, trash
+from mibo.shell import answers, loose, office, trash
 from mibo.shell.acts import LOADER, Act
 from mibo.shell.bashtables import PACKAGES, open_risky
 from mibo.shell.grants import key_file, norm
@@ -111,6 +111,9 @@ TOOL_NAMES = {"read": "read_file", "list": "list_files", "search": "search_files
 def call(job: dict) -> str:
     """A file tool's call as its card and the log show it: the tool and the full paths it works on."""
     op = job["op"]
+    if job.get("changes"):
+        return "apply_patch " + "; ".join(c["path"] + (f" -> {c['to']}" if c["to"] else "") + (
+            " (delete)" if c["bytes"] is None else "") for c in job["changes"])
     if op == "write":
         return f"{job['kind']}_file {job['path']}"
     if op == "move":
@@ -164,6 +167,22 @@ def acts(job: dict, cwd: str) -> list[Act]:
         paths = places([job["path"]], False)
         # A search is of the folder as one named place: what is searched inside it skips protected files (_walk).
         sorter.add("read", op, f"{op}s {', '.join(paths)}", paths=paths, recurse=op == "list" and bool(job["recursive"]))
+    elif job.get("changes"):
+        # A patch: each file's change as the tool that makes it alone would be judged.
+        for folder in dict.fromkeys(os.path.dirname(c["to"] or c["path"]) for c in job["changes"] if c["bytes"] is not None):
+            if not os.path.isdir(folder):
+                made(folder)
+        for change in job["changes"]:
+            paths = places([change["path"]], True)
+            if change["bytes"] is None:
+                sorter.add("delete", "delete", f"deletes {', '.join(paths)}", paths=paths, write=True)
+                continue
+            if change["to"]:
+                dest = sorter.paths.place(change["to"])[1]
+                sorter.add("change", "move", f"moves {', '.join(paths)} to {dest}", paths=paths, dest=dest, write=True)
+                paths = places([change["to"]], True)
+            sorter.add("overwrite" if any(os.path.isfile(p) for p in paths) else "change", "write",
+                       f"writes {', '.join(paths)}", paths=paths, write=True)
     elif op == "write":
         if not os.path.isdir(job["folder"]):
             made(job["folder"])
@@ -501,6 +520,73 @@ def notebook_lines(text: str) -> tuple[list[str], dict[int, bytes]] | None:
         return None
 
 
+# Told under a notebook read, so that edit_file's description stays short for every other file.
+NOTEBOOK_EDITS = ("\n[edit_file matches a cell's source under its [cell n: kind] line, without outputs; "
+                  "[cell new: code] in new_string adds a cell]")
+_CELL = re.compile(r"^\[cell (\d+|new): (code|markdown|raw)\]$")
+
+
+def cells_view(text: str) -> str | None:
+    """A notebook as edit_file matches it: each cell under its [cell n: kind] line as read_file shows it, with its source
+    and no outputs; None for text that is not a notebook of nbformat 4."""
+    try:
+        cells = json.loads(text)["cells"]
+        return "\n".join(f"[cell {n}: {cell['cell_type']}]" + (f"\n{source}" if (source := _joined(cell.get("source"))) else "")
+                         for n, cell in enumerate(cells, 1))
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return None
+
+
+def _source(text: str) -> list[str]:
+    """nbformat's multiline string as it writes one: the lines, each with its line end (nbformat.v4 split_lines)."""
+    return text.splitlines(keepends=True)
+
+
+def notebook_changed(text: str, view: str) -> str:
+    """The notebook `text` with the cells `view` gives (a `cells_view` changed), as Claude Code's NotebookEdit changes one:
+    a cell under its own number keeps its id, metadata and outputs, a code cell whose source changed loses its outputs
+    ("Replacing a cell clears its saved outputs in the file"), a [cell new: kind] line adds a cell, and one left out is
+    deleted. Written with the file's own indentation and key order. ValueError says what is wrong."""
+    book = json.loads(text)
+    cells, blocks = book["cells"], []
+    for line in view.split("\n"):
+        if marked := _CELL.match(line):
+            blocks.append((marked.group(1), marked.group(2), []))
+        elif not blocks:
+            raise ValueError("A notebook's text begins with its first cell's [cell 1: kind] line: keep each cell's line.")
+        else:
+            blocks[-1][2].append(line)
+    out, used = [], set()
+    for number, kind, lines in blocks:
+        source = "\n".join(lines)
+        if number == "new":
+            cell = {"cell_type": kind, "metadata": {}, "source": _source(source)}
+            if book.get("nbformat_minor", 0) >= 5:
+                # nbformat 4.5's cell id, as nbformat makes one (uuid4's first eight hex digits).
+                cell["id"] = uuid.uuid4().hex[:8]
+            if kind == "code":
+                cell.update(execution_count=None, outputs=[])
+        else:
+            n = int(number) - 1
+            if not 0 <= n < len(cells) or n in used:
+                raise ValueError(f"[cell {number}] is not a cell of this notebook, or is given twice: keep each cell's own "
+                                 "number, and mark a new one [cell new: code], [cell new: markdown] or [cell new: raw].")
+            used.add(n)
+            cell = dict(cells[n])
+            if _joined(cell.get("source")) != source or cell["cell_type"] != kind:
+                if cell["cell_type"] != kind:
+                    for key in ("execution_count", "outputs"):
+                        cell.pop(key, None)
+                cell.update(cell_type=kind, source=_source(source))
+                if kind == "code":
+                    cell.update(execution_count=None, outputs=[])
+        out.append(cell)
+    book["cells"] = out
+    indent = re.search(r"\n( +)\S", text)
+    return json.dumps(book, indent=len(indent.group(1)) if indent else 1, ensure_ascii=text.isascii(),
+                      sort_keys=list(book) == sorted(book)) + ("\n" if text.endswith("\n") else "")
+
+
 def _cells(cells: list) -> tuple[list[str], dict[int, bytes]]:
     rows: list[str] = []
     pictures: dict[int, bytes] = {}
@@ -709,7 +795,7 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
         return f"{MISSING}file {path}. List the folder with list_files to see what is there.", [], None
     info = os.stat(path)
     pdf = os.path.splitext(path)[1].lower() == ".pdf"
-    lines, how, held = _document_text(path, info), "", {}
+    lines, how, held, cells = _document_text(path, info), "", {}, None
     if pdf:
         lines, how, held, limit = _scanned(path, lines, max(1, offset), limit)
     if isinstance(lines, str):
@@ -760,6 +846,7 @@ def _read(path: str, offset: int, limit: int) -> tuple[str, list[bytes], tuple[i
     end = start + len(body) - 1
     head = f"{path} ({size(info.st_size)}{how}; lines {start}-{end} of {total})"
     more = f"\n[{total - end} more lines: read again with offset {end + 1}]" if end < total else ""
+    more += NOTEBOOK_EDITS if cells else ""
     span = (start, end, total) if info.st_size <= TEXT_MAX else None
     return head + "\n" + "\n".join(body) + more, [held[i] for i in sorted(held) if start - 1 <= i < end], span
 
@@ -1154,6 +1241,16 @@ def replaced(text: str, old: str, new: str, every: bool, near: bool = True) -> s
         # The new lines end as every line of the file does.
         new = new.replace("\r\n", "\n").replace("\n", "\r\n")
     count = text.count(old)
+    if count == 0 and not every:
+        found, punctuation = loose.spans(text, old)
+        if len(found) == 1:
+            (start, end, shift), = found
+            new = loose.indented(new, shift)
+            return text[:start] + (loose.styled(new, text[start:end]) if punctuation else new) + text[end:]
+        if found:
+            raise ValueError(f"old_string is not in the file as written, and read with looser spaces and punctuation it "
+                             f"is there {len(found)} times: give it exactly as read_file shows it, with more of the text "
+                             "around it")
     if count == 0:
         close = difflib.get_close_matches(old.strip().splitlines()[0] if old.strip() else old,
                                           [line.strip() for line in text.splitlines()], n=2, cutoff=0.5) if near else []
@@ -1477,24 +1574,54 @@ def beside(path: str) -> str:
     return os.path.join(os.path.dirname(os.path.realpath(path)), f".{secrets.token_hex(8)}.mibo")
 
 
-def write_whole(path: str, content: BinaryIO) -> None:
-    """`content` written to `path`. A disk with no room for it leaves the file there whole: it is written beside it first. A
-    file already there is then written in place, which keeps its rights, its marks and its other names."""
-    ready = beside(path)
-    try:
-        with open(ready, "xb") as f:
-            shutil.copyfileobj(content, f)
-        if not os.path.lexists(path):
-            os.rename(ready, path)
-            return
-    except PermissionError:
-        # The folder takes no new file; the file itself may be open to change.
-        pass
-    finally:
-        remove([ready])
+def _in_place(path: str, content: BinaryIO) -> None:
     content.seek(0)
     with open(path, "wb") as f:
         shutil.copyfileobj(content, f)
+
+
+def _swap(path: str, ready: str) -> None:
+    """`ready` put in place of the file at `path` in one step, which keeps the file's rights and marks."""
+    if sys.platform == "win32":
+        from mibo.system import win32  # noqa: PLC0415 platform
+        win32.replace_file(path, ready)
+    else:
+        if not os.access(path, os.W_OK):
+            # A rename would replace a read-only file, which ReplaceFileW and a write in place leave alone.
+            raise PermissionError(13, "the file is read-only", path)
+        # A rename gives the file the new one's rights.
+        shutil.copymode(path, ready)
+        os.replace(ready, path)
+
+
+def write_whole(path: str, content: BinaryIO) -> None:
+    """`content` written to `path`: beside it first, then put in its place in one step (dsh's file-operations "atomic
+    publication"), so a crash, a full disk or a sync client reading part way never meets a file cut short. A file there
+    keeps its rights and marks (ReplaceFileW on Windows); one with other names, and one in a folder that takes no new
+    file, is written in place, which keeps them."""
+    place = os.path.realpath(path)
+    ready = beside(place)
+    try:
+        try:
+            with open(ready, "xb") as f:
+                shutil.copyfileobj(content, f)
+                f.flush()
+                os.fsync(f.fileno())
+        except PermissionError:
+            _in_place(place, content)
+            return
+        if not os.path.lexists(place):
+            os.rename(ready, place)
+        elif os.stat(place).st_nlink > 1:
+            _in_place(place, content)
+        else:
+            try:
+                _swap(place, ready)
+            except PermissionError:
+                # Held open by a program that lets it be written but not replaced; a read-only file fails here too.
+                _in_place(place, content)
+    finally:
+        remove([ready])
 
 
 def relocate(src: str, to: str) -> bool:

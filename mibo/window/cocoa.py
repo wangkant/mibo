@@ -114,6 +114,12 @@ def stay_awake() -> None:
         NSActivityUserInitiatedAllowingIdleSystemSleep, "scheduled tasks")
 
 
+def active() -> bool:
+    """On the main thread: the app is the one in front."""
+    from AppKit import NSApplication  # noqa: PLC0415 platform
+    return bool(NSApplication.sharedApplication().isActive())
+
+
 COMMAND, SHIFT, OPTION, CONTROL = 1 << 20, 1 << 17, 1 << 19, 1 << 18
 # The menu bar a Mac app has (Apple's Human Interface Guidelines, The menu bar), as (name, items): an item is its name,
 # the action AppKit sends to whatever has the keys, or "" for one of the app's own, its key, and the keys held with it;

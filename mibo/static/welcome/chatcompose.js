@@ -49,6 +49,8 @@ window.paChatCompose = (() => {
     const pasted = window.paPasted.attach(parts.input);
     // The message they would likely send next, which came with the reply (suggest.js); attached before the box's
     // own keys, so its Tab, Right Arrow and Esc come first.
+    // The "/" menu of skills and their servers' prompts (slashmenu.js), whose keys come first while it is open.
+    const commands = window.paSlash.attach(parts.input, { grow: () => grow() });
     const suggestion = window.paSuggest.attach(parts.input, { grow: () => grow() });
     const tools = el("div", "chat-tools");
     const attached = window.paAttach.create({ tray: parts.tray, form: parts.form, refused: parts.refused, input: parts.input,
@@ -112,7 +114,8 @@ window.paChatCompose = (() => {
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
     tools.append(parts.plus, parts.newTalk, bar.node, plus.chips, parts.picker, parts.send);
-    parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, parts.quote, parts.tray, parts.input, tools);
+    parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, commands.node, parts.quote, parts.tray,
+      parts.input, tools);
     // Said by a screen reader too.
     parts.hint = el("p", "chat-hint");
     parts.hint.setAttribute("role", "status");

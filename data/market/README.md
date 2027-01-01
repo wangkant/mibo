@@ -16,6 +16,8 @@ A skill is offered when every file of it was read at the commit named and each o
 - **It is kept up**, under a licence that allows use and redistribution.
 - **Nothing better does the same**, in the list or in the app.
 
+An entry's `servers` holds the MCP servers its publisher ships with it, from the plugin's `.mcp.json` or the skill's `agents/openai.yaml` as `tools/skillmarket/servers.py` reads them, each in the shape of an entry of `servers.json`. Once the skill is installed the app offers to set each one up through the connector form; the skill stays installed if the person declines.
+
 `skills` is what the page shows, in this order (version 0.5.0 sorts it by stars). `packages` groups skills one publisher ships together, so that they show as one entry. `kept` holds the skills offered before 2026-12-24 and no longer chosen: the app reads it only for a person who has one installed, which goes on working, is named as before and is updated when its entry here names a newer commit. An app of version 0.5.0 reads `version`, `built_at`, `sources`, `skills` and `packages` only: a skill it installed goes on working, and is updated from `kept` once the app itself is updated.
 
 The app ships this file and, at most once a day, fetches a fresh copy from `https://raw.githubusercontent.com/wangkant/mibo/main/data/market/skills.json` (`CATALOG_URL` in `mibo/skills/market.py`), so what is on `main` reaches every installed app. The catalog is data from the network: the app reads nothing in it as an instruction, escapes every string it shows, and drops any entry that points outside a public https git host.

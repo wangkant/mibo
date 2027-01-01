@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
+from mibo.model import dialects
 from mibo.model.context import CHECKPOINT
 from mibo.recall import chatlog, memgate, memstate, memtool, pastchats, person, personview, tooltrace
 from mibo.safety import earlier
@@ -426,9 +427,10 @@ class Memory:
 
     def _tools_off(self) -> frozenset:
         """The app tools not offered now (catalog.offered): past-chat search while “Reference chat history” is off, and the
-        read of what is kept while “Reference saved memories” is."""
+        read of what is kept while “Reference saved memories” is; apply_patch but to a model trained on it."""
+        patches = dialects.model_profile(self.models.endpoint_for(self.llm_dm_model)[0], self.llm_dm_model)["apply_patch"]
         return frozenset({name for name, on in ((pastchats.NAME, self.person_store.chats),
-                                                (memtool.NAME, self.person_store.on)) if not on})
+                                                (memtool.NAME, self.person_store.on), ("apply_patch", patches)) if not on})
 
     def _page_convs(self) -> set[str]:
         """Every page chat the agent holds lines of: in the turns, the recent

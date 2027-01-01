@@ -29,12 +29,14 @@ PROPOSE = "propose_action"
 CHECK = "report_check"
 HOLDS, UNKNOWN = "holds", "cannot_tell"
 # What a run may always use: reading only; what it would do beyond that goes to propose_action, not into words. A page they are
-# signed in to is read in their own browser where that can be worked (surface.py holds it to pages).
-UNATTENDED = ("web_search", "read_page", "read_file", "list_files", "search_files", *(("open", "look") if sys.platform == "win32" else ()))
+# signed in to is read in their own browser where that can be worked (surface.py holds it to pages). Their skills too, as Claude
+# Code's scheduled tasks have the normal skill set (code.claude.com/docs/en/desktop-scheduled-tasks): use_skill grants nothing.
+UNATTENDED = ("web_search", "read_page", "read_file", "list_files", "search_files", "use_skill",
+              *(("open", "look") if sys.platform == "win32" else ()))
 # The tools each allowed act kind adds to a run, and in the lean set each area a scope may act in (`_allowed`).
 ACT_TOOLS = {"browser": ("open", "look", "act"),
-             "commands": ("use_computer", "run_python", "write_file", "edit_file", "move_files", "delete_files", "present_files",
-                          "update_plan", "read_job", "stop_job"),
+             "commands": ("use_computer", "run_python", "write_file", "edit_file", "apply_patch", "move_files", "delete_files",
+                          "present_files", "update_plan", "read_job", "stop_job"),
              "programs": ("use_program",), "tools": ("find_tools", "use_tool")}
 
 _RULE = {"type": "object", "description": (
@@ -56,7 +58,7 @@ TOOLS = [
             "title": {"type": "string", "description": "action and object, at most 20 characters, no time words"},
             "kind": {"type": "string", "enum": ["remind", "task", "watch"]},
             "request": {"type": "string", "description": (
-                "what to do each time, in their words with every detail: a run has no skills and no earlier chat; "
+                "what to do each time, in their words with every detail: a run has no earlier chat; "
                 f"for remind, the line to say. At most {REQUEST_MAX} characters")},
             "condition": {"type": "string", "description": "watch only: what must hold"},
             "when": {"type": "string", "description": "their time words as said; \"\" for a time of your choice"},
@@ -124,8 +126,8 @@ CHECK_TOOL = {"type": "function", "function": {
 # What a check may answer from while code can still tell by itself that nothing changed: looks it can make again, and
 # changes to files, whose results say nothing of the condition.
 _LOOKS = frozenset({"read_page", "list_files", "read_file"})
-_TELLS_NOTHING = frozenset({CHECK, PROPOSE, "write_file", "edit_file", "move_files", "delete_files", "present_files",
-                            "update_plan"})
+_TELLS_NOTHING = frozenset({CHECK, PROPOSE, "write_file", "edit_file", "apply_patch", "move_files", "delete_files",
+                            "present_files", "update_plan"})
 
 # Their own messages a new task may be asked for in: the turn's and the ones just before it, which hold one exchange
 # about it (their ask, the character's proposal, their yes or "you choose"), never an old one a page could lean on.

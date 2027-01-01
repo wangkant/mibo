@@ -348,19 +348,28 @@ class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
             if small is not None and small.out and small.window is not None:
                 self._tell(small.window, "window.paChats && paChats()")
 
-    def notify(self, text: str, front: bool = False, title: str = "", to: str = "") -> None:
-        """A scheduled task's message (panels/schedule.py) or a card waiting on the person (safety/cardwait.py), as a
-        system notification when the app window is not in front; with `front` (a reminder), and on macOS and Linux
-        always, whether it is in front or not. `title`: the task's, after the app's name; `to`: where a press on it goes."""
+    def notify(self, text: str, front: bool = False, title: str = "", to: str = "", away: bool = False) -> None:
+        """A scheduled task's message (panels/schedule.py), a card waiting on the person (safety/cardwait.py) or a reply
+        that finished (app/chatroutes.py), as a system notification when the app window is not in front; with `front`
+        (a reminder), and on macOS and Linux always, whether it is in front or not, but with `away` (a reply) only while
+        the app is not. `title`: the task's, after the app's name; `to`: where a press on it goes."""
         if not self.opened or self._leaving:
             return
         said, head = " ".join(text.split())[:200], f"{TITLE} · {title}" if title else TITLE
         if self._tray is None:
-            self._say(said, head, to)
+            # macOS shows the app's notifications over the app too (cocoa.Notices), and AppKit says what is in front only
+            # on its own thread; GTK cannot tell what is in front.
+            if self._dock and away:
+                self._on_ui(lambda: cocoa.active() or self._say(said, head, to))
+            elif not (away and self.attended()):
+                self._say(said, head, to)
             return
 
         def tell() -> None:
-            if not self._qt:
+            if self._qt:
+                if away and self._window.native.isActiveWindow():
+                    return
+            else:
                 from System.Windows.Forms import Form  # noqa: PLC0415 platform
                 seen = [] if self.hidden else [self._window.native]
                 if to == "chat" and self._compact is not None and self._compact.out:

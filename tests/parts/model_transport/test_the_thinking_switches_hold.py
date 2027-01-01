@@ -52,7 +52,8 @@ def _row(url: str, model: str) -> list[str]:
            for takes in (None, True, False) for lowest in ("", "minimal")]
     stale = {**base, "thinking": {"type": "disabled"}, "enable_thinking": False, "thinking_budget": 9,
              "reasoning": {"effort": "none"}, "reasoning_effort": "none"}
-    for level in abilities.LEVELS:
+    # The levels the record was made with; a model's own default level is held in test_what_each_model_needs.py.
+    for level in ("standard", "deep", "probe"):
         for param in abilities.PARAMS:
             payload = json.loads(json.dumps(stale))
             budget = abilities.thinking_on(payload, url, level, param)
