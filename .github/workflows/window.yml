@@ -21,6 +21,7 @@ on:
       - tools/pen_check.py
       - mibo/desk/**
       - mibo/system/uia.py
+      - mibo/system/uiacom.py
       - tools/explorer_look.py
       - tools/desk_manners.py
       - tools/mac_summon_check.py
@@ -118,7 +119,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022]
+        # windows-11-arm runs native Arm64 Python (setup-python's default there): the desk reads through COM, no .NET.
+        os: [windows-2025, windows-2022, windows-11-arm]
     env:
       PYTHONUTF8: "1"
     steps:

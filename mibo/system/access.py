@@ -1,7 +1,7 @@
 """Another program's accessibility tree over Windows' COM interface: read whole in one call, and worked through its older
 side (LegacyIAccessible, SelectionItem), which presses, writes and chooses without the pointer, the keyboard or the
-front. The .NET library of system/uia.py takes the front with nearly every act and ends the process when Edge is asked
-for a selection on Windows Server 2022, so what is worked beside the person goes through here."""
+front. system/uia.py's client takes the front with nearly every act (AutoSetFocus on, as the managed library had it), so
+what is worked beside the person goes through here."""
 from __future__ import annotations
 
 import array
