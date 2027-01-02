@@ -172,3 +172,23 @@ def test_a_window_that_closed_is_stood_in_for_by_another_of_its_program_not_in_t
     task.titles.pop(2)
     moved = h.act({"do": "switch", "program": "beta"})
     assert moved["status"] == "ok" and h.view.hwnd == 3 and {p["hwnd"] for p in h.parts} == {1, 3}, moved
+    # Another document than the one named: the line says which closed and which is in use now.
+    assert "'beta.txt - Notepad' has closed" in moved["line"] and "'gamma.txt - Notepad'" in moved["line"], moved["line"]
+
+
+def test_a_stand_in_window_never_operated_leaves_the_task_as_it_was(task, monkeypatch):
+    h = task.hands
+    h.also(2)
+    task.titles.pop(2)
+    monkeypatch.setattr(g, "sorted_out", lambda prog, kinds, hwnd=0: ("it runs as administrator", "listed", ""))
+    assert h.act({"do": "switch", "program": "beta"})["status"] == "refused"
+    assert [p["hwnd"] for p in h.parts] == [1, 2] and h.view.hwnd == 1
+
+
+def test_a_long_title_is_clipped_where_it_names_a_window(task):
+    h = task.hands
+    task.titles[2] = "beta " + "x" * 300 + " - Notepad"
+    h.also(2)
+    label = h.look()["others"][0]
+    assert label.startswith("Notepad ('beta ") and len(label) < names.TITLE_SHOWN + 20, label
+    assert len(names.Window(9, NOTEPAD, task.titles[2], "Notepad").shown) < names.TITLE_SHOWN + 20

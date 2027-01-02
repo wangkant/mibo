@@ -318,7 +318,8 @@ class Hands:
         """What the model calls a window of the task: its program's name, with the window's title while another window
         of that program is in the task too."""
         twin = any(p is not part and p["key"] == part["key"] for p in self.parts)
-        return f"{part['name']} ({part['title']!r})" if twin and part["title"] else part["name"]
+        shown = clip(part["title"], names.TITLE_SHOWN)
+        return f"{part['name']} ({shown!r})" if twin and shown else part["name"]
 
     def _others(self) -> list[dict]:
         return [p for p in self.parts if p["hwnd"] != self.in_use]
@@ -424,11 +425,11 @@ class Hands:
             return {"status": "failed", "line": f"[failed] {asked[:40]!r} could be more than one window of this task "
                                                 f"(they are: {listed}); nothing was switched: name one as listed"}
         hwnd = part["hwnd"]
-        if not (win32.alive(hwnd) and g.key_of(g.identify(g.program_pid(hwnd))) == part["key"]):
+        gone = not (win32.alive(hwnd) and g.key_of(g.identify(g.program_pid(hwnd))) == part["key"])
+        if gone:
             taken = {p["hwnd"] for p in self.parts}
             hwnd = next((w.hwnd for w in names.open_windows() if w.hwnd not in taken
                          and g.key_of(g.identify(g.program_pid(w.hwnd))) == part["key"]), 0)
-            self.parts = [p for p in self.parts if p is not part or not hwnd]
         if not hwnd:
             return {"status": "failed", "line": f"[failed] no window of {part['name']} is open now"}
         prog = self._identify(hwnd)
@@ -436,7 +437,15 @@ class Hands:
         why = why or self.grants.blocked_by({**prog, "name": part["name"]})
         if why:
             return {"status": "refused", "line": f"[refused] that window of {part['name']} is never operated: {why}"}
+        if gone:
+            self.parts.remove(part)
         self._attach(hwnd, {**prog, "name": part["name"], "kind": kind})
+        if gone:
+            # Another document of the program, not the one the task named: said so, for the model to judge.
+            was, now = (clip(t, names.TITLE_SHOWN) for t in (part["title"], self.parts[-1]["title"]))
+            return {"status": "ok", "line": f"[ok] the window {was!r} has closed, so switch to another window of "
+                                            f"{part['name']}, {now!r}: check it is the one the task needs before "
+                                            f"acting in it"}
         return {"status": "ok", "line": f"[ok] switch to {self._label(self.parts[-1])}: its window is the one read and "
                                         f"acted in now"}
 

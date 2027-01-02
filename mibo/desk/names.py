@@ -15,6 +15,7 @@ from pathlib import Path
 from mibo.desk import grants as g
 from mibo.system import win32
 from mibo.text.fuzzy import CLOSE, FOUND, plain, score, words
+from mibo.text.pagewords import clip
 
 # The model may give a program's other name after a slash (Weixin/WeChat).
 SEVERAL = re.compile(r"[/|、，,]")
@@ -26,6 +27,8 @@ LISTED = 12
 TITLE_WORD = 0.85
 # A name that is the whole of an entry's or near it (fuzzy.score); below it, a program never operated is not guessed.
 WHOLE = 0.95
+# Characters of a window's title told with its program's name, as the log keeps it (hands.Hands._log).
+TITLE_SHOWN = 80
 
 
 @dataclass(frozen=True)
@@ -75,7 +78,8 @@ class Window:
     @property
     def shown(self) -> str:
         """The program's name with the window's title, where that tells it from another window of it."""
-        return f"{self.name} ({self.title!r})" if self.title and plain(self.title) != plain(self.name) else self.name
+        shown = clip(self.title, TITLE_SHOWN)
+        return f"{self.name} ({shown!r})" if shown and plain(shown) != plain(self.name) else self.name
 
 
 @dataclass
