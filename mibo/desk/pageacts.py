@@ -492,7 +492,7 @@ class Acts:
         self.in_one_go(lambda: (win32.put_pointer(x - 3, y), time.sleep(0.05), win32.put_pointer(x, y), time.sleep(0.4)), stays=True)
 
     def drag(self, points: Callable[[], list[tuple[int, int]]], hold: tuple[int, ...] = ()) -> None:
-        self.in_one_go(lambda: win32.drag(points(), list(hold)))
+        self.in_one_go(lambda: win32.drag(points(), list(hold), self.halted))
 
     def wheel(self, at: Callable[[], tuple[int, int]], notches: int, sideways: bool = False) -> None:
         """The wheel turned over a point one notch at a time, as a hand turns it: a grid or a map takes each."""
@@ -1113,15 +1113,24 @@ class Acts:
         """The browser's own Back button pressed, or its Forward button; by the pointer where `went` does not say within `within`
         seconds that the quiet press left the page (Firefox's took it and stayed)."""
         end = time.monotonic() + self.view.waits
-        while (button := getattr(page.shell(self.view.hwnd), "forward" if forward else "back")) is None or not button.enabled:
+        while (button := getattr(shell := page.shell_now(self.view.hwnd), "forward" if forward else "back")) is None or not button.enabled:
             if time.monotonic() >= end:
                 break
             time.sleep(0.2)
         if button is None or not button.enabled:
             raise uia.Refused(f"[failed] there is no page {'after' if forward else 'before'} this one in the window")
+        loading = shell.loading
+
+        def going() -> bool:
+            # A slow page is on its way once the window loads what it did not before: pressed again, it would go two pages.
+            return went() or (page.shell_now(self.view.hwnd).loading and not loading)
         self.quietly(lambda: access.press(button))
-        if not self._came(went, within):
-            self.click(*button.centre())
+        if self._came(going, within):
+            return
+        x, y = button.centre()
+        self.cue(x, y)
+        # The person may be waited for meanwhile, while the page takes the quiet press after all.
+        self.in_one_go(lambda: going() or (win32.click_at(x, y), time.sleep(0.15)))
 
     def give(self, node: Node, path: str) -> str:
         """A file given to the page: its control opens the system's file window, which is filled in and confirmed."""

@@ -444,6 +444,9 @@ class PageHands:
             url = self.view.url
             self.acts.back(forward=do == "forward", went=self._went, within=LEAVES_S)
             out = self._after(f"[ok] {do}", tell=False, moved=True, leaves=True)
+            if out["status"] == "ok" and self.view.url == url and self.view.shell.loading:
+                return {**out, "line": f"[ok] {do}: the window is on its way to that page, which has not come yet; look in a moment, and do not "
+                                       f"press {do} again"}
             if out["status"] == "ok" and self.view.url == url:
                 return {**out, "status": "failed", "line": f"[failed] {do}: the window stayed at {clip(url, 160)}; look before pressing it again"}
             return out
@@ -767,7 +770,7 @@ class PageHands:
         seen = self.seen(node, role) if node is not None and node.name else drawn.Drawn(drawn.SAME, name)
         if seen.found in (drawn.OTHER, drawn.COVERED):
             return self._told(ident, seen, name)
-        kind, why = self.kind_of(ident, node, role) if ident is not None else ("press", "a click at a point of the page, whose own answer it does not tell")
+        kind, why = self.kind_of(ident, node, role) if ident is not None else self._kind_at(x, y)
         if right:
             kind, why = "press", "a right click, which the page may answer itself"
         if hold and kind in ("", "press"):
@@ -776,6 +779,13 @@ class PageHands:
             return self._outside(kind or "press", why, ident, about, seen, press)
         self._unread(ident, press)
         return self._after(f"[ok] {'double-' if doubled else ''}click {self._at(step)}", tell=True)
+
+    def _kind_at(self, x: int, y: int) -> tuple[str, str]:
+        """A click at a point, judged by the control of the look there as a press by its ref is (a sign-in page's button is theirs);
+        never freer than a press, as the page may draw something else over it."""
+        under = self._listed_at(x, y)
+        kind, why = self.kind_of(under, self.view.nodes[under], self.view.roles[under]) if under is not None else ("", "")
+        return (kind, why) if kind else ("press", "a click at a point of the page, whose own answer it does not tell")
 
     def _held(self, step: dict) -> tuple[int, ...]:
         """The keys a click or a drag holds, as virtual keys: Space, Shift and Ctrl, several joined by +."""
@@ -1908,7 +1918,7 @@ class PageHands:
 
     def _went(self) -> bool:
         """Whether the window left the page's address, or opened a tab, since the step began."""
-        now = page.shell(self.view.hwnd)
+        now = page.shell_now(self.view.hwnd)
         return now.doc is None or _address(now.doc.value) != _address(self.view.url) or bool({tab.key() for tab in now.tabs} - self.tabs_then)
 
     def _shows(self, node: Node, role: str) -> tuple[Callable[[], bool], float]:
