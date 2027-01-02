@@ -508,15 +508,19 @@ def band_path(hwnd: int) -> str:
 
 def _com(program: str):
     """A COM object by its ProgID, and how to call and to read a member of it or of what it gives:
-    (object, call(object, name, *args), read(object, name))."""
-    import clr  # noqa: F401, PLC0415 platform  pythonnet, which pywebview has loaded
-    from System import Activator, Type  # noqa: PLC0415 platform
-    from System.Reflection import BindingFlags  # noqa: PLC0415 platform
+    (object, call(object, name, *args), read(object, name)), late bound through IDispatch (comtypes)."""
+    from mibo.system import access  # noqa: PLC0415 cycle
+    access._library()
+    import comtypes.client  # noqa: PLC0415 platform
+    from comtypes.automation import DISPATCH_METHOD, DISPATCH_PROPERTYGET  # noqa: PLC0415 platform
 
     def member(how):
-        return lambda obj, name, *args: obj.GetType().InvokeMember(name, how, None, obj, list(args) or None)
-    return (Activator.CreateInstance(Type.GetTypeFromProgID(program)), member(BindingFlags.InvokeMethod),
-            member(BindingFlags.GetProperty))
+        def go(obj, name, *args):
+            raw = obj._comobj
+            return raw.Invoke(raw.GetIDsOfNames(name)[0], *args, _invkind=how)
+        return go
+    return (comtypes.client.CreateObject(program, dynamic=True), member(DISPATCH_METHOD | DISPATCH_PROPERTYGET),
+            member(DISPATCH_PROPERTYGET))
 
 
 def explorer_folders(hwnd: int) -> list[str]:
@@ -530,11 +534,10 @@ def explorer_folders(hwnd: int) -> list[str]:
     except Exception:
         # The shell's objects not reachable from here: the address band is read instead.
         return []
-    from System import Int32  # noqa: PLC0415 platform
     out = []
     for i in range(count):
         try:
-            window = call(windows, "Item", Int32(i))
+            window = call(windows, "Item", i)
             if window is None or int(read(window, "HWND")) != hwnd:
                 continue
             folder = read(read(read(window, "Document"), "Folder"), "Self")
@@ -555,15 +558,14 @@ def explorer_selected(hwnd: int) -> list[str]:
         count = int(read(windows, "Count"))
     except Exception:
         return []
-    from System import Int32  # noqa: PLC0415 platform
     out = []
     for i in range(count):
         try:
-            window = call(windows, "Item", Int32(i))
+            window = call(windows, "Item", i)
             if window is None or int(read(window, "HWND")) != hwnd:
                 continue
             items = call(read(window, "Document"), "SelectedItems")
-            out += [str(read(call(items, "Item", Int32(j)), "Path") or "") for j in range(int(read(items, "Count")))]
+            out += [str(read(call(items, "Item", j), "Path") or "") for j in range(int(read(items, "Count")))]
         except Exception:
             continue
     return [path for path in out if os.path.isabs(path)]
@@ -817,11 +819,10 @@ def start_apps() -> list[tuple[str, str, str]]:
     the shell's own object: the name Start shows in this Windows' language, the AppUserModelID that starts
     it, and the file it starts ("" for an app from a package)."""
     shell, call, read = _com("Shell.Application")
-    from System import Int32  # noqa: PLC0415 platform
     items = call(call(shell, "NameSpace", "shell:AppsFolder"), "Items")
     out = []
     for i in range(read(items, "Count")):
-        item = call(items, "Item", Int32(i))
+        item = call(items, "Item", i)
         out.append((str(read(item, "Name")), str(read(item, "Path")),
                     str(call(item, "ExtendedProperty", "System.Link.TargetParsingPath") or "")))
     return out
