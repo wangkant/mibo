@@ -1,6 +1,6 @@
 """Input into real programs through the product's own View (mibo/desk/view.py), on a hosted runner nobody is using:
 
-    python tools/desk_input_check.py --out DIR [--tree DIR] [--only front,dpi,focus,ribbon,ime,qt,clipboard,held,edge] [--strict]
+    python tools/desk_input_check.py --out DIR [--tree DIR] [--only front,dpi,focus,ribbon,ime,qt,wpf,clipboard,held,edge] [--strict]
 
 - front: the person clicks Character Map (from another process), then Ctrl+End goes to Notepad; six tries. Windows gives
   the front only to the process whose input came last.
@@ -9,6 +9,7 @@
 - ribbon: in WordPad, Bold pressed, then typing with no field named; with the focus off the document it must fail naming it.
 - ime: Microsoft Pinyin open in Notepad (the workflow adds it), then the key A; the document must get the letter.
 - qt: emoji and characters past the first plane typed into a Qt line edit (PySide6); the field must end exactly so.
+- wpf: the same typed into a WPF text box, whose value reads half a character between the two keys of a surrogate pair.
 - clipboard: a rich clipboard of the person's survives a paste with no history or cloud exclusions added; a WordPad copy
   too, losing only OLE's pointers into WordPad and formats offered with no data.
 - held: another program holds the clipboard for 3 s while a paste is asked for.
@@ -56,6 +57,15 @@ box = QLineEdit(window); box.setAccessibleName("Qt field")
 QVBoxLayout(window).addWidget(box)
 window.show()
 app.exec()
+"""
+WPF = """
+Add-Type -AssemblyName PresentationFramework
+$window = New-Object System.Windows.Window
+$window.Title = "WPF check"; $window.Width = 500; $window.Height = 140
+$box = New-Object System.Windows.Controls.TextBox
+[System.Windows.Automation.AutomationProperties]::SetName($box, "Line")
+$window.Content = $box
+[void]$window.ShowDialog()
 """
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -220,7 +230,7 @@ class Bench:
         for p in self.started:
             p.kill()
         for h in self.win32.top_windows():
-            if self.win32.class_of(h) in ("Notepad", "WordPadClass") or self.win32.title_of(h) in ("Input check", "Qt check"):
+            if self.win32.class_of(h) in ("Notepad", "WordPadClass") or self.win32.title_of(h) in ("Input check", "Qt check", "WPF check"):
                 self.win32.close(h)
         time.sleep(1.0)
         # Notepad may ask about unsaved text: nothing is saved.
@@ -374,6 +384,16 @@ def qt(b: Bench) -> dict:
     return {"line": line, "holds": holds, "pass": line.startswith("[ok]") and holds == WIDE}
 
 
+def wpf(b: Bench) -> dict:
+    hwnd = b.launch(["powershell", "-NoProfile", "-STA", "-Command", WPF], lambda h: b.win32.title_of(h) == "WPF check")
+    view = b.view(hwnd)
+    box = b.node(view, "textbox", name="Line")
+    line = quiet(lambda: view.type(box, WIDE))
+    time.sleep(1.5)
+    holds = view.plain(box)
+    return {"line": line, "holds": holds, "pass": line.startswith("[ok]") and holds == WIDE}
+
+
 def clipboard(b: Bench) -> dict:
     pad = b.notepad()
     view = b.view(pad)
@@ -465,7 +485,7 @@ def clear_the_runner(win32) -> list[str]:
     return seen
 
 
-CHECKS = {"front": front, "dpi": dpi, "focus": focus, "ribbon": ribbon, "ime": ime, "qt": qt, "clipboard": clipboard,
+CHECKS = {"front": front, "dpi": dpi, "focus": focus, "ribbon": ribbon, "ime": ime, "qt": qt, "wpf": wpf, "clipboard": clipboard,
           "held": held, "edge": edge}
 
 

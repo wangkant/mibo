@@ -18,6 +18,7 @@ from mibo.safety.reviewfloor import carries_secret
 from mibo.see import capture, words
 from mibo.see.cost import read_onto, reviewed_as
 from mibo.see.frame import Frame, b64, change, ring
+from mibo.system.uiacom import Point
 
 SETTLE_S = 0.5
 DRAG_STEPS = 12
@@ -34,10 +35,7 @@ SENDING_KEYS = re.compile(r"^(?:(?:Ctrl|Shift|Alt)\+)*Enter$|^Ctrl\+(?:S|P)$|^Al
 # --- a window
 
 def _point_type():
-    """System.Windows.Point, from WindowsBase, which UI Automation's assemblies do not load by themselves."""
-    import clr  # noqa: PLC0415 platform
-    clr.AddReference("WindowsBase, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35")
-    from System.Windows import Point  # noqa: PLC0415 platform
+    """The point AutomationElement.FromPoint takes."""
     return Point
 
 

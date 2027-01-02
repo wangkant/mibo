@@ -1,4 +1,4 @@
-"""Building blocks for working another program's window through Windows UI Automation (via pythonnet): the library,
+"""Building blocks for working another program's window through Windows UI Automation (its COM client, uiacom.py): the library,
 cached element properties, roles, the ladder a write climbs, and the keys that may be sent. Callers reach
 `automation`, `element` and the timings through this module so tests can stand in for them."""
 from __future__ import annotations
@@ -11,7 +11,6 @@ from mibo.system import keynames, win32
 from mibo.text.pagewords import clip
 from mibo.text.pagewords import norm as _norm
 
-ASSEMBLY = ", Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35"
 # At most this many elements are read of one look; a value is cut at these lengths.
 NODES_MAX = 2500
 VALUE_MAX = 100
@@ -59,14 +58,11 @@ _A = None
 
 
 def automation():
-    """System.Windows.Automation, loaded once per process."""
+    """System.Windows.Automation's shape over UI Automation's COM client, made once per process."""
     global _A
     if _A is None:
-        import clr  # noqa: PLC0415 platform
-        clr.AddReference("UIAutomationClient" + ASSEMBLY)
-        clr.AddReference("UIAutomationTypes" + ASSEMBLY)
-        import System.Windows.Automation as A  # noqa: PLC0415 platform
-        _A = A
+        from mibo.system import uiacom  # noqa: PLC0415 cycle
+        _A = uiacom.Automation()
     return _A
 
 
@@ -77,8 +73,7 @@ def norm(s) -> str:
 
 def element(hwnd: int):
     """The automation element of a window handle."""
-    from System import IntPtr  # noqa: PLC0415 platform
-    return automation().AutomationElement.FromHandle(IntPtr(hwnd))
+    return automation().AutomationElement.FromHandle(hwnd)
 
 
 def cache_request(alone: bool = False):
