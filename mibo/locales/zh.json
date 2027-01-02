@@ -560,6 +560,8 @@
     "queuedFiles": "{n} 个附件",
     "sendNow": "立即发送",
     "unqueue": "移除",
+    "steering": "当前步骤后发送",
+    "afterReply": "本次回复后发送",
     "readingFiles": "正在读取附件",
     "waitsFor": "正在等待“{name}”完成",
     "stopOther": "停止“{name}”",

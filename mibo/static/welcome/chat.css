@@ -1753,7 +1753,8 @@ button.find-why:hover,
   flex: 1;
   min-width: 0;
 }
-/* Messages typed while a reply is on its way, a row each until they are sent; three and a part of the next in sight. */
+/* Messages typed while a reply is on its way, a row each until they are sent or the reply reads them; three and a part of
+   the next in sight. */
 .chat-queue {
   max-height: 160px;
   overflow-y: auto;
@@ -1794,7 +1795,7 @@ button.find-why:hover,
   width: 14px;
   height: 14px;
 }
-.chat :is(.chat-queue-now, .chat-waits-stop) {
+.chat :is(.chat-queue-now, .chat-queue-after, .chat-waits-stop) {
   flex: none;
   height: 28px;
   padding: 0 10px;

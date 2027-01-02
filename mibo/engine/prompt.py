@@ -18,6 +18,7 @@ from mibo.engine import catalog, findtool, kepthelpers
 from mibo.feed import recommend, suggest, today
 from mibo.model import context, turnctx, turns
 from mibo.recall import memtool, pastchats, personview, worknotes
+from mibo.shell.tool import plan_rows
 from mibo.store.storage import num as _stamp
 from mibo.text import channels, i18n, ranking
 from mibo.text.textproc import (
@@ -171,6 +172,15 @@ def _steps_shown(m: dict, calls: bool) -> list[str]:
 
 
 _STEPS_HEAD = "[Steps behind your recent replies, oldest first]\n"
+# The whole plan an earlier reply left unfinished: after a cut-off or a compaction the list itself is still there, as Claude
+# Code's task list lasts through compactions (code.claude.com/docs/en/interactive-mode, "Task list").
+_PLAN_HEAD = "[Your plan from an earlier reply, not finished; go on by it when they ask you to go on]\n"
+
+
+def open_plan(history: list[dict]) -> list[dict] | None:
+    """The plan the latest reply left unfinished (dm._turn_history), or the checkpoint in place of that reply kept; None once
+    a reply finished it or there is none."""
+    return next((m.get("plan") for m in reversed(history) if m.get("role") in ("assistant", context.CHECKPOINT)), None)
 
 
 def _recent_steps(history: list[dict], room: float, calls: bool = True) -> str:
@@ -178,9 +188,11 @@ def _recent_steps(history: list[dict], room: float, calls: bool = True) -> str:
     first, from as many of the newest as fit in `room` estimated tokens, so "undo that" or "the second one" has
     something to go on; older replies keep their words alone. Each line says how long before their message (now, for
     the app's cue) its reply came, as the pause line and the finds do, so the steps of hours ago do not read as just
-    now."""
+    now. Then an unfinished plan whole (`open_plan`)."""
+    plan = open_plan(history) if calls else None
+    planned = f"{_PLAN_HEAD}{plan_rows(plan)}\n\n" if plan else ""
     lines: list[str] = []
-    room -= context.text_tokens(_STEPS_HEAD + "\n\n")
+    room -= context.text_tokens(planned + _STEPS_HEAD + "\n\n")
     said = history[-1] if history and history[-1].get("role") == "user" else {}
     now = _stamp(said.get("t")) or time.time()
     for m in reversed(history):
@@ -193,7 +205,7 @@ def _recent_steps(history: list[dict], room: float, calls: bool = True) -> str:
                 break
             lines.insert(0, line)
             room -= context.text_tokens(line + "\n")
-    return _STEPS_HEAD + "\n".join(lines) + "\n\n" if lines else ""
+    return (_STEPS_HEAD + "\n".join(lines) + "\n\n" if lines else "") + planned
 
 
 #: The characters of the end of the character's last message said again just before the person's words.

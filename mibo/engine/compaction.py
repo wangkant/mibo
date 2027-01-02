@@ -30,6 +30,8 @@ _SUMMARY_ROOM = 2
 # After two failed summaries in a row the older turns are cut without one (context design: compaction failure).
 _FAILS_BEFORE_CUT = 2
 # The line a cut without a summary adds to the checkpoint, which the model reads: English.
+# The key of the unfinished plan a checkpoint carries on (dm._compacted, prompt.open_plan).
+PLAN = "plan"
 _CUT_LINE = "(The conversation of {span} is not in this checkpoint; {tool} finds it.)"
 # A summary refused for its size is asked again smaller: its long tool results cut once (dsh compaction-basic
 # summaryToolResultLimits, 2,048 characters), then its oldest turns left out, up to three times (maxSummaryOmissions).
@@ -132,8 +134,9 @@ def page_pasted(runtime, conversation: str) -> list[str]:
 
 
 def _limits(row: dict) -> dict:
-    """What a checkpoint keeps for the reviewer (earlier.carried)."""
-    return {key: row[key] for key in (earlier.LIMITS, earlier.AT, earlier.UNSUMMARIZED) if row.get(key)}
+    """What a checkpoint keeps beside its summary: the person's limits for the reviewer (earlier.carried), and the plan the
+    turns it took left unfinished (`PLAN`)."""
+    return {key: row[key] for key in (earlier.LIMITS, earlier.AT, earlier.UNSUMMARIZED, PLAN) if row.get(key)}
 
 
 def checked(text: str) -> str:

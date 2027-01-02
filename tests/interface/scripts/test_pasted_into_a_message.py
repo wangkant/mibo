@@ -82,6 +82,8 @@ def test_a_message_that_waits_and_one_taken_back_into_the_box_keep_what_was_past
     box.evaluate(PUT, [MAIL, "insertFromPaste"])
     box.press("Enter")
     page.locator(".chat-queue-row .chat-quote-x").click()
+    # Taken back from the reply it was given to first.
+    page.locator(".chat-queue").wait_for(state="hidden")
     assert box.input_value().endswith(MAIL)
     box.press("Enter")
     page.locator(".chat-queue-row").wait_for()

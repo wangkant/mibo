@@ -124,6 +124,15 @@ def _mount_chat(app: FastAPI, workspace: Workspace, body) -> None:
         chat = str(payload.get("chat") or ("" if turn else MAIN_CHAT))
         return await workspace.stop_chat(chat, str(payload.get("why") or "stopped"), str(payload.get("mark") or ""), turn)
 
+    @app.post("/api/chat/steer")
+    async def steer(request: Request):
+        # A message typed while a reply is under way, for that reply (workspace.steer); `withdraw` takes one back.
+        payload = await body(request)
+        pasted = payload.get("pasted")
+        return workspace.steer(str(payload.get("chat") or MAIN_CHAT), str(payload.get("mark") or ""),
+                               str(payload.get("text") or ""), str(payload.get("id") or "")[:64],
+                               pasted if isinstance(pasted, list) else None, payload.get("withdraw") is True)
+
     @app.post("/api/chat/reset")
     async def reset(request: Request):
         await body(request)

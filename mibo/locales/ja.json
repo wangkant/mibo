@@ -560,6 +560,8 @@
     "queuedFiles": "添付 {n} 件",
     "sendNow": "今すぐ送信",
     "unqueue": "削除",
+    "steering": "現在のステップの後に送信",
+    "afterReply": "この応答の後に送信",
     "readingFiles": "添付ファイルを読み込んでいます",
     "waitsFor": "「{name}」の完了待ち",
     "stopOther": "「{name}」を停止",

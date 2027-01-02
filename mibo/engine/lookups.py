@@ -85,6 +85,10 @@ class ChatLookups:
         self.next: suggest.Answer | None = None
         self.next_asked = self.brought = False
         self.outside = self.answered = ""
+        # The unfinished plan the turn goes by (update_plan), an earlier turn's carried on (dm._dm_turn), and the round
+        # (`batch`) it last changed or was said again in (shell/tool.plan_note).
+        self.plan: list[dict] | None = None
+        self.plan_at = 0
         # A window or a page was worked in this turn: they may type to it on the pill (surface.heard).
         self.at_work = False
         # The calls this turn whose tool reported them as not finished, counted by the tool itself (loop._Calls.turned_down).

@@ -301,6 +301,7 @@ class Workspace(ChatFinds):
         self.character.agent_pending = self.agent_pending
         self.character.page_look = lambda: self.chat_changed()
         self.character.keep_work, self.character.built = self.keep_work, self.tell_cut_off
+        self.character.steered = self.take_steers
         self.character.before_turn, self.character.holding = self.flush_talks, lambda: bool(self._main.held)
         # The turns that were cut off in the middle of an act: what it changed is looked for (panels/shell.py tidy).
         self.cut_turns: set[str] = set()
@@ -310,6 +311,8 @@ class Workspace(ChatFinds):
         self._chat_lock = asyncio.Lock()
         # (chat, message, ended) while a reply to it is on its way: what the stop button stops.
         self._replying: tuple | None = None
+        # The messages typed into that reply (`steer`) that it has not read yet; None while no reply takes them.
+        self._steers: list[dict] | None = None
         # The person's messages waiting for the lock, the first sent first. Nothing of them is in a chat yet: a message
         # there reads as what the person asked of the turn under way (acting.asked).
         self._waiting: list[InLine] = []
@@ -1748,6 +1751,37 @@ class Workspace(ChatFinds):
             self._save_chat(room)
         return said["seq"]
 
+    def steer(self, chat: str, mark: str, text: str, ident: str, pasted: list | None = None, withdraw: bool = False) -> dict:
+        """A message typed while the reply in `chat` to the page's message `mark` is under way, which that reply reads once its
+        current calls end (`take_steers`), as Claude Code passes a message queued while it runs tool calls and Codex a pending
+        steer: {"ok": False} when that reply takes no more, and the page queues it behind the reply. `withdraw`: the one
+        named `ident`, not read yet, goes back to the page's queue ({"ok": True} when it was still there)."""
+        room = self.room(chat)
+        steers = self._steers if self.replying(room.conversation) and mark == self._mark else None
+        if withdraw:
+            held = next((one for one in steers or () if one["steer"] == ident), None)
+            if held is not None:
+                steers.remove(held)
+            return {"ok": held is not None}
+        if steers is None or not ident or not text.strip() or len(text) > 8000:
+            return {"ok": False}
+        steers.append({"role": "user", "text": text, "steer": ident, **crossing.marked(text, pasted)})
+        return {"ok": True}
+
+    def take_steers(self, conversation: str, last: bool) -> list[str]:
+        """The messages typed into the reply under way in `conversation` since it last looked (surface.heard), now in its
+        chat after what it did. `last`: its answer is written, and what was typed from then on waits for the next turn, as
+        Claude Code sends a message queued during an answer after it."""
+        if self._steers is None or not self.replying(conversation):
+            return []
+        if last:
+            self._steers = None
+            return []
+        taken, self._steers = self._steers, []
+        for entry in taken:
+            self.said_meanwhile(conversation, entry)
+        return [entry["text"] for entry in taken]
+
     def answer_said(self, ident: str, state: str, line: str = "", pending: bool = False,
                     pasted: list | None = None) -> int | None:
         """How question `ident` was decided ("yes", "no", "unanswered", or "left": a browser act the next message
@@ -1825,6 +1859,7 @@ class Workspace(ChatFinds):
         `referred`: the parts of what the message points at (`_referred`)."""
         self._replying = (room, said, asyncio.Event())
         self._replying_at = time.time()
+        self._steers = []
         named = turns.untitled.set(untitled)
         try:
             # Its own line, apart from what follows it.
@@ -1841,7 +1876,7 @@ class Workspace(ChatFinds):
         finally:
             turns.untitled.reset(named)
             self._replying[2].set()
-            self._replying = None
+            self._replying, self._steers = None, None
             # What this reply left in the status file is no step of whatever holds the chat next (a scheduled
             # run, before its own first step is written): it is given no clock there.
             self._replying_at = time.time()

@@ -59,6 +59,8 @@ class Character:
         self.changed = None
         #: keep_work(conversation, work): what a turn under way did so far (dm._work_so_far).
         self.keep_work = None
+        #: steered(conversation, last): the messages typed into the turn under way since it last looked (workspace.take_steers).
+        self.steered = None
         #: built(): the character is there, to be told of the turns the app closed on (`cut_off`).
         self.built: Callable[[], None] = lambda: None
         #: page_first(): awaited before what slows the app's start and is no part of it (app/welcome.py).
@@ -149,6 +151,7 @@ class Character:
         agent.launch_agent = self.launch_agent
         agent.agent_pending = self.agent_pending
         agent.keep_work = self.keep_work
+        agent.steered = self.steered
         agent.review_ask = lambda: acting.reviewer(self.cards.workspace) if self.cards is not None else None
         agent.holding = self.holding
         # Where the day's tidy tells what it merged or ended: the main chat (recall/consolidate.py).

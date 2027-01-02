@@ -585,6 +585,8 @@
     "queuedFiles": "Pièces jointes : {n}",
     "sendNow": "Envoyer maintenant",
     "unqueue": "Retirer",
+    "steering": "Après l’étape en cours",
+    "afterReply": "Après cette réponse",
     "readingFiles": "Lecture des fichiers joints",
     "waitsFor": "En attente de « {name} »",
     "stopOther": "Arrêter « {name} »",

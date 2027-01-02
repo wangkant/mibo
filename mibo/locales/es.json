@@ -585,6 +585,8 @@
     "queuedFiles": "Adjuntos: {n}",
     "sendNow": "Enviar ahora",
     "unqueue": "Quitar",
+    "steering": "Tras el paso actual",
+    "afterReply": "Después de esta respuesta",
     "readingFiles": "Leyendo los archivos adjuntos",
     "waitsFor": "Esperando a «{name}»",
     "stopOther": "Detener «{name}»",

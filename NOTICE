@@ -212,6 +212,13 @@ Code taken from other projects, under the licences they were released with:
   of older results, and the outcome-unknown result of a call stopped in
   flight. `tests/harness/model.py` answers from scripts as dsh's
   llm-mock-server does. MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/shell/tool.py` says an unfinished plan again as dsh's todo reminder
+  does (tool-todo `reminder.ts`: its interval in `mibo/data/plan.json`, its
+  guidance and its numbered rows, in its words where they fit): MIT License,
+  Copyright (c) 2026 DeepSeek. A message typed while a reply runs is kept
+  apart from queued ones until the reply reads it, as Codex CLI's pending
+  steers are (`codex-rs/tui/src/chatwidget/input_queue.rs`): Apache License,
+  Version 2.0 (see LICENSE), Copyright 2025 OpenAI.
 - `mibo/store/chatindex.py` follows dsh's session-search-sqlite: one SQLite
   FTS5 index of trigrams over text composed (NFC) and folded a character at a
   time (NFKC, then case folding) and of CJK bigrams with each run's last character, a trigram

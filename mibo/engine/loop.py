@@ -738,6 +738,8 @@ class _Rounds:
         # A job in the background that ended meanwhile, told at the next step as dsh tells a busy agent.
         if lookups.ended is None and (news := await shell_tool.job_news(agent, lookups)):
             convo.append({"role": "user", "content": news})
+        if lookups.ended is None and (note := shell_tool.plan_note(lookups)):
+            convo.append({"role": "user", "content": note})
         return lookups.ended
 
     def go_on(self, written: str) -> None:

@@ -651,6 +651,8 @@ window.paChat = (() => {
     // `loading`: the history reports to the shell once at its end.
     function showMessage(item, arrived = false, loading = false, sent = false) {
       if (item.role === "user" && !loading) last = thread.fresh();
+      // Words given to the reply on its way leave the queue once it has read them (chatsend.js steerInto).
+      if (item.steer) taken(item.steer);
       const node = drawn(item, loading && !view.sending, sent);
       if (item.ask) asked({ ...item.ask, text: item.text, seq: item.seq }, true);
       if (arrived && item.role !== "user") node.classList.add("arrived");
@@ -853,7 +855,8 @@ window.paChat = (() => {
     const { answer, asked, syncAsk, adopt, during, stand } = window.paChatAsk.create({ view, parts, thread,
       picture: blob, visible, atBox, keepEnd, showMessage, pasted, plus, attached, grow, paintPlaceholder, syncSend,
       typing: () => typing(), sendQueued: () => sendQueued() });
-    const { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf } = window.paChatSend.create({
+    const { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf,
+      taken } = window.paChatSend.create({
       view, id, main, ctx, hooks, parts, thread, say, tell, visible, atBox, history, turnMs, settingsButton,
       keepEnd, keepPlace, toBottom, showMessage, reveal, stopReveal, showHistory, renderSetup, refreshState, lost,
       suggestion, attached, pasted, plus, bar, typed, grow, syncSend, setReply, restore, takeEdit, answer, asked, stand, poll: () => poll(),

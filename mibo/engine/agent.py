@@ -125,7 +125,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
 
         # Set by character.py once the agent is built: the visitor browser and the page's hooks for a
         # fold's changes, a question in the chat, whether their message asks for a step, what they typed of it, an agent of
-        # theirs changed, launched or still pending, what a turn did so far, and the main chat's key.
+        # theirs changed, launched or still pending, what a turn did so far, what was typed into it, and the main chat's key.
         self.visitor_keeper = None
         self.saved_told = None
         self.ask_in_chat = None
@@ -135,6 +135,7 @@ class Agent(DirectMessages, MessageParsing, PromptBuilder,
         self.launch_agent = None
         self.agent_pending = None
         self.keep_work = None
+        self.steered = None
         # review_ask(): the reviewer's model call (acting.reviewer), which sums up the person's limits at a compaction.
         self.review_ask = None
         self.main_conv = None

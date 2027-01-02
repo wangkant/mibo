@@ -53,6 +53,7 @@
 {"role": "assistant", "text": "The reply could not be completed. The completed steps are shown above.", "trace": [{"tool": "operate", "what": "shop.example", "status": "unanswered"}, {"tool": "desk", "what": "Notepad: Typed", "status": "unanswered"}, {"tool": "helper", "what": "Scribe", "status": "unanswered"}], "activity": [{"place": "", "mark": "computer", "line": "write_file: note.txt", "status": "ok", "thumb": ""}], "why": {"code": "interrupted"}}
 {"role": "assistant", "text": "From now on in a table.", "retold": "1"}
 {"role": "user", "text": "Make it Friday", "meanwhile": true}
+{"role": "user", "text": "Make the chart blue", "meanwhile": true, "steer": "s1"}
 {"role": "assistant", "text": "The date is now Friday.", "meanwhile": true}
 {"role": "assistant", "text": "Web pages now open in your default browser. The passwords, sign-ins and history of the old built-in browser are still on this device. These tabs were still open:", "pastBrowser": true, "tabs": [{"url": "https://shore.example/tides", "title": "Tides"}, {"url": "https://town.example/", "title": ""}]}
 {"role": "assistant", "text": "Drink some water.", "task": {"id": "7c1f0be2a4", "title": "Water", "kind": "remind", "due": 1798084800, "late": true, "offset": 480, "missed": 2, "missedMore": true, "quote": true}}

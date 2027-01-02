@@ -1,0 +1,7 @@
+{
+  "about": "The plan a task is kept by (update_plan, mibo/shell/tool.py): when the model is shown its unfinished plan again. Each value names its source.",
+  "remind_rounds": {
+    "value": 64,
+    "source": "dsh DEFAULT_REMINDER_INTERVAL_STEPS = 64 (deepseek-ai/deepseek-harness packages/todo/tool-todo/src/reminder.ts): once an unfinished todo list has gone unchanged for that many assistant steps, it is added again before the next step. One round here is one such step."
+  }
+}

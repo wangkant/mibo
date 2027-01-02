@@ -11,11 +11,11 @@ from dataclasses import dataclass
 
 from mibo import guards
 from mibo.engine import agentchats, catalog, kepthelpers, mcp_offer, places, schedule_tool
-from mibo.engine.compaction import foldable, page_pasted, page_turns
+from mibo.engine.compaction import PLAN, foldable, page_pasted, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
 from mibo.engine.loop import ChatLookups, stopped_reply, words_so_far, worked
 from mibo.engine.messages import UNTYPED_PARTS, turn_pictures
-from mibo.engine.prompt import SHRINK, DMPrompt, history_messages
+from mibo.engine.prompt import SHRINK, DMPrompt, history_messages, open_plan
 from mibo.feed import life, suggest, today
 from mibo.feed.today import READS_OPEN
 from mibo.model import abilities, context, turnctx
@@ -422,7 +422,10 @@ class DirectMessages:
         if not same or self._memory_gen(pkey) != forgets:
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
-        head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz(), limits=limits)
+        # An unfinished plan of the span goes on in the checkpoint, as Claude Code's task list lasts through compactions.
+        plan = open_plan(span)
+        head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz(),
+                                          limits={**limits, **({PLAN: plan} if plan else {})})
         if head is None:
             return None
         return [head, *(after if grown else rows)[start:]], summary is None
@@ -449,6 +452,8 @@ class DirectMessages:
         try:
             async with self.locks[pkey]:
                 held, history, said, pictures = self._turn_rows(user_id, pkey, text)
+            # An earlier reply's unfinished plan goes on with this turn until it changes it.
+            lookups.plan = open_plan(history)
             if self.keep_work is not None:
                 asked = history[-1]
                 lookups.keep = lambda: self.keep_work(conversation, self._work_so_far(lookups, asked))
@@ -678,6 +683,8 @@ class DirectMessages:
                                 "t": time.time(), "seq": self._next_seq(pkey)})
         if lookups.trace:
             history[-1]["steps"] = _step_lines(lookups.trace)
+        if lookups.plan:
+            history[-1]["plan"] = lookups.plan
         rounds, cut = _kept_rounds(lookups.requests)
         if rounds:
             # With what the turn read, which the turns that hold these rounds carry (`_carry_read`).
@@ -701,6 +708,7 @@ class DirectMessages:
                          "trace": trace, "activity": lookups.activity},
                 "told": None if run_of() else {
                     "asked": asked, "steps": steps, "calls": calls, "begun": begun, "lines": _step_lines(trace),
+                    "plan": lookups.plan,
                     "read": lookups.crossing.summary()}}
 
     def cut_off(self, conversation: str, told: dict, *, timed_out: bool, unanswered: bool) -> None:
@@ -718,7 +726,7 @@ class DirectMessages:
             self.window_seq[pkey] = max(self.window_seq[pkey], asked["seq"])
             history += [asked, {"role": "assistant", "content": _UNFINISHED + _done(
                 told["steps"], calls, _RAN_OUT if timed_out else _CLOSED), "t": time.time(), "seq": self._next_seq(pkey),
-                **({"steps": told["lines"]} if told["lines"] else {})}]
+                **({"steps": told["lines"]} if told["lines"] else {}), **({"plan": told["plan"]} if told.get("plan") else {})}]
         if (turn := self._page_turns.get(conversation)) is not None:
             # Its own end is still to come (`_close_turn`).
             turn.told = True

@@ -18,7 +18,7 @@ from mibo.engine import places, resolve, schedule_tool, search, turnon
 from mibo.feed import today
 from mibo.model import abilities, context
 from mibo.model.llm import purpose
-from mibo.safety import crossing, given
+from mibo.safety import cardwait, crossing, given
 from mibo.shell import scratch
 from mibo.shell import tool as shell_tool
 from mibo.shell.grants import norm
@@ -146,14 +146,23 @@ async def _desk(home, op: str, timeout: float = 90, **fields) -> dict:
 
 
 async def heard(agent, lookups, last: bool = False) -> str:
-    """What they typed on the pill while a page or a window was worked in this turn, as the model is told it; "" for nothing.
-    `last`: before a reply is taken as the answer."""
-    if not lookups.at_work or lookups.parent is not None:
+    """What the person sent this turn while it worked, as the model is told it; "" for nothing: the messages typed in the chat
+    since its last calls (workspace.take_steers), and what they typed on the pill while a page or a window was worked.
+    `last`: before a reply is taken as the answer, when the chat's wait for the next turn and the pill's still count."""
+    if lookups.parent is not None:
         return ""
-    from mibo.desk import operate  # noqa: PLC0415 start: off the engine path
-    words = (await _desk(today.runtime_of(agent).parent, "heard", 10, conversation=lookups.conversation, last=last)).get("words") or []
+    words = agent.steered(lookups.conversation, last) if agent.steered is not None else []
+    if words:
+        # Kept in the turn's record after the step it came behind, as the pill's words are (cardwait.meanwhile).
+        doing = lookups.activity[-1]["line"] if lookups.activity else ""
+        for line in words:
+            cardwait.meanwhile((lookups.conversation, lookups.turn), doing, line)
+    if lookups.at_work:
+        words += (await _desk(today.runtime_of(agent).parent, "heard", 10, conversation=lookups.conversation,
+                              last=last)).get("words") or []
     if not words:
         return ""
+    from mibo.desk import operate  # noqa: PLC0415 start: off the engine path
     lookups.said = "\n".join([lookups.said, *words])
     lookups.took("\n".join(words))
     return operate.MEANWHILE.strip().format(lines="\n".join(f"- {line}" for line in words)) + HEARD

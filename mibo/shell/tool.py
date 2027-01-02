@@ -16,6 +16,7 @@ import time
 import unicodedata
 
 from mibo import guards
+from mibo.home import PACKAGE_DIR
 from mibo.model import abilities, context, dialects
 from mibo.safety import crossing, review
 from mibo.safety.cardwait import WAIT_S
@@ -151,6 +152,13 @@ MAKE_TOOL = {"type": "function", "function": {
         "required": []}}}
 # A plan step's status, and the mark it is kept with (workspace._trace, activity.js).
 PLAN_MARKS = {"pending": "·", "in_progress": "→", "completed": "✓"}
+# The rounds an unfinished plan may go unchanged before it is said again (`plan_note`).
+PLAN_REMIND = int(json.loads((PACKAGE_DIR / "data" / "plan.json").read_text(encoding="utf-8"))["remind_rounds"]["value"])
+# dsh's todo reminder in its words where they fit (tool-todo reminder.ts REMINDER_GUIDANCE).
+PLAN_NOTE = ("[Note from the app, not from them] Your plan has stayed the same while the work went on. Check it against what "
+             "is done before you go on: call update_plan with the whole list, finished steps completed, the one under way "
+             "in_progress and later ones pending, or a new list when the steps no longer fit the task. Keep this note out of "
+             "your reply.\nYour plan now:\n{rows}")
 PLAN_TOOL = {"type": "function", "function": {
     "name": "update_plan",
     "description": (
@@ -293,8 +301,10 @@ def plan(args: dict, lookups) -> str:
         return f"(plan not kept: no status {wrong!r}; each step's status is one of {', '.join(PLAN_MARKS)})"
     now = next((r["step"] for r in rows if r["status"] == "in_progress"),
                next((r["step"] for r in rows if r["status"] == "pending"), rows[-1]["step"]))
+    finished = all(r["status"] == "completed" for r in rows)
     entry = {"tool": "plan", "what": now, "out": "\n".join(f"{PLAN_MARKS[r['status']]} {r['step']}" for r in rows),
-             "status": "done" if all(r["status"] == "completed" for r in rows) else ""}
+             "status": "done" if finished else ""}
+    lookups.plan, lookups.plan_at = None if finished else rows, lookups.batch
     # One plan under the reply, kept up to date in place.
     for n, step in enumerate(lookups.trace):
         if step.get("tool") == "plan":
@@ -306,6 +316,20 @@ def plan(args: dict, lookups) -> str:
     if done == len(rows):
         return "Plan kept: every step is done. Now tell them plainly what was done, with the names and numbers."
     return f"Plan kept ({done} of {len(rows)} done). Go on with the next step; tick each off as it is done."
+
+
+def plan_rows(rows: list[dict]) -> str:
+    """A plan as the model reads it again, a numbered line a step with its status (dsh reminder.ts renderReminder)."""
+    return "\n".join(f"{n}. [{r['status']}] {r['step']}" for n, r in enumerate(rows, 1))
+
+
+def plan_note(lookups) -> str:
+    """After a round: the unfinished plan said again once it has gone PLAN_REMIND rounds unchanged, as dsh adds its open
+    todo list before the next step; "" otherwise, and always for a finished plan."""
+    if lookups.plan is None or lookups.batch - lookups.plan_at < PLAN_REMIND:
+        return ""
+    lookups.plan_at = lookups.batch
+    return PLAN_NOTE.format(rows=plan_rows(lookups.plan))
 
 
 # ---------------------------------------------------------------- calls

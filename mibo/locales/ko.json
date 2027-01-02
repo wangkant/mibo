@@ -560,6 +560,8 @@
     "queuedFiles": "첨부 {n}개",
     "sendNow": "지금 보내기",
     "unqueue": "삭제",
+    "steering": "현재 단계 후 전송",
+    "afterReply": "이 응답 후 전송",
     "readingFiles": "첨부 파일을 읽는 중",
     "waitsFor": "'{name}' 완료 대기 중",
     "stopOther": "'{name}' 중지",

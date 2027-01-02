@@ -1,8 +1,8 @@
 "use strict";
-// A message on its way in a chat: what is typed sent or queued behind the reply on its way, the wait for the reply
-// with its typing row, the stop, and a message that went unanswered with the way to send it again. The chat
-// (chat.js) makes one of these per chat view; the box it reads is chatcompose.js's, a question the reply waits on is
-// chatask.js's, the looks while it waits are chatpoll.js's.
+// A message on its way in a chat: what is typed sent, or queued behind the reply on its way and given to that reply
+// after its current step, the wait for the reply with its typing row, the stop, and a message that went unanswered with
+// the way to send it again. The chat (chat.js) makes one of these per chat view; the box it reads is chatcompose.js's,
+// a question the reply waits on is chatask.js's, the looks while it waits are chatpoll.js's.
 window.paChatSend = (() => {
   const { I, el, button, svg, iconButton, mark, files: { LIMITS, charsOf } } = window.paKit;
   // Failures that the settings page can fix get a way there.
@@ -245,14 +245,48 @@ window.paChatSend = (() => {
       parts.input.value = "";
       setReply(null);
       grow();
-      // While a reply is on its way it waits in a row of the box.
-      if (view.sending) queue(message);
+      // While a reply is on its way it waits in a row of the box, and words alone go to that reply after its current step.
+      if (view.sending) queue(message, !message.files.length && !message.choices.length && !message.quote && !edit);
       else send(message.text, message.retry, message.quote, message.files, message.choices, { pasted: message.pasted, edit });
     }
-    function queue(message) {
+    function queue(message, steer = false) {
       view.queue.push(message);
       paintQueue();
       parts.queue.scrollTop = parts.queue.scrollHeight;
+      if (steer) steerInto(message);
+    }
+    // Words given to the reply on its way, which reads them once its current calls end (workspace.steer), as Claude Code
+    // passes a message queued while tools run and Codex keeps pending steers apart from queued messages. Their row says so
+    // until the reply takes them (`taken`); a reply that ends first leaves them queued behind it (`unsteered`).
+    async function steerInto(entry) {
+      entry.steer = `${Date.now()}-${Math.random()}`;
+      paintQueue();
+      const told = await ctx.api("chat/steer", { chat: id, mark: view.mark, id: entry.steer, text: entry.text,
+        pasted: entry.pasted }).catch(() => null);
+      if (!told?.ok && entry.steer) {
+        delete entry.steer;
+        paintQueue();
+      }
+    }
+    // Taken back from the reply before it read them: false once it has.
+    async function withdrawn(entry) {
+      const told = await ctx.api("chat/steer", { chat: id, mark: view.mark, id: entry.steer, withdraw: true }).catch(() => null);
+      if (told?.ok) delete entry.steer;
+      return Boolean(told?.ok);
+    }
+    // The reply took the words whose steer is `ident`: they stand in the thread now.
+    function taken(ident) {
+      view.queue = view.queue.filter((entry) => entry.steer !== ident);
+      paintQueue();
+    }
+    // The reply ended: words it did not read wait behind it as any queued message.
+    function unsteered() {
+      for (const entry of view.queue) delete entry.steer;
+      paintQueue();
+    }
+    // “After this reply”: words not read yet are kept for the message after it.
+    async function afterReply(entry) {
+      if (await withdrawn(entry)) paintQueue();
     }
     // A message a button in the thread sends: queued as a typed one is while a reply is on its way.
     function ask(text) {
@@ -260,7 +294,8 @@ window.paChatSend = (() => {
       if (view.sending) queue({ text, quote: null, files: [], choices: [] });
       else send(text);
     }
-    // Their queued messages, a row each: the words on one line, how many attachments go with them, Send now and Remove.
+    // Their queued messages, a row each: the words on one line, how many attachments go with them, After this reply for
+    // those given to the reply on its way, Send now and Remove.
     function paintQueue() {
       changed();
       const rows = view.queue.filter((entry) => !entry.node);
@@ -274,14 +309,17 @@ window.paChatSend = (() => {
           files.append(svg(I.file), el("span", "", say("queuedFiles").replace("{n}", entry.files.length)));
           row.append(files);
         }
-        row.append(el("span", "chat-queue-mark", say(entry.held ? "notSent" : "queued")),
+        row.append(el("span", "chat-queue-mark", say(entry.held ? "notSent" : entry.steer ? "steering" : "queued")),
+          ...(entry.steer ? [button("pa-btn pa-btn-sm chat-queue-after", say("afterReply"), () => afterReply(entry))] : []),
           button("pa-btn pa-btn-sm chat-queue-now", say("sendNow"), () => sendNow(entry)),
           iconButton("chat-quote-x", I.x, say("unqueue"), () => unqueue(entry)));
         return row;
       }));
     }
-    // Send now: the reply on its way stops as the stop button stops it, and this message goes next, the rest behind it.
-    function sendNow(entry) {
+    // Send now: the reply on its way stops as the stop button stops it, and this message goes next, the rest behind it. Words
+    // the reply has read already are its own.
+    async function sendNow(entry) {
+      if (entry.steer && !(await withdrawn(entry))) return;
       entry.held = false;
       view.queue = [entry, ...view.queue.filter((other) => other !== entry)];
       parts.input.focus();
@@ -294,7 +332,8 @@ window.paChatSend = (() => {
       }
     }
     // A row taken away goes back to an empty composer whole; else its pictures are let go.
-    function unqueue(entry) {
+    async function unqueue(entry) {
+      if (entry.steer && !(await withdrawn(entry))) return;
       view.queue = view.queue.filter((other) => other !== entry);
       // One the service has already (onWay) is not carried out.
       if (entry.mark) ctx.api("chat/stop", { chat: id, mark: entry.mark }).catch(() => null);
@@ -417,6 +456,7 @@ window.paChatSend = (() => {
         cut = stopping = turnCame = null;
         hooks.doing(id, "");
         view.sending = false;
+        unsteered();
         view.waiting = view.mine = null;
         tell("");
         view.mark = "";
@@ -452,7 +492,7 @@ window.paChatSend = (() => {
       cut.abort(why);
     }
 
-    return { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf };
+    return { failed, takenBack, onWay, typing, submit, paintQueue, ask, sendQueued, stopReply, follow, waits, stopOf, taken };
   }
 
   return { create };

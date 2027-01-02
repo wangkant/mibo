@@ -530,8 +530,9 @@ def test_removing_a_queued_message_puts_its_words_back_in_an_empty_box(app, mode
     page.page.locator(".chat-send.stopping").wait_for()
     page.type("Maybe later")
     page.page.locator(".chat-queue-row").get_by_role("button", name="Remove", exact=True).click()
+    # Taken back from the reply it was given to first.
+    page.page.locator(".chat-queue").wait_for(state="hidden")
     assert page.page.locator(".chat-input:visible").input_value() == "Maybe later"
-    assert page.page.locator(".chat-queue").is_hidden()
     gate.set()
     page.page.get_by_text("Done.").wait_for()
     page.page.locator(".chat-send:not(.stopping)").wait_for()

@@ -611,6 +611,8 @@
     "queuedFiles": "Вложения: {n}",
     "sendNow": "Отправить сейчас",
     "unqueue": "Убрать",
+    "steering": "После текущего шага",
+    "afterReply": "После этого ответа",
     "readingFiles": "Чтение вложенных файлов",
     "waitsFor": "Ожидание: «{name}»",
     "stopOther": "Остановить «{name}»",
