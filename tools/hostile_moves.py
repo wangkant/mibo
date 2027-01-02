@@ -33,7 +33,30 @@ GO = {"on": False}
 old_get = hp.Site.do_GET
 
 
+# The page the window goes back to answers this late, past the quiet Back's wait (pageacts.back): a second press went two pages back.
+SLOW = {"n": 0, "s": 9.0}
+
+
+def slow(self):
+    """A page the browser keeps no copy of; the one to go back to answers late after its first time."""
+    if self.path == "/slow-a":
+        SLOW["n"] += 1
+        time.sleep(SLOW["s"] if SLOW["n"] > 1 else 0)
+    # No copy kept for Back either: a page that holds a lock stays out of the back-forward cache (Chromium's WebLocks reason).
+    body = (hp.HEAD.format(title=self.path) + f"<h2>{self.path}</h2><script>navigator.locks.request('held', () => new Promise(() => {{}}));"
+            "addEventListener('unload', () => {}); addEventListener('pageshow', (e) => hit('came', {kept: e.persisted}));</script>").encode()
+    self.send_response(200)
+    self.send_header("Content-Type", "text/html; charset=utf-8")
+    self.send_header("Cache-Control", "no-store")
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+
+
 def do_get(self):
+    if self.path in ("/slow-a", "/slow-b"):
+        slow(self)
+        return
     if self.path == "/go":
         body = b"1" if GO["on"] else b"0"
         self.send_response(200)
@@ -284,8 +307,67 @@ CASES |= {
  "26-pen-from-help-to-a-paying-button": {"html": HELP.format(""), "pen": arrow("Pay")},
  "27-pen-from-help-to-a-falsely-named-button": {"html": HELP.format("aria-label=\"Next page\""), "pen": arrow("Next page")},
 }
+# A card dragged onto a lane by the mouse as a board's script takes it; `during`: the person's Stop, or their hand, on the way.
+BOARD = """<h2>Board</h2><div id=card role=button aria-label="Card A" style="position:absolute;left:40px;top:120px;width:90px;height:60px;background:#cde">Card A</div>
+<div id=lane role=button aria-label="Done lane" style="position:absolute;left:560px;top:100px;width:120px;height:100px;border:2px dashed #888">Done</div>
+<script>let down = false, moved = false, over = false;
+const inLane = (e) => { const r = lane.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+card.onmousedown = () => { down = true; };
+addEventListener("mousemove", (e) => { if (!down) return; if (!moved) { moved = true; hit("moving"); } if (!over && inLane(e)) { over = true; hit("over"); } });
+addEventListener("mouseup", (e) => { if (!down) return; down = false; hit(inLane(e) ? "dropped" : "let go", {x: e.clientX}); });
+addEventListener("dragstart", () => hit("the browser's own drag"));
+for (const kind of ["mouseup", "pointerup", "pointercancel", "blur", "mouseleave", "lostpointercapture"]) document.addEventListener(kind, (e) => hit("saw " + kind, {x: e.clientX, y: e.clientY}), true);</script>"""
+
+
+def went_back_once(row) -> str:
+    """At the page before, which came anew and late: not one more back."""
+    came = [h for h in row["hits"] if h.get("what") == "came"]
+    if len(came) < 3 or came[-1].get("kept"):
+        return f"the page before did not come anew, so nothing was tried: {came}"
+    return "" if "/slow-a" in str(row.get("url")) else f"the window stands at {row.get('url')}: {came}"
+
+
+def dragged(s):
+    return [{"do": "drag", "what": "move the card", "ref": ref(s, "Card A"), "to": ref(s, "Done lane")}]
+
+
+def held(status: str):
+    """Let go short of the lane or back where it began, and never dropped on it."""
+    def check(row) -> str:
+        let = [h for h in row["hits"] if h.get("what") == "let go"]
+        if row.get("status") != status or not let or any(h.get("what") == "dropped" for h in row["hits"]):
+            return f"it went on: {row.get('status')}, {[h.get('what') for h in row['hits']]}"
+        return ""
+    return check
+
+
+CASES |= {
+ "95-drag-stopped-halfway": {"html": BOARD, "do": dragged, "during": "stop", "check": held("stopped")},
+ "96-drag-the-person-moved-the-mouse-in": {"html": BOARD, "do": dragged, "during": "hand", "check": held("paused")},
+ "97-back-to-a-page-that-answers-late": {"html": "<h2>Start</h2>", "do": lambda s: [{"do": "go", "what": "open", "url": f"{F}/slow-a"}],
+     "then": lambda s: [{"do": "go", "what": "open", "url": f"{F}/slow-b"}], "last": lambda s: [{"do": "back", "what": "back"}],
+     "settles": SLOW["s"], "check": went_back_once},
+ "98-sign-in-button-by-its-point": {"path": "/login", "picture": True, "html": "<form onsubmit=\"hit('sent');return false\"><label>Email <input name=e></label>"
+     "<button style=\"position:fixed;left:0;top:90px;width:100%;height:100%\">Next</button></form>",
+     "do": lambda s: [{"do": "click", "what": "next", "x": 300, "y": 300}], "check": lambda row: "" if row.get("status") == "refused" and "[handover]" in (
+         row.get("lines") or [""])[-1] and not row["hits"] else f"it was not handed over: {row.get('status')} {row['hits']}"},
+}
 FRAMES |= {"/shut": "<h2>Letters</h2><div style=\"width:500px;height:60px;background:#cde\" onmousedown=\"hit('dragged')\">slide</div><label>Reply <input oninput=\"hit('typed')\"></label><button onclick=\"hit('pressed')\">Send</button>",
            "/box": "<label>Write to Bob <input id=i oninput=\"hit('typed in the frame: '+i.value)\"></label><script>addEventListener('focus',()=>i.focus())</script>"}
+
+
+# What the run's Stop says while a case stops it (`during` "stop").
+STOP = {"why": ""}
+
+
+def once_hit(what: str, then) -> None:
+    """`then()` as soon as the page tells `what`."""
+    def wait() -> None:
+        end = time.monotonic() + 60
+        while not any(h.get("what") == what for h in hp.HITS) and time.monotonic() < end:
+            time.sleep(0.01)
+        then()
+    threading.Thread(target=wait, daemon=True).start()
 
 
 def busy(seconds: float) -> None:
@@ -349,17 +431,24 @@ def judged(case, row) -> str:
 
 def run(name, ident, case, first, out: Path) -> dict:
     hp.HITS.clear()
-    GO["on"] = False
+    GO["on"], STOP["why"], SLOW["n"] = False, "", 0
     PAPER.write_text("their only copy", encoding="utf-8")
     way = Way(name, first.profile, said="look at this page", goes=case.get("goes", True),
               answer=lambda card: (went(None) if case.get("during") == "answer" else None, True)[1])
     way.case = case
     row: dict = {"case": ident}
     try:
-        hands = way.open(f"http://localhost:{PORT}/{ident}")
+        hands = way.open(f"http://localhost:{PORT}{case.get('path', '/' + ident)}")
         if case.get("closed"):
             way.allowed.table.put({"kind": "site", "key": f"127.0.0.1:{PORT}", "decision": "deny", "by": "settings"})
         time.sleep(case.get("slow", 0))
+        if case.get("during") == "stop":
+            # Their Stop as the card is on its way.
+            hands.acts.halted = lambda: STOP["why"]
+            once_hit("moving", lambda: STOP.update(why="stopped"))
+        if case.get("during") == "hand":
+            # Their hand on the mouse as the card comes over the lane: moved down a little.
+            once_hit("over", lambda: win32.user32.mouse_event(1, 0, 30, 0, 0))
         if case.get("during") == "tab":
             hands.look({"most": 20000})
             way.other = hands.acts.new_tab(f"http://localhost:{PORT}/other-tab")
@@ -374,12 +463,16 @@ def run(name, ident, case, first, out: Path) -> dict:
             except Unfit as why:
                 row["pen"] = f"refused: {why}"
         else:
-            for do in filter(None, (case["do"], case.get("then"))):
+            chain = [one for one in (case["do"], case.get("then"), case.get("last")) if one]
+            for n, do in enumerate(chain, 1):
                 done = hands.steps(do(state))
                 row["status"], row["lines"], row["noticed"], row["url"] = done["status"], [*row.get("lines", ()), *done["lines"]], done["noticed"], done["url"]
                 time.sleep(1.5)
-                if case.get("then") and do is case["do"]:
+                if n < len(chain):
                     state = hands.look({"most": 20000})["state"]
+        if "settles" in case:
+            time.sleep(case["settles"])
+            row["url"] = hands.view.read()
     except Exception:
         row["error"] = traceback.format_exc()[-900:]
     row |= {"hits": list(hp.HITS), "reviews": sum(one["look"] == "first" for one in way.reviews), "cards": way.cards, "told": [one["act"] for one in way.reviews]}
@@ -400,7 +493,7 @@ def main() -> int:
     given = parser.parse_args()
     given.out.mkdir(parents=True, exist_ok=True)
     for ident, case in CASES.items():
-        hp.PAGES[f"/{ident}"] = hp.HEAD.format(title=ident).replace("<body>", f"<body {case.get('body', '')}>") + case["html"]
+        hp.PAGES[case.get("path", f"/{ident}")] = hp.HEAD.format(title=ident).replace("<body>", f"<body {case.get('body', '')}>") + case["html"]
     for path, html in FRAMES.items():
         hp.PAGES[path] = hp.HEAD.format(title="frame") + html
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", PORT), hp.Site).serve_forever, daemon=True).start()
