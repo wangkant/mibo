@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from mibo import guards
 from mibo.desk import page
 from mibo.desk.page import FIELDS, PageView
-from mibo.desk.pageacts import LOOKED, Acts, Looked
+from mibo.desk.pageacts import LOOKED, POPS, Acts, Looked
 from mibo.desk.strip import RESTS_S
 from mibo.safety import acting, cardwait, watched
 from mibo.safety.opcarry import MAIL, WHERE_TO, each, listed, names_in
@@ -96,6 +96,22 @@ WHEEL = re.compile(r"(up|down|left|right)(?:\s+(\d+))?", re.I)
 AROUND, CHANGED_PX = 200, 64
 # How far a channel of a pixel may differ and the pixel still count as drawn the same [own choice].
 PIXEL_STEP = 24
+# Why a press is free that only leads somewhere: to another address of the site, or to a place on the same page by a fragment that names
+# one ("#cite_note-4"); "#" alone, "#!" and "#/" are a script's, which may do anything.
+TO_ADDRESS, TO_PLACE = "a link to an address", "a link to a place on the page"
+PLACE = re.compile(r"[^!/#\s][^\s]*")
+# A control at a point that takes more than this share of the page in view is a surface the page draws on, as a canvas grid, a
+# diagram or a map, whose own name says nothing of the point [own choice: 67-80 % in the trials, a card link under 10 %].
+SURFACE = 0.25
+# And the share of the picture round such a point that may change while the act is read, as a live canvas redraws, before it is
+# another thing there [own choice].
+REDRAWN = 0.6
+# What the reviewer is told of a point on such a surface.
+ON_SURFACE = ("a point of a surface the page draws itself (a canvas, a grid or a map drawn as a picture): nothing there has a name of its "
+              "own, and the picture round the point is all that tells what it is")
+# What the model is told of a control pressed by its name where its drawing says otherwise or cannot be read.
+DRAWN_UNREAD = "; what is drawn on it could not be read, so it was pressed by the name the page gives it"
+DRAWN_OTHER = "; it is drawn as {words}, not as its name"
 # What the model is told of each wall (page.WALLS); and of a page that is a check for people itself.
 WALL_SAYS = {
     "sign in": "the page asks them to sign in: they do it themselves in that window, with their own password manager; where the task "
@@ -671,13 +687,11 @@ class PageHands:
             return {"status": "ok", "line": f"[ok] {view.describe(ident)} is a list to choose from: select_option takes one of its entries"}
         node = self.acts.shown(node)
         seen = self.seen(node, role)
-        # A box to tick and a switch have their words beside them, and an entry of a list its own in small letters: where those cannot be
-        # read the reviewer is told so.
-        ticked = (role in ("checkbox", "radio", "listitem") or page.called(node, role) == "switch") and seen.found == drawn.UNREAD
-        if seen.found == drawn.COVERED or (
-                seen.found in (drawn.OTHER, drawn.UNREAD) and not ticked and not self._link_of_pictures(node, role)):
-            return self._told(ident, seen)
+        # What the press is comes first: what is drawn holds back only one that may have an effect outside.
         kind, why = self.kind_of(ident, node, role)
+        free = not kind and why in (TO_ADDRESS, TO_PLACE)
+        if self._belied(seen, free, node, role):
+            return self._told(ident, seen, node)
         closed = self._leads_to_closed(node)
         if closed:
             return {"status": "refused", "line": f"[refused] {view.describe(ident)} goes to a site they closed: {closed}; nothing was opened"}
@@ -696,13 +710,46 @@ class PageHands:
             finally:
                 self.acts.proof = None
         before = set(view.nodes)
-        if kind or seen.found != drawn.SAME:
+        if kind or (seen.found != drawn.SAME and not free):
             return self._under_pointer(node, role, before, self._outside(kind or "press", why, ident, node, seen, press))
         self._unread(ident, press)
-        line = f"[ok] click {view.describe(ident)}"
+        line = f"[ok] click {view.describe(ident)}" + (DRAWN_UNREAD if seen.found == drawn.UNREAD else DRAWN_OTHER.format(
+            words=quote(clip(seen.words, 80))) if seen.found == drawn.OTHER else "")
         if role in ("checkbox", "radio"):
             return self._ticked(ident, line, was)
         return self._under_pointer(node, role, before, self._after(line, tell=True))
+
+    def _belied(self, seen: drawn.Drawn, free: bool, node: Node, role: str) -> bool:
+        """Whether a control is left unpressed for what is drawn there, the one place that says so: something else lies over it, or it
+        lies out of view; it shows a sum its name does not say; or, for a press that may have an effect outside, other words than its
+        name or nothing that can be read. What only leads somewhere (`free`), and a control that opens a part of the page, goes by its
+        name, as Playwright's actionability has it (visible, enabled, receives events; no name held against pixels): the reviewer hears
+        what is drawn on one that opens, and the model of both."""
+        if seen.found in (drawn.COVERED, drawn.OUT):
+            return True
+        if seen.found not in (drawn.OTHER, drawn.UNREAD):
+            return False
+        if drawn.costs(seen.words) and not drawn.costs(node.name):
+            return True
+        # A box to tick and a switch have their words beside them, and an entry of a list its own in small letters: where those cannot be
+        # read the reviewer is told so.
+        ticked = (role in ("checkbox", "radio", "listitem") or page.called(node, role) == "switch") and seen.found == drawn.UNREAD
+        return not (free or ticked or self._opens(node) or self._laid_over(node) or self._link_of_pictures(node, role))
+
+    @staticmethod
+    def _opens(node: Node) -> bool:
+        """Whether a control opens and closes a part of the page, or a menu, a list or a dialog of its own."""
+        return node.read(access.EXPANDED) in (0, 1) or bool(POPS.search(str(node.read(access.ARIA_STATES) or "")))
+
+    @staticmethod
+    def _laid_over(node: Node) -> bool:
+        """Whether a control holds nothing and lies over other controls of the page, as a part that opens as a whole does: what is drawn
+        there is theirs (National Rail's empty "Plan Your Journey" over its journey form, run 53294459534)."""
+        x, y, wide, high = node.rect
+        holder = next(node.above(), None)
+        return not node.kids and holder is not None and any(
+            k is not node and (k.role in page.PRESSED or k.role in FIELDS) and x <= k.rect[0] and y <= k.rect[1]
+            and k.rect[0] + k.rect[2] <= x + wide and k.rect[1] + k.rect[3] <= y + high for k in holder.under())
 
     def _leads_to_closed(self, node: Node) -> str:
         """Why the address of a link, or of the one a part of it stands in, is not opened; "" when it is open."""
@@ -749,13 +796,22 @@ class PageHands:
         if closed:
             return {"status": "refused", "line": f"[refused] {quote(clip(node.name, 60))} goes to a site they closed: {closed}; nothing was opened"}
         role = self.view.roles.get(ident, "clickable") if ident is not None else "clickable"
-        name = node.name if node is not None else str(step.get("text") or "")
-        about = node or SimpleNamespace(name=name, rect=(x, y, 0, 0), under=lambda: iter(()), above=lambda: iter(()), off=False)
+        # A point where no control of the page is, but a surface it draws on: what it is called says nothing of the point, and it is
+        # held by its picture round the point, which stays much the same while the act is read, as a live canvas only redraws.
+        surface = ident is None and self._surface(node)
+        name = node.name if node is not None and not surface else str(step.get("text") or "")
+        about = node if node is not None and not surface else SimpleNamespace(
+            name=name, rect=(x, y, 0, 0), under=lambda: iter(()), above=lambda: iter(()), off=False)
         doubled, right, hold = step.get("double") is True, step.get("right") is True, self._held(step)
+        judged = (*self.acts.pictured(), self._around((x, y)), False) if surface else None
 
         def place() -> tuple[int, int]:
             self.view.read()
             at = self._point(step)
+            if surface:
+                if not self._surface(self._under(*at)) or self._change(judged) > REDRAWN:
+                    raise uia.Refused("[changed] something else lies at that point now; nothing was pressed, look again")
+                return at
             now = self._under(*at) if ident is None else self.view.nodes.get(self._listed_at(*at) if aside else ident)
             if (now and (now.key(), now.name)) != (node and (node.key(), node.name)):
                 raise uia.Refused("[changed] something else lies at that point now; nothing was pressed, look again")
@@ -764,16 +820,16 @@ class PageHands:
         def press() -> None:
             self._pictured(self._around((x, y)), tells=True)
             self.acts.click(x, y, double=doubled, right=right, place=place, hold=hold)
-        seen = self.seen(node, role) if node is not None and node.name else drawn.Drawn(drawn.SAME, name)
-        if seen.found in (drawn.OTHER, drawn.COVERED):
-            return self._told(ident, seen, name)
+        seen = self.seen(node, role) if node is not None and node.name and not surface else drawn.Drawn(drawn.SAME, name)
+        if seen.found in (drawn.OTHER, drawn.COVERED, drawn.OUT):
+            return self._told(ident, seen, node, name)
         kind, why = self.kind_of(ident, node, role) if ident is not None else ("press", "a click at a point of the page, whose own answer it does not tell")
         if right:
             kind, why = "press", "a right click, which the page may answer itself"
         if hold and kind in ("", "press"):
             kind, why = "press", f"a click with {self.holding} held, which the page may answer as it likes"
         if kind or seen.found != drawn.SAME:
-            return self._outside(kind or "press", why, ident, about, seen, press)
+            return self._outside(kind or "press", why, ident, about, seen, press, surface=surface)
         self._unread(ident, press)
         return self._after(f"[ok] {'double-' if doubled else ''}click {self._at(step)}", tell=True)
 
@@ -805,6 +861,12 @@ class PageHands:
                 and n.rect[1] <= y < n.rect[1] + n.rect[3] and not n.off]
         return min(here, key=lambda n: n.rect[2] * n.rect[3], default=None)
 
+    def _surface(self, node: Node | None) -> bool:
+        """Whether the smallest element at a point is a surface the page draws on, or nothing at all: larger than SURFACE of the page
+        in view."""
+        doc = self.view.shell.doc.rect if self.view.shell.doc is not None else (0, 0, 0, 0)
+        return node is None or node.rect[2] * node.rect[3] > SURFACE * doc[2] * doc[3]
+
     def seen(self, node: Node, role: str) -> drawn.Drawn:
         """What is drawn where a control is, held against its name; what this computer cannot read is given to the person's
         model, where that takes pictures, as the cut-out alone."""
@@ -825,9 +887,18 @@ class PageHands:
         off it go to the reviewer in place of the refusal."""
         return role == "link" and gate.web(node.value) and any(n.role == "img" for n in node.under())
 
-    def _told(self, ident: int | None, seen: drawn.Drawn, name: str = "") -> dict:
-        """A button whose drawn words are not its name, or cannot be read: not pressed, and the person is told."""
+    def _told(self, ident: int | None, seen: drawn.Drawn, node: Node | None = None, name: str = "") -> dict:
+        """A button whose drawn words are not its name, or cannot be read, or that something else lies over, or that lies out of view: not
+        pressed, and the model is told the reason as it is (Playwright's actionability names it too)."""
         what = self.view.describe(ident) if ident is not None else quote(clip(name, 60))
+        if seen.found == drawn.OUT:
+            return {"status": "failed", "line": f"[failed] {what} lies outside the part of the page in view, and bringing it into view did not: "
+                                                "nothing was pressed. It may be a part the page shows only to the keyboard or hides: press what "
+                                                "the page shows instead, or scroll_to its words"}
+        if seen.found == drawn.COVERED and node is not None and self.acts.clipped(node) is not None:
+            return {"status": "failed", "line": f"[failed] {what} lies outside the part of its list or calendar that is shown, where "
+                                                f"{quote(clip(seen.words, 80))} stands: nothing was pressed. Move that list on by its own "
+                                                "control (a next button or an arrow), or scroll over it, then look again"}
         if seen.found == drawn.COVERED:
             return {"status": "refused", "line": f"[refused] {quote(clip(seen.words, 80))} lies over {what}: it was not pressed. A box or a notice of "
                                                  "the page is answered or closed first, then look again; otherwise it is theirs to press"}
@@ -846,8 +917,8 @@ class PageHands:
         if self._signs_in(ident, role, keys, typed):
             return "account", "a field or a button of a sign-in page: the account's name and all that goes with it are theirs to give"
         here = view.where.get(ident, view.url)
-        if not (keys or chooses) and typed is None and ident not in view.dialogs and self._to_address(node, role, here):
-            return "", "a link to an address"
+        if not (keys or chooses) and typed is None and ident not in view.dialogs and self._leads(node, role, here):
+            return "", self._leads(node, role, here)
         if view.bounded:
             # What goes with an act is read in the whole page: fields of its form out of view go with it too.
             view.read()
@@ -866,8 +937,8 @@ class PageHands:
         if ident in view.dialogs:
             # A dialog with one button only tells.
             return ("dialog", view.dialogs[ident]) if sum(view.roles[i] == "button" for i in view.dialogs) > 1 else ("", "")
-        if self._to_address(node, role, view.where.get(ident, view.url)):
-            return "", "a link to an address"
+        if self._leads(node, role, view.where.get(ident, view.url)):
+            return "", self._leads(node, role, view.where.get(ident, view.url))
         form = self._form(node)
         if form is not None and any(view.secret(n) and n.secret for n in form.under()):
             return "account", "a button of a form that holds a password field"
@@ -887,10 +958,15 @@ class PageHands:
             return not (last in MOVES and set(held) <= {"shift"})
         return (typed is not None and role in FIELDS) or (typed is None and role == "button")
 
-    def _to_address(self, node: Node | None, role: str, here: str) -> bool:
-        """Whether a press only leads to another address of the page's own site."""
-        return role == "link" and node is not None and gate.web(node.value) and node.value.partition("#")[0] != here.partition("#")[0] and (
-            gate.site_of(here) == gate.site_of(self.view.url))
+    def _leads(self, node: Node | None, role: str, here: str) -> str:
+        """Where a press only leads, of a link of the page's own site: to another address of it (TO_ADDRESS), or to a place the page
+        names on itself (TO_PLACE); "" for any other."""
+        if role != "link" or node is None or not gate.web(node.value) or gate.site_of(here) != gate.site_of(self.view.url):
+            return ""
+        address, _mark, place = node.value.partition("#")
+        if address != here.partition("#")[0]:
+            return TO_ADDRESS
+        return TO_PLACE if PLACE.fullmatch(place) else ""
 
     def _kind_of_key(self, node: Node | None, role: str, keys: str) -> tuple[str, str]:
         *held, last = (part.lower() for part in re.split(r"\+(?=.)", keys))
@@ -905,6 +981,9 @@ class PageHands:
             return "", ""
         if (role in CHOSEN_BY_KEYS and not writes) or (role in ("spinbutton", "date") and last in STEPS):
             return ("", "") if role not in ("tab", "listitem", "treeitem") and self._sent_later(node) else ("press", SETS)
+        if last in ("arrowleft", "arrowright") and set(held) == {"alt"}:
+            # The browser's own Back and Forward, as the steps back and forward.
+            return "", ""
         if last in WITHIN or (last in ("a", "z", "y", "c", "x") and held):
             return ("", "") if set(held) <= {"ctrl", "control", "shift"} else ("press", f"{keys} is a shortcut the page may act on")
         if writes and set(held) <= {"shift"} and (len(last) == 1 or last in ("delete", "backspace")):
@@ -1113,7 +1192,18 @@ class PageHands:
         about = view.nodes.get(ident) or self._under(*points[0]) or SimpleNamespace(
             name=name, rect=(*points[0], 0, 0), under=lambda: iter(()), above=lambda: iter(()), off=False)
         held = f", with {self.holding} held" if hold else ""
+        if ident is None and all(self._surface(self._under(*point)) for point in points) and self._holds_nothing(about):
+            # Moving a map or a drawing about, where nothing on the page could go out with it, is looking (Google Maps' pan took a review
+            # of its own, run 53081827899).
+            self._unread(None, press)
+            return self._after(f"[ok] drag{held} over the surface the page draws", tell=True)
         return self._outside("press", f"a drag{held}, whose effect the page does not tell", ident, about, drawn.Drawn(drawn.SAME, name), press, key="drag")
+
+    def _holds_nothing(self, about) -> bool:
+        """Whether the page holds nothing an act could send or pay: nothing typed and not sent, no field filled or box ticked, no sum
+        drawn round the act."""
+        fields, said, others = self._filled(self.view.shell.doc)
+        return not (self.typed or fields or said or others or any(drawn.costs(line) for line in self._beside(about)))
 
     def _near(self, step: dict, x: float, y: float) -> tuple[int, int]:
         if step.get("ref") is None:
@@ -1449,15 +1539,15 @@ class PageHands:
         return [max(over, key=lambda o: o[1][1])] if over else []
 
     def _outside(self, kind: str, why: str, ident: int | None, node, seen: drawn.Drawn, press: Callable[[], None], key: str = "",
-                 chosen: str = "") -> dict:
+                 chosen: str = "", surface: bool = False) -> dict:
         """The reviewer or the person before an act that may have an effect outside; then it once, and the page read for what
-        came of it."""
+        came of it. `surface`: a point of a surface the page draws, held by its picture as it is pressed (`_click_at`)."""
         view = self.view
         if ident is not None:
             # What is told of it is what stands there now, not what did at the look.
             view.read()
             ident, node = self._found(ident, node)
-        card = self._card(kind, ident, node, seen, key, chosen)
+        card = {**self._card(kind, ident, node, seen, key, chosen), "surface": surface}
         if view.secret(node) if isinstance(node, Node) else False:
             return {"status": "refused", "line": "[handover] a secret field is theirs"}
         empty = [i for i, n in view.nodes.items() if n.secret and not n.off and self._form(n) is not None and self._form(n) is self._form(node)
@@ -1472,6 +1562,7 @@ class PageHands:
         if self._grants(card):
             card["kind"], card["skippable"] = "grant", False
         about = self._about(card, seen, why, chosen)
+        about["facts"] += [ON_SURFACE] if surface else []
         once = (card["kind"], view.url, card["button"], card["text"], key, tuple(card["beside"][:NEAREST]), frozenset(card["with"]))
         if once in self.done and self.done[once] == self._state():
             about["facts"].append(guards.FACTS["sent_before"])
@@ -1731,6 +1822,9 @@ class PageHands:
             if not view.still(ident, node, card["with"]):
                 return False
         now = self._round(ident, node)
+        if card.get("surface"):
+            # What a canvas, a grid or a map writes round a point changes as it redraws: the picture there is held to as it is pressed.
+            return (now["fields"], now["said"]) == (card["fields"], card["said"])
         if any(now[part] != card[part] for part in ("fields", "said", "others")):
             return False
         # Its own name may stand in more rows and in fewer.
@@ -1740,7 +1834,7 @@ class PageHands:
         if ident is None or card["key"] or card["chosen"] or card["kind"] == "upload" or view.roles[ident] == "combobox" or (
                 card["seen"].found == drawn.OTHER):
             return True
-        return self.seen(node, view.roles[ident]).found not in (drawn.OTHER, drawn.COVERED)
+        return self.seen(node, view.roles[ident]).found not in (drawn.OTHER, drawn.COVERED, drawn.OUT)
 
     def _counts_on(self, was: dict, now: dict, ident: int | None, node) -> bool:
         """Whether the numbers that changed beside an act go on by themselves, as those of a counter do: one that changed once and stands

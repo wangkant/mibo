@@ -90,6 +90,8 @@ class Acts:
         self.carried = 0
         # What says that the next press did something, and within how many seconds (pagehands._click).
         self.proof: tuple[Callable[[], bool], float] | None = None
+        # The line boxes of links that run from one line into the next, by the link and where it stood (`_wrapped`).
+        self.lines: dict[tuple, list[tuple]] = {}
 
     # --- beside the person
 
@@ -240,11 +242,46 @@ class Acts:
         return node
 
     def point(self, node: Node) -> tuple[int, int]:
-        """The middle of the part of a control the page shows."""
-        x, y, wide, high = node.rect
+        """The middle of the part of a control the page shows; of a link that runs into the next line, of its first line, as its own box
+        holds both lines and the words between (Playwright clicks a point of an element's first content box)."""
+        x, y, wide, high = self._first_box(node)
         left, top, more, down = self.view.shell.doc.rect if self.view.shell.doc is not None else node.rect
         right, bottom = min(x + wide, left + more), min(y + high, top + down)
         return (max(x, left) + right) // 2, (max(y, top) + bottom) // 2
+
+    def _first_box(self, node: Node) -> tuple:
+        return (self._wrapped(node) or [node.rect])[0]
+
+    def _wrapped(self, node: Node) -> list[tuple]:
+        """The boxes of a link's lines where it runs from the end of one line into the next, [] for any other control: its second line
+        begins left of where its first does, as the lines of a card's words do not."""
+        if node.role != "link":
+            return []
+        key = (node.key(), node.rect)
+        if key not in self.lines:
+            self.lines[key] = []
+            with contextlib.suppress(Exception):
+                # A page of no text of its own offers no lines.
+                boxes = [box for box in access.lines(node) if box[2] > 0 and box[3] > 0]
+                self.lines[key] = boxes if len(boxes) > 1 and boxes[1][0] < boxes[0][0] else []
+        return self.lines[key]
+
+    def outside(self, node: Node) -> bool:
+        """Whether nothing of a control lies in the part of the page in view: the window finds something else there, as the desktop
+        under a link put out of sight (Amazon's, run 53081047203)."""
+        if self.view.shell.doc is None:
+            return False
+        x, y, wide, high = self._first_box(node)
+        left, top, more, down = self.view.shell.doc.rect
+        return x + wide <= left or y + high <= top or x >= left + more or y >= top + down
+
+    @staticmethod
+    def clipped(node: Node) -> Node | None:
+        """A box round a control that shows only a part of what it holds, where the control lies outside that part: a calendar's days of
+        months it does not show, a list that scrolls by its own buttons (Booking's, run 53083252568)."""
+        x, y = node.centre()
+        return next((box for box in node.above() if box.role != "document" and box.rect[2] > 0 and box.rect[3] > 0 and not (
+            box.rect[0] <= x < box.rect[0] + box.rect[2] and box.rect[1] <= y < box.rect[1] + box.rect[3])), None)
 
     def covered(self, node: Node) -> str:
         """What else of the page lies over the control, as the window itself finds it there; "" for nothing."""
@@ -280,10 +317,14 @@ class Acts:
         said = next(filter(None, names), "")
         if said or not names or drawn_over:
             return said
-        # The control itself, or a box in it, may have no name: words that let a press through lie over that.
-        left, top, more, down = access.hit_box(pages[0] if pages else self.view.hwnd, *self.point(node))
+        # The control itself, or a box in it, may have no name: words that let a press through lie over that. So may what it stands in:
+        # the window finds a player where the buttons the browser draws for it are (MDN's <video controls>, run 53082653230), as
+        # Playwright takes the target or what holds it across shadow roots.
+        found = access.hit_box(pages[0] if pages else self.view.hwnd, *self.point(node))
+        left, top, more, down = found
         inside = more and any(left >= x - 2 and top >= y - 2 and left + more <= x + wide + 2 and top + down <= y + high + 2 for x, y, wide, high in holds)
-        return "" if inside else "something with no name"
+        holder = more and any(max(abs(a - b) for a, b in zip(one.rect, found)) <= 2 for one in node.above() if one.role != "document")
+        return "" if inside or holder else "something with no name"
 
     def _closed_over(self, x: int, y: int) -> None:
         """A box Chromium itself put over that point of the page, as its offer to translate, is closed: presses would end in it."""
@@ -323,10 +364,17 @@ class Acts:
         return found
 
     def _drawn(self, node: Node, role: str) -> drawn.Drawn:
+        if self.outside(node):
+            return drawn.Drawn(drawn.OUT, "")
         over = self.covered(node)
         if over:
             return drawn.Drawn(drawn.COVERED, over)
         image, (left, top) = self.pictured()
+        lines = self._wrapped(node)
+        if lines:
+            # Its first line holds the beginning of its name.
+            x, y, wide, high = lines[0]
+            return drawn.compare(_cut(image, (x - left, y - top, wide, high)), node.name)
         x, y, wide, high = node.rect
         x, y = x - left, y - top
         if (role in ("checkbox", "radio") and not page.holds_words(node)) or node.read(access.ARIA_ROLE) == "switch":
