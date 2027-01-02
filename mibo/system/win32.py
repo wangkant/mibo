@@ -10,6 +10,7 @@ import ctypes.wintypes as w
 import functools
 import io
 import itertools
+import json
 import locale
 import os
 import re
@@ -361,6 +362,45 @@ def give_back(hwnd: int) -> None:
         user32.AttachThreadInput(here, there, False)
 
 
+# A virtual key Windows assigns to nothing (winuser.h leaves 0xE8 unassigned), and how long the front takes to change.
+NO_KEY, FRONT_S = 0xE8, 0.15
+SW_MINIMIZE, SW_RESTORE = 6, 9
+
+
+def bring(hwnd: int, keyed: bool = True) -> str:
+    """`hwnd` in front by the steps pywinauto's set_focus and AutoHotkey's WinActivate take, as Windows lets only the
+    process whose input came last change the front (once the person clicked another program, on Windows 11 and Windows
+    Server alike): joined to the front's input; after a key that means nothing; with `keyed`, Alt held down across the
+    change (neither window sees both its down and its up, so no menu opens); then minimised and restored. The step that
+    brought it, "" when none did."""
+    def there() -> bool:
+        end = time.monotonic() + FRONT_S
+        while top_of(foreground()) != top_of(hwnd):
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.02)
+        return True
+
+    def alt_across() -> None:
+        _send([_key(VK["Alt"], False)])
+        try:
+            give_back(hwnd)
+        finally:
+            _dispatch([_key(VK["Alt"], True)])
+
+    def restored() -> None:
+        user32.ShowWindow(hwnd, SW_MINIMIZE)
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.SetForegroundWindow(hwnd)
+    steps = [("joined", lambda: give_back(hwnd)), ("no key", lambda: (chord([NO_KEY]), give_back(hwnd))),
+             *([("alt", alt_across)] if keyed else []), ("restored", restored)]
+    for name, step in steps:
+        step()
+        if there():
+            return name
+    return ""
+
+
 # The windows that stand at the edge for a moment, each with its rect where it belongs (`at_the_edge`).
 _homes: dict[int, tuple[int, int, int, int]] = {}
 
@@ -503,6 +543,95 @@ def explorer_folders(hwnd: int) -> list[str]:
             # A window of another kind in the list (no folder view): it shows no folder.
             continue
     return out
+
+
+def explorer_selected(hwnd: int) -> list[str]:
+    """The paths of the items selected in File Explorer's window `hwnd`, each tab's, as the shell's own objects give them:
+    Document.SelectedItems(), each FolderItem's Path (learn.microsoft.com/windows/win32/shell/shellfolderview-selecteditems);
+    [] where they cannot be reached."""
+    try:
+        shell, call, read = _com("Shell.Application")
+        windows = call(shell, "Windows")
+        count = int(read(windows, "Count"))
+    except Exception:
+        return []
+    from System import Int32  # noqa: PLC0415 platform
+    out = []
+    for i in range(count):
+        try:
+            window = call(windows, "Item", Int32(i))
+            if window is None or int(read(window, "HWND")) != hwnd:
+                continue
+            items = call(read(window, "Document"), "SelectedItems")
+            out += [str(read(call(items, "Item", Int32(j)), "Path") or "") for j in range(int(read(items, "Count")))]
+        except Exception:
+            continue
+    return [path for path in out if os.path.isabs(path)]
+
+
+def display_name(path: str) -> str:
+    """What File Explorer shows a file as, in this Windows' language (SHGetFileInfo, SHGFI_DISPLAYNAME)."""
+    info = SHFILEINFOW()
+    ctypes.windll.shell32.SHGetFileInfoW(path, 0, ctypes.byref(info), ctypes.sizeof(info), 0x200)
+    return info.szDisplayName
+
+
+def type_name(ext: str) -> str:
+    """What File Explorer calls files of extension `ext` ("Text Document"), with no disk access (SHGFI_TYPENAME |
+    SHGFI_USEFILEATTRIBUTES)."""
+    info = SHFILEINFOW()
+    ctypes.windll.shell32.SHGetFileInfoW("x" + ext, 0x80, ctypes.byref(info), ctypes.sizeof(info), 0x400 | 0x10)
+    return info.szTypeName
+
+
+def extensions_hidden() -> bool:
+    """Whether File Explorer hides the extensions of known file types (its HideFileExt setting, on unless changed)."""
+    import winreg  # noqa: PLC0415 platform
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced") as key:
+            return bool(winreg.QueryValueEx(key, "HideFileExt")[0])
+    except OSError:
+        return True
+
+
+def known_type(ext: str) -> bool:
+    """Whether files of extension `ext` are of a type Windows knows (a key of its own under HKEY_CLASSES_ROOT), the ones
+    File Explorer hides the extension of while its HideFileExt setting is on."""
+    import winreg  # noqa: PLC0415 platform
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, ext))
+        return bool(ext)
+    except OSError:
+        return False
+
+
+@functools.lru_cache(maxsize=1)
+def new_types() -> tuple[str, ...]:
+    """The extensions File Explorer's New menu makes a file of: each with a ShellNew key, under it or under its ProgID
+    (learn.microsoft.com/windows/win32/shell/context-menu-handlers, Extending the New Submenu)."""
+    import winreg  # noqa: PLC0415 platform
+    root = winreg.HKEY_CLASSES_ROOT
+
+    def value(name: str) -> str | None:
+        try:
+            return str(winreg.QueryValue(root, name) or "")
+        except OSError:
+            return None
+    out = []
+    for i in itertools.count():
+        try:
+            ext = winreg.EnumKey(root, i)
+        except OSError:
+            break
+        progid = value(ext) if ext.startswith(".") else None
+        if progid is not None and any(value(f"{under}\\ShellNew") is not None for under in filter(None, (ext, progid and f"{ext}\\{progid}"))):
+            out.append(ext)
+    return tuple(out)
+
+
+def parent_class(hwnd: int) -> str:
+    """The window class of a child window's parent, "" for none."""
+    return class_of(user32.GetParent(hwnd) or 0) if hwnd else ""
 
 
 def shell_path(text: str) -> str:
@@ -670,6 +799,15 @@ def monitors() -> list[dict]:
         return True
     user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(each), 0)
     return sorted(out, key=lambda m: not m["primary"])
+
+
+def on_work_area(box: tuple[int, int, int, int], areas: list[dict]) -> tuple[int, int, int, int] | None:
+    """The biggest part of `box` (left, top, right, bottom) on one monitor's work area, as pywinauto's click_input
+    clicks the visible rectangle; None when no part of it is on a screen."""
+    parts = [(max(box[0], a["left"]), max(box[1], a["top"]), min(box[2], a["right"]), min(box[3], a["bottom"]))
+             for a in areas]
+    parts = [p for p in parts if p[2] > p[0] and p[3] > p[1]]
+    return max(parts, key=lambda p: (p[2] - p[0]) * (p[3] - p[1]), default=None)
 
 
 # --- what Start lists
@@ -1154,8 +1292,137 @@ def char_key(ch: str, hwnd: int) -> tuple[int, list[int]]:
 
 
 def chord(vks: list[int]) -> None:
-    """Press the keys in order and release them in reverse: one keystroke with its modifiers."""
-    _send([_key(v, False) for v in vks] + [_key(v, True) for v in reversed(vks)])
+    """Press the keys in order and release them in reverse: one keystroke with its modifiers. An input method open in the
+    window with the focus would take a key without Ctrl or Alt for a word: it is closed for it and opened again once the
+    program has read the key (IMM32's IMC_SETOPENSTATUS, as AutoHotkey's IME scripts set it across processes); it passes
+    Ctrl and Alt shortcuts on as they are. A word half written there is the person's, and no key goes in."""
+    with _ime_closed(vks) as ime, _read_through(vks[-1]) if ime else contextlib.nullcontext():
+        _pressed(vks)
+
+
+@contextlib.contextmanager
+def _ime_closed(vks: list[int]):
+    """The input method open in the window with the focus closed for keys without Ctrl or Alt and opened again once the program
+    handled them (`chord`); Refused while a word stands half written there. Yields the IME window, 0 where none was closed."""
+    if composing():
+        raise Refused("[paused] the person is writing a word in an input method; nothing was pressed. Wait, then look again")
+    ime = 0 if {VK["Ctrl"], VK["Alt"]} & set(vks) else _open_ime()
+    if ime:
+        _ime_control(ime, IMC_SETOPENSTATUS, 0)
+    try:
+        yield ime
+    finally:
+        if ime:
+            handled(foreground())
+            _ime_control(ime, IMC_SETOPENSTATUS, 1)
+
+
+@contextlib.contextmanager
+def _read_through(vk: int):
+    """Once the keys are sent, until the thread with the focus has read the press and the release of `vk`, HANDLED_S at
+    most. Joined to its input, this thread sees the key state that thread's reading leaves (GetKeyState), whose low bit
+    turns at each press read. A message sent to it is answered before keys queued ahead of it: an input method opened
+    again that way took the key for a word (Windows Server 2022, run 53198446633)."""
+    here, there = kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(foreground(), None)
+    joined = bool(there) and there != here and user32.AttachThreadInput(here, there, True)
+    try:
+        was = user32.GetKeyState(vk) & 1
+        yield
+        end = time.monotonic() + HANDLED_S
+        while joined and ((user32.GetKeyState(vk) & 1) == was or user32.GetKeyState(vk) & 0x8000) and \
+                time.monotonic() < end:
+            time.sleep(0.01)
+    finally:
+        if joined:
+            user32.AttachThreadInput(here, there, False)
+
+
+def _pressed(vks: list[int]) -> None:
+    """The modifiers down, the key pressed once the program has taken them, and the modifiers up once it has taken the key,
+    as pywinauto waits between the keys it sends: a Windows 11 app reads whether Ctrl is down when it handles the key, so
+    a batch it took late typed Ctrl+V as a "v" (Notepad on Windows 11 on Arm, run 53154846818). Whatever went down comes
+    up."""
+    *mods, last = vks
+    if not mods:
+        _send([_key(last, False), _key(last, True)])
+        return
+    _send([_key(v, False) for v in mods])
+    try:
+        handled(foreground())
+        _send([_key(last, False), _key(last, True)])
+        handled(foreground())
+    finally:
+        for v in reversed(mods):
+            _dispatch([_key(v, True)])
+
+
+imm32 = ctypes.WinDLL("imm32")
+user32.GetKeyState.argtypes, user32.GetKeyState.restype = [ctypes.c_int], ctypes.c_short
+imm32.ImmGetDefaultIMEWnd.argtypes = [HWND]
+imm32.ImmGetDefaultIMEWnd.restype = HWND
+user32.WaitForInputIdle.argtypes = [w.HANDLE, DWORD]
+# WM_IME_CONTROL and its IMC_GETOPENSTATUS and IMC_SETOPENSTATUS (imm.h), sent to a window's default IME window.
+WM_IME_CONTROL, IMC_GETOPENSTATUS, IMC_SETOPENSTATUS = 0x283, 0x5, 0x6
+# The windows an input method shows while a word is half written: TSF's composition window over a Win32 edit and the
+# candidate list Microsoft Pinyin shows over WPF (seen on Windows Server 2022, runs 53082234259 and 53083709651).
+COMPOSING = {"MSCTFIME Composition", "Microsoft.IME.UIManager.CandidateWindow.Host"}
+# How long a program is given to handle the input sent to it, and the time after its queue empties that it takes to act
+# on the last key (an input method reads a key as the program takes it) [own choice].
+HANDLED_S, HANDLED_AFTER_S = 0.5, 0.05
+# How long a program busy elsewhere is waited for to answer before keys go to it: Notepad on Windows 11 on Arm reads the
+# clipboard on a click, and while another program held it read Ctrl+V as "v" and typed text as its last character
+# (run 53158695523); as long as the clipboard is waited for (CLIPBOARD_S).
+RESPONDS_S = 2.0
+
+
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", DWORD), ("flags", DWORD), ("hwndActive", HWND), ("hwndFocus", HWND), ("hwndCapture", HWND),
+                ("hwndMenuOwner", HWND), ("hwndMoveSize", HWND), ("hwndCaret", HWND), ("rcCaret", w.RECT)]
+
+
+# A prototype of its own: desk/strip.py gives user32's shared one its own structure.
+_gui_thread_info = ctypes.WINFUNCTYPE(BOOL, DWORD, ctypes.POINTER(GUITHREADINFO))(("GetGUIThreadInfo", user32))
+
+
+def focus_window() -> int:
+    """The window with the keyboard focus in the thread of the window in front, else the window in front."""
+    front = foreground()
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    if front and _gui_thread_info(user32.GetWindowThreadProcessId(front, None), ctypes.byref(info)):
+        return info.hwndFocus or front
+    return front
+
+
+def _ime_control(ime: int, command: int, value: int = 0) -> int:
+    out = ctypes.c_size_t()
+    # SMTO_ABORTIFHUNG: a program that hangs holds up no key.
+    if not user32.SendMessageTimeoutW(ime, WM_IME_CONTROL, command, ctypes.c_void_p(value), 0x0002, 200, ctypes.byref(out)):
+        return 0
+    return out.value
+
+
+def _open_ime() -> int:
+    """The default IME window of the window with the focus when its input method is open, else 0."""
+    hwnd = focus_window()
+    ime = imm32.ImmGetDefaultIMEWnd(hwnd) if hwnd else 0
+    return ime if ime and _ime_control(ime, IMC_GETOPENSTATUS) else 0
+
+
+def composing() -> bool:
+    """Whether a word stands half written in an input method: one the person's keys left, or a composition window shown."""
+    return half_typed() is True or any(class_of(h) in COMPOSING and shown(h) for h in top_windows())
+
+
+def handled(hwnd: int) -> None:
+    """Until the program of `hwnd` has handled the input queued for it and waits for more (WaitForInputIdle), HANDLED_S
+    at most, then until its window answers a message that does nothing (WM_NULL, the usual check that a window is not
+    hung), RESPONDS_S at most, and a moment after."""
+    handle = kernel32.OpenProcess(0x100000 | PROCESS_QUERY_LIMITED_INFORMATION, False, pid_of(hwnd)) if hwnd else None
+    if handle:
+        user32.WaitForInputIdle(handle, int(HANDLED_S * 1000))
+        kernel32.CloseHandle(handle)
+        user32.SendMessageTimeoutW(hwnd, 0, 0, None, 0, int(RESPONDS_S * 1000), None)
+    time.sleep(HANDLED_AFTER_S)
 
 
 def type_text(text: str) -> None:
@@ -1226,24 +1493,74 @@ def left_held():
     _send([up])
 
 
-def drag(points: list[tuple[int, int]]) -> None:
-    """The left button held from the first point to the last, a step at a time as a hand moves."""
-    _send([_move_to(*points[0])])
-    time.sleep(0.05)
-    with left_held():
-        for (x, y), (to_x, to_y) in itertools.pairwise(points):
-            steps = max(4, int(max(abs(to_x - x), abs(to_y - y)) / 12))
-            for n in range(1, steps + 1):
-                _send([_move_to(round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps))])
-                time.sleep(0.008)
-        time.sleep(0.08)
+@contextlib.contextmanager
+def keys_held(vks: list[int]):
+    """The keys down for the body and up after it, the last first, whatever ends it (Space or Shift held through a drag). An open
+    input method is closed meanwhile, as for `chord`: Shift alone switches its mode and Space writes its word."""
+    if not vks:
+        yield
+        return
+    with _ime_closed(vks):
+        _send([_key(v, False) for v in vks])
+        ups = [_key(v, True) for v in reversed(vks)]
+        try:
+            yield
+        except BaseException:
+            _let_up([_key(v, False) for v in vks])
+            raise
+        _send(ups)
 
 
-def wheel_at(x: int, y: int, notches: int) -> None:
-    """Turn the wheel over a point: positive reveals what is above."""
+@functools.cache
+def pace() -> dict:
+    """How a drag and a wheel are paced (data/hand_pace.json)."""
+    return json.loads((Path(__file__).resolve().parents[1] / "data" / "hand_pace.json").read_text(encoding="utf-8"))
+
+
+def _hand_steps(start: tuple[int, int], points, past: int):
+    """The points a hand passes on its way: the first move just past the system's drag rectangle, then at most a step apart."""
+    hand = pace()["drag"]
+    first = True
+    for (x, y), (to_x, to_y) in itertools.pairwise([start, *points]):
+        far = max(abs(to_x - x), abs(to_y - y))
+        if first and far > past:
+            x, y = round(x + (to_x - x) * past / far), round(y + (to_y - y) * past / far)
+            yield x, y
+            far -= past
+        first = False
+        steps = min(hand["moves_max"], max(hand["moves_min"], round(far / hand["step_px"])))
+        for n in range(1, steps + 1):
+            yield round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps)
+
+
+def drag(points: list[tuple[int, int]], hold: list[int] = ()) -> None:
+    """The left button held from the first point to the last as a hand moves it (data/hand_pace.json): a hover, a hold, the
+    first move past the drag rectangle, moves a frame apart, and a rest with a small jiggle over the target. `hold`: keys held
+    all the while."""
+    hand = pace()["drag"]
+    start = points[0]
+    _send([_move_to(*start)])
+    time.sleep(hand["hover_s"])
+    past = max(user32.GetSystemMetrics(68), user32.GetSystemMetrics(69)) + hand["past_px"]
+    with keys_held(list(hold)), left_held():
+        time.sleep(hand["hold_s"])
+        end = start
+        for end in _hand_steps(start, itertools.islice(points, 1, None), past):
+            _send([_move_to(*end)])
+            time.sleep(hand["move_s"])
+        # Many libraries take the target only once the pointer moved over it and rested.
+        for dx in (hand["jiggle_px"], 0):
+            _send([_move_to(end[0] + dx, end[1])])
+            time.sleep(hand["move_s"])
+        time.sleep(hand["rest_s"])
+
+
+def wheel_at(x: int, y: int, notches: int, sideways: bool = False) -> None:
+    """Turn the wheel over a point: positive reveals what is above; `sideways` tilts it, positive revealing what is to the right
+    (MOUSEEVENTF_HWHEEL)."""
     _send([_move_to(x, y),
            INPUT(type=0, u=_INPUTUNION(mi=MOUSEINPUT(mouseData=ctypes.c_uint32(notches * 120).value,
-                                                     dwFlags=0x0800, dwExtraInfo=MARK)))])
+                                                     dwFlags=0x1000 if sideways else 0x0800, dwExtraInfo=MARK)))])
 
 
 # --- a window's picture
@@ -1329,26 +1646,49 @@ HANDLE_FORMATS = {2, 3, 9, 0x80, 0x82, 0x83, 0x8E}
 # OLE's pointers to the data object of the program that copied: meaningless once that program no longer owns the
 # clipboard; without them OLE serves the same data from the plain formats.
 OLE_OWN = {"DataObject", "Ole Private Data"}
-# Text put there for a paste stays out of the clipboard history and the cloud clipboard (Windows' own formats).
+# Text put there for a paste stays out of the clipboard history and the cloud clipboard (Windows' own formats, "Cloud
+# Clipboard and Clipboard History Formats" on learn.microsoft.com); the person's own copy put back keeps its place in both.
 UNSEEN = ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard")
+# How long a clipboard another program holds is waited for (pyperclip and Qt wait some seconds) [own choice].
+CLIPBOARD_S = 2.0
 
 
 class _Clipboard:
-    """The clipboard open on a message-only window of this thread (an owner, so the data set stays there)."""
+    """The clipboard open on a message-only window of this thread (an owner, so the data set stays there). Another
+    program may hold it for a moment: tried again for CLIPBOARD_S with a growing wait, as pyperclip and Qt do, then
+    refused naming the program that holds it (GetOpenClipboardWindow)."""
 
     def __enter__(self):
         self.hwnd = user32.CreateWindowExW(0, "STATIC", None, 0, 0, 0, 0, 0, HWND(-3), None, None, None)
-        for _ in range(20):
-            # Another program may hold it for a moment.
-            if user32.OpenClipboard(self.hwnd):
-                return self
-            time.sleep(0.05)
-        user32.DestroyWindow(self.hwnd)
-        raise OSError("the clipboard is held by another program")
+        end, pause = time.monotonic() + CLIPBOARD_S, 0.01
+        while not user32.OpenClipboard(self.hwnd):
+            if time.monotonic() >= end:
+                user32.DestroyWindow(self.hwnd)
+                raise ClipboardHeld(holder())
+            time.sleep(pause)
+            pause = min(pause * 2, 0.2)
+        return self
 
     def __exit__(self, *exc):
         user32.CloseClipboard()
         user32.DestroyWindow(self.hwnd)
+
+
+class ClipboardHeld(OSError):
+    """Another program kept the clipboard open past CLIPBOARD_S."""
+
+    def __init__(self, program: str) -> None:
+        self.program = program
+        super().__init__(f"the clipboard is held by {program or 'another program'}")
+
+
+user32.GetOpenClipboardWindow.restype = HWND
+
+
+def holder() -> str:
+    """The program file of the window that has the clipboard open, "" when Windows names none."""
+    hwnd = user32.GetOpenClipboardWindow() or 0
+    return os.path.basename(exe_of(pid_of(hwnd))) if hwnd else ""
 
 
 def clipboard_save() -> list[tuple[int, bytes]]:
@@ -1377,13 +1717,10 @@ def clipboard_save() -> list[tuple[int, bytes]]:
 
 
 def clipboard_put(items: list[tuple[int, bytes]]) -> None:
-    """The clipboard emptied and given `items` (format, bytes), kept out of the clipboard history; left empty
-    when there are none."""
-    unseen = [(user32.RegisterClipboardFormatW(name), b"\0\0\0\0") for name in UNSEEN] if items else []
-    have = {fmt for fmt, _ in items}
+    """The clipboard emptied and given `items` (format, bytes) as they are; left empty when there are none."""
     with _Clipboard():
         user32.EmptyClipboard()
-        for fmt, data in items + [u for u in unseen if u[0] not in have]:
+        for fmt, data in items:
             if fmt == CF_ENHMETAFILE:
                 user32.SetClipboardData(fmt, gdi32.SetEnhMetaFileBits(len(data), data))
                 continue
@@ -1395,9 +1732,38 @@ def clipboard_put(items: list[tuple[int, bytes]]) -> None:
                 kernel32.GlobalFree(memory)
 
 
+CF_HDROP = 15
+shell32.DragQueryFileW.argtypes = [w.HANDLE, ctypes.c_uint, w.LPWSTR, ctypes.c_uint]
+shell32.DragQueryFileW.restype = ctypes.c_uint
+
+
+def clipboard_files() -> tuple[list[str], str]:
+    """The files on the clipboard (CF_HDROP) and what a paste does with them, "move" after Ctrl+X, else "copy" (its
+    Preferred DropEffect, DROPEFFECT_MOVE 2: learn.microsoft.com/windows/win32/shell/clipboard); ([], "") for none."""
+    effect_format = user32.RegisterClipboardFormatW("Preferred DropEffect")
+    with _Clipboard():
+        drop = user32.GetClipboardData(CF_HDROP)
+        if not drop:
+            return [], ""
+        files = []
+        for i in range(shell32.DragQueryFileW(drop, 0xFFFFFFFF, None, 0)):
+            size = shell32.DragQueryFileW(drop, i, None, 0) + 1
+            buf = ctypes.create_unicode_buffer(size)
+            shell32.DragQueryFileW(drop, i, buf, size)
+            files.append(buf.value)
+        effect, handle = 1, user32.GetClipboardData(effect_format)
+        ptr = kernel32.GlobalLock(handle) if handle else None
+        if ptr:
+            effect = ctypes.c_uint32.from_address(ptr).value
+            kernel32.GlobalUnlock(handle)
+    return files, "move" if effect & 2 else "copy"
+
+
 def clipboard_text(text: str) -> list[tuple[int, bytes]]:
-    """`text` as the clipboard's Unicode text, lines ending as Windows' programs expect."""
-    return [(CF_UNICODETEXT, (text.replace("\r\n", "\n").replace("\n", "\r\n") + "\0").encode("utf-16-le"))]
+    """`text` as the clipboard's Unicode text for one paste, lines ending as Windows' programs expect, kept out of the
+    clipboard history and the cloud clipboard."""
+    return [(CF_UNICODETEXT, (text.replace("\r\n", "\n").replace("\n", "\r\n") + "\0").encode("utf-16-le")),
+            *((user32.RegisterClipboardFormatW(name), b"\0\0\0\0") for name in UNSEEN)]
 
 
 # --- files

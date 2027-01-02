@@ -2675,6 +2675,7 @@
       "look": "Consultou a janela",
       "menu": "Abriu o menu de atalho de “{t}”",
       "double": "Clicou duas vezes em “{t}”",
+      "drag": "Arrastou “{t}”",
       "paste": "Colou {n} em “{t}”",
       "switch": "Mudou para “{t}”"
     },
@@ -3430,7 +3431,9 @@
     "middle": "Voltar para o meio",
     "keys": "Esc Esc",
     "finish": "Fazer por mim",
-    "wipe": "Apagar"
+    "wipe": "Apagar",
+    "yours": "Sua vez: {what}",
+    "yoursWhy": "Esta etapa deve ser concluída por você. O trabalho é retomado automaticamente quando a página avançar ou ao selecionar “Continuar”."
   },
   "showing": {
     "down": "Role para baixo",

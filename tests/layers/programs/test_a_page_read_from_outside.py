@@ -142,7 +142,7 @@ def edge(monkeypatch):
         state.log.append("back")
     monkeypatch.setattr(page, "shell", lambda hwnd: state.seen)
     for name, does in {"class_of": lambda hwnd: state.kind, "minimized": lambda hwnd: False, "covered_whole": lambda hwnd: state.covered,
-                       "at_the_edge": at_the_edge, "nudge": lambda hwnd: state.log.append("nudged")}.items():
+                       "at_the_edge": at_the_edge, "nudge": lambda hwnd: state.log.append("nudged"), "alive": lambda hwnd: True}.items():
         monkeypatch.setattr(win32, name, does)
     monkeypatch.setattr(access, "shifted", lambda by: state.log.append(by))
     return state

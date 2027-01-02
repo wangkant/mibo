@@ -115,9 +115,11 @@ class Box:
     """An Electron message box as UI Automation sees it: empty, it reads as its placeholder; what each way of
     writing does to it is set per case."""
 
-    def __init__(self, value=False, focus=False, click=True, keys=True, paste=True, half=False):
+    def __init__(self, value=False, focus=False, click=True, keys=True, paste=True, half=False, scrambled=False):
         self.takes = {"value": value, "focus": focus, "click": click, "keys": keys, "paste": paste}
         self.half, self.text, self.focused, self.selected = half, "", False, False
+        # Typed keys taken out of order, as a Qt program takes a surrogate pair's halves.
+        self.scrambled = scrambled
         self.clipboard, self.chords = [("theirs", b"x")], []
 
     def read(self) -> str:
@@ -137,7 +139,7 @@ class Box:
 
     def type(self, text: str) -> None:
         if self.focused and self.takes["keys"]:
-            self.put(text)
+            self.put(text[::-1] if self.scrambled else text)
 
 
 class Element:
@@ -167,7 +169,8 @@ def electron(monkeypatch):
         v.text_of = lambda i: box.read()
         v.forward = lambda: setattr(v, "forwarded", True)
         v.focused_ok = lambda typing: None
-        monkeypatch.setattr(writing, "type_keys", lambda view, text: box.type(text))
+        v.halted = lambda: ""
+        monkeypatch.setattr(writing, "type_keys", lambda view, text, *reading: box.type(text))
         v.act = lambda op, ident, body, wait=0: f"[ok] {op} {v.describe(ident)}{body()}"
 
         def focus_on(node, click):
@@ -232,6 +235,56 @@ def test_type_and_paste_climb_from_the_focus_to_a_click(electron):
     view, box = electron()
     line = view.paste(46, WANT)
     assert box.text == WANT and uia.BY_FOCUS_PASTE in line and box.clipboard == [("theirs", b"x")]
+
+
+def test_characters_past_the_first_plane_are_pasted_before_any_key_and_the_clipboard_put_back(electron):
+    view, box = electron(focus=True)
+    wide = "OK 👍🏽 👨\u200d👩\u200d👧 𠀀𝄞"
+    line = view.type(46, wide)
+    assert box.text == wide and box.chords == [[CTRL, V]] and uia.HOW[uia.BY_FOCUS_PASTE] in line
+    assert box.clipboard == [("theirs", b"x")]
+
+
+def test_keys_the_program_took_out_of_order_are_set_right_by_its_value_and_the_line_says_so(electron):
+    view, box = electron(focus=True, value=True, scrambled=True)
+    line = view.type(46, WANT)
+    assert box.text == WANT and "out of order; set right by its value" in line and "read back" in line
+
+
+def test_a_stop_while_keys_were_landing_ends_the_write_before_a_click_or_a_paste(electron, monkeypatch):
+    """The keys of the first rung are waited for until they land (writing._landed), up to seconds: their Stop meanwhile holds."""
+    view, box = electron(focus=True, keys=False)
+    typed = []
+    monkeypatch.setattr(writing, "type_keys", lambda v, text, *reading: typed.append(text))
+    view.halted = lambda: "stopped" if typed else ""
+    with pytest.raises(uia.Refused, match=r"^\[stopped\] stopped while writing, before a click"):
+        view.type(46, WANT)
+    assert typed == [WANT] and view.clicks == [] and box.chords == [] and box.text == ""
+
+
+def test_a_paste_while_another_program_holds_the_clipboard_is_typed_instead(electron, monkeypatch):
+    view, box = electron(focus=True)
+
+    def held():
+        raise win32.ClipboardHeld("EXCEL.EXE")
+    monkeypatch.setattr(win32, "clipboard_save", held)
+    line = view.paste(46, WANT)
+    assert box.text == WANT and "(typed)" in line and "held by EXCEL.EXE" in line
+
+
+def test_a_clipboard_held_only_once_the_paste_went_ends_the_write_without_writing_again(electron, monkeypatch):
+    view, box = electron(focus=True)
+    puts = []
+
+    def put(items):
+        puts.append(items)
+        if len(puts) > 1:
+            raise win32.ClipboardHeld("rdpclip.exe")
+        box.clipboard = list(items)
+    monkeypatch.setattr(win32, "clipboard_put", put)
+    with pytest.raises(uia.Refused, match=r"Ctrl\+V was pressed, then the clipboard is held by rdpclip\.exe"):
+        view.paste(46, WANT)
+    assert box.text == WANT and box.chords == [[CTRL, V]], "no other rung pasted or typed it again"
 
 
 def test_appending_to_an_empty_box_does_not_take_its_placeholder_for_text(electron):

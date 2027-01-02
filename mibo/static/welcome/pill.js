@@ -48,7 +48,7 @@ window.paPill = (() => {
   const pasted = window.paPasted.attach(input);
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // How the run stands as the window last told it: {n, on, doing, halted, rests, busy, reply, chat, home, status}; `on` is
+  // How the run stands as the window last told it: {n, on, doing, halted, rests, busy, yours, reply, chat, home, status}; `on` is
   // "work", "turn" once the work is over and the character writes its reply, and "" for none.
   let run = { n: 0, on: "" };
   let chat = MAIN;
@@ -113,10 +113,12 @@ window.paPill = (() => {
     body.classList.toggle("line", line);
     words.textContent = {
       type: "", show: "", work: run.doing || say("working"), ask: run.doing || say("working"), turn: doing || paI18n.words("app").now.answering,
-      paused: say(run.rests ? "rests" : "paused"), stopped: paI18n.t("using.stopping"), done: ended && say(ended),
+      paused: run.yours ? paI18n.t("pill.yours", { what: run.doing }) : say(run.rests ? "rests" : "paused"), stopped: paI18n.t("using.stopping"),
+      done: ended && say(ended),
     }[now];
-    // A pause that goes on by itself says so in place of Continue; why it paused is said on hover and aloud.
-    const why = now === "paused" ? say(run.busy ? "busy" : "changed") : "";
+    // A pause that goes on by itself says so in place of Continue; why it paused is said on hover and aloud. On their turn
+    // (desk/strip.py YOURS) Continue stands, and it also goes on once the page has moved on.
+    const why = now === "paused" ? say(run.yours ? "yoursWhy" : run.busy ? "busy" : "changed") : "";
     resume.hidden = !(now === "show" || (now === "paused" && !run.rests)) || line;
     resume.textContent = now !== "show" ? paI18n.t("using.go") : say(run.drawing ? "wipe" : "finish");
     // A hand on its way to Stop pauses the run: the words have room for the pause's own in this language and font, and Continue

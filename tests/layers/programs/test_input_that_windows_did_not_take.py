@@ -39,6 +39,10 @@ class Input:
 def sent(monkeypatch):
     fake = Input()
     monkeypatch.setattr(win32.user32, "SendInput", fake)
+    # No input method open and no word half written: the keys go as they are.
+    monkeypatch.setattr(win32, "composing", lambda: False)
+    monkeypatch.setattr(win32, "_open_ime", lambda: 0)
+    monkeypatch.setattr(win32, "handled", lambda hwnd: None)
     monkeypatch.setattr(win32, "time", type("Clock", (), {"sleep": staticmethod(lambda s: None)}))
     return fake
 
@@ -103,22 +107,24 @@ def test_typed_text_never_leaves_shift_down_between_its_batches(sent, took):
 
 
 def test_a_chord_windows_took_in_part_lets_up_what_went_down_and_says_to_look_again(sent):
-    sent.takes = lambda n: 1 if n == 1 else None
+    # Ctrl went down, then only the down of A.
+    sent.takes = lambda n: 1 if n == 2 else None
     with pytest.raises(win32.Blocked, match="Look again before retrying"):
         win32.chord([CTRL, 0x41])
-    assert sent.batches[1:] == [[(1, CTRL, win32.KEYUP)]]
+    assert sent.batches[2:] == [[(1, 0x41, win32.KEYUP)], [(1, CTRL, win32.KEYUP)]]
 
 
 def test_only_what_is_still_down_is_let_up_the_last_first(sent):
-    sent.takes = lambda n: 3 if n == 1 else None
+    sent.takes = lambda n: 1 if n == 1 else None
+    with pytest.raises(win32.Blocked):
+        win32.chord([CTRL, SHIFT, 0x41])
+    # Only Ctrl went down, and A was never sent.
+    assert sent.batches[1:] == [[(1, CTRL, win32.KEYUP)]]
+    sent.batches, sent.takes = [], (lambda n: 1 if n == 2 else None)
     with pytest.raises(win32.Blocked):
         win32.chord([CTRL, SHIFT, 0x41])
     # Ctrl, Shift and A went down; nothing came up.
-    assert sent.batches[1:] == [[(1, 0x41, win32.KEYUP)], [(1, SHIFT, win32.KEYUP)], [(1, CTRL, win32.KEYUP)]]
-    sent.batches, sent.takes = [], (lambda n: 5 if n == 1 else None)
-    with pytest.raises(win32.Blocked):
-        win32.chord([CTRL, SHIFT, 0x41])
-    assert sent.batches[1:] == [[(1, CTRL, win32.KEYUP)]]
+    assert sent.batches[2:] == [[(1, 0x41, win32.KEYUP)], [(1, SHIFT, win32.KEYUP)], [(1, CTRL, win32.KEYUP)]]
 
 
 def test_a_click_windows_took_in_part_lets_the_button_up(sent):
@@ -129,13 +135,19 @@ def test_a_click_windows_took_in_part_lets_the_button_up(sent):
 
 
 def test_a_whole_batch_is_quiet_and_a_move_that_presses_nothing_lets_nothing_up(sent):
+    win32.chord([0x41])
+    assert sent.batches == [[(1, 0x41, 0), (1, 0x41, win32.KEYUP)]]
+    # With a modifier, the key goes once the program has taken the modifier, and the modifier comes up after it.
+    sent.batches = []
     win32.chord([CTRL, 0x41])
-    assert len(sent.batches) == 1
+    assert sent.batches == [[(1, CTRL, 0)], [(1, 0x41, 0), (1, 0x41, win32.KEYUP)], [(1, CTRL, win32.KEYUP)]]
+    sent.batches = []
     sent.takes = lambda n: 0
     with pytest.raises(win32.Blocked):
         win32.put_pointer(5, 5)
     win32.mouse_nowhere()
-    assert len(sent.batches) == 3
+    # The move and the input that presses nothing, and no up after either.
+    assert len(sent.batches) == 2
 
 
 def test_a_drag_cut_short_lets_its_button_up(sent):

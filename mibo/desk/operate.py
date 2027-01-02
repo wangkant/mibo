@@ -77,6 +77,8 @@ or submits says where it goes
 {"do": "menu", "name": "..."}  open a control's right-click menu; its items then show in the look, to press by name
 {"do": "double", "name": "..."}  double-click a control, where the program needs a double click and a press does not do
 {"do": "paste", "name": "...", "text": "<text>"}  put text in at the caret as Ctrl+V does
+{"do": "drag", "name": "...", "to": "<what it is dropped on>"}  drag a control onto another, as a file onto a folder, \
+in this window or another program's of the task
 {"do": "key", "key": "Enter" | "Escape" | "Tab" | "F2" | "Delete" | "Ctrl+S" | ...}  where the focus is
 {"do": "key", "key": "Enter", "name": "<a field>"}  the key in that field (the app clicks into it first when it must)
 {"do": "wait", "until": "<words the window will show>", "seconds": 5}
@@ -106,9 +108,13 @@ do the action and the app asks. If they say no, end with done.
 there, append. Where the field's value does not take, the app itself goes on to typing after a click on it and to \
 pasting, and reads the field back: when the line says it failed, all of those were tried, so follow what the line \
 says next instead of writing again.
-- In File Explorer, rename a file in one action, setting its item's name: {"do": "set", "name": "a.txt", \
-"text": "b.txt"} (the app asks the person). Delete a file in two: {"do": "select", "name": "old.txt"}, then \
-{"do": "key", "key": "Delete"}. Pressing a file's item opens the file: to pick a file, select it.
+- In File Explorer, rename a file in one action, setting its item's name to the whole new name: {"do": "set", \
+"name": "a", "text": "b.txt"}, where the item shows as the look prints it (a.txt shows as "a" while extensions are \
+hidden; the app keeps the extension). Delete a file in two: {"do": "select", "name": "old"}, then {"do": "key", \
+"key": "Delete"}. Pressing a file's item opens the file: to pick a file, select it. Go to a folder in three: \
+{"do": "key", "key": "Alt+D"}, then set the Address field to the folder's path, then {"do": "key", "key": "Enter"}; \
+the address shows as buttons until Alt+D. A new folder: {"do": "key", "key": "Ctrl+Shift+N"}, then type its name and \
+key Enter. The app asks the person where each of these changes files.
 - When the task cannot be done in this window, use done with success false and say why."""
 
 # Added to the rules when the task names more than one program.

@@ -303,3 +303,33 @@ def test_a_program_a_shared_runtime_runs_is_read_with_its_start_name_which_only_
     # A name can only add: a file read as money stays money, with no reading of the name.
     only = Reader({"Kontoauszug": "money", "Notepad": "other"})
     assert Kinds(tmp_path / "only", only).of(bank, ("Notepad",)) == "money" and len(only.requests) == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the app operates other programs on Windows only")
+def test_settings_is_only_looked_at_read_and_scrolled(tmp_path, monkeypatch):
+    """Settings, once never operated, is read as a browser is: a look and a scroll go, nothing is pressed, typed,
+    keyed, dragged or opened in it, whatever tier a kept row asks for, and a window of it on the never list stays so."""
+    from mibo.desk import grants, hands, win32
+    from mibo.desk.kind import Kinds
+    from mibo.safety.rules import Rules
+    monkeypatch.setattr(win32, "elevated", lambda pid: False)
+    monkeypatch.setattr(win32, "own_tree", set)
+    monkeypatch.setattr(win32, "class_of", lambda hwnd: "ApplicationFrameWindow" if hwnd == 7 else "Credential Dialog Xaml Host")
+    settings = {"exe": r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", "name": "Settings", "product": "",
+                "pid": 4242}
+    kinds = Kinds(tmp_path / "desktop", lambda *a: None)
+    assert grants.sorted_out(settings, kinds, hwnd=7) == ("", "", "other")
+    assert grants.sorted_out(settings, kinds, hwnd=9)[0]
+    key = grants.key_of(settings)
+    Rules(tmp_path).put({"kind": "program", "match": "path", "key": key, "decision": "allow", "exe": settings["exe"],
+                         "shown": "Settings", "by": "earlier", "tier": "full"})
+    rows = grants.Grants(tmp_path)
+    assert rows.tier(settings) == "view" and rows.set_tier(key, "full") is False and rows.set_tier(key, "click") is False
+    hand = hands.Hands(tmp_path, ask=lambda card: {"yes": True}, lang="en")
+    hand.program = settings
+    monkeypatch.setattr(hand.modes, "mode", lambda: "auto")
+    done = {do for do in ("look", "wait", "switch", "scroll", "focus", "click", "invoke", "press", "toggle", "check",
+                          "select", "expand", "menu", "double", "drag", "set", "type", "append", "paste", "key")
+            if not hand._limit(do)}
+    assert done == {"look", "wait", "switch", "scroll", "focus"}
+    assert hand._limit("press").startswith("[read-only] press: Settings is set to be looked at only")

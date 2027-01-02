@@ -1,0 +1,19 @@
+{
+"source": "How a drag and a wheel are paced so that drag-and-drop libraries see them as a hand's. The hold before the first move is pywinauto's Timings.before_drag_wait (0.2 s) and the wait between wheel notches its scroll_step_wait cut to a frame pair (pywinauto/timings.py, BSD-3). The first move goes past the system's drag rectangle (GetSystemMetrics SM_CXDRAG 68 and SM_CYDRAG 69, learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getsystemmetrics). The hover before the press, the moves, the rest over the target and the jiggle there are the pace of the slow drag that reordered SortableJS and dropped jQuery UI's droppable in Edge where the old 8 ms drag did not (runs 53082653230 and 53083180594: 200 ms hold, 30 moves 30 ms apart, 300 ms rest); Chrome's own drag and drop did not take 9 moves 16 ms apart (run 53184749279). A wheel step moves at most as many notches as Anthropic's computer-use scroll_amount allows (10).",
+"drag": {
+  "hover_s": 0.12,
+  "hold_s": 0.2,
+  "past_px": 5,
+  "move_s": 0.03,
+  "step_px": 10,
+  "moves_min": 30,
+  "moves_max": 60,
+  "rest_s": 0.3,
+  "jiggle_px": 2
+},
+"wheel": {
+  "notch_s": 0.03,
+  "notches_default": 3,
+  "notches_max": 10
+}
+}

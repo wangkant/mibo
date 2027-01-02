@@ -6,13 +6,14 @@ pressed; the line after reports what the program now shows, not what the action 
 from __future__ import annotations
 
 import contextlib
+import os
 import time
 from collections.abc import Callable
 
 from mibo.desk import writing
 from mibo.desk.looking import Looking
 from mibo.see.act import _point_type
-from mibo.system import uia, win32
+from mibo.system import browser, uia, win32
 from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
 
 PRESS_S = 0.3
@@ -21,10 +22,23 @@ OPENS_S = 1.5
 # Real input waits until the person has left the keyboard and mouse alone this long, and this long at most.
 IDLE_S = 1.5
 IDLE_MAX_S = 10.0
+# A toggle whose menu closed with it, so its state could not be read after.
+CLOSED = " (pressed once; its menu closed with it, so it could not be read back: look again before pressing it again)"
 # The snapshot an action left is the next one's start while it is this fresh.
 FRESH_S = 1.5
+# Keys sent this soon after a click into a field wait: Notepad on Windows 11 on Arm, still taking the click, read Ctrl+V
+# as "v" and every typed character as the last one (run 53156607105) [own choice].
+CLICKED_S = 0.3
 # The actions whose place the pointer shows on the screen (cues).
-POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "double", "set", "append", "type", "paste")
+POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "double", "set", "append", "type", "paste",
+           "drag")
+# The HRESULT UI Automation fails with on an element that went (UIA_E_ELEMENTNOTAVAILABLE, uiautomationcoreapi.h).
+GONE_HRESULT = -2147220991
+
+
+def gone(e: Exception) -> bool:
+    """Whether a UI Automation call failed only because its element went, not because the call itself failed."""
+    return "ElementNotAvailable" in type(e).__name__ or getattr(e, "hresult", None) == GONE_HRESULT
 
 
 class View(Looking):
@@ -55,6 +69,7 @@ class View(Looking):
         end = time.monotonic() + wait
         while True:
             self._give_back(front)
+            self.noticed()
             after = self.snapshot()
             said = self.changes(before, after)
             if said or time.monotonic() >= end or self.halted():
@@ -133,13 +148,15 @@ class View(Looking):
         if win32.top_of(win32.foreground()) not in shown:
             # A modal dialog leaves the main window disabled, and a disabled window takes no focus: the dialog does.
             front = self.hwnd if win32.enabled(self.hwnd) else next((h for h in shown[1:] if win32.enabled(h)), self.hwnd)
-            try:
+            with contextlib.suppress(Exception):
+                # An Electron or other Chromium window takes no focus from UI Automation.
                 uia.element(front).SetFocus()
-            except Exception:
-                # An Electron or other Chromium window takes no focus from UI Automation: brought in front by
-                # Windows itself, as pywinauto's set_focus does.
-                win32.give_back(front)
-            time.sleep(0.15)
+            time.sleep(win32.FRONT_S)
+            # Windows refuses the front to a process whose input did not come last. A browser is brought without Alt:
+            # its page may answer one. In front then, it takes the keyboard focus it was refused.
+            if win32.top_of(win32.foreground()) not in shown and win32.bring(front, keyed=not browser.is_browser(front)):
+                with contextlib.suppress(Exception):
+                    uia.element(front).SetFocus()
         front = win32.top_of(win32.foreground())
         if front not in self.windows():
             raise uia.Refused("[failed] the window could not be brought in front; nothing was typed or clicked. Look "
@@ -159,12 +176,19 @@ class View(Looking):
             time.sleep(0.1)
 
     def focused_ok(self, typing: bool) -> None:
-        """Real keys go where the focus is: it must be in this program, and never in a password field."""
+        """Real keys go where the focus is: it must be in this program, and never in a password field. A window just
+        brought in front gets the focus a moment after it, SETTLE_S at most."""
         A = uia.automation()
+        end = time.monotonic() + uia.SETTLE_S
         f = A.AutomationElement.FocusedElement
+        while (f is None or not (self.ours(f.Current.ProcessId) or f.Current.ProcessId == win32.pid_of(self.hwnd))) and \
+                time.monotonic() < end:
+            time.sleep(uia.POLL_S)
+            f = A.AutomationElement.FocusedElement
         if f is None or not (self.ours(f.Current.ProcessId) or f.Current.ProcessId == win32.pid_of(self.hwnd)):
-            raise uia.Refused("[failed] the keyboard focus is not in this program; nothing was typed. Look again and "
-                              "name the field the keys are for, so it is clicked into first; if the focus stays "
+            where = "on nothing" if f is None else f"in {os.path.basename(win32.exe_of(f.Current.ProcessId)) or 'another program'}"
+            raise uia.Refused(f"[failed] the keyboard focus is {where}, not in this program; nothing was typed. Look "
+                              "again and name the field the keys are for, so it is clicked into first; if the focus stays "
                               "elsewhere, ask the person to click into the program")
         if f.Current.IsPassword or (typing and SECRET_LABEL.search(f"{f.Current.Name} {f.Current.AutomationId}")
                                     and f.Current.ControlType.ProgrammaticName.endswith("Edit")):
@@ -182,6 +206,8 @@ class View(Looking):
         if click:
             x, y = self._point(n)
             win32.click_at(x, y)
+            win32.handled(n.top)
+            time.sleep(CLICKED_S)
         else:
             try:
                 n.el.SetFocus()
@@ -246,7 +272,12 @@ class View(Looking):
         r = n.el.Current.BoundingRectangle
         x, y, wide, high = int(r.X), int(r.Y), int(r.Width), int(r.Height)
         left, top, right, bottom = win32.rect(n.top)
-        x, y = (max(x, left) + min(x + wide, right)) // 2, (max(y, top) + min(y + high, bottom)) // 2
+        shown = win32.on_work_area((max(x, left), max(y, top), min(x + wide, right), min(y + high, bottom)),
+                                   win32.monitors())
+        if shown is None:
+            raise uia.Missed("it lies off every screen; nothing was clicked. Look again; if it stays there, ask the "
+                             "person to move the window onto the screen")
+        x, y = (shown[0] + shown[2]) // 2, (shown[1] + shown[3]) // 2
         self.clear(x, y)
         hit = A.AutomationElement.FromPoint(Point(x, y))
         for _up in range(8):
@@ -295,7 +326,8 @@ class View(Looking):
                 n.el.GetCurrentPattern(A.InvokePattern.Pattern).Invoke()
                 return " (pressed once)"
             if "toggle" in n.patterns:
-                return f" (toggled), read back and it is {'checked' if self._flip(n) == 'On' else 'unchecked'}"
+                now = self._flip(n)
+                return CLOSED if now == "gone" else f" (toggled), read back and it is {'checked' if now == 'On' else 'unchecked'}"
             if "select" in n.patterns:
                 n.el.GetCurrentPattern(A.SelectionItemPattern.Pattern).Select()
                 return " (selected)"
@@ -350,9 +382,15 @@ class View(Looking):
         was = state()
         n.el.GetCurrentPattern(A.TogglePattern.Pattern).Toggle()
         end = time.monotonic() + uia.SETTLE_S
-        while state() == was and time.monotonic() < end:
-            time.sleep(uia.POLL_S)
-        return state()
+        try:
+            while state() == was and time.monotonic() < end:
+                time.sleep(uia.POLL_S)
+            return state()
+        except Exception as e:
+            # The toggle went through and its menu closed with it (a ribbon's box): there is nothing left to read.
+            if gone(e):
+                return "gone"
+            raise
 
     def toggle(self, ident: int, on: bool | None = None) -> str:
         """Flip a tick box, or with `on` bring it to that state (nothing is pressed when it is there already);
@@ -368,6 +406,8 @@ class View(Looking):
             if str(n.el.GetCurrentPropertyValue(A.TogglePattern.ToggleStateProperty)) == want:
                 return f" (it was already {'checked' if on else 'unchecked'}; nothing pressed)"
             now = self._flip(n)
+            if now == "gone":
+                return CLOSED
             if want is not None and now != want:
                 raise uia.Refused(f"[failed] {self.describe(ident)} did not become {'checked' if on else 'unchecked'}")
             return f", read back and it is {'checked' if now == 'On' else 'unchecked'}"
@@ -404,7 +444,7 @@ class View(Looking):
                 A.AutomationElement.IsSelectionItemPatternAvailableProperty, True))
             want = uia.norm(option).lower()
             hits = [it for it in items if uia.norm(it.Current.Name).lower() == want] or [
-                it for it in items if uia.norm(it.Current.Name).lower().startswith(want)]
+                it for it in items if uia.norm(it.Current.Name).lower().startswith(want)] or self._unmade(n, option)
             if len(hits) != 1:
                 names = " | ".join(uia.norm(it.Current.Name) for it in list(items)[:30])
                 raise uia.Refused(f"[failed] {'several' if hits else 'no'} options match {option!r}. Options: {names}")
@@ -418,6 +458,22 @@ class View(Looking):
                                   f"{self.describe(ident)}")
             return f" = {quote(uia.norm(hits[0].Current.Name))}, read back and it is selected"
         return self.act("select", ident, body, wait=0)
+
+    @staticmethod
+    def _unmade(n: uia.Node, option: str) -> list:
+        """The item named `option` of a virtualizing list that has no element for it yet, made one (Realize), as
+        UI Automation's ItemContainerPattern and VirtualizedItemPattern are meant for; [] when there is none."""
+        A = uia.automation()
+        try:
+            found = n.el.GetCurrentPattern(A.ItemContainerPattern.Pattern).FindItemByProperty(
+                None, A.AutomationElement.NameProperty, option)
+        except Exception:
+            return []
+        if found is None:
+            return []
+        with contextlib.suppress(Exception):
+            found.GetCurrentPattern(A.VirtualizedItemPattern.Pattern).Realize()
+        return [found]
 
     def expand(self, ident: int, open_: bool | None = None) -> str:
         ident = self.live(ident)
@@ -527,6 +583,22 @@ class View(Looking):
             win32.chord(vks)
             return f" {keys}{how}"
         return self.act("key", ident, body)
+
+    def drag(self, ident: int, to: Callable[[], tuple[int, int]], onto: str) -> str:
+        """The control dragged with the left button from its clickable point to the screen point `to()` gives, past the
+        system's drag distance first and over the target before the drop, once it is in front and nothing covers it."""
+        ident = self.live(ident)
+        n = self.node(ident)
+
+        def body() -> str:
+            self.forward()
+            x, y = self._point(n)
+            # Read once this window is in front: a target it now covers is missed, not dropped on through it.
+            tx, ty = to()
+            self.clear(tx, ty)
+            win32.drag([(x, y), (x + 8, y + 8), (tx - 4, ty - 4), (tx, ty)])
+            return f" onto {onto} (from {x},{y} to {tx},{ty})"
+        return self.act("drag", ident, body, wait=OPENS_S)
 
     def wait(self, seconds: float, until: str = "") -> str:
         """Wait for the program: until it shows the words `until`, or until anything in it changes, `seconds`

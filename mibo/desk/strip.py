@@ -24,6 +24,8 @@ MOVED = "the person moved the mouse over the window"
 TYPED = "the person typed in the window"
 CLICKED = "the person used the mouse in the window"
 CLOSED = "the window closed"
+# A part of the task handed to the person (pagehands hand_over): on Continue, or once the page moved on (Operator's takeover).
+YOURS = "it is the person's turn in the window"
 # After these it goes on by itself, once they have been still for RESTS_S (the owner's); after the others on Continue.
 BY_ITSELF = (BUSY, MOVED)
 RESTS_S = 3.0
@@ -126,7 +128,8 @@ class Strip:
 
     def stop(self, why: str = "stopped", detail: str = "") -> None:
         """Halt the run: "stopped" ends it, also a paused one; "paused" waits (BY_ITSELF)."""
-        if not self.halted or (self.halted == "paused" and why != "paused"):
+        # Their own Stop after a window closed replaces CLOSED, which the next program would take back (`use`).
+        if not self.halted or (self.halted == "paused" and why != "paused") or (self.why == CLOSED and why == "stopped" and detail != CLOSED):
             self.halted, self.why = why, detail
             self.on_halt()
         elif self.halted == "paused" and self.why in BY_ITSELF and detail not in BY_ITSELF:
@@ -153,6 +156,11 @@ class Strip:
     def busy(self) -> None:
         """The person kept using the computer while an action waited for real input."""
         self.stop("paused", BUSY)
+
+    def yours(self, what: str) -> None:
+        """`what` is theirs to do in the window now: the run waits for Continue or for the page to move on (`go`)."""
+        self.doing = what or self.doing
+        self.stop("paused", YOURS)
 
     def clear(self, x: int, y: int) -> None:
         """Move the pill off a point of the screen the character is about to work at, where it lies over it."""
@@ -190,7 +198,9 @@ class Strip:
     def tick(self) -> None:
         now = time.monotonic()
         if self.hwnd and not win32.alive(self.hwnd):
-            self.stop("stopped", CLOSED)
+            # A page closed on their turn is theirs to close: the turn stays theirs, with its Continue and Stop (pagehands hand_over).
+            if self.why != YOURS:
+                self.stop("stopped", CLOSED)
             return
         # Read here, not in the watches: a low-level hook must answer at once.
         self.handles = set(self.windows())
@@ -216,8 +226,8 @@ class Strip:
 
     def state(self) -> dict:
         """The run as the pill draws it."""
-        return {"on": "work", "doing": self.doing, "halted": self.halted,
-                "rests": self.why in BY_ITSELF, "busy": self.why == BUSY, "reply": list(self.reply)}
+        return {"on": "work", "doing": self.doing, "halted": self.halted, "rests": self.why in BY_ITSELF, "busy": self.why == BUSY,
+                "yours": self.halted == "paused" and self.why == YOURS, "reply": list(self.reply)}
 
     def _on_key(self, code, wparam, lparam):
         if code == 0 and wparam in (WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP):
@@ -244,8 +254,9 @@ class Strip:
         if escape and not held:
             # On the pill Esc is the page's own (pill.js): once it leaves the box, twice it stops.
             twice, self.escaped = now - self.escaped <= TWICE_S and front != self.pill.hwnd, now
-        if chord or (escape and (there or twice)):
-            running = self.halted in ("", "paused")
+        # On their turn Esc in the window is the page's (a password manager's list closes by it); twice it still stops.
+        if chord or (escape and ((there and self.why != YOURS) or twice)):
+            running = self.halted in ("", "paused") or self.why == CLOSED
             self.stop("stopped", "the person pressed Esc" if escape else "the person pressed Ctrl+Alt+M")
             if running:
                 self.eaten.add(k.vkCode)

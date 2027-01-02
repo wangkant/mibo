@@ -205,7 +205,12 @@ class Check:
         return self.desk.peeks[hwnd].view.look()
 
     def ref(self, hwnd: int, name: str) -> int:
-        found = [i for i, n in self.desk.peeks[hwnd].view.nodes.items() if n.name == name]
+        view = self.desk.peeks[hwnd].view
+        found = [i for i, n in view.nodes.items() if n.name == name]
+        if not found and getattr(view, "bounded", False):
+            # A look at a page lists what is in view; the whole page names the rest.
+            view.read()
+            found = [i for i, n in view.nodes.items() if n.name == name]
         if not found:
             raise LookupError(f"{name} in {self.look(hwnd)[:3000]}")
         return found[0]

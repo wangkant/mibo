@@ -79,18 +79,17 @@ LOOK = {"type": "function", "function": {
         "required": []}}}
 _STEP = {"type": "object", "properties": {
     "do": {"type": "string", "enum": ["click", "type", "select_option", "key", "hover", "drag", "select_text",
-                                      "scroll_to", "wait_for", "upload_file", "go", "back", "read"]},
-    "what": {"type": "string", "description": "what this step does, in two to four words of their language: they see it"},
-    "ref": {"type": "integer", "description": "the control's ref from the latest look"},
-    "text": {"type": "string", "description": "type: the text (a date as 2026-12-31, a time as 14:30); click, hover or drag "
-                                              "without a ref: the words it shows; select_text, scroll_to, wait_for: the words"},
+                                      "scroll_to", "scroll", "wait_for", "upload_file", "go", "back", "forward", "read", "hand_over"]},
+    "what": {"type": "string", "description": "two to four words of their language on what it does: they see it"},
+    "ref": {"type": "integer", "description": "a ref of the latest look"},
+    "text": {"type": "string", "description": "type: the text (a date as 2026-12-31, a time as 14:30); else the words, for "
+                                              "click, hover, drag or scroll without a ref"},
     "submit": {"type": "boolean", "description": "type: press Enter after"},
-    "add": {"type": "boolean", "description": "type: add to what the field holds, not replace it"},
-    "values": {"type": "array", "items": {"type": "string"}, "description": "select_option: the option or options"},
-    "keys": {"type": "string", "description": "key: Enter, ArrowLeft, Control+A"},
+    "add": {"type": "boolean", "description": "type: add to what it holds, not replace it"},
+    "values": {"type": "array", "items": {"type": "string"}, "description": "select_option: the options"},
+    "keys": {"type": "string", "description": "key: Enter, ArrowLeft, Control+A; click, drag: held, as Space"},
     "double": {"type": "boolean"}, "right": {"type": "boolean"},
-    "x": {"type": "number", "description": "click, hover, drag: a point; with ref, from its top left, else on the "
-                                           "picture"},
+    "x": {"type": "number", "description": "a point; with ref, from its top left, else on the picture"},
     "y": {"type": "number"},
     "to": {"type": "integer", "description": "drag: the ref it is dropped on"},
     "to_x": {"type": "number", "description": "drag: where it is let go, from to's top left, else as x is"},
@@ -98,10 +97,11 @@ _STEP = {"type": "object", "properties": {
     "route": {"type": "array", "items": {"type": "array", "items": {"type": "number"}},
               "description": "drag: [x, y] points on the way, as x is"},
     "up": {"type": "boolean", "description": "scroll_to: upwards"},
-    "gone": {"type": "string", "description": "wait_for: until these words are gone"},
+    "scroll": {"type": "string", "description": "the wheel: down 3, up 1, left 2"},
+    "gone": {"type": "string", "description": "wait_for: until these words go"},
     "file": {"type": "string", "description": "upload_file: the full path of a file they named or a tool found"},
     "url": {"type": "string", "description": "go: the address"},
-    "question": {"type": "string", "description": "read: what to find out"},
+    "question": {"type": "string", "description": "read: what to find out from the page's whole text"},
     "look_for": {"type": "string"}, "section": {"type": "integer"}},
     "required": ["do", "what"]}
 ACT = {"type": "function", "function": {
@@ -109,8 +109,8 @@ ACT = {"type": "function", "function": {
     "description": (
         "Do steps in a page or a program's window, by the refs of your latest look. All you can plan on it goes in one call: a "
         "form's fields, choices, its button. You get what each step changed, what the app noticed and what it shows now, whose refs the "
-        "next act takes. Passwords, codes, card numbers and checks for people are theirs to do in the window: tell them. read "
-        "answers a question from a page's whole text. You decide whether the task is done."),
+        "next act takes. Passwords, codes, card numbers and checks for people are theirs: hand_over. You decide whether the task is "
+        "done."),
     "parameters": {"type": "object", "properties": {
         "place": {"type": "string", "description": "the place id; left out for the page in front"},
         # As many as the inner loop's (desk/operate.py ACTIONS_A_CALL, desk/panel.py STEPS_MAX): the steps stop at the first that fails
@@ -379,11 +379,7 @@ async def _place_of(home, conversation: str, ident: str, window=None):
         return places.get(conversation, ident) or f"Error: there is no place {ident[:20]}. The open places: {listed}"
     near = WORKS_PAGES and not schedule_tool.only_reads()
     if near:
-        front = await _desk(home, "page_front", 20, conversation=conversation)
-        if front.get("status") == "ok":
-            return places.add(conversation, "page", front["hwnd"], front.get("title") or "", urlsplit(
-                front.get("url") or "").hostname or "", shown=True, tab=str(front.get("tab") or ""))
-        found = window and await window(False)
+        found = await _front_page(home, conversation) or (window and await window(False))
         if found:
             return found
     shown = next((p for p in places.all_of(conversation) if p.shown), None)
@@ -391,6 +387,15 @@ async def _place_of(home, conversation: str, ident: str, window=None):
     found = shown or (near and window and await window(True))
     return found or (f"Nothing is in front of them that can be read, and nothing was shown in this chat. The open places: {listed}. "
                      "open what they mean first, or ask them which.")
+
+
+async def _front_page(home, conversation: str) -> places.Place | None:
+    """The page they have in front in their browser as a place, None for none."""
+    front = await _desk(home, "page_front", 20, conversation=conversation)
+    if front.get("status") != "ok":
+        return None
+    return places.add(conversation, "page", front["hwnd"], front.get("title") or "", urlsplit(front.get("url") or "").hostname or "",
+                      shown=True, tab=str(front.get("tab") or ""))
 
 
 async def _window_front(agent, home, lookups, ask: bool):
@@ -425,12 +430,13 @@ async def look(agent, args: dict, lookups) -> str:
     return await _use_file(agent, str(place.handle), place.kind, lookups)
 
 
-async def _look_page(agent, home, place: places.Place, args: dict, lookups) -> str:
+async def _look_page(agent, home, place: places.Place, args: dict, lookups, after: bool = False) -> str:
+    """`after`: the look an act ends with, which stands on the reading the act's last step left where the page is as it was then."""
     lookups.at_work = True
     picture = _pictures(agent, args)
     lookups.doing("look", place.title[:80] or place.where)
     out = await _desk(home, "page_look", 120, conversation=lookups.conversation, hwnd=place.handle, tab=place.tab, most=_most(agent),
-                      picture=picture, lang=i18n.step_lang(home), **_part(args))
+                      picture=picture, lang=i18n.step_lang(home), after=after, **_part(args))
     _moved(place, out)
     if out.get("status") == "gone":
         places.drop(lookups.conversation, place.id)
@@ -632,7 +638,10 @@ async def act(agent, args: dict, lookups) -> str:
         lookups.crossing.saw(crossing.LOCAL, f"{crossing.WINDOW}: {place.where}", "\n".join(lines))
     if status == "gone":
         places.drop(lookups.conversation, place.id)
-        return "\n".join([GONE.format(id=place.id), *([fence_pages("\n".join(lines))] if lines else [])])
+        said = "\n".join([GONE.format(id=place.id), *([fence_pages("\n".join(lines))] if lines else [])])
+        # They closed it on their turn: the task goes on from what is in front of them now.
+        front = await _front_page(home, lookups.conversation) if out.get("theirs") else None
+        return f"{said}\nIn front of them now:\n{await _look_page(agent, home, front, {}, lookups)}" if front else said
     lookups.trace.append({"tool": "operate", "what": what, "out": "\n".join(lines), "status": status})
     body = "\n".join([f"Place {place.id} · {place.kind} · {url or place.where}", fence_pages("\n".join(lines))]
                      + ([f"Noticed: {'; '.join(noticed)}. You judge what it means."] if noticed else []))
@@ -643,7 +652,7 @@ async def act(agent, args: dict, lookups) -> str:
     if status in ("failed", "refused") or (status == "ok" and (out.get("left") or steps[-1].get("do") != "read")):
         # What the steps left, as Playwright MCP answers each action with its snapshot: the next act takes its refs from
         # here with no look between. One that ended short has it though a read was to come: its lines say to plan from it.
-        now = await (_look_page if place.kind == "page" else _look_window)(agent, home, place, {}, lookups)
+        now = await (_look_page(agent, home, place, {}, lookups, after=True) if place.kind == "page" else _look_window(agent, home, place, {}, lookups))
         body += f"\nWhat it shows now:\n{now}"
     if status == "declined":
         # A step the app or the person turned down is not tried another way (as a refused command, shell/tool.py).

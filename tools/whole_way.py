@@ -23,6 +23,9 @@ page, which keeps what it is sent.
   page, and what it wrote stands in the fields.
 - drawing: a circle asked for on that page and words written beside it, wiped by the key on the pill.
 - document: a page read and what it says made into a Word document, given in the chat.
+- yours (named with --only; github.com, read only): a sign-in page handed to them, the pill on their turn; they close it and go
+  back to their own page, and the same task goes on by itself from a fresh look at it. Nothing is typed or signed in.
+- yours_stopped (named with --only; the same): they close the sign-in page and press Esc twice before they rest: nothing goes on.
 
 A picture of the screen is kept for each step. The exit status is the number of failed checks.
 """
@@ -79,6 +82,8 @@ paper.save({paper!r})
 # A name typed nowhere before, which no browser offers back from what it kept of forms.
 NEW_NAME = "沈知微"
 BOOKED = STYLE + """<title>报名成功 - 木合陶艺</title><h1>报名成功</h1><p>报名编号：8812</p></main></html>"""
+# Public pages of a real site for their turn (part "yours"): only read, nothing typed or signed in.
+SIGN_IN, THEIRS = "https://github.com/login", "https://github.com/python/cpython"
 
 
 class Site(BaseHTTPRequestHandler):
@@ -111,6 +116,8 @@ class Planner(pill_check.Work):
     site: ClassVar[str] = ""
     # What a look answered, noted as it came: a newer look of the same page takes its place in the turn (context.Fit).
     read_before: ClassVar[str] = ""
+    # When the task went on after their turn, and what it was told then.
+    resumed: ClassVar[tuple[float, str]] = ()
 
     def answer(self, sent):
         what, said = super().answer(sent)
@@ -125,8 +132,32 @@ class Planner(pill_check.Work):
         last = results[-1] if results else ""
         self.heard.append(last)
         wants = {"报名": self.book, "几点": self.read_hours, "教我": self.teach, "画个圈": self.circle, "做成": self.write, "两页": self.both,
-                 "瞄一眼": self.glance, "摆给我看": self.shown_then, "背着看": self.behind}
+                 "瞄一眼": self.glance, "摆给我看": self.shown_then, "背着看": self.behind, "交给我登录": self.your_turn}
         return wants[max(wants, key=asked.rfind)](asked, results, last)
+
+    def your_turn(self, asked, results, last):
+        if not results:
+            Planner.resumed = ()
+            return call("open", name=SIGN_IN, show=True)
+        if "[stopped]" in last:
+            return "已停止。"
+        if Planner.resumed:
+            # The turn's earlier results may be superseded by newer looks of the page by now (context.Fit).
+            return "登录页已关闭，已接着打开 python/cpython 的 Issues。" if "/issues" in last else "未能打开 Issues。"
+        over = next((n for n, one in enumerate(results) if "their turn is over" in one), None)
+        if over is None:
+            place = re.search(r"[Pp]lace (p\d+)", results[0])[1]
+            if "hand_over" in last:
+                return call("act", place=place, steps=[{"do": "hand_over", "what": "登录 GitHub"}])
+            return call("look", place=place) if len(results) < 3 else "登录页没有交给你。"
+        if over == len(results) - 1:
+            Planner.resumed = (time.monotonic(), last)
+            now = last.partition("In front of them now:")[2]
+            if not re.search(r'link "Issues', now):
+                return "你的回合结束后没有接着做。"
+            return call("act", place=re.search(r"Place (p\d+)", now)[1], steps=[
+                {"do": "click", "what": "打开 Issues", "ref": ref(now, r'link "Issues[^"]*"')}])
+        return "登录页没有交给你。"
 
     def book(self, asked, results, last):
         if not results:
@@ -654,16 +685,74 @@ class Way:
         time.sleep(1.5)
         self.shot("document")
 
+    def yours(self, stop: bool = False) -> None:
+        from mibo.system import heldkeys
+        d, h, win32 = self.d, self.h, self.win32
+        theirs = self.browser.open_window(THEIRS)
+        heldkeys.over()
+        win32.place(theirs, 60, 20, 1280, 800)
+        win32.give_back(theirs)
+        time.sleep(3)
+        d.check("the pill comes up over their page", self.asked_on_pill(f"交给我登录 {SIGN_IN}，登录好后接着打开 python/cpython 的 Issues"), h.view())
+
+        def words() -> str:
+            return h.js("document.getElementById('words').textContent") or ""
+        turn = d.check("the pill says it is their turn", self.until(lambda: h.view() == "paused" and "轮到你" in words(), 90),
+                       [h.view(), words(), Planner.heard[-1][-900:]])
+        d.check("it names what is theirs and Continue stands", "登录 GitHub" in words() and h.js("!document.getElementById('go').hidden"), words())
+        sign_in = win32.top_of(win32.foreground())
+        d.check("the sign-in page is in front of them", "Sign in" in win32.title_of(sign_in), self.named(sign_in))
+        time.sleep(1)
+        self.shot("your-turn")
+        if not turn:
+            return
+        # The person leaves signing in for later: the tab closed by its keys, and back to their own page.
+        closed = time.monotonic()
+        h.press("Ctrl", "W")
+        d.check("the sign-in page is closed", self.until(lambda: not win32.alive(sign_in), 10), self.named(win32.foreground()))
+        win32.give_back(theirs)
+        if stop:
+            # Esc twice from their own window, before they rest: the close is never waited on past it.
+            h.press("Esc")
+            time.sleep(0.3)
+            h.press("Esc")
+            d.check("their Esc twice ends the run", self.until(lambda: self.desk.hands is None, 30), self.named(win32.foreground()))
+            time.sleep(8)
+            d.check("nothing goes on after it", not Planner.resumed, Planner.heard[-1][-900:])
+            d.check("their page is left as it was", "Issues" not in win32.title_of(theirs), win32.title_of(theirs))
+            self.shot("stopped")
+            win32.close(theirs)
+            self.until(lambda: not self.pill.out, 15)
+            return
+        d.check("the same task goes on by itself", self.until(lambda: Planner.resumed, 60), Planner.heard[-1][-900:])
+        at, told = Planner.resumed or (closed, "")
+        d.log(f"went on {at - closed:.1f} s after the sign-in page was closed, with no message of theirs")
+        now = told.partition("In front of them now:")[2]
+        if not now:
+            d.log(f"in front: {self.named(win32.foreground())}; before: {self.named(self.desk.before())}; page_front: {self.desk._front_page()}")
+        d.check("with a fresh look at the page in front of them", "github.com/python/cpython" in now, told[-900:])
+        d.check("nothing is signed in", re.search(r'link "Sign in', now), now[:900])
+        d.check("the turn ends", self.ended(), self.kept()[-1])
+        d.check("the task is done in the same turn", "已接着打开" in self.kept()[-1]["text"], [self.kept()[-1]["text"], Planner.heard[-1][-900:]])
+        d.check("their page is at its issues", self.until(lambda: "Issues" in win32.title_of(theirs), 15), win32.title_of(theirs))
+        self.shot("went-on")
+        win32.close(theirs)
+        h.press("Esc")
+        self.until(lambda: not self.pill.out, 15)
+
 
 PARTS = {"chat": Way.chat, "answered": Way.answered, "pill": Way.read, "lesson": Way.lesson, "drawing": Way.drawing, "document": Way.document,
-         "several": Way.several, "glance": Way.glance, "shown": Way.shown, "again": Way.again, "behind": Way.behind}
+         "several": Way.several, "glance": Way.glance, "shown": Way.shown, "again": Way.again, "behind": Way.behind, "yours": Way.yours,
+         "yours_stopped": lambda way: way.yours(stop=True)}
+# Parts on real public sites, run when named: their pages change without notice.
+REAL_SITES = {"yours", "yours_stopped"}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--browser", choices=("edge", "chrome", "firefox"), required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--only", default=",".join(PARTS))
+    parser.add_argument("--only", default=",".join(part for part in PARTS if part not in REAL_SITES))
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("it presses real keys: run it on a hosted runner")

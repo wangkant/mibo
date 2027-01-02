@@ -94,12 +94,13 @@ def test_a_window_windows_would_not_bring_in_front_fails_with_a_next_step(window
     assert "Look again" in str(no.value)
 
 
-def test_the_focus_outside_the_program_fails_and_a_password_field_is_still_refused(window):
+def test_the_focus_outside_the_program_fails_and_a_password_field_is_still_refused(window, monkeypatch):
     v, screen = window
     screen.focus = Element(pid=THEIRS)
+    monkeypatch.setattr(win32, "exe_of", lambda pid: "C:\\Apps\\chat.exe")
     with pytest.raises(uia.Refused) as elsewhere:
         v.focused_ok(True)
-    assert str(elsewhere.value).startswith("[failed] the keyboard focus is not in this program")
+    assert str(elsewhere.value).startswith("[failed] the keyboard focus is in chat.exe, not in this program")
     assert "Look again" in str(elsewhere.value)
     screen.focus = Element(password=True)
     with pytest.raises(uia.Refused) as secret:
@@ -185,3 +186,36 @@ def test_a_window_that_would_not_come_in_front_once_leaves_the_task_and_the_turn
     assert program.tries == 2 and any("could not be brought in front" in s and "Look again" in s for s in said)
     assert told.startswith("Task in Lumen: done") and lookups.trace[-1]["status"] == "done", told
     assert not getattr(lookups, "shell_held", "") and not getattr(lookups, "desk_held", "")
+
+
+def test_keys_after_a_click_into_a_field_wait_until_the_program_took_the_click(window, monkeypatch):
+    v, screen = window
+    done = []
+    monkeypatch.setattr(win32, "monitors", lambda: [{"left": 0, "top": 0, "right": 800, "bottom": 560, "primary": True}])
+    monkeypatch.setattr(win32, "handled", lambda hwnd: done.append(("handled", hwnd)))
+    monkeypatch.setattr(time, "sleep", lambda s: done.append(("slept", s)))
+    v._has_focus = v.focused_ok = lambda *_: True
+    v.focus_on(v.nodes[46], click=True)
+    assert screen.clicks == [(140, 35)] and done[-2:] == [("handled", 7), ("slept", view.CLICKED_S)]
+
+
+def test_the_focus_a_moment_after_the_window_came_in_front_is_waited_for(window, monkeypatch):
+    v, _screen = window
+    mine = SimpleNamespace(Current=SimpleNamespace(ProcessId=OURS, IsPassword=False, Name="", AutomationId=""))
+    late = iter([None, None, mine])
+
+    class Elements:
+        FocusedElement = property(lambda self: next(late))
+    monkeypatch.setattr(uia, "automation", lambda: SimpleNamespace(AutomationElement=Elements()))
+    v.focused_ok(typing=True)
+    assert next(late, "all read") == "all read"
+
+
+def test_a_window_brought_in_front_past_the_lock_is_given_the_focus_again(window, monkeypatch):
+    v, screen = window
+    screen.front, focused = 99, []
+    monkeypatch.setattr(uia, "element", lambda hwnd: SimpleNamespace(SetFocus=lambda: focused.append(hwnd)))
+    monkeypatch.setattr(win32, "bring", lambda hwnd, keyed=True: setattr(screen, "front", hwnd) or "alt")
+    v.forward()
+    # Refused the first time, while another program had the front.
+    assert focused == [7, 7]

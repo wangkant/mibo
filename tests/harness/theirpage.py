@@ -72,9 +72,12 @@ class Hands:
         monkeypatch.setattr(access, "again", lambda node, scope=0: node.taken(node.parent))
         monkeypatch.setattr(access, "now", lambda node, prop: node.real.read(prop))
         monkeypatch.setattr(pagehands, "MOVES_S", 0.3)
+        # A page of elements stands still at once: the waits for one that does not are tested on their own.
+        monkeypatch.setattr(page, "QUIET_S", page.STILL_S)
+        monkeypatch.setattr(page, "BOXES_S", 0.0)
         monkeypatch.setattr(pagehands, "PROOF_S", 0.2)
         for name, stands in (("alive", True), ("dpi_aware", None), ("pid_of", 1), ("title_of", "Their page"), ("class_of", "Chrome_WidgetWin_1"),
-                             ("minimized", False), ("covered_whole", False), ("foreground", 7)):
+                             ("minimized", False), ("covered_whole", False), ("foreground", 7), ("scale_of", 1.0)):
             monkeypatch.setattr(win32, name, lambda *args, stands=stands: stands)
         view = page.PageView(7)
         monkeypatch.setattr(view, "_nameless", lambda: None)
@@ -89,15 +92,26 @@ class Hands:
         monkeypatch.setattr(acts, "covered", lambda node: "")
         monkeypatch.setattr(acts, "drawn", lambda node, role, *looks: drawn(node.name) if drawn else Drawn(SAME, node.name))
         monkeypatch.setattr(acts, "cut", lambda node: None)
+        # The window's picture, the same before an act and after it unless a test draws on it.
+        from PIL import Image
+        self.picture = Image.new("RGB", (1000, 4100), "white")
+        monkeypatch.setattr(acts, "pictured", lambda: (self.picture.copy(), (0, 0)))
         monkeypatch.setattr(acts, "shows", lambda line, found, box: True)
         monkeypatch.setattr(acts, "says", lambda line, box: True)
         monkeypatch.setattr(acts, "offered", lambda ident: [])
-        monkeypatch.setattr(acts, "press", lambda node, role: self.did.append(("press", node.name)))
+        monkeypatch.setattr(acts, "press", self._press)
         monkeypatch.setattr(acts, "quietly", lambda act, watch=0: self.did.append(("press", "a dialog")))
         monkeypatch.setattr(acts, "key", lambda keys, node: self.did.append(("key", keys)))
         monkeypatch.setattr(acts, "give", lambda node, path: self.did.append(("give", path)))
         monkeypatch.setattr(acts, "write", self._write)
         self.look = self.page.look({"most": 6000})
+
+    def _press(self, node: Element, role: str) -> None:
+        """A press; a link to another address takes the page there, as the browser does."""
+        from mibo.web import gate
+        self.did.append(("press", node.name))
+        if node.role == "link" and gate.web(node.value) and node.value.partition("#")[0] != self.doc.value.partition("#")[0]:
+            self.doc.value = node.value
 
     def _write(self, ident: int, node: Element, text: str, add: bool, leave: bool = False) -> str:
         self.did.append(("write", node.name, text))

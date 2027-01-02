@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from mibo.desk import shape
 from mibo.system import access, uia, win32
@@ -34,8 +34,20 @@ JUDGED = {"readable": "", "account": "sign in", "check": "check", "box": "box"}
 # How a frame of the person's is headed; a sign-in's words name their accounts and are not read.
 FRAME_SAYS = {"check": "a check for people, theirs to do", "payment": "a payment form, theirs to fill in: its words, none of its controls",
               "sign in": "a sign-in, theirs to do: not read"}
-# A page is read again until it stands still, this long at most, and is taken as standing after this pause.
+# A page is read again until it stands still, this long at most, between readings this long apart.
 SETTLE_S, STILL_S = 8.0, 0.25
+# It stands still once its lines stayed the same this long: the idle time of Playwright's networkidle and of browser-use's
+# wait_for_network_idle_page_load_time.
+QUIET_S = 0.5
+# After a page opens or goes elsewhere it is watched this long more for what comes up late, as a notice of cookies [own choice].
+BOXES_S = 1.0
+# A look is given the last reading unread only this soon after it, as desk/view.py FRESH_S gives a program's last snapshot.
+FRESH_S = 1.5
+# Firefox's own button while a page loads (browser/base/content/navigator-toolbox.inc.xhtml), the same in every language.
+GECKO_STOP = "stop-button"
+# What a look says of a page that has not come, in place of its lines.
+LOADING = "(still loading: the page has not come yet, or only part of it; look again in a moment)"
+UNDRAWN = "(the page has not drawn yet: look again in a moment)"
 # How long after a step a tab that comes up is still the step's [own choice].
 OWN_S = 3.0
 # How long a window's tabs are asked for while its browser answers nothing [own choice].
@@ -57,9 +69,11 @@ CARD_NAME_MAX, CELL_MAX = 60, 80
 # The parts of a browser's own window that hold others.
 HOLDERS = {"pane", "group", "toolbar", "tablist", "custom", "window", "titlebar"}
 GECKO_WINDOW = "MozillaWindowClass"
-# What the browsers call their address field and their Back button, by class or id: neither changes with their language.
+# What the browsers call their address field and their Back and Forward buttons, by class or id: neither changes with their
+# language. Chromium's two share one class, Back first (chrome/browser/ui/views/toolbar/back_forward_button.h, toolbar_view.cc).
 ADDRESS_FIELDS = {"OmniboxViewViews", "urlbar-input"}
 BACK_BUTTONS = {"BackForwardButton", "back-button"}
+FORWARD_BUTTONS = {"forward-button"}
 # How a page's own dialog (alert, confirm, prompt, "leave this page?") is told from what the browser itself asks.
 PAGE_DIALOGS = ("JavaScript", "commonDialog")
 PRESSED = {"button", "link", "checkbox", "radio", "combobox", "menuitem", "tab", "treeitem", "listitem", "row", "slider",
@@ -79,6 +93,7 @@ _TALLY = re.compile(r"^\d[\d.,]*(?=\s?[^\W\d_]{1,16}$)")
 # What a field holds, among the words an element stands with.
 HOLDS = "= "
 _CLOCK = re.compile(r"(?<!\d)\d{1,2}(?::\d\d)+(?!\d)")
+OWN_REF, _DIGIT = re.compile(r"^\W*\[\d+\] "), re.compile(r"\d")
 # A number that counts on by itself while a page stands: a day, a minute, a clock [own choice]; and a line that is a number alone.
 _COUNTS, _COUNT = re.compile(r"(?<!\d)\d{1,2}(?::\d\d)*(?!\d)"), re.compile(r"\d[\d.,:\s-]*")
 # Firefox tells the parts of a date by their names alone, in its own language, and the halves of a day by what they show: as
@@ -98,10 +113,13 @@ class Shell:
     doc: Node | None = None
     address: Node | None = None
     back: Node | None = None
+    forward: Node | None = None
     tabs: list[Node] = field(default_factory=list)
     dialogs: list[Node] = field(default_factory=list)
     # The name of the button that says whose window it is.
     profile: str = ""
+    # Whether the browser is still loading the page, or going to another that has not come yet.
+    loading: bool = False
 
 
 def tabs_of(hwnd: int) -> list[Node]:
@@ -110,7 +128,8 @@ def tabs_of(hwnd: int) -> list[Node]:
 
 
 def shell_now(hwnd: int) -> Shell:
-    """The window's own parts, read now: a browser busy with a page it is drawing, a new tab too, answers nothing for a moment."""
+    """The window's own parts, read now: a browser busy with a page it is drawing, a new tab too, or closing a list of its own,
+    answers nothing for a moment."""
     end = time.monotonic() + TABS_S
     while True:
         try:
@@ -131,7 +150,8 @@ def shell(hwnd: int) -> Shell:
         part = todo.pop(0)
         for kid in part.kids:
             auto = str(kid.read(access.AUTO) or "")
-            known = kid.role in (*HOLDERS, "document", "tab") or {kid.cls, auto} & (ADDRESS_FIELDS | BACK_BUTTONS)
+            found.loading = found.loading or auto == GECKO_STOP
+            known = kid.role in (*HOLDERS, "document", "tab") or {kid.cls, auto} & (ADDRESS_FIELDS | BACK_BUTTONS | FORWARD_BUTTONS)
             if kid.off and kid.role != "window" and not (gecko and known):
                 continue
             if kid.role == "document" and (gate.web(kid.value) or access.now(kid, access.ARIA_ROLE) != "dialog"):
@@ -142,8 +162,10 @@ def shell(hwnd: int) -> Shell:
                 found.tabs.append(kid)
             elif {kid.cls, auto} & ADDRESS_FIELDS:
                 found.address = kid
+            elif {kid.cls, auto} & FORWARD_BUTTONS or (kid.cls in BACK_BUTTONS and found.back is not None):
+                found.forward = found.forward or kid
             elif {kid.cls, auto} & BACK_BUTTONS:
-                found.back = found.back or kid
+                found.back = kid
             elif kid.cls == PROFILE_BUTTON:
                 found.profile = kid.name
             elif kid.role in HOLDERS:
@@ -158,7 +180,24 @@ def shell(hwnd: int) -> Shell:
     # the tabs behind as well, out of sight like everything where the window is covered: none of those is the page.
     behind = {tab.name for tab in found.tabs if not tab.read(access.SELECTED)} - {tab.name for tab in found.tabs if tab.read(access.SELECTED)}
     found.doc = max(docs, key=lambda d: (not d.off, d.name not in behind, bool(d.name) and d.name in title, d.rect[2] * d.rect[3]), default=None)
+    # Chromium's reload button stays as it is while a page loads, but its address field shows where the window goes at once.
+    found.loading = found.loading or (found.address is not None and going(found.address.value, found.doc.value if found.doc is not None else ""))
     return found
+
+
+def going(shown: str, url: str) -> bool:
+    """Whether the address field shows an address other than the page's: the window goes there and the page has not come yet. The
+    field leaves the scheme and www. out, shows the path unescaped and may leave it out; words that are no address are a search being
+    typed."""
+    def page_of(address: str) -> tuple[str, str]:
+        parts = urlsplit(address if "://" in address or address.startswith("about:") else f"//{address}")
+        host = (parts.hostname or "").removeprefix("www.")
+        return host.encode().decode("idna") if "xn--" in host else host, unquote(parts.path).rstrip("/")
+    shown = shown.strip()
+    if "." not in shown or any(c.isspace() for c in shown):
+        return False
+    (host, path), (page_host, page_path) = page_of(shown), page_of(url)
+    return host != page_host or (bool(path) and path != page_path)
 
 
 class Sight:
@@ -208,7 +247,8 @@ class Sight:
                 self._out()
 
     def _out(self) -> None:
-        if win32.minimized(self.hwnd) or not win32.covered_whole(self.hwnd):
+        # A window the person closed meanwhile (pagehands hand_over) has no edge to go to.
+        if not win32.alive(self.hwnd) or win32.minimized(self.hwnd) or not win32.covered_whole(self.hwnd):
             return
         if win32.class_of(self.hwnd) == GECKO_WINDOW:
             # Firefox tells of a covered page, but begins none in a new window before that was drawn for the first time.
@@ -318,15 +358,29 @@ class PageView:
         self.left = 0
         # Where the last picture was taken from, and how much it was made smaller.
         self.taken = (0, 0, 1.0)
+        # Whether the last reading holds only what is in view, and so did the one the look printed; whether the page was still loading
+        # when it was read; a frame of it that is; where the page goes on past what is in view (_beyond).
+        self.bounded = self.looked_bounded = False
+        self.loading = self.busy = False
+        self.beyond = ""
+        # The document that showed lines and since when.
+        self.came: tuple[str, float] = ("", 0.0)
+        # When the page was last read standing still and what it was then (its document, address, title, loading), and whether a step
+        # began since.
+        self.settled = 0.0
+        self.marks: tuple = ()
+        self.stepped = False
 
     # --- reading
 
-    def read(self) -> str:
-        """The page read once, as it stands; its address."""
+    def read(self, whole: bool = True) -> str:
+        """The page read once, as it stands; its address. Not `whole`: only what is in view; of a page the browser tells as out of view
+        whole, as Firefox does one that is covered or not drawn yet, the head of it."""
         self.shell = shell(self.hwnd)
         told = self._tabs_told()
         others = {tab.key() for tab in self.shell.tabs} & (self.own - self.known)
         self.left = max(0, len(self.shell.tabs) - max(1, len(told)) - len(others))
+        self.bounded, self.beyond = False, ""
         if self.taken_over or self.aside:
             self.nodes, self.roles, self.where, self.texts, self.whole, self.lines, self.spans, self.dialogs, self.tabs = {}, {}, {}, [], [], [], {}, {}, set()
             return self.url
@@ -340,15 +394,27 @@ class PageView:
         if len(told) > 1:
             one.tabs(told)
         if doc is not None and gate.web(self.url):
-            doc = access.again(doc)
+            seen = None if whole else access.again(doc, access.HEAD if doc.off else access.IN_VIEW)
+            if seen is not None and not seen.kids and not doc.off:
+                # Firefox tells a page it has not drawn yet as out of view.
+                seen = access.again(doc, access.HEAD)
+            self.bounded = seen is not None and bool(seen.kids)
+            doc = seen if self.bounded else access.again(doc)
             if doc.off:
                 for node in doc.under():
                     node.off = False
+            if self.bounded:
+                self.beyond = _beyond(doc, access.cut_short())
             one.page(doc)
         self.nodes, self.roles, self.where, self.texts, self.whole = one.nodes, one.roles, one.where, one.texts, one.whole
         self.lines, self.spans, self.framed, self.dialogs, self.tabs = one.lines, one.spans, one.wall, one.dialogs, one.tabbed
+        self.busy = self.shell.loading or one.busy
         self.walls()
         return self.url
+
+    def key(self) -> str:
+        """The key of the page's document, which a page that only rewrites its address or a part of itself keeps."""
+        return self.shell.doc.key() if self.shell.doc is not None else ""
 
     def walls(self) -> None:
         """What stands between the person and the page: its frames and fields, its own address and the page judge's answer."""
@@ -411,9 +477,10 @@ class PageView:
     def stepping(self, opens: bool = True):
         """A step of the character's. A tab that comes up during one that can open one (`opens`), or a little after it, is its own,
         unless they pressed something elsewhere meanwhile."""
-        self.shell.tabs = shell(self.hwnd).tabs
+        self.shell.tabs = shell_now(self.hwnd).tabs
         self._tabs_told()
         opens = opens and not self.taken_over
+        self.stepped = True
         if opens:
             self.began, self.own_until = time.monotonic(), float("inf")
         try:
@@ -422,46 +489,95 @@ class PageView:
             if opens:
                 self.own_until = time.monotonic() + OWN_S
 
-    def settle(self, most: float = SETTLE_S) -> None:
-        """The page read until it has loaded and two readings agree, `most` seconds at most."""
+    def settle(self, most: float = SETTLE_S, *, whole: bool = False, boxes: bool = False) -> None:
+        """The page read until its lines and whether it loads stayed the same for QUIET_S over two readings or more (a clock, a count
+        and what it is scrolled to aside), `most` seconds at most; `boxes`: and BOXES_S at least from when it first showed, for what
+        comes up late. A page that never ends loading, or has not come yet, is told as still loading."""
         end = time.monotonic() + most
-        before, nudged = None, False
+        before, since, shown, nudged, busy = None, 0.0, 0.0, False, False
         while True:
             if self.shell.doc is None and not nudged and self.waits == 1 and time.monotonic() > end - most / 2:
                 nudged = True
                 win32.nudge(self.hwnd)
+            began = time.monotonic()
             try:
-                self.read()
-                busy = self.shell.doc is not None and int(self.shell.doc.read(access.OLD_STATE) or 0) & access.STATE_BUSY
+                self.read(whole)
+                busy = self.busy
                 # A window of Mibo's own stands on the browser's first page until the address is there.
                 early = self.mine and not self.looks and (not self.url or self.url.rstrip("/").endswith(FIRST_PAGES))
                 # A page of the browser's own is told and not read: it has no lines to wait for.
                 told = self.lines or self.taken_over or (self.url and not gate.web(self.url))
-                state = None if busy or early or not told else (self.url, self.lines)
+                state = None if early or not told else (bool(busy), self.key(), _page(self.url), tuple(map(steady, self.lines)))
             except Exception:
                 # A page being replaced goes away under the read.
-                state = None
-            if (state is not None and state == before) or time.monotonic() >= end or self.halted():
+                state = busy = None
+            now = time.monotonic()
+            # A state stands from the start of the first reading that found it.
+            if state is None or state != before:
+                since = began
+            elif now - since >= QUIET_S and (not boxes or now - shown >= BOXES_S):
+                break
+            shown = shown or (began if state is not None else 0.0)
+            if now >= end or self.halted():
                 break
             before = state
             time.sleep(STILL_S if self.waits == 1 else SLOW_STILL_S)
-        if state is None:
-            self.read()
+        if state is None and busy is None:
+            self.read(whole)
+        now, key = time.monotonic(), self.key()
+        if self.lines and self.came[0] != key:
+            self.came = (key, now)
+        # One that showed its lines a whole wait ago is taken as come though it still loads something: Firefox's stop button stays on
+        # time.is.
+        self.loading = bool(self.busy) and (not self.lines or self.came[0] != key or now - self.came[1] < SETTLE_S)
+        self.stepped, self.settled = False, now
+        self.marks = self._marks(self.shell)
 
-    def look(self, most: int = STATE_MAX, settle: float = SETTLE_S) -> str:
-        """The page printed, at most `most` characters."""
+    def _marks(self, parts: Shell) -> tuple:
+        doc = parts.doc
+        return (doc.key(), doc.value, doc.name, parts.loading) if doc is not None else ()
+
+    def unmoved(self) -> bool:
+        """Whether the page stands as it was last read standing still: no step began since, and its document, address, title and
+        loading are the same."""
+        return bool(self.settled) and not self.stepped and bool(self.marks) and self._marks(shell(self.hwnd)) == self.marks
+
+    def look(self, most: int = STATE_MAX, settle: float = SETTLE_S, *, again: bool = True, whole: bool = False) -> str:
+        """The page printed, at most `most` characters; read standing still once more unless not `again`, it is `unmoved` and was read
+        within FRESH_S; `whole`: not only what is in view."""
         if not win32.alive(self.hwnd):
             raise uia.Refused("[gone] the window is closed")
         with self.sight:
-            self.settle(settle)
+            # The first look is watched for what comes up late (settle's boxes).
+            still = bool(self.looks) and self.unmoved() and not self.loading
+            # A page changes in place with nothing to tell it (a clock, a chat, their own hand): an older reading is read anew.
+            again = again or time.monotonic() - self.settled >= FRESH_S
+            read = again or not still
+            if not still:
+                self.settle(settle, boxes=not self.looks)
+                # A window others cover whole may have drawn nothing yet when it came in sight: once more.
+                if self.blank() and self.sight.anew():
+                    self.settle(settle)
+            elif again and not whole:
+                # Stood still when last read and no step since: read once as it stands, for a clock, a feed or a player never
+                # stands still (time.is waited the whole cap at every look).
+                self.read(False)
+            if whole and (self.bounded or (again and still)):
+                self.read()
+                read = True
             self.looks += 1
-            self.looked, self.wrote = dict(self.nodes), set()
-            self._nameless()
+            self.looked, self.looked_bounded, self.wrote = dict(self.nodes), self.bounded, set()
+            if read:
+                self._nameless()
         return self.printed(most)
+
+    def blank(self) -> bool:
+        """Whether nothing of the page has come: no document, or one with no address and nothing in it."""
+        return not (self.taken_over or self.aside or self.lines) and (self.shell.doc is None or not self.url)
 
     def printed(self, most: int = STATE_MAX) -> str:
         """The page as the last look read it, at most `most` characters."""
-        body = self.lines or ["(the page says nothing of itself: a picture shows it)"]
+        body = self.lines or [LOADING if self.loading else UNDRAWN if self.blank() else "(the page says nothing of itself: a picture shows it)"]
         head = _fit(body, most * 0.8) if _fit(body, most) < len(body) else len(body)
         self.cut = []
         if head < len(body):
@@ -490,6 +606,10 @@ class PageView:
 
     def node(self, ident) -> Node:
         found = self.nodes.get(ident)
+        if found is None and self.bounded:
+            # Out of view since, or given by a look that read the whole page.
+            self.read()
+            found = self.nodes.get(ident)
         if found is None:
             raise uia.Refused(f"[failed] [{ident}] is not on the latest page; look again")
         return found
@@ -510,7 +630,10 @@ class PageView:
             raise uia.Refused(f"[stale] {self.describe(ident)} is now {quote(clip(fresh.name, 60))} since your look; "
                               "nothing was done. Look again")
         if self._alike(ident):
-            here = next((n for n in access.again(self.shell.doc).under() if n.key() == fresh.key()), None)
+            # Read as the words it stood with were: what is in view alone, or the whole page.
+            seen = self.looked_bounded if ident in self.looked else self.bounded
+            scopes = (access.IN_VIEW, access.SUBTREE) if seen else (access.SUBTREE,)
+            here = next((n for scope in scopes for n in access.again(self.shell.doc, scope).under() if n.key() == fresh.key()), None)
             if here is not None:
                 here = named(boxed(here)) if was.name else boxed(here)
                 # A page may write other words into its rows and leave their buttons where they are.
@@ -541,7 +664,8 @@ class PageView:
         """An element read again. Where the page drew it anew in the meantime, as one that refreshes itself does, the one of the
         same name that stands with the same words."""
         try:
-            now = boxed(access.again(was))
+            # A control with nothing in it is read alone (TreeScope_Element).
+            now = boxed(access.again(was, access.SUBTREE if was.kids else access.ELEMENT))
             if now.rect[2] or not was.rect[2]:
                 return named(now) if was.name else now
         except Exception:
@@ -644,6 +768,8 @@ class _Print:
         self.verbs: set[str] = set()
         self.shares, self.leaves = False, 1
         self.kinds: dict[int, str] = {}
+        # Whether the page or a frame of it in view says it is busy loading.
+        self.busy = False
 
     def ident(self, node: Node, role: str) -> int:
         boxed(node)
@@ -684,6 +810,7 @@ class _Print:
 
     def page(self, doc: Node) -> None:
         self.view.shell.doc = doc
+        self.busy = _busy(doc)
         self.shares = any(k.role == "text" and not k.kids and k.read(access.ACTION) and k.parent.read(access.ACTION) for k in doc.under())
         self.leaves = _leaves(doc)
         self.frame = doc.value
@@ -884,6 +1011,7 @@ class _Print:
         if self.view.shut(inner):
             self.lines.append(f"--- frame of {host}: a site they closed, neither read nor worked ---")
             return
+        self.busy = self.busy or (not inner.off and _busy(inner))
         other = host and gate.site_of(inner.value) != gate.site_of(self.frame)
         self.lines.append(f"--- frame {quote(clip(node.name, 60))}" + (f" of {host}" if other else "") + " ---")
         outer, self.frame = self.frame, inner.value or self.frame
@@ -999,6 +1127,21 @@ def _days(row: Node) -> bool:
         return len(one.kids) == 7 and all((said := _said(cell).strip()).isdecimal() and 1 <= int(said) <= 31 for cell in one.kids)
     table = next((one for one in row.above() if one.role in ("table", "grid")), None)
     return week(row) and table is not None and sum(one.role == "row" and week(one) for one in table.under()) >= 4
+
+
+def _beyond(doc: Node, cut: bool) -> str:
+    """Where a page read for what is in view goes on past it: "above", "below", "both" or "". An element in view that reaches past the
+    top or the bottom of the document's window says so (browsers tell the whole box of one partly in view; the document does not
+    tell where it is scrolled to), and so does a reading cut at uia.NODES_MAX."""
+    top, high = doc.rect[1], doc.rect[3]
+    boxes = [(y, y + h) for _x, y, _w, h in (node.rect for node in doc.under()) if h]
+    above = bool(high) and any(y < top - 1 for y, _ in boxes)
+    below = cut or (any(end > top + high + 1 for _, end in boxes) if high else bool(boxes))
+    return "both" if above and below else "above" if above else "below" if below else ""
+
+
+def _busy(doc: Node) -> bool:
+    return bool(int(doc.read(access.OLD_STATE) or 0) & access.STATE_BUSY)
 
 
 def _leaves(node: Node) -> int:
@@ -1163,6 +1306,18 @@ def _outside_fields(node: Node):
         yield kid
         if kid.role not in ("textbox", "combobox", "spinbutton"):
             yield from _outside_fields(kid)
+
+
+def steady(line: str) -> str:
+    """A line as it stays while a page stands: without its ref, which a page drawing a part anew changes, and with "#" for each digit,
+    as a clock, a count or a player's place goes on by itself."""
+    return _DIGIT.sub("#", OWN_REF.sub("", line, count=1))
+
+
+def _page(url: str) -> str:
+    """An address without its query and its fragment: a page that rewrites those stays where it is."""
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
 
 
 def timeless(line: str) -> str:

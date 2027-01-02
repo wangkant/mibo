@@ -33,6 +33,11 @@ FILES_S = 6.0
 LETTER_S = 0.03
 # How long a list may take to show what was chosen, and entries told after a field was written in [own choice].
 TAKES_S, SLIDES_S, OFFERS = 0.8, 0.3, 12
+# How much of an entry is told as an offer, its name and what is said under it [own choice: "Marie Curie — Polish-French physicist
+# and chemist (1867–1934)" whole].
+OFFER_CHARS = 90
+# Between an entry's name and what is said under it, as it is offered.
+UNDER = " — "
 ENTRIES = ("listitem", "menuitem", "treeitem")
 # How long a page may take to lead the keyboard away as a letter comes [own choice].
 LED_S = 0.05
@@ -76,12 +81,15 @@ class Acts:
         self.stood: tuple[Held, tuple[int, int]] | None = None
         # The words of the page before a list was opened; None where it stood open.
         self.words: set[str] | None = None
-        # Whether the list shows what was chosen in it last.
-        self.took = True
+        # Whether the list shows what was chosen in it last; the address the page went to for it, "" where it stayed; whether an entry
+        # was pressed in the choice under way.
+        self.took, self.moved, self.pressed = True, "", False
         # Refuses once what was judged is no longer what stands there: asked again where the person was waited for.
         self.holds: Callable[[], object] = lambda: None
         # Acts begun with the pointer or keys and quiet ones done: a step paused after one is not done again (pagehands._beside_them).
         self.carried = 0
+        # What says that the next press did something, and within how many seconds (pagehands._click).
+        self.proof: tuple[Callable[[], bool], float] | None = None
 
     # --- beside the person
 
@@ -421,7 +429,10 @@ class Acts:
     # --- pressing
 
     def press(self, node: Node, role: str) -> None:
-        """One press: the control's own older action, a list's entry by its selection; a real click where it offers none."""
+        """One press: the control's own older action, a list's entry by its selection; a real click where it offers none, or where
+        `proof` does not say in time that the quiet way did something (a label round a hidden radio in Chromium, a link its script
+        handles in Firefox)."""
+        shows, within = self.proof or (None, 0.0)
         node = self.view.fresh(node)
         self.cue(*self.point(node))
         ways = [access.choose, access.press] if role in ("listitem", "row", "radio") and node.read(access.SELECTABLE) else [access.press]
@@ -447,25 +458,53 @@ class Acts:
         for way in ways:
             try:
                 self.quietly(lambda way=way: way(node))
-                return
             except uia.Refused:
                 raise
             except Exception:
                 # It offers no such way, or answered that it does not take it: nothing was pressed.
                 continue
+            if shows is None or self._came(shows, within):
+                return
+            break
         self.click(*self.point(self.shown(node)), place=lambda: self.point(self.shown(self.view.fresh(node))))
 
-    def click(self, x: int, y: int, double: bool = False, right: bool = False, place: Callable[[], tuple[int, int]] | None = None) -> None:
-        """`place`: where the point is once the person was waited for, as a page moves meanwhile."""
+    def _came(self, shows: Callable[[], bool], within: float) -> bool:
+        end = time.monotonic() + within * self.view.waits
+        while not shows():
+            if time.monotonic() >= end:
+                return False
+            time.sleep(0.05)
+        return True
+
+    def click(self, x: int, y: int, double: bool = False, right: bool = False, place: Callable[[], tuple[int, int]] | None = None,
+              hold: tuple[int, ...] = ()) -> None:
+        """`place`: where the point is once the person was waited for, as a page moves meanwhile; `hold`: keys held through it."""
         self.cue(x, y)
-        self.in_one_go(lambda: (win32.click_at(*(place() if place else (x, y)), double, right), time.sleep(0.15)))
+
+        def click() -> None:
+            with win32.keys_held(list(hold)):
+                win32.click_at(*(place() if place else (x, y)), double, right)
+            time.sleep(0.15)
+        self.in_one_go(click)
 
     def hover(self, x: int, y: int) -> None:
         self.cue(x, y)
         self.in_one_go(lambda: (win32.put_pointer(x - 3, y), time.sleep(0.05), win32.put_pointer(x, y), time.sleep(0.4)), stays=True)
 
-    def drag(self, points: Callable[[], list[tuple[int, int]]]) -> None:
-        self.in_one_go(lambda: win32.drag(points()))
+    def drag(self, points: Callable[[], list[tuple[int, int]]], hold: tuple[int, ...] = ()) -> None:
+        self.in_one_go(lambda: win32.drag(points(), list(hold)))
+
+    def wheel(self, at: Callable[[], tuple[int, int]], notches: int, sideways: bool = False) -> None:
+        """The wheel turned over a point one notch at a time, as a hand turns it: a grid or a map takes each."""
+        x, y = at()
+        self.cue(x, y)
+
+        def turn() -> None:
+            here = at()
+            for _notch in range(abs(notches)):
+                win32.wheel_at(*here, 1 if notches > 0 else -1, sideways)
+                time.sleep(win32.pace()["wheel"]["notch_s"])
+        self.in_one_go(turn)
 
     # --- writing
 
@@ -648,6 +687,7 @@ class Acts:
         the choice, so an entry is pressed one single time, by the pointer in a list the page draws, which every such list takes; "" where
         the list does not show it then."""
         self.cue(*self.point(node))
+        self.moved, self.pressed, start = "", False, self._address()
         pointed = once and "haspopup=menu" not in str(node.read(access.ARIA_STATES) or "")
         # What the page tells before the list opens: what is new then is the list. None where it stands open already.
         open_ = self._is_open(node)
@@ -657,17 +697,61 @@ class Acts:
                 raise Missed("")
             self.quietly(lambda: self._chosen(ident, node, wanted, written, before, False, once))
         except Missed:
+            if self.pressed and self._left(start):
+                return wanted[-1]
             # A browser closes a list again that opens in a window behind another of its own; a list a page draws itself may take
             # nothing but the pointer; and letters need the window in front.
             # One that was just closed stands there empty where it is opened again at once (Radix).
             time.sleep(0 if pointed else SLIDES_S * self.view.waits)
             self.in_one_go(lambda: self._chosen(ident, node, wanted, written, before, True, once))
+        if not self.moved:
+            # An entry that says it is chosen may send the page on as well, or the page leaves as its list is closed (Wikipedia's
+            # search in Firefox, 2027-01-02).
+            with contextlib.suppress(Exception):
+                url = self._address()
+                if url and start and url != start:
+                    self.moved = url
+        if self.moved:
+            return wanted[-1]
         self.view.nodes[ident] = fresh = self._box(node) or node
         return page.value_of(fresh, self.view.roles[ident]) or wanted[-1] if self.took else ""
 
     def _stood(self) -> set[str]:
         """All that the page tells now, by its keys."""
-        return {n.key() for n in access.window(self.view.hwnd, access.SUBTREE).under()}
+        return {n.key() for n in self._page()}
+
+    def _page(self) -> list[Node]:
+        """What the page's own document tells now: the browser's menus and toolbars are no entries of a list of the page's (Firefox
+        tells its menu bar and its system menu in the window)."""
+        doc = page.shell_now(self.view.hwnd).doc
+        return list(access.again(doc).under()) if doc is not None else []
+
+    def _left(self, start: str) -> bool:
+        """Whether the page goes on to another address within a moment after an entry was pressed: it is not pressed again (Edge took
+        longer than a list takes to show a choice to leave Wikipedia's main page for the article chosen, 2027-01-01)."""
+        end = time.monotonic() + SHOWS_S * self.view.waits
+        while time.monotonic() < end:
+            with contextlib.suppress(Exception):
+                url = self._address()
+                if url and start and url != start:
+                    self.moved = url
+                    return True
+            time.sleep(0.1)
+        return False
+
+    def _replaced(self, start: str) -> bool:
+        """Whether the page is being replaced after a press, telling no document or another address, and goes on to another address
+        within a moment: what it tells meanwhile is not read (Edge, Wikipedia's search, 2027-01-02)."""
+        try:
+            now = self._address()
+        except Exception:
+            now = ""
+        return now != start and self._left(start)
+
+    def _address(self) -> str:
+        """The page's address now."""
+        doc = page.shell_now(self.view.hwnd).doc
+        return doc.value if doc is not None else ""
 
     def _box(self, node: Node) -> Node | None:
         """A list as it stands now: read again, or where the page told it anew after it had hidden it with all else behind what it
@@ -675,7 +759,7 @@ class Acts:
         with contextlib.suppress(Exception):
             return access.again(node)
         x, y = node.centre()
-        alike = sorted((n for n in access.window(self.view.hwnd, access.SUBTREE).under() if n.role == node.role),
+        alike = sorted((n for n in self._page() if n.role == node.role),
                        key=lambda n: abs(n.centre()[0] - x) + abs(n.centre()[1] - y))
         return next((n for n in alike if n.name == node.name), None) or next(
             (n for n in alike[:1] if n.rect[0] <= x < n.rect[0] + n.rect[2] and n.rect[1] <= y < n.rect[1] + n.rect[3]), None)
@@ -731,15 +815,19 @@ class Acts:
                     # A list of the page's own may not have opened beside the person: what is told then is not its entries.
                     raise (failed if self.drawn_list else uia.Refused)(
                         f"[failed] no one entry of {self.view.describe(ident)} is {quote(clip(want, 40))}; nothing was chosen. It offers: "
-                        f"{' | '.join(clip(one, 40) for one in offered[:40])}")
+                        f"{' | '.join(offered[:40])}")
                 there, drawn_there = self._says(node, entry), self._on_its_row(node, entry)
-                told = self._told()
+                told, was = self._told(), self._before(node)
+                # A press the page answered by leaving may come back as an error of the entry gone: it counts as made.
+                self.pressed = True
                 self._take(entry, front and self.drawn_list, once)
                 self.known = set(win32.top_windows())
             end = time.monotonic() + TAKES_S * self.view.waits
-            while not (taken := self._stands(node, entry, there, drawn_there)) and time.monotonic() < end:
+            while not (taken := self._shows(node, entry, there, drawn_there, was)) and time.monotonic() < end:
                 time.sleep(0.08)
             self.took = taken
+            if not taken and self._replaced(was[0]):
+                return
             if once and not taken and (native or not self._is_open(node)):
                 return
             # The page says something new for the press, beside the entry's own words: it is not made again. A list that only closed may
@@ -749,10 +837,10 @@ class Acts:
                 raise uia.Refused(f"[failed] {quote(clip(wanted[-1], 40))} was pressed once and the page answered, but {self.view.describe(ident)} "
                                   "does not show it: look at what came of it, and never press it again")
             if not taken:
-                now = [n.name for n in self._entries(ident, before)][:OFFERS] if front or answered else []
+                now = [_offer(n) for n in self._entries(ident, before)][:OFFERS] if front or answered else []
                 raise (uia.Refused if front or answered or once else Missed)(
                     f"[failed] {self.view.describe(ident)} does not show {quote(clip(wanted[-1], 40))} after it was chosen" + (
-                        f"; it offers now: {' | '.join(clip(one, 40) for one in dict.fromkeys(now))}: where one opens another list, values "
+                        f"; it offers now: {' | '.join(dict.fromkeys(now))}: where one opens another list, values "
                         "takes them in their order" if now else "; look again"))
         finally:
             with contextlib.suppress(Exception):
@@ -770,7 +858,7 @@ class Acts:
 
     def _told(self) -> set[str]:
         """The words the page tells now."""
-        return {uia.norm(n.name) for n in access.window(self.view.hwnd, access.SUBTREE).under() if n.role == "text" and n.name and not n.kids}
+        return {uia.norm(n.name) for n in self._page() if n.role == "text" and n.name and not n.kids}
 
     def _opens(self, node: Node, on: bool = True) -> bool:
         """Whether a control tells within a moment that it is open, or closed; one that never tells is taken to be."""
@@ -823,21 +911,51 @@ class Acts:
             return {}
         _x, y, _wide, high = now.rect
         slip = round(10 * win32.scale_of(self.view.hwnd))
-        return {n.key(): n.rect for n in access.window(self.view.hwnd, access.SUBTREE).under() if n.role == "text" and not n.off
+        return {n.key(): n.rect for n in self._page() if n.role == "text" and not n.off
                 and said.search(uia.norm(n.name)) and y - slip <= n.centre()[1] <= y + high + slip}
 
-    def _stands(self, node: Node, entry: Node, there: bool, before: dict[str, tuple]) -> bool:
+    def _before(self, node: Node) -> tuple[str, str, str]:
+        """(the page's address, what the list's box holds, the field that has the keyboard), just before an entry is pressed."""
+        box = self._box(node)
+        return self._address(), page.value_of(box, "combobox") if box is not None else "", self._keys_in()
+
+    def _keys_in(self) -> str:
+        """The field of the page that has the keyboard, by its key; "" for none."""
+        return next((n.key() for n in self._page() if n.focused and n.role in FIELDS), "")
+
+    def _shows(self, node: Node, entry: Node, there: bool, before: dict[str, tuple], was: tuple[str, str, str]) -> bool:
+        """`_stands`, asked again where the page answers nothing for a moment as it is replaced by the one the choice leads to (Edge,
+        Wikipedia's search, 2027-01-01)."""
+        with contextlib.suppress(Exception):
+            return self._stands(node, entry, there, before, was)
+        return False
+
+    def _stands(self, node: Node, entry: Node, there: bool, before: dict[str, tuple], was: tuple[str, str, str] | None = None) -> bool:
         """The list shows the entry: as what it holds, or as words drawn in its box, or new on its row (`before`: those there
         already), where a chosen topic pushes the box aside; or the entry says it is chosen. `there`: its words were written in the
-        field already, which then tell nothing while the list is still open."""
+        field already, which then tell nothing while the list is still open. `was` (`_before`): the signs pages give beside those
+        once the list closed (the WAI-ARIA combobox pattern): the page went to another address, the box holds some of the entry's
+        words in place of what it held, or the keyboard went on to the next field."""
         with contextlib.suppress(Exception):
             if access.now(entry, access.SELECTED) and not entry.read(access.SELECTED):
+                return True
+        if was is not None:
+            url = self._address()
+            if url and was[0] and url != was[0]:
+                self.moved = url
                 return True
         if self._says(node, entry):
             return not there or not self._is_open(node)
         now = self._box(node)
         if now is None:
             return False
+        if was is not None and not self._is_open(now):
+            held = page.value_of(now, "combobox")
+            # The keyboard gone on counts only beside a field that came to hold a word of the entry: a press that missed the closed list
+            # lands on what lies below, and a field emptied or holding another entry took nothing.
+            if held != was[1] and (_within(held, entry) or (_gained(held, was[1], entry) and (keys := self._keys_in())
+                                                              and keys not in (was[2], now.key()))):
+                return True
         x, _y, wide, _high = now.rect
         slip = round(30 * win32.scale_of(self.view.hwnd))
         return any(key not in before or (not there and x - slip <= rect[0] <= x + wide + slip) for key, rect in self._on_its_row(node, entry).items())
@@ -851,7 +969,7 @@ class Acts:
             hits = _matching(entries, want)
             if len(hits) == 1:
                 return hits[0], []
-        return None, list(dict.fromkeys(e.name for e in entries))
+        return None, list(dict.fromkeys(_offer(e) for e in entries))
 
     def offered(self, ident: int) -> list[str]:
         """What a field offers to fill it with after it was written in."""
@@ -861,7 +979,7 @@ class Acts:
         end = time.monotonic() + OPENS_S * self.view.waits
         while time.monotonic() < end:
             if self._is_open(node):
-                found = [n.name for n in self._listed(access.window(self.view.hwnd, access.SUBTREE)) if n.read(access.ARIA_ROLE) == "option"]
+                found = [_offer(n) for n in self._page() if _enters(n) and n.name and n.read(access.ARIA_ROLE) == "option"]
                 if found:
                     return list(dict.fromkeys(found))[:OFFERS]
             time.sleep(0.1)
@@ -882,7 +1000,7 @@ class Acts:
             if win32.shown(hwnd) and win32.pid_of(hwnd) == self.view.pid:
                 with contextlib.suppress(Exception):
                     found = found or listed(access.window(hwnd, access.SUBTREE))
-        there = [n for n in access.window(self.view.hwnd, access.SUBTREE).under() if before is None or n.key() not in before]
+        there = [n for n in self._page() if before is None or n.key() not in before]
         if not found:
             found = [n for n in there if _enters(n) and n.name and (before is not None or n.read(access.ARIA_ROLE) in ("option", "treeitem"))]
             self.drawn_list = True
@@ -991,15 +1109,19 @@ class Acts:
                 raise uia.Refused("[failed] the address field did not take the keyboard, so nothing was opened; open the page anew")
             time.sleep(0.02)
 
-    def back(self) -> None:
+    def back(self, forward: bool = False, went: Callable[[], bool] = lambda: True, within: float = 0.0) -> None:
+        """The browser's own Back button pressed, or its Forward button; by the pointer where `went` does not say within `within`
+        seconds that the quiet press left the page (Firefox's took it and stayed)."""
         end = time.monotonic() + self.view.waits
-        while (button := page.shell(self.view.hwnd).back) is None or not button.enabled:
+        while (button := getattr(page.shell(self.view.hwnd), "forward" if forward else "back")) is None or not button.enabled:
             if time.monotonic() >= end:
                 break
             time.sleep(0.2)
         if button is None or not button.enabled:
-            raise uia.Refused("[failed] there is no page before this one in the window")
+            raise uia.Refused(f"[failed] there is no page {'after' if forward else 'before'} this one in the window")
         self.quietly(lambda: access.press(button))
+        if not self._came(went, within):
+            self.click(*button.centre())
 
     def give(self, node: Node, path: str) -> str:
         """A file given to the page: its control opens the system's file window, which is filled in and confirmed."""
@@ -1094,10 +1216,54 @@ def _bare(entry: Node) -> str:
     return (words or uia.norm(entry.name)).casefold()
 
 
+def _named(entry: Node) -> tuple[str, str]:
+    """(what names an entry, what is said under it): its first line of words, which a page may write in pieces (Wikipedia marks the
+    letters typed), and the rest."""
+    pieces = [k for k in entry.under() if k.role == "text" and k.name and not k.kids]
+    if not pieces:
+        return entry.name, ""
+    middle, high = pieces[0].centre()[1], pieces[0].rect[3]
+    first = [k for k in pieces if abs(k.centre()[1] - middle) <= high / 2]
+    said = "".join("".join(k.name.split()) for k in first).casefold()
+    whole = entry.name or uia.norm(" ".join(k.name for k in pieces))
+    # The browser spells the name as it is read, with its spaces: the part of it that is the first line.
+    label = next((whole[:n] for n in range(1, len(whole) + 1) if "".join(whole[:n].split()).casefold() == said), "")
+    if not label:
+        label, rest = uia.norm(" ".join(k.name for k in first)), uia.norm(" ".join(k.name for k in pieces if k not in first))
+    else:
+        rest = uia.norm(whole[len(label):])
+    return label, rest
+
+
+def _offer(entry: Node) -> str:
+    """An entry as it is told as an offer: its name, then what is said under it, which select_option takes either way."""
+    label, rest = _named(entry)
+    return clip(f"{label}{UNDER}{rest}" if rest else label or entry.name, OFFER_CHARS)
+
+
+def _within(held: str, entry: Node) -> bool:
+    """A field holds words of the entry only, as a page writes "London Euston" for "London Euston (EUS)"."""
+    words = set(re.findall(r"\w+", held.casefold()))
+    # By the name the browser reads out: the pieces a page marks the typed letters with are no words ("Marie Cur" "ie").
+    return bool(words) and words <= set(re.findall(r"\w+", (entry.name or _bare(entry)).casefold()))
+
+
+def _gained(held: str, was: str, entry: Node) -> bool:
+    """A field came to hold a word of the entry that it did not hold before, and more than the letters that begin it as they are typed."""
+    name = uia.norm(entry.name or _bare(entry)).casefold()
+    new = set(re.findall(r"\w+", held.casefold())) - set(re.findall(r"\w+", was.casefold()))
+    return not name.startswith(uia.norm(held).casefold()) and bool(new & set(re.findall(r"\w+", name)))
+
+
 def _matching(entries: list[Node], want: str) -> list[Node]:
     want = uia.norm(want).casefold()
-    if hits := [e for e in entries if _bare(e) == want]:
-        return hits[:1]
+    spelled = "".join(want.split())
+    # An entry by its name alone comes before one whose words hold it: "Lisbon" is not "Lisbon Airport".
+    for fits in (lambda e: "".join(_named(e)[0].split()).casefold() == spelled, lambda e: _bare(e) == want,
+                 lambda e: uia.norm(_offer(e)).casefold() == want):
+        hits = [e for e in entries if fits(e)]
+        if hits:
+            return hits[:1] if len({_bare(e) for e in hits}) == 1 else hits
     for fits in (lambda name: name == want, lambda name: name.startswith(want), lambda name: want in name):
         hits = [e for e in entries if fits(uia.norm(e.name).casefold())]
         if hits:

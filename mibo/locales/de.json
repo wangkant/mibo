@@ -2667,6 +2667,7 @@
       "look": "Fenster angesehen",
       "menu": "Kontextmenü von „{t}“ geöffnet",
       "double": "Doppelklick auf „{t}“",
+      "drag": "„{t}“ gezogen",
       "paste": "{n} in „{t}“ eingefügt",
       "switch": "Zu „{t}“ gewechselt"
     },
@@ -3422,7 +3423,9 @@
     "middle": "Zurück in die Mitte",
     "keys": "Esc Esc",
     "finish": "Für mich erledigen",
-    "wipe": "Entfernen"
+    "wipe": "Entfernen",
+    "yours": "Ihr Schritt: {what}",
+    "yoursWhy": "Diesen Schritt führen Sie selbst aus. Die Arbeit wird automatisch fortgesetzt, sobald die Seite weitergeht, oder wenn Sie „Fortfahren“ wählen."
   },
   "showing": {
     "down": "Nach unten scrollen",

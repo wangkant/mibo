@@ -6,6 +6,7 @@ the protected places nothing there reads or reaches.
 from __future__ import annotations
 
 import glob
+import json
 import os
 import re
 import secrets
@@ -16,6 +17,7 @@ from pathlib import Path
 from mibo import guards
 from mibo.desk import gate
 from mibo.desk import grants as g
+from mibo.desk.gate import FILE_NAME_IDS
 from mibo.desk.operate import UNANSWERED
 from mibo.safety import acting
 from mibo.safety.cardwait import RULE, UNREAD, reviewed_risk
@@ -39,9 +41,8 @@ PROMPT = ("Windows is asking whether to run {what} (SmartScreen or the shell's s
 # How long Windows is given, after a confirmed open of a file from the web, to ask the person whether to run it
 # (SmartScreen looks the file up online first) [own choice].
 PROMPT_S = 5.0
-# The common Save and Open dialogs' file name box, by its control id: cmb13 = 1148 (dlgs.h) in the dialogs of
-# comdlg32, and the edit 1001 of the item dialogs' FileNameControlHost. The id is on the edit or on its combo box.
-FILE_NAME_IDS = ("1148", "1001", "FileNameControlHost")
+# What an item of File Explorer's Send to menu does, by its entry's extension (data/shell_menus.json).
+SEND_TO = json.loads((Path(__file__).resolve().parents[1] / "data" / "shell_menus.json").read_text(encoding="utf-8"))["sendto"]
 # The shell's search box (File Explorer's and the file dialogs'), by its AutomationId alone, never by its name in a
 # display language: what is typed there is looked for, not gone to. The id is the one the shell's UI Automation tree
 # gives; no page of Microsoft's documents it [own choice].
@@ -108,11 +109,11 @@ class Outward:
         self.installs: set[str] = set()
 
     def confirm(self, view, program: dict, task: str, kind: str, why: str, node, text: str, files: list[str],
-                run: Callable[[], str], source=None, typed: list[str] = ()) -> dict:
+                run: Callable[[], str], source=None, typed: list[str] = (), check: Callable[[], str] | None = None) -> dict:
         """The person's press on a card first, each time (in auto mode the reviewer may pass what acting.decide
         sends it, and a cost it reads makes the card that cost's: see/cost.read_onto); then the action exactly once;
-        then a look again. `source` is the field the text comes from, when it is not the target itself; `typed` what
-        the fields of the window this task typed into hold now."""
+        then a look again, or `check`, which reads what it did on disk. `source` is the field the text comes from, when
+        it is not the target itself; `typed` what the fields of the window this task typed into hold now."""
         v = view
         name = node.name if node is not None else ""
         # What came from the web is started as Start starts it (desk/panel.py `_launch`): never in the full set; in the
@@ -255,7 +256,7 @@ class Outward:
             if g.prompt_up(before, frozenset(v.pids)):
                 asked = prompt_result(quote(clip(Path(came[0]).name, 80)))
                 return {**asked, "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once); {asked['line']}"}
-        proof = self._proof(view, gated, source or node, text, files)
+        proof = check() if check is not None else self._proof(view, gated, source or node, text, files)
         return {"status": "ok", "kind": kind, "outside": True, "line": f"{line} ({kind}, {how}; done once){proof}"}
 
     def _fingerprint(self, node) -> tuple:
@@ -281,6 +282,8 @@ class Outward:
         """Done is not proven by the press: look again. A file view shows the new name or the files gone; a
         field that sent its text is empty again. The program is given PROOF_S to show it, read until it does."""
         end = time.monotonic() + PROOF_S
+        if kind in ("delete", "recycle") and files and all(os.path.isabs(f) for f in files):
+            return on_disk(lambda: [f for f in files if not os.path.lexists(f)], len(files), "no longer show")
         if kind in ("send", "submit") and node is not None and text:
             while self.said(node) and time.monotonic() < end:
                 time.sleep(0.05)
@@ -323,23 +326,58 @@ class Folders:
         self.places = None
 
     def files(self, view, node, kind: str) -> list[str]:
-        """The files an action touches: the item renamed or opened, else the items selected in the file view
-        of the same window (for Delete, Paste and the like)."""
+        """The files an action touches, each by its path where a folder the window shows holds it: the item renamed or
+        opened, else the items selected in the file view of the same window (for Delete, Paste and the like)."""
         if node is None:
             return []
         # An item of a right-click menu acts on what the menu was opened on.
         node = view.menus.get(node.top, node)
-        items = ("listitem", "row", "treeitem")
-        if node.parent is not None and node.parent.role in items and gate.in_shell_view(node):
-            return [node.parent.name]
-        if node.role in items and gate.in_shell_view(node) and kind in ("open", "file"):
-            return [node.name]
+        if node.parent is not None and node.parent.role in ITEMS and gate.in_shell_view(node):
+            return self.placed(node.top, node.parent)
+        if node.role in ITEMS and gate.in_shell_view(node) and kind in ("open", "file"):
+            return self.placed(node.top, node)
         if kind not in ("delete", "recycle", "file", "open"):
             return []
         saved = self.dialog_file(view, node.top) if kind in ("file", "open") else ""
         if saved:
             return [saved]
-        return self.picked(view, node.top) or ([node.name] if node.role in items and gate.in_shell_view(node) else [])
+        return self.picked(view, node.top) or (
+            self.placed(node.top, node) if node.role in ITEMS and gate.in_shell_view(node) else [])
+
+    def placed(self, top: int, item) -> list[str]:
+        """The file on disk an item of window `top`'s file view is (`paths`), or the folder: where its name may stand for several, as
+        report.txt and report.log both show as "report" while extensions are hidden, the one the view has selected when
+        the item is; its name where no folder the window shows holds it."""
+        found = self.paths(top, [item.name]) or [
+            p for folder in filter(os.path.isabs, self._shown(top)) for p in [os.path.join(folder, item.name)]
+            if item.name and os.path.isdir(p)]
+        if len(found) > 1 and self._chosen(item):
+            chosen = {os.path.normcase(p) for p in win32.explorer_selected(top)}
+            found = [p for p in found if os.path.normcase(p) in chosen] or found
+        return list(dict.fromkeys(found)) or [item.name]
+
+    def _chosen(self, item) -> bool:
+        try:
+            return self.selected(item)
+        except Exception:
+            return False
+
+    def menu_kind(self, name: str) -> str:
+        """What an item of a file's right-click menu named `name` does where the shell's own lists say: "file" for an
+        entry of Send to that writes a file (SEND_TO, by the entry in the SendTo folder whose display name it shows) and
+        for an item of New, which makes one (win32.new_types, by its type's name), "send" for one that sends it; ""
+        for any other, which may open or run the file."""
+        want = " ".join(name.split()).casefold()
+        folder = win32.shell_path("shell:sendto")
+        for entry in os.scandir(folder) if folder and os.path.isdir(folder) else ():
+            kind = SEND_TO.get(os.path.splitext(entry.name)[1].lower(), "")
+            if kind and " ".join(win32.display_name(entry.path).split()).casefold() == want:
+                return kind
+        return "file" if any(" ".join(win32.type_name(ext).split()).casefold() == want for ext in win32.new_types()) else ""
+
+    def in_dialog(self, view, top: int) -> bool:
+        """Whether window `top` is a common Save or Open dialog: one with a file name box."""
+        return any(n.top == top and gate.file_dialog_box(n, gate.FILE_NAME_BOXES) for n in view.nodes.values())
 
     def came(self, view, node, files: list[str]) -> list[str]:
         """Of the files an open in a file view starts (`files`, and what its view has selected), those that came from the
@@ -350,8 +388,9 @@ class Folders:
     def paths(self, top: int, names: list[str]) -> list[str]:
         """The files on disk that items of window `top`'s file view name, in each folder it shows (the shell's own
         objects, win32.explorer_folders): the item's name itself, and each file whose name without its last extension
-        it is, as Explorer hides known extensions by default (so "a.txt" stands for a.txt.exe too)."""
-        out = []
+        it is, as Explorer hides known extensions by default (so "a.txt" stands for a.txt.exe too). A path the shell gave
+        (win32.explorer_selected) stands for itself, also in a view of no folder on disk, as Home or search results."""
+        out = [name for name in names if os.path.isabs(name) and os.path.isfile(name)]
         for folder in filter(os.path.isabs, self._shown(top)):
             for name in filter(None, names):
                 whole = os.path.join(folder, name)
@@ -373,11 +412,16 @@ class Folders:
         return name if os.path.isabs(name) or not folder else os.path.join(folder, name)
 
     def picked(self, view, top: int) -> list[str]:
-        """The items selected in the file view of window `top`, for a card."""
+        """The items selected in the file view of window `top`, for a card: by their paths as the shell gives them, else
+        each by the one file its name stands for, or its name."""
+        chosen = win32.explorer_selected(top) if win32.class_of(top) == "CabinetWClass" else []
+        if chosen:
+            return chosen
         try:
-            return list(dict.fromkeys(name for _role, name in self._selection(view, top)))
+            names = list(dict.fromkeys(name for _role, name in self._selection(view, top)))
         except Exception:
             return []
+        return [found[0] if len(found) == 1 else name for name in names for found in [self.paths(top, [name])]]
 
     def barred(self, view, do: str = "", keys: str = "", tops=None) -> str:
         """The line that refuses reading or acting while a window of the program shows the app's own or a protected
@@ -513,6 +557,39 @@ class Folders:
         for box in views.values():
             out += [("treeitem" if box.role == "tree" else "listitem", name) for name in self.selected_in(box)]
         return list(dict.fromkeys(out))
+
+
+def on_disk(done: Callable[[], list[str]], wanted: int, said: str) -> str:
+    """The line's proof from the disk: `done()` read until it gives all `wanted`, PROOF_S at most; "n of m <said>"."""
+    end = time.monotonic() + PROOF_S
+    while len(done()) < wanted and time.monotonic() < end:
+        time.sleep(0.1)
+    found = len(done())
+    if found:
+        return f"; looked on disk: {found} of {wanted} {said}" + (
+            "" if found == wanted else ", so look before saying the rest is done, and never do it again")
+    return "; looked on disk: none yet, so look before saying it is done, and never do it again"
+
+
+def renamed(old: str, new: str) -> Callable[[], str]:
+    """The proof of a rename from the disk: `new` there and `old` gone (or one name, with only its case changed)."""
+    def check() -> str:
+        end = time.monotonic() + PROOF_S
+        while time.monotonic() < end and not _moved(old, new):
+            time.sleep(0.1)
+        if _moved(old, new):
+            return f"; looked on disk: {quote(clip(old, 120))} now shows as {quote(clip(new, 120))}"
+        there = [p for p in glob.glob(glob.escape(os.path.splitext(new)[0]) + "*") if os.path.dirname(p) == os.path.dirname(new)]
+        return (f"; looked on disk: {quote(clip(new, 120))} is not there"
+                + (f" ({', '.join(quote(os.path.basename(p)) for p in there[:3])} is)" if there else "")
+                + ", so it is not renamed as asked: look before saying it is done, and never do it again")
+    return check
+
+
+def _moved(old: str, new: str) -> bool:
+    if os.path.normcase(old) == os.path.normcase(new):
+        return os.path.basename(new) in os.listdir(os.path.dirname(new) or ".")
+    return os.path.lexists(new) and not os.path.lexists(old)
 
 
 def _steady(title: str) -> str:

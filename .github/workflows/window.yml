@@ -20,7 +20,12 @@ on:
       - tools/pet_check.py
       - tools/pen_check.py
       - mibo/desk/**
+      - mibo/system/uia.py
+      - tools/explorer_look.py
+      - tools/desk_manners.py
       - tools/mac_summon_check.py
+      - tools/desk_input_check.py
+      - mibo/system/win32.py
       - tools/package_smoke.py
       - pyproject.toml
       - .github/workflows/window.yml
@@ -101,5 +106,92 @@ jobs:
         with:
           name: summon-${{ matrix.os }}
           path: summon-out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # All of File Explorer read and worked by the product's own hands: Windows 11's XAML command bar, address bar,
+  # navigation pane and right-click menu (windows-2025), the dialogs it raises on a worker thread, a folder of 40
+  # files, and a key after a menu or the Chinese input method not taken as stale.
+  explorer:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install mibo
+        run: python -m pip install -e .
+      - name: Add the Chinese (Simplified) language and its Pinyin input method
+        shell: powershell
+        run: |
+          $list = Get-WinUserLanguageList
+          $list.Add("zh-CN")
+          Set-WinUserLanguageList $list -Force
+      - name: Read and work File Explorer and Notepad
+        shell: bash
+        run: python tools/explorer_look.py --home "$RUNNER_TEMP/explorer-home" --out explorer-out/result.json --strict
+      - name: Keep what was read
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: explorer-${{ matrix.os }}
+          path: explorer-out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  input:
+    # Keys, clicks and pastes into real programs through the product's own View (tools/desk_input_check.py), the person's
+    # clicks coming from another process. The hosted Windows 11 client is an Arm one: it runs x64 Python, as the shipped
+    # installer does there.
+    name: input (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2022, windows-2025]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          architecture: x64
+      # PySide6 is the Qt program typed into.
+      - name: Install mibo
+        run: python -m pip install -e . PySide6
+      # Microsoft Pinyin for the input method check; the International cmdlets need Windows PowerShell.
+      - name: Add Microsoft Pinyin
+        shell: powershell
+        run: |
+          $list = Get-WinUserLanguageList
+          $list.Add("zh-CN")
+          Set-WinUserLanguageList $list -Force
+      - name: Input into real programs
+        run: python tools/desk_input_check.py --out input-out --strict
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: input-${{ matrix.os }}
+          path: input-out
           if-no-files-found: ignore
           retention-days: 14

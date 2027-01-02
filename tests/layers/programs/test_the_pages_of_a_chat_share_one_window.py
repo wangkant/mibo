@@ -414,6 +414,32 @@ def test_the_page_in_front_in_a_window_of_its_own_is_the_place_of_its_tab(desk, 
     assert front["tab"] == desk.browser.shells[opened["hwnd"]].tabs[1].key() != opened["tab"]
 
 
+def test_their_page_that_came_out_from_under_a_closed_one_is_the_page_in_front(desk, monkeypatch):
+    """Chromium said nothing of the page of their window once the sign-in page over it was closed, until it moved (2027-01-02 on
+    github.com in Edge and Chrome, run 53182069489)."""
+    hwnd = desk.browser.window("https://github.com/python/cpython")
+    page, nudged = desk.browser.shells[hwnd].doc, []
+    desk.browser.shells[hwnd].doc = None
+    desk.before, desk.workspace.schedule, desk.beside = (lambda: hwnd), None, ((), "")
+    monkeypatch.setattr(panel.cardwait, "turn_of", lambda workspace: ("c1", "t1"))
+    for name, does in {"root_owner": lambda hwnd: hwnd, "shown": lambda hwnd: True, "elevated": lambda pid: False,
+                       "nudge": lambda hwnd: nudged.append(hwnd) or setattr(desk.browser.shells[hwnd], "doc", page)}.items():
+        monkeypatch.setattr(win32, name, does)
+    monkeypatch.setattr(browser, "is_browser", lambda hwnd: True)
+    assert desk._front_page() | {"tab": ""} == {"status": "ok", "hwnd": hwnd, "url": "https://github.com/python/cpython", "title": page.name,
+                                                "tab": ""} and nudged == [hwnd]
+
+
+def test_asked_on_the_pill_over_a_page_they_closed_since_the_window_before_is_where_they_went(desk, monkeypatch):
+    """The pill followed them onto the sign-in page handed to them, which they closed (2027-01-02, run 53186342363)."""
+    over = desk.browser.window("https://github.com/login")
+    monkeypatch.setattr(panel.Desk, "pill", property(lambda self: SimpleNamespace(came_over=lambda: over)))
+    desk.front = THEIRS
+    assert desk.before() == over
+    desk.browser.shells.pop(over)
+    assert desk.before() == THEIRS
+
+
 def test_a_browser_busy_drawing_a_page_has_its_tabs_asked_again(monkeypatch):
     """Chrome answered a read of its window with a COM error once, a moment after a page opened (2026-12-28)."""
     answers = iter([OSError("busy"), pages.Shell(tabs=[_tab("Shop", True)])])

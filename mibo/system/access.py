@@ -4,6 +4,7 @@ front. The .NET library of system/uia.py takes the front with nearly every act a
 for a selection on Windows Server 2022, so what is worked beside the person goes through here."""
 from __future__ import annotations
 
+import array
 import contextlib
 import sys
 import threading
@@ -22,7 +23,16 @@ READ = (RUNTIME_ID, RECT, PID, TYPE, NAME, FOCUSED, FOCUSABLE, ENABLED, AUTO, CL
         ACTION, ARIA_ROLE, ARIA_STATES, NATIVE, TEXT2, TEXT_EDIT, LEVEL)
 # Of a list, whether several of its entries may be chosen.
 SEVERAL = 30060
-CHILDREN, SUBTREE = 3, 7
+ELEMENT, CHILDREN, SUBTREE = 1, 3, 7
+# Not scopes of UI Automation's (the bits above its TreeScope): the subtree with what lies out of view left out (IsOffscreen
+# false), and the first of the subtree in its order; of either the first uia.NODES_MAX elements only. Measured on windows-2022
+# (Chrome, Edge, Firefox): 0.1-0.4 s for the part of a 22,000-element page in view, against 1.3-2.8 s for the whole, before it
+# is printed.
+IN_VIEW, HEAD = SUBTREE | 8, SUBTREE | 16
+# What a whole subtree is read with, of which the head is a part, holds no live reference to the program's elements
+# (AutomationElementMode_None): the 22,000 of a long page took 2.8-3.4 s to let go of on windows-2022 (Chrome, Edge, Firefox), in
+# whatever read came next, against 0.1 s so. One acted on is found live by its RuntimeId (`_el`).
+HOLLOW, DESCENDANTS = (SUBTREE, HEAD), 4
 RANGE_PATTERN, EXPAND_PATTERN, SELECT_PATTERN, TEXT_PATTERN, TOGGLE_PATTERN, SCROLL_TO_PATTERN, OLD_PATTERN = (
     10003, 10005, 10010, 10014, 10015, 10017, 10018)
 _FACES = {TOGGLE_PATTERN: "Toggle", TEXT_PATTERN: "Text", RANGE_PATTERN: "RangeValue", EXPAND_PATTERN: "ExpandCollapse",
@@ -71,32 +81,43 @@ def client():
         _kept.client.AutoSetFocus = 0
         _kept.client.ConnectionTimeout, _kept.client.TransactionTimeout = CONNECT_MS, ANSWER_MS
         _kept.cache = {}
-        for scope in (CHILDREN, SUBTREE):
+        for scope in (ELEMENT, CHILDREN, SUBTREE, IN_VIEW, HEAD):
             asked = _kept.client.CreateCacheRequest()
-            asked.TreeScope = scope
+            asked.TreeScope = scope & SUBTREE
             for prop in READ:
                 asked.AddProperty(prop)
-            if scope == SUBTREE:
+            if scope in (SUBTREE, HEAD):
                 # Every element: Chromium leaves a page's forms and paragraphs out of the shorter view.
                 asked.TreeFilter = _kept.client.RawViewCondition
+            elif scope == IN_VIEW:
+                asked.TreeFilter = _kept.client.CreatePropertyCondition(OFFSCREEN, False)
+            if scope in HOLLOW:
+                asked.AutomationElementMode = 0
             _kept.cache[scope] = asked
+        # What `_el` searches through: every element, as a plain FindFirst keeps to the control view and misses a page's text.
+        _kept.seek = _kept.client.CreateCacheRequest()
+        _kept.seek.TreeScope, _kept.seek.TreeFilter = ELEMENT, _kept.client.RawViewCondition
     return _kept.client
 
 
 class Node:
     """One element as it was read, with the live element to act on; what is asked for less often is read off the same
     answer when it is wanted."""
-    __slots__ = ("cls", "el", "enabled", "focused", "kids", "name", "off", "parent", "rect", "role", "secret", "value")
+    __slots__ = ("cls", "el", "enabled", "focused", "kids", "live", "name", "off", "parent", "rect", "role", "secret", "value")
 
     def __init__(self, el, parent: Node | None):
-        self.el, self.parent, self.kids = el, parent, []
-        self.role = uia.ROLES.get(TYPES.get(self.read(TYPE), ""), "custom")
-        self.name = uia.norm(self.read(NAME))
-        self.cls = str(self.read(CLASS) or "")
+        # `live`: the element to act on, None until one read hollow is acted on (`_el`).
+        self.el, self.live, self.parent, self.kids = el, el, parent, []
+        # The typed getters, where a default answers as not having it would: a third of the cost of the VARIANT each (22,000 of a
+        # long page's elements read on windows-2022).
+        self.role = uia.ROLES.get(TYPES.get(el.CachedControlType, ""), "custom")
+        self.name = uia.norm(el.CachedName)
+        self.cls = el.CachedClassName or ""
         self.value = str(self.read(OLD_VALUE) or self.read(VALUE) or "")
-        self.off, self.enabled, self.focused, self.secret = (bool(self.read(p)) for p in (OFFSCREEN, ENABLED, FOCUSED, SECRET))
-        x, y, wide, high = self.read(RECT) or (0, 0, 0, 0)
-        self.rect = (round(x) - getattr(_kept, "shift", 0), round(y), round(wide), round(high))
+        self.off, self.enabled, self.focused, self.secret = (
+            bool(el.CachedIsOffscreen), bool(el.CachedIsEnabled), bool(el.CachedHasKeyboardFocus), bool(el.CachedIsPassword))
+        box = el.CachedBoundingRectangle
+        self.rect = (box.left - getattr(_kept, "shift", 0), box.top, box.right - box.left, box.bottom - box.top)
 
     def read(self, prop: int):
         """A property as the last read answered it, None where the element does not have it."""
@@ -131,28 +152,58 @@ def shifted(by: int) -> None:
 
 def window(hwnd: int, scope: int = CHILDREN) -> Node:
     client()
-    return _taken(_kept.client.ElementFromHandleBuildCache(hwnd, _kept.cache[scope]), None, scope)
+    _kept.room = -1
+    top = _taken(_kept.client.ElementFromHandleBuildCache(hwnd, _kept.cache[scope]), None, scope)
+    if scope in HOLLOW:
+        top.live = _kept.client.ElementFromHandle(hwnd)
+    return top
 
 
 def again(node: Node, scope: int = SUBTREE) -> Node:
     """`node` read anew with what is under it."""
     client()
-    return _taken(node.el.BuildUpdatedCache(_kept.cache[scope]), node.parent, scope)
+    _kept.room = uia.NODES_MAX if scope in (IN_VIEW, HEAD) else -1
+    live = _el(node)
+    top = _taken(live.BuildUpdatedCache(_kept.cache[scope]), node.parent, scope)
+    top.live = live
+    return top
+
+
+def _el(node: Node):
+    """The element to act on: one read hollow is found by its RuntimeId under the nearest above it that is live."""
+    if node.live is None:
+        top = next(n for n in node.above() if n.live is not None)
+        same = _kept.client.CreatePropertyCondition(RUNTIME_ID, array.array("i", node.read(RUNTIME_ID)))
+        found = top.live.FindFirstBuildCache(DESCENDANTS, same, _kept.seek)
+        if not found:
+            raise LookupError(f"{node.role} {node.name[:60]!r} is no longer there")
+        node.live = found
+    return node.live
+
+
+def cut_short() -> bool:
+    """Whether the last read in view, or of the head of a subtree, stopped at uia.NODES_MAX elements."""
+    return getattr(_kept, "room", -1) == 0
 
 
 def _taken(el, parent: Node | None, scope: int) -> Node:
     node = Node(el, parent)
+    if scope in HOLLOW:
+        node.live = None
     kids = el.GetCachedChildren()
     for n in range(kids.Length if kids else 0):
+        if not _kept.room:
+            break
+        _kept.room -= 1
         kid = kids.GetElement(n)
-        node.kids.append(_taken(kid, node, scope) if scope == SUBTREE else Node(kid, node))
+        node.kids.append(_taken(kid, node, scope) if scope & 4 else Node(kid, node))
     return node
 
 
 def side(node: Node, pattern: int):
     """One way of acting the element offers; uia.Missed when it offers none."""
     client()
-    found = node.el.GetCurrentPattern(pattern)
+    found = _el(node).GetCurrentPattern(pattern)
     if not found:
         raise uia.Missed("the control does not offer it")
     return found.QueryInterface(getattr(_kept.U, f"IUIAutomation{_FACES[pattern]}Pattern"))
@@ -160,7 +211,7 @@ def side(node: Node, pattern: int):
 
 def now(node: Node, prop: int):
     """A property as it stands at this moment."""
-    value = node.el.GetCurrentPropertyValueEx(prop, True)
+    value = _el(node).GetCurrentPropertyValueEx(prop, True)
     return None if hasattr(value, "QueryInterface") else value
 
 
@@ -214,7 +265,7 @@ def mark_text(node: Node, words: str) -> bool:
     """`words` selected where the element holds them, all of its text for ""; False when it does not hold them."""
     holder = next((n for n in (node, *node.above()) if n.role == "document"), node)
     pattern = side(holder, TEXT_PATTERN)
-    range_ = pattern.DocumentRange if holder is node else pattern.RangeFromChild(node.el)
+    range_ = pattern.DocumentRange if holder is node else pattern.RangeFromChild(_el(node))
     if words:
         range_ = range_.FindText(words, False, True)
     if not range_:

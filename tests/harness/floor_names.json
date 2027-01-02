@@ -1038,7 +1038,10 @@
   "webbrowser"
  ],
  "mibo.system.access": [
-  "FOCUSED"
+  "FOCUSED",
+  "IN_VIEW",
+  "SUBTREE",
+  "again"
  ],
  "mibo.system.activity": [
   "idle"

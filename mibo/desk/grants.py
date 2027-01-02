@@ -34,7 +34,7 @@ NEVER_EXE = {
         "cmder.exe", "tabby.exe", "termius.exe", "mobaxterm.exe", "xshell.exe", "securecrt.exe"), "terminals"),
     # System and security settings, the registry, elevation, credential prompts.
     **dict.fromkeys((
-        "systemsettings.exe", "control.exe", "mmc.exe", "regedit.exe", "regedt32.exe", "sechealthui.exe",
+        "control.exe", "mmc.exe", "regedit.exe", "regedt32.exe", "sechealthui.exe",
         "securityhealthsystray.exe", "msconfig.exe", "taskmgr.exe", "useraccountcontrolsettings.exe", "consent.exe",
         "credentialuibroker.exe", "logonui.exe", "lockapp.exe", "rundll32.exe", "dllhost.exe", "gpedit.exe",
         "secpol.exe", "wf.exe", "netplwiz.exe", "lusrmgr.exe", "sysdm.cpl", "optionalfeatures.exe", "msinfo32.exe",
@@ -81,13 +81,17 @@ TIERS = ("full", "click", "view")
 VIEW_EXE = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe",
             "360se.exe", "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe", "2345explorer.exe", "arc.exe",
             "chromium.exe", "maxthon.exe", "liebao.exe", "ucbrowser.exe", "quark.exe", "thorium.exe", "waterfox.exe"}
+# Programs only looked at, read and scrolled, whose kind is no question for a model: Settings, whose pages a look reads
+# (About) and whose every press may change this computer (Claude's computer use reads what it may not operate).
+READ_EXE = {"systemsettings.exe"}
 CLICK_EXE = {"code.exe", "code - insiders.exe", "vscodium.exe", "devenv.exe", "idea64.exe", "pycharm64.exe",
              "webstorm64.exe", "goland64.exe", "clion64.exe", "rider64.exe", "phpstorm64.exe", "rubymine64.exe",
              "datagrip64.exe", "studio64.exe", "sublime_text.exe", "zed.exe", "fleet.exe", "eclipse.exe",
              "spyder.exe", "rstudio.exe", "hbuilderx.exe", "cursor.exe", "windsurf.exe", "trae.exe"}
 # Processes that draw many unrelated things (File Explorer is also the taskbar and the desktop): only these
-# window classes are the program, and what they own.
-SHARED = {"explorer.exe": {"CabinetWClass"}}
+# window classes are the program, and what they own; with the dialogs its file operations raise unowned
+# (looking.RAISED).
+SHARED = {"explorer.exe": {"CabinetWClass", "OperationStatusWindow", "NativeHWNDHost"}}
 # Folders only an administrator or the system writes: a program's path there cannot be swapped by others.
 PROTECTED = [os.environ.get(k, "") for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)")]
 
@@ -159,6 +163,8 @@ def sorted_out(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str, st
     why = window_never(base, hwnd) if hwnd else ""
     if why:
         return why, "listed", ""
+    if base in READ_EXE:
+        return "", "", "other"
     from mibo.system import browser  # noqa: PLC0415 platform
     # What Windows itself names a browser is no question for a model.
     kind = "other" if hwnd and browser.is_browser(hwnd) else kind_of(program, kinds)
@@ -214,7 +220,7 @@ def window_never(base: str, hwnd: int) -> str:
 
 def default_tier(exe: str) -> str:
     base = Path(exe).name.lower()
-    return "view" if base in VIEW_EXE else "click" if base in CLICK_EXE else "full"
+    return "view" if base in VIEW_EXE or base in READ_EXE else "click" if base in CLICK_EXE else "full"
 
 
 def ceiling(row: dict) -> str:

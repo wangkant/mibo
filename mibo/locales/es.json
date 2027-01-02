@@ -2675,6 +2675,7 @@
       "look": "Consultó la ventana",
       "menu": "Abrió el menú contextual de «{t}»",
       "double": "Hizo doble clic en «{t}»",
+      "drag": "Arrastró «{t}»",
       "paste": "Pegó {n} en «{t}»",
       "switch": "Cambió a «{t}»"
     },
@@ -3430,7 +3431,9 @@
     "middle": "Volver al centro",
     "keys": "Esc Esc",
     "finish": "Hacerlo por mí",
-    "wipe": "Borrar"
+    "wipe": "Borrar",
+    "yours": "Su turno: {what}",
+    "yoursWhy": "Este paso debe completarlo usted. El trabajo se reanuda automáticamente cuando la página avance, o al seleccionar «Continuar»."
   },
   "showing": {
     "down": "Desplácese hacia abajo",

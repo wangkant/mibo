@@ -167,7 +167,7 @@ def test_a_file_of_this_computer_is_asked_as_any_open_is(explorer):
     done = hand.act({"do": "double", "id": 2})
     assert done["status"] == "ok" and view.done == ["double 2"]
     assert [(c["kind"], c["files"], c["risk"] == UNREAD, "review" in c) for c in explorer.cards] == [
-        ("open", ["notes"], False, False)]
+        ("open", [str(explorer.folder / "notes.txt")], False, False)]
 
 
 @pytest.mark.parametrize("warning", ["SmartScreen", "the shell's security warning"])

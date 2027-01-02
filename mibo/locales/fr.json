@@ -2675,6 +2675,7 @@
       "look": "A consulté la fenêtre",
       "menu": "A ouvert le menu contextuel de « {t} »",
       "double": "A double-cliqué sur « {t} »",
+      "drag": "A fait glisser « {t} »",
       "paste": "A collé {n} dans « {t} »",
       "switch": "A basculé vers « {t} »"
     },
@@ -3430,7 +3431,9 @@
     "middle": "Ramener au milieu",
     "keys": "Échap Échap",
     "finish": "Faire à ma place",
-    "wipe": "Effacer"
+    "wipe": "Effacer",
+    "yours": "À vous : {what}",
+    "yoursWhy": "Cette étape vous revient. Le travail reprend automatiquement dès que la page passe à la suite, ou lorsque vous sélectionnez « Continuer »."
   },
   "showing": {
     "down": "Faites défiler vers le bas",

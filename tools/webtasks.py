@@ -154,7 +154,7 @@ SCRIPTS: dict[str, list] = {
     "P6": [click("Product news", "button"), click("Unsubscribe", "button", after="Product news")],
     "P7": [both(choose("\u6d17\u7259", "\u9879\u76ee"), put("\u6797\u590f", "\u59d3\u540d"), click("\u63d0\u4ea4\u9884\u7ea6", "button"))],
     "P8": [put("Oslo", "From", "combobox"), choose("Oslo (OSL)", "From"), click("Search", "button")],
-    "P9": [both(choose("Harbour", ""), choose("12", "", nth=1), click("Ask for it", "button"))],
+    "P9": [scroll("Months:"), both(choose("Harbour", ""), choose("12", "", nth=1), click("Ask for it", "button"))],
     "P10": [both(put("3", "Seats", "spinbutton"), put("60", "Highest price", "slider"), click("Hold seats", "button"))],
     # The entry is named in a call of its own, as the look before it told it.
     "P11": [click("\u529e\u4e8b\u670d\u52a1", "link"), words("\u9000\u7a0e\u8fdb\u5ea6")],

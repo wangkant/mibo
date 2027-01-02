@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import os
 import re
 import secrets
 import time
@@ -19,6 +20,7 @@ from mibo.desk import gate, names
 from mibo.desk import grants as g
 from mibo.desk.kind import Kinds
 from mibo.desk.outside import (
+    ITEMS,
     LEAVE_KEYS,
     SAID_MAX,
     Folders,
@@ -26,7 +28,9 @@ from mibo.desk.outside import (
     address_bar,
     composer,
     is_folder,
+    on_disk,
     prompt_result,
+    renamed,
     thumbnail,
 )
 from mibo.desk.strip import Strip
@@ -55,8 +59,10 @@ NOT_CLICKS = {"set", "type", "append", "paste", "key", "menu", "drag"}
 # A change that ends a reply's run of actions: what comes after was planned on a window that is no longer so.
 MOVED = ("a window opened", "a window closed", "the window closed")
 EDITING = "the name is still being edited, the file is not renamed yet: the key Enter renames it"
-# In an action's line: the program's own state was read after it and agrees with what was asked.
-PROVED = ("read back", "looked again: the field is empty", "now shows as", "no longer show")
+# In an action's line: the program's own state was read after it and agrees with what was asked; and a part of it
+# that says the state does not agree yet.
+PROVED = ("read back", "looked again: the field is empty", "now shows as", "no longer show", "are in ")
+UNPROVEN = "look before saying"
 
 
 # The guardrails (guards/local.py) whose refusal a reason under desk.never is, for the tool record.
@@ -138,7 +144,12 @@ def unhonoured(step: dict) -> str:
         return "[failed] select_option: give the ref of the list or the box the option is in; nothing was chosen"
     if do == "scroll_to" and ref is None and text:
         return ("[failed] scroll_to words: a program's window scrolls the part whose ref is given, or the whole window "
-                "with no ref, and its look already holds what is scrolled out of sight; nothing was scrolled")
+                "with no ref; an item of a list that is out of sight is selected by its name as \"option\" with the "
+                "list's ref; nothing was scrolled")
+    if do == "drag" and (ref is None or not isinstance(step.get("to"), int) or any(
+            step.get(k) is not None for k in ("x", "y", "to_x", "to_y", "route"))):
+        return ("[failed] drag: a program's window drags the control of one ref onto the control of another (ref and "
+                "to), not by points, so nothing was dragged")
     if do == "wait_for" and (step.get("gone") or not text):
         return ("[failed] wait_for: a program's window is waited on until the words in text show, not until words "
                 "go; nothing was waited for")
@@ -174,9 +185,11 @@ def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
             out.append({"do": "scroll", **named, "direction": "up" if step.get("up") is True else "down"})
         elif do == "wait_for":
             out.append({"do": "wait", "until": text, "seconds": 8})
+        elif do == "drag":
+            out.append({"do": "drag", "id": ref, "to": step["to"]})
         else:
-            return out, (f"[failed] {do}: a program's window has no such step; click, type, select_option, key, scroll_to and "
-                         "wait_for work there, by the refs of your latest look. What came after it was not done")
+            return out, (f"[failed] {do}: a program's window has no such step; click, type, select_option, key, drag, "
+                         "scroll_to and wait_for work there, by the refs of your latest look. What came after it was not done")
     return out, ""
 
 
@@ -200,6 +213,9 @@ class Hands:
         self.typed_tops: set[int] = set()
         # Every field this task typed into (gate.field_of): Enter there may send it.
         self.typed_fields: set[tuple] = set()
+        # After a save the person confirmed (Ctrl+S): the windows before it, so the Save dialog it opened is known; the
+        # first such dialog once it shows.
+        self.saving: tuple[set[int], int] | None = None
         self.who = who
         self.task = ""
         self.target = None
@@ -229,6 +245,7 @@ class Hands:
         self.task = " ".join(str(task).split())[:300]
         self.typed_tops = set()
         self.typed_fields = set()
+        self.saving = None
         self.outward.installs.clear()
         return {"status": "ok"}
 
@@ -538,7 +555,7 @@ class Hands:
         if self.target is not None:
             result["target"] = {"role": self.target.role, "name": self.target.name}
         result["proved"] = result.get("status") == "ok" and any(word in result["line"] for word in PROVED) and (
-            EDITING not in result["line"])
+            EDITING not in result["line"]) and UNPROVEN not in result["line"]
         self._log(do, self.view.describe(self.target_id) if self.target is not None else str(action.get("key") or ""),
                   result["status"], result["line"][:300], result.get("kind", ""),
                   text=str(action.get("text") or "")[:200], named=str(action.get("name") or "")[:80])
@@ -551,6 +568,8 @@ class Hands:
         if do in VIEWS:
             return ""
         tier = self.grants.tier(self.program)
+        if tier == "view" and do in READS and Path(self.program.get("exe", "")).name.lower() in g.READ_EXE:
+            return ""
         why = f"{self.program['name']} is set to be looked at only" if tier == "view" else (
             "the person set other programs to read only" if self.modes.mode() == "read" and do not in READS else "")
         if why:
@@ -590,6 +609,8 @@ class Hands:
             return self._write(do, ident, str(a.get("text") or ""))
         if do == "key":
             return self._key(str(a.get("key") or ""), ident)
+        if do == "drag":
+            return self._drag(ident, a.get("to"))
         return {"status": "failed", "line": f"[failed] no action {do[:20]!r}"}
 
     def _control(self, do: str, ident) -> tuple[object, dict | None]:
@@ -663,8 +684,16 @@ class Hands:
             guards.mark("local.desk_agent", "asked")
             kind, why = "grant", "typing into another agent's window hands it a task, which acts for them"
         if kind:
-            return self.outward.confirm(v, self.program, self.task, kind, why, node, text,
-                                        self.folders.files(v, node, kind), run)
+            files, check = self.folders.files(v, node, kind), None
+            if kind == "file" and do == "set":
+                item = node if node.role in ITEMS else node.parent
+                typed, made, direct = self._renaming(item.name if item is not None and item.role in ITEMS else "",
+                                                     files, text)
+                if made:
+                    why = "renames " + self._names(files[0], made) + self._taken(files[0], made)
+                    run = self._disk_rename(files[0], made) if direct else (lambda: v.set_value(ident, typed))
+                    check = renamed(files[0], made)
+            return self.outward.confirm(v, self.program, self.task, kind, why, node, text, files, run, check=check)
         line = run()
         if line.startswith("[ok]"):
             self.typed_fields.add(gate.field_of(node))
@@ -734,25 +763,235 @@ class Hands:
             kind, why = "", "Enter in the address bar goes to an existing folder"
         if kind == "open" and focused is not None and is_folder(focused):
             kind, why = "", "Enter opens a folder in the same window"
+        if k == "enter" and self.folders.in_dialog(v, top):
+            kind, why = self._saving(top)
+        run, check = (lambda: v.key(keys, ident)), None
+        if kind == "file" and k == "enter" and gate.shell_edit(focused):
+            said = self._said(focused)
+            files = self.folders.files(v, focused, kind)
+            item = focused.parent if focused.parent is not None and focused.parent.role in ITEMS else None
+            typed, made, direct = self._renaming(item.name if item is not None else "", files, said)
+            if made and os.path.normcase(made) == os.path.normcase(files[0]):
+                kind, why = "", "Enter keeps the name the file has"
+            elif made:
+                why = "Enter renames " + self._names(files[0], made) + self._taken(files[0], made)
+                run = self._disk_rename(files[0], made, lambda: v.key("Escape", ident)) if direct else (
+                    self._rename_keyed(focused, typed, said, run))
+                check = renamed(files[0], made)
         if kind:
             said = self._said(focused)
             # With the program not in front there is no focus to read: the items selected in its file view.
             files = self.folders.files(v, focused, kind) if focused is not None else self.folders.picked(v, v.hwnd)
-            return self.outward.confirm(v, self.program, self.task, kind, why, focused, said, files,
-                                        lambda: v.key(keys, ident), typed=self._typed(top))
-        return {"status": "ok", "line": v.key(keys, ident)}
+            if kind == "file" and k == "ctrl+v" and focused is not None and gate.in_shell_view(focused):
+                files, why, check = self._pasting(keys, top) or (files, why, None)
+            saving = set(win32.top_windows()) if kind == "file" and k == "ctrl+s" else None
+            done = self.outward.confirm(v, self.program, self.task, kind, why, focused, said, files, run,
+                                        typed=self._typed(top), check=check)
+            if saving is not None and done["status"] == "ok":
+                self.saving = (saving, 0)
+            return done
+        line = v.key(keys, ident)
+        if k in ("ctrl+c", "ctrl+x") and focused is not None and gate.in_shell_view(focused) and line.startswith("[ok]"):
+            line += self._clipboard_said()
+        return {"status": "ok", "line": line}
+
+    @staticmethod
+    def _renaming(shown: str, files: list[str], text: str) -> tuple[str, str, bool]:
+        """(what goes into the name box, the path that makes, whether it is renamed on disk instead) for renaming the one
+        file or folder `files` holds, shown in its view as `shown` ("" when not known), to `text`; "" for the path where
+        no one is known. While the view hides a file's extension the shell keeps it after what is typed (b.txt becomes
+        b.txt.txt): a name that ends in it is typed without it, one with no known type of its own keeps it, and one that
+        names another known type is renamed on disk, as the person asked for that type."""
+        # A name with a folder in it is no rename: the shell's name box refuses it, and it is never moved on disk here.
+        if len(files) != 1 or not os.path.isabs(files[0]) or re.search(r"[\\/:]", text):
+            return text, "", False
+        folder, (stem, ext) = os.path.dirname(files[0]), os.path.splitext(os.path.basename(files[0]))
+        hides = bool(ext) and os.path.isfile(files[0]) and (
+            shown == stem if shown else win32.extensions_hidden() and win32.known_type(ext))
+        if not hides:
+            return text, os.path.join(folder, text), False
+        named = os.path.splitext(text)[1]
+        if named.lower() == ext.lower():
+            return text[:-len(ext)], os.path.join(folder, text), False
+        if named and win32.known_type(named):
+            return text, os.path.join(folder, text), True
+        return text, os.path.join(folder, text + ext), False
+
+    @staticmethod
+    def _disk_rename(old: str, new: str, first: Callable[[], str] | None = None) -> Callable[[], str]:
+        """A rename the shell's name box cannot make, done on disk after `first` (Escape leaves the box unchanged)."""
+        def run() -> str:
+            if first is not None:
+                first()
+            try:
+                os.rename(old, new)
+            except OSError as e:
+                return f"[failed] {quote(clip(old, 120))} was not renamed: {e.strerror or e}"
+            return (f"[ok] renamed on disk to {quote(clip(os.path.basename(new), 80))}, as this window hides the extension "
+                    f"and would keep it after a typed name")
+        return run
+
+    @staticmethod
+    def _names(old: str, new: str) -> str:
+        """A rename as a card says it, short enough to be read whole: both names, then the folder."""
+        return f"{quote(os.path.basename(old))} to {quote(os.path.basename(new))} in {os.path.dirname(old)}"
+
+    @staticmethod
+    def _taken(old: str, new: str) -> str:
+        return "; a file of that name is there already, and File Explorer asks what to do" if (
+            os.path.normcase(old) != os.path.normcase(new) and os.path.lexists(new)) else ""
+
+    def _rename_keyed(self, box, typed: str, said: str, key: Callable[[], str]) -> Callable[[], str]:
+        """The Enter that renames, after the name box is given `typed` where it holds `said` with the hidden extension."""
+        def run() -> str:
+            if typed != said and box.hwnd:
+                win32.edit_replace(box.hwnd, typed)
+            return key()
+        return run
+
+    def _pasting(self, keys: str, top: int) -> tuple[list[str], str, Callable[[], str]] | None:
+        """(the files a paste puts into the folder window `top` shows, why it is asked, its proof on disk) by the
+        clipboard's own list of them (win32.clipboard_files), or None where it holds none or no folder shows."""
+        try:
+            copied, effect = win32.clipboard_files()
+        except OSError:
+            return None
+        folder = next((f for f in self.folders._shown(top) if os.path.isabs(f)), "")
+        if not copied or not folder:
+            return None
+        there = [f for f in copied if os.path.lexists(os.path.join(folder, os.path.basename(f)))]
+        # The folder's whole path last: a card shows the start of a long reason.
+        why = (f"{keys} {'moves' if effect == 'move' else 'copies'} {len(copied)} file(s) into "
+               f"{quote(os.path.basename(folder))}"
+               + (f"; {len(there)} of the same name are there already, and Windows asks whether to replace them"
+                  if there else "") + f" ({folder})")
+        return copied, why, lambda: on_disk(
+            lambda: [f for f in copied if os.path.lexists(os.path.join(folder, os.path.basename(f)))], len(copied),
+            f"are in {folder}")
+
+    @staticmethod
+    def _clipboard_said() -> str:
+        try:
+            copied, effect = win32.clipboard_files()
+        except OSError:
+            return ""
+        if not copied:
+            return "; the clipboard holds no files"
+        return (f"; the clipboard holds {len(copied)} file(s) to {effect}: "
+                + ", ".join(quote(clip(f, 80)) for f in copied[:5]) + (" ..." if len(copied) > 5 else ""))
+
+    def _saving(self, top: int) -> tuple[str, str]:
+        """(kind, why) of the Save or Open button of the file dialog `top`, or its Enter: asked once as the file its File
+        name box names, saying when one is there already; free for a new file in the first Save dialog that came up after
+        a save the person confirmed, which that save asked for."""
+        path = self.folders.dialog_file(self.view, top)
+        opened = self.saving is not None and top not in self.saving[0] and self.saving[1] in (0, top)
+        if opened:
+            self.saving = (self.saving[0], top)
+        # With no folder read for it, a name is checked nowhere: asked, as which file it is is not known.
+        if not os.path.isabs(path):
+            return "file", "the dialog's button saves or opens the file its File name box names" + (
+                f" ({clip(path, 80)})" if path else "")
+        if os.path.lexists(path):
+            return "file", (f"saves {path}, which replaces an existing file" if opened else
+                            f"saves over or opens {path}, a file that is there already")
+        if opened:
+            self.saving = None
+            return "", f"saves {path} as a new file, as the save the person confirmed asked"
+        return "file", f"saves or opens {path}; no file is there by that name yet"
+
+    def _drag(self, ident, to) -> dict:
+        """A control dragged onto another, of this window or of another program of the task that may be operated fully: a
+        file of a file view dropped on a folder is asked as the file moved or copied and looked for there on disk after;
+        dropped anywhere else it starts or hands over the file, and is asked as opening it."""
+        v = self.view
+        node, failed = self._control("drag", ident)
+        if failed:
+            return failed
+        if to in (None, ""):
+            return {"status": "failed", "line": "[failed] drag: give \"to\", the name or the number in brackets of what it is "
+                                                "dropped on; nothing was dragged"}
+        where, target, onto_program = self._drop(to)
+        # A drop is input to the program it lands on: one only looked at or clicked takes none (grants.TIERS).
+        if onto_program is not self.program and self.grants.tier(onto_program) != "full":
+            return {"status": "refused", "line": f"[refused] drag: {onto_program.get('name') or 'that program'} takes no "
+                                                 f"drop, as it is set to be looked at or clicked only; nothing was dragged"}
+        exe = self.program.get("exe", "")
+        reached = self.folders.reaches(v, exe, "drag", node) or self.folders.reaches(where, exe, "press", target)
+        if reached:
+            return {"status": "refused", "line": reached}
+        onto = f"{target.role} {quote(clip(target.name, 60))}"
+        run = lambda: v.drag(ident, lambda: where._point(target), onto)  # noqa: E731
+        if node.role in ITEMS and gate.in_shell_view(node):
+            files = self.folders.placed(node.top, node)
+            dest = (next(iter(self.folders.placed(target.top, target)), "") if target.role in ITEMS else next(
+                (f for f in self.folders._shown(target.top) if os.path.isabs(f)), "")) if gate.in_shell_view(target) else ""
+            dragged = ", ".join(quote(os.path.basename(f)) for f in files)
+            if not os.path.isdir(dest):
+                # Dropped on a program or a script, the shell starts it with the file; on another program's window, that
+                # program opens, attaches or sends it.
+                why = f"dropping {dragged} onto {onto} starts it with the file or hands the file to that program"
+                return self.outward.confirm(v, self.program, self.task, "open", why, node, "",
+                                            [*files, *([dest] if os.path.isabs(dest) else [])], run)
+            check = None
+            if all(os.path.isabs(f) for f in files):
+                check = lambda: on_disk(  # noqa: E731
+                    lambda: [f for f in files if os.path.lexists(os.path.join(dest, os.path.basename(f)))], len(files),
+                    f"are in {dest}")
+            why = f"dragging {dragged} onto {quote(os.path.basename(dest))} in {os.path.dirname(dest)} moves or copies it there"
+            return self.outward.confirm(v, self.program, self.task, "file", why, node, "", files, run, check=check)
+        kind, why = gate.press(node, node.top == v.hwnd, None, "click")
+        kind, why = kind or "press", f"dragging {node.role} {quote(clip(node.name, 60))} onto {onto}: what a drop does " \
+                                     f"there is not read from its structure"
+        return self.outward.confirm(v, self.program, self.task, kind, why, node, "", [], run, typed=self._typed(node.top))
+
+    def _drop(self, to) -> tuple[View, object, dict]:
+        """(the look, the control, its program) a drag is dropped on: by its name or number in the latest look, else by its name in the
+        window of another program of the task, read now."""
+        asked = {"id": to} if isinstance(to, int) or str(to).isdigit() else {"name": str(to)}
+        others = [p for p in self.parts if p["key"] != g.key_of(self.program) and win32.alive(p["hwnd"])]
+        try:
+            ident = find(self.view, asked)
+        except uia.Refused:
+            if "name" not in asked or not others:
+                raise
+        else:
+            if not isinstance(ident, int):
+                raise uia.Refused(f"[failed] {ident} is a point of the picture, not a control to drop on; nothing was dragged")
+            return self.view, self.view.nodes[self.view.live(ident)], self.program
+        for part in others:
+            prog = self._identify(part["hwnd"])
+            base = Path(prog["exe"]).name.lower()
+            other = View(part["hwnd"], g.program_pid(part["hwnd"]), shared=base in g.SHARED, halted=self.held,
+                         never=lambda h, base=base: g.window_never(base, h), busy=lambda: self.strip.busy(),
+                         clear=lambda x, y: self.strip.clear(x, y))
+            other.look()
+            try:
+                ident = find(other, asked)
+            except uia.Refused:
+                continue
+            if isinstance(ident, int):
+                return other, other.nodes[ident], {**prog, "name": part["name"]}
+        raise uia.Refused(f"[failed] no control is named {quote(clip(str(to), 40))} in this window or in the other "
+                          f"programs of the task; nothing was dragged")
 
     def _press_kind(self, node, do: str, option: bool = False) -> tuple[str, str]:
         """(kind, why) of pressing `node` as the gate judges it. An item of a menu opened on a file acts on that
         file: unless it only unfolds, it is asked as opening the file is, whatever its name, since which command
         opens or runs the file is not read from its words [own choice: the press on the file itself asks so]."""
         v = self.view
+        if do in ("invoke", "click") and node.role == "button" and node.hwnd and node.auto in gate.OK_IDS and (
+                self.folders.in_dialog(v, node.top)):
+            return self._saving(node.top)
         kind, why = gate.press(node, node.top == v.hwnd, is_folder(node), do, node.top in self.typed_tops, option)
         origin = v.menus.get(node.top)
         if kind in ("", "press") and origin is not None and gate.in_shell_view(origin) and do not in (
                 "expand", "collapse", "menu") and "expand" not in node.patterns:
             name = re.sub(r"\s*\(&?\w\)|&|\.\.\.|…", "", node.name).strip()
-            kind, why = "open", f"{name!r} in the menu of {origin.name!r} acts on the file: it may open or run it"
+            made = self.folders.menu_kind(name)
+            kind, why = (made, f"{name!r} in the menu of {origin.name!r} " + (
+                "makes or copies files from it" if made == "file" else "hands it to the mail program to send")) if made else (
+                "open", f"{name!r} in the menu of {origin.name!r} acts on the file: it may open or run it")
         return kind, why
 
     def _access_key(self, keys: str, focused, top: int):

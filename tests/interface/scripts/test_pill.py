@@ -73,6 +73,24 @@ def test_at_work_it_is_a_few_words_and_stop_and_a_pause_says_whether_it_goes_on_
 
 
 @pytest.mark.parametrize("lang", langs.CODES)
+def test_on_their_turn_it_says_what_is_theirs_to_do_and_continue_stands(pill, lang):
+    """A part handed to the person (desk/strip.py YOURS): it goes on by itself once the page moved on, and on Continue."""
+    page = pill(lang)
+    page.at(halted="paused", yours=True, doing="Sign in to GitHub")
+    words, go, stop = (page.page.locator(name) for name in (WORDS, "#go", "#stop"))
+    shown = page.say("yours", what="Sign in to GitHub")
+    assert words.inner_text() == shown and page.say("yoursWhy") in words.get_attribute("title")
+    assert go.is_visible() and go.inner_text() == i18n.t("using.go", lang) and stop.is_visible()
+    assert [said for (said,) in page.asked("speak")][-1] == f"{shown}\n{page.say('yoursWhy')}"
+    assert _box(page, "#pill")["width"] <= 300
+    go.click()
+    assert page.asked("go") == [[]]
+    page.at()
+    assert words.inner_text() == "Filling in form" and go.is_hidden()
+    assert page.errors == [] and page.missing_words(lang) == []
+
+
+@pytest.mark.parametrize("lang", langs.CODES)
 def test_its_own_words_are_read_whole_and_it_stays_small(pill, lang):
     page = pill(lang)
     cut = "(node) => node.scrollWidth - node.clientWidth"

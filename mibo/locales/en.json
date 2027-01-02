@@ -2664,6 +2664,7 @@
       "look": "Looked at the window",
       "menu": "Opened the shortcut menu of “{t}”",
       "double": "Double-clicked “{t}”",
+      "drag": "Dragged “{t}”",
       "paste": "Pasted {n} into “{t}”",
       "switch": "Switched to “{t}”"
     },
@@ -3419,7 +3420,9 @@
     "middle": "Move back to the middle",
     "keys": "Esc Esc",
     "finish": "Do it for me",
-    "wipe": "Erase"
+    "wipe": "Erase",
+    "yours": "Your turn: {what}",
+    "yoursWhy": "This step is yours to complete. Work resumes automatically once the page moves on, or when you select Continue."
   },
   "showing": {
     "down": "Scroll down",

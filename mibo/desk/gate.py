@@ -20,6 +20,16 @@ KINDS = ("send", "delete", "recycle", "file", "open", "order", "account", "grant
 CANCEL_IDS = frozenset({"2"})
 # The shell's views of files and folders (File Explorer and the common file dialog).
 SHELL_CLASSES = {"UIItem", "UIItemsView", "UIProperty", "SysTreeView32", "DirectUIHWND", "ShellTabWindowClass"}
+# The common Save and Open dialogs' file name box, by its control id: cmb13 = 1148 (dlgs.h) in the dialogs of
+# comdlg32, and the edit 1001 of the item dialogs' FileNameControlHost. The id is on the edit or on its combo box.
+FILE_NAME_IDS = ("1148", "1001", "FileNameControlHost")
+# The ids that mark a file name box by themselves: the edit 1001 is one only inside one of them, as many dialogs' edits
+# are 1001.
+FILE_NAME_BOXES = ("1148", "FileNameControlHost")
+# Their file type box: cmb1 = 1136 (dlgs.h), and the item dialogs' FileTypeControlHost.
+FILE_TYPE_IDS = ("1136", "FileTypeControlHost")
+# Their Save or Open button: IDOK 1 (winuser.h), the AutomationId UI Automation gives it in every display language.
+OK_IDS = frozenset({"1"})
 
 
 def _chain(node) -> list:
@@ -54,6 +64,13 @@ def press(node, main: bool, folder_item: bool | None = None, do: str = "invoke",
             "open", f"{name!r} is a file (or not known to be a folder): opening it starts its program")
     if do == "menu":
         return "", "a right-click menu only shows its commands, each judged as it is pressed"
+    if do in ("select", "expand", "collapse") and file_dialog_box(node, FILE_TYPE_IDS):
+        return "", "a Save or Open dialog's file type: nothing is saved or opened until its button is pressed"
+    if node.role == "tab" and node.parent is not None and node.parent.role == "tablist" and "expand" not in patterns and (
+            do in ("invoke", "click", "select")):
+        # A tab of a row of tabs (a ribbon's too) only shows its page (UIA TabItem:
+        # learn.microsoft.com/windows/win32/winauto/uiauto-supporttabitemcontroltype).
+        return "", "a tab of a row of tabs only shows its page"
     # UI Automation's ExpandCollapse only shows or hides children; Invoke runs the control's command, and a split
     # control has both (learn.microsoft.com/windows/win32/winauto/uiauto-implementingexpandcollapse).
     if do in ("expand", "collapse"):
@@ -100,7 +117,8 @@ def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
     if k in ("ctrl+enter", "alt+s", "ctrl+shift+enter"):
         return "send", f"{keys} sends in most programs"
     if k == "ctrl+s":
-        return "file", f"{keys} saves, overwriting the file ({title[:60]!r})"
+        return "file", (f"{keys} saves {title[:60]!r}: over its file, or, for a document never saved, through the Save "
+                        f"dialog it opens, where a new file takes this yes and one that is there asks again")
     if k == "ctrl+p":
         return "print", f"{keys} prints"
     if focused is not None and in_shell_view(focused):
@@ -110,8 +128,11 @@ def key(keys: str, focused, title: str, main: bool) -> tuple[str, str]:
             return "recycle", f"{keys} moves the selected files to the Recycle Bin"
         if k in ("ctrl+v", "ctrl+shift+v", "ctrl+z", "ctrl+y"):
             return "file", f"{keys} in a file view pastes, moves back or redoes files"
-        if k == "enter" and role == "textbox":
-            return "file", "Enter renames the file"
+        if k == "ctrl+shift+n":
+            # Only an empty folder named New folder: the Enter that names it is asked (shell_edit).
+            return "", f"{keys} makes an empty new folder here, whose name is asked when Enter sets it"
+    if k == "enter" and shell_edit(focused):
+        return "file", "Enter renames the file"
     if k in ("delete", "shift+delete") and not editing:
         return "delete", f"{keys} deletes {name or 'the selected item'!r}"
     if k in ("enter", "space"):
@@ -137,9 +158,24 @@ def set_text(node, main: bool = True) -> tuple[str, str]:
     if in_shell_view(node) and (node.role in ("listitem", "row", "treeitem") or node.cls == "UIProperty"
                                 or (node.parent is not None and node.parent.role == "listitem")):
         return "file", "setting an item's name in a file view renames the file"
+    if file_dialog_box(node, FILE_NAME_BOXES + FILE_TYPE_IDS):
+        return "", "a Save or Open dialog's file name or type: nothing is saved or opened until its button is pressed"
     if not main:
         return "press", "typing into a field of a dialog or another window: it may apply as it is typed or left"
     return "", "typing into a field"
+
+
+def shell_edit(node) -> bool:
+    """The box a file's new name is typed into in a file view: in the view's tree, or a window of its own over it."""
+    return node is not None and node.role == "textbox" and (
+        in_shell_view(node) or (bool(node.hwnd) and _parent_class(node.hwnd) in SHELL_CLASSES))
+
+
+def file_dialog_box(node, ids) -> bool:
+    """A box of a common Save or Open dialog (window class #32770) whose control id, or its combo box's, is one of `ids`."""
+    return node is not None and node.role in ("textbox", "combobox") and (
+        node.auto in ids or (node.parent is not None and node.parent.role == "combobox" and node.parent.auto in ids)
+    ) and _common_dialog(node.top)
 
 
 def address_ok(text: str) -> bool:
@@ -157,6 +193,11 @@ def _dialog_button(node, ids: frozenset) -> bool:
 def _common_dialog(hwnd: int) -> bool:
     from mibo.system import win32  # noqa: PLC0415 platform
     return win32.class_of(hwnd) == "#32770"
+
+
+def _parent_class(hwnd: int) -> str:
+    from mibo.system import win32  # noqa: PLC0415 platform
+    return win32.parent_class(hwnd)
 
 
 def _multiline(hwnd: int) -> bool:

@@ -144,6 +144,9 @@ Code taken from other projects, under the licences they were released with:
   `Input.cs` and `KeyChord.cs`: its key names and aliases, a character's key in the target window's keyboard
   layout, the shortcuts it never sends, and input Windows took only in part failed with every key and button
   let up again, in its words: MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/system/win32.py` brings a window in front by the steps of pywinauto's `HwndWrapper.set_focus`
+  (pywinauto/pywinauto): joined to the front's input, a key, Alt held across SetForegroundWindow, then minimised and
+  restored: BSD 3-Clause License, Copyright (c) 2017, Mark Mc Mahon and Contributors.
 - `mibo/shell/patch.py` ports dsh's fs-patch (`parse.ts`, `apply.ts`), and
   `mibo/shell/loose.py` its line search: MIT License, Copyright (c) 2026
   DeepSeek. Both carry the patch format and the four passes of OpenAI Codex's

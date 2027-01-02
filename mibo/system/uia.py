@@ -98,6 +98,7 @@ def cache_request(alone: bool = False):
               E.IsTogglePatternAvailableProperty, E.IsSelectionItemPatternAvailableProperty,
               E.IsExpandCollapsePatternAvailableProperty, E.IsScrollPatternAvailableProperty,
               E.IsRangeValuePatternAvailableProperty, E.IsTextPatternAvailableProperty,
+              E.IsItemContainerPatternAvailableProperty,
               A.TogglePattern.ToggleStateProperty, A.ExpandCollapsePattern.ExpandCollapseStateProperty,
               A.SelectionItemPattern.IsSelectedProperty, A.ValuePattern.IsReadOnlyProperty,
               A.RangeValuePattern.ValueProperty):
@@ -170,6 +171,30 @@ def _steps(el, request, seen: set) -> Kids:
             child = walker.GetNextSibling(child)
     except Exception:
         out.append(Unreadable(INCOMPLETE))
+    return out
+
+
+def crossed(el) -> Kids:
+    """The children of an element that a cached read of its window stopped at though the live tree goes on (a XAML
+    island's host window, a control host): a cache request is a snapshot of one provider, a walker crosses into the
+    next, so they are read a level at a time (Stepped)."""
+    return Stepped(el, cache_request(alone=True)).CachedChildren
+
+
+def items(el, most: int) -> list[str]:
+    """The names of the items a virtualizing list holds, also those it has not made elements for yet
+    (ItemContainerPattern, which UI Automation offers for exactly this), `most` + 1 at most."""
+    A = automation()
+    pattern = live(el).GetCurrentPattern(A.ItemContainerPattern.Pattern)
+    out, item = [], None
+    for _step in range(most + 1):
+        item = pattern.FindItemByProperty(item, None, None)
+        if item is None:
+            break
+        try:
+            out.append(norm(item.Current.Name))
+        except Exception:
+            out.append("")
     return out
 
 

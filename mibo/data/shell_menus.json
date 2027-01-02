@@ -1,0 +1,11 @@
+{
+  "about": "What an item of File Explorer's Send to menu does to the file it is pressed on, by the extension of its entry in the person's SendTo folder (shell:sendto), whose display name the item shows (mibo/desk/outside.py Folders.menu_kind). An entry not named here starts its program with the file, and is asked as opening it.",
+  "checked": "2027-01-02",
+  "sendto": {
+    ".zfsendtotarget": "file",
+    ".desklink": "file",
+    ".mydocs": "file",
+    ".mapimail": "send"
+  },
+  "source": "The entries Windows puts in a new profile's SendTo folder and the handlers registered for their extensions under HKEY_CLASSES_ROOT: Compressed (zipped) folder (.ZFSendToTarget, zipfldr.dll) writes a .zip beside the file, Desktop (create shortcut) (.DeskLink) writes a shortcut, Documents (.mydocs) copies the file there, and Mail recipient (.MAPIMail) hands it to the mail program to send (learn.microsoft.com/windows/win32/shell/context-menu-handlers)."
+}

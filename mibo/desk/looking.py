@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections import Counter
 from collections.abc import Callable
 
 from mibo.desk import shape
@@ -35,8 +36,24 @@ SMALL_SHARE = 0.15
 # Containers whose name is printed as a `## ` line when nothing can be done with them.
 HEADED = {"window", "pane", "group", "toolbar", "menubar", "status", "tablist", "table", "grid", "custom"}
 # Top-level windows that are never part of a program even when its process owns them.
-NOT_WINDOWS = {"tooltips_class32", "IME", "MSCTFIME UI", "SysShadow", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+# An input method's composition and candidate windows are drawn in the program's own process (Microsoft Pinyin,
+# seen on Windows Server 2022): they are the keyboard's, not the program's.
+NOT_WINDOWS = {"tooltips_class32", "IME", "MSCTFIME UI", "MSCTFIME Composition",
+               "Microsoft.IME.UIManager.CandidateWindow.Host", "SysShadow", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
                "Progman", "WorkerW"}
+# A classic menu, and the pop-up host a WinUI/XAML menu or flyout is drawn in (Windows 11 File Explorer): what a
+# press or a key unfolds, not a window that changes what the look meant.
+MENUS = {"#32768", "Microsoft.UI.Content.PopupWindowSiteBridge"}
+# The windows File Explorer raises on a worker thread with no owner: the copy conflict and progress dialog
+# (OperationStatusWindow) and the Extract All wizard (NativeHWNDHost), seen on Windows Server 2022 and 2025. An
+# unowned message box (#32770) is not one: the Run dialog is one too.
+RAISED = {"OperationStatusWindow", "NativeHWNDHost"}
+# Containers whose empty cached children are checked against the live tree when they are windows of their own.
+HOSTS = {"pane", "custom", "group", "window", "toolbar", "menubar", "menu", "list", "tree", "tablist"}
+# [own choice] The items of a virtualizing list counted and named in one look, at most.
+ITEMS_MAX = 300
+# Items, rows and tree items: what a list's count is of.
+ITEM_ROLES = {"listitem", "row", "treeitem"}
 PATTERNS = (("invoke", "IsInvokePatternAvailableProperty"), ("value", "IsValuePatternAvailableProperty"),
             ("toggle", "IsTogglePatternAvailableProperty"), ("select", "IsSelectionItemPatternAvailableProperty"),
             ("expand", "IsExpandCollapsePatternAvailableProperty"), ("scroll", "IsScrollPatternAvailableProperty"),
@@ -81,6 +98,14 @@ class Looking:
         self.drawn = 0.0
         # The menus `menu` opened, each with the control it was opened on, read with the window while they show.
         self.menus: dict[int, uia.Node] = {}
+        # In a shared process, the top-level windows shown when the program was taken up (File Explorer keeps its
+        # copy dialog's window hidden between operations), and those of its process that came to the front after one
+        # of this task's actions.
+        self.first: set[int] = {h for h in win32.top_windows() if win32.shown(h)} if shared else set()
+        self.fronted: set[int] = set()
+        # Such a dialog raised by another process of the same program (a second explorer.exe), by window: its process.
+        self.exe = os.path.basename(win32.exe_of(pid)).lower() if shared else ""
+        self.lent: dict[int, int] = {}
         # Chromium page windows already asked for their tree, and whether the last look had one that gave nothing.
         self.woken: set[int] = set()
         self.asleep = False
@@ -93,11 +118,15 @@ class Looking:
         """The target first, then the program's other shown windows that belong with it."""
         if not win32.alive(self.hwnd):
             return []
-        out = [self.hwnd]
+        out, lent = [self.hwnd], {}
         for h in win32.top_windows():
-            if h == self.hwnd or win32.pid_of(h) != self.pid or not win32.shown(h):
+            if h == self.hwnd or not win32.shown(h) or win32.class_of(h) in NOT_WINDOWS or self.never(h):
                 continue
-            if win32.class_of(h) in NOT_WINDOWS or self.never(h):
+            pid = win32.pid_of(h)
+            if pid != self.pid:
+                if self._raised(h) and os.path.basename(win32.exe_of(pid)).lower() == self.exe:
+                    lent[h] = pid
+                    out.append(h)
                 continue
             owned = win32.root_owner(h) == self.hwnd or win32.owner_of(h) == self.hwnd
             if owned or (not self.shared and win32.class_of(h) == "#32768"):
@@ -108,20 +137,37 @@ class Looking:
                 # the program's other main windows are not read with this one. In a process that draws other
                 # things too (File Explorer), only a pop-up made by the target window's own thread.
                 out.append(h)
+            elif self._raised(h):
+                out.append(h)
         for h in list(self.menus):
             if not win32.shown(h):
                 self.menus.pop(h, None)
             elif h not in out:
                 out.append(h)
+        self.lent = lent
         return out
 
+    def _raised(self, h: int) -> bool:
+        """A dialog File Explorer raised on another thread since the task took it up (Replace or Skip Files, Extract
+        All), or a window of it that came to the front after an action of this task."""
+        return self.shared and h not in self.first and (win32.class_of(h) in RAISED or h in self.fronted)
+
     def ours(self, pid: int) -> bool:
-        return pid in self.pids
+        return pid in self.pids or pid in self.lent.values()
 
     def moved(self) -> bool:
         """A window of the program came up since the last look (a dialog by itself) that the look did not read.
-        One that went (a menu that closed) is not this: an action on what was in it finds its control gone."""
-        return bool(set(self.windows()) - set(self.seen))
+        One that went (a menu that closed) is not this: an action on what was in it finds its control gone. Nor is
+        a menu that unfolded: a key goes on in it as the person's would, and the next look reads it."""
+        return any(win32.class_of(h) not in MENUS for h in set(self.windows()) - set(self.seen))
+
+    def noticed(self) -> None:
+        """After an action, a window of a shared process that came to the front is read with the target from then on."""
+        if not self.shared:
+            return
+        front = win32.top_of(win32.foreground())
+        if front and front != self.hwnd and front not in self.first and win32.pid_of(front) == self.pid:
+            self.fronted.add(front)
 
     def unfolded(self) -> bool:
         """Every window that came up since the last look is a menu or a pop-up without a title bar: what a
@@ -173,18 +219,28 @@ class Looking:
         self.seen = tuple(wins)
         self.wake(wins)
         one = Pass(self, previous)
+        hosts = [h for h in wins[1:] if win32.class_of(h) in MENUS and win32.class_of(h) != "#32768"]
+        menu = self._focused_menu(hosts, wins) if hosts else None
         for i, h in enumerate(wins):
             if self.halted():
                 break
+            if menu is not None and h in hosts:
+                continue
             root = _cached_root(h, cache)
             if root is None:
                 continue
             title = win32.title_of(h)
             if i:
-                kind = "menu" if win32.class_of(h) == "#32768" else "dialog"
+                kind = "menu" if win32.class_of(h) in MENUS else "dialog"
                 one.lines.append(f"--- window {quote(clip(title, 80))} ({kind}) ---")
-            for child in root.CachedChildren:
+            for child in one.kids(root, h):
                 one.read(child, h, title.lower(), None)
+        if menu is not None and not self.halted():
+            container, top = menu
+            said = uia.norm(container.Current.Name) or win32.title_of(top)
+            one.lines.append(f"--- window {quote(clip(said, 80))} (menu) ---")
+            for child in one.kids(_cached_subtree(container, cache), top):
+                one.read(child, top, "", None)
         self.named = len(one.small)
         self.unnamed = self._describe(one.lines, one.nameless, one.texts, one.frame)
         self.drawn = one.drawn()
@@ -204,6 +260,38 @@ class Looking:
             body = [*body[:head], f"... {len(body) - head - tail} lines cut here", *body[len(body) - tail:]]
         header = f"[state] {clip(win32.title_of(self.hwnd), 120)}"
         return well_formed(f"{header}\n" + "\n".join(body) + "\n[/state]")
+
+    def _focused_menu(self, hosts: list[int], wins: list[int]) -> tuple | None:
+        """(the menu the keyboard focus is in, the pop-up window to read it as), when the program's XAML pop-ups
+        are up and the focus is on an item of them. A Windows 11 menu's pop-up windows give only key tips from
+        their own handles; its items are reached from the focus, as screen readers follow it into the menu. Only
+        a menu inside a window the look reads: the desktop's or the taskbar's, drawn by the same process, is not."""
+        A = uia.automation()
+        try:
+            f = A.AutomationElement.FocusedElement
+            if f is None or not self.ours(f.Current.ProcessId):
+                return None
+            walker = A.TreeWalker.ControlViewWalker
+            # Up from the focus to the pop-up's own window: the outermost menu on the way, else all below the window.
+            chain, el = [f], f
+            for _up in range(8):
+                el = walker.GetParent(el)
+                if el is None or el.Current.NativeWindowHandle:
+                    break
+                chain.append(el)
+            if el is None or win32.top_of(el.Current.NativeWindowHandle) not in wins:
+                return None
+            menus = [e for e in chain if uia.role_of(e.Current.ControlType) == "menu"]
+            if not menus and uia.role_of(f.Current.ControlType) != "menuitem":
+                return None
+            el = menus[-1] if menus else chain[-1]
+            r = f.Current.BoundingRectangle
+            x, y = int(r.X + r.Width / 2), int(r.Y + r.Height / 2)
+        except Exception:
+            return None
+        top = next((h for h in hosts if h in self.menus), None) or next(
+            (h for h in hosts if _inside((x, y), win32.rect(h))), hosts[0])
+        return el, top
 
     def _describe(self, lines: list[str], nameless: list[tuple], texts: list[tuple], frame: tuple) -> list[str]:
         """Each nameless control and picture of the target window said by its size, shape and colour (read off the
@@ -444,6 +532,17 @@ class Pass:
                                   and c[0] + c[2] <= b[0] + b[2] and c[1] + c[3] <= b[1] + b[3]) for b in blank]
         return round(min(sorted(free)[-1], self.area) / self.area, 3) if free else 0.0
 
+    def kids(self, el, hwnd: int, role: str = "window"):
+        """An element's children as the look read them; where that read stopped at a window of its own (a XAML
+        island's host, a control host) while the live tree goes on under it, those read again (uia.crossed)."""
+        children = el.CachedChildren
+        if children.Count or not hwnd or role not in HOSTS or isinstance(el, uia.Stepped):
+            return children
+        try:
+            return uia.crossed(el)
+        except Exception:
+            return children
+
     def read(self, el, top: int, inside: str, parent: uia.Node | None, where: str = "") -> None:
         """One element and what is under it; a big nameless one with nothing named inside is a drawn area."""
         if isinstance(el, uia.Unreadable):
@@ -465,6 +564,7 @@ class Pass:
         self.count += 1
         node = self._node(el, top, parent, where)
         if node is None:
+            self._through(el, top, inside, parent, where)
             return
         role, name, box = node.role, node.name, node.rect
         seen.append((role, name, box))
@@ -493,6 +593,21 @@ class Pass:
             self._group(el, node, inside, more=True, headed=role in HEADED)
             return
         self._control(el, node, inside)
+
+    def _through(self, el, top: int, inside: str, parent: uia.Node | None, where: str) -> None:
+        """What says it is off the screen though what it holds is on it: a window of the program's own (the input
+        window a XAML island of Windows 11's File Explorer hosts its command bar in), and a tree item scrolled up out
+        of view whose children show (This PC in the navigation pane, over the folders open under it). What is under
+        it is read."""
+        E = self.A.AutomationElement
+        hwnd = int(uia.cached(el, E.NativeWindowHandleProperty) or 0)
+        ctype = uia.cached(el, E.ControlTypeProperty)
+        role = uia.role_of(ctype) if ctype is not None else "custom"
+        if not uia.cached(el, E.IsOffscreenProperty) or not self.view.ours(int(uia.cached(el, E.ProcessIdProperty) or 0)):
+            return
+        if role == "treeitem" or (hwnd and role in HOSTS):
+            for child in self.kids(el, hwnd, role):
+                self.read(child, top, inside, parent, where)
 
     def _node(self, el, top: int, parent: uia.Node | None, where: str) -> uia.Node | None:
         """What the look reads of one element, or None for one it skips with what is under it."""
@@ -541,10 +656,11 @@ class Pass:
             self.lines.append(f"## {name}")
             inside = f"{inside} {name.lower()}"
             where = name
-        for child in el.CachedChildren:
+        children = self.kids(el, node.hwnd, node.role)
+        for child in children:
             self.read(child, node.top, inside, node.parent, where)
         if more:
-            self._more(el, node.role, name, el.CachedChildren)
+            self._more(el, node.role, name, children)
 
     def _control(self, el, node: uia.Node, inside: str) -> None:
         """A control, on its own line with its id, then what is under it."""
@@ -554,7 +670,7 @@ class Pass:
         view.nodes[ident] = node
         view.interactive += 1
         value = "" if node.secret else view._value(node)
-        children = list(el.CachedChildren)
+        children = list(self.kids(el, node.hwnd, role))
         if role in ("listitem", "row", "treeitem"):
             # A list view's columns (File Explorer's name, type, size, date) go on the item's own line.
             node.cells = [(uia.norm(uia.cached(c, self.A.AutomationElement.NameProperty)), self._cell(c))
@@ -644,6 +760,9 @@ class Pass:
         if role not in LISTS:
             return
         A = self.A
+        if role != "menu" and uia.cached(el, A.AutomationElement.IsItemContainerPatternAvailableProperty) and \
+                self._unmade(el, name, children):
+            return
         hidden = sum(1 for c in children if uia.cached(c, A.AutomationElement.IsOffscreenProperty))
         if hidden and hidden < len(children):
             self.lines.append(f"... {hidden} more in {quote(clip(name, 40)) if name else 'this ' + role} are scrolled "
@@ -653,6 +772,31 @@ class Pass:
             at = float(uia.cached(el, A.ScrollPattern.VerticalScrollPercentProperty) or 0)
             self.lines.append(f"... {quote(clip(name, 40)) if name else 'this ' + role} has more rows "
                               f"{'below' if at < 1 else 'above' if at > 99 else 'above and below'}: scroll to read them")
+
+
+    def _unmade(self, el, name: str, children) -> bool:
+        """A virtualizing list (File Explorer's, a data grid's) makes elements only for the items near the view,
+        so what it holds is counted and named from the list itself (ItemContainerPattern): a line with how many
+        items it holds and the names of those not printed above. False when it holds no more than is printed."""
+        E = self.A.AutomationElement
+        try:
+            names = uia.items(el, ITEMS_MAX)
+        except Exception:
+            return False
+        printed = Counter(uia.norm(uia.cached(c, E.NameProperty)) for c in children
+                          if uia.cached(c, E.ControlTypeProperty) is not None
+                          and uia.role_of(uia.cached(c, E.ControlTypeProperty)) in ITEM_ROLES
+                          and not uia.cached(c, E.IsOffscreenProperty))
+        rest = list((Counter(names) - printed).elements())
+        if len(names) <= sum(printed.values()):
+            return False
+        total = f"more than {ITEMS_MAX}" if len(names) > ITEMS_MAX else str(len(names))
+        what = quote(clip(name, 40)) if name else "this list"
+        said = " | ".join(clip(n, 40) for n in rest if n)
+        self.lines.append(f"... {what} holds {total} items, {len(names) - len(rest)} of them printed above"
+                          + (f"; the others: {clip(said, 1500)}" if said else "")
+                          + ". Select one by its name as \"option\", or scroll to read it")
+        return True
 
 
 def _cached_root(hwnd: int, cache):
@@ -668,6 +812,19 @@ def _cached_root(hwnd: int, cache):
         return uia.Stepped(uia.element(hwnd).GetUpdatedCache(alone), alone)
     except Exception:
         return None
+
+
+def _cached_subtree(el, cache):
+    """An element read again with what a look reads under it; a level at a time when that fails."""
+    try:
+        return el.GetUpdatedCache(cache)
+    except Exception:
+        alone = uia.cache_request(alone=True)
+        return uia.Stepped(el.GetUpdatedCache(alone), alone)
+
+
+def _inside(point: tuple[int, int], rect: tuple) -> bool:
+    return rect[0] <= point[0] < rect[2] and rect[1] <= point[1] < rect[3]
 
 
 def _fit(lines: list[str], budget: float) -> int:

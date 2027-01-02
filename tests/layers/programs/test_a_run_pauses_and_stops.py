@@ -159,6 +159,28 @@ def test_esc_stops_it_once_in_its_window_and_twice_from_any_other(at):
     assert at.key(strip.VK_ESCAPE) is True and at.run.halted == "stopped" and at.key(strip.VK_ESCAPE, up=True) is True
 
 
+def test_on_their_turn_it_waits_for_continue_and_what_they_do_in_the_window_is_theirs(at):
+    """Signing in takes their keys, clicks and Esc in the window (a password manager's list closes by it): none stops or changes the
+    wait, resting does not end it, and Esc twice or Stop still stop it."""
+    at.run.yours("Sign in to GitHub")
+    assert at.run.state() | {"reply": []} == {"on": "work", "doing": "Sign in to GitHub", "halted": "paused", "rests": False, "busy": False,
+                                             "yours": True, "reply": []} and at.halts == 1
+    at.mouse((100, 100), (140, 100))
+    at.mouse((140, 100), message=strip.WM_LBUTTONDOWN)
+    assert at.key(0x41) is False and at.key(strip.VK_ESCAPE) is False
+    at.key(strip.VK_ESCAPE, up=True)
+    at.idle = 60.0
+    at.after(30)
+    assert (at.run.halted, at.run.why) == ("paused", strip.YOURS) and at.halts == 1
+    at.run.go()
+    assert at.run.halted == "" and not at.run.state()["yours"]
+    at.run.yours("Sign in to GitHub")
+    assert at.key(strip.VK_ESCAPE) is False
+    at.key(strip.VK_ESCAPE, up=True)
+    at.now += 0.4
+    assert at.key(strip.VK_ESCAPE) is True and at.run.halted == "stopped", "Esc twice stops it from anywhere"
+
+
 def test_on_the_pill_esc_is_the_pages_and_counts_for_the_next_one_elsewhere(at):
     at.front = PILL
     for _ in range(2):
@@ -216,6 +238,32 @@ def test_a_stop_holds_in_the_next_program_and_a_window_that_closed_does_not(at):
     assert at.run.halted == ""
     at.run.stop()
     at.run.go()
+    at.run.use(11, lambda: [11])
+    assert at.run.halted == "stopped"
+
+
+def test_a_page_closed_on_their_turn_stays_theirs_and_their_stop_after_a_close_holds(at):
+    """Ctrl+W on the sign-in page leaves the turn theirs, with Continue and Stop; once a window closed, their Stop or Esc twice holds in
+    the next program, which takes back only the close. (2027-01-02 check of hand_over: a Stop after the close was lost.)"""
+    at.run.yours("Sign in to GitHub")
+    at.alive = False
+    at.after(1)
+    assert (at.run.halted, at.run.why) == ("paused", strip.YOURS) and at.run.state()["yours"]
+    at.run.go()
+    at.after(1)
+    assert (at.run.halted, at.run.why) == ("stopped", strip.CLOSED)
+    at.run.stop("stopped", "the person pressed Stop")
+    at.alive = True
+    at.run.use(10, lambda: [10])
+    assert at.run.halted == "stopped"
+    at.run.halted = at.run.why = ""
+    at.alive, at.front = False, OTHER
+    at.after(1)
+    assert at.key(strip.VK_ESCAPE) is False
+    at.key(strip.VK_ESCAPE, up=True)
+    at.now += 0.4
+    assert at.key(strip.VK_ESCAPE) is True and at.run.why == "the person pressed Esc", "Esc twice is eaten and holds"
+    at.alive = True
     at.run.use(11, lambda: [11])
     assert at.run.halted == "stopped"
 

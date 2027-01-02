@@ -24,7 +24,9 @@ def test_the_look_below_is_there_wherever_the_lines_say_to_plan_from_it(monkeypa
     async def here(*args):
         return place
 
-    async def look(*args):
+    async def look(*args, after=False):
+        # The look an act ends with stands on the reading its last step left.
+        assert after
         return "[1] button \"Pay\""
 
     async def desk(home, op, timeout=90, **fields):
@@ -55,7 +57,9 @@ def test_steps_the_app_left_undone_as_the_page_changed_end_the_call_with_the_loo
     async def here(*args):
         return place
 
-    async def look(*args):
+    async def look(*args, after=False):
+        # The look an act ends with stands on the reading its last step left.
+        assert after
         return "[1] button \"Pay\""
 
     async def desk(home, op, timeout=90, **fields):

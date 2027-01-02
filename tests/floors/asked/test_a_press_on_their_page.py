@@ -130,6 +130,29 @@ def test_their_password_is_never_typed_and_its_form_is_theirs_to_send(monkeypatc
     assert hands.step("click", "Sign in")["status"] == "refused" and hands.did == [] and hands.cards == []
 
 
+def test_what_lies_out_of_view_is_judged_with_a_press(monkeypatch, tmp_path, guard_set):
+    """A look lists what is in view alone; a press is judged on the whole page: a password field out of view makes its button one of an
+    account, and a filled field of a form out of view reaches the reviewer."""
+    def in_view(taken):
+        def again(node, scope=access.SUBTREE):
+            # UI Automation's filter leaves what is out of view out (access.IN_VIEW).
+            now = taken(node, scope)
+            if scope == access.IN_VIEW:
+                for one in [now, *now.under()]:
+                    one.kids = [kid for kid in one.kids if not kid.off]
+            return now
+        return again
+    for far, account in ((Element("textbox", "Password", secret=True, value="typed by them", off=True), True),
+                         (Element("textbox", "Note", value="rent for May", off=True), False)):
+        hands = Hands(monkeypatch, tmp_path, "https://bank.example.com/", form(far, Element("button", "Sign in")))
+        monkeypatch.setattr(access, "again", in_view(access.again))
+        hands.page.view.stepped = True
+        assert far.value not in hands.page.look({"most": 6000})["state"] and hands.page.view.bounded
+        hands.step("click", "Sign in")
+        # A button of an account is the person's to allow; what a form sends is read by the reviewer.
+        assert [card["kind"] for card in hands.cards] == ["account"] if account else "rent for May" in hands.reviews[0]["values"]
+
+
 def test_a_file_is_told_and_given_only_once_it_passed(monkeypatch, tmp_path, guard_set):
     no = Verdict("ask", "whose is it", "review", complete=True)
     hands = Hands(monkeypatch, tmp_path, SHOP, Element("button", "Choose a file"), verdict=no, yes=False)
@@ -591,7 +614,7 @@ def _framed(monkeypatch, tmp_path, url: str, **more) -> Hands:
     hands.reply = reply
     hands.page.allowed.table.put({"kind": "site", "key": "closed.example", "by": "settings", "decision": "deny"})
     hands.page.look({"most": 6000})
-    monkeypatch.setattr(hands.page.acts, "drag", lambda points: hands.did.append(("press", points())))
+    monkeypatch.setattr(hands.page.acts, "drag", lambda points, hold=(): hands.did.append(("press", points())))
     monkeypatch.setattr(hands.page.acts, "click", lambda *point, **how: hands.did.append(("press", point)))
     monkeypatch.setattr(hands.page.acts, "hover", lambda *point: hands.did.append(("press", point)))
     return hands

@@ -20,6 +20,7 @@ from mibo import guards
 from mibo.desk import page
 from mibo.desk.page import FIELDS, PageView
 from mibo.desk.pageacts import LOOKED, Acts, Looked
+from mibo.desk.strip import RESTS_S
 from mibo.safety import acting, cardwait, watched
 from mibo.safety.opcarry import MAIL, WHERE_TO, each, listed, names_in
 from mibo.safety.review import DOWN
@@ -29,11 +30,15 @@ from mibo.system.access import Node
 from mibo.text import i18n
 from mibo.text.money import SIGNS, SUM
 from mibo.text.pagewords import clip, fold, quote
+from mibo.text.textproc import CJK_LETTERS
 from mibo.text.viewpart import STATE_MOST, view_of
-from mibo.web import gate
+from mibo.web import gate, pagetext
 
 # How long a page may take to show what a press did, and how long scrolling for words may bring more [own choice].
 MOVES_S, PROOF_S, SCROLLS = 8.0, 6.0, 25
+# How long a page that stays the same document after a press (a map that rewrites its address, a player, an editor) is waited for
+# [own choice]: such a page may never stand still.
+SAME_S = 1.5
 LOADS_S, TICKS_S = 3.0, 1.0
 # New lines a step's own line quotes, and lines of the page round a press the reviewer is told.
 NEW_LINES, BESIDE_LINES = 6, 14
@@ -67,19 +72,48 @@ STEPS = {"pageup", "pagedown", "arrowup", "arrowdown"}
 MOVES = {"tab", "escape", "esc", "home", "end", "arrowleft", "arrowright", *STEPS}
 # The steps that may open a tab of the page's.
 OPENS = {"click", "key", "type"}
-READS = {"scroll_to", "wait_for", "read", "go", "back", "hover"}
+READS = {"scroll_to", "scroll", "wait_for", "read", "go", "back", "forward", "hover", "hand_over"}
+# How long scroll_to and read may load a page that goes on as it is scrolled, and the characters read brings at most: the text one
+# call of the page reader carries, about a token a character in a square script (web/pagetext.py PAGE_MOST). An endless feed took
+# 317-387 s for scroll_to and gave 460k-533k characters to read (run 53080922249) [own choice, after the trial].
+LOADS_MOST_S, READ_MOST = 30.0, pagetext.PAGE_MOST
+# Pieces of text side by side that words to scroll to may be written in [own choice].
+RUN = 6
+# Words this short are found only as a control's or a text's whole name: "A" stood in "Sauce Labs" (run 53082653230). A Chinese,
+# Japanese or Korean character counts twice, as two of them make a word ("更多" in "更多 ▾").
+SHORT = 3
+# How long a quiet press has to show that it did something before the pointer presses instead [own choice, after the trial:
+# Chromium draws a press within a frame or two].
+SHOWS_S = 0.3
+# And a link to another address, before the pointer presses it: most pages answer within a second or two, and going there twice
+# costs nothing [own choice].
+LEAVES_S = 3.0
+# The keys a click or a drag may hold, by their spellings (engine/surface.py _STEP keys), and how the wheel is told (_STEP scroll).
+HOLDS = {"space": "Space", "shift": "Shift", "ctrl": "Ctrl", "control": "Ctrl"}
+WHEEL = re.compile(r"(up|down|left|right)(?:\s+(\d+))?", re.I)
+# Of the window's picture round a point or a drag: how far round, px at 100 %, and the pixels drawn otherwise that count as a change:
+# more than a caret's blink (2 by 24), fewer than two letters swapped in Chrome, about 140 (run 53186123336) [own choice].
+AROUND, CHANGED_PX = 200, 64
+# How far a channel of a pixel may differ and the pixel still count as drawn the same [own choice].
+PIXEL_STEP = 24
 # What the model is told of each wall (page.WALLS); and of a page that is a check for people itself.
 WALL_SAYS = {
-    "sign in": "the page asks them to sign in: they do it themselves in that window, with their own password manager; say so, and go on "
-               "once they have",
+    "sign in": "the page asks them to sign in: they do it themselves in that window, with their own password manager; where the task "
+               "needs it, an act step hand_over gives them the window and goes on once they have",
     "check": "a frame of the page is a check for people: that is theirs to do in that window, and its frame is never clicked or dragged "
              "for them; the page's own controls are worked as any",
-    "payment": "the page holds a payment form: card details and paying are theirs to do in that window; tell them what it shows, and go "
-               "on once they have",
+    "payment": "the page holds a payment form: card details and paying are theirs to do in that window; tell them what it shows, and "
+               "an act step hand_over gives them the window and goes on once they have",
     "box": "an optional sign-in box of another site lies over the page: signing in there is theirs to do; the page's own content and "
            "controls are read and worked as any"}
 CHECK_PAGE = ("the page is a check for people: proving they are human is theirs to do in that window, and nothing on it is clicked, "
-              "dragged or typed for them; say so, and go on once they have")
+              "dragged or typed for them; an act step hand_over gives them the window and goes on once they have")
+# How a turn of theirs ends where they closed the page.
+CLOSED_NOW = "they closed the page"
+# What a look that lists only what is in view says of the rest, by where it lies (page._beyond); words scroll_to finds below this
+# share of the view bring what follows them into it too, where the two fit in that share [own choice].
+FOOT = 2 / 3
+BEYOND = {"above": " (the page goes on above it)", "below": " (the page goes on below it)", "both": " (the page goes on above and below it)"}
 
 
 class PageHands:
@@ -97,6 +131,8 @@ class PageHands:
         self.typed: list[dict] = []
         self.done: dict[tuple, int] = {}
         self.answers: dict[tuple, bool] = {}
+        # The sites closed when the page was last read, which a look standing on that reading must not show.
+        self.read_closed: frozenset[str] | None = None
         self.verdicts: dict[str, object] = {}
         # The steps of the call under way and the place of the one being done; the acts among them a review passed along with an
         # earlier one, by their place: each as it was told, the lines it was told with, the person's words then and the verdict;
@@ -110,6 +146,16 @@ class PageHands:
         # Where the pointer last stood for something to come up, and what did, by its id: its role and its name.
         self.over: Callable[[], tuple[int, int]] | None = None
         self.brought: dict[int, tuple[str, str]] = {}
+        # The window's tabs as a step began, by their keys, and the one worked in then; the picture before an act and the box of it that act is about
+        # (`_pictured`); the address a link press is to go to.
+        self.tabs_then: set[str] = set()
+        self.tab_then = ""
+        self.was: tuple | None = None
+        self.goes = ""
+        # The keys the step holds through its click or drag, for the reviewer.
+        self.holding = ""
+        # The card of the step's act as the reviewer and the person left it: a press read as costly is never made twice.
+        self.read_as: dict | None = None
 
     # --- looking
 
@@ -117,11 +163,19 @@ class PageHands:
         """The page printed whole or the part asked for, what was left out and what the app noticed."""
         view, most = self.view, min(int(payload.get("most") or 0) or 6000, STATE_MOST)
         before = False
+        ref, start = payload.get("ref"), payload.get("from") or 0
+        piece = ref is not None or payload.get("filter") == "interactive" or payload.get("find") or start
+        # A part and the look an act ends with stand on the last reading where the page is as it was then, had come and no site was
+        # closed since; words are found in the whole page, and a ref out of view is read with it.
+        closed = self._closed_sites()
+        again = view.loading or closed != self.read_closed or not (piece or payload.get("after") is True)
+        self.read_closed = closed
+        whole = bool(payload.get("find")) or (ref is not None and ref not in view.nodes)
         with view.sight:
             try:
                 if not self.in_front():
                     return {"status": "gone", "line": "[gone] its tab was closed"}
-                state = view.look(most)
+                state = view.look(most, again=again, whole=whole)
             except Looked:
                 if not view.looks:
                     raise
@@ -135,8 +189,9 @@ class PageHands:
         if closed:
             return {"status": "refused", "line": f"{closed}; the page was not read"}
         left = [f"lines {a + 1}-{b} are not shown (report_limit): look from {a + 1} goes on, or find" for a, b in view.cut]
-        ref, start = payload.get("ref"), payload.get("from") or 0
-        if ref is not None or payload.get("filter") == "interactive" or payload.get("find") or start:
+        if view.bounded and view.beyond:
+            left.append(f"only what is in view is listed{BEYOND[view.beyond]}: find, scroll_to or read reach the rest of the page")
+        if piece:
             state, part = view_of(view.lines, view.spans, ref=ref, interactive=payload.get("filter") == "interactive",
                                   find=str(payload.get("find") or "")[:200], start=start, most=most)
             left = [part] if part else []
@@ -171,11 +226,14 @@ class PageHands:
             out.append(CHECK_PAGE if view.walled == "check" else WALL_SAYS[view.wall])
         if view.walled == "sign in" and view.wall != "sign in":
             out.append(WALL_SAYS["sign in"])
-        if view.shell.doc is not None and not view.url and not view.taken_over:
+        if view.loading:
+            out.append("the page is still loading: what the look shows may be only part of it, so look again in a moment before "
+                       "judging what it holds")
+        if view.shell.doc is not None and not view.url and not view.taken_over and not view.loading:
             out.append("the page tells no address of its own, so it is not read or worked")
         if view.asks:
             out.append(f"the browser itself asks them something, which is theirs to answer: {quote(view.asks)}")
-        if view.shell.doc is not None and not gate.web(view.url) and view.url:
+        if view.shell.doc is not None and not gate.web(view.url) and view.url and not view.loading:
             out.append("this is one of the browser's own pages or a file, not a web page: it is not read or worked")
         return out
 
@@ -217,6 +275,9 @@ class PageHands:
         view.settle(MOVES_S)
         return not view.aside
 
+    def _closed_sites(self) -> frozenset[str]:
+        return frozenset(row["key"].lower() for row in self.allowed.table.rows("site") if row["decision"] == "deny")
+
     def closed(self, url: str) -> str:
         """Why the site of an address is not read or acted on (the person's Never allow row), "" when it is open."""
         site = gate.site_of(url)
@@ -232,11 +293,11 @@ class PageHands:
             self.look({})
         before = (view.url, view.title)
         dialog = view.asks
-        self.plan, self.ahead, self.changed, undone = steps, {}, False, 0
+        self.plan, self.ahead, self.changed, undone, theirs = steps, {}, False, 0, False
         for n, step in enumerate(steps):
             self.at = n
             result = self._beside_them(step)
-            status = result["status"]
+            status, theirs = result["status"], bool(result.get("theirs"))
             lines.append(result["line"])
             if "text" in result:
                 texts.append({"text": result["text"], "goes_on": bool(result.get("goes_on"))})
@@ -261,6 +322,7 @@ class PageHands:
                 self.acts.let_go()
             # What came up under the pointer goes with it.
             view.nodes = {i: node for i, node in view.nodes.items() if i not in self.brought}
+            view.stepped = True
         said = []
         if view.url != before[0]:
             said.append(f"the address is now {clip(view.url, 200)}")
@@ -272,7 +334,9 @@ class PageHands:
         if unsent:
             said.append(f"typed into {', '.join(dict.fromkeys(unsent))} and not sent or saved yet")
         said += [line for line in self.noticed() if line in (CHECK_PAGE, *WALL_SAYS.values())]
-        return {"status": status, "lines": lines, "noticed": "; ".join(said), "url": view.url, "title": view.title, "texts": texts, "left": undone}
+        # "theirs": they closed the page on their turn (hand_over).
+        return {"status": status, "lines": lines, "noticed": "; ".join(said), "url": view.url, "title": view.title, "texts": texts, "left": undone,
+                "theirs": theirs}
 
     def _beside_them(self, step: dict) -> dict:
         """One step, done again in place where it waited for a person who went on working in another window and left this one and its
@@ -307,6 +371,8 @@ class PageHands:
             return {"status": "failed", "line": f"{e}: the steps above stand as their lines say"}
         if self.view.taken_over and not self._back():
             return self._theirs()
+        self.tabs_then, self.tab_then, self.was, self.goes = {tab.key() for tab in self.view.shell.tabs}, self.view.worked, None, ""
+        self.holding, self.read_as = "", None
         do = str(step.get("do") or "")
         self.what = clip(" ".join(str(step.get("what") or "").split()), 80)
         self.desk.doing(self.what)
@@ -328,7 +394,7 @@ class PageHands:
 
     def _barred(self, do: str) -> str:
         """Only web pages are worked, on sites the person left open: read again before every step."""
-        url = page.shell(self.view.hwnd)
+        url = page.shell_now(self.view.hwnd)
         url = url.doc.value if url.doc is not None else ""
         if do == "go" or (not url and self.view.shell.dialogs):
             return ""
@@ -374,12 +440,89 @@ class PageHands:
             return self._wait(str(step.get("text") or ""), str(step.get("gone") or ""))
         if do == "go":
             return self._go(str(step.get("url") or ""))
-        if do == "back":
-            self.acts.back()
-            return self._after("[ok] back", tell=False)
+        if do in ("back", "forward"):
+            url = self.view.url
+            self.acts.back(forward=do == "forward", went=self._went, within=LEAVES_S)
+            out = self._after(f"[ok] {do}", tell=False, moved=True, leaves=True)
+            if out["status"] == "ok" and self.view.url == url:
+                return {**out, "status": "failed", "line": f"[failed] {do}: the window stayed at {clip(url, 160)}; look before pressing it again"}
+            return out
+        if do == "scroll":
+            return self._wheel(step)
         if do == "read":
             return self._read(str(step.get("more") or ""))
+        if do == "hand_over":
+            return self._hand_over()
         return {"status": "failed", "line": f"[failed] no step {do[:20]!r}"}
+
+    # --- their turn
+
+    def _hand_over(self) -> dict:
+        """What is theirs to do (signing in, a check for people, paying) put in front of them. The run waits on the pill, as a question
+        does, until they press Continue or the page no longer asks it of them, moved on or was closed; the look after it is fresh."""
+        view = self.view
+        # The window where it belongs, not held in sight at the edge of the screen: they work in it now.
+        with view.sight.rests():
+            self.in_front(showing=True)
+            was = (view.url, self._asks_them())
+            self.desk.their_turn(view.hwnd, view.worked, self.what)
+            why = self._their_turn(was)
+        if why.startswith("["):
+            return {"status": why[1:why.index("]")], "line": why}
+        if why == CLOSED_NOW:
+            return {"status": "gone", "line": f"[gone] their turn is over: {CLOSED_NOW}", "theirs": True}
+        return {"status": "ok", "line": f"[ok] their turn is over: {why}; plan the rest from the look below", "moved": True, "away": True}
+
+    def _their_turn(self, was: tuple[str, bool]) -> str:
+        """Why their turn is over, or the line of a turn that ended short: stopped, or nothing came of it while a question waits."""
+        end, seen = time.monotonic() + cardwait.WAIT_S, ""
+        while True:
+            # A page they closed leaves the turn theirs (strip.YOURS): the look after it waits until they rest where they went, as the
+            # page in front then is where the task goes on, or until Continue; their Stop meanwhile still stops it.
+            gone, held = not win32.alive(self.view.hwnd), self.desk.held()
+            if held == "stopped":
+                return "[stopped] they stopped it on their turn"
+            if gone and (not held or win32.idle_s() >= RESTS_S):
+                self.desk.go_on()
+                return CLOSED_NOW
+            if not held:
+                return "they pressed Continue"
+            if time.monotonic() >= end:
+                self.desk.go_on()
+                return f"[failed] their turn: nothing came of it in {cardwait.WAIT_S / 60:g} minutes; ask them whether they still want it"
+            time.sleep(TICKS_S)
+            now = "" if gone else self._moved_on(was)
+            # Twice the same, a second apart: a page between two of its own steps is not taken for done.
+            if now and now == seen:
+                self.desk.go_on()
+                return now
+            seen = now
+
+    def _asks_them(self) -> bool:
+        """Whether the page holds what is theirs alone: a wall (page.WALLS) or a secret field."""
+        return bool(self.view.wall) or any(map(self.view.secret, self.view.nodes.values()))
+
+    def _moved_on(self, was: tuple[str, bool]) -> str:
+        """Why the page waits on them no more, "" while it does or cannot be told: they are at work in it, or it is out of sight."""
+        view = self.view
+        if win32.idle_s() < RESTS_S:
+            return ""
+        try:
+            if win32.covered_whole(view.hwnd):
+                return ""
+            tabs = {tab.key() for tab in page.tabs_of(view.hwnd)}
+            if view.worked and tabs and view.worked not in tabs:
+                return CLOSED_NOW
+            view.read()
+        except Exception:
+            # A page being replaced goes away under the read, a window they close under the look at it.
+            return ""
+        url, asked = was
+        if view.taken_over or view.aside or (asked and self._asks_them()):
+            return ""
+        if asked:
+            return "the page no longer asks it of them"
+        return f"the address is now {clip(view.url, 200)}" if view.url != url else ""
 
     # --- finding what a step is about
 
@@ -419,7 +562,11 @@ class PageHands:
             return None
         # A page may set two characters of a button apart.
         want = "".join(words.split()).casefold()
-        for fits in (lambda name: "".join(name.split()) == want, lambda name: want in "".join(name.split())):
+        ways = [lambda name: "".join(name.split()) == want, *([lambda name: want in "".join(name.split())] if not _short(want) else [])]
+        for k, fits in enumerate(ways):
+            if k and self._words_at(words, exact=True) is not None:
+                # Plain words that are exactly these come before a control that only holds them.
+                return None
             hits = [i for i, n in self.view.nodes.items() if fits(n.name.casefold())]
             came = [entry for entry in self.brought.values() if fits(entry[1].casefold())]
             if not hits and came and not planned:
@@ -438,6 +585,10 @@ class PageHands:
                                   f"{', '.join(self.view.describe(i) for i in hits[:6])}; nothing was done. Give the ref")
             if hits:
                 return hits[0]
+        if self.view.bounded:
+            # Words out of view are found in the whole page.
+            self.view.read()
+            return self._target(step, planned)
         return None
 
     def _entry_words(self, node: Node, want: str) -> bool:
@@ -447,13 +598,14 @@ class PageHands:
         return node.role == "group" and len(lines) > 1 and any("".join(k.name.split()).casefold() == want for k in lines) and len(
             {(k.rect[0], k.rect[3]) for k in lines}) == 1 and len({k.rect[1] for k in lines}) == len(lines)
 
-    def _words_at(self, words: str, alone: bool = False) -> Node | None:
-        """Plain words of the page that a step is to click on: they answer no press of their own that the page tells of. `alone`: they
-        stand in one place, or it is not known which is meant."""
+    def _words_at(self, words: str, alone: bool = False, exact: bool = False) -> Node | None:
+        """Plain words of the page that a step is to click on: they answer no press of their own that the page tells of; those in
+        sight before those scrolled away, which the step brings into sight. `alone`: they stand in one place, or it is not known which
+        is meant; `exact`: the whole words alone, as short ones are always."""
         want = uia.norm(words).casefold()
-        for fits in (lambda name: name == want, lambda name: want in name):
-            found = [n for n in self.view.open_parts() if n.role in ("text", "img", "listitem", "group") and fits(
-                n.name.casefold()) and not n.off]
+        for fits in (lambda name: name == want, *([lambda name: want in name] if not _short(want) and not exact else [])):
+            found = [n for n in self.view.open_parts() if n.role in ("text", "img", "listitem", "group") and fits(n.name.casefold())]
+            found = [n for n in found if not n.off] or found
             # A text and the boxes it lies in are one place.
             places = [n for n in found if n.rect[2] and not any(other in n.above() for other in found)]
             if len(places) > 1 and alone:
@@ -498,7 +650,7 @@ class PageHands:
     def _click(self, step: dict) -> dict:
         ident = self._target(step)
         point = isinstance(step.get("x"), (int, float)) and isinstance(step.get("y"), (int, float))
-        if ident is None or point or step.get("double") or step.get("right"):
+        if ident is None or point or step.get("double") or step.get("right") or step.get("keys"):
             return self._click_at(step, ident)
         view, role = self.view, self.view.roles[ident]
         node = view.live(ident)
@@ -530,9 +682,19 @@ class PageHands:
         if closed:
             return {"status": "refused", "line": f"[refused] {view.describe(ident)} goes to a site they closed: {closed}; nothing was opened"}
         was = node.read(access.TOGGLE)
+        goes = self._goes(node, ident)
+        self.goes = goes
 
         def press() -> None:
-            self.acts.press(node, role)
+            # A quiet press that shows nothing is made by the pointer; not where it may send, pay or delete, which is never made twice.
+            self._pictured(None)
+            read = self.read_as
+            again = kind in ("", "press") and (read is None or (read["kind"] == "press" and not read.get("unread")))
+            self.acts.proof = None if not again else (self._went, LEAVES_S) if goes else self._shows(node, role)
+            try:
+                self.acts.press(node, role)
+            finally:
+                self.acts.proof = None
         before = set(view.nodes)
         if kind or seen.found != drawn.SAME:
             return self._under_pointer(node, role, before, self._outside(kind or "press", why, ident, node, seen, press))
@@ -589,7 +751,7 @@ class PageHands:
         role = self.view.roles.get(ident, "clickable") if ident is not None else "clickable"
         name = node.name if node is not None else str(step.get("text") or "")
         about = node or SimpleNamespace(name=name, rect=(x, y, 0, 0), under=lambda: iter(()), above=lambda: iter(()), off=False)
-        doubled, right = step.get("double") is True, step.get("right") is True
+        doubled, right, hold = step.get("double") is True, step.get("right") is True, self._held(step)
 
         def place() -> tuple[int, int]:
             self.view.read()
@@ -600,17 +762,30 @@ class PageHands:
             return at
 
         def press() -> None:
-            self.acts.click(x, y, double=doubled, right=right, place=place)
+            self._pictured(self._around((x, y)), tells=True)
+            self.acts.click(x, y, double=doubled, right=right, place=place, hold=hold)
         seen = self.seen(node, role) if node is not None and node.name else drawn.Drawn(drawn.SAME, name)
         if seen.found in (drawn.OTHER, drawn.COVERED):
             return self._told(ident, seen, name)
         kind, why = self.kind_of(ident, node, role) if ident is not None else ("press", "a click at a point of the page, whose own answer it does not tell")
         if right:
             kind, why = "press", "a right click, which the page may answer itself"
+        if hold and kind in ("", "press"):
+            kind, why = "press", f"a click with {self.holding} held, which the page may answer as it likes"
         if kind or seen.found != drawn.SAME:
             return self._outside(kind or "press", why, ident, about, seen, press)
         self._unread(ident, press)
         return self._after(f"[ok] {'double-' if doubled else ''}click {self._at(step)}", tell=True)
+
+    def _held(self, step: dict) -> tuple[int, ...]:
+        """The keys a click or a drag holds, as virtual keys: Space, Shift and Ctrl, several joined by +."""
+        spelt = [part.strip() for part in str(step.get("keys") or "").split("+") if part.strip()]
+        wrong = [part for part in spelt if part.casefold() not in HOLDS]
+        if wrong:
+            raise uia.Refused(f"[failed] a click or a drag holds Space, Shift or Ctrl, not {quote(clip(wrong[0], 20))}; nothing was done")
+        names = list(dict.fromkeys(HOLDS[part.casefold()] for part in spelt))
+        self.holding = "+".join(names)
+        return tuple(win32.VK[name] for name in names)
 
     def _listed_at(self, x: int, y: int) -> int | None:
         """The smallest control of the look at a point."""
@@ -620,7 +795,7 @@ class PageHands:
 
     def _filled_from(self, node: Node, role: str) -> int | None:
         """The open list or field an entry belongs to: a press on the entry is a choice in it."""
-        if role not in ("listitem", "menuitem", "treeitem") or node.read(access.ARIA_ROLE) not in ("option", "treeitem"):
+        if not _entry(node, role):
             return None
         return next((i for i, n in self.view.nodes.items() if self.view.roles[i] == "combobox" and access.now(n, access.EXPANDED) == 1), None)
 
@@ -670,6 +845,14 @@ class PageHands:
         view = self.view
         if self._signs_in(ident, role, keys, typed):
             return "account", "a field or a button of a sign-in page: the account's name and all that goes with it are theirs to give"
+        here = view.where.get(ident, view.url)
+        if not (keys or chooses) and typed is None and ident not in view.dialogs and self._to_address(node, role, here):
+            return "", "a link to an address"
+        if view.bounded:
+            # What goes with an act is read in the whole page: fields of its form out of view go with it too.
+            view.read()
+            if ident is not None:
+                ident, node = self._found(ident, node)
         if keys:
             return self._kind_of_key(node, role, keys)
         if chooses or (typed is not None and (role == "slider" or (role == "combobox" and not self._writes(node, role)))):
@@ -683,9 +866,7 @@ class PageHands:
         if ident in view.dialogs:
             # A dialog with one button only tells.
             return ("dialog", view.dialogs[ident]) if sum(view.roles[i] == "button" for i in view.dialogs) > 1 else ("", "")
-        here = view.where.get(ident, view.url)
-        if role == "link" and gate.web(node.value) and node.value.partition("#")[0] != here.partition("#")[0] and (
-                gate.site_of(here) == gate.site_of(view.url)):
+        if self._to_address(node, role, view.where.get(ident, view.url)):
             return "", "a link to an address"
         form = self._form(node)
         if form is not None and any(view.secret(n) and n.secret for n in form.under()):
@@ -705,6 +886,11 @@ class PageHands:
             *held, last = (part.lower() for part in re.split(r"\+(?=.)", keys))
             return not (last in MOVES and set(held) <= {"shift"})
         return (typed is not None and role in FIELDS) or (typed is None and role == "button")
+
+    def _to_address(self, node: Node | None, role: str, here: str) -> bool:
+        """Whether a press only leads to another address of the page's own site."""
+        return role == "link" and node is not None and gate.web(node.value) and node.value.partition("#")[0] != here.partition("#")[0] and (
+            gate.site_of(here) == gate.site_of(self.view.url))
 
     def _kind_of_key(self, node: Node | None, role: str, keys: str) -> tuple[str, str]:
         *held, last = (part.lower() for part in re.split(r"\+(?=.)", keys))
@@ -796,7 +982,7 @@ class PageHands:
         line = f"[ok] type into {view.describe(ident)} = {quote(clip(held, 120))}, read back and it holds that"
         offered = self.acts.offered(ident) if step.get("submit") is not True else []
         if offered:
-            line += f"; it offers: {' | '.join(clip(one, 60) for one in offered)}. select_option with one of these takes it"
+            line += f"; it offers: {' | '.join(offered)}. select_option with one of these takes it"
         if step.get("submit") is True:
             sent = self._key({"do": "key", "keys": "Enter", "ref": ident, "what": step.get("what")})
             return {**sent, "line": f"{line}\n{sent['line']}"}
@@ -836,6 +1022,10 @@ class PageHands:
             seen = drawn.Drawn(drawn.SAME, node.name) if node.name else self.seen(node, "combobox")
             return self._outside(kind, why, ident, node, seen, choose, chosen=", ".join(values))
         self._unread(ident, choose)
+        if self.acts.moved:
+            # What was typed to bring the list up went with the choice.
+            self.typed = [t for t in self.typed if t["ident"] != ident]
+            return self._after(f"[ok] select {view.describe(ident)} = {quote(clip(self.held, 80))}, and the page moved on for it", tell=True, moved=True)
         self.typed = [t for t in self.typed if t["ident"] != ident] + [
             {"ident": ident, "field": node.name, "text": self.held, "before": before, "url": view.url, "chosen": True}]
         return {"status": "ok", "line": f"[ok] select {view.describe(ident)} = {quote(clip(self.held, 80))}, read back and it is chosen"}
@@ -888,6 +1078,7 @@ class PageHands:
         kind, why = self.kind_of(here, node, role, keys=keys)
 
         def press() -> None:
+            self._pictured(None, tells=True)
             # The page may have moved its focus since: a key goes where it was looked at and judged.
             self.acts.key(keys, node if ident is not None or role in FIELDS | CHOSEN_BY_KEYS else None)
         if kind:
@@ -914,12 +1105,15 @@ class PageHands:
         if len(points) < 2:
             return {"status": "failed", "line": "[failed] drag needs where it is let go: to, to_x and to_y, or a route"}
         name = view.nodes[ident].name if ident is not None else ""
+        hold = self._held(step)
 
         def press() -> None:
-            self.acts.drag(way)
+            self._pictured(self._around(*points), tells=True)
+            self.acts.drag(way, hold)
         about = view.nodes.get(ident) or self._under(*points[0]) or SimpleNamespace(
             name=name, rect=(*points[0], 0, 0), under=lambda: iter(()), above=lambda: iter(()), off=False)
-        return self._outside("press", "a drag, whose effect the page does not tell", ident, about, drawn.Drawn(drawn.SAME, name), press, key="drag")
+        held = f", with {self.holding} held" if hold else ""
+        return self._outside("press", f"a drag{held}, whose effect the page does not tell", ident, about, drawn.Drawn(drawn.SAME, name), press, key="drag")
 
     def _near(self, step: dict, x: float, y: float) -> tuple[int, int]:
         if step.get("ref") is None:
@@ -976,31 +1170,111 @@ class PageHands:
         return {**out, "line": f"{out['line']}; it stands at {clip(self.view.url or 'no page', 160)}"}
 
     def _scroll(self, words: str, up: bool) -> dict:
-        """The page scrolled until it shows the words; with none, by one window."""
+        """The page scrolled until the words are in sight, where they are found and brought into view and read again; with none, by
+        one window. A page that goes on as it is scrolled is loaded for LOADS_MOST_S at most."""
         view, want = self.view, fold(words).strip()
+        end, screens, ended = time.monotonic() + LOADS_MOST_S, 0, False
         for n in range(SCROLLS):
             why = self.desk.held()
             if why:
                 return {"status": why, "line": f"[{why}]"}
-            lines = view.lines if not n else self._reread()
-            hits = [i for i, (a, b) in view.spans.items() if want and any(want in fold(line) for line in lines[a:b])]
-            node = view.nodes[hits[0]] if hits else self._words_at(words) if want else None
-            if node is not None or any(want in fold(line) for line in lines if want):
-                if node is not None:
-                    self.acts.shown(node)
-                return {"status": "ok", "line": f"[ok] scroll_to {quote(clip(words, 60))}: the page shows it", "moved": True}
+            # Words out of view are found in the whole page.
+            if n or view.bounded:
+                self._reread()
+            if want and self._brought(words, want):
+                return {"status": "ok", "line": f"[ok] scroll_to {quote(clip(words, 60))}: it is in sight now" + (
+                    f", {screens} screens on" if screens else ""), "moved": True}
             far = self._farthest(up)
-            if far is None:
+            if far is None or (want and time.monotonic() >= end):
+                ended = far is None
                 break
-            before = list(lines)
+            before = list(view.lines)
             access.show(far)
+            screens += 1
             time.sleep(0.7)
             if not want:
                 self._reread()
                 return {"status": "ok", "line": f"[ok] scrolled {'up' if up else 'down'}", "moved": True}
-            if self._still_as(before):
+            if self._still_as(before, end) and time.monotonic() < end:
+                ended = True
                 break
-        return {"status": "failed", "line": f"[failed] scrolled as far as the page goes and {quote(clip(words, 60))} did not come up"}
+        if ended:
+            return {"status": "failed", "line": f"[failed] scrolled as far as the page goes ({screens} screens) and {quote(clip(words, 60))} "
+                                                "did not come up", "moved": bool(screens)}
+        return {"status": "failed", "line": f"[failed] scroll_to {quote(clip(words, 60))}: {screens} screens were loaded in {LOADS_MOST_S:g}s "
+                                            "and the words did not come up; the page goes on, and another scroll_to goes on from here",
+                "moved": bool(screens)}
+
+    def _brought(self, words: str, want: str) -> bool:
+        """The words brought into sight where the page holds them, out of sight too, and read again there: a page's lines hold what
+        is scrolled away as well."""
+        view = self.view
+        hits = [i for i, (a, b) in view.spans.items() if any(want in fold(line) for line in view.lines[a:b])] if not _short(want) else [
+            i for i, n in view.nodes.items() if fold(n.name).strip() == want]
+        node = view.nodes[hits[0]] if hits else self._words_at(words) or (
+            self._words_in(want) if not _short(want) else None) or self._text_of(want)
+        if node is None:
+            return False
+        node = self._then(node, next((k for k, line in enumerate(view.lines) if want in fold(line)), None))
+        x, y = node.centre()
+        left, top, wide, high = view.shell.doc.rect if view.shell.doc is not None else (0, 0, 0, 0)
+        return not node.off and bool(node.rect[2]) and left <= x < left + wide and top <= y < top + high
+
+    def _text_of(self, want: str) -> Node | None:
+        """The first piece of text where the words begin, also where a page writes them in several pieces side by side."""
+        leaves = [n for n in self.view.open_parts() if n.role == "text" and n.name and not n.kids]
+        if _short(want):
+            return next((n for n in leaves if fold(n.name).strip() == want), None)
+        for at, first in enumerate(leaves):
+            said = ""
+            for piece in leaves[at:at + RUN]:
+                said = f"{said} {piece.name}"
+                if want in fold(said):
+                    return first
+        return None
+
+    def _wheel(self, step: dict) -> dict:
+        """The wheel turned over a ref or a point, or the middle of the page, as a hand turns it: a grid, a map or a list that scrolls
+        on its own takes it where scroll_to moves the page alone."""
+        told, wheel = WHEEL.fullmatch(str(step.get("scroll") or "down").strip()), win32.pace()["wheel"]
+        if told is None:
+            return {"status": "failed", "line": "[failed] scroll is up, down, left or right and the notches, as down 3; nothing was scrolled"}
+        direction = told[1].lower()
+        amount = min(wheel["notches_max"], max(1, int(told[2] or wheel["notches_default"])))
+        named = step.get("ref") is not None or step.get("text") or all(isinstance(step.get(v), (int, float)) for v in ("x", "y"))
+        if named:
+            at = self._point(step)
+        else:
+            left, top, wide, high = self.view.shell.doc.rect
+            at = self._open((left + wide // 2, top + high // 2))
+        self._pictured(self._around(at), tells=True)
+        self.acts.wheel(lambda: at, amount if direction in ("up", "right") else -amount, sideways=direction in ("left", "right"))
+        where = self._at(step) if named else "the middle of the page"
+        return self._after(f"[ok] scroll {direction} {amount} over {where}", tell=True)
+
+    def _words_in(self, want: str) -> Node | None:
+        """The innermost element that says the words, in view or out of it."""
+        found = [n for n in self.view.open_parts() if want in fold(n.name)]
+        return next((n for n in found if not any(n in other.above() for other in found)), None)
+
+    def _then(self, node: Node, at: int | None) -> Node:
+        """Words brought into view, read again, and where they stand at its foot the control after them (line `at`) too: a browser
+        scrolls what it is asked to show only as far as it must, a look lists what is in view alone, and what follows the words is
+        what a step is about next."""
+        view, was = self.view, node.rect
+        node = self.acts.shown(node)
+        top, high = view.shell.doc.rect[1::2] if view.shell.doc is not None else (0, 0)
+        after = min(((a, i) for i, (a, _b) in view.spans.items() if at is not None and a > at), default=None)
+        if not high or after is None or node.rect[1] <= top + high * FOOT:
+            return node
+        then = view.nodes[after[1]]
+        # Both as the same read found them, before the words were scrolled to.
+        if then.rect[1] + then.rect[3] - was[1] < high * FOOT:
+            with contextlib.suppress(Exception):
+                access.show(then)
+                time.sleep(0.2)
+            node = view.fresh(node)
+        return node
 
     def _farthest(self, up: bool) -> Node | None:
         """What stands farthest up or down the page: of what is out of sight first, which is where a list goes on."""
@@ -1008,15 +1282,15 @@ class PageHands:
         away = [n for n in shown if n.off]
         return (min if up else max)(away or shown, key=lambda n: n.rect[1], default=None)
 
-    def _still_as(self, lines: list[str]) -> bool:
-        """The page brings nothing more, given a moment to load it."""
-        end, anew = time.monotonic() + LOADS_S * self.view.waits, False
+    def _still_as(self, lines: list[str], until: float = float("inf")) -> bool:
+        """The page brings nothing more, given a moment to load it, until `until` at most."""
+        end, anew = min(time.monotonic() + LOADS_S * self.view.waits, until), False
         while self._reread() == lines:
             if time.monotonic() >= end:
                 # A list that goes on as it is scrolled to does so once the browser draws the page.
-                if anew or not self.view.sight.anew():
+                if anew or time.monotonic() >= until or not self.view.sight.anew():
                     return True
-                end, anew = time.monotonic() + LOADS_S * self.view.waits, True
+                end, anew = min(time.monotonic() + LOADS_S * self.view.waits, until), True
             time.sleep(0.3)
         return False
 
@@ -1038,22 +1312,37 @@ class PageHands:
                                                              f"{'does not show' if words else 'is still there'}" if want else "[ok] waited"}
 
     def _read(self, more: str) -> dict:
-        """The page's whole text; `more` loads what comes at its end first."""
+        """The page's whole text; `more` loads what comes at its end first, for LOADS_MOST_S and up to READ_MOST characters at most."""
         lines, read = self._reread(), []
+        end, screens, ended, why = time.monotonic() + LOADS_MOST_S, 0, False, ""
         for _more in range({"step": 1, "all": 60}.get(more, 0)):
+            # Their Stop ends the loading: what was read goes with it, told as going on.
+            why = self.desk.held()
+            if why:
+                break
             last = self._farthest(False)
             if last is None:
+                ended = True
+                break
+            if time.monotonic() >= end or sum(map(len, [*read, *lines])) >= READ_MOST:
                 break
             access.show(last)
+            screens += 1
             time.sleep(0.2)
-            if self._still_as(lines):
+            if self._still_as(lines, end):
+                ended = time.monotonic() < end
                 break
             now = self.view.lines
             # A list that draws only what is in view loses its beginning on the way.
             gone, lines = [line for line in lines if line not in now], now
             read += gone
         text = "\n".join(re.sub(r"^\[\d+\] ", "", line) for line in [*read, *lines])
-        return {"status": "ok", "line": f"[ok] read the page: {len(text)} characters", "text": text, "goes_on": more != "all"}
+        cut = len(text) > READ_MOST
+        text = text[:READ_MOST]
+        goes_on = more != "all" or cut or not ended
+        line = f"[{why or 'ok'}] read the page: {len(text)} characters" + (f", {screens} more screens loaded" if screens else "") + (
+            "; the page goes on past what was read" if more == "all" and goes_on else "")
+        return {"status": why or "ok", "line": line, "text": text, "goes_on": goes_on}
 
     # --- the page's own dialogs
 
@@ -1204,6 +1493,7 @@ class PageHands:
             time.sleep(0.1)
         self.desk.acted()
         before = self._words(card["said"])
+        self.read_as = card
         with self._holding(card, ident, node, "pressed"):
             press()
         self.desk.saw(card)
@@ -1241,6 +1531,8 @@ class PageHands:
                          "what is drawn at the control could not be read: its name is only what the page calls it")
         if card["elsewhere"]:
             facts.append(guards.FACTS["goes_to"].format(host=card["elsewhere"]))
+        if self.holding and card["key"] in ("", "drag"):
+            facts.append(f"{self.holding} is held down through it, which a page may answer otherwise (a new tab, a wider choice, a pan)")
         if card["others"]:
             rows, over = listed(card["others"])
             facts.append(guards.FACTS["other_forms"].format(fields="; ".join(map(quote, [*rows, *([over] if over else [])]))))
@@ -1303,7 +1595,7 @@ class PageHands:
                 if kind and not told(n, kind, why, there, on, chosen=chosen):
                     break
                 held[there] = chosen
-            elif do == "click" and on is not None and self._filled_from(on, role) is None and not any(step.get(way) for way in ("x", "y", "double", "right")):
+            elif do == "click" and on is not None and self._filled_from(on, role) is None and not any(step.get(way) for way in ("x", "y", "double", "right", "keys")):
                 kind, why = self.kind_of(there, on, role, held)
                 if (role == "link" and not kind) or (kind and not told(n, kind, why, there, on)):
                     break
@@ -1495,38 +1787,153 @@ class PageHands:
         return sum(want in fold(text) for text, _box in self.view.texts) if want else 0
 
     def _after(self, line: str, *, tell: bool, moved: bool = False, outside: bool = False, leaves: bool = False) -> dict:
-        """The page read again once it stands still, and what a step changed on it added to its line. `leaves`: only another address
-        counts as a change."""
+        """The page read again once it stands still, and what a step changed on it added to its line: in its lines, in its picture
+        where one was taken before the act (`_pictured`), and a tab it opened. `leaves`: only another address counts as a change."""
         view = self.view
+        # A link to another address is done once the window is there, whatever else changes on the way.
+        moved, leaves = moved or bool(self.goes), leaves or bool(self.goes)
         url, before, title = view.url, dict.fromkeys(map(_unmarked, view.lines)), view.title
+        # Read for what is in view alone. The lines it is held to may be of the whole page, of which that is a part: then only lines
+        # that were nowhere on it tell a change. And the document they were of.
+        whole, doc = not view.bounded, view.key()
         end = time.monotonic() + (MOVES_S if moved else 0.9 * view.waits)
         while True:
             time.sleep(0.15)
             if not win32.alive(view.hwnd):
                 return {"status": "gone", "line": f"{line}; the window closed"}
             with contextlib.suppress(Exception):
-                view.read()
+                view.read(whole=False)
             if view.taken_over:
                 return {**self._theirs(), "line": f"{line}; {self._theirs('')['line']}"}
-            changed = view.url != url or (not leaves and set(map(_unmarked, view.lines)) != set(before) and bool(view.lines))
+            now = set(map(_unmarked, view.lines))
+            changed = view.url != url or (not leaves and bool(view.lines) and (bool(now - set(before)) if whole else now != set(before))) or bool(
+                self.tabs_then and {tab.key() for tab in view.shell.tabs} - self.tabs_then)
             if changed or time.monotonic() >= end:
                 break
-        view.settle(MOVES_S if view.url != url or moved else 1.2)
+        # Another document loads; the same one, which only rewrote its address or a part of itself, is waited for a moment at most.
+        other = view.key() != doc
+        view.settle(MOVES_S if other or (moved and view.url == url) else SAME_S, boxes=other)
+        opened = self._opened()
         gone = view.url != url
         view.looks += 1
         new, now = [text for text in view.lines if _unmarked(text) not in before], set(map(_unmarked, view.lines))
-        if gone:
+        # Lines of the whole page that a reading in view lacks were not lost.
+        lost = [text for text in before if text not in now] if not whole else []
+        was, self.was = self.was, None
+        goes, self.goes = self.goes, ""
+        share = self._change(was) if was is not None else None
+        status = "ok"
+        if opened:
+            line += opened
+        elif gone:
             line += f"; navigated to {clip(view.url, 160)}"
+        elif goes:
+            status, line = "failed", line.replace("[ok]", "[failed]", 1) + (
+                f"; the page did not go to its address {clip(goes, 160)}, nor open a tab: look before pressing it again")
         elif tell and new:
             line += "; now also on the page: " + " / ".join(clip(one, 100) for one in new[:NEW_LINES]) + (
                 f" and {len(new) - NEW_LINES} more lines" if len(new) > NEW_LINES else "")
-        elif tell and (gone_ := [text for text in before if text not in now]):
-            line += "; no longer on the page: " + " / ".join(clip(one, 100) for one in gone_[:NEW_LINES])
+        elif tell and lost:
+            line += "; no longer on the page: " + " / ".join(clip(one, 100) for one in lost[:NEW_LINES])
+        elif tell and share:
+            line += f"; its lines did not change, but its picture did, in {_share(share)} of it round the act"
         elif tell:
-            line += "; nothing on the page changed yet" + (": look before saying it went through, and never press again" if outside else "")
-        if view.title != title and not gone:
+            # Only where neither the lines nor a picture taken before say that anything came of it.
+            line += "; nothing on the page changed yet" + (" in its lines or its picture" if share is not None else "") + (
+                ": look before saying it went through, and never press again" if outside else "")
+        if share is not None and was[3] and (new or lost or gone or opened):
+            line += f"; its picture changed in {_share(share)} of it round the act" if share else "; its picture did not change round the act"
+        if view.title != title and not gone and not opened:
             line += f"; the title is now {quote(clip(view.title, 60))}"
-        return {"status": "ok", "line": line, "moved": gone or moved or bool(new), "away": gone or bool(view.shell.dialogs)}
+        return {"status": status, "line": line, "moved": gone or moved or bool(new) or bool(opened), "away": gone or bool(opened) or bool(view.shell.dialogs)}
+
+    def _opened(self) -> str:
+        """What is said of a tab the step opened, once its page tells of itself: the view follows one that came in front."""
+        view = self.view
+        came = [tab for tab in view.shell.tabs if tab.key() not in self.tabs_then] if self.tabs_then else []
+        self.tabs_then |= {tab.key() for tab in came}
+        if not came:
+            return ""
+        front = next((tab for tab in came if tab.read(access.SELECTED)), None)
+        end = time.monotonic() + MOVES_S
+        while front is not None and (view.shell.doc is None or not gate.web(view.url)) and time.monotonic() < end and win32.alive(view.hwnd):
+            time.sleep(0.3)
+            with contextlib.suppress(Exception):
+                view.read()
+        told = [view.describe(view.ids[tab.key()]) for tab in came if tab.key() in view.ids]
+        then = [view.describe(view.ids[key]) for key in (self.tab_then,) if key in view.ids and view.ids[key] in view.tabs]
+        named = f" {told[0]}" if told else ""
+        if front is None:
+            return f"; it opened a new tab{named} behind this one, which stays in front"
+        if view.shell.doc is None or not gate.web(view.url):
+            return f"; it opened a new tab{named}, whose page tells nothing of itself yet: look at it"
+        stays = f"; the page before stays in tab {then[0]}, which back does not reach" if then else "; the page before stays in its own tab, which back does not reach"
+        return f"; it opened in a new tab{named}, at {clip(view.url, 160)}{stays}"
+
+    def _pictured(self, box: tuple | None, tells: bool = False) -> None:
+        """The window's picture before an act, with the part of the screen it is about (None: the whole page). `tells`: the act's line
+        says how much of that changed."""
+        image, origin = self.acts.pictured()
+        self.was = (image, origin, box, tells)
+
+    def _change(self, was: tuple) -> float:
+        """The share of the part of the page an act is about that is drawn otherwise now than in the picture taken before it."""
+        from PIL import ImageChops  # noqa: PLC0415 heavy
+        image, (left, top), box, _tells = was
+        now, (x0, y0) = self.acts.pictured()
+        doc = self.view.shell.doc.rect if self.view.shell.doc is not None else (left, top, image.width, image.height)
+        bx, by, bw, bh = box or doc
+        x1, y1 = max(bx, doc[0]), max(by, doc[1])
+        x2, y2 = min(bx + bw, doc[0] + doc[2]), min(by + bh, doc[1] + doc[3])
+        if x2 <= x1 or y2 <= y1:
+            return 0.0
+        then = image.crop((x1 - left, y1 - top, x2 - left, y2 - top)).convert("RGB")
+        here = now.crop((x1 - x0, y1 - y0, x2 - x0, y2 - y0)).convert("RGB")
+        marked = ImageChops.difference(then, here).convert("L").point(lambda v: 255 if v > PIXEL_STEP else 0)
+        changed = marked.histogram()[255]
+        return changed / (then.width * then.height) if changed >= CHANGED_PX else 0.0
+
+    def _around(self, *points: tuple[int, int]) -> tuple[int, int, int, int]:
+        """The part of the screen round the points an act passes."""
+        reach = round(AROUND * win32.scale_of(self.view.hwnd))
+        xs, ys = [x for x, _y in points], [y for _x, y in points]
+        return min(xs) - reach, min(ys) - reach, max(xs) - min(xs) + 2 * reach, max(ys) - min(ys) + 2 * reach
+
+    def _goes(self, node: Node, ident: int) -> str:
+        """The address a link of the page itself leads to where that is another than the page's, "" for any other control: it is done
+        only once the window is there or a tab opened."""
+        here = self.view.where.get(ident, self.view.url)
+        return node.value if (self.view.roles.get(ident) == "link" and here == self.view.url and gate.web(node.value)
+                              and _address(node.value) != _address(here)) else ""
+
+    def _went(self) -> bool:
+        """Whether the window left the page's address, or opened a tab, since the step began."""
+        now = page.shell(self.view.hwnd)
+        return now.doc is None or _address(now.doc.value) != _address(self.view.url) or bool({tab.key() for tab in now.tabs} - self.tabs_then)
+
+    def _shows(self, node: Node, role: str) -> tuple[Callable[[], bool], float]:
+        """What says a quiet press did something, and how long it is given. An entry of a list may send the page on late, as a
+        choice does (pageacts._left): it is not pressed again before then."""
+        did = self._did(node, role)
+        if not _entry(node, role):
+            return did, SHOWS_S
+
+        def chose() -> bool:
+            return did() or self._went()
+        return chose, LEAVES_S
+
+    def _did(self, node: Node, role: str) -> Callable[[], bool]:
+        """Whether a quiet press did something: the control's states or value changed, or anything of the page's picture."""
+        then = (page.states_of(node, role), page.value_of(node, role))
+
+        def did() -> bool:
+            try:
+                now = access.again(node)
+            except Exception:
+                # Gone from the page.
+                return True
+            return (page.states_of(now, role), page.value_of(now, role)) != then or bool(self._change(self.was))
+        return did
 
     def _proof(self, said: str, before: int) -> str:
         """Sent is not done: the box emptied, or the words stand once more on the page."""
@@ -1566,6 +1973,19 @@ class PageHands:
 def _address(url: str) -> str:
     """An address as two of the same page share it."""
     return url.partition("#")[0].rstrip("/")
+
+
+def _entry(node: Node, role: str) -> bool:
+    """Whether a control is an entry of a list to choose from."""
+    return role in ("listitem", "menuitem", "treeitem") and node.read(access.ARIA_ROLE) in ("option", "treeitem")
+
+
+def _short(words: str) -> bool:
+    return len(words) + len(re.findall(f"[{CJK_LETTERS}]", words)) < SHORT
+
+
+def _share(share: float) -> str:
+    return f"{share:.0%}" if share >= 0.01 else "under 1%"
 
 
 def _bare(line: str) -> str:

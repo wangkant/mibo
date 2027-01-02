@@ -61,7 +61,7 @@ PAGE_S = 6.0
 # Steps one act call takes (engine/surface.py ACT): as many as the inner loop's.
 STEPS_MAX = ACTIONS_A_CALL
 # The steps on a page that change nothing on it.
-PAGE_READS = frozenset({"scroll_to", "wait_for", "read", "go", "back", "hover"})
+PAGE_READS = frozenset({"scroll_to", "scroll", "wait_for", "read", "go", "back", "forward", "hover", "hand_over"})
 # The one question asked with a cut-out (`read_drawn`).
 DRAWN_SYSTEM = """You read the words drawn on ONE control of a screen: the picture is that control alone, cut out. Answer with \
 one JSON object and nothing else: {"words": "<the words exactly as they are drawn, sums and signs of money included>"}, with "" \
@@ -269,8 +269,10 @@ class Desk:
             self.front = front["hwnd"]
 
     def before(self) -> int:
-        """The window the person was in before the app's; asked on the pill, the one it came up over."""
-        return (self.pill.came_over() if self.pill is not None else 0) or self.front
+        """The window the person was in before the app's; asked on the pill, the one it came up over while it is open (they may close
+        it on their turn, pagehands hand_over)."""
+        over = self.pill.came_over() if self.pill is not None else 0
+        return over if over and win32.alive(over) else self.front
 
     def turn_on(self, conversation: str) -> bool:
         return self.cards.turn_on(conversation)
@@ -1001,7 +1003,7 @@ class Desk:
 
     def _front_page(self) -> dict:
         """The page the person has in front in their browser: the window they were in before the app's."""
-        from mibo.desk.page import shell  # noqa: PLC0415 start
+        from mibo.desk.page import WAKES_S, shell  # noqa: PLC0415 start
         from mibo.system import browser  # noqa: PLC0415 platform
         from mibo.system.access import SELECTED  # noqa: PLC0415 start
         front = self.before()
@@ -1009,6 +1011,14 @@ class Desk:
         if not hwnd or not browser.is_browser(hwnd) or win32.elevated(win32.pid_of(hwnd)):
             return {"status": "none"}
         seen = shell(hwnd)
+        if seen.doc is None:
+            # A window that came out from under another (a page they closed on their turn) Chromium may hold for covered, with
+            # nothing said of its page, until it moves (page.settle).
+            win32.nudge(hwnd)
+            end = time.monotonic() + WAKES_S
+            while seen.doc is None and time.monotonic() < end:
+                time.sleep(0.1)
+                seen = shell(hwnd)
         doc = seen.doc
         if doc is None or not web(doc.value) or browser.private(hwnd, seen.profile):
             return {"status": "none"}
@@ -1066,8 +1076,15 @@ class Desk:
             acted=lambda: acting.did(self.workspace), saw=self.saw_page, read_drawn=self.read_drawn, judge=self.judge_page,
             busy=lambda: strip() and strip().busy(), doing=self._doing, resumed=lambda: self.hands is not None and self.hands._resumed(),
             rested=lambda hwnd: strip() is not None and strip().rested(hwnd),
-            shown=lambda hwnd, tab: (hwnd, tab) in self.kept,
+            shown=lambda hwnd, tab: (hwnd, tab) in self.kept, their_turn=self._their_turn, go_on=lambda: strip() and strip().go(rested=True),
             goes_on=lambda: strip() is not None and strip().goes_on(), elsewhere=lambda: strip().elsewhere_at if strip() is not None else 0.0)
+
+    def _their_turn(self, hwnd: int, tab: str, what: str) -> None:
+        """A page handed to the person (pagehands hand_over): in front of them and kept open after the turn, the pill on their turn."""
+        self.kept.add((hwnd, tab))
+        heldkeys.over()
+        win32.give_back(hwnd)
+        self.hands.strip.yours(what)
 
     def _window_act(self, hwnd: int, payload: dict) -> dict:
         """The act tool's steps in a program's window, through the hands that work any program."""

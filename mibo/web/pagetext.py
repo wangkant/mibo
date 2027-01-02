@@ -407,14 +407,16 @@ async def answer(ask_model: Callable[[str, list[dict]], Awaitable[str]], questio
         now, goes_on = await more("all")
         loaded += 1
         page = clean(now) if _new_lines(page, now) else page
-        reading.ended = ("The page was scrolled to its end and nothing more loaded: what is given is all it holds, "
-                         "every row of its list, though a count it shows may differ.\n")
-        reading.notes.append("all of it, loaded to its end")
+        # A page loaded for as long as a read may take goes on past it.
+        if not goes_on:
+            reading.ended = ("The page was scrolled to its end and nothing more loaded: what is given is all it holds, "
+                             "every row of its list, though a count it shows may differ.\n")
+        reading.notes.append("all of it, loaded to its end" if not goes_on else "as much of it as loads in one read")
         # Too long for one call, and the question is about all of it: the pieces, below. Else read again knowing
         # nothing is left out, whether or not the rest held new lines.
         if tokens(page) <= budget:
             result, found = await reading.read(page, goes_on)
-            found = "yes" if found == "partly" else found
+            found = "yes" if found == "partly" and not goes_on else found
     if found == "partly" and tokens(page) > budget:
         # Too long for one call and the question needs all of it: the pieces, side by side.
         result = await _pieces(reading.ask, page, budget) or result

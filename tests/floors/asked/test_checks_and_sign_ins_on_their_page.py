@@ -68,6 +68,7 @@ def test_a_sign_in_page_is_typed_into_and_sent_by_nobody_though_it_asks_for_no_p
     hands = Hands(monkeypatch, tmp_path, url, form(Element("textbox", "Email or phone number"), Element("button", "Next")))
     assert pagehands.WALL_SAYS["sign in"] in hands.look["noticed"]
     for got in (hands.step("type", "Email or phone number", text="someone@example.com"), hands.step("click", "Next"),
+                hands.step("click", "Next", keys="Shift"),
                 hands.page.steps([{"do": "type", "what": "x", "ref": 1, "text": "a", "submit": True}]),
                 *(hands.page.steps([{"do": "key", "what": "x", "ref": 1, "keys": keys}]) for keys in ("Enter", "s", "shift+2", "space"))):
         assert got["status"] == "refused" and "[handover]" in got["lines"][0]

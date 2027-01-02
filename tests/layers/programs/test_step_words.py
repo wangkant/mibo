@@ -40,7 +40,7 @@ def test_a_step_is_said_as_before_in_chinese_and_english(action, node, status, o
 
 def test_every_step_is_said_in_every_language_of_the_interface():
     for do in ("invoke", "click", "set", "type", "append", "paste", "scroll", "key", "focus", "wait", "look", "menu",
-               "double", "switch", "select", "check", "uncheck", "expand", "collapse", "toggle", "press"):
+               "double", "drag", "switch", "select", "check", "uncheck", "expand", "collapse", "toggle", "press"):
         result = panel.worded({"do": do, "text": "hi\nthere", "key": "Tab", "option": "Large"},
                               {"status": "paused", "target": {"name": "Notes", "role": "document"}})
         assert set(result["said"]) == set(i18n.CODES)
