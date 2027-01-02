@@ -622,6 +622,12 @@ class AppWindow(PetWindow, PetMoves, FullScreen, QuittingWindow):
             self._frame = native.strip_title_bar(self._window)
             self.frameless = self._frame is not None
         native.fit_screen(self._window)
+        # PROBE ONLY
+        from System.Threading import ThreadExceptionEventHandler  # noqa
+        from System.Windows.Forms import Application  # noqa
+        import traceback as _tb  # noqa
+        self._probe_handler = ThreadExceptionEventHandler(lambda s, e: print("PROBE THREAD EXCEPTION", e.Exception.ToString(), "".join(_tb.format_stack()), flush=True))
+        Application.ThreadException += self._probe_handler
 
     @property
     def page_url(self) -> str:

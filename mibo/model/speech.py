@@ -90,8 +90,8 @@ class Recognizer:
         self._downloaded = False
         self._load = threading.Lock()
         self._turn = asyncio.Lock()
+        # Holds the step and the failure together: a press that sees the last one failed always starts the next.
         self._guard = threading.Lock()
-        self._task: threading.Thread | None = None
         # The preparation's step under way ("download", "load") and since when (time.monotonic()); whether it failed.
         self._step: tuple[str, float] | None = None
         self._failed = False
@@ -115,24 +115,24 @@ class Recognizer:
         """What the page says of it (voice.js): where a recording goes, whether it can go now, the preparation under way
         with its step and the seconds it has run, and whether the last one failed."""
         which = self.which(values)
-        step = self._step
+        with self._guard:
+            step, failed = self._step, self._failed
         return {"recognizer": which, "seconds": MAX_SECONDS, "ready": which != LOCAL or self._downloaded,
                 "preparing": step and {"step": step[0], "elapsed": int(time.monotonic() - step[1])},
-                "failed": self._failed}
+                "failed": failed}
 
     def prepare(self) -> None:
         """Starts the local model's download and load, or joins the one under way."""
         with self._guard:
-            if self._task and self._task.is_alive():
+            if self._step is not None:
                 return
             self._failed = False
             # Under way as this returns, so the page that asked sees it.
             self._step = ("download", time.monotonic())
-            self._task = threading.Thread(target=self._prepare, name="speech-prepare", daemon=True)
-            self._task.start()
+            threading.Thread(target=self._prepare, name="speech-prepare", daemon=True).start()
 
     def _prepare(self) -> None:
-        local = DATA["local"]
+        local, failed = DATA["local"], False
         try:
             importlib.import_module(local["package"]).download_model(local["model"], cache_dir=str(self._folder()))
             self._downloaded = True
@@ -141,9 +141,10 @@ class Recognizer:
         except Exception:
             # A download the network or the disk refused, or a model that did not load: the page says it failed.
             logger.exception("[Speech] the local model could not be prepared")
-            self._failed = True
+            failed = True
         finally:
-            self._step = None
+            with self._guard:
+                self._step, self._failed = None, failed
 
     def _loaded(self):
         local = DATA["local"]
