@@ -185,6 +185,16 @@ def test_a_stand_in_window_never_operated_leaves_the_task_as_it_was(task, monkey
     assert [p["hwnd"] for p in h.parts] == [1, 2] and h.view.hwnd == 1
 
 
+def test_another_window_of_the_program_is_held_to_the_never_lists_by_itself(task, monkeypatch):
+    h = task.hands
+    monkeypatch.setattr(g, "sorted_out", lambda prog, kinds, hwnd=0: (
+        ("it runs as administrator", "listed", "") if hwnd == 2 else ("", "", "other")))
+    refused = h.also(1)
+    assert refused["status"] == "refused" and "administrator" in refused["line"], refused
+    assert [p["hwnd"] for p in h.parts] == [1] and h.view.hwnd == 1
+    assert h.also(3)["status"] == "ok" and [p["hwnd"] for p in h.parts] == [1, 3]
+
+
 def test_a_long_title_is_clipped_where_it_names_a_window(task):
     h = task.hands
     task.titles[2] = "beta " + "x" * 300 + " - Notepad"

@@ -950,7 +950,7 @@ class Hands:
         return "file", f"saves or opens {path}; no file is there by that name yet"
 
     def _drag(self, ident, to) -> dict:
-        """A control dragged onto another, of this window or of another program of the task that may be operated fully: a
+        """A control dragged onto another, of this window or of another window of the task that may be operated fully: a
         file of a file view dropped on a folder is asked as the file moved or copied and looked for there on disk after;
         dropped anywhere else it starts or hands over the file, and is asked as opening it."""
         v = self.view
@@ -996,7 +996,7 @@ class Hands:
 
     def _drop(self, to) -> tuple[View, object, dict]:
         """(the look, the control, its program) a drag is dropped on: by its name or number in the latest look, else by its name in the
-        window of another program of the task, read now."""
+        other windows of the task, two of one program too, read now."""
         asked = {"id": to} if isinstance(to, int) or str(to).isdigit() else {"name": str(to)}
         others = [p for p in self._others() if win32.alive(p["hwnd"])]
         try:
@@ -1022,7 +1022,7 @@ class Hands:
             if isinstance(ident, int):
                 return other, other.nodes[ident], {**prog, "name": part["name"]}
         raise uia.Refused(f"[failed] no control is named {quote(clip(str(to), 40))} in this window or in the other "
-                          f"programs of the task; nothing was dragged")
+                          f"windows of the task; nothing was dragged")
 
     def _press_kind(self, node, do: str, option: bool = False) -> tuple[str, str]:
         """(kind, why) of pressing `node` as the gate judges it. An item of a menu opened on a file acts on that

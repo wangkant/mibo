@@ -29,9 +29,9 @@ _HEARD_AFTER_S = 60.0
 _SUMMARY_ROOM = 2
 # After two failed summaries in a row the older turns are cut without one (context design: compaction failure).
 _FAILS_BEFORE_CUT = 2
-# The line a cut without a summary adds to the checkpoint, which the model reads: English.
 # The key of the unfinished plan a checkpoint carries on (dm._compacted, prompt.open_plan).
 PLAN = "plan"
+# The line a cut without a summary adds to the checkpoint, which the model reads: English.
 _CUT_LINE = "(The conversation of {span} is not in this checkpoint; {tool} finds it.)"
 # A summary refused for its size is asked again smaller: its long tool results cut once (dsh compaction-basic
 # summaryToolResultLimits, 2,048 characters), then its oldest turns left out, up to three times (maxSummaryOmissions).

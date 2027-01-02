@@ -117,14 +117,15 @@ the address shows as buttons until Alt+D. A new folder: {"do": "key", "key": "Ct
 key Enter. The app asks the person where each of these changes files.
 - When the task cannot be done in this window, use done with success false and say why."""
 
-# Added to the rules when the task names more than one program.
+# Added to the rules when the task holds more than one window.
 ACROSS = """
 
-This task spans programs, and only the window under "The window now" is acted in.
-{"do": "switch", "program": "<name>"}  make another program of the task the one acted in; its look comes next
-- Each other program's window is shown as it was when you left it. Read what you need from there: there is no copy \
+This task spans windows, and only the window under "The window now" is acted in.
+{"do": "switch", "program": "<name>"}  make another window of the task the one acted in, named as listed; its look \
+comes next
+- Each other window is shown as it was when you left it. Read what you need from there: there is no copy \
 step and no clipboard to fill. Take only the part the task names, word for word.
-- Switch only to act in that program, never to read it again. Leave the program the text comes from unchanged \
+- Switch only to act in that window, never to read it again. Leave the window the text comes from unchanged \
 unless the task says to change it."""
 
 DRAWN = ("\nPart of this window is drawn, with no controls in it (a canvas, a picture, a board). When the task "
@@ -357,12 +358,12 @@ class Errand:
         """(what the model is sent for this look, None), or (None, the outcome) when the person stopped it while
         asked about the window's pictures."""
         self.seen[look.get("program") or self.program] = look["state"]
-        # Another program's window as it was last read, so a switch is not needed only to recall it.
+        # Another window of the task as it was last read, so a switch is not needed only to recall it.
         recalled = "".join(f"{name}, as it was when you left it:\n{fence(self.seen[name][:OTHER_SHOWN])}\n"
                            for name in others if name in self.seen)
         steps = self.steps
         prompt = (f"Task (the person's own words): {self.task}\nProgram: {look.get('program') or self.program}\n"
-                  + (f"Other programs of this task: {', '.join(others)}\n" + recalled if others else "")
+                  + (f"Other windows of this task: {', '.join(others)}\n" + recalled if others else "")
                   + ("What the app did and what the program showed, oldest first:\n"
                      + "\n".join(f"- {line}" for line in steps[-HISTORY_SHOWN:]) + "\n" if steps else "")
                   + "The window now:\n" + fence(look["state"])

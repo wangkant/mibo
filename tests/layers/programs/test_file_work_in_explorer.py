@@ -445,6 +445,40 @@ def test_a_name_with_a_folder_in_it_is_never_renamed_on_disk(tmp_path, monkeypat
         assert hands.Hands._renaming("a", [str(tmp_path / "a.txt")], text) == (text, "", False)
 
 
+@pytest.mark.parametrize("second", ["explorer.exe", "SystemSettings.exe"])
+def test_a_file_dragged_into_another_window_of_the_task_is_held_to_that_windows_program(shell, second, monkeypatch):
+    """A second File Explorer window of the task takes the drop as a file moved, found on disk there; a Settings window
+    in the task is looked at only, so it takes none."""
+    other = shell.folder.parent / "other"
+    (other / "Dest").mkdir(parents=True)
+    (shell.folder / "a.txt").write_text("a", encoding="utf-8")
+    exe = r"C:\Windows\explorer.exe" if second == "explorer.exe" else r"C:\Windows\ImmersiveControlPanel\SystemSettings.exe"
+    monkeypatch.setattr(win32, "class_of", lambda hwnd: {EXPLORER: "CabinetWClass", 9: "CabinetWClass"}.get(hwnd, ""))
+    monkeypatch.setattr(win32, "explorer_folders", lambda hwnd: {EXPLORER: [str(shell.folder)], 9: [str(other)]}.get(hwnd, []))
+    monkeypatch.setattr(win32, "alive", lambda hwnd: True)
+    monkeypatch.setattr(grants, "identify", lambda pid: {"exe": exe if pid == 9 else r"C:\Windows\explorer.exe",
+                                                         "name": "File Explorer", "pid": pid, "package": ""})
+    monkeypatch.setattr(grants, "program_pid", lambda hwnd: hwnd)
+    view = shell.view_of(items("a"))
+    target = Shell(other, items("Dest", top=9), shell.windows)
+    target.hwnd = 9
+    monkeypatch.setattr(hands, "View", lambda hwnd, pid, **k: target)
+    view.drag = lambda i, to, onto: (view.done.append(("drag", i, to())), os.rename(
+        shell.folder / "a.txt", other / "Dest" / "a.txt"), f"[ok] drag [{i}] onto {onto}")[-1]
+    hand = shell.hand
+    hand.parts = [{"name": "File Explorer", "key": "explorer", "hwnd": h, "title": t} for h, t in ((EXPLORER, "files"), (9, "other"))]
+    hand.in_use = EXPLORER
+    shell.answers.append(True)
+    done = hand.act({"do": "drag", "id": 1, "to": "Dest"})
+    if second != "explorer.exe":
+        assert done["status"] == "refused" and "takes no drop" in done["line"] and shell.cards == [] and view.done == []
+        return
+    (card,) = shell.cards
+    assert (card["kind"], card["files"]) == ("file", [str(shell.folder / "a.txt")])
+    assert card["why"].startswith(f'dragging "a.txt" onto "Dest" in {other}'), card["why"]
+    assert f"looked on disk: 1 of 1 are in {other / 'Dest'}" in done["line"] and done["proved"]
+
+
 def test_a_check_on_disk_that_finds_only_some_does_not_prove_the_rest():
     assert "look before saying" in outside.on_disk(lambda: ["x"], 2, "are in d")
     assert "look before saying" not in outside.on_disk(lambda: ["x", "y"], 2, "are in d")

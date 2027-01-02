@@ -164,6 +164,41 @@ def test_a_limit_in_the_turns_a_smaller_checkpoint_leaves_out_still_rides_on_it(
     assert head["role"] == context.CHECKPOINT and head[earlier.LIMITS] == ["不要碰工作文件夹"]  # copy: voice
 
 
+def test_a_limit_sent_into_a_reply_folds_like_any_message_with_its_pasted_mark_and_the_plan(app, turn, caches):
+    # Typed while a reply works (workspace.steer): a smaller checkpoint that leaves its turn out keeps the limit, what
+    # it pasted set apart, and the plan that turn left unfinished.
+    caches(True)
+    _setup(app, 1_048_576)
+    over = fail(400, {"error": {"message": "prompt is too long", "type": "invalid_request_error"}})
+    app.model.script(over, *[_summary(n) for n in range(5)], purpose="compact")
+    app.model.script(*[text(json.dumps({"limits": ["不要碰工作文件夹"]}))] * 5, purpose="limits")  # copy: voice
+    gate, steps = threading.Event(), [{"step": "整理照片", "status": "in_progress"}]  # copy: voice
+    app.model.script(held(gate, call("update_plan", steps=steps)), say(_line(0, 40)))
+    sent = threading.Thread(target=app.post, daemon=True, args=("/api/chat", {
+        "text": "整理照片", "chat": "main", "attachments": [], "mark": "first"}))  # copy: voice
+    sent.start()
+    until(lambda: len(app.model.asked()) == 1, 10, 0.02, "the reply under way")
+    typed, pasted = "以后别碰工作文件夹", "照片目录说明：" + ZH * 40  # copy: voice
+    assert app.post("/api/chat/steer", {"chat": "main", "mark": "first", "id": "s1", "text": typed + pasted,
+                                        "pasted": [[len(typed), len(typed + pasted)]]}).json() == {"ok": True}
+    gate.set()
+    sent.join(30)
+    assert not sent.is_alive()
+    _settled(app)
+    for n in range(1, 60):
+        assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
+        if len(app.model.asked("compact")) >= 2:
+            break
+    first, second = (json.dumps(r["body"]["messages"], ensure_ascii=False) for r in app.model.asked("compact")[:2])
+    assert typed in first and typed not in second
+    limits = json.dumps(app.model.asked("limits")[0]["body"]["messages"], ensure_ascii=False)
+    assert typed in limits and "[pasted 1]" in limits and "照片目录说明" in limits  # copy: voice
+    _kept(app, 2)
+    head = agent_of(app).dm_history[chat_key(app.workspace._main.conversation)[0]][0]
+    assert head[earlier.LIMITS] == ["不要碰工作文件夹"] and head["plan"] == steps  # copy: voice
+
+
 def test_a_long_chat_keeps_one_checkpoint_and_its_newest_turns_and_never_passes_the_window(app, turn):
     _setup(app)
     app.model.script(*[_summary(n) for n in range(30)], purpose="compact")

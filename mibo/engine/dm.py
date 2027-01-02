@@ -423,9 +423,9 @@ class DirectMessages:
             logger.info("[Agent] the chat changed while its checkpoint was written; it was not kept")
             return None
         # An unfinished plan of the span goes on in the checkpoint, as Claude Code's task list lasts through compactions.
-        plan = open_plan(span)
+        left = open_plan(span)
         head = self.compaction.checkpoint(user_id, span, rows[start], summary, now=now, tz=self._prompt_tz(),
-                                          limits={**limits, **({PLAN: plan} if plan else {})})
+                                          limits={**limits, **({PLAN: left} if left else {})})
         if head is None:
             return None
         return [head, *(after if grown else rows)[start:]], summary is None
