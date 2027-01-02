@@ -71,6 +71,7 @@ class Hands:
         monkeypatch.setattr(page, "shell", lambda hwnd: self.shell)
         monkeypatch.setattr(access, "again", lambda node, scope=0: node.taken(node.parent))
         monkeypatch.setattr(access, "now", lambda node, prop: node.real.read(prop))
+        monkeypatch.setattr(access, "lines", lambda node: [])
         monkeypatch.setattr(pagehands, "MOVES_S", 0.3)
         # A page of elements stands still at once: the waits for one that does not are tested on their own.
         monkeypatch.setattr(page, "QUIET_S", page.STILL_S)

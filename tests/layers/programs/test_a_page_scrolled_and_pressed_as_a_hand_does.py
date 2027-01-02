@@ -296,8 +296,8 @@ def test_a_quiet_press_that_shows_nothing_is_made_by_the_pointer(monkeypatch, tm
 
 @pytest.mark.parametrize("draws", [True, False])
 def test_the_picture_says_what_the_lines_do_not_and_never_again_needs_both_to_stand(monkeypatch, tmp_path, draws):
-    """Google Maps moved about 230 px under a drag that was told 'never press again'."""
-    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "Map"))
+    """Google Maps moved about 230 px under a drag that was told 'never press again'. (A note in a field makes the drag one that is read.)"""
+    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "Map"), Element("textbox", "Note", value="x"))
 
     def drag(points, hold=()):
         if draws:
@@ -313,7 +313,7 @@ def test_the_picture_says_what_the_lines_do_not_and_never_again_needs_both_to_st
 @pytest.mark.parametrize(("box", "counts"), [((300, 390, 312, 402), True), ((300, 390, 302, 414), False)])
 def test_two_letters_drawn_anew_are_a_change_and_a_caret_blinking_is_not(monkeypatch, tmp_path, box, counts):
     """The-internet's A and B swapped by a drag changed about 140 pixels in Chrome, and was told 'never press again'."""
-    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "A"))
+    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "A"), Element("textbox", "Note", value="x"))
     monkeypatch.setattr(hands.page.acts, "drag", lambda points, hold=(): hands.picture.paste((0, 0, 0), box))
     line = hands.page.steps([{"do": "drag", "what": "swap", "x": 200, "y": 400, "to_x": 400, "to_y": 400}])["lines"][0]
     assert ("but its picture did" in line) is counts and ("never press again" in line) is not counts
