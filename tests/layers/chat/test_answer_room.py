@@ -47,11 +47,14 @@ def test_a_request_past_the_answers_reserve_asks_for_what_the_window_leaves(app,
     url = chat_completions_url(app.model.url)
     plan = agent.models.budget(url, "scripted", ("standard", "reasoning_effort"))
     assert plan.window - plan.answer - plan.safety < plan.limit
-    # What the count takes the next request to be: near the limit (the anchor of a last request that counted so).
-    agent.models.learned.setdefault((url, "scripted"), {})["anchor"] = (230_000, 0.0)
+    # The count takes the next request to be between the two, as the anchor of a last request that counted so makes it.
     ratio = context.ratio(agent.models, url, "scripted")
+    fixed = ratio * context.estimate({"messages": [{"role": "system", "content": agent._dm_system()}],
+                                      "tools": agent._offered_tools()})
+    anchor = round((plan.window - plan.answer - plan.safety + plan.limit) / 2 - fixed)
+    agent.models.learned.setdefault((url, "scripted"), {})["anchor"] = (anchor, 0.0)
     (body,) = turn("hello", say("hey.")).asked()
-    counted = round(230_000 + ratio * context.estimate({"messages": body["messages"], "tools": body["tools"]}))
+    counted = round(anchor + ratio * context.estimate({"messages": body["messages"], "tools": body["tools"]}))
     assert body["max_tokens"] == plan.fitted(counted) < plan.answer
     assert counted + body["max_tokens"] <= plan.window
 
