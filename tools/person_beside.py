@@ -386,7 +386,9 @@ class Person(whole_way.Way):
         self.calm()
 
     def queued(self) -> None:
-        """A second message waits behind the first; the first's work is stopped by Esc twice."""
+        """A second message typed while the first runs goes to its turn after the step under way (workspace.steer); the
+        first's work is stopped by Esc twice, and the second is not lost: read by then, it stands in the chat, else it waits
+        in the queue as after a Stop there."""
         program, _ = self.note()
         self.asked_in_chat(f"细看 {Planner.site}/shop")
         self.d.type_into(".chat-main .chat-input", f"看看 {Planner.site}/shop 几点开门")
@@ -403,7 +405,9 @@ class Person(whole_way.Way):
         time.sleep(4)
         self.fact("the chat:", [(m["role"], (m.get("text") or "")[:120]) for m in self.kept()[-4:]])
         waits = self.d.js("[...document.querySelectorAll('.chat-main .chat-queue-row')].map((n) => n.innerText).join(' / ')") or ""
-        self.d.check("the next message waits in the chat for them, as after a Stop there", "几点开门" in waits, waits)
+        read = [m["text"] for m in self.kept() if m.get("steer")]
+        self.d.check("the next message is read by the turn or waits in the chat for them, as after a Stop there",
+                     "几点开门" in waits or any("几点开门" in text for text in read), {"waits": waits, "read": read})
         program.kill()
         self.calm()
 
