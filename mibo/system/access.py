@@ -274,6 +274,15 @@ def mark_text(node: Node, words: str) -> bool:
     return True
 
 
+def lines(node: Node) -> list[tuple[int, int, int, int]]:
+    """Where each line of an element's text stands in its document, as `Node.rect`: a link may run from the end of one line into the
+    next, and its own box then holds both lines whole."""
+    holder = next(n for n in node.above() if n.role == "document")
+    boxes = side(holder, TEXT_PATTERN).RangeFromChild(_el(node)).GetBoundingRectangles() or ()
+    shift = getattr(_kept, "shift", 0)
+    return [(round(boxes[k]) - shift, round(boxes[k + 1]), round(boxes[k + 2]), round(boxes[k + 3])) for k in range(0, len(boxes) - 3, 4)]
+
+
 ROLE_DOCUMENT = 15
 
 

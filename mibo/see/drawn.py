@@ -17,8 +17,9 @@ from mibo.text import money
 # What a comparison finds: the words drawn are the name; they are a part of it; they say something else; no words are
 # drawn, a sign alone; or something is drawn that nothing here can read.
 SAME, PART, OTHER, SIGN, UNREAD = "same", "part", "other", "sign", "unread"
-# Another control of the page lies over it (desk/pageacts.py); the words are that one's.
-COVERED = "covered"
+# Another control of the page lies over it (desk/pageacts.py); the words are that one's. Or it lies outside the part of the page in
+# view, where nothing of it is drawn.
+COVERED, OUT = "covered", "out"
 # Letters recognition takes for one another, and what a name may be written with beside them.
 ALIKE = str.maketrans({"0": "o", "1": "l", "5": "s", "i": "l", "|": "l", "\u0131": "l"})
 CENTS = re.compile(r"\d[.,]\d\d(?!\d)")
@@ -39,6 +40,9 @@ LONG = 40
 RIM = 3
 # A sign alone is about as wide as it is high, and no higher than this.
 SIGN_WIDE, SIGN_HIGH, LOWEST = 1.5, 72, 6
+# A citation's number in brackets, whose brackets recognition reads as "1", "l" or "|" on a superscript ("[4]" as "[41", run 53084012876).
+CITED = re.compile(r"\[\s*(\d+)\s*\]")
+OPENS_READ, CLOSES_READ = "[(|lI1", "])|lI1"
 
 
 class Drawn(NamedTuple):
@@ -78,8 +82,21 @@ def compare(image, name: str) -> Drawn:
         if drawn.height < LOWEST or not _letters(name) or (drawn.height <= SIGN_HIGH and drawn.width <= SIGN_WIDE * drawn.height):
             return Drawn(SIGN, best.words)
         return Drawn(UNREAD, best.words)
+    if _glyph(drawn, best.words, name):
+        # A toolbar's letter for its name, as "B" for Bold, or one letter read off an icon, as "o" off a round arrow: a sign, the
+        # reviewer's to read (TinyMCE and jQuery UI, runs 53081827899 and 53081825186).
+        return Drawn(SIGN, best.words)
     # A script no recogniser here knows comes out as noise: nothing is said of it.
     return best if readable(name) else Drawn(UNREAD, best.words)
+
+
+def _glyph(drawn, words: str, name: str) -> bool:
+    """Whether a drawing as small as a sign reads as one letter, or as the first two letters or initials of its name."""
+    said = _fold(words)
+    if costs(words) or not (drawn.height <= SIGN_HIGH and drawn.width <= SIGN_WIDE * drawn.height) or not said.isalpha():
+        return False
+    initials = "".join(word[0] for word in map(_fold, name.split()) if word)
+    return len(said) == 1 or (len(said) == 2 and said in (_fold(name)[:2], initials[:2]))
 
 
 def agree(name: str, words: str) -> str:
@@ -89,6 +106,8 @@ def agree(name: str, words: str) -> str:
         return UNREAD
     if costs(words) and not costs(name):
         return OTHER
+    if _cited(name, words):
+        return SAME
     if len(said) > LONG:
         # A card of many lines, read in another order than its name says them.
         parts = [_fold(part) for part in words.split() if len(_fold(part)) > 2]
@@ -106,6 +125,16 @@ def agree(name: str, words: str) -> str:
     held = {_fold(word) for word in re.findall(r"\w+|\d+", name) + re.findall(r"\d+", name)}
     shown = [_fold(word) for word in re.findall(r"\w+", words)]
     return PART if (start and (len(said) > 3 or SQUARE.search(words))) or said in held or all(word in held for word in shown) else OTHER
+
+
+def _cited(name: str, words: str) -> bool:
+    """Whether words read off a citation's number in brackets are that number, whatever its brackets were read as."""
+    cited = CITED.fullmatch(name.strip())
+    if cited is None:
+        return False
+    read = words.strip()
+    read = read[1:] if read[:1] in OPENS_READ else read
+    return (read[:-1] if read[-1:] in CLOSES_READ else read) == cited[1]
 
 
 def words_in(image, name: str) -> str:
