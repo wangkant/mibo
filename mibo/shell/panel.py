@@ -1908,7 +1908,7 @@ class Shell:
             try:
                 await asyncio.wait([runner, waiter], return_when=asyncio.FIRST_COMPLETED)
                 if not runner.done():
-                    return await self._moved(job, runner, context, kept, leased.pop_all(), limit_s=limit_s, **tail)
+                    return await self._moved(job, runner, context, kept, leased, limit_s=limit_s, **tail)
                 done = runner.result()
             except confine.Unconfined as e:
                 # Never run without the system's limits.
@@ -1936,7 +1936,8 @@ class Shell:
         it ends, what came of it is listed as any command's (`_after`) and told to the model then (shell/tool.py)."""
         jobs.add(job)
         await asyncio.to_thread(kept.aside, job.id)
-        task = asyncio.create_task(self._job_ended(job, runner, context, leased, tail))
+        # Handed over only now: until the job's task holds it, the caller's `finally` closes it.
+        task = asyncio.create_task(self._job_ended(job, runner, context, leased.pop_all(), tail))
         self.jobs[job.id] = task
         task.add_done_callback(lambda _: self.jobs.pop(job.id, None))
         here, walled = context.get("scratch", ""), context.get("walled")

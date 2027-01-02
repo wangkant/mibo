@@ -166,6 +166,36 @@ async def test_only_a_call_that_went_ahead_as_a_read_is_made_again(tmp_path):
             assert done["error"] == "closed"
 
 
+async def test_a_read_waits_through_the_moment_its_server_is_started_again(tmp_path, monkeypatch):
+    # The hub's own keeping: the wait before the next start ends, and the start itself takes a while (page_first).
+    monkeypatch.setattr(mcp_hub, "BACKOFF_S", 0.05)
+    first, second = Closes(), Answers()
+    hub, runner, tool = _kept(tmp_path, REMOTE, first)
+    starts = []
+
+    async def startable(runner):
+        return REMOTE
+
+    async def slow_first():
+        if starts:
+            await asyncio.sleep(0.5)
+
+    async def session(runner, spec):
+        starts.append(spec)
+        if len(starts) == 1:
+            await first.closed.wait()
+            return "exited", "", 1.0
+        runner.conn, runner.tools, runner.state = second, mcp_tools.clean_tools(TOOLS), "connected"
+        await asyncio.Event().wait()
+    hub._startable, hub.first, hub._session = startable, slow_first, session
+    keeping = asyncio.ensure_future(hub._keep(runner))
+    try:
+        done = await hub._run(runner, tool, {}, "read_only", "c1")
+    finally:
+        keeping.cancel()
+    assert (first.calls, second.calls, done["status"]) == (1, 1, "done")
+
+
 async def test_a_read_is_made_again_once_and_never_a_third_time(tmp_path):
     first, second = Closes(), Closes()
     hub, runner, tool = _kept(tmp_path, REMOTE, first)
