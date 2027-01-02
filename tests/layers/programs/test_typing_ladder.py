@@ -359,10 +359,10 @@ def test_the_hands_send_a_key_into_the_field_it_names(tmp_path, monkeypatch):
         def texts(self, top):
             return ""
 
-        def forward(self):
-            pass
+        def aim(self, ident):
+            return self.nodes[ident], 0
 
-        def key(self, keys, ident=None):
+        def key(self, keys, ident=None, to=0):
             sent.append((keys, ident))
             return f"[ok] key {keys}"
     monkeypatch.setattr(win32, "title_of", lambda hwnd: "Lumen")

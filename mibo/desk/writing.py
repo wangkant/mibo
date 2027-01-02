@@ -1,6 +1,7 @@
 """How the character writes into a field of another program's window: up the ladder UI automation tools climb
-(`uia.climb`), the field read back after every rung, and never into a password field. Functions of a `view.View`,
-through its `act`, `live`, `forward`, `focus_on`, `focused_ok` and `plain`.
+(`uia.climb`), keys posted to the window where it stands before any that need it in front, the field read back after every
+rung, and never into a password field. Functions of a `view.View`, through its `act`, `live`, `forward`, `focus_on`,
+`focused_ok`, `behind_field` and `plain`.
 """
 from __future__ import annotations
 
@@ -66,6 +67,8 @@ def set_value(view, ident: int, text: str, append: bool = False) -> str:
         rungs = [(uia.BY_KEYS, _rung(view, n, ident, add, landed, start=start)),
                  (uia.BY_CLICK, _rung(view, n, ident, add, landed, click=True, start=start)),
                  (uia.BY_PASTE, _rung(view, n, ident, add, landed, click=True, paste=True, start=start))]
+        if _posts(view, add):
+            rungs.insert(0, (uia.BY_POSTED, _posted(view, n, ident, add, landed, start=start)))
         # A combo box's edit takes a set value without telling its program (a file dialog then saves under
         # the old name), so that one is typed.
         if not win32.in_combo(n.hwnd) and (("value" in n.patterns and not n.readonly) or (
@@ -90,15 +93,20 @@ def type_into(view, ident: int | None, text: str) -> str:
 
     def body() -> str:
         read = _reader(view, n, ident)
-        landed = _inserted(text, read() if read else "")
+        chosen = view.chosen if view.chosen is not None and view.chosen[0] == ident and read else None
+        landed = _inserted(text, read() if read else "") if chosen is None else _over(text, read(), chosen)
         said: list[str] = []
-        rungs = [(uia.BY_KEYS, _rung(view, n, ident, text, landed, said=said)),
-                 (uia.BY_CLICK, _rung(view, n, ident, text, landed, click=True, said=said)),
-                 (uia.BY_PASTE, _rung(view, n, ident, text, landed, click=True, paste=True))]
+        # Words selected just before are typed over where they stand: a click would put the caret elsewhere.
+        rungs = [(uia.BY_KEYS, _rung(view, n, ident, text, landed, said=said))] + ([
+            (uia.BY_CLICK, _rung(view, n, ident, text, landed, click=True, said=said)),
+            (uia.BY_PASTE, _rung(view, n, ident, text, landed, click=True, paste=True))] if chosen is None else [
+            (uia.BY_FOCUS_PASTE, _rung(view, n, ident, text, landed, paste=True))])
         if _beyond_keys(text):
             # Characters past the first plane go as two keys each, which a Qt program takes out of order; the
             # clipboard carries them whole, as Windows' own text services do.
             rungs.insert(0, (uia.BY_FOCUS_PASTE, _rung(view, n, ident, text, landed, paste=True)))
+        elif _posts(view, text):
+            rungs.insert(0, (uia.BY_POSTED, _posted(view, n, ident, text, landed)))
         if n.hwnd and win32.edit_box(n.hwnd) and not win32.in_combo(n.hwnd):
             rungs.insert(0, (uia.BY_MESSAGES, lambda: win32.edit_replace(n.hwnd, text, whole=False)))
         line = _climbed(view, "type into", ident, rungs, read, landed, again=False,
@@ -211,6 +219,29 @@ def _rung(view, n: uia.Node, ident: int, text: str, landed: Callable[[str], bool
     return act
 
 
+def _posts(view, text: str) -> bool:
+    """Whether text may first be posted to the window where it stands: a window that takes posted keys, and text whose every
+    character is one key (one past the first plane is two, which some programs take out of order)."""
+    return bool(text) and not _beyond_keys(text) and win32.posts(view.hwnd, "keys")
+
+
+def _posted(view, n: uia.Node, ident: int, text: str, landed: Callable[[str], bool], *,
+            start: list[int] | None = None) -> Callable[[], None]:
+    """The rung that posts the `start` keys and `text` to the field's window, which stays where it stands (dsh's window-directed
+    typeText); missed where its focus could not be put in the field or Windows took none of it."""
+    def act() -> None:
+        why = view.halted()
+        if why:
+            raise uia.Refused(f"[{why}] stopped while writing, before the keys")
+        to = view.behind_field(n)
+        if not to:
+            raise uia.Missed("its focus could not be put in the field where the window stands")
+        if (start and not win32.post_keys(to, start)) or not win32.post_chars(to, text):
+            raise uia.Missed("Windows took no posted key there")
+        _landed(view, lambda: view.plain(ident), len(text), landed)
+    return act
+
+
 def _climbed(view, op: str, ident: int, rungs: list, read: Callable[[], str] | None,
              landed: Callable[[str], bool], *, again: bool, lead: str, proof: str) -> str:
     """The ladder climbed for one write: the end of its line (`lead` the text written, `proof` what reading it
@@ -232,6 +263,13 @@ def _unfilled(n: uia.Node, holds: str) -> str:
     """What an empty field holds, as text written after it: nothing, where the field shows only its own name
     (Chromium reads an empty box as its placeholder, which is also its name)."""
     return "" if n.name and uia.same_text(holds, n.name) else holds
+
+
+def _over(text: str, was: str, chosen: tuple[int, int, str]) -> Callable[[str], bool]:
+    """Whether a field holds `text` in place of the words `select_text` chose in it (`chosen`), all else as it was."""
+    _ident, at, words = chosen
+    want = was[:at] + text + was[at + len(words):]
+    return lambda holds: uia.same_text(holds, want)
 
 
 def _inserted(text: str, was: str) -> Callable[[str], bool]:

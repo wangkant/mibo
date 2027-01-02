@@ -64,6 +64,9 @@ class Shell:
     def focused(self):
         return self.front
 
+    def aim(self, ident):
+        return self.nodes[ident] if ident is not None else self.front, 0
+
     def _point(self, n) -> tuple[int, int]:
         return 100, 200
 
@@ -78,7 +81,7 @@ class Shell:
             self.values[i] = text
         return f"[ok] set [{i}]"
 
-    def key(self, keys: str, ident=None) -> str:
+    def key(self, keys: str, ident=None, to: int = 0) -> str:
         self.done.append(("key", keys))
         if keys.lower() == "ctrl+s":
             self.windows.append(DIALOG)

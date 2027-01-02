@@ -1124,7 +1124,7 @@ class PageHands:
     def _select_text(self, step: dict) -> dict:
         view, words = self.view, str(step.get("text") or "")
         node = view.live(step["ref"]) if step.get("ref") is not None else (self._words_at(words) or view.shell.doc)
-        if not access.mark_text(node, words):
+        if not access.mark_text(node, words, step.get("before") or None, step.get("after") or None):
             return {"status": "failed", "line": f"[failed] the page does not hold {quote(clip(words, 60))} in one piece there; nothing was selected"}
         return self._after(f"[ok] select {quote(clip(words, 60)) if words else 'the text'}", tell=True)
 

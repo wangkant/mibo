@@ -1563,6 +1563,191 @@ def wheel_at(x: int, y: int, notches: int, sideways: bool = False) -> None:
                                                      dwFlags=0x1000 if sideways else 0x0800, dwExtraInfo=MARK)))])
 
 
+# --- input to a window where it stands, not brought in front: dsh's cua-windows Input.cs (data/behind.json)
+
+WM_KEYDOWN, WM_KEYUP, WM_CHAR, WM_MOUSEMOVE, WM_MOUSEWHEEL = 0x0100, 0x0101, 0x0102, 0x0200, 0x020A
+# (down, up, double click, button flag) of the left and the right button.
+BUTTON_MESSAGES = {False: (0x0201, 0x0202, 0x0203, 0x0001), True: (0x0204, 0x0205, 0x0206, 0x0002)}
+# A modifier's key state is set on its generic and left key alike (Input.cs UpdateKeyboardState).
+SIDES = {0x10: (0x10, 0xA0), 0x11: (0x11, 0xA2), 0x12: (0x12, 0xA4)}
+CWP_SKIP = 0x0001 | 0x0002 | 0x0004  # CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT
+CS_DBLCLKS, GCL_STYLE, SW_SHOWMINNOACTIVE = 0x0008, -26, 7
+user32.SetFocus.argtypes = [HWND]
+user32.SetFocus.restype = HWND
+user32.IsChild.argtypes = [HWND, HWND]
+user32.GetKeyboardState.argtypes = [ctypes.c_void_p]
+user32.SetKeyboardState.argtypes = [ctypes.c_void_p]
+user32.ScreenToClient.argtypes = [HWND, ctypes.POINTER(w.POINT)]
+user32.ChildWindowFromPointEx.argtypes = [HWND, w.POINT, ctypes.c_uint]
+user32.ChildWindowFromPointEx.restype = HWND
+user32.GetClassLongPtrW.argtypes = [HWND, ctypes.c_int]
+user32.GetClassLongPtrW.restype = ctypes.c_size_t
+
+
+@functools.cache
+def _behind() -> dict:
+    return json.loads((Path(__file__).resolve().parents[1] / "data" / "behind.json").read_text(encoding="utf-8"))
+
+
+def _front_only(hwnd: int, what: str) -> bool:
+    return class_of(hwnd).startswith(tuple(_behind()[f"{what}_front_only"]))
+
+
+def posts(hwnd: int, what: str) -> bool:
+    """Whether input of `what` ("keys" or "mouse") may go to `hwnd` where it stands: a live window of a framework that takes
+    posted input (data/behind.json)."""
+    return bool(thread_of(hwnd)) and not _front_only(top_of(hwnd), what)
+
+
+@contextlib.contextmanager
+def _joined(hwnd: int):
+    """This thread joined to the input of `hwnd`'s thread for the body (AttachThreadInput), so that its focus and key state are
+    this thread's to set; yields that thread, 0 when Windows refused (a UWP app's, or one on another desktop)."""
+    there, here = thread_of(hwnd), kernel32.GetCurrentThreadId()
+    joined = bool(there) and there != here and bool(user32.AttachThreadInput(here, there, True))
+    try:
+        yield there if joined else 0
+    finally:
+        if joined:
+            user32.AttachThreadInput(here, there, False)
+
+
+def _thread_focus(thread: int) -> int:
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    return (info.hwndFocus or 0) if _gui_thread_info(thread, ctypes.byref(info)) else 0
+
+
+def _inside(top: int, hwnd: int) -> bool:
+    return bool(hwnd) and (hwnd == top or bool(user32.IsChild(top, hwnd)))
+
+
+def focus_in(hwnd: int, child: int = 0) -> int:
+    """The window keys for `hwnd` go to while it stays where it is: with `child`, the focus of its thread put there; without, the
+    focus its thread has inside it, else the focus put on `hwnd` itself, which a program hands on to its own field (dsh's
+    SetFocus, then GetGUIThreadInfo). 0 where Windows lets this thread join none of its input, or the focus did not go to
+    `child`."""
+    with _joined(hwnd) as there:
+        if not there:
+            return 0
+        now = _thread_focus(there)
+        if not child and _inside(hwnd, now):
+            return now
+        user32.SetFocus(child or hwnd)
+        now = _thread_focus(there)
+        if child:
+            return child if now == child else 0
+        return now if _inside(hwnd, now) else hwnd
+
+
+def _key_state(state, vk: int, down: bool) -> None:
+    for code in SIDES.get(vk, (vk,)):
+        state[code] = state[code] | 0x80 if down else state[code] & 0x7F
+
+
+def post_keys(to: int, vks: list[int]) -> bool:
+    """A chord posted to `to` (from `focus_in`) as dsh's SendWindowKeyEvents posts it: joined to its thread, each key down in turn
+    and up in reverse, the thread's key state set to match (a posted message carries none), each held a moment for the program
+    to take. False when Windows took none of it."""
+    if _front_only(to, "keys"):
+        return False
+    with _joined(to) as there:
+        state = (ctypes.c_ubyte * 256)()
+        if not there or not user32.GetKeyboardState(state):
+            return False
+        layout = user32.GetKeyboardLayout(there)
+        for n, (vk, down) in enumerate([(vk, True) for vk in vks] + [(vk, False) for vk in reversed(vks)]):
+            _key_state(state, vk, down)
+            user32.SetKeyboardState(state)
+            scan = user32.MapVirtualKeyExW(vk, 4, layout)  # MAPVK_VK_TO_VSC_EX
+            info = 1 | (scan & 0xFF) << 16 | (1 << 24 if vk in EXTENDED_KEYS or scan & 0xFF00 == 0xE000 else 0)
+            if not user32.PostMessageW(to, WM_KEYDOWN if down else WM_KEYUP, vk, info if down else info | 0xC0000000) \
+                    and n == 0:
+                return False
+            time.sleep(_behind()["hold_s"])
+    return True
+
+
+def post_chars(to: int, text: str) -> bool:
+    """`text` posted to `to` (from `focus_in`) as characters, one per UTF-16 unit, as dsh's ResolveType posts WM_CHAR; a line
+    break as Shift+Enter, as `type_text` sends it. False when Windows took none of it."""
+    if _front_only(to, "keys"):
+        return False
+    posted = False
+    for part in filter(None, re.split(r"(\n)", text.replace("\r\n", "\n"))):
+        took = post_keys(to, [VK["Shift"], VK["Enter"]]) if part == "\n" else all(
+            user32.PostMessageW(to, WM_CHAR, unit, 1) for unit in memoryview(part.encode("utf-16-le")).cast("H"))
+        if not took and not posted:
+            return False
+        posted = True
+    return posted
+
+
+@contextlib.contextmanager
+def _aware():
+    """Physical pixels on this thread for the body, as UI Automation gives points."""
+    old = user32.SetThreadDpiAwarenessContext(PER_MONITOR_V2)
+    try:
+        yield
+    finally:
+        user32.SetThreadDpiAwarenessContext(old)
+
+
+def _pointed(hwnd: int, x: int, y: int) -> tuple[int, int]:
+    """(the innermost child of `hwnd` under a screen point, as dsh's MouseRecipient finds it with ChildWindowFromPointEx; the
+    point's place in the units of that child, for a window that is not DPI aware too: WindowMousePoint), or (0, 0) where the
+    point is not in its client area."""
+    to = hwnd
+    with _aware():
+        while True:
+            at = w.POINT(x, y)
+            user32.ScreenToClient(to, ctypes.byref(at))
+            child = user32.ChildWindowFromPointEx(to, at, CWP_SKIP) or 0
+            if not child:
+                return 0, 0
+            if child == to:
+                break
+            to = child
+        at = w.POINT(x, y)
+        user32.ScreenToClient(to, ctypes.byref(at))
+    scale = unscaled(to)
+    return to, (round(at.y / scale) & 0xFFFF) << 16 | (round(at.x / scale) & 0xFFFF)
+
+
+def post_click(hwnd: int, x: int, y: int, double: bool = False, right: bool = False) -> bool:
+    """A click posted at a screen point of `hwnd` (physical pixels) to the child window under it, as dsh's
+    ResolveClickWindowMouse posts it: a move, then down and up, the second down of a double click as one where the child's
+    class takes double clicks. False where no child of `hwnd` is there or Windows took none of it."""
+    to, at = _pointed(hwnd, x, y)
+    if not to or _front_only(to, "mouse") or _front_only(top_of(to), "mouse"):
+        return False
+    down, up, twice, button = BUTTON_MESSAGES[right]
+    if not user32.PostMessageW(to, WM_MOUSEMOVE, 0, at):
+        return False
+    doubles = bool(user32.GetClassLongPtrW(to, GCL_STYLE) & CS_DBLCLKS)
+    for n in range(2 if double else 1):
+        user32.PostMessageW(to, twice if n and doubles else down, button, at)
+        time.sleep(_behind()["hold_s"])
+        user32.PostMessageW(to, up, 0, at)
+    return True
+
+
+def post_wheel(hwnd: int, x: int, y: int, notches: int) -> bool:
+    """The wheel turned over a screen point of `hwnd`, posted to the child window under it; positive reveals what is above
+    (WM_MOUSEWHEEL carries the point on the screen: learn.microsoft.com/windows/win32/inputdev/wm-mousewheel). False where no
+    child is there or Windows took none of it."""
+    to, _at = _pointed(hwnd, x, y)
+    if not to or _front_only(top_of(to), "mouse"):
+        return False
+    scale = unscaled(to)
+    at = (round(y / scale) & 0xFFFF) << 16 | (round(x / scale) & 0xFFFF)
+    return bool(user32.PostMessageW(to, WM_MOUSEWHEEL, (notches * 120 & 0xFFFF) << 16, at))
+
+
+def minimize(hwnd: int) -> None:
+    """Back to the taskbar without another window coming in front."""
+    user32.ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE)
+
+
 # --- a window's picture
 
 class BITMAPINFOHEADER(ctypes.Structure):

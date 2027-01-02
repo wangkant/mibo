@@ -2663,6 +2663,7 @@
       "check": "Activó la casilla «{t}»",
       "uncheck": "Desactivó la casilla «{t}»",
       "select": "Seleccionó «{t}»",
+      "select_text": "Seleccionó {n} en «{t}»",
       "expand": "Desplegó «{t}»",
       "collapse": "Contrajo «{t}»",
       "set": "Estableció «{t}» en {n}",

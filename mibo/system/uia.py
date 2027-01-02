@@ -276,10 +276,11 @@ def runtime_id(el) -> str:
 # The controls a write or a key may click into: a click on any other would press it.
 FIELDS = {"textbox", "document", "combobox"}
 # The rungs a write climbs, as its line names them.
-BY_VALUE, BY_MESSAGES, BY_KEYS, BY_CLICK, BY_FOCUS_PASTE, BY_PASTE = (
-    "its value", "the edit control's own messages", "focusing it and typing", "a click on it and typing",
-    "focusing it and a paste", "a click on it and a paste")
-HOW = {BY_VALUE: "", BY_MESSAGES: "", BY_KEYS: " (typed)", BY_CLICK: " (typed after a click on it)",
+BY_VALUE, BY_MESSAGES, BY_POSTED, BY_KEYS, BY_CLICK, BY_FOCUS_PASTE, BY_PASTE = (
+    "its value", "the edit control's own messages", "keys posted where the window stands", "focusing it and typing",
+    "a click on it and typing", "focusing it and a paste", "a click on it and a paste")
+HOW = {BY_VALUE: "", BY_MESSAGES: "", BY_POSTED: " (typed where the window stands, not brought in front)",
+       BY_KEYS: " (typed)", BY_CLICK: " (typed after a click on it)",
        BY_FOCUS_PASTE: " (through the clipboard, theirs put back)",
        BY_PASTE: " (pasted after a click on it, through the clipboard, theirs put back)"}
 # A write into a field that offers no way to read its text back.

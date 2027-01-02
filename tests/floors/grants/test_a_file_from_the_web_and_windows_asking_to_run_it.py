@@ -70,6 +70,9 @@ class Explorer:
     def focused(self):
         return self.front
 
+    def aim(self, ident):
+        return self.nodes[ident] if ident is not None else self.front, 0
+
     def _did(self, line: str) -> str:
         self.done.append(line)
         self.windows += self.opens
@@ -81,7 +84,7 @@ class Explorer:
     def double(self, i: int) -> str:
         return self._did(f"double {i}")
 
-    def key(self, keys: str, ident=None) -> str:
+    def key(self, keys: str, ident=None, to: int = 0) -> str:
         return self._did(f"key {keys}")
 
 

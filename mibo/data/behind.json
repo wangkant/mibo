@@ -1,0 +1,7 @@
+{
+"source": "Input sent to a program's window where it stands, not brought in front, as dsh's cua-windows does (Input.cs WithWindowInputThread, SendWindowKeyEvents, ResolveType, MouseRecipient, WindowMousePoint, ResolveClickWindowMouse; MIT, github.com/deepseek-ai/deepseek-harness). Its README's Known Limitations: background input does not support UWP applications for keyboard, as their input threads cannot be attached, nor UI frameworks with mouse-in-pointer enabled (UWP, WPF, WinUI) for mouse; Chromium-based applications are known to work. The classes are those frameworks' own top-level and host windows (learn.microsoft.com: UWP's ApplicationFrameWindow and Windows.UI.Core.CoreWindow, WPF's HwndSource windows named HwndWrapper[...], WinUI 3's WinUIDesktopWin32WindowClass and its DesktopChildSiteBridge). A class matches by its beginning. hold_s is dsh's WindowMessageHoldMs (50 ms) after each posted key and button, for the program to take it.",
+"keys_front_only": ["ApplicationFrameWindow", "Windows.UI.Core.CoreWindow"],
+"mouse_front_only": ["ApplicationFrameWindow", "Windows.UI.Core.CoreWindow", "HwndWrapper[", "WinUIDesktopWin32WindowClass",
+                     "Microsoft.UI.Content.DesktopChildSiteBridge"],
+"hold_s": 0.05
+}

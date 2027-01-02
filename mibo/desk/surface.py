@@ -1,6 +1,8 @@
-"""A granted window as acting by picture works it (see/act.py's surfaces): input is real (SendInput), sent only after
-the window is checked to be the one in front and the point is checked to land on it (WindowFromPoint), on a
-per-monitor-aware thread."""
+"""A granted window as acting by picture works it (see/act.py's surfaces), on a per-monitor-aware thread. Where the window
+takes posted input, it is worked where it stands, as dsh's computer-use rules make the default ("window-directed click,
+typeText, pressKey and scroll. None of these takes focus"): posted to it, its picture drawn by itself also while another
+program covers it. Otherwise, and where Windows takes no posted input, input is real (SendInput), sent only after the window
+is checked to be the one in front and the point is checked to land on it (WindowFromPoint)."""
 from __future__ import annotations
 
 import asyncio
@@ -25,8 +27,13 @@ class WindowSurface:
 
     def __init__(self, hwnd: int, pids: set[int], own: set[int] | None = None, program: str = "",
                  idle: Callable[[], None] = lambda: None, cues=None,
-                 clear: Callable[[int, int], None] = lambda x, y: None):
+                 clear: Callable[[int, int], None] = lambda x, y: None, shown: Callable[[], None] = lambda: None):
         self.hwnd = hwnd
+        # Brings a minimised window back to its place for a picture or input (desk/view.View.shown).
+        self.shown = shown
+        # Worked where it stands; and the window keys go to there, as `focused` last found it (0: by the keyboard, in front).
+        self.behind = win32.posts(hwnd, "keys") and win32.posts(hwnd, "mouse")
+        self.to = 0
         # Where a click is marked on the screen for the person watching (cues.layer.Layer), when anywhere.
         self.cues = cues
         # Waits until the person's keyboard and mouse are still, as the structure layer does before real input
@@ -48,7 +55,11 @@ class WindowSurface:
         return f"window:{self.hwnd}"
 
     async def capture(self, long_edge: int) -> Frame:
-        return await _answer(capture.window, self.hwnd, self.pids, self.own, long_edge)
+        return await _answer(self._captured, long_edge)
+
+    def _captured(self, long_edge: int) -> Frame:
+        self.shown()
+        return capture.window(self.hwnd, self.pids, self.own, long_edge, self.behind)
 
     def _marks(self) -> list:
         """The named controls of the target window (kept as `tree` for looking up a point), as marks."""
@@ -75,11 +86,13 @@ class WindowSurface:
         Point = _point_type()
         with capture.aware():
             root = win32.window_at(int(x), int(y))
-            if root != self.hwnd and win32.pid_of(root) not in self.pids:
+            covered = root != self.hwnd and win32.pid_of(root) not in self.pids
+            if covered and not self.behind:
                 exe = os.path.basename(win32.exe_of(win32.pid_of(root))) or "another window"
                 return {"known": False, "obscured": exe, "what": f"{exe}, not this window"}
-            el = A.AutomationElement.FromPoint(Point(x, y))
-            if el is None or el.Current.ProcessId not in self.pids:
+            # Under another program's window the point names what lies on top: there only the last look's controls say.
+            el = None if covered else A.AutomationElement.FromPoint(Point(x, y))
+            if not covered and (el is None or el.Current.ProcessId not in self.pids):
                 return {"known": False, "what": "nothing this window names"}
             box = win32.rect(self.hwnd)
             area = max(1, (box[2] - box[0]) * (box[3] - box[1]))
@@ -90,7 +103,7 @@ class WindowSurface:
                 r = c.BoundingRectangle
                 name = " ".join(str(c.Name or "").split())[:80]
                 return role, name, role in uia.CONTROLS and bool(name) and r.Width * r.Height / area < DRAWN_SHARE
-            role, name, known = sort(el)
+            role, name, known = sort(el) if el is not None else ("", "", False)
             if not known:
                 # Some programs (Paint's XAML islands) answer FromPoint with their host pane: the smallest named
                 # control of the last look whose box holds the point is what is there.
@@ -99,6 +112,8 @@ class WindowSurface:
                 if held:
                     el = min(held, key=lambda t: t[0])[1]
                     role, name, known = sort(el)
+            if el is None:
+                return {"known": False, "what": "a part of the window under another program's, where it names nothing"}
             c = el.Current
             r = c.BoundingRectangle
             node = uia.Node(el=el, role=role, name=name, auto=c.AutomationId, cls=c.ClassName, pid=c.ProcessId,
@@ -118,9 +133,26 @@ class WindowSurface:
         return gate.press(hit["node"], True, None, "click")
 
     def _focused(self) -> dict:
+        """Where keys go: the focus of the window's own thread while it stands behind, where that is a control of its own (a
+        window holding others, as a page, does not say which has the keys: it is brought in front and read as the system's
+        focus)."""
         A = uia.automation()
         with capture.aware():
-            f = A.AutomationElement.FocusedElement
+            self.to = 0
+            if self.behind:
+                to = win32.focus_in(self.hwnd)
+                el = uia.element(to) if to else None
+                if el is not None and el.FindFirst(A.TreeScope.Descendants, A.PropertyCondition(
+                        A.AutomationElement.IsKeyboardFocusableProperty, True)) is None:
+                    self.to = to
+                    return self._said(el)
+                if self._in_front(None, None):
+                    return {"known": False, "secret": False, "elsewhere": True}
+            return self._said(A.AutomationElement.FocusedElement)
+
+    def _said(self, f) -> dict:
+        """What the gate and the password check read of the element with the keys."""
+        with capture.aware():
             if f is None or f.Current.ProcessId not in self.pids:
                 return {"known": False, "secret": False, "elsewhere": True}
             c = f.Current
@@ -140,6 +172,16 @@ class WindowSurface:
         return gate.key(keys, focus.get("node"), win32.title_of(self.hwnd), True)
 
     def _ready(self, x: float | None, y: float | None) -> str:
+        """Why no input may go now, or "": worked behind, a point within the window; else `_in_front`."""
+        if not self.behind:
+            return self._in_front(x, y)
+        self.shown()
+        left, top, right, bottom = win32.rect(self.hwnd)
+        if x is not None and not (left <= x < right and top <= y < bottom):
+            return "that point is outside the window; nothing was sent"
+        return ""
+
+    def _in_front(self, x: float | None, y: float | None) -> str:
         """Real input only into the window in front, and only at a point that lands on it, once the person's hands
         are still: why not, or ""."""
         try:
@@ -179,13 +221,26 @@ class WindowSurface:
                 return str(e)
         return ""
 
+    def _front(self, x: float | None = None, y: float | None = None) -> None:
+        """Behind, input Windows took no posted part of goes by real input once the window is in front."""
+        why = self._in_front(x, y) if self.behind else ""
+        if why:
+            raise win32.Refused(f"[failed] {why}")
+
     async def click(self, x: float, y: float, count: int = 1, right: bool = False) -> str:
         if self.cues is not None:
             self.cues.point(x, y, win32.scale_of(self.hwnd))
-        return await asyncio.to_thread(self._run, lambda: win32.click_at(round(x), round(y), double=count == 2, right=right))
+
+        def body() -> None:
+            if self.behind and win32.post_click(self.hwnd, round(x), round(y), count == 2, right):
+                return
+            self._front(x, y)
+            win32.click_at(round(x), round(y), double=count == 2, right=right)
+        return await asyncio.to_thread(self._run, body)
 
     async def drag(self, x0: float, y0: float, x1: float, y1: float) -> str:
         def body() -> None:
+            self._front(x0, y0)
             win32.put_pointer(round(x0), round(y0))
             with win32.left_held():
                 for i in range(1, DRAG_STEPS + 1):
@@ -195,13 +250,33 @@ class WindowSurface:
         return await asyncio.to_thread(self._run, body)
 
     async def scroll(self, x: float, y: float, notches: int) -> str:
-        return await asyncio.to_thread(self._run, lambda: win32.wheel_at(round(x), round(y), notches))
+        def body() -> None:
+            if self.behind and win32.post_wheel(self.hwnd, round(x), round(y), notches):
+                return
+            self._front(x, y)
+            win32.wheel_at(round(x), round(y), notches)
+        return await asyncio.to_thread(self._run, body)
+
+    def _posted(self) -> bool:
+        """Whether keys go to the window `focused` found, which still has the focus of its thread."""
+        return bool(self.to) and win32.focus_in(self.hwnd) == self.to
 
     async def type(self, text: str) -> str:
-        return await asyncio.to_thread(self._run, lambda: win32.type_text(text))
+        def body() -> None:
+            if self._posted() and win32.post_chars(self.to, text):
+                return
+            self._front()
+            win32.type_text(text)
+        return await asyncio.to_thread(self._run, body)
 
     async def key(self, keys: str) -> str:
-        return await asyncio.to_thread(self._run, lambda: win32.chord(uia.parse_key(keys, self.hwnd)))
+        def body() -> None:
+            vks = uia.parse_key(keys, self.hwnd)
+            if self._posted() and win32.post_keys(self.to, vks):
+                return
+            self._front()
+            win32.chord(vks)
+        return await asyncio.to_thread(self._run, body)
 
 
 def _role(current) -> str:

@@ -187,9 +187,13 @@ def as_actions(steps: list[dict]) -> tuple[list[dict], str]:
             out.append({"do": "wait", "until": text, "seconds": 8})
         elif do == "drag":
             out.append({"do": "drag", "id": ref, "to": step["to"]})
+        elif do == "select_text":
+            out.append({"do": "select_text", **({"id": ref} if ref is not None else {}), "text": text,
+                        **{k: str(step[k]) for k in ("before", "after") if step.get(k)}})
         else:
             return out, (f"[failed] {do}: a program's window has no such step; click, type, select_option, key, drag, "
-                         "scroll_to and wait_for work there, by the refs of your latest look. What came after it was not done")
+                         "select_text, scroll_to and wait_for work there, by the refs of your latest look. What came after it "
+                         "was not done")
     return out, ""
 
 
@@ -231,6 +235,8 @@ class Hands:
         self.sees = ""
         # The marks of its hand on the screen while it works in a program (cues).
         self.cues = Layer(lambda: (0, 0), self._on_program)
+        # The windows of the task's programs restored from the taskbar for a step (view.View.shown).
+        self.restored: set[int] = set()
 
     def _on_program(self, hwnd: int) -> bool:
         """Whether the window at a point is one of the program in use, as the run last listed them."""
@@ -261,6 +267,8 @@ class Hands:
             self.strip.say(note, reply)
 
     def end(self, status: str, note: str) -> None:
+        if status != "replaced":
+            self._put_back()
         self.cues.close()
         if self.strip:
             self.strip.close()
@@ -270,6 +278,15 @@ class Hands:
         self.program = {}
         self.parts = []
         self.task = "" if status != "replaced" else self.task
+
+    def _put_back(self) -> None:
+        """The windows restored for a step minimised again, as dsh's rules have it for a window minimised at the start, unless
+        the person typed or clicked in one since the task began or has it in front."""
+        theirs = {win32.top_of(h) for h in (self.strip.touched if self.strip else ())} | {win32.top_of(win32.foreground())}
+        for hwnd in self.restored - theirs:
+            if win32.alive(hwnd) and not win32.minimized(hwnd):
+                win32.minimize(hwnd)
+        self.restored.clear()
 
     # --- the program
 
@@ -351,18 +368,15 @@ class Hands:
         return {**prog, "start": names.start_names(prog["exe"]) if prog["exe"] else ()}
 
     def _attach(self, hwnd: int, prog: dict) -> None:
-        """The window this task's actions go to from now on, shown by the pill at the top of its screen."""
-        if win32.minimized(hwnd):
-            # A program kept minimised (a chat program most of the day) comes back to its place, not to the front.
-            win32.restore(hwnd)
-            end = time.monotonic() + 2
-            while win32.minimized(hwnd) and time.monotonic() < end:
-                time.sleep(0.05)
+        """The window this task's actions go to from now on, shown by the pill at the top of its screen. A program kept minimised
+        (a chat program most of the day) stays so while it is read and worked by its controls (dsh's "first try without
+        restoring"); a step that needs it drawn restores it (view.View.shown)."""
         pid = g.program_pid(hwnd)
         base = Path(prog["exe"]).name.lower()
         self.view = View(hwnd, pid, shared=base in g.SHARED, halted=self.held,
                          never=lambda h: g.window_never(base, h), busy=lambda: self.strip.busy(),
                          clear=lambda x, y: self.strip.clear(x, y))
+        self.view.restored = self.restored
         self.sight = None
         self.cues.clear()
         self.view.cues = self.cues
@@ -444,6 +458,9 @@ class Hands:
         barred = self.folders.barred(self.view)
         if barred:
             return {"status": "refused", "line": barred}
+        if self.strip is not None:
+            # A task's picture needs the window drawn; a look outside a task restores nothing.
+            self.view.shown()
         jpeg, marks = self.view.picture()
         return {"status": "ok", "picture": jpeg, "marks": marks}
 
@@ -607,6 +624,12 @@ class Hands:
             return self._press(do, ident, str(a.get("option") or ""))
         if do in ("set", "type", "append", "paste"):
             return self._write(do, ident, str(a.get("text") or ""))
+        if do == "select_text":
+            if not isinstance(ident, int) or not a.get("text"):
+                return {"status": "failed", "line": "[failed] select_text: name the field or document, and give its words as "
+                                                    "text; nothing was selected"}
+            return {"status": "ok", "line": v.select_text(ident, str(a["text"]), str(a.get("before") or ""),
+                                                          str(a.get("after") or ""))}
         if do == "key":
             return self._key(str(a.get("key") or ""), ident)
         if do == "drag":
@@ -731,10 +754,9 @@ class Hands:
         uia.parse_key(keys, v.hwnd)
         if isinstance(ident, str):
             return {"status": "failed", "line": f"[failed] key: {ident} is a point of the picture; name a field"}
-        # A key lands where the program's own focus is once it is in front, or in the field it names: judge
-        # it there, not on whatever another window has.
-        v.forward()
-        focused = v.node(ident) if ident is not None else v.focused()
+        # A key lands where the program's own focus is, or in the field it names, posted there where the window stands or by the
+        # keyboard once it is in front: judge it there, not on whatever another window has.
+        focused, to = v.aim(ident)
         top = focused.top if focused else v.hwnd
         exe = self.program.get("exe", "")
         reached = "" if keys.replace(" ", "").lower() in LEAVE_KEYS else self.folders.reaches(v, exe, "key", focused)
@@ -749,7 +771,7 @@ class Hands:
             if kind:
                 source = composer(v, hit, self._said) if kind in ("send", "post", "submit") else None
                 return self.outward.confirm(v, self.program, self.task, kind, why, hit, self._said(source),
-                                            self.folders.files(v, hit, kind), lambda: v.key(keys, ident), source,
+                                            self.folders.files(v, hit, kind), lambda: v.key(keys, ident, to), source,
                                             self._typed(hit.top))
         kind, why = gate.key(keys, focused, win32.title_of(top), top == v.hwnd)
         k = keys.replace(" ", "").lower()
@@ -765,7 +787,7 @@ class Hands:
             kind, why = "", "Enter opens a folder in the same window"
         if k == "enter" and self.folders.in_dialog(v, top):
             kind, why = self._saving(top)
-        run, check = (lambda: v.key(keys, ident)), None
+        run, check = (lambda: v.key(keys, ident, to)), None
         if kind == "file" and k == "enter" and gate.shell_edit(focused):
             said = self._said(focused)
             files = self.folders.files(v, focused, kind)
@@ -790,7 +812,7 @@ class Hands:
             if saving is not None and done["status"] == "ok":
                 self.saving = (saving, 0)
             return done
-        line = v.key(keys, ident)
+        line = v.key(keys, ident, to)
         if k in ("ctrl+c", "ctrl+x") and focused is not None and gate.in_shell_view(focused) and line.startswith("[ok]"):
             line += self._clipboard_said()
         return {"status": "ok", "line": line}
@@ -1138,7 +1160,7 @@ class Hands:
     def _surface(self):
         """The window in use as picture mode captures and works it."""
         return WindowSurface(self.view.hwnd, self.view.pids, program=self.program["name"], idle=self.view.idle,
-                             cues=self.cues, clear=self.view.clear)
+                             cues=self.cues, clear=self.view.clear, shown=self.view.shown)
 
     def sent_picture(self) -> str:
         """The picture a card about pictures shows: taken as the first one to the model service will be, by the same

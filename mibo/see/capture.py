@@ -1,6 +1,8 @@
 """A picture of one granted window, and nothing else.
 
-Nothing while another program covers the window, it is minimised or hidden, or it asked to be kept out of captures.
+Nothing while it is minimised or hidden, or it asked to be kept out of captures; nor while another program covers it,
+unless the window is worked where it stands (input posted to it, desk/surface.py), as it then draws itself whole
+(PrintWindow's PW_RENDERFULLCONTENT) and nothing of the other program is in the picture.
 Calls run on a per-monitor-aware thread (`aware()`), since the app is not, so every box is in physical pixels.
 Password fields the structure knows of are painted over first; one drawn on a canvas is not known."""
 from __future__ import annotations
@@ -91,9 +93,10 @@ def secret_boxes(hwnd: int) -> list[tuple]:
     return list(dict.fromkeys(found))
 
 
-def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: int = LONG_EDGE) -> Frame:
+def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: int = LONG_EDGE, behind: bool = False) -> Frame:
     """One granted window (`pids` its program's processes; `own` this app's, whose strip may lie over it), in
-    physical screen pixels. Raises Refused when no picture may be taken."""
+    physical screen pixels; `behind`: worked where it stands, so another program over it is no reason to refuse. Raises
+    Refused when no picture may be taken."""
     own = win32.own_tree() if own is None else own
     with aware():
         if not win32.alive(hwnd):
@@ -103,7 +106,7 @@ def window(hwnd: int, pids: set[int], own: set[int] | None = None, long_edge: in
         if win32.capture_excluded(hwnd):
             raise Refused("[refused] this window asks Windows to keep it out of pictures; nothing was captured")
         mine, other = covering(hwnd, pids, own)
-        if other:
+        if other and not behind:
             raise Refused(f"[refused] another program ({other}) covers the window; nothing was captured until "
                           f"the window is in view")
         image, (left, top) = win32.capture(hwnd)

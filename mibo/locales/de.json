@@ -2655,6 +2655,7 @@
       "check": "Kontrollkästchen „{t}“ aktiviert",
       "uncheck": "Kontrollkästchen „{t}“ deaktiviert",
       "select": "„{t}“ ausgewählt",
+      "select_text": "{n} in „{t}“ markiert",
       "expand": "„{t}“ aufgeklappt",
       "collapse": "„{t}“ zugeklappt",
       "set": "„{t}“ auf {n} gesetzt",

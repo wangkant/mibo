@@ -2652,6 +2652,7 @@
       "check": "Selected the checkbox “{t}”",
       "uncheck": "Cleared the checkbox “{t}”",
       "select": "Selected “{t}”",
+      "select_text": "Selected {n} in “{t}”",
       "expand": "Opened “{t}”",
       "collapse": "Closed “{t}”",
       "set": "Set “{t}” to {n}",

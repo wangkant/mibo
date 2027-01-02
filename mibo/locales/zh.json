@@ -2616,6 +2616,7 @@
       "check": "勾选“{t}”",
       "uncheck": "取消勾选“{t}”",
       "select": "选中“{t}”",
+      "select_text": "在“{t}”中选中 {n}",
       "expand": "展开“{t}”",
       "collapse": "收起“{t}”",
       "set": "将“{t}”设为 {n}",

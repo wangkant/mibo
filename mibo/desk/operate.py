@@ -29,7 +29,7 @@ BAD_AFTER = 3
 HISTORY_SHOWN = 14
 ENDS = ("done", "ask_person", "look", "see")
 # Actions that change nothing a task asks for: a task with no other action that went through is not done by it.
-UNCHANGING = ("look", "wait", "switch", "focus", "scroll")
+UNCHANGING = ("look", "wait", "switch", "focus", "scroll", "select_text")
 # How much of another program's last look the prompt carries.
 OTHER_SHOWN = 3000
 HELD = ("stopped", "paused", "handover", "refused", "declined")
@@ -70,6 +70,9 @@ or submits says where it goes
 {"do": "set", "name": "Text editor", "text": "<text>"}  replace the whole text of a field or a document
 {"do": "append", "name": "Text editor", "text": "<text>"}  add text after what a field or a document holds
 {"do": "type", "name": "Search", "text": "<text>"}  type at the caret of that field (no name: where the focus is)
+{"do": "select_text", "name": "Text editor", "text": "<words as it shows them>", "before": "<the words right before>", \
+"after": "<the words right after>"}  select only those words (before and after only where the words stand more than \
+once); typing into that field next replaces them, and a key such as Ctrl+B acts on them
 {"do": "check", "name": "..."}  or  {"do": "uncheck", "name": "..."}  a tick box or a switch
 {"do": "select", "name": "<a list or a combobox>", "option": "<the item's name>"}  or  {"do": "select", "name": "<an item>"}
 {"do": "expand", "name": "..."}  or  {"do": "collapse", "name": "..."}
@@ -105,7 +108,8 @@ columns in brackets.
 changing the program's settings or an account are confirmed by the person in the chat, in the app's words: just \
 do the action and the app asks. If they say no, end with done.
 - To write text, set it into the document or field (a line break in the text is a new line); to add to what is \
-there, append. Where the field's value does not take, the app itself goes on to typing after a click on it and to \
+there, append; to change a part of a long or formatted document, select_text that part, then type the new words into \
+the same field. Where the field's value does not take, the app itself goes on to typing after a click on it and to \
 pasting, and reads the field back: when the line says it failed, all of those were tried, so follow what the line \
 says next instead of writing again.
 - In File Explorer, rename a file in one action, setting its item's name to the whole new name: {"do": "set", \

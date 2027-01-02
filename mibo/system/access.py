@@ -261,17 +261,72 @@ def focused_role() -> str:
     return ""
 
 
-def mark_text(node: Node, words: str) -> bool:
-    """`words` selected where the element holds them, all of its text for ""; False when it does not hold them."""
+def mark_text(node: Node, words: str, before: str | None = None, after: str | None = None) -> bool:
+    """`words` selected where the element holds them, all of its text for ""; False when it does not hold them. Given `before` or
+    `after`, as dsh's selectText takes a prefix and a suffix: the one place that holds the words with that text right before
+    and after them, as they are written, and the selection read back (uia.Refused where several places do)."""
     holder = next((n for n in (node, *node.above()) if n.role == "document"), node)
     pattern = side(holder, TEXT_PATTERN)
     range_ = pattern.DocumentRange if holder is node else pattern.RangeFromChild(_el(node))
-    if words:
+    if words and before is None and after is None:
         range_ = range_.FindText(words, False, True)
+    elif words:
+        at = place_of(range_.GetText(-1), words, before or "", after or "")
+        range_ = None if at is None else _found_at(range_, words, at)
     if not range_:
         return False
     range_.Select()
-    return True
+    if before is None and after is None:
+        return True
+    chosen = pattern.GetSelection()
+    return chosen.Length == 1 and chosen.GetElement(0).CompareEndpoints(0, range_, 0) == 0 and \
+        chosen.GetElement(0).CompareEndpoints(1, range_, 1) == 0
+
+
+def place_of(text: str, words: str, before: str, after: str) -> int | None:
+    """Where in `text` the one place holding `words` with `before` right ahead of them and `after` right behind starts, as dsh's
+    TextSelection.Find reads it (exact, case kept); None where no place does. Refused where several do."""
+    found: list[int] = []
+    start = text.find(words)
+    while start >= 0 and len(found) < 2:
+        end = start + len(words)
+        if text[:start].endswith(before) and text[end:].startswith(after):
+            found.append(start)
+        start = text.find(words, start + 1)
+    if len(found) > 1:
+        raise uia.Refused(f"[failed] several places hold {uia.norm(words)[:60]!r}; nothing was selected. Give the words right "
+                          "before it as \"before\", or right after it as \"after\"")
+    return found[0] if found else None
+
+
+def _found_at(whole, words: str, at: int):
+    """The range of `words` that starts `at` characters into `whole`, found by FindText one place after another (dsh's
+    ResolveSelectText); None where the text changed meanwhile."""
+    search = whole.Clone()
+    while True:
+        hit = search.FindText(words, False, False)
+        if not hit:
+            return None
+        head = whole.Clone()
+        head.MoveEndpointByRange(1, hit, 0)  # its end to where the words start
+        if len(head.GetText(-1)) == at:
+            return hit
+        was = search.Clone()
+        search.MoveEndpointByRange(0, hit, 0)
+        search.MoveEndpointByUnit(0, 0, 1)  # one character past where the words start
+        if search.CompareEndpoints(0, was, 0) <= 0:
+            return None
+
+
+def found(hwnd: int, runtime_id) -> Node:
+    """The element of window `hwnd` with this RuntimeId (as system/uia.py's .NET side gives it), live, to act on through here
+    without the front."""
+    client()
+    same = _kept.client.CreatePropertyCondition(RUNTIME_ID, array.array("i", runtime_id))
+    el = _kept.client.ElementFromHandle(hwnd).FindFirstBuildCache(SUBTREE, same, _kept.cache[ELEMENT])
+    if not el:
+        raise LookupError("the element is no longer there")
+    return Node(el, None)
 
 
 ROLE_DOCUMENT = 15

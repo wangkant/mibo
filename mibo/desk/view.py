@@ -1,8 +1,10 @@
 """How the character acts in one granted program's window, by the ids of its last look (looking.py).
 
-UI Automation patterns first; real input only where they offer none or did not take, once the person left the
-keyboard and mouse and the window is in front. An element no longer the kind and name the look printed is not
-pressed; the line after reports what the program now shows, not what the action meant to do."""
+UI Automation patterns first; then input posted to the window where it stands, not brought in front, where it takes that
+(dsh's computer-use rules: "Level 4 is the default"); real input only where neither did, once the person left the keyboard
+and mouse and the window is in front. A minimised window is acted on where it lies, restored only for a step that needs it
+drawn. An element no longer the kind and name the look printed is not pressed; the line after reports what the program now
+shows, not what the action meant to do."""
 from __future__ import annotations
 
 import contextlib
@@ -13,7 +15,7 @@ from collections.abc import Callable
 from mibo.desk import writing
 from mibo.desk.looking import Looking
 from mibo.see.act import _point_type
-from mibo.system import browser, uia, win32
+from mibo.system import access, browser, uia, win32
 from mibo.text.pagewords import SECRET_LABEL, clip, quote, well_formed
 
 PRESS_S = 0.3
@@ -34,6 +36,10 @@ POINTED = ("click", "press", "toggle", "select", "expand", "collapse", "menu", "
            "drag")
 # The HRESULT UI Automation fails with on an element that went (UIA_E_ELEMENTNOTAVAILABLE, uiautomationcoreapi.h).
 GONE_HRESULT = -2147220991
+# How long a window restored from the taskbar takes to be drawn again [own choice].
+RESTORED_S = 2.0
+# What the line of an action says of input that went to the window where it stands.
+BEHIND = "where the window stands, not brought in front"
 
 
 def gone(e: Exception) -> bool:
@@ -46,6 +52,8 @@ class View(Looking):
 
     # Where the marks of its hand are shown (cues.layer.Layer); None shows none.
     cues = None
+    # The words the action just before selected (`select_text`): (the field's id, where they start in its text, the words).
+    chosen: tuple[int, int, str] | None = None
 
     def __init__(self, hwnd: int, pid: int, **window) -> None:
         super().__init__(hwnd, pid, **window)
@@ -54,6 +62,8 @@ class View(Looking):
         self.forwarded = False
         self.snap: tuple[float, dict] | None = None
         self.own: set[int] | None = None
+        # The windows restored from the taskbar for a step, which the hands minimise again once the task ends (`shown`).
+        self.restored: set[int] = set()
 
     # --- around every action
 
@@ -130,6 +140,8 @@ class View(Looking):
             if locked:
                 win32.lock_front(False)
             self._give_back(front)
+            if op != "select_text":
+                self.chosen = None
         _after, said = self._settled(before, front, wait)
         if op in ("set", "append", "type", "paste"):
             # The field written was read back in the action itself.
@@ -137,11 +149,117 @@ class View(Looking):
         return well_formed(f"[ok] {op} {what}{detail}" + (" -> " + "; ".join(said) if said else
                                                            "" if wait == 0 else " -> the window shows no change yet"))
 
+    # --- input where the window stands (dsh's computer-use rules: Level 4 first, Level 3 only for a step that needs it)
+
+    def shown(self) -> None:
+        """A minimised window back in its place, not in front, for a step that needs it drawn; the hands minimise it again once
+        the task ends unless the person used it meanwhile."""
+        if not win32.minimized(self.hwnd):
+            return
+        win32.restore(self.hwnd)
+        self.restored.add(self.hwnd)
+        end = time.monotonic() + RESTORED_S
+        while win32.minimized(self.hwnd) and time.monotonic() < end:
+            time.sleep(0.05)
+
+    def aim(self, ident) -> tuple[uia.Node | None, int]:
+        """Where a key goes: (the control, the window it is posted to) where the window takes posted keys and the control is
+        known, the window left where it stands; else (the control, 0), the window brought in front for real keys."""
+        n = self.node(ident) if ident is not None else None
+        if win32.posts(self.hwnd, "keys"):
+            self.shown()
+            to = self._focus_behind(n) if n is not None else win32.focus_in(self.hwnd)
+            landed = n if n is not None else self._control_of(to)
+            if to and landed is not None:
+                return landed, to
+        self.forward()
+        return (n if n is not None else self.focused()), 0
+
+    def _focus_behind(self, n: uia.Node) -> int:
+        """The focus of the window's own thread put in `n` without the front, and the window keys for it then go to (0 where it
+        did not go there): its own window's by SetFocus; a control drawn inside one (Chromium, Electron) through UI Automation's
+        COM side, which takes no front (system/access.py), and only once it says it has the focus."""
+        if n.hwnd:
+            return win32.focus_in(n.top, n.hwnd)
+        try:
+            el = access.found(n.top, list(n.el.GetRuntimeId()))
+            access.focus(el)
+        except Exception:
+            return 0
+        end = time.monotonic() + uia.SETTLE_S
+        while not access.now(el, access.FOCUSED):
+            if time.monotonic() >= end:
+                return 0
+            time.sleep(uia.POLL_S)
+        return win32.focus_in(n.top)
+
+    def _control_of(self, to: int) -> uia.Node | None:
+        """The control of the last look that is the window `to` itself and holds no other control, so that a key posted there
+        lands in it: an edit box, not a page that holds many (its focus then is not known)."""
+        mine = [n for n in self.nodes.values() if n.hwnd == to and n.role in uia.CONTROLS]
+        for n in mine:
+            if not any(m is not n and m.role in uia.CONTROLS and self._within(m, n) for m in self.nodes.values()):
+                return n
+        return None
+
+    @staticmethod
+    def _within(m: uia.Node, n: uia.Node) -> bool:
+        up = m.parent
+        while up is not None:
+            if up is n:
+                return True
+            up = up.parent
+        return False
+
+    def behind_field(self, n: uia.Node) -> int:
+        """The window text for the field `n` is posted to, the window left where it stands (0 where it takes none)."""
+        if n.secret or not win32.posts(self.hwnd, "keys"):
+            return 0
+        self.shown()
+        return self._focus_behind(n)
+
+    def click_behind(self, x: int, y: int, double: bool = False) -> bool:
+        """A click posted at a screen point of the window where it stands: True once the window shows a change after it, or,
+        for a double click, once it went (a second would open twice). False where it takes no posted click or showed no
+        change, for real input to follow."""
+        if not win32.posts(self.hwnd, "mouse"):
+            return False
+        self.shown()
+        before = self.snapshot()
+        if not win32.post_click(self.hwnd, x, y, double):
+            return False
+        return double or self._changed_since(before)
+
+    def wheel_behind(self, x: int, y: int, notches: int) -> bool:
+        """The wheel posted over a point of the window where it stands; True once the window shows a change after it."""
+        if not win32.posts(self.hwnd, "mouse"):
+            return False
+        self.shown()
+        before = self.snapshot()
+        return win32.post_wheel(self.hwnd, x, y, notches) and self._changed_since(before)
+
+    def _changed_since(self, before: dict) -> bool:
+        win32.handled(self.hwnd)
+        end = time.monotonic() + PRESS_S
+        while not self.changes(before, self.snapshot()):
+            if time.monotonic() >= end:
+                return False
+            time.sleep(uia.POLL_S)
+        return True
+
+    def spot(self, n: uia.Node) -> tuple[int, int]:
+        """Where a posted click lands on `n`: the centre of the part of it within its window, whatever covers it there."""
+        x, y, wide, high = n.rect
+        left, top, right, bottom = win32.rect(n.top)
+        left, top, right, bottom = max(x, left), max(y, top), min(x + wide, right), min(y + high, bottom)
+        return (left + right) // 2, (top + bottom) // 2
+
     # --- the window in front, and the focus, for real input
 
     def forward(self) -> None:
         """The target window in front, for real input; failed when Windows puts anything else there, which passes."""
         self.forwarded = True
+        self.shown()
         win32.lock_front(False)
         self.idle()
         shown = self.windows()
@@ -310,6 +428,8 @@ class View(Looking):
             x, y = self.grid[ident]
 
             def at() -> str:
+                if self.click_behind(x, y):
+                    return f" at {x},{y} ({BEHIND})"
                 self.forward()
                 self.clear(x, y)
                 win32.click_at(x, y)
@@ -335,15 +455,18 @@ class View(Looking):
                 return self._expand(n, None)
             return click() + " (no pattern)"
 
-        def click() -> str:
+        def click(behind: bool = True) -> str:
+            if behind and self.click_behind(*self.spot(n)):
+                return f" (clicked {BEHIND})"
             self.forward()
             x, y = self._point(n)
             win32.click_at(x, y)
             return f" (clicked at {x},{y})"
 
         def body() -> str:
-            # The ladder of UI automation tools: the control's own action; once more with its window in front (a
-            # menu, or a control that acts only there); then a real click at its clickable point.
+            # The ladder of UI automation tools: the control's own action; a click posted where the window stands; its own
+            # action once more with its window in front (a menu, or a control that acts only there); then a real click at
+            # its clickable point.
             start = self.snapshot()
             try:
                 return press()
@@ -351,6 +474,10 @@ class View(Looking):
                 raise
             except Exception as e:
                 why = uia.reason(e)
+            if self.changes(start, self.snapshot()):
+                return f" (pressed once; it answered {quote(clip(why, 80))}, and the window changed)"
+            if self.click_behind(*self.spot(n)):
+                return f" (clicked {BEHIND}, once its own action failed ({clip(why, 80)}))"
             if not self.forwarded:
                 self.forward()
                 try:
@@ -362,7 +489,7 @@ class View(Looking):
             if self.changes(start, self.snapshot()):
                 # The action went through though it answered with an error: a click now would press twice.
                 return f" (pressed once; it answered {quote(clip(why, 80))}, and the window changed)"
-            return click() + f", once its own action failed ({clip(why, 80)})"
+            return click(behind=False) + f", once its own action failed ({clip(why, 80)})"
         # A control that unfolds, or whose name ends in an ellipsis, opens a menu or a dialog: that is given
         # longer to show (the wait ends as soon as it does).
         opens = "expand" in n.patterns or n.name.rstrip().endswith(("...", "…"))
@@ -508,12 +635,14 @@ class View(Looking):
                 if p.Current.VerticallyScrollable:
                     p.ScrollVertical(A.ScrollAmount.LargeIncrement if down else A.ScrollAmount.LargeDecrement)
                     return (" down" if down else " up") + f" ({p.Current.VerticalScrollPercent:.0f}%)"
-            self.forward()
             if ident is not None:
                 x, y = self.node(ident).center()
             else:
                 left, top, right, bottom = win32.rect(self.hwnd)
                 x, y = (left + right) // 2, (top + bottom) // 2
+            if self.wheel_behind(x, y, -5 if down else 5):
+                return (" down" if down else " up") + f" (wheel, {BEHIND})"
+            self.forward()
             self.clear(x, y)
             win32.wheel_at(x, y, -5 if down else 5)
             return (" down" if down else " up") + " (wheel)"
@@ -563,23 +692,38 @@ class View(Looking):
         n = self.node(ident)
 
         def body() -> str:
+            if self.click_behind(*self.spot(n), double=True):
+                return f" (double-clicked {BEHIND})"
             self.forward()
             x, y = self._point(n)
             win32.click_at(x, y, double=True)
             return f" (double-clicked at {x},{y})"
         return self.act("double", ident, body, wait=OPENS_S)
 
-    def key(self, keys: str, ident: int | None = None) -> str:
+    def key(self, keys: str, ident: int | None = None, to: int = 0) -> str:
         """One keystroke with its modifiers, e.g. "Enter", "Ctrl+A", "Shift+Tab", "F2", "Ctrl+Shift+S": where the
         focus is, or with `ident` in that control, the focus put there first (by a real click on it when it takes
-        none from UI Automation)."""
+        none from UI Automation). `to`: the window `aim` judged it to be posted to, the window left where it stands; where
+        that no longer holds, nothing is pressed, and where Windows takes no posted key there, it goes by the keyboard."""
         vks = uia.parse_key(keys, self.hwnd)
         n = self.node(ident) if ident is not None else None
 
         def body() -> str:
+            if to:
+                landed = n if n is not None else self._control_of(to)
+                if landed is None or (self._focus_behind(n) if n is not None else win32.focus_in(self.hwnd)) != to:
+                    raise uia.Refused("[changed] where the key goes changed since it was judged; nothing was pressed. Look "
+                                      "again")
+                if landed.secret:
+                    raise uia.Refused("[refused] the focus is in a password field: that is for the person to type")
+                if win32.post_keys(to, vks):
+                    return f" {keys} ({BEHIND})"
             self.forward()
             how = self._focus(n) if n is not None else ""
             self.focused_ok(False)
+            if to and n is None and self.focused() is not landed:
+                raise uia.Refused("[changed] the window took no key where it stands, and in front its focus is elsewhere; "
+                                  "nothing was pressed. Look again")
             win32.chord(vks)
             return f" {keys}{how}"
         return self.act("key", ident, body)
@@ -618,6 +762,28 @@ class View(Looking):
                 time.sleep(0.3)
             raise uia.Refused(f"[failed] waited {seconds:g}s and the window does not show {quote(clip(until, 40))}")
         return self.act("wait", None, body, wait=0)
+
+    def select_text(self, ident: int, words: str, before: str = "", after: str = "") -> str:
+        """`words` selected where the field or document holds them, at the one place with `before` right ahead of them and
+        `after` right behind, as dsh's selectText finds it, through UI Automation's COM side, which takes no front; the
+        selection read back. Typing next replaces them, and a key acts on them."""
+        ident = self.live(ident)
+        n = self.node(ident)
+
+        def body() -> str:
+            if n.secret:
+                raise uia.Refused(f"[refused] {self.describe(ident)} is a password field: its text is never read or selected")
+            if "text" not in n.patterns:
+                raise uia.Refused(f"[failed] {self.describe(ident)} offers no way to select part of its text; nothing was "
+                                  f"selected. Set its whole text instead")
+            at = access.place_of(self.plain(ident), words, before, after)
+            if at is None or not access.mark_text(access.found(n.top, list(n.el.GetRuntimeId())), words, before, after):
+                raise uia.Refused(f"[failed] {self.describe(ident)} does not hold {quote(clip(words, 60))}"
+                                  f"{' with that text around it' if before or after else ''}; nothing was selected. Look "
+                                  f"again and give the words exactly as it shows them")
+            self.chosen = (ident, at, words)
+            return f" {quote(clip(words, 60))}, read back and it is selected"
+        return self.act("select_text", ident, body, wait=0)
 
     # --- writing into a field (writing.py)
 

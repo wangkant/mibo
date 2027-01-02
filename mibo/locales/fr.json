@@ -2663,6 +2663,7 @@
       "check": "A coché la case « {t} »",
       "uncheck": "A décoché la case « {t} »",
       "select": "A sélectionné « {t} »",
+      "select_text": "A sélectionné {n} dans « {t} »",
       "expand": "A déplié « {t} »",
       "collapse": "A replié « {t} »",
       "set": "A défini « {t} » sur {n}",

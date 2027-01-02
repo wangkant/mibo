@@ -31,7 +31,10 @@ class Composer(Window):
     def focused(self):
         return self.nodes[3]
 
-    def key(self, keys: str, ident) -> str:
+    def aim(self, ident):
+        return self.nodes[ident] if ident is not None else self.focused(), 0
+
+    def key(self, keys: str, ident, to: int = 0) -> str:
         self.done.append(("key", keys))
         return f"[ok] key {keys}"
 

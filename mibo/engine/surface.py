@@ -99,6 +99,8 @@ _STEP = {"type": "object", "properties": {
     "up": {"type": "boolean", "description": "scroll_to: upwards"},
     "scroll": {"type": "string", "description": "the wheel: down 3, up 1, left 2"},
     "gone": {"type": "string", "description": "wait_for: until these words go"},
+    "before": {"type": "string", "description": "select_text: the words right before it, where it stands more than once"},
+    "after": {"type": "string"},
     "file": {"type": "string", "description": "upload_file: the full path of a file they named or a tool found"},
     "url": {"type": "string", "description": "go: the address"},
     "question": {"type": "string", "description": "read: what to find out from the page's whole text"},

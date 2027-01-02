@@ -2663,6 +2663,7 @@
       "check": "Marcou a caixa de seleção “{t}”",
       "uncheck": "Desmarcou a caixa de seleção “{t}”",
       "select": "Selecionou “{t}”",
+      "select_text": "Selecionou {n} em “{t}”",
       "expand": "Expandiu “{t}”",
       "collapse": "Recolheu “{t}”",
       "set": "Definiu “{t}” como {n}",

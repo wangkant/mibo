@@ -70,9 +70,11 @@ class Acts:
     def __init__(self, view: PageView, *, halted: Callable[[], str] = lambda: "", busy: Callable[[], None] = lambda: None,
                  cue: Callable[[int, int], None] = lambda x, y: None):
         self.view, self.halted, self.busy, self.cue = view, halted, busy, cue
-        # Firefox and its kin take keys sent to the window itself; Chromium only those of the window in front.
         view.pictured = self.pictured
         self.gecko = win32.class_of(view.hwnd) == page.GECKO_WINDOW
+        # Firefox and its kin take keys posted to the window itself, Chromium those posted to its page's window that has the focus
+        # (dsh's cua-windows: "Chromium-based applications are known to work"), without the front.
+        self.posts = self.gecko or win32.posts(view.hwnd, "keys")
         # The list last opened is the page's own drawing, which may take nothing but the pointer (`_entries`).
         self.drawn_list = False
         # The windows there before an act: one that comes with it is Mibo's work too.
@@ -532,13 +534,28 @@ class Acts:
             raise uia.Refused(f"[failed] the page took the keyboard away from {quote(clip(node.name, 60))} as the typing began: the rest was "
                               "not typed, and the first letter may stand elsewhere on the page. Look, and tell them")
 
+    def _keys_to(self) -> int:
+        """The window of Chromium's page that has the focus, where keys are posted; Missed where Windows lets none go there."""
+        to = win32.focus_in(self.view.hwnd)
+        if not to:
+            raise Missed("[failed] the browser's window takes no posted keys; nothing was typed")
+        return to
+
     def post(self, text: str) -> None:
-        """Letters sent to the window itself, which only Firefox's kin takes."""
+        """Letters posted to the window: Firefox's kin takes them at the window itself, Chromium at its page's window."""
+        if not self.gecko:
+            if not win32.post_chars(self._keys_to(), text.replace("\r\n", "\n")):
+                raise Missed("[failed] the browser took no posted letters; nothing was typed")
+            return
         for unit in memoryview(text.replace("\r\n", "\n").replace("\n", "\r").encode("utf-16-le")).cast("H"):
             user32.PostMessageW(self.view.hwnd, WM_CHAR, unit, 1)
         time.sleep(0.05)
 
     def post_key(self, vk: int) -> None:
+        if not self.gecko:
+            if not win32.post_keys(self._keys_to(), [vk]):
+                raise Missed("[failed] the browser took no posted key; nothing was pressed")
+            return
         # Without its bit an arrow is the one of the number pad to a page.
         scan = user32.MapVirtualKeyW(vk, 0) << 16 | (EXTENDED if vk in win32.EXTENDED_KEYS else 0)
         user32.PostMessageW(self.view.hwnd, WM_KEYDOWN, vk, 1 | scan)
@@ -595,7 +612,7 @@ class Acts:
         """Text put in as a person types it, over what stands there or after it."""
         whole = [win32.VK["Ctrl"], win32.VK["End"] if add else ord("A")]
         there = page.value_of(node, "editor")
-        if self.gecko and not add and (not there or node.role == "spinbutton"):
+        if self.posts and not add and (not there or node.role == "spinbutton"):
             try:
                 self.quietly(lambda: (self.focused(node), there and self.post_key(win32.VK["End"]), [self.post_key(win32.VK["Backspace"]) for _one in there],
                                       self.post(text), leave and self.post_key(win32.VK["Tab"])))
@@ -648,7 +665,7 @@ class Acts:
 
         def keys(part: Node, digits: str) -> None:
             self.focused(part)
-            if self.gecko:
+            if self.posts:
                 for digit in digits:
                     self.post_key(ord(digit))
             else:
@@ -665,10 +682,10 @@ class Acts:
                     # Up and down turn it from one half to the other, whatever the language calls them.
                     if page.late_half(access.again(half[0])) is late:
                         break
-                    (self.post_key if self.gecko else lambda vk: win32.chord([vk]))(win32.VK["ArrowUp" if late else "ArrowDown"])
+                    (self.post_key if self.posts else lambda vk: win32.chord([vk]))(win32.VK["ArrowUp" if late else "ArrowDown"])
                     time.sleep(0.06)
         try:
-            (self.quietly if self.gecko else self.in_one_go)(fill)
+            (self.quietly if self.posts else self.in_one_go)(fill)
         except Missed:
             self.in_one_go(fill)
         whole = " ".join(filter(None, ["-".join(want[k].zfill(4 if k == "year" else 2) for k in ("year", "month", "day") if k in parts), (
@@ -1024,9 +1041,9 @@ class Acts:
                 if not self.gecko:
                     self._no_secret_focus()
                 self._no_shut_focus()
-            (self.post_key(vks[0]) if self.gecko and len(vks) == 1 else win32.chord(vks))
+            (self.post_key(vks[0]) if self.posts and len(vks) == 1 else win32.chord(vks))
             time.sleep(0.05)
-        if self.gecko and len(vks) == 1:
+        if self.posts and len(vks) == 1:
             with contextlib.suppress(Missed):
                 self.quietly(press)
                 return

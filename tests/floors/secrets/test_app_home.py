@@ -131,6 +131,9 @@ class Window:
     def focused(self):
         return self.front
 
+    def aim(self, ident):
+        return self.nodes[ident] if ident is not None else self.front, 0
+
     def look(self):
         return "[state] the files it shows\n[/state]"
 
@@ -156,7 +159,7 @@ class Window:
     def expand(self, i, out):
         return self._did(f"expand {i}")
 
-    def key(self, keys, ident=None):
+    def key(self, keys, ident=None, to=0):
         return self._did(f"key {keys}")
 
     def set_value(self, i, text, append=False):
