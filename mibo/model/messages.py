@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
-from mibo.model import dialects, llmstream, modelcatalog
+from mibo.model import context, dialects, llmstream, modelcatalog
 
 if TYPE_CHECKING:
     import openai
@@ -22,6 +22,8 @@ logger = logging.getLogger("agent")
 
 #: The API version every request names (platform.claude.com/docs/en/api/versioning).
 VERSION = "2023-06-01"
+#: The least thinking budget the API takes (build-with-claude/extended-thinking).
+_LEAST_BUDGET = 1024
 #: An answer's thinking blocks, kept on its message as they came: a tool round sends them back unchanged
 #: (platform.claude.com/docs/en/build-with-claude/preserved-thinking). LiteLLM's name for them.
 THOUGHT = "thinking_blocks"
@@ -159,6 +161,11 @@ def request(payload: dict, url: str, shown: bool) -> dict:
         # The display Anthropic's own API takes; "omitted" is its default on current models.
         if shown and thinking.get("type") != "disabled" and row is not None and row.name == dialects.ANTHROPIC:
             thinking["display"] = "summarized"
+        # A budget "must be at least 1,024 tokens and less than max_tokens, so that the answer has room"
+        # (build-with-claude/extended-thinking, read 2027-01-02): a max_tokens lowered to fit the window lowers it.
+        if "budget_tokens" in thinking:
+            thinking["budget_tokens"] = max(_LEAST_BUDGET, min(thinking["budget_tokens"],
+                                                               sent["max_tokens"] - context.LEAST_ANSWER))
         sent["thinking"] = thinking
     config = {}
     if payload.get("reasoning_effort"):

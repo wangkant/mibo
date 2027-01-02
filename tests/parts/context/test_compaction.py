@@ -79,3 +79,60 @@ def test_then_its_oldest_turns_go_the_checkpoint_before_them_and_the_newest_ques
     # Nothing goes when all fits, and nothing can be kept when not even the newest turn fits.
     assert compaction._kept_from(rows, 1, 50, 10 ** 6) is None
     assert compaction._kept_from(rows, 1, 50, 60) is None
+
+
+class _Service:
+    """A model service that answers the checkpoint's requests with `answers` in turn, raising an exception as it is."""
+    timeout_s, runtime = 10.0, None
+
+    def __init__(self, *answers) -> None:
+        self.answers, self.asked, self.learned = list(answers), [], {}
+
+    def endpoint_for(self, model: str) -> tuple[str, str]:
+        return URL, "key"
+
+    def thinking_off(self, payload: dict, url: str) -> None:
+        pass
+
+    async def post(self, url, key, payload, timeout):
+        self.asked.append(payload)
+        one = self.answers.pop(0)
+        if isinstance(one, BaseException):
+            raise one
+        return one
+
+    async def recovered(self, call, model):
+        return await call(model), model
+
+
+_TOOLS = [{"type": "function", "function": {"name": "read_file", "parameters": {"type": "object", "properties": {}}}}]
+
+
+def _summary(service: _Service, span: list[dict]) -> str | None:
+    import asyncio
+    from datetime import timezone
+    return asyncio.run(compaction.Compaction(service, None).summary(
+        span, ("system", _TOOLS), context.budget(131_072), MODEL, "zh", timezone.utc))
+
+
+def test_a_checkpoint_refused_every_time_is_asked_at_most_once_trimmed_and_three_times_shorter_then_given_up():
+    from mibo.model.llm import ProviderError
+    span = [{"role": context.CHECKPOINT, "content": "earlier"}]
+    for n in range(24):
+        span += [{"role": "user", "content": f"第{n}问" + "字" * 400}, {**_worked(n, 3_000), "content": f"第{n}答"}]
+    service = _Service(*[ProviderError({"error": {"message": "prompt is too long", "code": 400}})] * 9)
+    assert _summary(service, span) is None
+    sizes = [context.estimate(one) for one in service.asked]
+    # The whole span, its long results cut once, then its oldest turns left out three times: never a sixth request.
+    assert len(service.asked) == 5 and sizes == sorted(sizes, reverse=True) and len(set(sizes)) == 5
+    for one in service.asked:
+        said = [str(m.get("content")) for m in one["messages"]]
+        # The checkpoint before the span, its newest question and answer, and the request always stay.
+        assert "earlier" in said[1] and "第23问" in said[-5] and said[-2] == "第23答"
+    assert "第0问" not in str(service.asked[-1]["messages"])
+
+
+def test_a_failure_that_is_no_answer_of_the_service_is_not_read_as_one():
+    span = [{"role": "user", "content": "问" * 400}, {"role": "assistant", "content": "答"}] * 3
+    service = _Service(RuntimeError("the context length could not be read"))
+    assert _summary(service, span) is None and len(service.asked) == 1

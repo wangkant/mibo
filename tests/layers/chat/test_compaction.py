@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from harness.app import App
 from harness.character import agent_of
-from harness.model import MODEL, call, fail, held, say, tokens
+from harness.model import MODEL, call, fail, held, say, text, tokens
 from harness.page import measured
 from harness.turn import run_turn
 from harness.wait import until
@@ -23,6 +23,7 @@ from mibo.engine import loop
 from mibo.engine.prompt import _CHECKPOINT_OPEN
 from mibo.model import context, modelprofile
 from mibo.recall import chatlog, pastchats
+from mibo.safety import earlier
 from mibo.store import db
 from mibo.text.channels import chat_key
 
@@ -139,6 +140,28 @@ def test_a_checkpoint_refused_for_its_size_is_asked_again_smaller_and_kept(app, 
     # Kept as a summary, not a cut without one; the turns left out are named where past-chat search finds them.
     text = _kept(app, 2)["text"]
     assert "（第0次）" in text and pastchats.NAME in text and not agent.compaction.fails
+
+
+def test_a_limit_in_the_turns_a_smaller_checkpoint_leaves_out_still_rides_on_it(app, turn, caches):
+    caches(True)
+    _setup(app, 1_048_576)
+    over = fail(400, {"error": {"message": "prompt is too long", "type": "invalid_request_error"}})
+    app.model.script(over, *[_summary(n) for n in range(5)], purpose="compact")
+    app.model.script(*[text(json.dumps({"limits": ["不要碰工作文件夹"]}))] * 5, purpose="limits")  # copy: voice
+    limit = "以后别碰工作文件夹" + ZH * 40  # copy: voice
+    assert turn(limit, say(_line(0, 40))).status == 200
+    for n in range(1, 60):
+        assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
+        if len(app.model.asked("compact")) >= 2:
+            break
+    first, second = (json.dumps(r["body"]["messages"], ensure_ascii=False) for r in app.model.asked("compact")[:2])
+    assert "以后别碰工作文件夹" in first and "以后别碰工作文件夹" not in second  # copy: voice
+    # The review model read the whole span, the turn left out of the checkpoint too.
+    assert "以后别碰工作文件夹" in json.dumps(app.model.asked("limits")[0]["body"]["messages"], ensure_ascii=False)
+    _kept(app, 2)
+    head = agent_of(app).dm_history[chat_key(app.workspace._main.conversation)[0]][0]
+    assert head["role"] == context.CHECKPOINT and head[earlier.LIMITS] == ["不要碰工作文件夹"]  # copy: voice
 
 
 def test_a_long_chat_keeps_one_checkpoint_and_its_newest_turns_and_never_passes_the_window(app, turn):

@@ -212,7 +212,8 @@ class Compaction:
                         body, _ = await self.models.recovered(functools.partial(self._ask, payload=sent_now), model)
                     break
                 except Exception as e:
-                    if problem_of(e) != "context":
+                    import openai  # noqa: PLC0415 heavy
+                    if not isinstance(e, (openai.APIStatusError, ProviderError)) or problem_of(e) != "context":
                         logger.warning("[Agent] the chat's checkpoint was not written: %s", type(e).__name__)
                         return None
                     told = str(e) if isinstance(e, ProviderError) else e.response.text

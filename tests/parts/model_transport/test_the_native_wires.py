@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from mibo.config import setup_wizard
-from mibo.model import chatgpt, dialects, llmstream, messages, responses, transport, usage
+from mibo.model import chatgpt, context, dialects, llmstream, messages, responses, transport, usage
 
 RECORDED = json.loads((Path(__file__).resolve().parents[2] / "data" / "native_wires.json").read_text(encoding="utf-8"))
 KEY = "sk-test-native"
@@ -291,3 +291,11 @@ def test_a_claude_model_older_than_adaptive_thinking_thinks_to_a_budget(claude, 
     payload = {"model": model, "max_tokens": 8000, "messages": ASKED, "temperature": 0.3}
     dialects.switch_on(payload, claude, "high", 4096)
     assert messages.request(payload, claude, shown=False)["thinking"] == switch
+
+
+def test_a_budget_stays_below_an_answer_lowered_to_fit_the_window(claude):
+    # A long request's max_tokens is lowered to what the window leaves (context.Budget.fitted), under the budget asked.
+    payload = {"model": "claude-opus-4-5", "max_tokens": 24_576, "messages": ASKED}
+    dialects.switch_on(payload, claude, "max", 32_768)
+    sent = messages.request(payload, claude, shown=False)
+    assert sent["thinking"]["budget_tokens"] == 24_576 - context.LEAST_ANSWER < sent["max_tokens"]
