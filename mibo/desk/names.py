@@ -14,13 +14,18 @@ from pathlib import Path
 
 from mibo.desk import grants as g
 from mibo.system import win32
-from mibo.text.fuzzy import CLOSE, FOUND, plain, score
+from mibo.text.fuzzy import CLOSE, FOUND, plain, score, words
 
 # The model may give a program's other name after a slash (Weixin/WeChat).
 SEVERAL = re.compile(r"[/|、，,]")
 # Start's entry for File Explorer starts no file of its own name; its windows are explorer.exe's.
 EXPLORER = "Microsoft.Windows.Explorer"
 LISTED = 12
+# A word of a window's title that its program's name does not hold (beta for "beta.txt - Notepad"): as sure as a
+# program's name said in part (fuzzy.score gives 0.8 and up for each word of a name).
+TITLE_WORD = 0.85
+# A name that is the whole of an entry's or near it (fuzzy.score); below it, a program never operated is not guessed.
+WHOLE = 0.95
 
 
 @dataclass(frozen=True)
@@ -37,6 +42,15 @@ class App:
     @property
     def family(self) -> str:
         return self.aumid.split("!")[0].lower() if "!" in self.aumid else ""
+
+    @property
+    def own_name(self) -> str:
+        """The name a package gives itself, the same in every language Start shows (Windows Notepad for
+        Microsoft.WindowsNotepad_8wekyb3d8bbwe!App); "" for an entry not from a package."""
+        if not self.family:
+            return ""
+        family = self.aumid.split("!")[0].split("_")[0]
+        return re.sub(r"(?<=[a-z])(?=[A-Z])|\.", " ", family.partition(".")[2] or family)
 
     @property
     def whole(self) -> bool:
@@ -57,6 +71,11 @@ class Window:
     @property
     def name(self) -> str:
         return self.description or self.product or Path(self.exe).stem
+
+    @property
+    def shown(self) -> str:
+        """The program's name with the window's title, where that tells it from another window of it."""
+        return f"{self.name} ({self.title!r})" if self.title and plain(self.title) != plain(self.name) else self.name
 
 
 @dataclass
@@ -89,9 +108,17 @@ def beside(app: App, exe: str) -> bool:
 def resolve(asked: str, windows: list[Window], apps: list[App]) -> Found:
     """The window or the Start entry `asked` names. `windows` are the open ones, the front-most first."""
     said = [part for part in SEVERAL.split(asked) if plain(part)]
+    asked_words = words(" ".join(said))
 
     def best(pairs) -> float:
         return max((score(word, text) * weight for word in said for text, weight in pairs if text), default=0.0)
+
+    def titled(w: Window, own: set[str]) -> float:
+        """How well the name says a window by its title: a word of it the program's own name lacks, more of them
+        nearer to all; else the title in part."""
+        mine, shown = asked_words - own, words(w.title) - own
+        hit = mine & shown
+        return TITLE_WORD + 0.1 * len(hit) / len(mine) if hit else best([(w.title, 0.7)])
 
     exact = {w.hwnd for w in windows if any(a.whole and runs(a, w.exe) for a in apps)}
     rows: list[tuple[str, App | None, list[Window]]] = []
@@ -108,24 +135,31 @@ def resolve(asked: str, windows: list[Window], apps: list[App]) -> Found:
 
     ranked = []
     for order, (name, app, mine) in enumerate(rows):
-        stem = Path(app.target).stem if app else ""
-        own = best([(name, 1.0), (stem, 0.9)] + [pair for w in mine for pair in (
+        # A shortcut with arguments runs a file that says nothing of it (explorer.exe for a folder, cmd.exe for a prompt).
+        stem = Path(app.target).stem if app and app.whole else ""
+        package = app.own_name if app else ""
+        own = best([(name, 1.0), (stem, 0.9), (package, 0.9)] + [pair for w in mine for pair in (
             (w.description, 1.0), (w.product, 0.8), (Path(w.exe).stem, 0.9))])
-        titled = [(best([(w.title, 0.7)]), w) for w in mine]
-        value = max([own] + [t for t, _ in titled])
-        if value >= FOUND:
+        known = words(" ".join([name, stem, package]))
+        titles = [(titled(w, known | words(" ".join((w.description, w.product, Path(w.exe).stem)))), w) for w in mine]
+        value = max([own] + [t for t, _ in titles])
+        never = app is not None and not mine and Path(app.target).name.lower() in g.NEVER_EXE
+        if value >= FOUND and not (never and value < WHOLE):
             # Among entries of one name (a browser's shortcut to a site, and the program itself), the one
             # whose file is called like it.
             ranked.append((-value, not mine, -score(name, stem), order, name, app,
-                           max(titled, key=lambda p: p[0])[1] if titled else None))
+                           max(titles, key=lambda p: p[0])[1] if titles else None))
     ranked.sort(key=lambda row: row[:4])
     if not ranked:
-        open_now = [name for name, app, mine in rows
-                    if mine and not any(Path(w.exe).name.lower() in g.NEVER_EXE for w in mine)]
+        # Each program open now, for the model to match in any language; a program's windows by their titles where
+        # it has several.
+        open_now = [entry for name, app, mine in rows
+                    if mine and not any(Path(w.exe).name.lower() in g.NEVER_EXE for w in mine)
+                    for entry in ([w.shown for w in mine] if len(mine) > 1 else [name])]
         return Found(names=list(dict.fromkeys(open_now))[:LISTED])
     top = ranked[0]
     near = list(dict.fromkeys(row[4] for row in ranked if row[0] - top[0] < CLOSE))
-    if -top[0] < 0.95 and len(near) > 1:
+    if -top[0] < WHOLE and len(near) > 1:
         return Found(names=near[:LISTED], several=True)
     return Found(hwnd=top[6].hwnd) if top[6] is not None else Found(app=top[5])
 

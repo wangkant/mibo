@@ -14,7 +14,7 @@ def plain(text: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum() or ch in "+#")
 
 
-def _words(text: str) -> set[str]:
+def words(text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+|[^\W\d_a-z]+", unicodedata.normalize("NFKC", text).casefold()))
 
 
@@ -28,7 +28,7 @@ def score(asked: str, text: str) -> float:
     if a == t:
         return 1.0
     part = min(1.0, len(a) / len(t))
-    if _words(asked) <= _words(text):
+    if words(asked) <= words(text):
         return 0.8 + 0.15 * part
     if len(a) >= 2 and t.startswith(a):
         return 0.75 + 0.15 * part

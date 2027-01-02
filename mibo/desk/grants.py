@@ -76,6 +76,9 @@ NEVER_CLASS = {
     "Shell_Flyout", "XamlExplorerHostIslandWindow", "TopLevelWindowForOverflowXamlIsland",
 }
 TIERS = ("full", "click", "view")
+# How long a packaged app's frame may stand without the app's own window in it: about 2 s after Calculator started on
+# windows-11-arm, where at 0 s the frame was ApplicationFrameHost's alone (runs 53083709651, 53085326496).
+FRAME_WAIT_S = 3.0
 # The tier of a program's category, the most it may do: web browsers look only, IDEs and editors with a terminal
 # pane click only (Claude's computer use: "These tiers are fixed by app category and can't be changed").
 VIEW_EXE = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe",
@@ -136,6 +139,18 @@ def program_pid(hwnd: int) -> int:
     own = next((c for c in win32.child_windows(hwnd) if win32.class_of(c) == core), 0) or next(
         (h for h in win32.top_windows() if win32.class_of(h) == core and win32.title_of(h) == title), 0)
     return win32.pid_of(own or hwnd)
+
+
+def drawn_pid(hwnd: int, wait: float = FRAME_WAIT_S) -> int:
+    """`program_pid`, waited on for up to `wait` seconds while a packaged app's frame holds no window of the app yet, as just
+    after it starts; then the frame's own process, which is never operated."""
+    end = time.monotonic() + wait
+    pid = program_pid(hwnd)
+    while (win32.class_of(hwnd) == "ApplicationFrameWindow" and pid == win32.pid_of(hwnd) and time.monotonic() < end
+           and win32.alive(hwnd)):
+        time.sleep(0.1)
+        pid = program_pid(hwnd)
+    return pid
 
 
 def never(program: dict, kinds: Kinds, hwnd: int = 0) -> tuple[str, str]:

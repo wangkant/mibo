@@ -225,8 +225,10 @@ class Hands:
         # Whether a question of the task waits, and the pill at the top of the screen the run is shown on (window/pill.py).
         self.asks, self.pill, self.on, self.writes = asks, pill, on, writes
         self.program: dict = {}
-        # The programs of the task (at most three, panel.PARTS), the one in use among them: {"name", "key", "hwnd"}.
+        # The windows of the task (at most three, panel.PARTS), two of one program too, and the one in use among them:
+        # {"name", "key", "hwnd", "title"}, the program's name and key, the title as it was when it joined.
         self.parts: list[dict] = []
+        self.in_use = 0
         self.sight = None
         self.sees = ""
         # The marks of its hand on the screen while it works in a program (cues).
@@ -269,6 +271,7 @@ class Hands:
         self.strip = self.view = self.sight = None
         self.program = {}
         self.parts = []
+        self.in_use = 0
         self.task = "" if status != "replaced" else self.task
 
     # --- the program
@@ -286,17 +289,39 @@ class Hands:
         return {"status": "ok", "sight": bool(self.sees), "program": prog["name"], "line": f"[ok] using {prog['name']}"}
 
     def also(self, hwnd: int) -> dict:
-        """Another program the task moves to (read in one, typed or pasted in another), granted as `use` grants; the window
-        in use stays, and the switch action goes to this one."""
+        """Another window the task moves to (read in one, typed or pasted in another), of another program or of one in
+        the task already, granted as `use` grants; the window in use stays, and the switch action goes to this one. A
+        window in the task already stands for another window of its program, as two were asked for."""
         if not self.task:
             return {"status": "stopped", "line": "[stopped] no task asked for in chat"}
+        if any(p["hwnd"] == hwnd for p in self.parts):
+            other = self._another(hwnd)
+            if not other:
+                part = next(p for p in self.parts if p["hwnd"] == hwnd)
+                return {"status": "ok", "program": part["name"], "line": f"[ok] {self._label(part)} is in this task "
+                                                                         f"already, and no other window of it is open"}
+            hwnd = other
         prog, refused = self._grant(hwnd)
         if refused:
             return refused
-        key = g.key_of(prog)
-        if all(p["key"] != key for p in self.parts):
-            self.parts.append({"name": prog["name"], "key": key, "hwnd": hwnd})
-        return {"status": "ok", "program": prog["name"], "line": f"[ok] {prog['name']} is in this task too"}
+        self.parts.append({"name": prog["name"], "key": g.key_of(prog), "hwnd": hwnd, "title": win32.title_of(hwnd)})
+        return {"status": "ok", "program": prog["name"], "line": f"[ok] {self._label(self.parts[-1])} is in this task too"}
+
+    def _another(self, hwnd: int) -> int:
+        """The front-most open window of `hwnd`'s program that is not in the task, or 0."""
+        key = g.key_of(g.identify(g.program_pid(hwnd)))
+        taken = {p["hwnd"] for p in self.parts}
+        return next((w.hwnd for w in names.open_windows()
+                     if w.hwnd not in taken and g.key_of(g.identify(g.program_pid(w.hwnd))) == key), 0)
+
+    def _label(self, part: dict) -> str:
+        """What the model calls a window of the task: its program's name, with the window's title while another window
+        of that program is in the task too."""
+        twin = any(p is not part and p["key"] == part["key"] for p in self.parts)
+        return f"{part['name']} ({part['title']!r})" if twin and part["title"] else part["name"]
+
+    def _others(self) -> list[dict]:
+        return [p for p in self.parts if p["hwnd"] != self.in_use]
 
     def _grant(self, hwnd: int) -> tuple[dict, dict | None]:
         """(the program of `hwnd`, None) when it may be used for the task, or ({}, the result that ends it): any
@@ -347,7 +372,7 @@ class Hands:
     def _identify(hwnd: int) -> dict:
         """The program of `hwnd` (grants.identify), with the names Start gives the entries that run its file, which
         its kind is read with too (grants.never, Desk._pictures)."""
-        prog = g.identify(g.program_pid(hwnd))
+        prog = g.identify(g.drawn_pid(hwnd))
         return {**prog, "start": names.start_names(prog["exe"]) if prog["exe"] else ()}
 
     def _attach(self, hwnd: int, prog: dict) -> None:
@@ -368,8 +393,11 @@ class Hands:
         self.view.cues = self.cues
         self.watched(hwnd, self.view.windows)
         self.program = prog
-        key = g.key_of(prog)
-        self.parts = [p for p in self.parts if p["key"] != key] + [{"name": prog["name"], "key": key, "hwnd": hwnd}]
+        joined = next((p for p in self.parts if p["hwnd"] == hwnd), None)
+        self.parts = [p for p in self.parts if p is not joined] + [{
+            "name": prog["name"], "key": g.key_of(prog), "hwnd": hwnd,
+            "title": joined["title"] if joined else win32.title_of(hwnd)}]
+        self.in_use = hwnd
         self._log("use", "", "ok", "")
 
     def watched(self, hwnd: int = 0, windows: Callable[[], list[int]] = list) -> None:
@@ -380,18 +408,27 @@ class Hands:
             self.strip = Strip(hwnd, self.pill, windows=windows, on_halt=self.cues.clear, asks=self.asks, on=self.on, writes=self.writes)
 
     def _switch(self, asked: str) -> dict:
-        """The switch action: another program of the task becomes the one in use, through its window when that
-        is still a window of the same program (as a grant names it), else its front-most open window."""
-        others = [p for p in self.parts if p["key"] != g.key_of(self.program)]
-        listed = ", ".join(p["name"] for p in others) or "none"
-        part = max(others, key=lambda p: names.score(asked, p["name"]), default=None)
-        if part is None or names.score(asked, part["name"]) < names.FOUND:
-            return {"status": "failed", "line": f"[failed] {asked[:40]!r} is not another program of this task "
+        """The switch action: another window of the task becomes the one in use, named by its program or its title; a
+        window gone is stood in for by another open window of its program that is not in the task."""
+        others = self._others()
+        listed = ", ".join(self._label(p) for p in others) or "none"
+
+        def fit(p: dict) -> float:
+            return max(names.score(asked, text) for text in (self._label(p), p["name"], p["title"], win32.title_of(p["hwnd"])))
+        ranked = sorted(others, key=fit, reverse=True)
+        if not ranked or fit(ranked[0]) < names.FOUND:
+            return {"status": "failed", "line": f"[failed] {asked[:40]!r} is not another window of this task "
                                                 f"(they are: {listed})"}
+        part = ranked[0]
+        if len(ranked) > 1 and fit(ranked[0]) - fit(ranked[1]) < names.CLOSE:
+            return {"status": "failed", "line": f"[failed] {asked[:40]!r} could be more than one window of this task "
+                                                f"(they are: {listed}); nothing was switched: name one as listed"}
         hwnd = part["hwnd"]
         if not (win32.alive(hwnd) and g.key_of(g.identify(g.program_pid(hwnd))) == part["key"]):
-            hwnd = next((w.hwnd for w in names.open_windows()
-                         if g.key_of(g.identify(g.program_pid(w.hwnd))) == part["key"]), 0)
+            taken = {p["hwnd"] for p in self.parts}
+            hwnd = next((w.hwnd for w in names.open_windows() if w.hwnd not in taken
+                         and g.key_of(g.identify(g.program_pid(w.hwnd))) == part["key"]), 0)
+            self.parts = [p for p in self.parts if p is not part or not hwnd]
         if not hwnd:
             return {"status": "failed", "line": f"[failed] no window of {part['name']} is open now"}
         prog = self._identify(hwnd)
@@ -400,7 +437,8 @@ class Hands:
         if why:
             return {"status": "refused", "line": f"[refused] that window of {part['name']} is never operated: {why}"}
         self._attach(hwnd, {**prog, "name": part["name"], "kind": kind})
-        return {"status": "ok", "line": f"[ok] switch to {part['name']}: its window is the one read and acted in now"}
+        return {"status": "ok", "line": f"[ok] switch to {self._label(self.parts[-1])}: its window is the one read and "
+                                        f"acted in now"}
 
     # --- looking and acting
 
@@ -416,9 +454,11 @@ class Hands:
             state = self._read()
         except uia.Refused as e:
             return {"status": "failed", "line": str(e)}
-        return {"status": "ok", "state": state, "controls": self.view.interactive, "program": self.program["name"],
+        here = next((p for p in self.parts if p["hwnd"] == self.in_use), None)
+        return {"status": "ok", "state": state, "controls": self.view.interactive,
+                "program": self._label(here) if here else self.program["name"],
                 "named": self.view.named, "drawn": self.view.drawn, "unnamed": self.view.unnamed,
-                "others": [p["name"] for p in self.parts if p["key"] != g.key_of(self.program)]}
+                "others": [self._label(p) for p in self._others()]}
 
     def _read(self) -> str:
         """A look; once more when the program's elements went away under the read (a menu closing, a list
@@ -949,7 +989,7 @@ class Hands:
         """(the look, the control, its program) a drag is dropped on: by its name or number in the latest look, else by its name in the
         window of another program of the task, read now."""
         asked = {"id": to} if isinstance(to, int) or str(to).isdigit() else {"name": str(to)}
-        others = [p for p in self.parts if p["key"] != g.key_of(self.program) and win32.alive(p["hwnd"])]
+        others = [p for p in self._others() if win32.alive(p["hwnd"])]
         try:
             ident = find(self.view, asked)
         except uia.Refused:
