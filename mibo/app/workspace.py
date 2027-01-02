@@ -606,7 +606,10 @@ class Workspace(ChatFinds):
         """{"said": what is typed and not sent in a chat's `box`, and the messages that wait there behind a reply, each
         `queued`}, as the page puts them back (static/welcome/chatdraft.js)."""
         room = self.room(chat)
-        return {"said": [{**m, "quote": self._quoted(self._shared(room, m["reply_to"]))} for m in room.draft(box)]}
+        # Words the reply under way has read (`take_steers`) stand in the chat, no longer in the box.
+        read = {m["steer"] for m in room.history if m.get("steer")}
+        return {"said": [{**m, "quote": self._quoted(self._shared(room, m["reply_to"]))} for m in room.draft(box)
+                         if m.get("steer") not in read]}
 
     def keep_draft(self, chat: str, box: str, said: list) -> None:
         if box == "window":
@@ -615,6 +618,8 @@ class Workspace(ChatFinds):
             "role": "user", "text": str(m.get("text") or ""), **crossing.marked(str(m.get("text") or ""), m.get("pasted")),
             "reply_to": str(m.get("reply_to") or ""), "choices": [c for c in TURN_CHOICES if c in (m.get("choices") or [])],
             "files": [str(name)[:200] for name in m.get("files") or []], "queued": bool(m.get("queued")),
+            # Given to the reply under way (`steer`): taken from the box once it has read them.
+            **({"steer": str(m["steer"])[:64]} if m.get("steer") else {}),
             # Of the pasted stretches those that count only once more is typed beside them (static/welcome/pasted.js).
             "loose": [n for n in m.get("loose") or [] if isinstance(n, int)]} for m in said])
 
@@ -1746,7 +1751,7 @@ class Workspace(ChatFinds):
         if self._replying is None or self._replying[0].conversation != conversation:
             return None
         room = self._replying[0]
-        (said,) = room.append([{**entry, "meanwhile": True}])
+        (said,) = room.append([{**entry, crossing.MEANWHILE: True}])
         with contextlib.suppress(sqlite3.Error):
             self._save_chat(room)
         return said["seq"]

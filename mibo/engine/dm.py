@@ -743,7 +743,7 @@ class DirectMessages:
         if not run_of() and not private and not unfinished:
             # The one person's store, which every chat reads (recall/person.py); a scheduled run's
             # request is not something they said now, and a “Temporary chat” keeps nothing.
-            _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid))
+            _after_reply("the person's store", lambda: self._person_turn(pkey, asked, reply, unsaid, lookups.said))
         # What a forget took out of every chat (recall/memtool.py): the page drops it from its own copies.
         scrub = self._page_scrub.pop(pkey, None)
         if scrub and scrub.get("words"):

@@ -491,11 +491,12 @@ class Memory:
         except (OSError, ValueError) as e:
             logger.warning("[Agent] profile not told: %s", e)
 
-    def _person_turn(self, conv: str, said: str, reply: str, unsaid: bool = False) -> None:
+    def _person_turn(self, conv: str, said: str, reply: str, unsaid: bool = False, heard: str = "") -> None:
         """After a sent reply: the plans it asked about (person.apply_turn); a turn they asked not to keep (`unsaid`,
         the memory tool's forget with no words) leaves its words only as hashes. What they said of themselves is the
-        fold's. A number or a code said in it is masked in the chat's record: this turn saw it, no later one does."""
-        values = {**secretwords.secret_values(said), **secretwords.secret_values(reply)}
+        fold's. A number or a code said in it, or in what they sent into it meanwhile (`heard`, surface.heard), is masked
+        in the chat's record: this turn saw it, no later one does."""
+        values = {k: v for text in (said, heard, reply) for k, v in secretwords.secret_values(text).items()}
         if values:
             self._mask_lines(conv, values)
         store = self.person_store

@@ -8,10 +8,12 @@ import threading
 
 import pytest
 from harness.character import agent_of
+from harness.ended import Ended, told
 from harness.model import call, fail, hang, say
 from harness.page import measured
 from harness.wait import until
 
+from mibo.engine import compaction
 from mibo.engine.prompt import _PLAN_HEAD
 from mibo.shell import tool as shell_tool
 from mibo.text.channels import chat_key
@@ -55,6 +57,16 @@ def test_a_stopped_turn_keeps_its_plan_for_the_next(app, turn):
     assert _carries(turn("Go on", say("Renaming the videos.")).asked()[0])
 
 
+def test_a_plan_the_app_closed_on_goes_on_when_they_continue(app, tmp_path):
+    ended = Ended(app, tmp_path)
+    try:
+        ended.asked("Tidy my downloads", call("update_plan", steps=PLAN))
+        said = told(ended.killed())
+        assert _PLAN_HEAD.strip() in said and "3. [pending] Empty the old folder" in said
+    finally:
+        ended.closed()
+
+
 def test_the_plan_lasts_through_a_compaction(app, turn):
     app.model.window = 16384
     measured(app, context=16384)
@@ -70,6 +82,8 @@ def test_the_plan_lasts_through_a_compaction(app, turn):
     until(lambda: not agent._compacting, 15, what="the compaction's end")
     head = agent.dm_history[chat_key(app.workspace._main.conversation)[0]][0]
     assert head["role"] == "checkpoint" and head["plan"] == PLAN
+    # The page's summary row keeps it too, for a start that builds the chat from the page's copy.
+    assert compaction.page_mark(agent.memory_file.parent, app.workspace._main.conversation)["plan"] == PLAN
     assert _carries(turn("Go on", say("Renaming the videos.")).asked()[0])
 
 

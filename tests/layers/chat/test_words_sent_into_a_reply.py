@@ -8,6 +8,7 @@ import json
 import threading
 
 import pytest
+from harness.home import holding, restarted
 from harness.model import call, hang, held, say
 from harness.wait import until
 
@@ -119,3 +120,31 @@ def test_a_stop_still_stops_the_reply_and_the_words_it_did_not_read_go_nowhere(a
     assert app.post("/api/chat/stop", {"chat": "main", "mark": sent.mark}).json() == {"stopped": True}
     assert sent.ended().get("stopped") is True
     assert BLUE not in [m["text"] for m in _messages(app)] and sent.steer(BLUE, "s2") == {"ok": False}
+
+
+def test_words_the_reply_read_leave_the_kept_box_and_those_it_did_not_stay_the_replys(app, gate):
+    # The page keeps its queue with the chat (chatdraft.js), each row given to the reply with its steer.
+    row = {"text": BLUE, "pasted": [], "reply_to": "", "choices": [], "files": [], "queued": True}
+    sent = _under_way(app, gate, say("The chart is drawn in blue."))
+    assert sent.steer(BLUE) == {"ok": True}
+    kept = [{**row, "steer": "s1"}, {**row, "text": "And label it", "steer": "s2"}]
+    assert app.post("/api/chat/draft", {"chat": "main", "box": "window", "said": kept}).json() == {"ok": True}
+    gate.set()
+    sent.ended()
+    # Read, it stands in the chat alone; one the reply never had is still in the box, as the page left it.
+    said = app.get("/api/chat/draft?chat=main&box=window").json()["said"]
+    assert [(m["text"], m["steer"]) for m in said] == [("And label it", "s2")]
+
+
+def test_a_card_number_sent_into_a_reply_is_heard_by_it_and_kept_nowhere(app, turn, gate):
+    card = "4111 1111 1111 1111"
+    sent = _under_way(app, gate, say("Noted."))
+    assert sent.steer(f"My card is {card}") == {"ok": True}
+    gate.set()
+    sent.ended()
+    assert card in _asked(app)[1]
+    later = turn("Thanks", say("You are welcome."))
+    assert card not in json.dumps(later.asked(), ensure_ascii=False)
+    # As the app leaves its home once it closes.
+    restarted(app).close()
+    assert holding(app.home, [card, card.replace(" ", "")]) == {card: [], card.replace(" ", ""): []}

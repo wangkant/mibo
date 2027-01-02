@@ -72,6 +72,9 @@ PASTED = "pasted"
 # over it means when it names none; on a host where anyone makes pages (`others_pages`) the page's address (`beside_of`). It names
 # that alone, for the turn of that message alone.
 BESIDE = "beside"
+# The mark on one message of theirs sent into the turn under way (workspace.said_meanwhile): of that turn, as its own
+# message is (`of_turn`).
+MEANWHILE = "meanwhile"
 # The tools whose results are UNTYPED as well as local material: a command's output, another program's window (a
 # mail, a chat).
 UNTYPED_TOOLS = frozenset({"use_computer", "run_python", "use_program", "read_job", "stop_job"})
@@ -192,9 +195,19 @@ def steered(read: dict) -> bool:
 
 def not_typed(workspace, said: list[dict]) -> bool:
     """Whether the turn under way took in what the person did not type: outside material, an attachment, a quote, a skill of
-    theirs, a command's output, or in the last of their messages `said` a stretch they pasted, a mail's or a page's words."""
+    theirs, a command's output, or in their messages `said` of this turn (`of_turn`) a stretch they pasted, a mail's or
+    a page's words."""
     read = turn_read(workspace)
-    return any(read.get(mark) for mark in (OUTSIDE, CAME_IN, UNTYPED)) or bool(said and said[-1].get(PASTED))
+    return any(read.get(mark) for mark in (OUTSIDE, CAME_IN, UNTYPED)) or any(m.get(PASTED) for m in of_turn(said))
+
+
+def of_turn(said: list[dict]) -> list[dict]:
+    """The person's messages `said` (acting.asked) of the turn under way: its own, the last not sent into a turn, and
+    those sent into it since (MEANWHILE); what that message pasted stays read after a later one."""
+    start = len(said)
+    while start and said[start - 1].get(MEANWHILE):
+        start -= 1
+    return said[max(start - 1, 0):]
 
 
 def came_in(path: str) -> bool:

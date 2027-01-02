@@ -310,7 +310,8 @@ window.paChatSend = (() => {
           row.append(files);
         }
         row.append(el("span", "chat-queue-mark", say(entry.held ? "notSent" : entry.steer ? "steering" : "queued")),
-          ...(entry.steer ? [button("pa-btn pa-btn-sm chat-queue-after", say("afterReply"), () => afterReply(entry))] : []),
+          ...(entry.steer && !entry.held ? [button("pa-btn pa-btn-sm chat-queue-after", say("afterReply"),
+            () => afterReply(entry))] : []),
           button("pa-btn pa-btn-sm chat-queue-now", say("sendNow"), () => sendNow(entry)),
           iconButton("chat-quote-x", I.x, say("unqueue"), () => unqueue(entry)));
         return row;

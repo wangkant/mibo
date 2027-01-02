@@ -114,8 +114,9 @@ class Modes:
 def asked(workspace) -> list[dict]:
     """The person's own messages in the conversation whose turn is under way, from the app's chat record, never
     from the model: [{"text", "at", "chat": the conversation, "seq": its number in the chat}, with "answers" on one
-    that answered a question, "replying_to" the character's line just before it, and the marks of what they pasted and what stood beside the chat (crossing.PASTED, BESIDE)],
-    the latest last; none while no turn of theirs is under way."""
+    that answered a question, "replying_to" the character's line just before it, and the marks of what they pasted, what
+    stood beside the chat and one sent into the turn (crossing.PASTED, BESIDE, MEANWHILE)], the latest last; none while
+    no turn of theirs is under way."""
     if not workspace._chat_lock.locked():
         return []
     record = guards.doing(workspace)
@@ -143,6 +144,7 @@ def asked(workspace) -> list[dict]:
                     **({"answers": True} if message.get("answers") else {}),
                     **({"replying_to": replying} if replying else {}),
                     **({crossing.PASTED: message[crossing.PASTED]} if message.get(crossing.PASTED) else {}),
+                    **({crossing.MEANWHILE: True} if message.get(crossing.MEANWHILE) else {}),
                     # A scheduled run answers no message of theirs.
                     **({crossing.BESIDE: message[crossing.BESIDE]} if message.get(crossing.BESIDE) and not run else {})})
     return out[-8:]

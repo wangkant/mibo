@@ -20,14 +20,15 @@ window.paChatDraft = (() => {
       back = false;
 
     function now() {
-      const row = (text, spans, quote, choices, files, queued) =>
-        ({ text, pasted: spans, reply_to: quote?.id || "", choices, files, queued });
+      const row = (text, spans, quote, choices, files, queued, steer = "") =>
+        ({ text, pasted: spans, reply_to: quote?.id || "", choices, files, queued, ...(steer ? { steer } : {}) });
       const typed = parts.input.value.trim() || attached.names.length
         ? [{ ...row(parts.input.value, pasted.kept().map(([from, to]) => [from, to]), view.replying, plus.chosen, attached.names, false),
           loose: pasted.loose() }] : [];
       // One the service has already (chatsend.js onWay), or drawn in the thread, is not of the box.
       return [...typed, ...view.queue.filter((entry) => !entry.mark && !entry.node).map((entry) =>
-        row(entry.text, entry.pasted || [], entry.quote, entry.choices, entry.files.map((file) => file.file), true))];
+        row(entry.text, entry.pasted || [], entry.quote, entry.choices, entry.files.map((file) => file.file), true,
+          entry.steer))];
     }
     async function write() {
       timer = null;
@@ -54,12 +55,15 @@ window.paChatDraft = (() => {
       back = true;
       if (said.length) kept = "";
       // Of one that was attachments alone nothing is left to put back.
-      for (const { files, queued, loose = [], ...message } of said.filter(({ text }) => text.trim())) {
+      for (const { files, queued, loose = [], steer, ...message } of said.filter(({ text }) => text.trim())) {
         const entry = { ...message, files: [] },
           spans = message.pasted || [];
-        // What waited behind a reply waits for the person now, and so does what was typed where something is typed already.
+        // What waited behind a reply waits for the person now, and so does what was typed where something is typed
+        // already; words given to the reply still on its way keep their steer, so the row leaves once that reply reads
+        // them and Remove or Send now takes them back from it (chatsend.js steerInto).
         if (queued || !restore({ ...entry, pasted: spans.map(([from, to], n) => [from, to, !loose.includes(n)]) }))
-          view.queue.push({ ...entry, pasted: spans.filter((_, n) => !loose.includes(n)), held: true });
+          view.queue.push({ ...entry, pasted: spans.filter((_, n) => !loose.includes(n)), held: true,
+            ...(steer && view.sending ? { steer } : {}) });
       }
       paintQueue();
       const lost = said.flatMap((message) => message.files);

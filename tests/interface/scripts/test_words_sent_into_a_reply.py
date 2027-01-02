@@ -78,3 +78,25 @@ def test_after_this_reply_keeps_the_words_for_a_message_of_their_own(app, model,
     said = [m["text"] for m in app.get("/api/chat/history").json()["messages"]]
     assert said == ["Chart the tides", "The chart is drawn.", "Make it blue", "Blue it is."]
     assert page.errors == [] and page.refused == []
+
+
+def test_a_page_loaded_again_leaves_the_words_given_to_the_reply_to_it_and_sends_them_once(app, model, browser):
+    gate = threading.Event()
+    page = _chat(browser, app)
+    _under_way(page, model, gate, say("The chart is drawn in blue."))
+    _steered(page, "Make it blue")
+    until(lambda: any(m.get("steer") for m in app.get("/api/chat/draft?chat=main&box=window").json()["said"]), 10, 0.05,
+          "the queue kept with the chat")
+    # The reply holds a connection open, so the page is never quiet until it ends.
+    page.page.reload()
+    row = page.page.locator(".chat-queue-row", has_text="Make it blue")
+    # It waits for a press as any row kept from before, and the reply it was given to still reads it.
+    row.locator(".chat-queue-mark", has_text=i18n.t("chat.notSent", "en")).wait_for()
+    gate.set()
+    page.page.get_by_text("The chart is drawn in blue.").wait_for()
+    page.page.locator(".chat-send:not(.stopping)").wait_for()
+    page.settle()
+    assert page.page.locator(".chat-queue-row").count() == 0 and len(model.asked()) == 2
+    said = [m["text"] for m in app.get("/api/chat/history").json()["messages"]]
+    assert said == ["Chart the tides", "Make it blue", "The chart is drawn in blue."]
+    assert page.errors == [] and page.refused == []
