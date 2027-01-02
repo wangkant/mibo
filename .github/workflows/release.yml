@@ -89,6 +89,8 @@ jobs:
   windows-installer:
     # The app frozen by PyInstaller and wrapped by Inno Setup: packaging/windows/build.ps1,
     # which installs Inno Setup (winget, else Chocolatey) when the runner has none.
+    # x64 only: Windows on Arm runs it emulated. Its window is pywebview's WinForms over pythonnet, whose .NET Framework
+    # loader does not start in an Arm64 process; a pip install on Arm64 Python has the desk (UI Automation over comtypes).
     needs: build
     runs-on: windows-latest
     timeout-minutes: 80
