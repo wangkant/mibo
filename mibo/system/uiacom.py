@@ -326,6 +326,18 @@ class _Statics:
         return bool(client().CompareElements(a.com, b.com))
 
 
+class _Conditions:
+    """The managed Condition class's two constants."""
+
+    @property
+    def TrueCondition(self):
+        return client().CreateTrueCondition()
+
+    @property
+    def FalseCondition(self):
+        return client().CreateFalseCondition()
+
+
 class _Members:
     """A type library enum's members by name: TreeScope.Subtree is TreeScope_Subtree."""
 
@@ -348,6 +360,7 @@ class Automation:
         self.AutomationElement = _ElementClass()
         self.TreeWalker = _Walkers()
         self.Automation = _Statics()
+        self.Condition = _Conditions()
         self.TreeScope = _Members("TreeScope")
         self.ScrollAmount = _Members("ScrollAmount")
         self.ControlType = _ControlTypes()
