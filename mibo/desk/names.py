@@ -21,6 +21,7 @@ SEVERAL = re.compile(r"[/|、，,]")
 # Start's entry for File Explorer starts no file of its own name; its windows are explorer.exe's.
 EXPLORER = "Microsoft.Windows.Explorer"
 LISTED = 12
+CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
 
 
 @dataclass(frozen=True)
@@ -108,26 +109,32 @@ def resolve(asked: str, windows: list[Window], apps: list[App]) -> Found:
 
     ranked = []
     for order, (name, app, mine) in enumerate(rows):
-        stem = Path(app.target).stem if app else ""
+        stem = (Path(app.target).stem if app.target else _package_name(app)) if app else ""
         own = best([(name, 1.0), (stem, 0.9)] + [pair for w in mine for pair in (
             (w.description, 1.0), (w.product, 0.8), (Path(w.exe).stem, 0.9))])
         titled = [(best([(w.title, 0.7)]), w) for w in mine]
         value = max([own] + [t for t, _ in titled])
         if value >= FOUND:
-            # Among entries of one name (a browser's shortcut to a site, and the program itself), the one
-            # whose file is called like it.
-            ranked.append((-value, not mine, -score(name, stem), order, name, app,
+            # A program's own name before a window's title (a page called "Calculator" in a browser); among entries of one name (a
+            # browser's shortcut to a site, and the program itself), the one whose file is called like it.
+            ranked.append((own < FOUND, -value, not mine, -score(name, stem), order, name, app,
                            max(titled, key=lambda p: p[0])[1] if titled else None))
-    ranked.sort(key=lambda row: row[:4])
+    ranked.sort(key=lambda row: row[:5])
     if not ranked:
         open_now = [name for name, app, mine in rows
                     if mine and not any(Path(w.exe).name.lower() in g.NEVER_EXE for w in mine)]
         return Found(names=list(dict.fromkeys(open_now))[:LISTED])
     top = ranked[0]
-    near = list(dict.fromkeys(row[4] for row in ranked if row[0] - top[0] < CLOSE))
-    if -top[0] < 0.95 and len(near) > 1:
+    near = list(dict.fromkeys(row[5] for row in ranked if row[0] == top[0] and row[1] - top[1] < CLOSE))
+    if -top[1] < 0.95 and len(near) > 1:
         return Found(names=near[:LISTED], several=True)
-    return Found(hwnd=top[6].hwnd) if top[6] is not None else Found(app=top[5])
+    return Found(hwnd=top[7].hwnd) if top[7] is not None else Found(app=top[6])
+
+
+def _package_name(app: App) -> str:
+    """What a package calls its program, in the words of its family under any language of Windows: Calculator of
+    Microsoft.WindowsCalculator_8wekyb3d8bbwe."""
+    return CAMEL.sub(" ", app.aumid.partition("_")[0].rpartition(".")[2]) if app.family else ""
 
 
 # --- this computer

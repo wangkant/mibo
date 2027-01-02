@@ -58,6 +58,20 @@ def test_a_program_is_found_by_its_name_in_start_on_the_desktop_or_by_its_file_n
     assert names.find("vlc").app.target == r"C:\stand-in\VLC\vlc.exe"
 
 
+def test_a_programs_own_name_wins_over_a_window_called_like_it_in_any_language(monkeypatch):
+    """A browser's page titled "Calculator - Google Search" was taken for Calculator, whose Start entry is Rechner on a German
+    Windows (2027-01-02 checks)."""
+    from mibo.desk import names, win32
+    monkeypatch.setattr(win32, "package_of", lambda exe: "")
+    chrome = names.App("Google Chrome", "", r"C:\stand-in\Chrome\chrome.exe")
+    page = names.Window(5, chrome.target, "Calculator - Google Search", "Google Chrome", "Google Chrome")
+    for called in ("Calculator", "Rechner", "计算器"):
+        calculator = names.App(called, "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+        assert names.resolve("Calculator", [page], [calculator, chrome]).app == calculator
+    # A title still finds its window where no program is called so.
+    assert names.resolve("Google Search", [page], [calculator, chrome]).hwnd == 5
+
+
 def test_a_name_nothing_answers_to_finds_nothing(start):
     from mibo.desk import names
     found = names.find("Grammarly")

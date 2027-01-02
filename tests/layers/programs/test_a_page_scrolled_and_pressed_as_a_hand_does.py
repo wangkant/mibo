@@ -181,11 +181,58 @@ def test_a_back_press_that_stays_is_made_by_the_pointer_and_then_fails_honestly(
     hands.shell.back = Element("button", "Back", rect=(20, 10, 30, 30))
     monkeypatch.setattr(hands.page.acts, "quietly", lambda act, watch=0: act())
     monkeypatch.setattr(access, "press", lambda node: hands.did.append(("press", node.name)))
-    monkeypatch.setattr(hands.page.acts, "click", lambda *point, **how: hands.did.append(("click", point)))
+    _pointed(monkeypatch, hands)
     monkeypatch.setattr(pagehands, "LEAVES_S", 0.05)
     got = hands.step("back")
     assert hands.did == [("press", "Back"), ("click", (35, 25))]
     assert got["status"] == "failed" and got["lines"][0].startswith(f"[failed] back: the window stayed at {URL}")
+
+
+def _pointed(monkeypatch, hands, meanwhile=lambda: None):
+    """Real clicks kept in `did`; `meanwhile`: what the page does while the person is waited for."""
+    monkeypatch.setattr(hands.page.acts, "in_one_go", lambda act, **how: (meanwhile(), act()))
+    monkeypatch.setattr(win32, "click_at", lambda x, y, *how: hands.did.append(("click", (x, y))))
+
+
+@pytest.mark.parametrize("late", ["loading", "committed while waited for"])
+def test_a_back_press_a_slow_page_takes_late_is_never_made_twice(monkeypatch, tmp_path, late):
+    """A page that came after LEAVES_S took the quiet press, and the pointer's went back a second page (2027-01-02 checks)."""
+    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "Top"))
+    hands.shell.back = Element("button", "Back", rect=(20, 10, 30, 30))
+    monkeypatch.setattr(hands.page.acts, "quietly", lambda act, watch=0: act())
+
+    def press(node):
+        hands.did.append(("press", node.name))
+        hands.shell.loading = late == "loading"
+    monkeypatch.setattr(access, "press", press)
+    _pointed(monkeypatch, hands, meanwhile=lambda: _goes(hands, "https://lists.example.com/before"))
+    monkeypatch.setattr(pagehands, "LEAVES_S", 0.05)
+    got = hands.step("back")
+    assert hands.did == [("press", "Back")]
+    if late == "loading":
+        assert got["status"] == "ok" and got["lines"][0].startswith("[ok] back: the window is on its way to that page")
+    else:
+        assert got["status"] == "ok" and hands.page.view.url == "https://lists.example.com/before"
+
+
+def test_whether_the_window_went_is_asked_again_while_the_browser_is_busy_with_a_page(monkeypatch, tmp_path):
+    """_went read the window once, which a browser drawing a page may answer with an error."""
+    hands = Hands(monkeypatch, tmp_path, URL, Element("text", "Top"))
+    hands.page.tabs_then = set()
+    busy = [True]
+
+    def shell(hwnd):
+        if busy.pop() if busy else False:
+            raise OSError("the browser answered nothing")
+        return hands.shell
+    monkeypatch.setattr(page, "shell", shell)
+    _goes(hands, "https://lists.example.com/later")
+    assert hands.page._went()
+
+
+def _goes(hands, url: str) -> None:
+    """The window at another page, in the reading of it kept and in the page itself."""
+    hands.doc.value = hands.shell.doc.value = url
 
 
 @pytest.mark.parametrize(("browser", "buttons"), [
@@ -322,8 +369,13 @@ def test_two_letters_drawn_anew_are_a_change_and_a_caret_blinking_is_not(monkeyp
 class _Sent:
     def __init__(self, monkeypatch):
         self.log: list = []
+        # The pointer stands where it was put last, unless a test moves it as the person's hand.
+        self.hand: tuple[int, int] | None = None
         monkeypatch.setattr(win32, "_move_to", lambda x, y: ("move", x, y))
+        monkeypatch.setattr(win32, "pointer", lambda: self.hand or next(one[1:] for one in reversed(self.log) if one[0] == "move"))
         monkeypatch.setattr(win32, "_send", self.send)
+        # What is let up as something ends it goes this way.
+        monkeypatch.setattr(win32, "_dispatch", lambda inputs: self.send(inputs) or len(inputs))
         monkeypatch.setattr(win32.time, "sleep", lambda s: self.log.append(("wait", s)))
         monkeypatch.setattr(win32.user32, "GetSystemMetrics", lambda i: 4)
         monkeypatch.setattr(win32, "composing", lambda: False)
@@ -351,6 +403,38 @@ def test_a_drag_goes_at_a_hands_pace_with_its_keys_held_about_the_button(monkeyp
     assert log[-4:] == [("wait", hand["move_s"]), ("wait", hand["rest_s"]), ("button", 0x0004), ("key", win32.VK["Space"], True)]
     waits = [one[1] for one in log if one[0] == "wait"]
     assert all(wait == hand["move_s"] for wait in waits[2:-1])
+
+
+def test_their_stop_ends_a_drag_between_moves_with_the_button_let_up_where_it_stands(monkeypatch):
+    """The paced drag took about 2.5 s that Stop could not cut short (2027-01-02 checks)."""
+    sent, asked = _Sent(monkeypatch), []
+
+    def halted() -> str:
+        asked.append(1)
+        return "stopped" if len(asked) > 5 else ""
+    with pytest.raises(win32.Refused, match=r"^\[stopped\] the person stopped it during the drag"):
+        win32.drag([(0, 0), (300, 0)], [win32.VK["Space"]], halted)
+    moves = [one for one in sent.log if one[0] == "move"]
+    # Five moves made, the pointer held where the fifth put it, then the button and the key up.
+    assert len(moves) == 7 and moves[-1] == moves[-2] and sent.log[-2:] == [("button", 0x0004), ("key", win32.VK["Space"], True)]
+
+
+@pytest.mark.parametrize("why", ["moved", "paused"])
+def test_a_drag_drops_nothing_where_the_person_moved_the_mouse_or_paused_it(monkeypatch, why):
+    """Their hand on the mouse during the rest over the target would have dropped it where they moved it."""
+    sent, hand, state = _Sent(monkeypatch), win32.pace()["drag"], {"why": ""}
+
+    def sleep(seconds):
+        sent.log.append(("wait", seconds))
+        if seconds == hand["rest_s"] and why == "moved":
+            sent.hand = (180, 90)
+        elif seconds == hand["rest_s"]:
+            state["why"] = "paused"
+    monkeypatch.setattr(win32.time, "sleep", sleep)
+    with pytest.raises(win32.Refused, match=r"^\[paused\] " + ("the person moved the mouse" if why == "moved" else "the run was paused")):
+        win32.drag([(10, 10), (100, 10)], halted=lambda: state["why"])
+    # Back where it began before the button comes up: the target is not dropped on.
+    assert sent.log[-3:] == [("wait", hand["rest_s"]), ("move", 10, 10), ("button", 0x0004)]
 
 
 def test_keys_held_close_an_open_input_method_about_them_and_go_in_over_no_half_written_word(monkeypatch):

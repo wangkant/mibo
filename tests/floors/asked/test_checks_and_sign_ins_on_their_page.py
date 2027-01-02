@@ -67,8 +67,11 @@ def test_a_check_for_people_in_a_frame_is_never_pressed_and_the_page_beside_it_i
 def test_a_sign_in_page_is_typed_into_and_sent_by_nobody_though_it_asks_for_no_password_yet(monkeypatch, tmp_path, guard_set, url):
     hands = Hands(monkeypatch, tmp_path, url, form(Element("textbox", "Email or phone number"), Element("button", "Next")))
     assert pagehands.WALL_SAYS["sign in"] in hands.look["noticed"]
+    monkeypatch.setattr(hands.page.acts, "click", lambda *point, **how: hands.did.append(("click", point)))
+    # Next by its point alone, which was judged a press and went to the reviewer (2027-01-02 checks).
+    x, y, wide, high = hands.page.view.nodes[hands.ref("Next")].rect
     for got in (hands.step("type", "Email or phone number", text="someone@example.com"), hands.step("click", "Next"),
-                hands.step("click", "Next", keys="Shift"),
+                hands.step("click", "Next", keys="Shift"), hands.page.steps([{"do": "click", "what": "x", "x": x + wide // 2, "y": y + high // 2}]),
                 hands.page.steps([{"do": "type", "what": "x", "ref": 1, "text": "a", "submit": True}]),
                 *(hands.page.steps([{"do": "key", "what": "x", "ref": 1, "keys": keys}]) for keys in ("Enter", "s", "shift+2", "space"))):
         assert got["status"] == "refused" and "[handover]" in got["lines"][0]

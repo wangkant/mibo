@@ -1470,6 +1470,10 @@ def click_at(x: int, y: int, double: bool = False, right: bool = False) -> None:
         _send(press)
 
 
+# How far the pointer may stand from where this layer put it and still be there: an absolute move rounds to a pixel [own choice].
+SLIP_PX = 2
+
+
 def pointer() -> tuple[int, int]:
     at = w.POINT()
     user32.GetCursorPos(ctypes.byref(at))
@@ -1533,10 +1537,10 @@ def _hand_steps(start: tuple[int, int], points, past: int):
             yield round(x + (to_x - x) * n / steps), round(y + (to_y - y) * n / steps)
 
 
-def drag(points: list[tuple[int, int]], hold: list[int] = ()) -> None:
+def drag(points: list[tuple[int, int]], hold: list[int] = (), halted=lambda: "") -> None:
     """The left button held from the first point to the last as a hand moves it (data/hand_pace.json): a hover, a hold, the
     first move past the drag rectangle, moves a frame apart, and a rest with a small jiggle over the target. `hold`: keys held
-    all the while."""
+    all the while; `halted`: the run's stop, asked between the moves (`_drag_holds`)."""
     hand = pace()["drag"]
     start = points[0]
     _send([_move_to(*start)])
@@ -1544,15 +1548,38 @@ def drag(points: list[tuple[int, int]], hold: list[int] = ()) -> None:
     past = max(user32.GetSystemMetrics(68), user32.GetSystemMetrics(69)) + hand["past_px"]
     with keys_held(list(hold)), left_held():
         time.sleep(hand["hold_s"])
-        end = start
-        for end in _hand_steps(start, itertools.islice(points, 1, None), past):
-            _send([_move_to(*end)])
-            time.sleep(hand["move_s"])
+        at = start
+        for to in _hand_steps(start, itertools.islice(points, 1, None), past):
+            at = _drag_step(start, at, to, halted)
         # Many libraries take the target only once the pointer moved over it and rested.
+        end = at
         for dx in (hand["jiggle_px"], 0):
-            _send([_move_to(end[0] + dx, end[1])])
-            time.sleep(hand["move_s"])
+            at = _drag_step(start, at, (end[0] + dx, end[1]), halted)
         time.sleep(hand["rest_s"])
+        _drag_holds(start, at, halted)
+
+
+def _drag_step(start: tuple[int, int], at: tuple[int, int], to: tuple[int, int], halted) -> tuple[int, int]:
+    _drag_holds(start, at, halted)
+    _send([_move_to(*to)])
+    time.sleep(pace()["drag"]["move_s"])
+    return to
+
+
+def _drag_holds(start: tuple[int, int], at: tuple[int, int], halted) -> None:
+    """Refused, the button let up on the way out, where the drag is not to go on: at `at` on the person's Stop; back at `start` where
+    the run paused or their hand moved the pointer, so that nothing is dropped where they moved it."""
+    why = halted()
+    if why == "stopped":
+        _send([_move_to(*at)])
+        raise Refused(f"[stopped] the person stopped it during the drag: the button was let up at {at[0]},{at[1]}, short of the "
+                      "drop. Look before going on")
+    here = pointer()
+    moved = max(abs(here[0] - at[0]), abs(here[1] - at[1])) > SLIP_PX
+    if moved or why:
+        _send([_move_to(*start)])
+        raise Refused(f"[paused] {'the person moved the mouse' if moved else 'the run was paused'} during the drag: nothing was "
+                      "dropped, the button was let up back where the drag began. Look again once they are still")
 
 
 def wheel_at(x: int, y: int, notches: int, sideways: bool = False) -> None:

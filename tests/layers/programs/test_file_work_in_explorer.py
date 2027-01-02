@@ -421,9 +421,11 @@ def test_the_drop_point_is_read_once_the_dragging_window_is_in_front(monkeypatch
     looking.live, looking.node, looking.clear = (lambda i: i), (lambda i: "a"), (lambda x, y: None)
     looking.forward, looking._point = (lambda: order.append("forward")), (lambda n: (10, 20))
     looking.act = lambda op, ident, body, wait=0: body()
-    monkeypatch.setattr(win32, "drag", moves.append)
+    looking.halted = lambda: ""
+    monkeypatch.setattr(win32, "drag", lambda points, halted: moves.append((points, halted)))
     looking.drag(1, lambda: order.append("target") or (50, 60), 'folder "Dest"')
-    assert order == ["forward", "target"] and moves[0][-1] == (50, 60)
+    # The run's Stop goes with it, asked between its moves.
+    assert order == ["forward", "target"] and moves[0][0][-1] == (50, 60) and moves[0][1] is looking.halted
 
 
 def test_a_drop_on_a_program_only_looked_at_is_refused(shell, monkeypatch):

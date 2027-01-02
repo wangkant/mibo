@@ -596,7 +596,7 @@ class View(Looking):
             # Read once this window is in front: a target it now covers is missed, not dropped on through it.
             tx, ty = to()
             self.clear(tx, ty)
-            win32.drag([(x, y), (x + 8, y + 8), (tx - 4, ty - 4), (tx, ty)])
+            win32.drag([(x, y), (x + 8, y + 8), (tx - 4, ty - 4), (tx, ty)], halted=self.halted)
             return f" onto {onto} (from {x},{y} to {tx},{ty})"
         return self.act("drag", ident, body, wait=OPENS_S)
 

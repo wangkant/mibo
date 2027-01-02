@@ -27,6 +27,7 @@ class Input:
 
     def __init__(self, takes=lambda n: None):
         self.takes, self.batches = takes, []
+        self.at = (0, 0)
 
     def __call__(self, count, inputs, size):
         batch = [(i.type, i.u.ki.wVk, i.u.ki.dwFlags) if i.type == 1 else (0, i.u.mi.dwFlags) for i in inputs[:count]]
@@ -44,6 +45,14 @@ def sent(monkeypatch):
     monkeypatch.setattr(win32, "_open_ime", lambda: 0)
     monkeypatch.setattr(win32, "handled", lambda hwnd: None)
     monkeypatch.setattr(win32, "time", type("Clock", (), {"sleep": staticmethod(lambda s: None)}))
+    # The pointer stands where a drag put it last: no hand of the person's moves it.
+    moved_to = win32._move_to
+
+    def move(x, y):
+        fake.at = (x, y)
+        return moved_to(x, y)
+    monkeypatch.setattr(win32, "_move_to", move)
+    monkeypatch.setattr(win32, "pointer", lambda: fake.at)
     return fake
 
 
