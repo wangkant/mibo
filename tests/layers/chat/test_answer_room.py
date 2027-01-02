@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from harness.app import App, quiet_start
+from harness.character import agent_of
 from harness.model import purpose_of, say, tokens
 
 from mibo.model import abilities, context
@@ -36,6 +37,23 @@ def test_a_hello_asks_for_the_room_its_window_leaves_and_fits_it(app, turn, wind
     assert (done.status, done.reply) == (200, "hey, you.")
     assert body["max_tokens"] == context.budget(window, "standard" if thinks else "").answer
     assert tokens(body) + body["max_tokens"] <= window
+
+
+def test_a_request_past_the_answers_reserve_asks_for_what_the_window_leaves(app, turn):
+    # At 272k with thinking the request may pass W - O - S up to dsh's pressure line; the answer is lowered to fit.
+    app.model.window = 272_000
+    _abilities(app, context=272_000, tools="yes", **THINKS)
+    agent = agent_of(app)
+    url = chat_completions_url(app.model.url)
+    plan = agent.models.budget(url, "scripted", ("standard", "reasoning_effort"))
+    assert plan.window - plan.answer - plan.safety < plan.limit
+    # What the count takes the next request to be: near the limit (the anchor of a last request that counted so).
+    agent.models.learned.setdefault((url, "scripted"), {})["anchor"] = (230_000, 0.0)
+    ratio = context.ratio(agent.models, url, "scripted")
+    (body,) = turn("hello", say("hey.")).asked()
+    counted = round(230_000 + ratio * context.estimate({"messages": body["messages"], "tools": body["tools"]}))
+    assert body["max_tokens"] == plan.fitted(counted) < plan.answer
+    assert counted + body["max_tokens"] <= plan.window
 
 
 def test_a_model_whose_window_nobody_states_is_given_the_assumed_windows_room(turn):

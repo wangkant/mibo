@@ -413,7 +413,7 @@ class DirectMessages:
         ask = self.review_ask() if self.review_ask is not None else None
         pasted = page_pasted(self.memory_file.parent, user_id.split(":", 1)[-1]) if ask is not None else []
         summary, limits = await asyncio.gather(
-            self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang),
+            self.compaction.summary(span, sent, plan, self.llm_dm_model, self.chat_lang, self._prompt_tz()),
             earlier.carried(ask, span, pasted) if ask is not None else asyncio.sleep(0, {}))
         after = self.dm_history.get(user_id)
         # Each reply commits a new list of the same rows, so what the summary read is still there when they are.

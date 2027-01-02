@@ -5,6 +5,7 @@ changed since. The window comes from the setting, the host, the catalogue or the
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 
@@ -72,6 +73,20 @@ RESULT_GONE = "[an older result, removed to save room; call the tool again if it
 SUPERSEDED = "[superseded by snapshot {snapshot} of {place}; look again for it]"
 # Past the ceiling T, older results are cut until the request is under this share of it.
 FIT_TO = 0.7
+# A request may reach the smaller of 0.9 W and W - 32,768 whatever its answer's room, which is then lowered to fit
+# (dsh compaction-basic 50f5a763a4, config.ts DEFAULT_THRESHOLD_RATIO and DEFAULT_HEADROOM_TOKENS).
+PRESSURE_SHARE, HEADROOM = 0.9, 32_768
+# Of the room an answer is fitted to, a quarter, at most 32,768, stays unused for the estimate's error (dsh output-cap.ts).
+MARGIN, MARGIN_SHARE = 32_768, 4
+# The window of a model that takes more, unless the person sets one: Codex's context_window for the models it lets a
+# setting take to 872,000 (models-manager/models.json max_context_window).
+WINDOW_MOST = 272_000
+# The history of a model whose service reads no repeated prefix from a cache: what a request at WINDOW_MOST's line
+# costs where one does, a cache read billing a tenth of the input price or less (Anthropic's, OpenAI's, Google's and
+# DeepSeek's pricing pages).
+UNCACHED_HISTORY = round(0.1 * PRESSURE_SHARE * WINDOW_MOST)
+# T at most, unless the history's trigger needs more [own choice].
+CEILING_MOST = 100_000
 # The least share of the small size a newest result is shown at; below it the request does not fit.
 LEAST = 0.25
 
@@ -160,26 +175,50 @@ class Budget:
         """max_tokens for a reply cut off at the cap: four times the room, within what the window leaves."""
         return self.capped(min(4 * self.answer, self.window - prompt))
 
+    def fitted(self, prompt: int) -> int:
+        """max_tokens for a request of `prompt` tokens: the answer's room, lowered to what the window leaves less its
+        margin, never below LEAST_ANSWER (dsh output-cap.ts fittedRequestCap)."""
+        return self.capped(max(min(LEAST_ANSWER, self.answer), fitted_room(self.answer, self.window, prompt)))
 
-def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Budget:
+
+def fitted_room(most: int, window: int, prompt: int) -> int:
+    """`most` tokens of answer, or what `window` leaves after `prompt` less its margin when that is smaller (dsh
+    output-cap.ts fittedOutputCap); not positive when the prompt fills the window."""
+    room = window - prompt
+    return min(most, math.floor(room - min(MARGIN, room / MARGIN_SHARE)))
+
+
+def input_budget(least: int, window: int) -> int:
+    """The largest prompt whose `fitted_room` still leaves `least` tokens of answer (dsh output-cap.ts inputBudget)."""
+    room = (math.ceil(least * MARGIN_SHARE / (MARGIN_SHARE - 1)) if least <= MARGIN * (MARGIN_SHARE - 1)
+            else least + MARGIN)
+    return window - room
+
+
+def budget(window: int, level: str = "", fixed: int = 0, output: int = 0, cached: bool = False) -> Budget:
     """The shares of one request for a window of `window` tokens, replies thinking at `level` (abilities.LEVELS,
     "" for off), with `fixed` tokens of system prompt and tool definitions, for a model whose output limit is
-    `output` tokens (0 when not stated)."""
+    `output` tokens (0 when not stated) and whose service reads a repeated prefix from a cache where `cached`."""
     answer = min(32768, max(LEAST_ANSWER, window // 8))
     if level:
         answer += min(abilities.LEVELS[level][1], window // 8)
     if output:
         answer = min(answer, output)
     safety = max(256, window // 32)
-    limit = window - answer - safety
+    limit = max(window - answer - safety, min(round(PRESSURE_SHARE * window), window - HEADROOM))
     available = limit - fixed
     share = round(0.15 * available)
     turn = min(max(share, TURN_LEAST), 2000)
     # What the turn context's floor adds is the history's to give.
-    history = min(round(0.45 * available) - max(0, TURN_LEAST - share), 16384)
+    history = round(0.45 * available) - max(0, TURN_LEAST - share)
+    if not cached:
+        history = min(history, UNCACHED_HISTORY)
+    # A request at the history's trigger, pruned to FIT_TO of T, is not pruned further.
+    least = round((fixed + turn + history) / FIT_TO)
     return Budget(window=window, answer=answer, safety=safety, limit=limit, available=available,
                   turn=turn, history=history, tail=history // 2,
-                  checkpoint=max(300, round(0.15 * history)), ceiling=min(round(0.85 * limit), 100_000),
+                  checkpoint=max(300, round(0.15 * history)),
+                  ceiling=min(round(0.85 * limit), max(CEILING_MOST, least)),
                   message=available // 2, result=RESULT_TOKENS, small=min(SMALL_TOKENS, round(0.1 * available)),
                   kept=min(KEPT_TOKENS, round(0.1 * available)),
                   output=output)

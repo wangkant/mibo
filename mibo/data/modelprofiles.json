@@ -1,5 +1,5 @@
 {
-  "about": "What each model needs on the wire beyond its host's own rules (mibo/model/dialects.py HOSTS), read by mibo/model/modelprofile.py. After Aider's aider/resources/model-settings.yml: rows keyed by model id carrying only the fields they override, and one default entry merged into every model. Resolution after OpenAI Codex's codex-rs/models-manager/src/manager.rs (find_model_by_longest_prefix) and model_info.rs (model_info_from_slug): the default, then the longest matching prefix row, then an exact row; a model no row matches gets the default and one log line. A row with host applies only at that host (a dialects.HOSTS family) and only to a model named there without a vendor/ prefix, the host's own deployment. Ids are matched as the guardrail list matches them (mibo/guards fits): lower case, no vendor/ prefix, no :suffix, no trailing date; an id, or an id with one trailing *. Each row: match (the ids it holds for), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: always_thinks (the model has no off switch: none is sent, and an inner call asks for the least effort the catalogue lists for it); forced (what a forced tool call becomes, as dialects.Dialect.forced); efforts (the model's own words for the effort levels low, medium, high, where they differ from the nearest the catalogue lists); reasoning_every_turn (with tools and thinking on, every assistant message carries reasoning_content, and a relay's reasoning is read as it); signs_calls (at Google's host, the first call of every assistant message carries a thought signature); thinking_budget (thinking_budget is sent beside enable_thinking); next_message (the model is asked to write the person's likely next message after its reply, mibo/feed/suggest.py; one that writes it badly is also noticed as it answers); markdown_documents (it is told to make a deck, a document or a workbook from Markdown and not by a script of its own: mibo/shell/office/guide.py); default_effort (the effort the person's replies think at, as its maker or a coding agent built for it sets it by default, after Codex's default_reasoning_level in codex-rs/models-manager/models.json; empty is the app's medium; sent as the nearest the catalogue lists, mibo/model/abilities.py reply_effort); budget_thinking (where its host's `thinking` switch is adaptive, thinking is asked as `enabled` with budget_tokens instead); parallel_tool_calls (sent as it stands with a request that carries tools, after Codex's supports_parallel_tool_calls in the same file, codex-rs/core/src/client.rs; null sends nothing, and an address that refuses it is asked without it); apply_patch (the model was trained on Codex's apply_patch format and is offered that tool beside edit_file: mibo/shell/tool.py, mibo/recall/memory.py _tools_off); helper_models (the smaller models of the same maker a helper that only reads runs on, the first the reply model's service lists in mibo/model/modelcatalog.json, under the reply model's vendor/ prefix; none listed there, the reply model: mibo/engine/subagent.py).",
+  "about": "What each model needs on the wire beyond its host's own rules (mibo/model/dialects.py HOSTS), read by mibo/model/modelprofile.py. After Aider's aider/resources/model-settings.yml: rows keyed by model id carrying only the fields they override, and one default entry merged into every model. Resolution after OpenAI Codex's codex-rs/models-manager/src/manager.rs (find_model_by_longest_prefix) and model_info.rs (model_info_from_slug): the default, then the longest matching prefix row, then an exact row; a model no row matches gets the default and one log line. A row with host applies only at that host (a dialects.HOSTS family) and only to a model named there without a vendor/ prefix, the host's own deployment. Ids are matched as the guardrail list matches them (mibo/guards fits): lower case, no vendor/ prefix, no :suffix, no trailing date; an id, or an id with one trailing *. Each row: match (the ids it holds for), the fields it sets, source (https), says (what the source states), checked (the day it was read). Fields: always_thinks (the model has no off switch: none is sent, and an inner call asks for the least effort the catalogue lists for it); forced (what a forced tool call becomes, as dialects.Dialect.forced); efforts (the model's own words for the effort levels low, medium, high, where they differ from the nearest the catalogue lists); reasoning_every_turn (with tools and thinking on, every assistant message carries reasoning_content, and a relay's reasoning is read as it); signs_calls (at Google's host, the first call of every assistant message carries a thought signature); thinking_budget (thinking_budget is sent beside enable_thinking); next_message (the model is asked to write the person's likely next message after its reply, mibo/feed/suggest.py; one that writes it badly is also noticed as it answers); markdown_documents (it is told to make a deck, a document or a workbook from Markdown and not by a script of its own: mibo/shell/office/guide.py); default_effort (the effort the person's replies think at, as its maker or a coding agent built for it sets it by default, after Codex's default_reasoning_level in codex-rs/models-manager/models.json; empty is the app's medium; sent as the nearest the catalogue lists, mibo/model/abilities.py reply_effort); budget_thinking (where its host's `thinking` switch is adaptive, thinking is asked as `enabled` with budget_tokens instead); parallel_tool_calls (sent as it stands with a request that carries tools, after Codex's supports_parallel_tool_calls in the same file, codex-rs/core/src/client.rs; null sends nothing, and an address that refuses it is asked without it); apply_patch (the model was trained on Codex's apply_patch format and is offered that tool beside edit_file: mibo/shell/tool.py, mibo/recall/memory.py _tools_off); prefix_cache (the host's own deployment reads a request's repeated beginning from a cache at a tenth of the input price or less, so the history grows to its share of the window: mibo/model/context.py budget; without it, to UNCACHED_HISTORY); helper_models (the smaller models of the same maker a helper that only reads runs on, the first the reply model's service lists in mibo/model/modelcatalog.json, under the reply model's vendor/ prefix; none listed there, the reply model: mibo/engine/subagent.py).",
   "default": {
     "always_thinks": false,
     "forced": "",
@@ -13,7 +13,8 @@
     "parallel_tool_calls": null,
     "budget_thinking": false,
     "apply_patch": false,
-    "helper_models": []
+    "helper_models": [],
+    "prefix_cache": false
   },
   "rows": [
     {
@@ -205,6 +206,38 @@
       "source": "https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/models-manager/models.json",
       "says": "Every model Codex lists gives \"apply_patch_tool_type\": \"freeform\" (gpt-5.5, gpt-5.6-sol/terra/luna, gpt-6, gpt-6.1, gpt-6.2, gpt-6.3, gpt-daybreak-*, codex-auto-review); codex-rs/core/src/tools/handlers/apply_patch_spec.rs calls the tool \"Well-suited for GPT-5 models\". The earlier GPT-5 models held to be the same is the app's own choice.",
       "checked": "2027-01-01"
+    },
+    {
+      "match": ["deepseek", "deepseek-*"],
+      "host": "deepseek",
+      "prefix_cache": true,
+      "source": "https://api-docs.deepseek.com/guides/kv_cache",
+      "says": "Context caching on disk \"is enabled by default for all users\"; https://api-docs.deepseek.com/quick_start/pricing lists a cache hit at a fiftieth of a miss (deepseek-flash $0.006 against $0.3 per million at peak).",
+      "checked": "2027-01-02"
+    },
+    {
+      "match": ["gpt-*"],
+      "host": "openai",
+      "prefix_cache": true,
+      "source": "https://developers.openai.com/api/docs/guides/prompt-caching",
+      "says": "\"Prompt caching is enabled by default for supported OpenAI models\"; for GPT-5.6 and later a cache read costs 0.1x the input rate, 0.05x on several models.",
+      "checked": "2027-01-02"
+    },
+    {
+      "match": ["claude-*"],
+      "host": "anthropic",
+      "prefix_cache": true,
+      "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "says": "\"Cache read tokens are 0.1 times the base input tokens price\", 0.025x or 0.05x on the newest models; the request is marked where the cache ends (mibo/data/dialects.json cache).",
+      "checked": "2027-01-02"
+    },
+    {
+      "match": ["gemini-2.5*", "gemini-3*", "gemini-4*"],
+      "host": "gemini",
+      "prefix_cache": true,
+      "source": "https://aistudio.google.com/docs/caching",
+      "says": "\"Implicit caching is enabled by default on all Gemini 2.5 and newer models\", cached tokens up to 90% off on Gemini 3 and 2.5 and up to 95% on Gemini 4.",
+      "checked": "2027-01-02"
     }
   ]
 }

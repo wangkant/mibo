@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 from harness.app import App
 from harness.character import agent_of
-from harness.model import call, fail, held, say, tokens
+from harness.model import MODEL, call, fail, held, say, tokens
 from harness.page import measured
 from harness.turn import run_turn
 from harness.wait import until
 
 from mibo.engine import loop
 from mibo.engine.prompt import _CHECKPOINT_OPEN
-from mibo.model import context
+from mibo.model import context, modelprofile
 from mibo.recall import chatlog, pastchats
 from mibo.store import db
 from mibo.text.channels import chat_key
@@ -67,6 +67,78 @@ def _settled(app) -> None:
 
 def _checkpoints(body: dict) -> list[str]:
     return [m["content"] for m in body["messages"] if str(m.get("content") or "").startswith(_CHECKPOINT_OPEN)]
+
+
+@pytest.fixture
+def caches(monkeypatch, tmp_path):
+    """caches(yes) -> the stand-in model's profile says whether its service reads a repeated prefix from a cache."""
+    def write(yes: bool) -> None:
+        data = json.loads(modelprofile.PATH.read_text(encoding="utf-8"))
+        path = tmp_path / "profiles.json"
+        path.write_text(json.dumps({**data, "rows": [{"match": [MODEL], "prefix_cache": yes}]}), encoding="utf-8")
+        monkeypatch.setattr(modelprofile, "PATH", path)
+        modelprofile.profile.cache_clear()
+    yield write
+    modelprofile.profile.cache_clear()
+
+
+def _held(app) -> float:
+    """The chat's checkpoint and verbatim turns in the endpoint's tokens, as the compaction counts them."""
+    agent, (user_id, _) = agent_of(app), chat_key(app.workspace._main.conversation)
+    url = agent.models.endpoint_for(agent.llm_dm_model)[0]
+    return context.ratio(agent.models, url, agent.llm_dm_model) * context.rows_tokens(agent.dm_history[user_id])
+
+
+def _plan(app) -> context.Budget:
+    agent = agent_of(app)
+    return agent._history_plan((agent._dm_system(), agent._offered_tools()))[0]
+
+
+def test_a_long_chat_on_a_large_window_whose_service_caches_is_not_condensed_at_16k(app, turn, caches):
+    caches(True)
+    _setup(app, 1_048_576)
+    app.model.script(*[_summary(n) for n in range(5)], purpose="compact")
+    # Codex's window and not the million the host lists, the history its share of it.
+    assert _plan(app).window == context.WINDOW_MOST and _plan(app).history > 4 * 16384
+    for n in range(14):
+        assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
+    assert _held(app) > 2 * 16384 and not app.model.asked("compact")
+    assert _line(0, 40) in json.dumps(app.model.asked()[-1]["body"]["messages"], ensure_ascii=False)
+
+
+def test_a_long_chat_on_a_large_window_whose_service_does_not_cache_stays_within_its_cap(app, turn, caches):
+    caches(False)
+    _setup(app, 1_048_576)
+    app.model.script(*[_summary(n) for n in range(10)], purpose="compact")
+    assert _plan(app).history == context.UNCACHED_HISTORY
+    for n in range(14):
+        assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
+        assert _held(app) <= context.UNCACHED_HISTORY
+    assert app.model.asked("compact")
+
+
+def test_a_checkpoint_refused_for_its_size_is_asked_again_smaller_and_kept(app, turn, caches):
+    # A cached model at a large window: the span is large beside the system prompt and tools, so half of it fits.
+    caches(True)
+    _setup(app, 1_048_576)
+    over = fail(400, {"error": {"message": "prompt is too long", "type": "invalid_request_error"}})
+    app.model.script(over, *[_summary(n) for n in range(5)], purpose="compact")
+    agent = agent_of(app)
+    for n in range(60):
+        assert turn(_line(n, 40), say(_line(n, 40))).status == 200
+        _settled(app)
+        if len(app.model.asked("compact")) >= 2:
+            break
+    first, second = (r["body"]["messages"] for r in app.model.asked("compact")[:2])
+    # The oldest turns left out, the newest of the span and the request kept, about half what was refused.
+    assert len(second) < len(first) and second[-2:] == first[-2:] and second[0] == first[0]
+    assert tokens({"messages": second}) < 0.6 * tokens({"messages": first})
+    assert _line(0, 40) in json.dumps(first, ensure_ascii=False) and _line(0, 40) not in json.dumps(second, ensure_ascii=False)
+    # Kept as a summary, not a cut without one; the turns left out are named where past-chat search finds them.
+    text = _kept(app, 2)["text"]
+    assert "（第0次）" in text and pastchats.NAME in text and not agent.compaction.fails
 
 
 def test_a_long_chat_keeps_one_checkpoint_and_its_newest_turns_and_never_passes_the_window(app, turn):

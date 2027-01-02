@@ -226,8 +226,16 @@ Code taken from other projects, under the licences they were released with:
 - `mibo/model/context.py` and the compaction in `mibo/engine/dm.py` follow dsh's
   compaction-basic (the window less the answer's reserve and a headroom, a
   tail of whole turns), token-meter (the last call's usage as the anchor),
-  spill-policy and tool-result pruner, and the request of its summarizer:
-  MIT License, Copyright (c) 2026 DeepSeek.
+  spill-policy and tool-result pruner, and the request of its summarizer;
+  the request reaching the smaller of 0.9 W and W - 32,768 with its answer
+  lowered to fit (compaction-basic `config.ts`, llm `output-cap.ts`), and a
+  checkpoint too large for the window asked again smaller, its long tool
+  results cut and then its oldest turns left out (`region.ts`,
+  `summarizer.ts`, `output-cap.ts`): MIT License, Copyright (c) 2026 DeepSeek.
+- The window `mibo/model/context.py` uses at most, 272,000 tokens unless the
+  user sets one, is OpenAI Codex's context_window for the models it lets a
+  setting take further (`codex-rs/models-manager/models.json`): Apache
+  License, Version 2.0 (see LICENSE), Copyright 2025 OpenAI; no code is copied.
 - `mibo/static/welcome/chatquote.js` follows dsh's message-quotes
   (`QuoteSelection.tsx`: Quote on a bar placed over the end of a selection in
   a reply) and writes the selection back as Markdown as dsh's

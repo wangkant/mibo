@@ -11,7 +11,7 @@ import pytest
 from harness.model import call, fail
 
 from mibo import guards
-from mibo.model import abilities, dialects, drafting, modelcatalog, modelprofile
+from mibo.model import abilities, context, dialects, drafting, modelcatalog, modelprofile
 from mibo.model.endpoints import chat_completions_url
 from mibo.model.llm import purpose
 
@@ -55,6 +55,22 @@ def test_every_row_says_where_it_comes_from_and_sets_only_known_fields():
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["checked"]), row["match"]
         assert set(row) - {"match", "host", "source", "says", "checked"} <= set(data["default"]), row["match"]
         assert row.get("host", dialects.DEEPSEEK) in set(dialects.HOSTS.values()), row["match"]
+
+
+def test_a_prefix_cache_is_stated_for_a_hosts_own_deployment_and_raises_only_the_history():
+    data = json.loads(modelprofile.PATH.read_text(encoding="utf-8"))
+    cached = [row for row in data["rows"] if row.get("prefix_cache")]
+    assert cached and not data["default"]["prefix_cache"]
+    # A relay's copy of the same model may be served where nothing is cached.
+    assert all(row.get("host") and "cach" in (row["source"] + row["says"]).lower() for row in cached)
+    assert modelprofile.profile("deepseek-flash", dialects.DEEPSEEK)["prefix_cache"]
+    assert not modelprofile.profile("deepseek-flash")["prefix_cache"]
+    assert not modelprofile.profile("deepseek/deepseek-flash", dialects.DEEPSEEK)["prefix_cache"]
+    # Nothing else of a budget moves with it.
+    with_cache, without = context.budget(131072, "", 7775, cached=True), context.budget(131072, "", 7775)
+    assert with_cache.history > without.history == context.UNCACHED_HISTORY
+    assert {k: v for k, v in vars(with_cache).items() if k not in ("history", "tail", "checkpoint")} == {
+        k: v for k, v in vars(without).items() if k not in ("history", "tail", "checkpoint")}
 
 
 def test_the_longest_prefix_then_the_exact_row_override_the_default(table):

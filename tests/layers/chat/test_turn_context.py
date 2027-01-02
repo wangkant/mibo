@@ -142,7 +142,8 @@ def test_the_turn_contexts_floor_leaves_the_budget_as_it_was_from_16k_up(app):
         plan = agent._history_plan((agent._dm_system(), agent._offered_tools()))[0]
         share = round(0.15 * plan.available)
         assert share > context.TURN_LEAST and plan.turn == min(share, 2000)
-        assert plan.history == min(round(0.45 * plan.available), 16384)
+        # The stand-in's service reads no prefix from a cache.
+        assert plan.history == min(round(0.45 * plan.available), context.UNCACHED_HISTORY)
 
 
 def test_the_gauge_is_the_last_requests_prompt_tokens_over_the_input_limit(app, turn):

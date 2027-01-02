@@ -1,9 +1,11 @@
-"""The pieces of a compaction (mibo/model/context.py): where the verbatim tail starts, what a refused request teaches the
-counter, and a cut that keeps a message's head and tail."""
+"""The pieces of a compaction (mibo/model/context.py, mibo/engine/compaction.py): where the verbatim tail starts, what a
+refused request teaches the counter, a cut that keeps a message's head and tail, and how a checkpoint request too large
+for the window is made smaller."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
+from mibo.engine import compaction
 from mibo.model import context
 
 URL, MODEL = "http://127.0.0.1:1/v1/chat/completions", "m"
@@ -48,3 +50,32 @@ def test_a_cut_keeps_the_head_and_the_tail_within_its_tokens():
     words = "开头" + "中" * 5000 + "结尾"
     cut = context.cut(words, 500, "[{n} left out]")
     assert cut.startswith("开头") and cut.endswith("结尾") and context.text_tokens(cut) < 600
+
+
+def _worked(n: int, size: int) -> dict:
+    """A reply whose round is kept with it: one call and its result of `size` characters."""
+    call = {"id": f"c{n}", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}
+    return {"role": "assistant", "content": "读完了", "rounds": [{"role": "assistant", "content": "", "tool_calls": [call]},
+                                                              {"role": "tool", "tool_call_id": f"c{n}", "content": "行" * size}]}
+
+
+def test_a_smaller_checkpoint_request_first_cuts_each_long_kept_result_to_its_head_and_tail():
+    rows = [{"role": "user", "content": "读一下"}, _worked(0, 20_000), {"role": "user", "content": "再读"}, _worked(1, 100)]
+    cut = compaction._trimmed(rows)
+    long, short = cut[1]["rounds"][1]["content"], cut[3]["rounds"][1]["content"]
+    # dsh compaction-basic's 2,048 characters of ASCII text, in estimated tokens.
+    assert context.text_tokens(long) <= compaction._RESULT_TOKENS and long.startswith("行") and long.endswith("行")
+    assert short == "行" * 100 and cut[1]["rounds"][0] is rows[1]["rounds"][0]
+    # The turns themselves are kept as they were.
+    assert rows[1]["rounds"][1]["content"] == "行" * 20_000 and [r["content"] for r in cut] == [r["content"] for r in rows]
+
+
+def test_then_its_oldest_turns_go_the_checkpoint_before_them_and_the_newest_question_staying():
+    rows = [{"role": context.CHECKPOINT, "content": "earlier"}, *_turns(100, 100, 100, 100, 100, 100)]
+    each = context.row_tokens(rows[1])
+    # Room for two whole turns beside 50 tokens of request and the checkpoint: the newest two stay, from a question.
+    start = compaction._kept_from(rows, 1, 50, 50 + context.row_tokens(rows[0]) + 4 * each + 1)
+    assert start == 3 and rows[start]["role"] == "user"
+    # Nothing goes when all fits, and nothing can be kept when not even the newest turn fits.
+    assert compaction._kept_from(rows, 1, 50, 10 ** 6) is None
+    assert compaction._kept_from(rows, 1, 50, 60) is None

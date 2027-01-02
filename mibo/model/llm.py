@@ -552,9 +552,11 @@ class ModelClient:
 
     def budget(self, url: str, model: str, effort=None, fixed: int = 0) -> context.Budget:
         """The request budget of `model` at `url` (context.py), replies thinking at `effort`'s level, with `fixed`
-        tokens of system prompt and tool definitions."""
-        window, _ = context.known_window(self, url, model, self._setting(model))
-        return context.budget(window, effort[0] if effort else "", fixed, context.known_output(self, url, model))
+        tokens of system prompt and tool definitions; a window past context.WINDOW_MOST is used up to it unless set."""
+        window, source = context.known_window(self, url, model, self._setting(model))
+        return context.budget(window if source == "setting" else min(window, context.WINDOW_MOST),
+                              effort[0] if effort else "", fixed, context.known_output(self, url, model),
+                              dialects.model_profile(url, model)["prefix_cache"])
 
     def remember_refusal(self, url: str, model: str, field: str) -> None:
         # A refused `thinking` is learned as False (no switch); every other field as True (refused).
@@ -759,9 +761,11 @@ class ModelClient:
                 abilities.needed(self, url, mdl, "tools")
                 return None
             effort = self.reply_effort(url, mdl)
-            payload = {"model": mdl, "max_tokens": room or self.budget(url, mdl, effort).answer, "tools": tools,
-                       "tool_choice": "auto" if ("tool_choice", url, mdl) in self.quirks else choice,
-                       "messages": ([{"role": "system", "content": system}] if system else []) + list(messages)}
+            sent = ([{"role": "system", "content": system}] if system else []) + list(messages)
+            # Lowered to fit a request past the answer's reserve (context.budget's limit).
+            fitted = self.budget(url, mdl, effort).fitted(context.count(self, url, mdl, {"messages": sent, "tools": tools}))
+            payload = {"model": mdl, "max_tokens": room or fitted, "tools": tools,
+                       "tool_choice": "auto" if ("tool_choice", url, mdl) in self.quirks else choice, "messages": sent}
             parallel = dialects.model_profile(url, mdl)["parallel_tool_calls"]
             if parallel is not None:
                 payload["parallel_tool_calls"] = parallel
@@ -1054,7 +1058,8 @@ class ModelClient:
             _url, _key = self.endpoint_for(mdl)
             effort = None if force_disable_thinking else self.reply_effort(_url, mdl)
             plan = self.budget(_url, mdl, effort)
-            payload = {"model": mdl, "max_tokens": total or mtok or plan.answer, "messages": _oai_messages}
+            payload = {"model": mdl, "max_tokens": total or mtok or plan.fitted(
+                context.count(self, _url, mdl, {"messages": _oai_messages})), "messages": _oai_messages}
             if temperature is not None:
                 payload["temperature"] = temperature
             if json_object:
