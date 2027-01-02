@@ -336,6 +336,8 @@ class Hub:
             runner.retry_at = time.time() + delay
             logger.warning("[Tools] %s stopped (%s); trying again in %.0f s", runner.name, code, delay)
             await woken(runner.wake, delay)
+            # Starting again from here, not a server left for the person: a read waiting for it waits on (_reconnected).
+            self._set(runner, "starting")
             runner.retry_at = 0.0
 
     async def _startable(self, runner: Runner) -> dict | None:

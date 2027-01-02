@@ -171,6 +171,26 @@ def test_a_preparation_that_failed_is_said_and_the_next_press_tries_again(monkey
     assert not heard.state({})["failed"] and len(stand_in.fetched) == 2
 
 
+def test_a_press_as_soon_as_the_failure_is_said_tries_again_while_that_thread_still_ends(monkeypatch, tmp_path):
+    stand_in = whisper.installed(monkeypatch)
+    stand_in.refuse = True
+
+    class Lingering(threading.Thread):
+        # A loaded runner: the thread that said it failed has not ended yet.
+        def run(self):
+            super().run()
+            time.sleep(1)
+    monkeypatch.setattr(speech.threading, "Thread", Lingering)
+    heard = speech.Recognizer(lambda: tmp_path / "speech")
+    heard.prepare()
+    until(lambda: heard.state({})["failed"])
+    stand_in.refuse = False
+    heard.prepare()
+    assert heard.state({})["preparing"] and not heard.state({})["failed"]
+    until(lambda: heard.state({})["ready"] and heard.state({})["preparing"] is None)
+    assert len(stand_in.fetched) == 2
+
+
 def test_a_cancelled_reading_stops_after_its_piece_and_the_next_begins_at_once(monkeypatch, tmp_path):
     stand_in = whisper.installed(monkeypatch)
     stand_in.on_disk = True

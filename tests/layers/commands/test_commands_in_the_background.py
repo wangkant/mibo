@@ -221,6 +221,34 @@ def test_the_network_filter_holds_a_job_past_its_reply_and_lets_go_with_its_end(
     assert "network filter refused" in told and "closed.test:443" in told, told
 
 
+def test_the_network_filter_lets_go_when_a_command_cannot_become_a_job(app, turn, place, ran, monkeypatch):
+    leases = []
+
+    class Lease:
+        # Not a generator: one dropped unclosed stays open, as the proxy's own lease does.
+        def __init__(self, *_):
+            self.refused, self.open = [], True
+            leases.append(self)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            self.open = False
+
+    def full(self, job_id):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(panel.Shell, "_filter", Lease)
+    monkeypatch.setattr(checkpoint.Turn, "aside", full)
+    app.model.script(passes(), purpose="reviewer")
+    try:
+        turn("Resize my photos", step(place), say("It could not go on."))
+    finally:
+        ran.finish.set()
+    (given,) = leases
+    assert not given.open
+
+
 @pytest.mark.parametrize("command", [COMMAND, "Get-ChildItem photos" if sys.platform == "win32" else "ls photos"],
                          ids=["changes", "reads"])
 def test_an_edited_request_ends_the_jobs_its_reply_left_untold(app, turn, place, ran, command):
