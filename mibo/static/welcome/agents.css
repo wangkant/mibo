@@ -269,6 +269,63 @@ body.side-rail:not(.side-open) .side-agents-refused,
 .agent-error:empty {
   display: none;
 }
+/* Its model and the connectors and skills it keeps to, under its instructions. */
+.agent-form .agent-field + .agent-field {
+  margin-top: var(--pa-s4);
+}
+.agent-choices-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  line-height: 18px;
+}
+.agent-choice-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.agent-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--pa-ink);
+  font-size: var(--pa-fs-md);
+  overflow-wrap: anywhere;
+}
+.agent-choices-none:empty {
+  display: none;
+}
+.agent-choices-none,
+.agent-import-help {
+  margin: 0;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-md);
+}
+/* The agents other apps keep, one a line with where it is from. */
+.agent-import-help {
+  margin: var(--pa-s3) 0 var(--pa-s4);
+}
+.agent-import-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 50vh;
+}
+.agent-import-row {
+  align-items: flex-start;
+}
+.agent-import-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.agent-import-words small {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}
 
 /* ---- An agent's chat before its first message: the home screen, with its mark, its name and its instructions. */
 .chat-hello .agent-mark {

@@ -116,6 +116,15 @@ chat_lookups: contextvars.ContextVar[ChatLookups | None] = contextvars.ContextVa
 # Whether the reasoning of the model calls made now is the reply's own, shown to the person: not in a helper's run
 # (engine/subagent.py), whose steps the chat shows under its name, and several of which may run at once.
 reasoning_shown: contextvars.ContextVar[bool] = contextvars.ContextVar("reasoning_shown", default=True)
+# What a saved agent's run keeps to (engine/kepthelpers.scope): {"connectors", "skills"}, each a frozenset of names or
+# None for all the turn has; None outside such a run.
+in_scope: contextvars.ContextVar[dict | None] = contextvars.ContextVar("in_scope", default=None)
+
+
+def allowed(kind: str, name: str) -> bool:
+    """Whether the run under way may use the connector or skill (`kind` "connectors" or "skills") `name`."""
+    scope = in_scope.get()
+    return scope is None or scope[kind] is None or name in scope[kind]
 
 
 def not_the_reply() -> None:

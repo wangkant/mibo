@@ -130,7 +130,8 @@ def test_new_topic_in_the_chats_box_begins_a_conversation_the_sidebar_lists_at_o
 def test_a_new_home_has_no_empty_lists(app, browser):
     page = _page(app, browser)
     group = page.page.locator(".side-group")
-    assert group.count() == 1 and group.locator("li:visible").all_inner_texts() == [i18n.t("agents.new", "en")]
+    assert group.count() == 1 and group.locator("li:visible").all_inner_texts() == [
+        i18n.t("agents.new", "en"), i18n.t("agents.import", "en")]
     assert page.errors == []
 
 

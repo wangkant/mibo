@@ -167,7 +167,8 @@ class Compaction:
         `lang`; None when the call fails, the answer is cut off, calls a tool or does not shrink the span."""
         system, tools = sent
         steps = [r["steps"] for r in span if r.get("steps")]
-        messages = ([{"role": "system", "content": system}] if system else []) + history_messages(span) + [
+        messages = ([{"role": "system", "content": system}] if system else []) + history_messages(
+            span, calls=bool(tools)) + [
             {"role": "user", "content": context.instruction(plan.checkpoint, lang, steps)}]
 
         async def ask(one: str) -> dict:

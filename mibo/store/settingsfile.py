@@ -12,6 +12,7 @@ import logging
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -111,6 +112,13 @@ class Settings(BaseModel):
         "An OpenAI-compatible /embeddings model; blank turns retrieval by meaning off"))
     EMBEDDING_BASE_URL: str | None = Field(None, description="Its endpoint. Blank = LLM_BASE_URL with LLM_API_KEY")
     EMBEDDING_API_KEY: str | None = Field(None, description="Its key; kept in the credential store")
+
+    # ---- the message box's microphone ---------------------------------------------------------------
+    SPEECH_RECOGNIZER: Literal["local", "provider", "off"] | None = Field(None, description=(
+        "Where a recording is transcribed: local (faster-whisper, pip install \"mibo[voice]\"), provider (LLM_BASE_URL's "
+        "/audio/transcriptions) or off. Blank = local once its model is downloaded, else the provider, else local"))
+    TRANSCRIPTION_MODEL: str | None = Field(None, description=(
+        "The provider's transcription model. Blank = the one data/speech.json names for its host"))
 
 
 FIELDS = frozenset(Settings.model_fields)

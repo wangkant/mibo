@@ -10,7 +10,7 @@ import time
 from dataclasses import dataclass
 
 from mibo import guards
-from mibo.engine import agentchats, catalog, mcp_offer, places, schedule_tool
+from mibo.engine import agentchats, catalog, kepthelpers, mcp_offer, places, schedule_tool
 from mibo.engine.compaction import foldable, page_pasted, page_turns
 from mibo.engine.decision import PASS, SEND, final_reply
 from mibo.engine.loop import ChatLookups, stopped_reply, words_so_far, worked
@@ -27,10 +27,11 @@ from mibo.model.turns import (
     chat_lookups,
     current_turn,
     failure_excuse,
+    in_scope,
     run_of,
     within_turn_budget,
 )
-from mibo.recall import tooltrace
+from mibo.recall import tooltrace, worknotes
 from mibo.safety import cardwait, crossing, earlier, given
 from mibo.shell import instructions
 from mibo.shell import tool as shell_tool
@@ -120,16 +121,49 @@ def _steps_and_calls(trace: list[dict], activity: list[dict]) -> tuple[list[str]
              for entry in activity])
 
 
-def _done(steps: list[str], calls: list[str], why: str) -> str:
-    """What a turn had done when `why` ended it before its answer (`_steps_and_calls`)."""
-    # The calls' results are not kept with the turn: said, so the next answer does not speak as if it held them.
+def _done(steps: list[str], calls: list[str], why: str, kept: bool = False) -> str:
+    """What a turn had done when `why` ended it before its answer (`_steps_and_calls`); `kept`: its calls' results are
+    kept with it whole (`_kept_rounds`)."""
+    # Results not kept with the turn are said to be gone, so the next answer does not speak as if it held them.
     return (f"({why}; steps taken: {'; '.join(steps) or 'none finished'}"
-            + (f"; calls made: {'; '.join(calls)}; their results are not with you now" if calls else "") + ")")
+            + (f"; calls made: {'; '.join(calls)}" + ("" if kept else "; their results are not with you now")
+               if calls else "") + ")")
 
 
 def _done_so_far(lookups: ChatLookups) -> str:
     steps, calls = _steps_and_calls(lookups.trace, lookups.activity)
-    return _done(steps, [*calls, *([f"{lookups.begun} (outcome unknown)"] if lookups.begun else [])], _CUT_OFF)
+    rounds, cut = _kept_rounds(lookups.requests)
+    return _done(steps, [*calls, *([f"{lookups.begun} (outcome unknown)"] if lookups.begun else [])], _CUT_OFF,
+                 kept=bool(rounds) and not cut)
+
+
+def _kept_rounds(requests) -> tuple[list[dict], bool]:
+    """The turn's calls and their results as later turns read them (prompt.history_messages), recorded as Codex's
+    record_items does (context_manager/history.rs): each round's call message as it was sent, its reasoning with it
+    (Kimi and DeepSeek refuse a call message of a thinking turn without it; dialects.prepare sends each host's own), and
+    each result as the turn last sent it, cut to the budget's kept size; pictures and the app's notes between rounds
+    left out. Newest first within the verbatim tail a compaction keeps, so one turn never outgrows it. Whether older
+    rounds went. None of a scheduled run's: what it read, nobody watched, and a check's material stays out of the chat's
+    requests."""
+    if requests is None or run_of():
+        return [], False
+    convo, fit = requests.convo, requests.fit
+    start = next((n + 1 for n, m in enumerate(convo) if m is requests.anchor), len(convo))
+    rounds: list[list[dict]] = []
+    for m in convo[start:]:
+        if m.get("tool_calls"):
+            rounds.append([{**m, "tool_calls": [{**c, "function": dict(c["function"])} for c in m["tool_calls"]]}])
+        elif m.get("role") == "tool" and rounds:
+            mark = fit._mark(m) if id(m) in fit.kept else context.KEPT_MARK
+            rounds[-1].append({"role": "tool", "tool_call_id": m["tool_call_id"],
+                               "content": context.cut(str(m["content"]), fit.plan.kept / fit.ratio, mark)})
+    room, kept = fit.plan.tail / fit.ratio, []
+    for one in reversed(rounds):
+        room -= sum(map(context.message_tokens, one))
+        if room < 0:
+            break
+        kept = one + kept
+    return kept, len(kept) < sum(map(len, rounds))
 
 
 def _answered_from_work(lookups: ChatLookups) -> bool:
@@ -155,6 +189,17 @@ def _step_lines(trace: list[dict]) -> list[str]:
     earlier, latest = trace[:-12], trace[-12:]
     # What takes the turn's changes back is kept however many steps came after the first change.
     return [_step_line(step) for step in [*(s for s in earlier if s["tool"] == "changes"), *latest]]
+
+
+def _carry_read(lookups: ChatLookups, rows: list[dict]) -> None:
+    """What the rounds kept with earlier replies read, carried into this turn, whose request holds them: a command
+    taken from them is verbatim material, the outside material among them an earlier turn's, which steers code, an
+    address and a memory write, and the private material among them this turn's for a send (safety/crossing.py), after
+    a restart too."""
+    for row in rows:
+        if row.get("rounds") and row.get("read"):
+            lookups.crossing.carry(row["read"], [str(m["content"]) for m in row["rounds"] if m.get("role") == "tool"],
+                                   row.get("private"))
 
 
 def _after_reply(what: str, step, none=None):
@@ -396,6 +441,8 @@ class DirectMessages:
         conversation = user_id.split(":", 1)[-1]
         lookups = self._turn_lookups(conversation, untyped)
         token = chat_lookups.set(lookups)
+        # A saved agent's own chat keeps to its connectors and skills.
+        scoped = in_scope.set(kepthelpers.scope(agentchats.of(self.memory_file.parent, pkey)))
         self._next.pop(conversation, None)
         # Where the stop button finds this turn (`stop_turn`).
         self._page_turns[conversation] = lookups
@@ -408,6 +455,7 @@ class DirectMessages:
             # What a turn's fit compacts now is kept with the turn (_fit_history). A check of a scheduled task is told all it
             # needs: the chat before it is not sent, so it costs the same in a long one, and stands beside no page.
             shown = lookups.history = history[-1:] if schedule_tool.checks() else history
+            _carry_read(lookups, shown)
 
             cue = {"pictures": pictures} if pictures else {}
             # Only this await is stopped: the commit below runs whole or not at all.
@@ -486,6 +534,7 @@ class DirectMessages:
             # Never the words: what they say may be forgotten later.
             logger.info("[Agent] reply (chat=%s, %d chars)", conversation, len(reply))
         finally:
+            in_scope.reset(scoped)
             self._close_turn(user_id, pkey, lookups, token, said, committed=committed, answered=answered)
 
     def _turn_lookups(self, conversation: str, untyped: list[str]) -> ChatLookups:
@@ -629,6 +678,14 @@ class DirectMessages:
                                 "t": time.time(), "seq": self._next_seq(pkey)})
         if lookups.trace:
             history[-1]["steps"] = _step_lines(lookups.trace)
+        rounds, cut = _kept_rounds(lookups.requests)
+        if rounds:
+            # With what the turn read, which the turns that hold these rounds carry (`_carry_read`).
+            summary = lookups.crossing.summary()
+            read = [kind for kind, places in summary.items() if places and kind != crossing.KEPT]
+            private = crossing.private_of(summary)
+            history[-1].update(rounds=rounds, read=read, **({"private": private} if private else {}),
+                               **({"rounds_cut": True} if cut else {}))
         return history
 
     def _work_so_far(self, lookups: ChatLookups, asked: dict) -> dict:
@@ -692,6 +749,11 @@ class DirectMessages:
             # The kept items the turn looked up, listed under the reply with edit and forget (activity.js).
             texts[-1]["memory"] = {"used": used}
         _after_reply("the memory's tidy", lambda: self._maybe_consolidate(pkey, "trim"))
+        # What its calls show of this computer, for the work notes' next pass (recall/worknotes.py); none while memory
+        # is paused.
+        if self.person_store.on:
+            _after_reply("the work notes", lambda: worknotes.capture(self.memory_file.parent, lookups, reply,
+                                                                     ended=not unfinished))
 
     def _keep_next(self, conversation: str, history: list[dict], lookups: ChatLookups) -> None:
         """The next message the model wrote after its reply, held until the page asks for it once (`next_message`): none
@@ -842,7 +904,9 @@ class DirectMessages:
         if lookups is None:
             with purpose("reply"):
                 return await self.models.ask(system, messages, self.llm_dm_model, max_tokens=FROM_BUDGET)
-        return await self._reply(system, messages, self.llm_dm_model, lookups, said=self._last_user_text(history))
+        # A saved agent's chat runs on its own model, where it has one.
+        return await self._reply(system, messages, (agent or {}).get("model") or self.llm_dm_model, lookups,
+                                 said=self._last_user_text(history))
 
     def _asks_next(self, plan: context.Budget) -> bool:
         """Whether the reply model is asked for the person's next message after its reply (feed/suggest.py)."""

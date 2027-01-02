@@ -48,7 +48,7 @@ OPEN = {"type": "function", "function": {
         "Open what they name, as they would find it: a program, a desktop shortcut, a file, a folder, a page or a "
         "site (\"open YouTube\", \"grok bot on my desktop\", \"back to Notepad\"). show true brings it to the middle "
         "for them to see; left out, it opens behind what they are in, for you to read or work on. "
-        + ("A page opens in a window of your own in their own browser, where they are signed in as they are: for what "
+        + ("A page opens in a window of your own in their browser, signed in as they are: for what "
            "they ask you to do there or what only they can see. " if WORKS_PAGES else "A page or a site opens in their own browser, "
            "where you cannot read or act on it. ")
         + "A public page to read is read_page's. Returns the place id, or the candidates when names tie, and a first look."),
@@ -85,7 +85,7 @@ _STEP = {"type": "object", "properties": {
     "text": {"type": "string", "description": "type: the text (a date as 2026-12-31, a time as 14:30); click, hover or drag "
                                               "without a ref: the words it shows; select_text, scroll_to, wait_for: the words"},
     "submit": {"type": "boolean", "description": "type: press Enter after"},
-    "add": {"type": "boolean", "description": "type: add to what the field holds instead of replacing it"},
+    "add": {"type": "boolean", "description": "type: add to what the field holds, not replace it"},
     "values": {"type": "array", "items": {"type": "string"}, "description": "select_option: the option or options"},
     "keys": {"type": "string", "description": "key: Enter, ArrowLeft, Control+A"},
     "double": {"type": "boolean"}, "right": {"type": "boolean"},

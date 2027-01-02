@@ -232,6 +232,25 @@
     "retold": "Instruções atualizadas",
     "undo": "Desfazer",
     "undone": "Instruções anteriores restauradas",
+    "model": "Modelo",
+    "modelHint": "O mesmo do chat",
+    "modelLine": "Modelo: {model}",
+    "connectors": "Conectores",
+    "skills": "Habilidades",
+    "allConnectors": "Todos os conectores",
+    "allSkills": "Todas as habilidades",
+    "noneInstalled": "Nenhum instalado",
+    "connectorsLine": "Conectores: {names}",
+    "skillsLine": "Habilidades: {names}",
+    "noneLine": "nenhum",
+    "import": "Importar agentes",
+    "importTitle": "Importar agentes de outros aplicativos",
+    "importHelp": "Agentes encontrados no Claude Code e no Codex. Selecione os que deseja adicionar.",
+    "importNone": "Nenhum agente foi encontrado no Claude Code nem no Codex.",
+    "importGo": "Importar ({count})",
+    "importHave": "Já adicionado",
+    "importLooking": "Procurando…",
+    "importDone": "Adicionados: {names}",
     "looks": {
       "title": "Avatar",
       "all": "Todos os avatares",
@@ -288,6 +307,8 @@
       "agent_gone": "Este agente foi excluído.",
       "agent_changed": "As instruções mudaram desde então. Edite-as no menu do agente.",
       "agent_look": "Este avatar não está disponível.",
+      "agent_model_long": "O nome do modelo é longo demais.",
+      "agent_unreadable": "Não é possível ler este arquivo.",
       "local_only": "Altere isso na janela do Mibo.",
       "generic": "Algo deu errado. Tente novamente."
     },
@@ -3380,7 +3401,8 @@
   },
   "macos": {
     "folder": "O Mibo lê, cria e organiza arquivos nesta pasta quando você pede, e salva ou restaura backups aqui.",
-    "network": "O Mibo só usa a rede local para acessar endereços que você informar, como um servidor de modelo, um conector ou uma página."
+    "network": "O Mibo só usa a rede local para acessar endereços que você informar, como um servidor de modelo, um conector ou uma página.",
+    "microphone": "O Mibo grava sua voz apenas enquanto você dita na caixa de mensagem e a converte em texto."
   },
   "pictures": {
     "broken": "A imagem está danificada ou não pode ser lida",
@@ -3435,5 +3457,27 @@
     "stopping": "Interrompendo…",
     "stopOne": "Interromper {command}",
     "none": "Nada está em execução em segundo plano."
+  },
+  "voice": {
+    "start": "Ditar",
+    "stop": "Parar e transcrever",
+    "cancel": "Cancelar ditado",
+    "level": "Nível do microfone",
+    "transcribing": "Transcrevendo…",
+    "denied": "O acesso ao microfone está bloqueado. Permita-o nas configurações do sistema e tente novamente.",
+    "noMic": "Nenhum microfone foi encontrado.",
+    "unavailable": "A gravação de áudio não está disponível nesta janela.",
+    "interrupted": "O microfone parou de gravar.",
+    "empty": "Nada foi gravado.",
+    "unheard": "Nenhuma fala foi reconhecida.",
+    "failed": "Falha na transcrição. Tente novamente.",
+    "speech_unavailable": "O reconhecimento de fala não está configurado.",
+    "speech_too_long": "A gravação é longa demais.",
+    "prepare": "Baixar o modelo de voz",
+    "download": "Baixando o modelo de voz…",
+    "load": "Carregando o modelo de voz…",
+    "ready": "O ditado está pronto.",
+    "prepareFailed": "Não foi possível baixar o modelo de voz. Verifique a conexão de rede e tente novamente.",
+    "speech_unprepared": "O modelo de voz ainda não foi baixado."
   }
 }

@@ -1,0 +1,41 @@
+{
+  "about": "The limits of Mibo's own work notes (mibo/recall/worknotes.py): what a background pass learns from turns that read nothing from outside, kept apart from what is known about the person. Each value names its source; [own choice] marks one set here.",
+  "limits": {
+    "quiet_s": {
+      "value": 1800,
+      "source": "LangMem waits for the conversation to go quiet before it writes memories and suggests 30 to 60 minutes (langchain-ai.github.io/langmem/guides/delayed_processing/); the lower bound, so a task is noted before the next one. Codex waits for a rollout to be idle (codex-rs/memories/README.md, Phase 1)."
+    },
+    "unused_days": {
+      "value": 30,
+      "source": "Codex DEFAULT_MEMORIES_MAX_UNUSED_DAYS = 30 (openai/codex codex-rs/config/src/types.rs): a memory not used for that long is no longer selected."
+    },
+    "kept_max": {
+      "value": 60,
+      "source": "[own choice] Notes kept at most; past it the least used give way first, as Codex ranks by usage_count, then by the latest use (codex-rs/memories/README.md, Phase 2)."
+    },
+    "shown_tokens": {
+      "value": 800,
+      "source": "[own choice] The notes a turn is shown, in estimated tokens. Claude Code loads the first 200 lines or 25KB of its auto memory index each session (code.claude.com/docs/en/memory); a chat turn carries less."
+    },
+    "text_max": {
+      "value": 200,
+      "source": "[own choice] The characters of one note: one sentence with its path or command."
+    },
+    "ops_max": {
+      "value": 10,
+      "source": "[own choice] The changes one pass may make."
+    },
+    "work_max": {
+      "value": 20,
+      "source": "[own choice] The turns one pass reads; more wait for the next pass, and the oldest give way past twice as many."
+    },
+    "steps_max": {
+      "value": 30,
+      "source": "[own choice] The calls of one turn a pass reads."
+    },
+    "said_max": {
+      "value": 500,
+      "source": "[own choice] The characters of the request and of the answer of one turn a pass reads."
+    }
+  }
+}

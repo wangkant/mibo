@@ -219,6 +219,25 @@
     "retold": "지침이 업데이트되었습니다",
     "undo": "실행 취소",
     "undone": "이전 지침을 복원했습니다",
+    "model": "모델",
+    "modelHint": "채팅과 동일",
+    "modelLine": "모델: {model}",
+    "connectors": "커넥터",
+    "skills": "스킬",
+    "allConnectors": "모든 커넥터",
+    "allSkills": "모든 스킬",
+    "noneInstalled": "설치된 항목 없음",
+    "connectorsLine": "커넥터: {names}",
+    "skillsLine": "스킬: {names}",
+    "noneLine": "없음",
+    "import": "에이전트 가져오기",
+    "importTitle": "다른 앱에서 에이전트 가져오기",
+    "importHelp": "Claude Code와 Codex에서 다음 에이전트를 찾았습니다. 추가할 항목을 선택하세요.",
+    "importNone": "Claude Code와 Codex에서 에이전트를 찾지 못했습니다.",
+    "importGo": "가져오기({count})",
+    "importHave": "이미 추가됨",
+    "importLooking": "검색하는 중…",
+    "importDone": "추가됨: {names}",
     "looks": {
       "title": "아바타",
       "all": "모든 아바타",
@@ -275,6 +294,8 @@
       "agent_gone": "이 에이전트는 삭제되었습니다.",
       "agent_changed": "그사이 지침이 바뀌었습니다. 에이전트 메뉴에서 편집하세요.",
       "agent_look": "이 아바타는 사용할 수 없습니다.",
+      "agent_model_long": "모델 이름이 너무 깁니다.",
+      "agent_unreadable": "이 파일을 읽을 수 없습니다.",
       "local_only": "Mibo 창에서 변경하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
@@ -3307,7 +3328,8 @@
   },
   "macos": {
     "folder": "Mibo는 요청에 따라 이 폴더의 파일을 읽고 만들고 정리하며, 여기에 백업을 저장하거나 복원합니다.",
-    "network": "Mibo는 모델 서버, 커넥터, 페이지 등 직접 입력한 주소에 연결할 때만 로컬 네트워크를 사용합니다."
+    "network": "Mibo는 모델 서버, 커넥터, 페이지 등 직접 입력한 주소에 연결할 때만 로컬 네트워크를 사용합니다.",
+    "microphone": "Mibo는 메시지 입력란에 음성으로 입력할 때만 녹음하며, 녹음은 텍스트로 변환됩니다."
   },
   "pictures": {
     "broken": "이미지가 손상되었거나 읽을 수 없음",
@@ -3360,5 +3382,27 @@
     "stopping": "중지하는 중…",
     "stopOne": "{command} 중지",
     "none": "백그라운드에서 실행 중인 명령이 없습니다."
+  },
+  "voice": {
+    "start": "음성 입력",
+    "stop": "중지하고 텍스트로 변환",
+    "cancel": "음성 입력 취소",
+    "level": "마이크 입력 레벨",
+    "transcribing": "텍스트로 변환 중…",
+    "denied": "마이크 액세스가 차단되어 있습니다. 시스템 설정에서 허용한 후 다시 시도하세요.",
+    "noMic": "마이크를 찾을 수 없습니다.",
+    "unavailable": "이 창에서는 녹음할 수 없습니다.",
+    "interrupted": "마이크 녹음이 중지되었습니다.",
+    "empty": "녹음된 내용이 없습니다.",
+    "unheard": "음성을 인식하지 못했습니다.",
+    "failed": "텍스트 변환에 실패했습니다. 다시 시도하세요.",
+    "speech_unavailable": "음성 인식이 설정되어 있지 않습니다.",
+    "speech_too_long": "녹음이 너무 깁니다.",
+    "prepare": "음성 모델 다운로드",
+    "download": "음성 모델을 다운로드하는 중…",
+    "load": "음성 모델을 불러오는 중…",
+    "ready": "음성 입력을 사용할 준비가 되었습니다.",
+    "prepareFailed": "음성 모델을 다운로드하지 못했습니다. 네트워크 연결을 확인한 후 다시 시도하세요.",
+    "speech_unprepared": "음성 모델이 아직 다운로드되지 않았습니다."
   }
 }

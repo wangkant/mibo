@@ -230,6 +230,25 @@
     "retold": "Instructions updated",
     "undo": "Undo",
     "undone": "Previous instructions restored",
+    "model": "Model",
+    "modelHint": "Same as the chat",
+    "modelLine": "Model: {model}",
+    "connectors": "Connectors",
+    "skills": "Skills",
+    "allConnectors": "All connectors",
+    "allSkills": "All skills",
+    "noneInstalled": "None installed",
+    "connectorsLine": "Connectors: {names}",
+    "skillsLine": "Skills: {names}",
+    "noneLine": "none",
+    "import": "Import agents",
+    "importTitle": "Import agents from other apps",
+    "importHelp": "Agents found in Claude Code and Codex. Select the ones to add.",
+    "importNone": "No agents were found in Claude Code or Codex.",
+    "importGo": "Import ({count})",
+    "importHave": "Already added",
+    "importLooking": "Searching…",
+    "importDone": "Added: {names}",
     "looks": {
       "title": "Avatar",
       "all": "All avatars",
@@ -286,6 +305,8 @@
       "agent_gone": "This agent was deleted.",
       "agent_changed": "The instructions have changed since. Edit them from the agent's menu.",
       "agent_look": "This avatar isn't available.",
+      "agent_model_long": "The model name is too long.",
+      "agent_unreadable": "This file can't be read.",
       "local_only": "Change this in the Mibo window.",
       "generic": "Something went wrong. Try again."
     },
@@ -3369,7 +3390,8 @@
   },
   "macos": {
     "folder": "Mibo reads, creates and organizes files in this folder when you ask, and saves or restores backups here.",
-    "network": "Mibo uses the local network only to reach addresses you enter, such as a model server, connector or page."
+    "network": "Mibo uses the local network only to reach addresses you enter, such as a model server, connector or page.",
+    "microphone": "Mibo records your voice only while you dictate into the message box, and turns it into text."
   },
   "pictures": {
     "broken": "This image is damaged or can't be read",
@@ -3424,5 +3446,27 @@
     "stopping": "Stopping…",
     "stopOne": "Stop {command}",
     "none": "Nothing is running in the background."
+  },
+  "voice": {
+    "start": "Dictate",
+    "stop": "Stop and transcribe",
+    "cancel": "Cancel dictation",
+    "level": "Microphone level",
+    "transcribing": "Transcribing…",
+    "denied": "Microphone access is blocked. Allow it in the system settings, then try again.",
+    "noMic": "No microphone was found.",
+    "unavailable": "Audio recording is not available in this window.",
+    "interrupted": "The microphone stopped recording.",
+    "empty": "Nothing was recorded.",
+    "unheard": "No speech was recognized.",
+    "failed": "Transcription failed. Try again.",
+    "speech_unavailable": "Speech recognition is not set up.",
+    "speech_too_long": "The recording is too long.",
+    "prepare": "Download the speech model",
+    "download": "Downloading the speech model…",
+    "load": "Loading the speech model…",
+    "ready": "Dictation is ready.",
+    "prepareFailed": "The speech model could not be downloaded. Check the network connection, then try again.",
+    "speech_unprepared": "The speech model has not been downloaded yet."
   }
 }

@@ -167,7 +167,7 @@ class ChatLookups:
         self.presenting = False
         self.desktop_read = self.desktop_told = False
         # The kinds of document whose making this turn's conversation holds whole (shell/office/guide.py). A turn's
-        # history keeps its words alone (prompt.history_messages), so a turn starts with none.
+        # history keeps earlier results cut short (prompt.history_messages), so a turn starts with none.
         self.guides: set = set()
         # Why nothing more is started in a program or a page this turn (desk/tool.py, surface.py), "" while it may be.
         self.desk_held = ""

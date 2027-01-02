@@ -521,6 +521,8 @@ class _Rounds:
                  offer: catalog.Offer) -> None:
         self.agent, self.system, self.convo, self.model, self.url, self.lookups = (
             agent, system, convo, model, url, lookups)
+        # The person's message, after which the turn's own rounds begin (dm._kept_rounds).
+        self.anchor = convo[-1] if convo else None
         self.schemas = lookups.schemas
         # Every request fitted to the reply's budget, the system prompt and the tools being its fixed part.
         self.lead = [{"role": "system", "content": system}]
@@ -712,6 +714,12 @@ class _Rounds:
                 convo += [{"role": "assistant", "content": content or "..."}, {"role": "user", "content": told}]
                 self.answer, self.cuts = "", 0
                 return None
+            if notices := await subagent.awaited(lookups):
+                # A helper it started in the background reported meanwhile: not the answer yet.
+                turns.not_the_reply()
+                convo += [{"role": "assistant", "content": content or "..."}, *notices]
+                self.answer, self.cuts = "", 0
+                return None
             # What is left of a block that still cannot be run is not said to them.
             content = _words_of(content) if self.reasked else content
             # An empty answer (thinking alone, a blank message) is asked for once more without tools.
@@ -724,6 +732,7 @@ class _Rounds:
         turns.not_the_reply()
         lookups.cut = bool(message.get("cut"))
         await agent._round(message, calls, convo, self.schemas, self.made, lookups)
+        convo += subagent.arrived(lookups)
         if lookups.ended is None and (told := await surface.heard(agent, lookups)):
             convo.append({"role": "user", "content": told})
         # A job in the background that ended meanwhile, told at the next step as dsh tells a busy agent.
@@ -868,6 +877,7 @@ class ToolLoop:
                 logger.info("[Agent] turn stopped with %d calls made", len(lookups.activity))
             raise
         finally:
+            subagent.dropped(lookups)
             review.turn_verdicts.reset(token)
             guards.ROUND.reset(guarded)
             if lookups.parent is not None and lookups.parent.guard_set != lookups.guard_set:
@@ -886,10 +896,11 @@ class ToolLoop:
         # Claude's tool search keeps a found tool for the conversation ("The API expands tool_reference blocks
         # throughout the conversation history, so Claude can reuse discovered tools in later turns without
         # re-searching"), as OpenAI's does ("The model will be able to call any of these tools in future turns"), since
-        # the search stays in their history. [own choice] For the turn only: a later turn's request carries the turns
-        # before it as their words alone (prompt.history_messages), so the search is not in it, and each turn starts
-        # on the same list, the cached head of its requests. The found definitions take at most the same share of the
-        # window as those up front.
+        # the search stays in their history. [own choice] The list for the turn only, so each turn starts on the same
+        # one, the cached head of its requests: a later turn's request still carries the search and the calls of the
+        # found tools among the rounds kept with the reply (prompt.history_messages), and an app tool it calls again by
+        # name runs, since `schemas` holds every deferred one; a server's tool is found again. The found definitions
+        # take at most the same share of the window as those up front.
         budget = self.models.budget(url, model)
         without = self._tools_off() | lookups.without
         # Offered under the set the turn's model gives: no round has answered yet, and what a scheduled run may use

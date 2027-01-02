@@ -283,7 +283,10 @@ class Way:
         self.told, self.fronts = [], []
         self.d.type_into(".chat-main .chat-input", words)
         self.shot("asked")
+        had = len(self.kept())
         self.d.key("Enter", 13)
+        # Until the chat keeps their message, its last row is the turn before, which `ended` would take for this one's.
+        self.until(lambda: len(self.kept()) > had, 15)
 
     def come_to_app(self) -> None:
         """The person's hand on the app's window: a press on its title bar, by which Windows lets the app hand the front on."""

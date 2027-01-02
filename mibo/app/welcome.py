@@ -71,7 +71,7 @@ from mibo.window import autostart, cocoa, notifier
 # page's own files (setup.js and its sections, chat.js).
 PANELS = ("runtime", "desk", "tuning", "detect", "signin", "feedpage", "sources", "look", "profile", "remarks",
           "vrm", "packs", "compose", "links", "modelbar", "tools", "pet", "schedule", "search", "agents",
-          "suggest", "pdfcopy", "summon", "phone")
+          "suggest", "pdfcopy", "summon", "phone", "speech")
 # The import map in pet.html and app.html, byte for byte: where vrmview.js and the vendored three-vrm find the bare
 # `three` their imports name (NOTICE), so the vendored files stay as released. Allowed in the CSP by its hash
 # (CSP Level 3, hash-source), which allows that text and nothing else.

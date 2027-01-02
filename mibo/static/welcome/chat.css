@@ -1563,6 +1563,64 @@ button.find-why:hover,
   width: 18px;
   height: 18px;
 }
+/* The microphone beside Send (voice.js); while it records, a way to cancel, the measured level and the time; while its
+   model is prepared, the step and the time. */
+.chat-voice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.chat-voice + .chat-send {
+  margin-left: 4px;
+}
+.chat-voice[hidden] + .chat-send {
+  margin-left: auto;
+}
+.chat-mic,
+.chat-voice-cancel {
+  width: 32px;
+  height: 32px;
+}
+:is(.chat-mic, .chat-voice-cancel) .i {
+  width: 18px;
+  height: 18px;
+}
+.chat-voice[data-phase="recording"] .chat-mic {
+  color: var(--pa-error);
+}
+.chat-voice[data-phase="recording"] .chat-mic .i {
+  fill: currentColor;
+  stroke: none;
+}
+.chat-voice:is([data-phase="preparing"], [data-phase="transcribing"]) .chat-mic {
+  cursor: progress;
+}
+.chat-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  color: var(--pa-muted);
+}
+.chat-wave > i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.1);
+}
+.chat-voice-time {
+  min-width: 3ch;
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.chat-voice-status:not(:empty) {
+  color: var(--pa-muted);
+  font-size: var(--pa-fs-xs);
+}
 /* What is attached, above the text: a thumbnail for a picture, a name and size for a file. */
 .chat-tray {
   padding: 12px 14px 0;

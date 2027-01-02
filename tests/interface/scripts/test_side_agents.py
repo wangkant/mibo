@@ -302,7 +302,10 @@ def test_its_menu_edits_its_instructions_in_the_dialog(app, browser):
     _chosen(page, row, "#agent-edit")
     form = p.locator("#agent-form")
     form.wait_for()
-    assert form.locator("input").count() == 0 and p.locator("#agent-task").input_value() == FLIGHTS
+    # Its instructions, its model blank for the chat's, and no connector or skill to keep to yet.
+    assert p.locator("#agent-task").input_value() == FLIGHTS and p.locator("#agent-model").input_value() == ""
+    assert form.locator("input[type=checkbox]").count() == 0
+    assert form.locator(".agent-choices-none").all_inner_texts() == [i18n.t("agents.noneInstalled", "en")] * 2
     assert form.locator(".agent-who").inner_text() == "Flight finder"
     assert _look_of(form.locator(".agent-mark")) == _look_of(row.locator(".agent-mark"))
     # Put away with nothing changed: the keyboard is back where it was opened from.
@@ -468,7 +471,7 @@ def test_until_there_is_one_the_list_holds_only_the_row_that_begins_one(app, bro
     page = _page(browser, app, lang="de")
     p = page.page
     section = p.locator(".side-agents")
-    assert section.inner_text().split() == f"{i18n.t('agents.title', 'de')} {i18n.t('agents.new', 'de')}".split()
+    assert section.inner_text().split() == " ".join(i18n.t(f"agents.{key}", "de") for key in ("title", "new", "import")).split()
     _make(app, "Flugsuche")
     p.evaluate("window.paChats()")
     p.locator(".side-agent").wait_for()
@@ -705,3 +708,60 @@ def test_the_example_in_the_box_of_a_new_agent_is_whole_in_a_narrow_window(app, 
         p.set_viewport_size({"width": wide, "height": 700})
         p.wait_for_timeout(300)
         assert box.evaluate("(i) => i.scrollHeight - i.clientHeight") <= 1, wide
+
+
+def test_its_dialog_gives_it_a_model_of_its_own_and_keeps_it_to_the_connectors_ticked(app, browser):
+    app.post("/api/agents", {"name": "Mail sorter", "task": FLIGHTS, "connectors": ["notes"]}, own_page=True)
+    page = _page(browser, app)
+    p = page.page
+    row, form = p.locator(".side-agent"), p.locator("#agent-form")
+    _chosen(page, row, "#agent-edit")
+    boxes = p.locator("#agent-connectors input[type=checkbox]")
+    # "All connectors", then the one it keeps to, which this app no longer has and which is not dropped unseen.
+    until(lambda: boxes.count() == 2, 10, 0.05, "the connectors")
+    assert p.locator("#agent-connectors .agent-choices-label").inner_text() == i18n.t("agents.connectors", "en")
+    assert p.locator("#agent-connectors .agent-choice").all_inner_texts() == [i18n.t("agents.allConnectors", "en"), "notes"]
+    assert [boxes.nth(n).is_checked() for n in range(2)] == [False, True]
+    p.locator("#agent-model").fill("small-model")
+    boxes.nth(1).uncheck()
+    form.locator("button[type=submit]").click()
+    form.wait_for(state="hidden")
+    (edited,) = _kept(app)
+    assert (edited["model"], edited["connectors"], edited["skills"]) == ("small-model", [], None)
+    # Every connector again: the names below are ticked and held.
+    _chosen(page, row, "#agent-edit")
+    assert p.locator("#agent-model").input_value() == "small-model"
+    until(lambda: boxes.count() == 1, 10, 0.05, "all connectors alone")
+    boxes.first.check()
+    form.locator("button[type=submit]").click()
+    form.wait_for(state="hidden")
+    assert _kept(app)[0]["connectors"] is None and page.errors == []
+
+
+def test_the_agents_claude_code_keeps_come_over_on_the_press(app, browser, monkeypatch, tmp_path):
+    folder = tmp_path / "profile" / ".claude" / "agents"
+    folder.mkdir(parents=True)
+    (folder / "reviewer.md").write_text("---\nname: code-reviewer\ndescription: Reviews code\ntools: Read, Grep\n---\n"
+                                        "Review the code they name.\n", encoding="utf-8")
+    monkeypatch.setattr(kepthelpers, "profile", lambda: tmp_path / "profile")
+    page = _page(browser, app)
+    p = page.page
+    p.locator("#side-agent-import").click()
+    dialog = p.locator("#agent-import")
+    dialog.wait_for()
+    found = dialog.locator(".agent-import-row")
+    found.wait_for()
+    assert found.inner_text().split("\n") == ["code-reviewer", "Claude Code · Reviews code"]
+    go = dialog.locator("button[type=submit]")
+    assert go.is_disabled() and go.inner_text() == i18n.t("agents.importGo", "en", count=0)
+    found.locator("input").check()
+    assert go.inner_text() == i18n.t("agents.importGo", "en", count=1)
+    go.click()
+    dialog.wait_for(state="hidden")
+    p.locator(".side-agent .side-chat-title", has_text="code-reviewer").wait_for()
+    assert [(h["name"], h["task"], h["reads_only"]) for h in _kept(app)] == [
+        ("code-reviewer", "Review the code they name.", True)]
+    # Brought in already: listed as such, and not chosen again.
+    p.locator("#side-agent-import").click()
+    dialog.locator(".agent-import-row input:disabled").wait_for()
+    assert i18n.t("agents.importHave", "en") in found.inner_text() and page.errors == []

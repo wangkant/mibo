@@ -3,6 +3,7 @@ few items, the folders and the count for many, and the button under the reply th
 in the interface's language. The row the person sees keeps its own words."""
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -45,7 +46,8 @@ def test_the_next_message_reads_the_earlier_name_and_the_button_that_takes_it_ba
     assert step["what"] == words.t("renamed", lang, old=words.quote("IMG_1.jpg", lang), new=words.quote("lake.jpg", lang))
     (body,) = turn("Put the old name back", say("The button does it.")).asked()
     asked = body["messages"][-1]["content"]
-    assert "Renamed “IMG_1.jpg” to “lake.jpg” in “Trip”" in asked
+    # The call and its result are in the history; the button that takes the change back is named after them.
+    assert "lake.jpg" in json.dumps(body["messages"][:-1], ensure_ascii=False)
     assert f"the “{i18n.t('activity.undoTurn', lang)}” button under that reply, if not pressed yet, puts them back" in asked
 
 

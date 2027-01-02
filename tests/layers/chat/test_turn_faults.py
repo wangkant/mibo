@@ -108,7 +108,10 @@ def test_when_that_fails_too_the_turn_is_kept_with_what_was_done_and_its_words_w
     after = turn("and the food?", say("Sandwiches."))
     said = _said(after.asked()[0])
     assert said.count("Plan the weekend") == 1 and "Plan the weekend\\nand the food?" not in said
-    assert said.count("could not be finished") == 1 and "update_plan (ok)" in said
+    # Kept once as the turn's reply, its call's result kept with it.
+    earlier = after.asked()[0]["messages"][:-1]
+    assert sum("could not be finished" in str(m["content"]) for m in earlier) == 1 and "update_plan (ok)" in said
+    assert "Plan kept (0 of 1 done)" in said and "their results are not with you now" not in said
 
 
 def test_a_call_that_may_have_acted_is_kept_as_of_unknown_outcome(turn, monkeypatch):

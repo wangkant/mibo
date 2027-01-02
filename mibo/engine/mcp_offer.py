@@ -101,6 +101,10 @@ def _valid(text: str) -> str:
     return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
 
 
+# [own choice: wording] A server a saved agent's run leaves out (turns.in_scope), as the agent's settings keep it.
+OUT_OF_SCOPE = "Error: this agent does not use the connector {server!r}; its settings leave it out."
+
+
 def _home():
     return paths.ROOT
 
@@ -114,8 +118,13 @@ offer_source = None
 
 
 def current() -> dict:
-    """The hub's offer for this turn; {} while no hub runs."""
-    return (offer_source() if offer_source is not None else None) or {}
+    """The hub's offer for this turn, without the servers a saved agent's run leaves out (turns.in_scope); {} while no
+    hub runs."""
+    offer = (offer_source() if offer_source is not None else None) or {}
+    if turns.in_scope.get() is None or not offer:
+        return offer
+    return {**offer, "names": [n for n in offer.get("names") or [] if turns.allowed("connectors", n)],
+            "servers": [row for row in offer.get("servers") or [] if turns.allowed("connectors", row["name"])]}
 
 
 def servers() -> list[str]:
@@ -219,7 +228,8 @@ def definition(server: str, tool: dict) -> dict:
 def direct(name: str) -> tuple[str, str]:
     """(server, tool) for a call by a server tool's own name; ("", "") for any other name."""
     server, tool = split(name) if name.startswith(PREFIX) else ("", "")
-    return (server, tool) if server in servers() else ("", "")
+    # One a saved agent's run leaves out is still its server's, whose call is then refused by name.
+    return (server, tool) if server in servers() or not turns.allowed("connectors", server) else ("", "")
 
 
 def _server_lines(servers: list[dict], named: bool = False) -> str:
@@ -500,6 +510,8 @@ def _found(names: list[str], rows: list[dict], head: str) -> str:
 async def _find(args: dict, lookups) -> str:
     query = " ".join(str(args.get("query") or "").split())[:200]
     server = str(args.get("server") or "").strip()
+    if server and not turns.allowed("connectors", server):
+        return OUT_OF_SCOPE.format(server=server)
     deferred = lookups.deferred
     mine = [] if server else matching(query, deferred)
     names = load(lookups, mine)
@@ -539,9 +551,9 @@ async def _find(args: dict, lookups) -> str:
     now = "\nTheir servers now:\n" + mcp_schema.fence("their_mcp_servers", _server_lines(current().get("servers") or []))
     if status != "ok":
         return (_found(names, rows, head) + "\n" if mine else "") + _said(found, server, "find_tools") + now
-    tools = found.get("tools") or []
-    resources = found.get("resources") or []
-    waiting = found.get("waiting") or []
+    tools = [t for t in found.get("tools") or [] if turns.allowed("connectors", t["server"])]
+    resources = [r for r in found.get("resources") or [] if turns.allowed("connectors", r["server"])]
+    waiting = [name for name in found.get("waiting") or [] if turns.allowed("connectors", name)]
     later = (f"\nNot started yet, so their tools are not known: {', '.join(waiting)}. If one of these could do it, "
              "call find_tools with that server's name: they are asked in the chat whether to start it.") if waiting else ""
     if not server and (found.get("unmatched") or not tools):
@@ -551,7 +563,7 @@ async def _find(args: dict, lookups) -> str:
         if len(meant) == 1:
             later += "\n" + _said({"status": "not_connected", **apart[meant[0]]}, meant[0], "find_tools")
     if not tools and not mine and not resources:
-        return (f"No tool matches {query!r}. Their servers: {', '.join(found.get('servers') or []) or 'none connected'}. "
+        return (f"No tool matches {query!r}. Their servers: {', '.join(n for n in found.get('servers') or [] if turns.allowed('connectors', n)) or 'none connected'}. "
                 "Try other words, or a server's name alone for its list." + later + now + _addable(query))
     # No tool's words fit the search: every tool follows, and the model must not take a near one for it.
     unmatched = (f"No tool's name or description matches {query!r}. Every tool of their servers follows: call one "
@@ -606,6 +618,8 @@ def told_once(lookups, instructions: dict) -> str:
 
 
 async def _call(agent, server: str, tool: str, arguments: dict, lookups) -> str:
+    if not turns.allowed("connectors", server):
+        return OUT_OF_SCOPE.format(server=server)
     lookups.doing("mcp", f"{server} · {tool}")
     lookups.away_since = time.monotonic()
     try:

@@ -219,6 +219,25 @@
     "retold": "說明已更新",
     "undo": "復原",
     "undone": "已還原先前的說明",
+    "model": "模型",
+    "modelHint": "與對話相同",
+    "modelLine": "模型：{model}",
+    "connectors": "連接器",
+    "skills": "技能",
+    "allConnectors": "全部連接器",
+    "allSkills": "全部技能",
+    "noneInstalled": "尚未安裝",
+    "connectorsLine": "連接器：{names}",
+    "skillsLine": "技能：{names}",
+    "noneLine": "無",
+    "import": "匯入代理程式",
+    "importTitle": "從其他應用程式匯入代理程式",
+    "importHelp": "已在 Claude Code 和 Codex 中找到下列代理程式，請選擇要新增的項目。",
+    "importNone": "未在 Claude Code 或 Codex 中找到代理程式。",
+    "importGo": "匯入（{count}）",
+    "importHave": "已新增",
+    "importLooking": "正在搜尋…",
+    "importDone": "已新增：{names}",
     "looks": {
       "title": "頭像",
       "all": "所有頭像",
@@ -275,6 +294,8 @@
       "agent_gone": "此代理程式已刪除。",
       "agent_changed": "說明已有新的變更，請在代理程式選單中編輯。",
       "agent_look": "此頭像無法使用。",
+      "agent_model_long": "模型名稱過長。",
+      "agent_unreadable": "無法讀取此檔案。",
       "local_only": "請在 Mibo 視窗中變更。",
       "generic": "操作失敗，請重試。"
     },
@@ -3307,7 +3328,8 @@
   },
   "macos": {
     "folder": "Mibo 依你的要求讀取、新增和整理此檔案夾中的檔案，並在此儲存或還原備份。",
-    "network": "只在連線到你填寫的位址時使用區域網路，例如本機模型、連接器或網頁。"
+    "network": "只在連線到你填寫的位址時使用區域網路，例如本機模型、連接器或網頁。",
+    "microphone": "僅在你向訊息框語音輸入時錄音，並將其轉錄為文字。"
   },
   "pictures": {
     "broken": "圖片已損毀或無法讀取",
@@ -3360,5 +3382,27 @@
     "stopping": "正在停止…",
     "stopOne": "停止 {command}",
     "none": "背景沒有正在執行的命令。"
+  },
+  "voice": {
+    "start": "語音輸入",
+    "stop": "停止並轉錄",
+    "cancel": "取消語音輸入",
+    "level": "麥克風音量",
+    "transcribing": "正在轉錄…",
+    "denied": "麥克風存取權已被封鎖。請在系統設定中允許後重試。",
+    "noMic": "找不到麥克風。",
+    "unavailable": "此視窗無法錄音。",
+    "interrupted": "麥克風已停止錄音。",
+    "empty": "沒有錄到聲音。",
+    "unheard": "未辨識到語音。",
+    "failed": "轉錄失敗，請重試。",
+    "speech_unavailable": "尚未設定語音辨識。",
+    "speech_too_long": "錄音過長。",
+    "prepare": "下載語音模型",
+    "download": "正在下載語音模型…",
+    "load": "正在載入語音模型…",
+    "ready": "語音輸入已就緒。",
+    "prepareFailed": "語音模型下載失敗。請檢查網路連線後再試一次。",
+    "speech_unprepared": "語音模型尚未下載。"
   }
 }

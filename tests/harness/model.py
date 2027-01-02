@@ -45,6 +45,9 @@ and the usage DeepSeek's cache counts. "deepseek-relay" is the same behind a rel
 "siliconflow", "openrouter", "kimi", "glm", "minimax", "doubao") keeps that family's documented rules and answer
 shape. A refused request takes no scripted round.
 
+A request to `/audio/transcriptions` is answered from `hears(...)`: the words heard, a fail(...) or a hang(); its record
+keeps the model asked for and the audio sent.
+
 A request to `/responses`, the ChatGPT plan's one endpoint, is held to the plan's rules (harness/plan.py) and answered from the
 same scripts, its events in place of the chunks; the record's `body` is the request said as a chat completion, `raw` as it came.
 With `dialect` "openai" it is an API key's, held to the Responses API's own rules. A request to `/messages` is Anthropic's
@@ -58,13 +61,15 @@ import re
 import selectors
 import socket
 import threading
+from email.parser import BytesParser
+from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from harness import messages_wire, plan
 from harness.vendors import FAMILIES
 from mibo.feed import foryou, labels, suggest
 from mibo.model import context, responses
-from mibo.recall import consolidate
+from mibo.recall import consolidate, worknotes
 from mibo.safety import answered, earlier, review
 from mibo.skills import market
 from mibo.web import ingestion, pagejudge
@@ -80,6 +85,7 @@ SYSTEM_OF = {
     "judge": pagejudge.SYSTEM,
     "fold": consolidate._PERSON_PROMPT,
     "tidy": consolidate._TIDY_PROMPT,
+    "notes": worknotes.PROMPT,
     "vision": ingestion.ContentIngestion.VISION_READ_PROMPT,
     "keep": foryou._ASK,
     "label": labels.LEAD,
@@ -303,6 +309,8 @@ class ScriptedModel:
         self.scripts: dict[str, list[dict]] = {p: [] for p in PURPOSES}
         self.requests: list[dict] = []
         self.unscripted: list[dict] = []
+        # What /audio/transcriptions answers, first in, first out (hears).
+        self.heard: list = []
         # The context window in tokens; 0 takes any request.
         self.window = 0
         # The service's own rules and answer shape (module docstring): None, "deepseek" or "deepseek-relay".
@@ -328,6 +336,7 @@ class ScriptedModel:
                 rounds.clear()
             self.requests.clear()
             self.unscripted.clear()
+            self.heard.clear()
             self.window = 0
             self.dialect = None
         self._released = threading.Event()
@@ -337,6 +346,12 @@ class ScriptedModel:
         assert purpose in PURPOSES, f"no purpose {purpose!r}: one of {PURPOSES}"
         with self._lock:
             self.scripts[purpose] += [_step(r) for r in rounds]
+        return self
+
+    def hears(self, *answers) -> ScriptedModel:
+        """Queue answers of /audio/transcriptions, each the words heard, a fail(...) or a hang()."""
+        with self._lock:
+            self.heard += answers
         return self
 
     def left(self, purpose: str = "reply") -> int:
@@ -517,6 +532,37 @@ class ScriptedModel:
                     self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
                     self.wfile.flush()
 
+            def _hang(self, record: dict) -> None:
+                # Held until the test ends or the asker closes the connection, which the record notes.
+                released = model._released
+                while not released.wait(0.05):
+                    if _gone(self.connection):
+                        record["ended"] = True
+                        break
+                self.close_connection = True
+
+            def _transcribe(self, raw: bytes) -> None:
+                head = f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode()
+                form = BytesParser(policy=HTTP).parsebytes(head + raw)
+                fields = {part.get_param("name", header="content-disposition"): part.get_payload(decode=True)
+                          for part in form.iter_parts()}
+                sent = self.headers.get("Authorization")
+                record = {"path": self.path, "purpose": "transcription", "body": {}, "model": fields["model"].decode(),
+                          "audio": fields["file"], "key": sent[7:] if sent else None}
+                with model._lock:
+                    model.requests.append(record)
+                    answer = model.heard.pop(0) if model.heard else None
+                    if answer is None:
+                        model.unscripted.append(record)
+                if answer is None:
+                    self._send(500, {"error": {"message": "no transcription scripted"}})
+                elif isinstance(answer, dict) and answer.get("hang"):
+                    self._hang(record)
+                elif isinstance(answer, dict):
+                    self._send(answer["fail"], answer["body"], answer["headers"])
+                else:
+                    self._send(200, {"text": answer})
+
             def do_GET(self) -> None:
                 # What only Ollama and LM Studio answer (abilities._served_window).
                 if self.path in ("/api/ps", "/api/v1/models"):
@@ -533,6 +579,9 @@ class ScriptedModel:
                 if len(raw) < size:
                     # The asker went before its request was all here, as one a later message stops does: nothing was asked.
                     self.close_connection = True
+                    return
+                if self.path.endswith("/audio/transcriptions"):
+                    self._transcribe(raw)
                     return
                 body = json.loads(raw or b"{}")
                 headers = {k.lower(): v for k, v in self.headers.items() if k.lower() != "authorization"}
@@ -558,13 +607,7 @@ class ScriptedModel:
                     body = record["body"] = (messages_wire.as_chat if on_messages else plan.as_chat)(body)
                 status, answer, headers = model._answer(body, record)
                 if answer == "hang":
-                    # Held until the test ends or the asker closes the connection, which the record notes.
-                    released = model._released
-                    while not released.wait(0.05):
-                        if _gone(self.connection):
-                            record["ended"] = True
-                            break
-                    self.close_connection = True
+                    self._hang(record)
                 elif answer is None:
                     # Nothing is sent, and the connection closes rather than waiting for another request.
                     self.close_connection = True

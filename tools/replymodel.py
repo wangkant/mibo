@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from package_smoke import FakeModel
 
-from mibo.model import abilities
+from mibo.model import abilities, context
 from mibo.safety import answered, review
 from mibo.web import pagejudge, pagetext
 
@@ -69,8 +69,13 @@ class ReplyModel(FakeModel):
             return "reader", json.dumps(self.read(asked), ensure_ascii=False)
         if tools == [abilities._TOOL]:
             return "ability check", call("get_time")
+        if words_of(messages[-1]).startswith(context.COMPACT):
+            # A chat grown past its history is summarized, with the tools of its replies sent along.
+            return "checkpoint", "Threads:\n- the page task\nTheir words:\n- (none)\nMood: calm"
         if tools:
-            return "reply", self.plan(asked, [words_of(m) for m in messages if m.get("role") == "tool"])
+            # This turn's own, after the person's message: earlier turns' results are kept before it.
+            start = max((n for n, m in enumerate(messages) if m.get("role") == "user"), default=0)
+            return "reply", self.plan(asked, [words_of(m) for m in messages[start:] if m.get("role") == "tool"])
         return "other", WORDS
 
     def do_POST(self) -> None:

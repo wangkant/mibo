@@ -141,6 +141,8 @@ app = ["pywebview>=6,<7; sys_platform != 'linux'", "pywebview[qt]>=6,<7; sys_pla
 # Reading dynamic pages for the chat: drives the Edge, Chrome or Chromium already
 # installed, so no browser is downloaded.
 web = ["playwright>=1.49,<2"]
+# The message box's microphone transcribed on this computer (model/speech.py); without it, by the connected provider.
+voice = ["faster-whisper>=1.1,<2"]
 # What CI installs on top of the runtime dependencies.
 # ruff is pinned: a newer one may lint differently. Its formatter is not used: it unpacks the tables
 # the code keeps one row to a line.

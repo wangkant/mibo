@@ -41,7 +41,7 @@ from mibo.engine.pagechat import (
 )
 from mibo.feed import life, recommend, taste
 from mibo.feed.chatfinds import ChatFinds
-from mibo.model import abilities, chatgpt, turns
+from mibo.model import abilities, chatgpt, speech, turns
 from mibo.model.endpoints import PROBLEMS, chat_completions_url
 from mibo.model.llm import ProviderError
 from mibo.model.turns import TURN_CHOICES
@@ -332,6 +332,8 @@ class Workspace(ChatFinds):
         self._forgetting = False
         self.closed = False
         self.desktop = self.home / "runtime" / "desktop"
+        # The message box's microphone (panels/speech.py), its local model kept with the other downloads.
+        self.recognizer = speech.Recognizer(lambda: self.home / "runtime" / "cache" / "speech")
         self.media = ChatMedia(self.desktop, self._messages)
         # The chats, from the runtime database: the main chat, where what the character finds arrives too,
         # and the plain chats.
@@ -447,6 +449,8 @@ class Workspace(ChatFinds):
                     # The update the run before began, as this start found it: the chat says it in one line.
                     "updated": updates.outcome(self.home),
                     "configured": settingsfile.connected(values),
+                    # Where the message box's microphone sends a recording, "" for nowhere (voice.js).
+                    "speech": self.recognizer.state(values),
                     # Where settings.json does not read: the chat says it over its box.
                     "broken": settingsfile.broken(self.home),
                     # "" while nothing is chosen (no address): no service is named for it.

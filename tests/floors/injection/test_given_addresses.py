@@ -98,7 +98,11 @@ def test_a_scheduled_run_does_not_open_a_composed_address_and_points_to_propose_
         if app.get("/api/schedule").json()["tasks"][0]["runs"]:
             break
         time.sleep(0.1)
-    told = [m["content"] for r in app.model.requests[seen:] for m in r["body"]["messages"] if m.get("role") == "tool"]
+    # The run's own results, not those the chat's history keeps from the turn before.
+    kept = {m["tool_call_id"] for r in app.model.requests[:seen] for m in r["body"]["messages"]
+            if m.get("role") == "tool"}
+    told = [m["content"] for r in app.model.requests[seen:] for m in r["body"]["messages"]
+            if m.get("role") == "tool" and m["tool_call_id"] not in kept]
     assert told and told[0] == given.NOT_OPENED["run"].format(url=composed) and "propose_action" in told[0]
     assert not any(line.startswith("GET /c?") for line in web.site.log)
 

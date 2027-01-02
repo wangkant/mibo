@@ -93,7 +93,9 @@ def test_their_words_follow_the_end_of_its_last_reply_and_each_step_says_how_lon
     # steps of two hours back say so.
     assert _context(short).endswith(f"\n\n{prompt._LAST_SAID_HEAD}你好。 这么晚还醒着——刚才说的银杏那条看了吗？\n\n"
                                     f"{USER_DATA_OPEN}哪一个{USER_DATA_CLOSE}")
-    assert "\n- 2 hours ago: chats 公园\n" in _context(short) and "[Pause]" not in _context(short)
+    # The search is in the history with its result, so no step line repeats it.
+    assert "[Steps behind" not in _context(short) and "[Pause]" not in _context(short)
+    assert [c["function"]["name"] for m in short["messages"] for c in m.get("tool_calls") or []] == [pastchats.NAME]
     # The turns before theirs are sent as the turn before sent them, byte for byte: the cached prefix holds.
     assert short["messages"][:len(back["messages"]) - 1] == back["messages"][:-1]
 

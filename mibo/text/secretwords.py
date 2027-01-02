@@ -233,3 +233,43 @@ def mask(text: str, values: dict[str, str] | None = None) -> tuple[str, bool]:
             hidden = hidden if hidden != plain else masked
         masked = hidden
     return masked, masked != text
+
+
+TOKENS = PACKAGE_DIR / "data" / "secret_tokens.json"
+
+
+@functools.cache
+def _tokens() -> tuple[str, dict, list[tuple[re.Pattern, str]]]:
+    data = json.loads(TOKENS.read_text(encoding="utf-8"))
+    return data["redacted"], data["whole"], [(re.compile(row["pattern"]), row["replace"]) for row in data["rows"]]
+
+
+def redaction() -> str:
+    """What stands where a secret was (data/secret_tokens.json)."""
+    return _tokens()[0]
+
+
+def _whole(text: str, whole: dict) -> bool:
+    """Whether `text` holds a header, cookie or sign-in argument, as Codex's redact_command_history reads a command."""
+    lower = text.lower()
+    args = lower.split()
+    return any(word in lower for word in whole["contains"]) \
+        or any(arg.strip("'\"") in whole["args"] for arg in args) \
+        or ("curl" in lower and any(arg in whole["curl_args"] or arg.startswith(tuple(whole["curl_starts"]))
+                                    for arg in args))
+
+
+def redacted(text: str, values: dict[str, str] | None = None) -> str:
+    """`text` as the app keeps notes of its own work: each secret `mask` finds, wherever it is repeated, `values`
+    (secret_values of the turn's other lines) and each key or token shaped as Codex's sanitizer finds one
+    (data/secret_tokens.json), put as [REDACTED_SECRET]; a text with a header, cookie or sign-in argument goes whole."""
+    mark, whole, rows = _tokens()
+    text = unicodedata.normalize("NFKC", str(text or ""))
+    for raw in sorted({**(values or {}), **secret_values(text)}, key=len, reverse=True):
+        text = text.replace(raw, mark)
+    if _whole(text, whole):
+        return mark
+    for pattern, replace in rows:
+        text = pattern.sub(replace, text)
+    # A short value after its word is hidden where it stands; `_masked` leaves a "****" as it is.
+    return _masked(text.replace(mark, "****"), {}).replace("****", mark)

@@ -418,11 +418,11 @@ async def test_a_check_that_could_not_read_the_list_says_why_in_words_the_page_h
 def test_the_allowance_goes_to_what_the_person_asked_for(app, turn, model, tmp_path):
     (tmp_path / "tides.txt").write_text("High at six.", encoding="utf-8")
     granted(app, tmp_path)
+    # One request a round, and none beside them: not at the start, not for the next message, not to review a file read.
+    turn("Hello", say("Hello.", "When is low tide?"))
+    assert app.post("/api/chat/suggest", {"chat": "main"}).json() == {"text": "When is low tide?"}
     done = turn("When is high tide?", call("read_file", path=str(tmp_path / "tides.txt")), say("At six."))
     assert done.reply == "At six."
-    # One request a round, and none beside them: not at the start, not to review a file read, not for the next message.
-    turn("Thanks", say("Any time.", "When is low tide?"))
-    assert app.post("/api/chat/suggest", {"chat": "main"}).json() == {"text": "When is low tide?"}
     assert [r["purpose"] for r in model.requests if r["purpose"] != "models"] == ["reply", "reply", "reply"]
 
 

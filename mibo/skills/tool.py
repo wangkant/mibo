@@ -81,8 +81,9 @@ def _line(text: str, limit: int) -> str:
 
 
 def offered_to_model(home: Path) -> list:
-    """The skills the model may load itself: usable, and not marked to start only when the person types /name."""
-    return [s for s in store.usable(home) if s.model_invocable]
+    """The skills the model may load itself: usable, not marked to start only when the person types /name, and kept to by a
+    saved agent's run (turns.in_scope)."""
+    return [s for s in store.usable(home) if s.model_invocable and turns.allowed("skills", s.name)]
 
 
 def any_on() -> bool:
@@ -268,7 +269,7 @@ async def use(agent, args: dict, lookups) -> str:
     home = _home(agent)
     name = str(args.get("name") or "").strip().strip("/")
     found = store.get(home, name)
-    if found is None or not found[0].model_invocable:
+    if found is None or not found[0].model_invocable or not turns.allowed("skills", found[0].name):
         shown = ", ".join(s.name for s in offered_to_model(home))
         return f"Error: unknown skill {name[:64]!r}; " + (f"skills that are on: {shown}" if shown else "no skill is on")
     skill, body = found

@@ -17,7 +17,7 @@ from mibo.config.prompts import (
 from mibo.engine import catalog, findtool, kepthelpers
 from mibo.feed import recommend, suggest, today
 from mibo.model import context, turnctx, turns
-from mibo.recall import memtool, pastchats, personview
+from mibo.recall import memtool, pastchats, personview, worknotes
 from mibo.store.storage import num as _stamp
 from mibo.text import channels, i18n, ranking
 from mibo.text.textproc import (
@@ -131,11 +131,14 @@ def referenced_chat(title: str, text: str) -> str:
     return f"{_REFERENCED_OPEN.format(title=json.dumps(_REFERENCED_TAG.sub('', title), ensure_ascii=False))}{body}{_REFERENCED_CLOSE}"
 
 
-def history_messages(history: list[dict]) -> list[dict]:
+def history_messages(history: list[dict], calls: bool = True) -> list[dict]:
     """The stored turns as the request sends them: role and content only (the stored times would break some
     endpoints), the person's turns fenced as their data, and a checkpoint placed at the head of the user turn after
-    it (on its own when a reply comes first), so turns still alternate. Each message depends only on its own turn
-    and the checkpoint, so the messages of the first turns are a prefix of the messages of all."""
+    it (on its own when a reply comes first), so turns still alternate. With `calls`, a reply's calls and their
+    results, cut short when it was kept (`rounds`, dm._kept_rounds), go before its words, as Codex keeps them in
+    the history until a compaction (context_manager/history.rs record_items); a request without tools gets the words
+    alone, since Anthropic refuses tool blocks without tools. Each message depends only on its own turn and the
+    checkpoint, so the messages of the first turns are a prefix of the messages of all."""
     out: list[dict] = []
     held = ""
     for m in history:
@@ -148,28 +151,44 @@ def history_messages(history: list[dict]) -> list[dict]:
         else:
             if held:
                 out.append({"role": "user", "content": held.rstrip()})
+            out += [dict(one) for one in m.get("rounds") or ()] if calls else []
             out.append({"role": role, "content": content})
         held = ""
     return out
 
 
+# The step lines the app adds that no call's result holds: what takes a reply's changes back (shell/tool._changed).
+_OWN_STEPS = ("changes ",)
+
+
+def _steps_shown(m: dict, calls: bool) -> list[str]:
+    """A reply's step lines the turn context reads: every one, or where its whole rounds are in the history the app's
+    own alone (_OWN_STEPS)."""
+    steps = m.get("steps") or []
+    if calls and m.get("rounds") and not m.get("rounds_cut"):
+        return [step for step in steps if step.startswith(_OWN_STEPS)]
+    return steps
+
+
 _STEPS_HEAD = "[Steps behind your recent replies, oldest first]\n"
 
 
-def _recent_steps(history: list[dict], room: float) -> str:
-    """The tool steps behind the latest replies, oldest first, from as many of the newest as fit in `room`
-    estimated tokens, so "undo that" or "the second one" has something to go on; older replies keep their words
-    alone. Each line says how long before their message (now, for the app's cue) its reply came, as the pause line
-    and the finds do, so the steps of hours ago do not read as just now."""
+def _recent_steps(history: list[dict], room: float, calls: bool = True) -> str:
+    """The tool steps behind the latest replies that the history does not hold (`_steps_shown`), oldest
+    first, from as many of the newest as fit in `room` estimated tokens, so "undo that" or "the second one" has
+    something to go on; older replies keep their words alone. Each line says how long before their message (now, for
+    the app's cue) its reply came, as the pause line and the finds do, so the steps of hours ago do not read as just
+    now."""
     lines: list[str] = []
     room -= context.text_tokens(_STEPS_HEAD + "\n\n")
     said = history[-1] if history and history[-1].get("role") == "user" else {}
     now = _stamp(said.get("t")) or time.time()
     for m in reversed(history):
-        if m.get("role") == "assistant" and m.get("steps"):
+        steps = _steps_shown(m, calls) if m.get("role") == "assistant" else []
+        if steps:
             at = _stamp(m.get("t"))
             ago = f"{ranking.gap_phrase(now - at).removesuffix(' later')} ago: " if at else ""
-            line = f"- {ago}" + "; ".join(m["steps"])
+            line = f"- {ago}" + "; ".join(steps)
             if context.text_tokens(line + "\n") > room:
                 break
             lines.insert(0, line)
@@ -327,6 +346,10 @@ class PromptBuilder:
         # a scheduled run. Not charged to the share either.
         helpers = "" if follow_up or private or turns.run_of() is not None else self._beside(
             "helpers", lambda: kepthelpers.context(self.memory_file.parent))
+        # Its own notes from earlier work on this computer (recall/worknotes.py), as memory is: none while paused or in
+        # a “Temporary chat”. Not charged to the share either.
+        notes = "" if follow_up or private or not self.person_store.on else self._beside(
+            "work notes", lambda: worknotes.block(self.memory_file.parent, last_user, self.chat_lang or i18n.lang()))
         # The day says what they did with each find; its head, the rule that the record is the whole truth, is part
         # of the frame.
         day = self._beside("day", lambda: today.Day(self, last_user, time.time()), None)
@@ -364,7 +387,8 @@ class PromptBuilder:
             f"{choices}"
             f"{titled}"
             f"{helpers}"
-            f"{_recent_steps(history, left)}"
+            f"{notes}"
+            f"{_recent_steps(history, left, not follow_up)}"
             f"{clock}"
             f"{added}\n\n"
             # Last, just before their words: how long after it and what of the character's they come after.
@@ -373,7 +397,8 @@ class PromptBuilder:
         )
         system = self._dm_system(cut)
         # The person's turns are framed data; the persona's turns and the engine's proactive cue are not.
-        messages = history_messages(history)
+        # A follow-up's request has no tools.
+        messages = history_messages(history, calls=not follow_up)
         if follow_up:
             # Chat endpoints want a trailing user turn: the cue, with the plan as material, not their words.
             note = clean_prompt_source(follow_up)[:_FOLLOW_UP_MAX_CHARS]

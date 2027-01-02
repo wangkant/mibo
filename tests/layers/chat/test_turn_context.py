@@ -103,9 +103,11 @@ def test_the_turn_context_stays_within_its_share_memory_first_at_any_window(app,
     assert context.text_tokens(held.removesuffix(added) + said) <= given["room"]
     # The memory block is filled first: at the smallest window it still holds what they told it.
     assert "<about_them>" in held and sum(fact in held for fact in FACTS) >= 3
-    # With room left, the steps of the newest replies follow.
+    # With room left, the newest reply's calls reach the model: kept in the history, or as its step line where its
+    # rounds were cut.
     if window == 1048576:
-        assert "第5次" in held.partition("[Steps behind")[2]
+        assert ("第5次" in held.partition("[Steps behind")[2]
+                or "第5次" in json.dumps(body["messages"][:-1], ensure_ascii=False))
 
 
 def test_a_model_whose_window_cannot_hold_the_setup_is_refused_before_any_request(app, turn):
@@ -438,8 +440,10 @@ def test_a_step_that_was_not_done_is_read_back_by_later_turns_as_not_done(app, t
     (place / "notes.txt").write_text("mine\n", encoding="utf-8")
     granted(app, place)
     delete = call("delete_files", paths=[str(place)], folder=str(tmp_path))
-    assert turn("Delete my files folder", delete, say("I left it."), cards="no").status == 200
-    assert (place / "notes.txt").exists()
+    asked = turn("Delete my files folder", delete, say("I left it."), cards="no")
+    assert asked.status == 200 and (place / "notes.txt").exists()
+    (called,) = asked.calls()
     done = turn("Is it gone?", say("No."))
-    steps = _turn_context(done.asked()[0]).partition("[Steps behind")[2].partition("\n\n")[0]
-    assert "[not done: declined]" in steps
+    # The call and what it came to are kept with the reply, as the model read them then.
+    kept = [m["content"] for m in done.asked()[0]["messages"] if m.get("tool_call_id") == called["id"]]
+    assert kept == [asked.result_of(called["id"])]

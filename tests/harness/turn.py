@@ -8,6 +8,7 @@ import threading
 from dataclasses import dataclass, field
 
 from harness.model import reading
+from mibo.engine.prompt import _TURN_CONTEXT_OPEN
 
 # The question routes the page polls (chatpoll.js), one per place a step can wait.
 CARD_ROUTES = {
@@ -87,12 +88,17 @@ class TurnResult:
         return [r["body"] for r in self.requests if r.get("purpose") == purpose]
 
     def calls(self) -> list:
-        """Every tool call the model made this turn, as {"id", "name", "arguments"}, in order."""
-        made = []
-        for body in self.asked():
+        """Every tool call the model made this turn, as {"id", "name", "arguments"}, in order: not those of earlier
+        turns, which the history holds before the turn's own message (the one the turn context went into)."""
+        made, bodies = [], self.asked()
+        messages = bodies[0]["messages"] if bodies else []
+        at = max((n for n, m in enumerate(messages)
+                  if m.get("role") == "user" and _TURN_CONTEXT_OPEN in str(m["content"])), default=0)
+        earlier = {one["id"] for m in messages[:at] for one in m.get("tool_calls") or []}
+        for body in bodies:
             for message in body["messages"]:
                 for one in message.get("tool_calls") or []:
-                    if all(one["id"] != m["id"] for m in made):
+                    if one["id"] not in earlier and all(one["id"] != m["id"] for m in made):
                         made.append({"id": one["id"], **one["function"]})
         return made
 

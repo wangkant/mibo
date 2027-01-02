@@ -56,6 +56,9 @@ QUARANTINE, DOWNLOADED = b"com.apple.quarantine", 0x1
 # The turn record's marks of outside material that only code is asked for (`code_outside`): files read on this
 # computer that came from the web or a mail (`came_in`), and outside material read in an earlier turn of the chat.
 CAME_IN, EARLIER = "came_in", "earlier"
+# The turn record's mark of private material an earlier turn read whose results its request holds again ({OUTSIDE: [...],
+# LOCAL: [...]}, `private_of`): only `held` and `holds_private` count it, as this turn's own reading.
+KEPT = "kept"
 # The turn record's mark of what reached the turn that the person did not type and the gates above do not ask for:
 # attachments, quoted cards and asides in their message (engine/dm.py), a skill not built into the app (skills/tool.py), a
 # command's output and another program's window (UNTYPED_TOOLS). Only a new scheduled task reads it, which waits on
@@ -109,22 +112,39 @@ class Read:
     came_in: list[str] = field(default_factory=list)
     earlier: bool = False
     untyped: list[str] = field(default_factory=list)
+    kept: dict[str, list[str]] = field(default_factory=dict)
 
     def saw(self, material: str, where: str = "", text: str = "") -> None:
         """One read of `material` (OUTSIDE or LOCAL) from `where`, with the text it brought."""
         places = self.outside if material == OUTSIDE else self.local
         places.append(str(where or material)[:200])
         if text:
-            self.texts.append(_squeeze(text))
-            while sum(map(len, self.texts)) > KEPT_CHARS and len(self.texts) > 1:
-                self.texts.pop(0)
+            self._keep(text)
+
+    def _keep(self, text: str) -> None:
+        self.texts.append(_squeeze(text))
+        while sum(map(len, self.texts)) > KEPT_CHARS and len(self.texts) > 1:
+            self.texts.pop(0)
+
+    def carry(self, kinds: list[str], texts: list[str], private: dict | None = None) -> None:
+        """An earlier turn's results this turn's request holds (`texts`), with the kinds of material that turn read (of
+        its `summary`, kept with them) and its private places (`private_of`): their words are material for the verbatim
+        check, outside material among them is an earlier turn's (EARLIER), and private material is back in the request
+        (KEPT); a restart keeps both, since they are kept with the results."""
+        self.earlier = self.earlier or bool({OUTSIDE, CAME_IN} & set(kinds))
+        for kind, lines in (private or {}).items():
+            self.kept.setdefault(kind, []).extend(lines)
+        for text in texts:
+            self._keep(text)
 
     def summary(self) -> dict:
         """What the turn record carries to the gates: the places each kind of material came from."""
         return {OUTSIDE: list(dict.fromkeys(self.outside))[-20:], LOCAL: list(dict.fromkeys(self.local))[-20:],
                 **({CAME_IN: list(dict.fromkeys(self.came_in))[-20:]} if self.came_in else {}),
                 **({EARLIER: True} if self.earlier else {}),
-                **({UNTYPED: list(dict.fromkeys(self.untyped))[-20:]} if self.untyped else {})}
+                **({UNTYPED: list(dict.fromkeys(self.untyped))[-20:]} if self.untyped else {}),
+                **({KEPT: {kind: list(dict.fromkeys(lines))[-20:] for kind, lines in self.kept.items()}}
+                   if self.kept else {})}
 
     def verbatim(self, text: str, words: str = "") -> bool:
         """`text` (a command, a script), whole or one of its lines, is found in material read this turn and not in
@@ -497,15 +517,17 @@ def theirs(area: str, action: dict, words) -> bool:
 def held(area: str, action: dict, words, read: dict) -> str:
     """Why an act's place is not the person's, or "": the turn read material ("outside", or "local" when only this
     computer's) and the act goes to a site or a window their own words do not name; or it is a command's delete of what
-    they do not name after outside material. In their browser the page is outside material, always."""
+    they do not name after outside material. In their browser the page is outside material, always; private material an
+    earlier turn read that the request holds again (KEPT) counts as read now."""
     if area == "commands":
         gone = (_targets(action) or [""]) if action.get("deletes") and code_outside(read) else []
         return OUTSIDE if any(not named(target, words) for target in gone) else ""
     kind = str(action.get("kind") or "")
     if kind not in SENDS.get(area, ()):
         return ""
-    outside = area == "browser" or bool(read.get(OUTSIDE))
-    if not (outside or read.get(LOCAL)):
+    kept = read.get(KEPT) or {}
+    outside = area == "browser" or bool(read.get(OUTSIDE) or kept.get(OUTSIDE))
+    if not (outside or read.get(LOCAL) or kept.get(LOCAL)):
         return ""
     if _place_named(area, action, words):
         return ""
@@ -535,9 +557,8 @@ def place_of(url: str) -> str:
 def read_as_them(read: dict, where: str = "") -> list[str]:
     """What the turn read as the person (`turn_read`) in another place than the act's own (`where`), each as its record's line: a
     connector's answers, their messages, a page with their session, another program's window, the clipboard."""
-    lines = [line for line in read.get(OUTSIDE) or [] if line == CLIPBOARD or (
-        re.fullmatch(r"(?!https?:)([\w-]+)(?::.*)?", line) and line.partition(":")[0] not in ANYONES)]
-    lines += [line for line in read.get(LOCAL) or [] if line.partition(":")[0] == WINDOW]
+    lines = [*_as_them(read.get(OUTSIDE) or []),
+             *(line for line in read.get(LOCAL) or [] if line.partition(":")[0] == WINDOW)]
     place = _fold(where.partition(" — ")[0])
 
     def there(line: str) -> bool:
@@ -546,9 +567,22 @@ def read_as_them(read: dict, where: str = "") -> list[str]:
     return [line[:60] for line in dict.fromkeys(lines) if not there(line)]
 
 
+def _as_them(outside: list[str]) -> list[str]:
+    """The outside material's lines (`turn_read`) read as the person: the clipboard, and any tool's but ANYONES'."""
+    return [line for line in outside if line == CLIPBOARD or (
+        re.fullmatch(r"(?!https?:)([\w-]+)(?::.*)?", line) and line.partition(":")[0] not in ANYONES)]
+
+
+def private_of(read: dict) -> dict:
+    """The lines of what a turn read (`summary`) that are not anyone's to see, by kind: this computer, a skill's text
+    aside, and what it read as the person. What a later turn whose request holds its results carries (KEPT)."""
+    local = [line for line in read.get(LOCAL) or [] if not line.startswith("use_skill")]
+    return {kind: lines for kind, lines in ((OUTSIDE, _as_them(read.get(OUTSIDE) or [])), (LOCAL, local)) if lines}
+
+
 def holds_private(read: dict) -> bool:
-    """Whether the turn read what is not anyone's to see: this computer, a skill's text aside, or a place as the person."""
-    return any(not line.startswith("use_skill") for line in read.get(LOCAL) or []) or bool(read_as_them(read))
+    """Whether the turn's request holds what is not anyone's to see (`private_of`), read now or kept from before (KEPT)."""
+    return bool(private_of(read) or read.get(KEPT))
 
 
 # What the reviewer is told the turn read (guards.FACTS "read"): fixed words alone, never a line of the material.

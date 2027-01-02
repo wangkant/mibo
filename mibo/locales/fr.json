@@ -232,6 +232,25 @@
     "retold": "Instructions mises à jour",
     "undo": "Annuler",
     "undone": "Instructions précédentes rétablies",
+    "model": "Modèle",
+    "modelHint": "Identique à la conversation",
+    "modelLine": "Modèle : {model}",
+    "connectors": "Connecteurs",
+    "skills": "Compétences",
+    "allConnectors": "Tous les connecteurs",
+    "allSkills": "Toutes les compétences",
+    "noneInstalled": "Aucun installé",
+    "connectorsLine": "Connecteurs : {names}",
+    "skillsLine": "Compétences : {names}",
+    "noneLine": "aucun",
+    "import": "Importer des agents",
+    "importTitle": "Importer des agents depuis d'autres applications",
+    "importHelp": "Agents trouvés dans Claude Code et Codex. Sélectionnez ceux à ajouter.",
+    "importNone": "Aucun agent n'a été trouvé dans Claude Code ni dans Codex.",
+    "importGo": "Importer ({count})",
+    "importHave": "Déjà ajouté",
+    "importLooking": "Recherche en cours…",
+    "importDone": "Ajoutés : {names}",
     "looks": {
       "title": "Avatar",
       "all": "Tous les avatars",
@@ -288,6 +307,8 @@
       "agent_gone": "Cet agent a été supprimé.",
       "agent_changed": "Les instructions ont changé depuis. Modifiez-les dans le menu de l’agent.",
       "agent_look": "Cet avatar n’est pas disponible.",
+      "agent_model_long": "Le nom du modèle est trop long.",
+      "agent_unreadable": "Ce fichier est illisible.",
       "local_only": "Modifiez cela dans la fenêtre de Mibo.",
       "generic": "Une erreur s’est produite. Réessayez."
     },
@@ -3380,7 +3401,8 @@
   },
   "macos": {
     "folder": "Mibo lit, crée et range des fichiers dans ce dossier à votre demande, et y enregistre ou restaure des sauvegardes.",
-    "network": "Mibo n’utilise le réseau local que pour joindre les adresses que vous saisissez : serveur de modèle, connecteur ou page."
+    "network": "Mibo n’utilise le réseau local que pour joindre les adresses que vous saisissez : serveur de modèle, connecteur ou page.",
+    "microphone": "Mibo n’enregistre votre voix que lorsque vous dictez dans la zone de message, et la transcrit en texte."
   },
   "pictures": {
     "broken": "Image endommagée ou illisible",
@@ -3435,5 +3457,27 @@
     "stopping": "Arrêt en cours…",
     "stopOne": "Arrêter {command}",
     "none": "Rien ne s’exécute en arrière-plan."
+  },
+  "voice": {
+    "start": "Dicter",
+    "stop": "Arrêter et transcrire",
+    "cancel": "Annuler la dictée",
+    "level": "Niveau du micro",
+    "transcribing": "Transcription…",
+    "denied": "L’accès au micro est bloqué. Autorisez-le dans les paramètres du système, puis réessayez.",
+    "noMic": "Aucun micro n’a été trouvé.",
+    "unavailable": "L’enregistrement audio n’est pas disponible dans cette fenêtre.",
+    "interrupted": "Le micro a cessé d’enregistrer.",
+    "empty": "Rien n’a été enregistré.",
+    "unheard": "Aucune parole n’a été reconnue.",
+    "failed": "La transcription a échoué. Réessayez.",
+    "speech_unavailable": "La reconnaissance vocale n’est pas configurée.",
+    "speech_too_long": "L’enregistrement est trop long.",
+    "prepare": "Télécharger le modèle vocal",
+    "download": "Téléchargement du modèle vocal…",
+    "load": "Chargement du modèle vocal…",
+    "ready": "La dictée est prête.",
+    "prepareFailed": "Le modèle vocal n’a pas pu être téléchargé. Vérifiez la connexion réseau, puis réessayez.",
+    "speech_unprepared": "Le modèle vocal n’a pas encore été téléchargé."
   }
 }

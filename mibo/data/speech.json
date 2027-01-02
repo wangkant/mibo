@@ -1,0 +1,45 @@
+{
+  "about": "Speech to text for the message box's microphone, read by mibo/model/speech.py. limits: the longest recording and its most bytes as a canonical 16 kHz mono PCM16 WAV. local: the recognizer on this computer when its package is installed (pip install \"mibo[voice]\"): the package, the model it downloads when the person asks for it, and how it runs. rows: the connected provider's OpenAI-compatible /audio/transcriptions model, by the endpoint's host suffix; a host no row names has none unless TRANSCRIPTION_MODEL names one. Each entry: source (https), says (what the source states), checked (the day it was read).",
+  "limits": {
+    "seconds": 120,
+    "bytes": 4194304,
+    "source": "https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/api-speech-to-text/src/index.ts",
+    "says": "maxAudioBytes default 4 * 1024 * 1024; maxDurationSeconds default 120.",
+    "checked": "2027-01-01"
+  },
+  "local": {
+    "package": "faster_whisper",
+    "model": "small",
+    "device": "cpu",
+    "compute": "int8",
+    "source": "https://github.com/SYSTRAN/faster-whisper",
+    "says": "WhisperModel(model_size, device=\"cpu\", compute_type=\"int8\"); the model is downloaded from the Hugging Face Hub.",
+    "checked": "2027-01-01"
+  },
+  "rows": [
+    {
+      "name": "openai",
+      "hosts": ["api.openai.com"],
+      "model": "gpt-transcribe",
+      "source": "https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create",
+      "says": "POST /audio/transcriptions; AudioModel: gpt-transcribe; whisper-1 and the gpt-4o transcribe models are legacy.",
+      "checked": "2027-01-01"
+    },
+    {
+      "name": "groq",
+      "hosts": ["api.groq.com"],
+      "model": "whisper-large-v3-turbo",
+      "source": "https://console.groq.com/docs/speech-to-text",
+      "says": "https://api.groq.com/openai/v1/audio/transcriptions, OpenAI-compatible; models whisper-large-v3-turbo and whisper-large-v3.",
+      "checked": "2027-01-01"
+    },
+    {
+      "name": "siliconflow",
+      "hosts": ["siliconflow.com"],
+      "model": "FunAudioLLM/SenseVoiceSmall",
+      "source": "https://docs.siliconflow.com/en/api-reference/audio/create-audio-transcriptions",
+      "says": "POST https://api.siliconflow.com/v1/audio/transcriptions, multipart file and model; FunAudioLLM/SenseVoiceSmall or TeleAI/TeleSpeechASR.",
+      "checked": "2027-01-01"
+    }
+  ]
+}

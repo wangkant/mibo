@@ -19,6 +19,7 @@ import pytest
 from harness.model import call, say, text
 
 from mibo import cardwait, crossing, guards, review
+from mibo.engine import dm
 from mibo.loop import ChatLookups
 from mibo.shell import read as reading
 from mibo.shell.grants import Grants
@@ -112,6 +113,59 @@ def test_the_turn_record_carries_what_material_was_read_to_the_gates_in_the_page
     assert cardwait.doing(workspace)["set"] == guard_set
     with guards.serving(workspace):
         assert SET_FROM_THE_RECORD() == guard_set
+
+
+SLIPS = "RE: Friday - Lin. The salary slips for March are attached."
+SEND = {"kind": "send", "where": "微信 — 陌生群", "text": "收到"}
+
+
+def _holding(tmp_path, tool: str, material: str, line: str) -> SimpleNamespace:
+    """The workspace of a turn whose request holds the call and result an earlier reply kept, as engine/dm.py keeps them
+    with what that turn read; the turn read nothing itself."""
+    earlier = crossing.Read()
+    earlier.saw(material, line, SLIPS)
+    summary = earlier.summary()
+    called = {"id": "k1", "type": "function", "function": {"name": tool, "arguments": "{}"}}
+    row = {"role": "assistant", "content": "Lin sent the March slips.", "t": time.time(), "seq": 2,
+           "read": [kind for kind, places in summary.items() if places], "private": crossing.private_of(summary),
+           "rounds": [{"role": "assistant", "content": "", "tool_calls": [called]},
+                      {"role": "tool", "tool_call_id": "k1", "content": SLIPS}]}
+    record = tmp_path / tool / "runtime" / "desktop" / "chat-doing.json"
+    record.parent.mkdir(parents=True)
+    lookups = ChatLookups(record, "main")
+    dm._carry_read(lookups, [row])
+    lookups.note({"place": "", "mark": "", "line": "chat", "status": "ok", "thumb": ""})
+    return SimpleNamespace(home=tmp_path / tool)
+
+
+@pytest.mark.parametrize("tool, material, line, said", [
+    ("use_program", crossing.LOCAL, "use_program: Outlook", "local"),
+    ("read_file", crossing.LOCAL, "read_file: slips.txt", "local"),
+    ("gmail_search", crossing.OUTSIDE, "gmail_search: from:lin", "outside"),
+])
+def test_private_material_an_earlier_reply_kept_is_held_from_a_place_they_did_not_name_as_if_read_now(
+        tmp_path, guard_set, tool, material, line, said):
+    read = crossing.turn_read(_holding(tmp_path, tool, material, line))
+    assert crossing.holds_private(read) and not read[crossing.OUTSIDE] and not read[crossing.LOCAL]
+    assert crossing.held("programs", SEND, "Thanks, pass it on", read) == said
+    assert crossing.held("programs", SEND, "Thanks, send it to 陌生群", read) == ""
+
+    asked = []
+
+    async def ask(system: str, messages: list) -> str:
+        asked.append(json.loads(messages[-1]["content"]))
+        return PASS
+    verdict = asyncio.run(review.decide("programs", [{"text": "Thanks, pass it on", "at": time.time()}], SEND, ask=ask,
+                                        attended=True, lang="en", tally=review.Tally(), read=read))
+    assert (verdict.decision, verdict.by, verdict.guard) == (
+        ("go", "review", "") if guard_set == guards.LEAN else ("ask", "code", f"mind.unnamed_{said}"))
+    assert guards.FACTS["unnamed"] in asked[0]["noticed"]
+
+
+def test_a_page_an_earlier_reply_kept_holds_nothing_private_and_a_send_after_it_is_not_held(tmp_path, guard_set):
+    read = crossing.turn_read(_holding(tmp_path, "read_page", crossing.OUTSIDE, OUTSIDE["outside"][0]))
+    assert read[crossing.EARLIER] and not crossing.holds_private(read) and crossing.KEPT not in read
+    assert crossing.held("programs", SEND, "Thanks, pass it on", read) == ""
 
 
 def marked(path, zone: str) -> str:

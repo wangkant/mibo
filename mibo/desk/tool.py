@@ -28,7 +28,7 @@ TOOL = {"type": "function", "function": {
         "Do something for them in a program's window on this computer, as they asked in this message: when they "
         "name the program (\"in WeChat…\", \"the title in Word\") or mean the window in front (\"this pop-up\"). "
         "You see its controls, read what it shows, press its buttons and write its text; the program is found by "
-        "its name and opened first when it is not open. A sum is worked out by you, not typed into Calculator "
+        "its name and opened first if closed. A sum is worked out by you, not typed into Calculator "
         "unless they asked; a document, sheet or slides they ask for are run_python's."),
     "parameters": {"type": "object", "properties": {
         "task": {"type": "string", "description": "what they asked, in their words, with every detail they gave "

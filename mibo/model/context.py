@@ -40,6 +40,13 @@ LEAST_ANSWER = 1024
 # One tool result at ingestion at most (dsh spill-policy's 12,500), and an older one once cut past the ceiling:
 # head and tail kept four to one, the characters left out counted where the cut is.
 RESULT_TOKENS, SMALL_TOKENS, HEAD_SHARE = 12_500, 1250, 0.8
+# A result kept for later turns at most (prompt.history_messages): Codex's history truncation policy, 10,000 bytes
+# (models-manager model_info.rs) with its 20% serialization allowance (output-truncation with_serialization_allowance),
+# as estimated tokens of ASCII text; cut at record time, as Codex's record_items does (context_manager/history.rs).
+KEPT_TOKENS = round(1.2 * 10_000 * OTHER_TOKENS)
+# What a kept result's cut says in place of what it left out.
+KEPT_MARK = ("\n\n[... {n} characters of this earlier result left out; call the tool again for the part you need "
+             "...]\n\n")
 # The turn context's share at least, so the facts they asked it to keep to reach the model at the smallest window that
 # works (dm._REFUSE_SHARE). [own choice] What it must hold, in estimated tokens (text_tokens): its frame, the clock and
 # the separators 52, the day's least 77 (today.Day), the memory block's frame with the search sentence 164, the count
@@ -142,6 +149,7 @@ class Budget:
     message: int     # the person's newest message whole up to this
     result: int      # one tool result at ingestion at most
     small: int       # an older tool result once cut past the ceiling
+    kept: int        # one tool result kept for later turns at most
     output: int = 0  # the model's output limit as the catalogue states it, 0 when it states none
 
     def capped(self, tokens: int) -> int:
@@ -173,6 +181,7 @@ def budget(window: int, level: str = "", fixed: int = 0, output: int = 0) -> Bud
                   turn=turn, history=history, tail=history // 2,
                   checkpoint=max(300, round(0.15 * history)), ceiling=min(round(0.85 * limit), 100_000),
                   message=available // 2, result=RESULT_TOKENS, small=min(SMALL_TOKENS, round(0.1 * available)),
+                  kept=min(KEPT_TOKENS, round(0.1 * available)),
                   output=output)
 
 
@@ -532,7 +541,7 @@ def tail_from(rows: list[dict], tokens: float) -> int:
     for n in range(len(rows) - 1, -1, -1):
         if rows[n].get("role") == CHECKPOINT:
             break
-        spent += message_tokens(rows[n])
+        spent += row_tokens(rows[n])
         if rows[n].get("role") == "user":
             if spent > tokens and start < len(rows):
                 break
@@ -540,9 +549,14 @@ def tail_from(rows: list[dict], tokens: float) -> int:
     return start
 
 
+def row_tokens(row: dict) -> float:
+    """One stored turn's estimate: its words and the calls and results kept with it (`rounds`)."""
+    return message_tokens({"content": row.get("content")}) + sum(map(message_tokens, row.get("rounds") or ()))
+
+
 def rows_tokens(rows: list[dict]) -> float:
     """The estimated tokens of a chat's stored turns, its checkpoint among them."""
-    return sum(message_tokens({"content": r.get("content")}) for r in rows)
+    return sum(map(row_tokens, rows))
 
 
 def instruction(size: int, lang: str, steps: list[list[str]]) -> str:

@@ -1,0 +1,21 @@
+{
+  "about": "Where other apps keep a person's agent definitions, and how one becomes an agent of theirs here (mibo/engine/kepthelpers.py other_apps and import_from). Each app: folder (under the person's profile, read with its subfolders), config (a file naming more), source (https), says (what the source states), checked (the day it was read).",
+  "claude_code": {
+    "app": "Claude Code",
+    "folder": [".claude", "agents"],
+    "reads": ["Read", "Glob", "Grep", "LSP", "WebFetch", "WebSearch", "ListMcpResourcesTool", "ReadMcpResourceTool", "TaskGet", "TaskList", "CronList", "ListAgents"],
+    "aliases": ["sonnet", "opus", "haiku", "fable", "inherit"],
+    "server_tools": "mcp__",
+    "source": "https://code.claude.com/docs/en/sub-agents",
+    "says": "\"User subagents (~/.claude/agents/) are personal subagents available in all your projects\", scanned recursively; a Markdown file whose front matter holds name, description, tools (\"a comma-separated string such as Read, Grep, Bash or a YAML list. Inherits every tool available to subagents if omitted\"), disallowedTools, model (\"sonnet, opus, haiku, fable, a full model ID such as claude-opus-5-5, or inherit\"), skills and mcpServers, its body the subagent's prompt. An alias names a model of Claude Code's own choice, so only a full id comes over [own choice]. server_tools: a server's tools in a tools list, \"Give the subagent every tool from one server\": mcp__github__*, and \"Withhold every MCP tool from any server\": disallowedTools mcp__*; so an agent keeps to the connectors its tools list names. skills \"controls which skills are preloaded, not which skills the subagent can access\" and mcpServers adds servers \"to any that this subagent inherits\", so neither narrows what it uses; \"To prevent a subagent from invoking skills entirely, omit Skill from the tools list or add it to disallowedTools\". reads: the tools of https://code.claude.com/docs/en/tools-reference (read 2027-01-01) that look up and change nothing [own choice]; an agent given only these only searches and reads here.",
+    "checked": "2027-01-01"
+  },
+  "codex": {
+    "app": "Codex",
+    "folder": [".codex", "agents"],
+    "config": [".codex", "config.toml"],
+    "source": "https://github.com/openai/codex/blob/main/codex-rs/agent-roles/src/loader.rs",
+    "says": "Roles are declared in config.toml under [agents.<role>] with description and config_file (a path resolved against the config's folder), and discovered as *.toml files under the agents folder (discovery.rs, recursively); a role file holds name, description and config keys, of which codex-rs/core/src/agent/role.rs applies developer_instructions and model. Codex names no tools per role, so a role comes over with default permissions.",
+    "checked": "2027-01-01"
+  }
+}

@@ -53,7 +53,9 @@ datas += collect_data_files("docx") + collect_data_files("pptx")
 APPLE = {code: {"zh": "zh-Hans", "zh-TW": "zh-Hant"}.get(code, code) for code in i18n.CODES}
 ASKS = {**dict.fromkeys((f"NS{place}UsageDescription" for place in (
     "DesktopFolder", "DocumentsFolder", "DownloadsFolder", "RemovableVolumes", "NetworkVolumes", "FileProviderDomain")), "folder"),
-    "NSLocalNetworkUsageDescription": "network"}
+    "NSLocalNetworkUsageDescription": "network",
+    # Asked before the message box's microphone records (voice.js); without it macOS ends an app that opens one.
+    "NSMicrophoneUsageDescription": "microphone"}
 if MACOS:
     datas += [(str(noticed / name), ".") for name in notices.WRITTEN]
     for code, apple in APPLE.items():

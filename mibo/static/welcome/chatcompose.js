@@ -1,9 +1,9 @@
 "use strict";
 // A chat's composer: over the box a notice; the box, which grows with the text; over the text in it a question
 // (chatask.js), the messages that wait for the reply on its way, the message being edited, the thing being answered and
-// what is attached; below it
-// "+", the model's control and the button that sends or stops; under the box the hint. The chat (chat.js) makes one of
-// these per chat view and gives its keys their work; what is typed is sent by chatsend.js.
+// what is attached; below it "+", the model's control, the microphone and the button that sends or stops; under the box
+// the hint. The chat (chat.js) makes one of these per chat view and gives its keys their work; what is typed is sent by
+// chatsend.js.
 window.paChatCompose = (() => {
   const { I, el, svg, iconButton, fill } = window.paKit;
   // The box grows with the text up to this height, then scrolls.
@@ -49,6 +49,8 @@ window.paChatCompose = (() => {
     parts.tray.hidden = true;
     parts.input = el("textarea", "chat-input");
     parts.input.rows = 1;
+    // Beside Send, as dsh places it: what is said goes into the box (voice.js).
+    const voice = window.paVoice.create({ ctx, input: parts.input, speech: () => view.state?.speech, tell: (text) => flash(text) });
     // Which stretches of it were pasted (pasted.js).
     const pasted = window.paPasted.attach(parts.input);
     // The message they would likely send next, which came with the reply (suggest.js); attached before the box's
@@ -117,7 +119,7 @@ window.paChatCompose = (() => {
     });
     parts.send = el("button", "chat-send");
     parts.send.type = "submit";
-    tools.append(parts.plus, parts.newTalk, bar.node, plus.chips, parts.picker, parts.send);
+    tools.append(parts.plus, parts.newTalk, bar.node, plus.chips, parts.picker, voice.node, parts.send);
     parts.form.append(parts.askBody, parts.refused, parts.queue, plus.offers, commands.node, parts.editing, parts.quote, parts.tray,
       parts.input, tools);
     // "@": what the message can point at (chatrefer.js).
@@ -164,6 +166,7 @@ window.paChatCompose = (() => {
       for (const again of parts.messages.querySelectorAll(".msg-again, .msg-edit")) again.disabled = view.sending;
       // Nor is a topic begun while a reply is on its way.
       parts.newTalk.disabled = view.sending;
+      voice.sync();
       changed();
     }
     // The box is as high as the words in it, its own words at rest too, which wrap where the window is narrow.
@@ -277,8 +280,8 @@ window.paChatCompose = (() => {
       }, FLASH_MS);
     }
 
-    return { suggestion, attached, pasted, plus, bar, refer, paintPlaceholder, typed, stops, syncSend, grow, setReply, paintQuote,
-      restore, quote, edit, cancelEdit, takeEdit };
+    return { suggestion, attached, pasted, plus, bar, refer, voice, paintPlaceholder, typed, stops, syncSend, grow, setReply,
+      paintQuote, restore, quote, edit, cancelEdit, takeEdit };
   }
 
   return { create };

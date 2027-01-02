@@ -219,6 +219,25 @@
     "retold": "说明已更新",
     "undo": "撤销",
     "undone": "已恢复原说明",
+    "model": "模型",
+    "modelHint": "与对话相同",
+    "modelLine": "模型：{model}",
+    "connectors": "连接器",
+    "skills": "技能",
+    "allConnectors": "全部连接器",
+    "allSkills": "全部技能",
+    "noneInstalled": "尚未安装",
+    "connectorsLine": "连接器：{names}",
+    "skillsLine": "技能：{names}",
+    "noneLine": "无",
+    "import": "导入智能体",
+    "importTitle": "从其他应用导入智能体",
+    "importHelp": "已在 Claude Code 和 Codex 中找到以下智能体，请选择要添加的项。",
+    "importNone": "未在 Claude Code 或 Codex 中找到智能体。",
+    "importGo": "导入（{count}）",
+    "importHave": "已添加",
+    "importLooking": "正在查找…",
+    "importDone": "已添加：{names}",
     "looks": {
       "title": "头像",
       "all": "全部头像",
@@ -275,6 +294,8 @@
       "agent_gone": "此智能体已删除。",
       "agent_changed": "说明已有新的改动，请在智能体菜单中编辑。",
       "agent_look": "此头像不可用。",
+      "agent_model_long": "模型名称过长。",
+      "agent_unreadable": "无法读取此文件。",
       "local_only": "请在 Mibo 窗口中更改。",
       "generic": "操作失败，请重试。"
     },
@@ -3307,7 +3328,8 @@
   },
   "macos": {
     "folder": "Mibo 按你的要求读取、新建和整理此文件夹中的文件，并在此保存或恢复备份。",
-    "network": "只在连接你填写的地址时使用本地网络，如本机模型、连接器或网页。"
+    "network": "只在连接你填写的地址时使用本地网络，如本机模型、连接器或网页。",
+    "microphone": "仅在你向消息框语音输入时录音，并将其转写为文字。"
   },
   "pictures": {
     "broken": "图片已损坏或无法读取",
@@ -3360,5 +3382,27 @@
     "stopping": "正在停止…",
     "stopOne": "停止 {command}",
     "none": "后台没有正在运行的命令。"
+  },
+  "voice": {
+    "start": "语音输入",
+    "stop": "停止并转写",
+    "cancel": "取消语音输入",
+    "level": "麦克风音量",
+    "transcribing": "正在转写…",
+    "denied": "麦克风权限已被禁止。请在系统设置中允许后重试。",
+    "noMic": "未找到麦克风。",
+    "unavailable": "此窗口无法录音。",
+    "interrupted": "麦克风已停止录音。",
+    "empty": "未录到声音。",
+    "unheard": "未识别到语音。",
+    "failed": "转写失败，请重试。",
+    "speech_unavailable": "尚未设置语音识别。",
+    "speech_too_long": "录音过长。",
+    "prepare": "下载语音模型",
+    "download": "正在下载语音模型…",
+    "load": "正在加载语音模型…",
+    "ready": "语音输入已就绪。",
+    "prepareFailed": "语音模型下载失败。请检查网络连接后重试。",
+    "speech_unprepared": "语音模型尚未下载。"
   }
 }

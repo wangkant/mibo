@@ -230,6 +230,25 @@
     "retold": "Anweisungen aktualisiert",
     "undo": "Rückgängig",
     "undone": "Vorherige Anweisungen wiederhergestellt",
+    "model": "Modell",
+    "modelHint": "Wie im Chat",
+    "modelLine": "Modell: {model}",
+    "connectors": "Connectoren",
+    "skills": "Skills",
+    "allConnectors": "Alle Connectoren",
+    "allSkills": "Alle Skills",
+    "noneInstalled": "Keine installiert",
+    "connectorsLine": "Connectoren: {names}",
+    "skillsLine": "Skills: {names}",
+    "noneLine": "keine",
+    "import": "Agenten importieren",
+    "importTitle": "Agenten aus anderen Apps importieren",
+    "importHelp": "In Claude Code und Codex gefundene Agenten. Wählen Sie die hinzuzufügenden aus.",
+    "importNone": "In Claude Code und Codex wurden keine Agenten gefunden.",
+    "importGo": "Importieren ({count})",
+    "importHave": "Bereits hinzugefügt",
+    "importLooking": "Wird gesucht …",
+    "importDone": "Hinzugefügt: {names}",
     "looks": {
       "title": "Avatar",
       "all": "Alle Avatare",
@@ -286,6 +305,8 @@
       "agent_gone": "Dieser Agent wurde gelöscht.",
       "agent_changed": "Die Anweisungen wurden inzwischen geändert. Bearbeiten Sie sie im Menü des Agenten.",
       "agent_look": "Dieser Avatar ist nicht verfügbar.",
+      "agent_model_long": "Der Modellname ist zu lang.",
+      "agent_unreadable": "Diese Datei kann nicht gelesen werden.",
       "local_only": "Ändern Sie das im Mibo-Fenster.",
       "generic": "Ein Fehler ist aufgetreten. Versuchen Sie es erneut."
     },
@@ -3372,7 +3393,8 @@
   },
   "macos": {
     "folder": "Mibo liest, erstellt und ordnet Dateien in diesem Ordner, wenn Sie darum bitten, und sichert oder stellt hier Daten wieder her.",
-    "network": "Mibo nutzt das lokale Netzwerk nur für Adressen, die Sie eingeben, etwa Modellserver, Connectoren oder Seiten."
+    "network": "Mibo nutzt das lokale Netzwerk nur für Adressen, die Sie eingeben, etwa Modellserver, Connectoren oder Seiten.",
+    "microphone": "Mibo nimmt Ihre Stimme nur auf, während Sie in das Nachrichtenfeld diktieren, und wandelt sie in Text um."
   },
   "pictures": {
     "broken": "Bild beschädigt oder nicht lesbar",
@@ -3427,5 +3449,27 @@
     "stopping": "Wird gestoppt …",
     "stopOne": "{command} stoppen",
     "none": "Im Hintergrund läuft nichts."
+  },
+  "voice": {
+    "start": "Diktieren",
+    "stop": "Beenden und transkribieren",
+    "cancel": "Diktat abbrechen",
+    "level": "Mikrofonpegel",
+    "transcribing": "Wird transkribiert…",
+    "denied": "Der Mikrofonzugriff ist blockiert. In den Systemeinstellungen erlauben und erneut versuchen.",
+    "noMic": "Kein Mikrofon gefunden.",
+    "unavailable": "Audioaufnahme ist in diesem Fenster nicht verfügbar.",
+    "interrupted": "Das Mikrofon hat die Aufnahme beendet.",
+    "empty": "Es wurde nichts aufgenommen.",
+    "unheard": "Keine Sprache erkannt.",
+    "failed": "Transkription fehlgeschlagen. Erneut versuchen.",
+    "speech_unavailable": "Die Spracherkennung ist nicht eingerichtet.",
+    "speech_too_long": "Die Aufnahme ist zu lang.",
+    "prepare": "Sprachmodell herunterladen",
+    "download": "Sprachmodell wird heruntergeladen…",
+    "load": "Sprachmodell wird geladen…",
+    "ready": "Das Diktieren ist bereit.",
+    "prepareFailed": "Das Sprachmodell konnte nicht heruntergeladen werden. Prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut.",
+    "speech_unprepared": "Das Sprachmodell wurde noch nicht heruntergeladen."
   }
 }

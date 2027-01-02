@@ -76,6 +76,8 @@ def test_a_script_that_made_one_before_its_guide_was_read_has_it_with_its_answer
 
 def test_a_model_that_writes_no_working_scripts_is_given_the_markdown_way_alone(app, turn, folder, monkeypatch):
     """The way is chosen by the model (data/modelprofiles.json, and a window with room for the rounds), never by what is asked."""
+    # The guides its rounds keep fill the history: the chat is summarized on the way.
+    app.model.script(*[say("Threads:\n- a deck\nTheir words:\n- (none)\nMood: calm")] * 10, purpose="compact")
     write = call("write_file", path="launch.pptx", content=DECK, folder=str(folder))
     asks = (write, call("run_python", guide=".pptx"), call("write_file", path="launch.pptx", content="", folder=str(folder)))
     read = call("read_file", path="there.docx", folder=str(folder))

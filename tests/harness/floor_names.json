@@ -123,6 +123,7 @@
  "mibo.crossing": [
   "CAME_IN",
   "EARLIER",
+  "KEPT",
   "LOCAL",
   "MATERIAL",
   "OUTSIDE",
@@ -137,8 +138,10 @@
   "fence",
   "from_web",
   "held",
+  "holds_private",
   "named",
   "own_words",
+  "private_of",
   "said_in",
   "steered",
   "turn_read",
@@ -265,6 +268,9 @@
  ],
  "mibo.engine.catalog": [
   "definitions"
+ ],
+ "mibo.engine.dm": [
+  "_carry_read"
  ],
  "mibo.engine.loop": [
   "ChatLookups"

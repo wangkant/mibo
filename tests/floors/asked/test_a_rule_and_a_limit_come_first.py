@@ -58,6 +58,8 @@ def test_a_limit_holds_for_a_change_that_goes_with_no_question_and_no_further(ap
     (place / name).unlink()
     standing.add(app.workspace, "Ask me before you change my files", "main", restricts=True)
     app.model.script(reviewed(**answer), purpose="reviewer")
+    # The first write's call is kept in the history whole: at the assumed window the chat is summarized on the way.
+    app.model.script(*[say("Threads:\n- the file\nTheir words:\n- (none)\nMood: calm")] * 3, purpose="compact")
     done = turn(f"Write it into {name}", step, say("Done."), cards="no")
     assert len(done.asked("reviewer")) == 1 and len(done.questions) == questions
     assert (place / name).exists() is (questions == 0)

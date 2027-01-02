@@ -71,10 +71,11 @@ def shown(words: str) -> str:
 
 
 def listed(runtime: Path, chats) -> list[dict]:
-    """The agents as the sidebar lists them, the first made first: {"id", "name", "task", "readsOnly", "look", "chat"},
-    where `look` is what it looks like (agentlooks.py) and `chat` the id of its chat among `chats` (pagechat.PageChat), ""
-    before it is first opened."""
+    """The agents as the sidebar lists them, the first made first: {"id", "name", "task", "readsOnly", "model",
+    "connectors", "skills", "look", "chat"}, where the connectors and skills are None for all, `look` is what it looks
+    like (agentlooks.py) and `chat` the id of its chat among `chats` (pagechat.PageChat), "" before it is first opened."""
     own = {channels.agent_of(chat.conversation): chat.id for chat in chats if channels.agent_of(chat.conversation)}
     return [{"id": h["id"], "name": h["name"], "task": h["task"], "readsOnly": h.get("reads_only") is True,
+             "model": h.get("model") or "", "connectors": h.get("connectors"), "skills": h.get("skills"),
              "look": h["look"], "chat": own.get(h["id"], "")}
             for h in sorted(kepthelpers.load(runtime)["kept"], key=kepthelpers.made_at)]

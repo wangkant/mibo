@@ -1,8 +1,9 @@
 "use strict";
 // The agents of theirs under the character's card (engine/agentchats.py): a row each that opens its own chat, kept like the
 // other chats; a menu on each row (another avatar, agentpick.js; rename in place, edit its instructions in a dialog, delete
-// after one question, as a chat is deleted); and the row that begins one: a press opens a chat of its own (`begin`, app.js), and the first message there
-// says what it is for. Claude Code's custom subagents (/agents: a name and instructions of their own), ChatGPT's GPTs (made
+// after one question, as a chat is deleted); the row that begins one: a press opens a chat of its own (`begin`, app.js), and the first message there
+// says what it is for; and the row that brings in the agents Claude Code and Codex keep (`agents/import`). Each agent may
+// run on a model of its own and keep to some of the connectors and skills, as Claude Code's subagent files say. Claude Code's custom subagents (/agents: a name and instructions of their own), ChatGPT's GPTs (made
 // in a conversation, each with its own chats) and Grok's named Bots (each with a job, listed by name) are what this
 // follows. app.js mounts it with the list it keeps and draws it with the rest of the sidebar. `at(id, asking)`: what a chat
 // is at; `folded()`: whether the sidebar is its marks alone; `remove(row, …)`: a row's one question before it goes;
@@ -41,6 +42,11 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
   add.id = "side-agent-new";
   add.append(svg(I.plus), el("span", "side-name"));
   adding.append(add);
+  const importing = el("li");
+  const bring = button("side-item", "", () => openImport());
+  bring.id = "side-agent-import";
+  bring.append(svg(I.download), el("span", "side-name"));
+  importing.append(bring);
   box.append(label, list, refused);
 
   function draw() {
@@ -49,10 +55,11 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
     box.hidden = !connected() && !agents().length;
     label.textContent = say("title");
     add.querySelector("span").textContent = add.dataset.tip = say("new");
+    bring.querySelector("span").textContent = bring.dataset.tip = say("import");
     place(list, agents(), agentRow,
       (row, agent) => paintRow(row, agent, Boolean(agent.chat) && current === agent.chat));
     keep(new Set(agents().map((agent) => agent.id)));
-    list.append(adding);
+    list.append(adding, importing);
   }
 
   function agentRow(id) {
@@ -221,14 +228,71 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
   error.setAttribute("role", "alert");
   task.setAttribute("aria-describedby", error.id);
   field.append(named, task, error);
+  // Its model, blank for the chat's.
+  const modelField = el("div", "agent-field");
+  const modelLabel = el("label");
+  modelLabel.htmlFor = "agent-model";
+  const model = el("input", "pa-input");
+  model.id = "agent-model";
+  model.type = "text";
+  model.autocomplete = "off";
+  model.spellcheck = false;
+  modelField.append(modelLabel, model);
+  const connectors = choices("agent-connectors");
+  const skills = choices("agent-skills");
   const actions = el("div", "agent-actions");
   const cancel = button("pa-btn", "", () => sheet.close());
   const saveButton = el("button", "pa-btn pa-btn-primary");
   saveButton.type = "submit";
   actions.append(cancel, saveButton);
-  form.append(heading, who, field, actions);
+  form.append(heading, who, field, modelField, connectors.node, skills.node, actions);
   sheet.append(form);
   document.body.append(sheet);
+
+  // Which connectors or skills it keeps to: all of them, else those ticked. `lay(names, kept, words)`: the names the app
+  // has and those the agent keeps to (null for all); `value()`: null for all, else the names ticked.
+  function choices(id) {
+    const node = el("div", "agent-field agent-choices");
+    node.id = id;
+    node.setAttribute("role", "group");
+    const label = el("span", "agent-choices-label");
+    label.id = `${id}-label`;
+    node.setAttribute("aria-labelledby", label.id);
+    const list = el("div", "agent-choice-list");
+    const none = el("p", "agent-choices-none");
+    node.append(label, list, none);
+    let all = null,
+      boxes = [];
+    const tick = (text, checked) => {
+      const one = el("label", "agent-choice");
+      const box = el("input", "pa-check");
+      box.type = "checkbox";
+      box.checked = checked;
+      one.append(box, el("span", "", text));
+      list.append(one);
+      return box;
+    };
+    return {
+      node,
+      lay(names, kept, words) {
+        label.textContent = words.title;
+        list.replaceChildren();
+        // A name it keeps to that the app no longer has stays, so saving drops nothing unseen.
+        const shown = [...new Set([...names, ...(kept || [])])].sort();
+        none.textContent = shown.length ? "" : words.none;
+        // With none to tick, "all" stays while it keeps to none, so it can be given all again.
+        all = shown.length || kept !== null ? tick(words.all, kept === null) : null;
+        boxes = shown.map((name) => Object.assign(tick(name, kept === null || kept.includes(name)), { value: name }));
+        const follow = () => boxes.forEach((box) => {
+          box.disabled = all.checked;
+          if (all.checked) box.checked = true;
+        });
+        all?.addEventListener("change", follow);
+        if (all) follow();
+      },
+      value: () => (!all || all.checked ? null : boxes.filter((box) => box.checked).map((box) => box.value)),
+    };
+  }
 
   // The agent whose instructions are open, and the field as it was opened. One that only searches and reads says so in a line
   // of its own there; without that line it does what any agent does.
@@ -246,11 +310,20 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
     itsName.textContent = agent.name;
     mark(agent, whose);
     task.value = opened = instructionsOf(agent);
+    modelLabel.textContent = say("model");
+    model.placeholder = say("modelHint");
+    model.value = agent.model || "";
+    connectors.lay([], agent.connectors, { title: say("connectors"), all: say("allConnectors"), none: say("noneInstalled") });
+    skills.lay([], agent.skills, { title: say("skills"), all: say("allSkills"), none: say("noneInstalled") });
     showError("");
     sheet.showModal();
     try {
-      // The length the app keeps to (engine/kepthelpers.py): the field takes no more, and the app still refuses.
-      task.maxLength = (await api("agents")).taskMax + limit.length + 1;
+      // The lengths the app keeps to (engine/kepthelpers.py): the fields take no more, and the app still refuses.
+      const view = await api("agents");
+      task.maxLength = view.taskMax + limit.length + 1;
+      model.maxLength = view.modelMax;
+      connectors.lay(view.connectors, agent.connectors, { title: say("connectors"), all: say("allConnectors"), none: say("noneInstalled") });
+      skills.lay(view.skills, agent.skills, { title: say("skills"), all: say("allSkills"), none: say("noneInstalled") });
     } catch {
       // Unread: the app's own refusal still says when they are too long.
     }
@@ -274,7 +347,8 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
     saving = true;
     const limited = Boolean(limit) && task.value.includes(limit);
     try {
-      await api("agents/edit", { id: editing.id, task: limited ? task.value.replace(limit, "") : task.value, readsOnly: limited });
+      await api("agents/edit", { id: editing.id, task: limited ? task.value.replace(limit, "") : task.value, readsOnly: limited,
+        model: model.value.trim(), connectors: connectors.value(), skills: skills.value() });
       sheet.close();
       await reload();
     } catch (refused) {
@@ -286,6 +360,83 @@ window.paSideAgents = ({ api, agents, at, folded, connected, open, begin, reload
   // A press on the page behind closes it while nothing is written. The form fills the dialog, so what reaches the
   // dialog itself was behind it.
   sheet.addEventListener("click", (event) => event.target === sheet && task.value === opened && sheet.close());
+
+  // ---- The dialog that brings in the agents other apps keep: read on the press only, a tick each.
+  const bringing = el("dialog", "agent-form agent-import");
+  bringing.id = "agent-import";
+  bringing.setAttribute("aria-labelledby", "agent-import-title");
+  const bringForm = el("form");
+  bringForm.noValidate = true;
+  const bringTitle = el("h2", "agent-form-title");
+  bringTitle.id = "agent-import-title";
+  const bringHelp = el("p", "agent-import-help");
+  const found = el("div", "agent-choice-list agent-import-list");
+  const bringError = el("p", "agent-error");
+  bringError.setAttribute("role", "alert");
+  const bringActions = el("div", "agent-actions");
+  const bringCancel = button("pa-btn", "", () => bringing.close());
+  const bringGo = el("button", "pa-btn pa-btn-primary");
+  bringGo.type = "submit";
+  bringActions.append(bringCancel, bringGo);
+  bringForm.append(bringTitle, bringHelp, found, bringError, bringActions);
+  bringing.append(bringForm);
+  document.body.append(bringing);
+  const chosen = new Set();
+  const goWords = () => paI18n.t("agents.importGo", { count: chosen.size });
+
+  async function openImport() {
+    chosen.clear();
+    bringTitle.textContent = say("importTitle");
+    bringCancel.textContent = paI18n.t("app.cancel");
+    bringGo.textContent = goWords();
+    bringHelp.textContent = say("importLooking");
+    bringError.textContent = "";
+    found.replaceChildren();
+    bringGo.disabled = true;
+    bringing.showModal();
+    let rows = [];
+    try {
+      rows = (await api("agents/import", { list: true })).found;
+    } catch (failed) {
+      bringError.textContent = refusal(failed.message);
+    }
+    bringHelp.textContent = rows.length ? say("importHelp") : say("importNone");
+    found.append(...rows.map((row) => {
+      const one = el("label", "agent-choice agent-import-row");
+      const box = el("input", "pa-check");
+      box.type = "checkbox";
+      box.disabled = row.have || Boolean(row.problem);
+      box.addEventListener("change", () => {
+        chosen[box.checked ? "add" : "delete"](row.key);
+        bringGo.textContent = goWords();
+        bringGo.disabled = !chosen.size;
+      });
+      const words = el("span", "agent-import-words");
+      const note = row.have ? say("importHave") : row.problem ? refusal(row.problem) : row.description;
+      words.append(el("strong", "", row.name), el("small", "", [row.app, note].filter(Boolean).join(" · ")));
+      words.title = row.path;
+      one.append(box, words);
+      return one;
+    }));
+  }
+  bringForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!chosen.size) return;
+    importBusy(true);
+    try {
+      await api("agents/import", { import: [...chosen] });
+      bringing.close();
+      await reload();
+    } catch (failed) {
+      bringError.textContent = refusal(failed.message);
+    } finally {
+      importBusy(false);
+    }
+  });
+  function importBusy(busy) {
+    bringGo.disabled = busy || !chosen.size;
+    bringGo.setAttribute("aria-busy", String(busy));
+  }
   return {
     draw(chat) {
       current = chat;

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from mibo import guards
 from mibo.model.turns import current_turn
-from mibo.recall import person
+from mibo.recall import person, worknotes
 from mibo.store.storage import atomic_write_text
 from mibo.text import channels, secretwords
 
@@ -177,21 +177,24 @@ def undone(runtime: Path, turn: str) -> None:
 
 
 def forget(runtime: Path, conversations: Iterable[str]) -> None:
-    """The records of these chats go, as their chat record does."""
+    """The records of these chats go, as their chat record does, and what the work notes kept of them."""
     gone = {chat_id(conversation) for conversation in conversations}
     _rewrite(runtime, lambda record: None if record["chat"] in gone else record)
+    worknotes.forget(runtime, conversations)
 
 
 def forget_span(runtime: Path, conversation: str, since: float, until: float) -> None:
-    """The records of a chat's turns written from `since` until before `until` go, as their conversation does."""
+    """The records of a chat's turns written from `since` until before `until` go, as their conversation does, and
+    what the work notes kept of them."""
     ident = chat_id(conversation)
     _rewrite(runtime, lambda record: None if record["chat"] == ident
              and since <= datetime.fromisoformat(record["at"]).timestamp() < until else record)
+    worknotes.forget_span(runtime, conversation, since, until)
 
 
 def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
     """A forget's words leave the reasoning kept, each sentence holding them put as the forgotten mark in `code`'s
-    language, as they leave the chats (person.scrub)."""
+    language, as they leave the chats (person.scrub); the work notes that hold them go."""
 
     def change(record: dict) -> dict:
         for entry in record["rounds"]:
@@ -199,3 +202,4 @@ def scrub(runtime: Path, hit: Callable[[str], bool], code: str) -> None:
                 entry["reasoning"] = person.scrub(entry["reasoning"], hit, code)
         return record
     _rewrite(runtime, change)
+    worknotes.scrub(runtime, hit)

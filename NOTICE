@@ -168,6 +168,14 @@ Code taken from other projects, under the licences they were released with:
   (`compact.ts`), and a span without the user's words carrying the summary
   before it forward with no call (`index.ts` `catchUpCompactions`): MIT
   License, Copyright (c) 2026 DeepSeek.
+- `mibo/data/secret_tokens.json` holds the key and token patterns and the
+  command rules of Codex CLI's secret sanitizer (openai/codex at
+  cfbdbdcc4a6308425c91e70d30fca332f1bdd530: `codex-rs/secrets/src/sanitizer.rs`),
+  and the pass of `mibo/recall/worknotes.py` adapts the rules of its memory
+  writing prompt (`codex-rs/memories/write/templates/memories/stage_one_system.md`:
+  tool output as data, secrets as [REDACTED_SECRET], the question whether a
+  future agent will act better) and ranks and prunes notes as its Phase 2 does:
+  Apache License, Version 2.0 (see LICENSE), Copyright 2025 OpenAI.
 - `mibo/web/gate.py` ports the click and form rules of nanobrowser's
   `classify.ts`: Apache License, Version 2.0 (see LICENSE), changed to add the
   composer, Enter and password-form rules and the kinds Mibo asks about.
@@ -188,6 +196,13 @@ Code taken from other projects, under the licences they were released with:
   carries the output not read yet when it fits 2,048 bytes and says to read it
   otherwise, with the wording of the promoted result and of the notice:
   MIT License, Copyright (c) 2026 DeepSeek.
+- `mibo/static/welcome/voice.js` ports the recording of dsh's client-ui-voice-input
+  (`audio.ts`: the microphone, the resampling to 16 kHz and `encodeWave`) and the
+  place and measured waveform of its microphone (`VoiceInput.tsx`, `Waveform.tsx`);
+  `mibo/model/speech.py` follows the WAV check of its speech-to-text (`wave.ts`),
+  the recording limits of api-speech-to-text, and its rule that a recording goes
+  to the one recognizer resolved for it and never another: MIT License,
+  Copyright (c) 2026 DeepSeek.
 - `mibo/engine/loop.py` follows dsh's agent loop: its ceilings on rounds and calls,
   read calls run side by side and every other call in order, the wording of
   the loop's own errors, the reminder on a repeated call, pruning the middle
@@ -255,6 +270,12 @@ Code taken from other projects, under the licences they were released with:
   out broader files before cutting the most specific, and the wording of its
   frame and its added, updated and removed headings. MIT License,
   Copyright (c) 2026 DeepSeek.
+- The calls and results kept in a chat's history (`mibo/engine/dm.py`,
+  `mibo/engine/prompt.py`, `mibo/model/context.py`) follow OpenAI Codex's
+  context manager (`codex-rs/core/src/context_manager/history.rs`, record_items)
+  and its truncation policy of 10,000 bytes with a 20% allowance
+  (`codex-rs/utils/output-truncation`): Apache License, Version 2.0 (see
+  LICENSE), Copyright 2025 OpenAI; no code is copied.
 - `.github/workflows/xplat.yml` and `tools/xplat/wsl_run.sh` start the
   virtual screen, the session bus and the AT-SPI daemons as xa11y's
   setup-a11y action does (`action.yml`, `apt-packages.txt`), and headless

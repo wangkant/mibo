@@ -20,7 +20,7 @@ from mibo import guards
 from mibo.model import context
 from mibo.model.answer import first_object
 from mibo.model.llm import call_purpose, purpose, withheld
-from mibo.recall import memgate, memstate, person
+from mibo.recall import memgate, memstate, person, worknotes
 from mibo.recall.memory import _SENTENCE_END
 from mibo.safety import older
 from mibo.store.paths import runtime_of
@@ -1185,6 +1185,8 @@ class Consolidation:
                 if (tick % SCAN_EVERY == 0 or self._person_heard) \
                         and self._fold_on() and not quiet.active():
                     self._maybe_fold_person(now)
+                if self._fold_on() and not quiet.active():
+                    worknotes.maybe_pass(self, now)
                 if self.memory_state._dirty:
                     self._save_memory_state(force=False)
                 tick += 1

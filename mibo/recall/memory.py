@@ -85,6 +85,18 @@ def _forget_card(query: str, rows: list[dict], said: int, chats: int) -> dict:
     return card
 
 
+# What a reply keeps of its calls (engine/dm.py): the calls and results, the kinds and private places they read, whether
+# older ones went.
+_KEPT_CALLS = ("rounds", "read", "private", "rounds_cut")
+
+
+def _round_texts(row: dict) -> list[str]:
+    """The words of the calls and results kept with a reply (engine/dm.py `rounds`), their reasoning among them."""
+    return [str(part) for one in row["rounds"]
+            for part in (one.get("content"), one.get("reasoning_content"),
+                         *(c["function"]["arguments"] for c in one.get("tool_calls") or ())) if part]
+
+
 class Memory:
     # ---- the stores ---------------------------------------------------------
 
@@ -226,6 +238,10 @@ class Memory:
                         text, hit) if hit(text) else text)) != row:
                     removed += 1
                     row = limited
+                if row.get("rounds") and any(hit(text) for text in _round_texts(row)):
+                    # The calls and results kept with a reply (engine/dm.py) go whole, its steps stay.
+                    row = {k: v for k, v in row.items() if k not in _KEPT_CALLS}
+                    removed += 1
                 if keep(row):
                     out.append(row)
                     continue
@@ -270,6 +286,13 @@ class Memory:
         for row in self.dm_history.get(channels.dm_user(conv), []):
             if row.get("steps"):
                 row["steps"] = [secretwords.mask(step, values)[0] for step in row["steps"]]
+            for one in row.get("rounds") or ():
+                one.update({key: secretwords.mask(one[key], values)[0] for key in ("content", "reasoning_content")
+                            if isinstance(one.get(key), str)})
+                for call in one.get("tool_calls") or ():
+                    call["function"]["arguments"] = secretwords.mask(call["function"]["arguments"], values)[0]
+            for kind, lines in (row.get("private") or {}).items():
+                row["private"][kind] = [secretwords.mask(line, values)[0] for line in lines]
         return changed
 
     def _log_forget(self, conv: str, gone: Callable[[dict], object]) -> int:
